@@ -26,7 +26,7 @@ After changing any text, run `npm run build` (or `npm run fonts`) so that the fo
 
 ## Publish
 
-Pushing to this branch runs `.github/workflows/pages.yml`, which builds the site and deploys it to GitHub Pages. In the repository settings, Pages uses "GitHub Actions" as its source, the `github-pages` environment allows deployments from the `docs` branch, and the custom domain is `kikori.dev`. The old address, `vivil.github.io/kikori/`, redirects to the domain.
+The site is hosted on Cloudflare Pages. The Cloudflare project `kikori` watches this branch: every push is built with `npm run build`, and the `dist` directory is published at `kikori.dev`. Nothing in this repository deploys the site, so there is no workflow to maintain here.
 
 ## Accessibility
 

@@ -3,7 +3,7 @@ import { resolve } from "node:path";
 import { defineConfig } from "vite";
 
 // The site is served from https://kikori.dev/. Asset paths are relative, so the same build also
-// works under a sub-path such as https://vivil.github.io/kikori/, which redirects to the domain.
+// works at any other address, such as the preview addresses Cloudflare Pages gives each build.
 export default defineConfig({
   base: "./",
   plugins: [react()],
