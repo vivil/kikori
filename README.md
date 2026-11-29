@@ -7,7 +7,7 @@
 
 # kikori
 
-English | [日本語](README.ja.md)
+English | [日本語](README.ja.md) | [Website](https://kikori.dev/)
 
 Kikori (木こり, "lumberjack") is an MCP server that audits WCAG 2.2 success criteria by driving a real browser. It can audit against WCAG 2.1 as well.
 When an agent such as Claude Code calls it, findings come back with the success criterion number and a CSS selector, so the agent can go straight to the fix.

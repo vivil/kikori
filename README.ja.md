@@ -7,7 +7,7 @@
 
 # kikori
 
-[English](README.md) | 日本語
+[English](README.md) | 日本語 | [ウェブサイト](https://kikori.dev/ja/)
 
 kikori (木こり) は、WCAG 2.2 の達成基準を、実際のブラウザを動かして検証する MCP サーバーです。
 Claude Code などのエージェントから呼び出すと、指摘が達成基準の番号と CSS セレクタつきで返るため、そのまま修正に進めます。
