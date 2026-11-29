@@ -30,7 +30,7 @@
   --steel: #2f5d73;
   --moss: #4e6b2a;
   --resin: #b5651d;
-  --measure: 62ch;
+  --measure: 50ch;
   --lily-font-sans: "LINE Seed JP", "Hiragino Sans", "Noto Sans JP", "Yu Gothic UI", Meiryo, system-ui, sans-serif;
 }
 
@@ -164,7 +164,7 @@ html:lang(ja) :is(h1, h2, h3) {
 }
 
 h1 {
-  font-size: clamp(2.1rem, 1.2rem + 3.6vw, 3.75rem);
+  font-size: clamp(2.1rem, 1.2rem + 3.1vw, 3.3rem);
 }
 
 html:lang(ja) h1 {
@@ -247,6 +247,7 @@ code {
 .brand {
   display: inline-flex;
   align-items: center;
+  min-height: 3rem;
 }
 
 .brand__logo {
@@ -347,14 +348,28 @@ code {
 
 .install__copy {
   flex: none;
-  min-height: 2.75rem;
+  min-width: 3rem;
+  min-height: 3rem;
   background: var(--sapwood);
   color: var(--heartwood);
   border-radius: 999px;
 }
 
 .hero__more {
-  margin-top: 1.25rem;
+  margin-top: 0.5rem;
+}
+
+/* A link that stands on its own line is a target of its own: give it room to be pressed. */
+.hero__more a,
+.mobile a {
+  display: inline-block;
+  padding-block: 0.8rem;
+}
+
+/* The copy button of a code sample. */
+.lily-code-block .lily-copy-button {
+  min-width: 3rem;
+  min-height: 3rem;
 }
 
 .hero__figure {
@@ -517,7 +532,7 @@ code {
   margin-top: clamp(2rem, 4vw, 3rem);
   padding-top: 1.25rem;
   border-top: 2px solid var(--kerf);
-  max-width: 78ch;
+  max-width: 50ch;
 }
 
 /* Sections */
@@ -604,7 +619,7 @@ code {
   padding: 1rem 1.25rem;
   border: 2px solid var(--band-bark-fg);
   border-radius: 0.75rem;
-  max-width: 70ch;
+  max-width: 48ch;
   font-weight: 700;
 }
 
@@ -705,8 +720,10 @@ code {
 
 .site-footer a {
   display: inline-block;
-  padding-block: 0.6rem;
+  min-width: 3rem;
+  padding-block: 0.7rem;
   color: var(--link);
+  text-align: center;
 }
 
 @media (max-width: 62rem) {
