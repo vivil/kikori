@@ -22,6 +22,7 @@ export interface Content {
   start: { heading: string; lead: string; tabs: { id: string; label: string; body: string; code: string; language: string }[]; options: string; optionsLink: string };
   mobile: { heading: string; body: string; link: string };
   footer: { license: string; disclaimer: string; npm: string; github: string; issues: string };
+  notFound: { metaTitle: string; picture: string; title: string; body: string; home: string };
 }
 
 const REPO = "https://github.com/vivil/kikori";
@@ -139,6 +140,13 @@ const en: Content = {
     github: "GitHub",
     issues: "Report an issue",
   },
+  notFound: {
+    metaTitle: "Page not found | kikori",
+    picture: "404. The zero is a tree stump with an axe stuck in it.",
+    title: "Page not found",
+    body: "Only a stump is left here. The page may have moved, or the link may be wrong.",
+    home: "Go to the top page",
+  },
 };
 
 const ja: Content = {
@@ -253,6 +261,13 @@ const ja: Content = {
     npm: "npm",
     github: "GitHub",
     issues: "不具合を報告する",
+  },
+  notFound: {
+    metaTitle: "ページが見つかりません | kikori",
+    picture: "404。まんなかの 0 は切り株で、斧が刺さっている。",
+    title: "ページが見つかりません",
+    body: "ここには切り株しか残っていません。ページが移動したか、リンクが間違っている可能性があります。",
+    home: "トップページへ",
   },
 };
 

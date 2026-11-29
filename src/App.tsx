@@ -1,6 +1,7 @@
 import { Button, CodeBlock, Container, CopyButton, Footer, Link, MotionProvider, Navbar, Table, Tabs, ThemeProvider, animationClass, cx, effectClass, useTheme } from "@lily-ui/react";
 import { Fragment } from "react";
 import { CONTENT, LINKS, type Content, type Locale } from "./content";
+import { NotFound } from "./NotFound";
 import { Rings } from "./Rings";
 
 function ThemeToggle({ labels }: { labels: Content["nav"]["theme"] }) {
@@ -236,12 +237,13 @@ function Page({ t }: { t: Content }) {
   );
 }
 
-export function App({ locale }: { locale: Locale }) {
+export type PageKind = "home" | "not-found";
+
+export function App({ locale, page = "home" }: { locale: Locale; page?: PageKind }) {
+  const t = CONTENT[locale];
   return (
     <ThemeProvider defaultMode="system">
-      <MotionProvider>
-        <Page t={CONTENT[locale]} />
-      </MotionProvider>
+      <MotionProvider>{page === "not-found" ? <NotFound t={t} toggle={<ThemeToggle labels={t.nav.theme} />} /> : <Page t={t} />}</MotionProvider>
     </ThemeProvider>
   );
 }

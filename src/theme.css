@@ -748,6 +748,157 @@ code {
   }
 }
 
+/* The not-found page */
+.lost-page {
+  padding-block: clamp(2rem, 6vw, 5rem) clamp(3rem, 8vw, 6rem);
+}
+
+.lost-page__inner {
+  display: grid;
+  justify-items: center;
+  text-align: center;
+  gap: 1.25rem;
+}
+
+.lost-page h1 {
+  font-size: clamp(1.7rem, 1.2rem + 2vw, 2.6rem);
+}
+
+.lost-page__lead {
+  color: var(--lily-color-fg-muted);
+  font-size: 1.125rem;
+}
+
+.lost-page__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem 1.75rem;
+  align-items: center;
+  justify-content: center;
+  margin-top: 0.75rem;
+}
+
+.lost-page__actions .lily-link {
+  display: inline-block;
+  padding-block: 0.8rem;
+}
+
+.lost {
+  width: min(100%, 34rem);
+  height: auto;
+  overflow: visible;
+}
+
+.lost__digit {
+  font-family: var(--lily-font-sans);
+  font-weight: 800;
+  font-size: 250px;
+  fill: var(--lily-color-fg-default);
+}
+
+.lost__ring {
+  fill: none;
+  stroke: var(--stump-bark);
+  stroke-width: 7;
+}
+
+.lost__handle {
+  fill: none;
+  stroke: #a9753f;
+  stroke-width: 14;
+  stroke-linecap: round;
+}
+
+.lost__head {
+  fill: var(--ring-axe);
+  stroke: var(--lily-color-fg-default);
+  stroke-width: 3;
+  stroke-linejoin: round;
+}
+
+.lost__chip {
+  fill: #c99a5b;
+  opacity: 0;
+}
+
+/* The swing: the axe comes down fast and stops dead; the stump takes the blow; chips fly. */
+.lost__axe {
+  transform-box: view-box;
+  transform-origin: 478px 38px;
+  animation: swing 420ms cubic-bezier(0.5, 0, 0.9, 0.4) 250ms both;
+}
+
+.lost__stump {
+  transform-box: view-box;
+  animation: thud 260ms ease-out 670ms both;
+}
+
+.lost__chip--a {
+  animation: chip-a 520ms ease-out 670ms forwards;
+}
+
+.lost__chip--b {
+  animation: chip-b 560ms ease-out 670ms forwards;
+}
+
+.lost__chip--c {
+  animation: chip-c 480ms ease-out 670ms forwards;
+}
+
+@keyframes swing {
+  from {
+    transform: rotate(58deg);
+  }
+  to {
+    transform: none;
+  }
+}
+
+@keyframes thud {
+  0% {
+    transform: none;
+  }
+  35% {
+    transform: translate(-3px, 5px);
+  }
+  100% {
+    transform: none;
+  }
+}
+
+@keyframes chip-a {
+  0% {
+    opacity: 1;
+    transform: none;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(74px, -58px) rotate(160deg);
+  }
+}
+
+@keyframes chip-b {
+  0% {
+    opacity: 1;
+    transform: none;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-30px, -84px) rotate(-120deg);
+  }
+}
+
+@keyframes chip-c {
+  0% {
+    opacity: 1;
+    transform: none;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(92px, 6px) rotate(90deg);
+  }
+}
+
 /*
  * lily-ui breaks Japanese body text between phrases. On a phone the lines are too short for that:
  * a long phrase pushes the one before it onto a line of its own. There, break anywhere.
@@ -767,5 +918,11 @@ code {
   .rings__cut {
     animation: none;
     transition: none;
+  }
+
+  .lost__axe,
+  .lost__stump,
+  .lost__chip {
+    animation: none;
   }
 }

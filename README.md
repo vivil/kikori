@@ -9,6 +9,7 @@ This branch holds only the website. The kikori packages live on the `main` branc
 - React and [@lily-ui/react](https://www.npmjs.com/package/@lily-ui/react), bundled with Vite.
 - One page in English (`index.html`) and one in Japanese (`ja/index.html`). The text of both is in `src/content.ts`.
 - The pages are rendered to HTML at build time, so they can be read without JavaScript.
+- `404.html` and `ja/404.html` are the not-found pages. Cloudflare Pages serves the nearest one for an unknown address, with status 404. Because they appear at any depth, the build makes their asset paths start at the top of the site.
 - LINE Seed JP is served as two subsets that hold only the characters the site uses. `scripts/subset-fonts.mjs` builds them, and `npm run build` runs it first.
 
 ## Develop

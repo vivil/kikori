@@ -9,7 +9,12 @@ export default defineConfig({
   plugins: [react()],
   build: {
     rollupOptions: {
-      input: { en: resolve(import.meta.dirname, "index.html"), ja: resolve(import.meta.dirname, "ja/index.html") },
+      input: {
+        en: resolve(import.meta.dirname, "index.html"),
+        ja: resolve(import.meta.dirname, "ja/index.html"),
+        notFound: resolve(import.meta.dirname, "404.html"),
+        notFoundJa: resolve(import.meta.dirname, "ja/404.html"),
+      },
     },
   },
 });

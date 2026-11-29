@@ -12,12 +12,21 @@ await build({
 });
 const { render } = await import(new URL("entry-server.js", out).href);
 
-for (const [locale, file] of [["en", "dist/index.html"], ["ja", "dist/ja/index.html"]]) {
+const PAGES = [
+  ["en", "home", "dist/index.html"],
+  ["ja", "home", "dist/ja/index.html"],
+  ["en", "not-found", "dist/404.html"],
+  ["ja", "not-found", "dist/ja/404.html"],
+];
+for (const [locale, page, file] of PAGES) {
   const path = new URL(file, root);
-  const html = readFileSync(path, "utf8");
+  let html = readFileSync(path, "utf8");
+  // A not-found page is served at whatever address was asked for, at any depth, so paths that are
+  // relative to the page would point nowhere. Make them start at the top of the site.
+  if (page === "not-found") html = html.replace(/(href|src)="(?:\.\.?\/)+/g, '$1="/');
   const marker = '<div id="root"></div>';
   if (!html.includes(marker)) throw new Error(`${file} has no ${marker}`);
-  writeFileSync(path, html.replace(marker, `<div id="root">${render(locale)}</div>`));
+  writeFileSync(path, html.replace(marker, `<div id="root">${render(locale, page)}</div>`));
   console.log(`prerendered ${file}`);
 }
 rmSync(out, { recursive: true, force: true });
