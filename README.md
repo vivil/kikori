@@ -380,11 +380,13 @@ Commit messages and pull request titles follow [Conventional Commits](https://ww
 
 ## Releasing
 
-1. Update `version` in `package.json` (for example with `npm version minor`) and merge the change into `main`.
+1. Update `version` in `package.json` (for example with `npm version minor`) and the two `version` fields in `server.json`, and merge the change into `main`. A test fails when they differ.
 2. Publish a GitHub release whose tag is `v` followed by that version, such as `v0.2.0`.
 3. The release workflow runs the tests and publishes the package to npm.
 
 The workflow authenticates with npm trusted publishing, so no npm token is stored in the repository. It stops if the tag does not match the version in `package.json`.
+
+kikori is listed in the [MCP Registry](https://registry.modelcontextprotocol.io/) as `io.github.vivil/kikori`. The registry reads `server.json` and checks that the published package carries the same name in `mcpName`. After a release is on npm, publish `server.json` to the registry with `mcp-publisher`.
 
 kikori-mobile is versioned and released on its own. Update `version` in `packages/mobile/package.json` and publish a release whose tag is `mobile-v` followed by that version, such as `mobile-v0.1.0`. When a change alters the behaviour of the shared core in `packages/core`, raise `CORE_VERSION` and release both packages in the same cycle.
 

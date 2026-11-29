@@ -1,0 +1,22 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "description": "An MCP server that audits WCAG 2.2 in a real browser, beyond what axe-core can check.",
+  "name": "io.github.vivil/kikori",
+  "packages": [
+    {
+      "identifier": "kikori",
+      "registryType": "npm",
+      "transport": {
+        "type": "stdio"
+      },
+      "version": "0.3.1"
+    }
+  ],
+  "repository": {
+    "source": "github",
+    "url": "https://github.com/vivil/kikori"
+  },
+  "title": "kikori",
+  "version": "0.3.1",
+  "websiteUrl": "https://kikori.dev/"
+}
