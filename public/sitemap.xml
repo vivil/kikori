@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Written by hand. Add a <url> entry here when a page is added to the site. -->
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"
+        xmlns:xhtml="http://www.w3.org/1999/xhtml">
+  <url>
+    <loc>https://kikori.dev/</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://kikori.dev/"/>
+    <xhtml:link rel="alternate" hreflang="ja" href="https://kikori.dev/ja/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://kikori.dev/"/>
+  </url>
+  <url>
+    <loc>https://kikori.dev/ja/</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://kikori.dev/"/>
+    <xhtml:link rel="alternate" hreflang="ja" href="https://kikori.dev/ja/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://kikori.dev/"/>
+  </url>
+</urlset>
