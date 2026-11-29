@@ -1,6 +1,7 @@
 {
   "name": "kikori",
-  "version": "0.3.0",
+  "mcpName": "io.github.vivil/kikori",
+  "version": "0.3.1",
   "description": "Kikori (lumberjack): an MCP server that audits WCAG 2.2 in a real browser, beyond what axe-core can check",
   "keywords": [
     "mcp",
@@ -18,7 +19,7 @@
     "type": "git",
     "url": "git+https://github.com/vivil/kikori.git"
   },
-  "homepage": "https://github.com/vivil/kikori#readme",
+  "homepage": "https://kikori.dev/",
   "bugs": {
     "url": "https://github.com/vivil/kikori/issues"
   },

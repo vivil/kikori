@@ -7,7 +7,7 @@
 
 # kikori
 
-[English](README.md) | 日本語
+[English](README.md) | 日本語 | [ウェブサイト](https://kikori.dev/ja/)
 
 kikori (木こり) は、WCAG 2.2 の達成基準を、実際のブラウザを動かして検証する MCP サーバーです。
 Claude Code などのエージェントから呼び出すと、指摘が達成基準の番号と CSS セレクタつきで返るため、そのまま修正に進めます。
@@ -380,11 +380,13 @@ npm test
 
 ## リリースの手順
 
-1. `package.json` の `version` を更新し (`npm version minor` など)、その変更を `main` に取り込みます。
+1. `package.json` の `version` と、`server.json` にある 2 か所の `version` を更新し (`npm version minor` など)、その変更を `main` に取り込みます。食い違っていると、テストが失敗します。
 2. `v` にそのバージョンを続けたタグ (`v0.2.0` など) で、GitHub のリリースを公開します。
 3. リリース用のワークフローがテストを実行し、パッケージを npm へ公開します。
 
 ワークフローは npm の trusted publishing で認証するため、リポジトリに npm のトークンを置きません。タグが `package.json` のバージョンと一致しないときは、公開せずに止まります。
+
+kikori は、[MCP Registry](https://registry.modelcontextprotocol.io/) に `io.github.vivil/kikori` という名前で登録しています。レジストリは `server.json` を読み、公開したパッケージの `mcpName` に同じ名前が入っていることを確かめます。npm に公開したあと、`mcp-publisher` で `server.json` をレジストリに登録します。
 
 kikori-mobile は、本体とは別にバージョンを付けて公開します。`packages/mobile/package.json` の `version` を更新し、`mobile-v` にそのバージョンを続けたタグ (`mobile-v0.1.0` など) でリリースを公開します。`packages/core` にある共通の核の動作が変わる変更では、`CORE_VERSION` を上げ、2 つのパッケージを同じ周期で公開します。
 
