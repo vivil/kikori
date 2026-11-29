@@ -12,7 +12,7 @@ const logo = readFileSync(new URL("public/kikori-logo-light.svg", root), "utf8")
 
 const CARDS = [
   { file: "og-en.png", lang: "en", title: "WCAG audits that go past what axe-core can check", sub: "An MCP server for coding agents" },
-  { file: "og-ja.png", lang: "ja", title: "axe-core の先まで調べる WCAG 監査", sub: "コーディングエージェント向けの MCP サーバー" },
+  { file: "og-ja.png", lang: "ja", title: "axe-core の先まで調べる WCAG 検証", sub: "コーディングエージェント向けの MCP サーバー" },
 ];
 const RINGS = [
   { r: 158, value: 74.3, color: "#b5651d" },

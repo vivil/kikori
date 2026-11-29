@@ -47,8 +47,8 @@ function Page({ t }: { t: Content }) {
             brandHref={home}
             brand={
               <span className="brand">
-                <img className="brand__logo brand__logo--light" src={`${t.root}kikori-logo-light.svg`} alt="kikori" width="118" height="34" />
-                <img className="brand__logo brand__logo--dark" src={`${t.root}kikori-logo-dark.svg`} alt="kikori" width="118" height="34" />
+                <img className="brand__logo brand__logo--light" src={`${t.root}kikori-logo-light.svg`} alt="kikori" width="118" height="34" fetchPriority="high" />
+                <img className="brand__logo brand__logo--dark" src={`${t.root}kikori-logo-dark.svg`} alt="kikori" width="118" height="34" fetchPriority="high" />
               </span>
             }
           >
