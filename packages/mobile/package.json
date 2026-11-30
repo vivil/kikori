@@ -1,6 +1,6 @@
 {
   "name": "kikori-mobile",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Kikori for mobile browsers: an MCP server that checks web pages against WCAG in a browser on an Android device",
   "keywords": [
     "mcp",
