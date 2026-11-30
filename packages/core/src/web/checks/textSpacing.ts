@@ -1,6 +1,6 @@
-import { tr } from "../../packages/core/src/i18n.js";
-import { withPage } from "../browser.js";
-import { SC, summarize, type CheckResult, type Finding } from "../../packages/core/src/types.js";
+import { tr } from "../../i18n.js";
+import { withPage } from "../page.js";
+import { SC, summarize, type CheckResult, type Finding } from "../../types.js";
 
 export interface TextSpacingOptions {
   url: string;

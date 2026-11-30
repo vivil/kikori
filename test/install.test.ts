@@ -17,7 +17,9 @@ test("install: 依存している Playwright に、検査用のブラウザを�
 
 test("自動取得を止めているときは、次に打つコマンドを案内する", () => {
   const script = `
-    const { checkReflow } = await import(${JSON.stringify(new URL("../src/checks/reflow.js", import.meta.url).href)});
+    const { useDesktop } = await import(${JSON.stringify(new URL("../src/desktop.js", import.meta.url).href)});
+    const { checkReflow } = await import(${JSON.stringify(new URL("../packages/core/src/web/checks/reflow.js", import.meta.url).href)});
+    useDesktop();
     try { await checkReflow({ url: ${JSON.stringify(fixture)} }); console.log("no error"); }
     catch (error) { console.log(error.message); }
   `;

@@ -1,50 +1,21 @@
-import { readFileSync } from "node:fs";
 import { detectLang, setLang } from "../packages/core/src/i18n.js";
+import { assertWebSettings, hostList, setWebSettings, splitList, type WebSettings } from "../packages/core/src/web/settings.js";
+
+export { filterStorageState, isFrameHostAllowed, isHostAllowed, LOOPBACK_HOSTS, type StorageState } from "../packages/core/src/web/settings.js";
 
 /**
  * サーバーの起動時に決める設定。検査対象の範囲は人が決めるもので、
  * ツールの引数からは変えられないようにしている。
  */
-export interface Settings {
+export interface Settings extends WebSettings {
   /** 検査結果やエラーの文面に使う言語 */
   lang: "ja" | "en";
-  /**
-   * 開いてよいホストの一覧。null のときは制限しない。
-   * 何も指定しなければ、自分のコンピューターで動くサーバー (LOOPBACK_HOSTS) だけになる。
-   */
-  allowedHosts: string[] | null;
-  /**
-   * ページの中の iframe が読み込んでよいホスト。空のときは、iframe の読み込みをすべて止める。
-   * self は検査しているページと同じホスト、* はすべてのホストを表す。
-   */
-  allowedFrameHosts: string[];
   /** file: の URL で開いてよいディレクトリ。null のときは、サーバーを起動したディレクトリ。 */
   fileRoot: string | null;
   /** file: の URL を受け付けるか */
   allowFile: boolean;
   /** ブラウザ本体がないとき、最初の検査の前に自動で取得するか */
   autoInstall: boolean;
-  /**
-   * ログイン済みの状態を保存したファイルのパス (Playwright の storageState 形式)。
-   * 指定すると、その Cookie とローカルストレージを持った状態でページを開く。
-   */
-  storageState: string | null;
-}
-
-/** 既定で開いてよいホスト。開発サーバーの検査は、設定なしでできるようにする。 */
-export const LOOPBACK_HOSTS = ["localhost", "*.localhost", "127.0.0.1", "[::1]"];
-
-/** ホストの一覧を解釈する。* が含まれていれば、すべてのホストを許可する。 */
-function hostList(hosts: string[]): string[] | null {
-  if (hosts.length === 0) return [...LOOPBACK_HOSTS];
-  return hosts.includes("*") ? null : hosts;
-}
-
-function splitList(value: string | undefined): string[] {
-  return (value ?? "")
-    .split(",")
-    .map((item) => item.trim().toLowerCase())
-    .filter((item) => item !== "");
 }
 
 function fromEnvironment(env: NodeJS.ProcessEnv): Settings {
@@ -61,6 +32,7 @@ function fromEnvironment(env: NodeJS.ProcessEnv): Settings {
 }
 
 let current: Settings = fromEnvironment(process.env);
+setWebSettings(current);
 
 export function getSettings(): Settings {
   return current;
@@ -68,6 +40,7 @@ export function getSettings(): Settings {
 
 export function configure(settings: Settings): void {
   current = settings;
+  setWebSettings(settings);
   // 文面の言語は核が持つ。設定を変えたら、そちらにも伝える。
   setLang(settings.lang);
 }
@@ -184,126 +157,6 @@ export function parseArgs(argv: string[], env: NodeJS.ProcessEnv = process.env):
   }
   if (hosts.length > 0) settings.allowedHosts = hostList(hosts);
   if (frameHosts.length > 0) settings.allowedFrameHosts = frameHosts;
-  const HOST = /^(\*\.)?[a-z0-9.-]+(:\d+)?$|^\[[0-9a-f:]+\](:\d+)?$/;
-  for (const pattern of settings.allowedHosts ?? []) {
-    if (!HOST.test(pattern) && !LOOPBACK_HOSTS.includes(pattern)) {
-      throw new Error(
-        say(
-          settings.lang,
-          `ホストの指定として解釈できません: ${pattern} (例: localhost:3000、example.com、*.example.com)`,
-          `Not a valid host: ${pattern} (examples: localhost:3000, example.com, *.example.com)`,
-        ),
-      );
-    }
-  }
-  for (const pattern of settings.allowedFrameHosts) {
-    if (pattern !== "*" && !HOST.test(pattern)) {
-      throw new Error(
-        say(
-          settings.lang,
-          `ホストの指定として解釈できません: ${pattern} (例: self、*、player.example.com、*.example.com)`,
-          `Not a valid host: ${pattern} (examples: self, *, player.example.com, *.example.com)`,
-        ),
-      );
-    }
-  }
-  if (settings.storageState !== null) {
-    // 起動時に確かめておく。検査のたびに失敗するより、原因が分かりやすい。
-    try {
-      const state = JSON.parse(readFileSync(settings.storageState, "utf8")) as { cookies?: unknown; origins?: unknown };
-      if (typeof state !== "object" || state === null || (!Array.isArray(state.cookies) && !Array.isArray(state.origins))) throw new Error("no cookies or origins");
-    } catch (error) {
-      throw new Error(
-        say(
-          settings.lang,
-          `--storage-state のファイルを読めません: ${settings.storageState} (${error instanceof Error ? error.message : String(error)})。Playwright の storageState 形式の JSON を指定してください。`,
-          `Cannot read the --storage-state file: ${settings.storageState} (${error instanceof Error ? error.message : String(error)}). Give a JSON file in Playwright's storageState format.`,
-        ),
-      );
-    }
-  }
+  assertWebSettings(settings, settings.lang);
   return { settings, help };
-}
-
-/**
- * http / https の URL が、開いてよいホストに含まれるか。
- * ポートを書いた指定はそのポートだけに、書かない指定はすべてのポートに一致する。
- */
-export function isHostAllowed(url: URL, settings: Settings = current): boolean {
-  if (!settings.allowedHosts) return true;
-  return matchesAny(url, settings.allowedHosts);
-}
-
-/**
- * iframe が http / https の URL を読み込んでよいか。top は検査しているページの URL。
- * 一覧が空のときは、どの iframe も読み込ませない。
- */
-export function isFrameHostAllowed(url: URL, top: URL, settings: Settings = current): boolean {
-  return settings.allowedFrameHosts.some((pattern) => {
-    if (pattern === "*") return true;
-    if (pattern === "self") return url.protocol === top.protocol && url.host === top.host;
-    return matchesAny(url, [pattern]);
-  });
-}
-
-function matchesAny(url: URL, patterns: string[]): boolean {
-  const hostname = url.hostname.toLowerCase();
-  const port = url.port || (url.protocol === "https:" || url.protocol === "wss:" ? "443" : "80");
-  return patterns.some((pattern) => {
-    // IPv6 のアドレスは [::1] のように角括弧で囲んで書く。URL の hostname も同じ形になる。
-    const match = /^(\[[^\]]+\]|[^:]+)(?::(\d+))?$/.exec(pattern);
-    if (!match) return false;
-    const [, patternHost = "", patternPort] = match;
-    if (patternPort && patternPort !== port) return false;
-    if (patternHost.startsWith("*.")) return hostname.endsWith(patternHost.slice(1));
-    return hostname === patternHost;
-  });
-}
-
-interface StoredCookie {
-  domain?: string;
-  secure?: boolean;
-}
-
-export interface StorageState {
-  cookies?: StoredCookie[];
-  origins?: { origin?: string }[];
-}
-
-/**
- * 保存された状態から、開いてよいホストに属さない Cookie とローカルストレージを取り除く。
- * ログイン済みの状態は、検査の対象にしたホストにだけ持ち込む。
- */
-export function filterStorageState<T extends StorageState>(state: T, settings: Settings = current): T {
-  if (!settings.allowedHosts) return state;
-  // Cookie はポートを区別しないので、ホスト名だけで照合する。
-  const hosts = settings.allowedHosts.map((pattern) => /^(\[[^\]]+\]|[^:]+)/.exec(pattern)?.[1] ?? pattern);
-  /** 開いてよいホストのどれかが、その Cookie を受け取るか */
-  const cookieAllowed = (cookie: StoredCookie): boolean => {
-    const raw = (cookie.domain ?? "").toLowerCase();
-    // 先頭に . の付いた Cookie は、サブドメインにも送られる。
-    const shared = raw.startsWith(".");
-    const domain = shared ? raw.slice(1) : raw;
-    if (domain === "") return false;
-    return hosts.some((host) => {
-      if (host.startsWith("*.")) {
-        const parent = host.slice(2);
-        if (domain.endsWith(`.${parent}`)) return true;
-        return shared && (domain === parent || parent.endsWith(`.${domain}`));
-      }
-      return domain === host || (shared && host.endsWith(`.${domain}`));
-    });
-  };
-  const originAllowed = (origin: string | undefined): boolean => {
-    try {
-      return origin !== undefined && isHostAllowed(new URL(origin), settings);
-    } catch {
-      return false;
-    }
-  };
-  return {
-    ...state,
-    cookies: (state.cookies ?? []).filter(cookieAllowed),
-    origins: (state.origins ?? []).filter((entry) => originAllowed(entry.origin)),
-  };
 }

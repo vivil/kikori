@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { auditPage } from "../src/checks/audit.js";
-import { checkKeyboardFocus } from "../src/checks/focus.js";
-import { checkInteraction } from "../src/checks/interaction.js";
-import { checkPresentation } from "../src/checks/presentation.js";
+import { auditPage } from "../packages/core/src/web/checks/audit.js";
+import { checkKeyboardFocus } from "../packages/core/src/web/checks/focus.js";
+import { checkInteraction } from "../packages/core/src/web/checks/interaction.js";
+import { checkPresentation } from "../packages/core/src/web/checks/presentation.js";
 import { criteriaOf } from "../packages/core/src/criteria.js";
 import type { CheckResult, Severity } from "../packages/core/src/types.js";
 

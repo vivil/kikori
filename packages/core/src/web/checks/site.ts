@@ -1,10 +1,10 @@
-import { tr } from "../../packages/core/src/i18n.js";
+import { tr } from "../../i18n.js";
 import { auditPage, limitToLevel, summarizeCriteria, type CriterionRow, type CriterionStatus, type Judgment, type Verdict } from "./audit.js";
-import { assertAllowedUrl, withPage } from "../browser.js";
-import { getSettings } from "../config.js";
-import type { Level, WcagVersion } from "../../packages/core/src/criteria.js";
-import { SC, summarize, type CheckResult, type Finding } from "../../packages/core/src/types.js";
-import { CORE_VERSION } from "../../packages/core/src/version.js";
+import { assertAllowedUrl, assertSupported, withPage } from "../page.js";
+import { getWebSettings } from "../settings.js";
+import type { Level, WcagVersion } from "../../criteria.js";
+import { SC, summarize, type CheckResult, type Finding } from "../../types.js";
+import { CORE_VERSION } from "../../version.js";
 
 export interface SiteOptions {
   /** 起点のページ。urls を省いたときは、ここから同じサイト内のリンクをたどる。 */
@@ -71,6 +71,7 @@ const MAX_PAGES = 20;
 const MAX_REPORTED = 20;
 
 export async function auditSite(options: SiteOptions): Promise<SiteResult> {
+  assertSupported("audit_site");
   const level = options.level ?? "AA";
   const version = options.wcag ?? "2.2";
   const maxPages = Math.min(options.maxPages ?? 5, MAX_PAGES);
@@ -84,7 +85,7 @@ export async function auditSite(options: SiteOptions): Promise<SiteResult> {
   let targets: string[];
   if (options.urls && options.urls.length > 0) {
     targets = unique(options.urls.map((u) => normalize(assertAllowedUrl(u).href))).filter((u) => u !== first.url);
-  } else if (getSettings().storageState) {
+  } else if (getWebSettings().storageState) {
     // ログイン状態のままリンクをたどると、ログアウトや削除のような操作のリンクを開きかねない。
     targets = [];
     notes.push(tr("ログイン状態を読み込んでいるため、リンクは自動ではたどっていません。検査するページを urls で指定してください。", "A login state is loaded, so links were not followed automatically. List the pages to audit in urls."));

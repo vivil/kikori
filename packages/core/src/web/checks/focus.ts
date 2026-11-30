@@ -1,8 +1,8 @@
-import { tr } from "../../packages/core/src/i18n.js";
+import { tr } from "../../i18n.js";
 import type { Page } from "playwright";
-import { withPage } from "../browser.js";
+import { assertSupported, withPage } from "../page.js";
 import { changedOutsideMotion, decodePng } from "../pixels.js";
-import { SC, summarize, type CheckResult, type Finding } from "../../packages/core/src/types.js";
+import { SC, summarize, type CheckResult, type Finding } from "../../types.js";
 import type { ElementInfo } from "../helpers.js";
 import { collectListeners } from "../listeners.js";
 
@@ -66,6 +66,7 @@ const MAX_REPORTED = 20;
 const MAX_FRAME_STEPS = 50;
 
 export async function checkKeyboardFocus(options: FocusOptions): Promise<CheckResult> {
+  assertSupported("check_keyboard_focus");
   const viewport = { width: options.width ?? 1280, height: options.height ?? 720 };
   const maxSteps = options.maxSteps ?? 150;
 

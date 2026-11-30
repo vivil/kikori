@@ -5,10 +5,10 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import type { AddressInfo } from "node:net";
 import { after, before, test } from "node:test";
-import { assertAllowedUrl, withPage } from "../src/browser.js";
-import { checkReflow } from "../src/checks/reflow.js";
-import { auditSite } from "../src/checks/site.js";
-import { checkInteraction } from "../src/checks/interaction.js";
+import { assertAllowedUrl, withPage } from "../packages/core/src/web/page.js";
+import { checkReflow } from "../packages/core/src/web/checks/reflow.js";
+import { auditSite } from "../packages/core/src/web/checks/site.js";
+import { checkInteraction } from "../packages/core/src/web/checks/interaction.js";
 import { configure, filterStorageState, getSettings, isHostAllowed, LOOPBACK_HOSTS, parseArgs, type Settings } from "../src/config.js";
 
 const settings = (hosts: string[] | null, frames: string[] = []): Settings => ({ lang: "ja", allowedHosts: hosts, allowedFrameHosts: frames, fileRoot: null, allowFile: true, autoInstall: true, storageState: null });

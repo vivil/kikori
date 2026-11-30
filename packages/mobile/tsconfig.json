@@ -11,5 +11,6 @@
     "rootDir": "..",
     "outDir": "dist"
   },
-  "include": ["src", "test", "../core/src"]
+  "include": ["src", "test", "../core/src"],
+  "exclude": ["../core/src/web"]
 }
