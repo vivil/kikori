@@ -2,90 +2,151 @@
 
 # kikori-mobile
 
-An experimental MCP server that checks the screen of an Android app against WCAG. It is the mobile companion of [kikori](https://github.com/vivil/kikori#readme), which audits web pages, and shares its success criterion numbers, statuses and judgment flow.
+kikori-mobile is an MCP server that opens web pages in a browser on an Android device and checks them against the WCAG 2.2 success criteria. It is the mobile counterpart of [kikori](https://github.com/vivil/kikori#readme), which checks pages in a desktop browser.
+
+The checks run in the browser on the device itself, so the results reflect its engine, fonts, screen size and touch input. The checks, criterion numbers, statuses and the way the model is asked to judge are the same as in kikori.
 
 kikori-mobile is not affiliated with Deque Systems, axe-core or Google.
 
-> **Experimental.** The checks have been tested against saved screen hierarchies, not yet against a wide range of real apps. Expect the output to change.
+> **Experimental.** The output may change.
 
 ## What it checks
 
-| Tool | Success criteria | What it does |
+| Tool | Success criteria | What it examines |
 |---|---|---|
-| `check_android_screen` | 1.1.1 / 1.3.2 / 2.5.5 / 2.5.8 / 4.1.2 | Reads the screen shown on an Android emulator or device and detects unnamed controls, small touch targets and reading-order mismatches |
+| `audit_page` | Every WCAG 2.2 or 2.1 criterion | Runs every check below that is available in a browser on a device, and returns a status for each criterion |
+| `check_axe` | Criteria covered by axe-core | Detects problems with text alternatives, contrast, labels, ARIA, language declarations and more |
+| `check_text_spacing` | 1.4.12 Text Spacing | Widens line height and letter spacing, compares before and after, and detects clipped and overlapping text |
+| `check_presentation` | 2.5.5 / 2.5.8 / 1.4.8 / 2.2.2 / 1.4.2 / 1.3.5 | Detects targets that are too small or too close, text presentation, content that keeps moving, autoplay with sound, and fields without autocomplete |
+| `check_interaction` | 1.4.13 / 2.1.4 / 3.2.2 / 2.5.1 / 2.5.2 / 2.5.4 / 2.5.7 / 3.3.8 / 1.4.11 / 2.3.1 / 4.1.3 | Tries hover, character keys and field changes, and examines event listeners, boundary contrast, dragging and settings that obstruct authentication |
+| `collect_evidence` | Criteria that need a judgment about content | Returns the question to answer, the condition for a failure, the material to judge from, and a screenshot of the viewport |
+| `capture_screenshot` | - | Returns a screenshot of the viewport. With a selector, it scrolls to that element first |
 
-The tool reads the accessibility hierarchy through UI Automator and reports:
+How each check works, how to read `audit_page` and how the model is asked to judge are the same as in the [kikori README](https://github.com/vivil/kikori#readme).
 
-- actionable elements that have no name for a screen reader (1.1.1 for images, 4.1.2 otherwise),
-- touch targets smaller than 24dp that are also too close to a neighbour (2.5.8), and smaller than 44dp (2.5.5, Level AAA). A small target that sits inside a line of text is reported for review, because the inline exception may apply,
-- elements whose order in the hierarchy differs from their position on screen (1.3.2, for review).
+Three tools in kikori are not in kikori-mobile.
 
-It also returns the reading order and the images without a name, so that the calling model can judge them. Targets below the 48dp that the Android guidelines recommend are not WCAG failures; they are listed separately in `data.platformGuidelines`, with the platform and the source of the guideline. Success criterion numbers, statuses and `judgments` work as they do for web pages.
+| Tool | Why it is not available |
+|---|---|
+| `check_reflow` | It reproduces a desktop screen zoomed to 400% by narrowing the viewport to 320px. A mobile browser shows a page without a viewport declaration at a wide width, scaled down, so the same method does not apply |
+| `check_keyboard_focus` | The step that compares focus indicators in screenshots does not work under device conditions yet |
+| `audit_site` | Auditing several pages has not been verified in a browser on a device yet |
+
+`audit_page` skips `check_reflow` and `check_keyboard_focus` and says so in the result. Check the criteria they cover (1.4.4, 1.4.10, 2.1.1, 2.4.3, 2.4.7 and others) with kikori.
 
 ## Getting started
 
 You need:
 
-- Node.js 22 or later,
-- `adb` from the Android SDK Platform-Tools on the `PATH`,
-- one emulator, or one device with USB debugging allowed.
+- Node.js 22 or later
+- `adb` from the Android SDK Platform-Tools, on your `PATH`
+- one Android device with USB or wireless debugging enabled
+- a Chromium-based browser on the device, such as Chrome, Chrome Beta or Brave
+
+Nothing has to be installed on the device.
+
+1. Enable USB or wireless debugging in the developer options of the device.
+2. Connect the device and check that `adb devices` lists it as `device`.
+3. Turn the screen on and unlock the device.
+4. Register the server with your agent, giving the browser to use and the host to check.
 
 ```sh
-claude mcp add kikori-mobile -- npx -y kikori-mobile
+claude mcp add kikori-mobile -- npx -y kikori-mobile --browser com.android.chrome --allow-host example.com
 ```
 
-Open the screen you want to check on the device, then ask the agent to run `check_android_screen`.
+`--browser` takes the package name of the browser: `com.android.chrome` for Chrome, `com.chrome.beta` for Chrome Beta, `com.brave.browser` for Brave.
+
+Then ask the agent something like "audit `https://example.com/` in the phone's browser".
 
 ## Startup options
 
+Which browser is used and which hosts are checked are decided by a person at startup. They cannot be changed through tool arguments.
+
 | Option | Environment variable | Meaning |
 |---|---|---|
-| `--lang <ja\|en>` | `KIKORI_LANG` | Language for results and errors. Defaults to the system locale |
-| `--serial <id>` | `KIKORI_ANDROID_SERIAL` | Serial of the device to check, as shown by `adb devices`. Without it, the only connected device is used |
+| `--browser <package>` | `KIKORI_ANDROID_BROWSER` | Browser to run the checks in. Required |
+| `--serial <id>` | `KIKORI_ANDROID_SERIAL` | Serial of the device, as listed by `adb devices`. When omitted, the only connected device is used |
+| `--lang <ja\|en>` | `KIKORI_LANG` | Language for results and errors. Defaults to `ja` when the system locale is Japanese, otherwise `en` |
+| `--allow-host <host>` | `KIKORI_ALLOWED_HOSTS` | Host that may be opened. Repeatable, or comma-separated. When omitted, only `localhost` and `127.0.0.1` may be opened. `*` means every host |
+| `--allow-frame-host <host>` | `KIKORI_ALLOWED_FRAME_HOSTS` | Host that iframes in the page may load. `self` means the host of the audited page, `*` means any host. When omitted, every iframe load is blocked |
+| `--storage-state <path>` | `KIKORI_STORAGE_STATE` | File holding a logged-in state (Playwright storageState format) |
 
-The device is chosen when the server starts and cannot be changed through tool arguments.
+Options take precedence over environment variables.
 
 ## Input
 
-| Argument | Meaning |
-|---|---|
-| `level` | Target conformance level: `A`, `AA` (default) or `AAA` |
-| `judgments` | Judgments made by a model or a person, each as `{ id, verdict, reason, evidence }`. They work as in kikori |
-| `screenshot` | Attach a screenshot of the device. Default `false` |
+Every tool requires `url`. `http` and `https` URLs are accepted. `file` URLs cannot be opened.
+
+| Argument | Applies to | Description |
+|---|---|---|
+| `url` | all | URL of the page to check |
+| `waitForSelector` | all | After load, wait until this element appears. Use it to wait for an SPA to render |
+| `waitMs` | all | Extra time to wait after load, in milliseconds |
+| `level` | `audit_page`, `check_axe` | Target conformance level (`A`, `AA`, `AAA`). Default `AA` |
+| `wcag` | `audit_page`, `check_axe` | WCAG version (`2.2` or `2.1`). Default `2.2` |
+| `judgments` | `audit_page` | Judgments made by the model or a person |
+| `motion` | `audit_page`, `check_presentation` | Whether to compare screenshots to find content that keeps moving. Default `true` |
+| `criteria` / `screenshot` | `collect_evidence` | Criteria to gather material for, and whether to attach a screenshot |
+| `selector` | `capture_screenshot` | Scroll to this element before capturing |
+
+The `width` and `height` arguments are accepted but not used. The viewport matches the device screen.
 
 ## Output
 
-The result has the same shape as a kikori check result: `findings` with a success criterion, a severity (`fail` or `review`) and a message, the criteria that were `checked`, and the criteria that `needsJudgment`. It adds:
+The result has the same shape as in kikori: `findings` hold a success criterion, a severity (`fail` or `review`), a CSS selector and a message. In kikori-mobile:
 
-- `criteria`: the status of each criterion this check covers,
-- `coreVersion`: the version of the shared core that defines the criteria and statuses,
-- `data.readingOrder`: the elements in the order a screen reader is estimated to read them,
-- `data.unnamedImages`: images without a name that are not actionable, which may be decorative,
-- `data.platformGuidelines`: targets below a platform guideline, with the platform and the source,
-- `data.framework`: the framework the screen appears to be built with, and `readingOrderConfidence`,
-- `notes`: what was not checked.
+- `viewport` holds the viewport that was actually used.
+- `notes` name the device model, the browser and its version, the viewport and the device pixel ratio.
+- Screenshots cover only the viewport. The whole page and a crop of one element cannot be captured.
 
-A result with no findings is not proof of conformance. Have a person verify with TalkBack before claiming it.
+A result with no findings is not proof of conformance.
+
+## How a check runs
+
+- It runs in a browser context that is separate from the open tabs and their cookies, and discards it afterwards. This is close to incognito mode. The tab used for the check is not shown on the device screen.
+- The width and the device pixel ratio of the viewport match the device screen. The height is an estimate that subtracts the system bars and the browser toolbar.
+- Restrictions such as `--allow-host`, and the network freeze during interaction, work as they do in kikori.
+- For a `localhost` URL, `adb reverse` connects the same port on the device to this computer for the duration of the check, so a development server can be checked in the browser on the device. Only the port of the audited URL is connected. Other ports on `localhost` point at the device itself, so requests to them are blocked.
+- While the port is connected, other apps on the device can reach the server on this computer through it. If the same port was already connected with `adb reverse` before the check, kikori-mobile uses that connection as it is and leaves it in place afterwards.
+- When an allowed host redirects to `localhost` on the device, that request cannot be stopped before it is sent. kikori-mobile sees where it arrived and returns no result for the check.
+
+## What is done to the device
+
+- The chosen browser is brought to the foreground, because it does not accept a remote debugging connection otherwise.
+- While a check runs, a key event is sent every 10 seconds so the screen does not turn off.
+- When the screen is off or the device is locked, the check returns an error and does nothing.
+- Device settings are not changed.
+
+## Open tabs and cookies
+
+Connecting Playwright straight to the remote debugging of a browser gives it control over every open tab and its cookies. kikori-mobile puts a proxy in between that passes only the traffic belonging to the browser context of the check. Open tabs and cookies are not visible to the check, and the browser is neither closed nor reconfigured.
+
+Even so, two cases are not covered. When a check starts, a port to the remote debugging is open on this computer for a few seconds, and other programs on the same computer can connect to it without going through the proxy. And when another app on the device listens while posing as the chosen browser, kikori-mobile may not be able to tell. A browser kept for testing, with no personal data in it, such as a Chrome Beta you do not otherwise use, is the safe choice.
 
 ## Limits
 
-- kikori only reads from the device: the hierarchy, the screen density and, when asked, a screenshot. It does not tap, type or change settings.
-- Only the visible screen is checked. Items of a scrollable area that are off screen do not appear in the hierarchy; the result says so in `notes` when the screen has a scrollable area. The inside of a WebView may be missing.
-- The reading order is estimated from the order of the hierarchy. TalkBack also takes the position on screen and the app's own traversal settings into account, so the order a user hears can differ.
-- The estimate is less reliable for screens built with Jetpack Compose, Flutter, React Native or a WebView, which decide the reading order themselves. kikori guesses the framework from the hierarchy and returns it in `data.framework` with `readingOrderConfidence`.
-- The checks have been tested against saved hierarchies. They have not yet been run against a wide range of real apps.
-- iOS is not supported yet.
+- Only Chromium-based browsers on Android are supported. Firefox uses a different remote debugging mechanism and does not work.
+- The tab under check is not shown on the device screen. Behaviour that only happens in a visible tab, such as the browser toolbar sliding in and out or the screen rotating, is not reproduced.
+- The height of the viewport is an estimate, because the browser does not report the height of its toolbar.
+- Bringing in a logged-in state with `--storage-state` has not been verified yet.
+- Assistive technology on the device is not used. This check does not show how TalkBack actually reads a page.
+
+## Roadmap
+
+- Checking what TalkBack reads is under consideration.
+- Support for iPhone is under consideration.
 
 ## Development
 
-This package lives in the kikori repository and compiles the shared core in `packages/core` into its own output.
+This package lives in the kikori repository. The checks themselves are in `packages/core` and are shared with kikori. kikori-mobile holds the device communication, the proxy and its startup options.
 
 ```sh
-npm ci                                   # at the repository root
+npm ci                                   # run at the repository root
+npx playwright install chromium          # the browser the tests use
 npm test --workspace kikori-mobile
 ```
 
-The tests use saved hierarchies and a stand-in for `adb`, so they need neither a device nor the Android SDK.
+The tests use Chromium on this computer and a stand-in for `adb` in place of a device. They need neither a device nor the Android SDK.
 
 ## License
 

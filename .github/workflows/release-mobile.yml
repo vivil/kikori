@@ -36,6 +36,9 @@ jobs:
             exit 1
           fi
       - run: npm ci
+      # The tests use Chromium in place of a device.
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
       - run: npm test --workspace kikori-mobile
       # Trusted publishing needs npm 11.5.1 or later.
       - run: npm install -g npm@11

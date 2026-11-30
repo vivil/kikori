@@ -1,17 +1,32 @@
 import { detectLang, setLang, type Lang } from "../../core/src/i18n.js";
+import { assertWebSettings, hostList, setWebSettings, splitList, type WebSettings } from "../../core/src/web/settings.js";
+import { assertPackageName, assertSerial } from "./device/android.js";
 
-/** サーバーの起動時に決める設定。どの端末を検査するかは人が決めるもので、ツールの引数からは変えられない。 */
-export interface Settings {
+/**
+ * サーバーの起動時に決める設定。どの端末のどのブラウザで、どのホストを検査するかは人が決めるもので、
+ * ツールの引数からは変えられない。
+ */
+export interface Settings extends WebSettings {
   lang: Lang;
-  /** adb に渡す端末のシリアル番号。null のときは、つながっている唯一の端末を使う。 */
+  /** 検査に使うブラウザのパッケージ名。端末のブラウザには利用者のタブと Cookie があるので、必ず人が選ぶ。 */
+  browser: string | null;
+  /** adb に渡す端末のシリアル番号。null のときは、つながっている 1 台を使う。 */
   serial: string | null;
 }
 
 function fromEnvironment(env: NodeJS.ProcessEnv): Settings {
-  return { lang: detectLang(env), serial: env.KIKORI_ANDROID_SERIAL || null };
+  return {
+    lang: detectLang(env),
+    allowedHosts: hostList(splitList(env.KIKORI_ALLOWED_HOSTS)),
+    allowedFrameHosts: splitList(env.KIKORI_ALLOWED_FRAME_HOSTS),
+    storageState: env.KIKORI_STORAGE_STATE || null,
+    browser: env.KIKORI_ANDROID_BROWSER || null,
+    serial: env.KIKORI_ANDROID_SERIAL || null,
+  };
 }
 
 let current: Settings = fromEnvironment(process.env);
+setWebSettings(current);
 
 export function getSettings(): Settings {
   return current;
@@ -19,31 +34,58 @@ export function getSettings(): Settings {
 
 export function configure(settings: Settings): void {
   current = settings;
+  setWebSettings(settings);
   setLang(settings.lang);
 }
 
-const USAGE_JA = `使い方: kikori-mobile [オプション]
+const USAGE_JA = `使い方: kikori-mobile --browser <パッケージ名> [オプション]
 
-  --lang <ja|en>     検査結果やエラーの文面に使う言語。
-                     指定しないときは、環境の言語設定が日本語なら ja、それ以外は en。
-  --serial <番号>    検査する Android の端末のシリアル番号 (adb devices で確認できる)。
-                     指定しないときは、つながっている唯一の端末を使う。
-  --help             この説明を表示する。
+  --browser <パッケージ名>
+                          検査に使う、Android の端末のブラウザ。Chromium 系のブラウザをパッケージ名で指定する。
+                          例: com.android.chrome  com.chrome.beta  com.brave.browser
+  --serial <番号>         端末のシリアル番号 (adb devices で確かめる)。
+                          指定しないときは、つながっている 1 台を使う。
+  --lang <ja|en>          検査結果やエラーの文面に使う言語。
+                          指定しないときは、環境の言語設定が日本語なら ja、それ以外は en。
+  --allow-host <ホスト>   開いてよいホスト。複数回の指定と、カンマ区切りができる。
+                          指定しないときは、localhost と 127.0.0.1 だけを開く。
+                          * を指定すると、すべてのホストを開く。
+                          例: localhost:3000  example.com  *.example.com
+  --allow-frame-host <ホスト>
+                          ページの中の iframe が読み込んでよいホスト。書き方は --allow-host と同じ。
+                          self は検査しているページと同じホスト、* はすべてのホストを表す。
+                          指定しないときは、iframe の読み込みをすべて止める。
+  --storage-state <パス>  ログイン済みの状態を保存したファイル (Playwright の storageState 形式)。
+  --help                  この説明を表示する。
 
-環境変数 KIKORI_LANG、KIKORI_ANDROID_SERIAL でも指定できる。オプションと環境変数の両方があるときは、オプションを使う。
-Android の検査には、Android SDK の Platform-Tools に含まれる adb が必要。`;
+環境変数 KIKORI_ANDROID_BROWSER、KIKORI_ANDROID_SERIAL、KIKORI_LANG、KIKORI_ALLOWED_HOSTS、
+KIKORI_ALLOWED_FRAME_HOSTS、KIKORI_STORAGE_STATE でも指定できる。オプションと環境変数の両方があるときは、オプションを使う。
+Android SDK の Platform-Tools に含まれる adb が必要。`;
 
-const USAGE_EN = `Usage: kikori-mobile [options]
+const USAGE_EN = `Usage: kikori-mobile --browser <package> [options]
 
-  --lang <ja|en>     Language for results and errors.
-                     Defaults to ja when the system locale is Japanese, otherwise en.
-  --serial <id>      Serial of the Android device to check (see adb devices).
-                     When omitted, the only connected device is used.
-  --help             Show this help.
+  --browser <package>     Browser on the Android device to run the checks in.
+                          Give the package name of a Chromium-based browser.
+                          Examples: com.android.chrome  com.chrome.beta  com.brave.browser
+  --serial <id>           Serial of the device (see adb devices).
+                          When omitted, the only connected device is used.
+  --lang <ja|en>          Language for results and errors.
+                          Defaults to ja when the system locale is Japanese, otherwise en.
+  --allow-host <host>     Host that may be opened. Repeatable, or comma-separated.
+                          When omitted, only localhost and 127.0.0.1 may be opened.
+                          "*" allows every host.
+                          Examples: localhost:3000  example.com  *.example.com
+  --allow-frame-host <host>
+                          Host that iframes in the page may load. Same syntax as --allow-host.
+                          "self" means the host of the audited page, "*" means any host.
+                          When omitted, every iframe load is blocked.
+  --storage-state <path>  File holding a logged-in state (Playwright storageState format).
+  --help                  Show this help.
 
-The same settings can be given with the environment variables KIKORI_LANG and KIKORI_ANDROID_SERIAL.
-Options take precedence.
-The Android checks need adb from the Android SDK Platform-Tools.`;
+The same settings can be given with the environment variables KIKORI_ANDROID_BROWSER,
+KIKORI_ANDROID_SERIAL, KIKORI_LANG, KIKORI_ALLOWED_HOSTS, KIKORI_ALLOWED_FRAME_HOSTS and
+KIKORI_STORAGE_STATE. Options take precedence.
+adb from the Android SDK Platform-Tools is required.`;
 
 export function usage(language: Lang): string {
   return language === "ja" ? USAGE_JA : USAGE_EN;
@@ -53,6 +95,8 @@ export function usage(language: Lang): string {
 export function parseArgs(argv: string[], env: NodeJS.ProcessEnv = process.env): { settings: Settings; help: boolean } {
   const settings = fromEnvironment(env);
   const say = (ja: string, en: string): string => (settings.lang === "ja" ? ja : en);
+  const hosts: string[] = [];
+  const frameHosts: string[] = [];
   let help = false;
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i]!;
@@ -69,8 +113,20 @@ export function parseArgs(argv: string[], env: NodeJS.ProcessEnv = process.env):
         settings.lang = chosen;
         break;
       }
+      case "--browser":
+        settings.browser = value();
+        break;
       case "--serial":
         settings.serial = value();
+        break;
+      case "--allow-host":
+        hosts.push(...splitList(value()));
+        break;
+      case "--allow-frame-host":
+        frameHosts.push(...splitList(value()));
+        break;
+      case "--storage-state":
+        settings.storageState = value();
         break;
       case "--help":
       case "-h":
@@ -79,6 +135,15 @@ export function parseArgs(argv: string[], env: NodeJS.ProcessEnv = process.env):
       default:
         throw new Error(say(`知らないオプションです: ${arg}`, `Unknown option: ${arg}`));
     }
+  }
+  if (hosts.length > 0) settings.allowedHosts = hostList(hosts);
+  if (frameHosts.length > 0) settings.allowedFrameHosts = frameHosts;
+  // adb の引数になる値なので、起動時に書式を確かめる。
+  if (settings.browser !== null) assertPackageName(settings.browser);
+  if (settings.serial !== null) assertSerial(settings.serial);
+  assertWebSettings(settings, settings.lang);
+  if (!help && settings.browser === null) {
+    throw new Error(say("検査に使うブラウザを --browser で指定してください (例: --browser com.android.chrome)。", "Choose the browser to run the checks in with --browser (for example --browser com.android.chrome)."));
   }
   return { settings, help };
 }
