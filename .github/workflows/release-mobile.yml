@@ -42,4 +42,7 @@ jobs:
       - run: npm test --workspace kikori-mobile
       # Trusted publishing needs npm 11.5.1 or later.
       - run: npm install -g npm@11
-      - run: npm publish --workspace kikori-mobile --access public
+      # Run in the package directory, as release.yml does for kikori. With --workspace from the root,
+      # the publish stopped with ENEEDAUTH before it reached the registry.
+      - run: npm publish --access public
+        working-directory: packages/mobile
