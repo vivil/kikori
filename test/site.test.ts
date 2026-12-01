@@ -3,10 +3,10 @@ import { readFile } from "node:fs/promises";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { after, before, test } from "node:test";
-import { checkKeyboardFocus } from "../src/checks/focus.js";
-import { checkPresentation } from "../src/checks/presentation.js";
-import { collectEvidence } from "../src/evidence.js";
-import { auditSite, comparePages, type PageSnapshot, type SiteResult } from "../src/checks/site.js";
+import { checkKeyboardFocus } from "../packages/core/src/web/checks/focus.js";
+import { checkPresentation } from "../packages/core/src/web/checks/presentation.js";
+import { collectEvidence } from "../packages/core/src/web/evidence.js";
+import { auditSite, comparePages, type PageSnapshot, type SiteResult } from "../packages/core/src/web/checks/site.js";
 
 const fixtures = new URL("../../test/fixtures/", import.meta.url);
 let server: Server;

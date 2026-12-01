@@ -1,7 +1,7 @@
 {
   "name": "kikori-mobile",
-  "version": "0.1.0",
-  "description": "Kikori for mobile apps: an experimental MCP server that checks the screen of an Android app against WCAG",
+  "version": "0.2.0",
+  "description": "Kikori for mobile browsers: an MCP server that checks web pages against WCAG in a browser on an Android device",
   "keywords": [
     "mcp",
     "model-context-protocol",
@@ -9,7 +9,8 @@
     "a11y",
     "wcag",
     "android",
-    "talkback",
+    "mobile",
+    "chrome",
     "audit"
   ],
   "license": "MIT",
@@ -45,6 +46,12 @@
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.2",
+    "axe-core": "^4.14.1",
+    "playwright": "^1.63.0",
+    "ws": "^8.23.1",
     "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/ws": "^8.18.2"
   }
 }

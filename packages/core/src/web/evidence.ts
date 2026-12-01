@@ -1,7 +1,7 @@
-import { withPage } from "./browser.js";
-import { getSettings } from "./config.js";
-import { lang, tr } from "../packages/core/src/i18n.js";
-import { criterion, type SuccessCriterion } from "../packages/core/src/criteria.js";
+import { getPlatform, withPage } from "./page.js";
+import { getWebSettings } from "./settings.js";
+import { lang, tr } from "../i18n.js";
+import { criterion, type SuccessCriterion } from "../criteria.js";
 
 export interface EvidenceOptions {
   url: string;
@@ -137,7 +137,7 @@ export async function collectEvidence(options: EvidenceOptions): Promise<Evidenc
     const raw = await page.evaluate(collectRaw, lang());
     if (wanted.includes("2.4.4") || wanted.includes("2.4.9")) {
       // ログイン状態を読み込んでいるときは、リンク先を取りにいかない。ログアウトのような操作を起こしかねないため。
-      const destinations = getSettings().storageState ? {} : await page.evaluate(fetchDestinations, sameNameTargets(raw.links));
+      const destinations = getWebSettings().storageState ? {} : await page.evaluate(fetchDestinations, sameNameTargets(raw.links));
       for (const link of raw.links) {
         const found = link.url ? destinations[link.url] : undefined;
         if (found) link.destination = found;
@@ -172,17 +172,23 @@ export async function collectEvidence(options: EvidenceOptions): Promise<Evidenc
     if (options.screenshot !== false) {
       const height = await page.evaluate(() => document.documentElement.scrollHeight);
       const clipped = Math.min(height, MAX_SCREENSHOT_HEIGHT);
+      // ビューポートの外を撮れないブラウザでは、ビューポートだけを撮る。
+      const visible = getPlatform().capturesBeyondViewport ? null : await page.evaluate(() => ({ width: window.innerWidth, height: window.innerHeight }));
       const buffer = await page.screenshot({
         type: "jpeg",
         quality: 70,
-        fullPage: true,
-        clip: { x: 0, y: 0, width: 1280, height: clipped },
         animations: "disabled",
+        ...(visible ? {} : { fullPage: true, clip: { x: 0, y: 0, width: 1280, height: clipped } }),
       });
       screenshots.push({
         data: buffer.toString("base64"),
         mimeType: "image/jpeg",
-        description: tr(`ページ全体 (幅 1280px、高さ ${clipped}px${height > clipped ? `。全体は ${height}px あり、下の部分は切れています` : ""})`, `Full page (1280px wide, ${clipped}px high${height > clipped ? `; the page is ${height}px high and the lower part is cut off` : ""})`),
+        description: visible
+          ? tr(
+              `表示領域 (幅 ${visible.width}px、高さ ${visible.height}px)。ページ全体は ${height}px あります。このブラウザではページ全体を 1 枚に撮れないので、先頭の画面だけです`,
+              `Viewport (${visible.width}px wide, ${visible.height}px high). The page is ${height}px high. This browser cannot capture the whole page in one image, so this is only the first screen`,
+            )
+          : tr(`ページ全体 (幅 1280px、高さ ${clipped}px${height > clipped ? `。全体は ${height}px あり、下の部分は切れています` : ""})`, `Full page (1280px wide, ${clipped}px high${height > clipped ? `; the page is ${height}px high and the lower part is cut off` : ""})`),
       });
     }
 
@@ -210,6 +216,18 @@ export interface CaptureOptions {
 export async function captureScreenshot(options: CaptureOptions): Promise<Screenshot> {
   const viewport = { width: options.width ?? 1280, height: options.height ?? 720 };
   return withPage({ ...options, viewport }, async (page) => {
+    if (!getPlatform().capturesBeyondViewport) {
+      // ビューポートの外を撮れないブラウザでは、要素を指定されたら、そこまでスクロールしてビューポートを撮る。
+      if (options.selector) await page.locator(options.selector).first().scrollIntoViewIfNeeded({ timeout: 5000 });
+      const buffer = await page.screenshot({ type: "jpeg", quality: 80, animations: "disabled" });
+      const width = await page.evaluate(() => window.innerWidth);
+      const what = options.selector ? tr(`${options.selector} までスクロールした表示領域`, `Viewport scrolled to ${options.selector}`) : tr("表示領域", "Viewport");
+      return {
+        data: buffer.toString("base64"),
+        mimeType: "image/jpeg",
+        description: tr(`${what} (幅 ${width}px)。このブラウザでは、要素だけの切り出しと、ページ全体の撮影はできません`, `${what} (${width}px wide). This browser cannot crop to an element or capture the whole page`),
+      };
+    }
     if (options.selector) {
       const locator = page.locator(options.selector).first();
       await locator.scrollIntoViewIfNeeded({ timeout: 5000 });

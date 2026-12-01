@@ -2,11 +2,11 @@ import assert from "node:assert/strict";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { after, before, test } from "node:test";
-import { checkAxe } from "../src/checks/axe.js";
-import { checkKeyboardFocus } from "../src/checks/focus.js";
-import { checkPresentation } from "../src/checks/presentation.js";
-import { checkReflow } from "../src/checks/reflow.js";
-import { checkTextSpacing } from "../src/checks/textSpacing.js";
+import { checkAxe } from "../packages/core/src/web/checks/axe.js";
+import { checkKeyboardFocus } from "../packages/core/src/web/checks/focus.js";
+import { checkPresentation } from "../packages/core/src/web/checks/presentation.js";
+import { checkReflow } from "../packages/core/src/web/checks/reflow.js";
+import { checkTextSpacing } from "../packages/core/src/web/checks/textSpacing.js";
 import { configure, getSettings } from "../src/config.js";
 import type { CheckResult, Severity } from "../packages/core/src/types.js";
 

@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { configure, getSettings, parseArgs, usage } from "./config.js";
+import { useDesktop } from "./desktop.js";
 import { installBrowser } from "./install.js";
 import { createServer } from "./server.js";
 
@@ -22,5 +23,6 @@ try {
   process.exit(2);
 }
 
+useDesktop();
 const server = createServer();
 await server.connect(new StdioServerTransport());

@@ -14,6 +14,8 @@ Claude Code などのエージェントから呼び出すと、指摘が達成�
 
 機械的に判定できない達成基準は、判断材料とスクリーンショットを返し、呼び出したモデルに判断させます。自動検査とモデルの判断を合わせて、すべての達成基準に結論を出せます。
 
+kikori はこのコンピューターのブラウザで検査します。Android の端末のブラウザで検査するには、同じ検査を端末で動かす [kikori-mobile](packages/mobile/README.ja.md) を使います。
+
 名前は、斧 (axe) を振るう木こりから取りました。axe-core を道具として使い、axe だけでは届かない検査まで行います。Deque Systems 社および axe-core の公式の製品ではありません。
 
 ## 検査できること
@@ -330,7 +332,7 @@ claude mcp add kikori -- npx -y kikori --allow-host app.example.com --storage-st
 - ホバーで現れる内容は、250 ミリ秒以内に表示されるものだけを検出します。`title` 属性によるブラウザ標準の説明は対象外です。
 - React、Vue、Angular のサンプルで、フレームワーク経由のイベント処理を検出できることを確かめています。React はイベントを 1 か所でまとめて受けるため、要素に付いた内部のプロパティから処理を読み取ります。同じ作りでプロパティを読めないフレームワークでは、2.5.1 と 2.5.2 が `needs_judgment` になります。
 - `window` に直接登録したポインタの処理は検出できません。Playwright 自身が `window` に登録する処理と区別できないためです。
-- 検査は Chromium だけで行います。
+- 検査はこのコンピューターの Chromium だけで行います。端末のブラウザのエンジン、フォント、画面の大きさでの結果は、[kikori-mobile](packages/mobile/README.ja.md) で確かめてください。
 - 指摘が 0 件でも、達成基準を満たす保証にはなりません。最後は人の目と支援技術で確認してください。
 
 ## 精度
@@ -358,6 +360,14 @@ claude mcp add kikori -- npx -y kikori --allow-host app.example.com --storage-st
 これは、正式な ACT の実装報告ではありません。計測の方法と限界、ルールごとの数字は [docs/act-results.md](docs/act-results.md) (英語) にあります。
 
 ## 開発
+
+このリポジトリには、2 つのパッケージがあります。kikori は PC のブラウザで、[kikori-mobile](packages/mobile/README.ja.md) は Android の端末のブラウザで検査します。
+
+| 場所 | 内容 |
+|---|---|
+| `packages/core` | 両方のパッケージが使うもの。検査、ページを開くときの制限、ツールの定義、達成基準の一覧です。単独では公開せず、各パッケージが自分の成果物に含めます |
+| `src` | kikori に固有のもの。ブラウザの起動、`file` の URL の扱い、起動時のオプションです |
+| `packages/mobile` | kikori-mobile に固有のもの。端末とのやりとりと、起動時のオプションです |
 
 kikori 自体を開発するときは、ソースからビルドします。
 
@@ -392,7 +402,6 @@ kikori-mobile は、本体とは別にバージョンを付けて公開します
 
 ## 今後の予定
 
-- モバイルアプリは、別の試験的なパッケージ [kikori-mobile](packages/mobile/README.ja.md) で扱います。いまは Android のアプリの画面を検査できます。文字を大きくしたときに切れる文字の検査と、iOS への対応を、そちらに追加する予定です。
 - 日本語の読み上げで起きやすい誤読の検出を追加します。
 
 ## ライセンス

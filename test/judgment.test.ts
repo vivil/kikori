@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { auditPage } from "../src/checks/audit.js";
-import { checkInteraction } from "../src/checks/interaction.js";
-import { captureScreenshot, collectEvidence } from "../src/evidence.js";
+import { auditPage } from "../packages/core/src/web/checks/audit.js";
+import { checkInteraction } from "../packages/core/src/web/checks/interaction.js";
+import { captureScreenshot, collectEvidence } from "../packages/core/src/web/evidence.js";
 import type { CheckResult, Severity } from "../packages/core/src/types.js";
 
 const fixture = (name: string): string => new URL(`../../test/fixtures/${name}`, import.meta.url).href;

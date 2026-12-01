@@ -1,15 +1,16 @@
-import { tr } from "../../packages/core/src/i18n.js";
+import { tr } from "../../i18n.js";
+import { getPlatform } from "../page.js";
 import { checkAxe } from "./axe.js";
 import { checkKeyboardFocus } from "./focus.js";
 import { checkInteraction } from "./interaction.js";
 import { checkPresentation } from "./presentation.js";
 import { checkReflow } from "./reflow.js";
 import { checkTextSpacing } from "./textSpacing.js";
-import { type Level, type WcagVersion } from "../../packages/core/src/criteria.js";
+import { type Level, type WcagVersion } from "../../criteria.js";
 import { ALWAYS_JUDGED } from "../evidence.js";
-import { limitToLevel, summarizeCriteria as summarize, type CriteriaSummary, type CriterionRow, type CriterionStatus, type Judgment, type Verdict } from "../../packages/core/src/summary.js";
-import { CORE_VERSION } from "../../packages/core/src/version.js";
-import { type CheckResult } from "../../packages/core/src/types.js";
+import { limitToLevel, summarizeCriteria as summarize, type CriteriaSummary, type CriterionRow, type CriterionStatus, type Judgment, type Verdict } from "../../summary.js";
+import { CORE_VERSION } from "../../version.js";
+import { type CheckResult } from "../../types.js";
 
 export { limitToLevel };
 export type { CriteriaSummary, CriterionRow, CriterionStatus, Judgment, Verdict };
@@ -67,11 +68,23 @@ export async function auditPage(options: AuditOptions): Promise<AuditResult> {
   const presentation = checkPresentation(options);
   presentation.catch(() => undefined);
   const axe = await checkAxe({ ...options, level, wcag: version });
-  const reflow = await checkReflow(options);
+  // このプラットフォームで使えない検査は飛ばし、そのことを結果に書く。
+  const unsupported = getPlatform().unsupported;
+  const reflow = unsupported.has("check_reflow") ? null : await checkReflow(options);
   const textSpacing = await checkTextSpacing(options);
-  const focus = await checkKeyboardFocus(options);
+  const focus = unsupported.has("check_keyboard_focus") ? null : await checkKeyboardFocus(options);
   const interaction = await checkInteraction(options);
-  const raw = [axe, reflow, textSpacing, focus, await presentation, interaction];
+  const skipped = ["check_reflow", "check_keyboard_focus"].filter((tool) => unsupported.has(tool));
+  if (skipped.length > 0) {
+    axe.notes = [
+      ...(axe.notes ?? []),
+      tr(
+        `このブラウザでは使えないので、${skipped.join("、")} を実行していません。これらの検査が調べる達成基準は、この結果では調べていません。`,
+        `${skipped.join(", ")} cannot be used in this browser and were not run. This result does not cover the criteria they check.`,
+      ),
+    ];
+  }
+  const raw = [axe, reflow, textSpacing, focus, await presentation, interaction].filter((result): result is CheckResult => result !== null);
 
   // 目標のレベルを超える達成基準の指摘は、判定にも一覧にも含めない。
   const results = raw.map((result) => limitToLevel(result, level));

@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { checkAxe } from "../src/checks/axe.js";
-import { checkKeyboardFocus } from "../src/checks/focus.js";
-import { checkInteraction } from "../src/checks/interaction.js";
-import { checkPresentation } from "../src/checks/presentation.js";
+import { checkAxe } from "../packages/core/src/web/checks/axe.js";
+import { checkKeyboardFocus } from "../packages/core/src/web/checks/focus.js";
+import { checkInteraction } from "../packages/core/src/web/checks/interaction.js";
+import { checkPresentation } from "../packages/core/src/web/checks/presentation.js";
 
 // React、Vue、Angular で同じ不具合を仕込んだサンプル。どれでも同じ指摘が出ることを確かめる。
 // まとめたスクリプトは scripts/build-fixtures.mjs が作る。

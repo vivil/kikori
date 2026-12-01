@@ -1,8 +1,8 @@
-import { tr } from "../../packages/core/src/i18n.js";
+import { tr } from "../../i18n.js";
 import type { Page } from "playwright";
-import { freezeNetwork, withPage } from "../browser.js";
-import { getSettings } from "../config.js";
-import { SC, summarize, type CheckResult, type Finding } from "../../packages/core/src/types.js";
+import { freezeNetwork, withPage } from "../page.js";
+import { getWebSettings } from "../settings.js";
+import { SC, summarize, type CheckResult, type Finding } from "../../types.js";
 import type { ElementInfo } from "../helpers.js";
 import { collectListeners } from "../listeners.js";
 
@@ -232,7 +232,7 @@ export async function checkInteraction(options: InteractionOptions): Promise<Che
     // --- 2.1.4: 文字キーだけで動くショートカットがないか ---
     // ログイン済みの状態で操作を試す間は、通信をすべて止める。画像の読み込みや送信用の API を使っても、
     // 本人の権限で設定の切り替えなどを実行できないようにする。
-    if (getSettings().storageState !== null) {
+    if (getWebSettings().storageState !== null) {
       freezeNetwork(page);
       notes.push(
         tr(

@@ -1,11 +1,8 @@
-import { tr } from "../packages/core/src/i18n.js";
-import { readFileSync, realpathSync } from "node:fs";
-import path from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
-import { chromium, type Browser, type BrowserContextOptions, type Page, type WebSocketRoute } from "playwright";
-import { filterStorageState, getSettings, isFrameHostAllowed, isHostAllowed, type StorageState } from "./config.js";
+import { tr } from "../i18n.js";
+import { readFileSync } from "node:fs";
+import type { Browser, BrowserContext, BrowserContextOptions, Page, WebSocketRoute } from "playwright";
 import { installHelpers } from "./helpers.js";
-import { launchWithInstall, MissingBrowserError } from "./install.js";
+import { filterStorageState, getWebSettings, isFrameHostAllowed, isHostAllowed, type StorageState } from "./settings.js";
 
 export interface PageOptions {
   url: string;
@@ -17,80 +14,60 @@ export interface PageOptions {
   timeoutMs?: number;
 }
 
-const ALLOWED_PROTOCOLS = new Set(["http:", "https:", "file:"]);
-
-const HTML_EXTENSIONS = new Set([".html", ".htm", ".xhtml"]);
-
-/** file: の URL で開いてよいディレクトリ。既定では、サーバーを起動したディレクトリ。 */
-function fileRoot(): string {
-  return realpathSync(getSettings().fileRoot ?? process.cwd());
+/** 検査のために開いたブラウザ。開き方と閉じ方は、プラットフォームが決める。 */
+export interface OpenedBrowser {
+  browser: Browser;
+  /** ビューポートなど、ページを開く条件 */
+  context: BrowserContextOptions;
+  /** 検査が求めた大きさと違うビューポートで開いたときの、実際の大きさ */
+  viewport?: { width: number; height: number };
+  /** 結果に添える補足 */
+  note?: string;
+  /** ホストの制限に加えて、このブラウザで止める宛先があれば、ここで判定する。false を返した宛先には通信させない。 */
+  allows?: (target: URL) => boolean;
+  close(): Promise<void>;
 }
 
 /**
- * 検査結果には画面の画像や文章が含まれる。file: の URL を無制限に受け付けると、
- * 呼び出し側のモデルがだまされたときに、鍵や設定ファイルの中身を読み出す経路になる。
- * そのため、許可したディレクトリの中にある HTML ファイルだけを開く。
+ * プラットフォームごとに違う部分。検査は、ここから受け取ったブラウザのページに対して行う。
+ * ブラウザの起動や端末とのやりとりは、それぞれのパッケージが持つ。
  */
-function resolveAllowedFile(url: URL): URL {
-  if (!getSettings().allowFile) {
-    throw new Error(tr("このサーバーは、file: の URL を受け付けない設定で起動されています。", "This server was started with file: URLs disabled."));
-  }
-  // ホスト名つきの file: URL は、Windows ではネットワーク上の共有フォルダを指す。開こうとするだけで
-  // 認証情報が外へ送られることがあるので、ファイルに触れる前に断る。
-  if (url.hostname !== "" && url.hostname !== "localhost") {
-    throw new Error(tr("ホスト名つきの file: URL は開けません。", "file: URLs with a host name cannot be opened."));
-  }
-  const root = fileRoot();
-  const outside = (candidate: string): boolean => {
-    const relative = path.relative(root, candidate);
-    return relative.startsWith("..") || path.isAbsolute(relative);
-  };
-  const outsideError = (): Error =>
-    new Error(
-      tr(
-        `file: の URL は ${root} の中だけを開けます。別の場所を検査するには、起動時のオプション --file-root で指定してください。`,
-        `file: URLs may only be opened inside ${root}. To audit another location, start the server with --file-root.`,
-      ),
-    );
-  // まず文字列の上で範囲を確かめ、範囲の外のパスにはファイルシステムの問い合わせをしない。
-  const lexical = path.resolve(fileURLToPath(url));
-  if (lexical.startsWith("\\\\") || lexical.startsWith("//") || outside(lexical)) throw outsideError();
-  let real: string;
-  try {
-    real = realpathSync(lexical);
-  } catch {
-    throw new Error(tr(`ファイルが見つかりません: ${url.pathname}`, `File not found: ${url.pathname}`));
-  }
-  // リンクをたどった先も、範囲の中にあることを確かめる。
-  if (outside(real)) throw outsideError();
-  if (!HTML_EXTENSIONS.has(path.extname(real).toLowerCase())) {
-    throw new Error(tr("file: の URL で開けるのは、拡張子が .html、.htm、.xhtml のファイルだけです。", "Only .html, .htm and .xhtml files may be opened through file: URLs."));
-  }
-  // 確かめたあとでリンク先を差し替えられないよう、解決済みの実体のパスを開く。
-  const resolved = pathToFileURL(real);
-  resolved.search = url.search;
-  resolved.hash = url.hash;
-  return resolved;
+export interface Platform {
+  /** 検査に使うブラウザを開く。url は検査するページ、viewport は検査が求める表示の大きさ。 */
+  open(request: { url: URL; viewport: { width: number; height: number } }): Promise<OpenedBrowser>;
+  /** file: の URL を開けるか */
+  opensFiles: boolean;
+  /** file: の URL を、開いてよい実体の URL に直す。開けないときは例外を投げる。 */
+  resolveFile(url: URL): URL;
+  /** file: のページが読み込むファイルが、開いてよい範囲にあるか。拡張子は問わない。 */
+  fileResourceAllowed(url: URL): boolean;
+  /** ビューポートの外 (ページ全体や、ビューポートより大きい要素) を撮れるか */
+  capturesBeyondViewport: boolean;
+  /** 使えないツールの名前と、その理由。ここにあるツールは登録せず、audit_page でも実行しない。 */
+  unsupported: ReadonlyMap<string, () => string>;
 }
 
-/** file: の URL が、許可したディレクトリの中の実在するファイルを指しているか。拡張子は問わない。 */
-function isInsideFileRoot(url: URL): boolean {
-  if (!getSettings().allowFile || (url.hostname !== "" && url.hostname !== "localhost")) return false;
-  try {
-    const root = fileRoot();
-    const outside = (candidate: string): boolean => {
-      const relative = path.relative(root, candidate);
-      return relative.startsWith("..") || path.isAbsolute(relative);
-    };
-    const lexical = path.resolve(fileURLToPath(url));
-    return !outside(lexical) && !outside(realpathSync(lexical));
-  } catch {
-    return false;
-  }
+let platform: Platform | undefined;
+
+export function setPlatform(next: Platform): void {
+  platform = next;
 }
+
+export function getPlatform(): Platform {
+  if (!platform) throw new Error("No platform has been set. Call setPlatform() before running a check.");
+  return platform;
+}
+
+/** このプラットフォームで使えない検査なら、理由を添えて断る。 */
+export function assertSupported(tool: string): void {
+  const why = getPlatform().unsupported.get(tool);
+  if (why) throw new Error(tr(`${tool} は、このブラウザでの検査には対応していません。${why()}`, `${tool} is not supported in this browser. ${why()}`));
+}
+
+const ALLOWED_PROTOCOLS = new Set(["http:", "https:", "file:"]);
 
 function hostNotAllowed(url: URL): string {
-  const allowed = getSettings().allowedHosts ?? [];
+  const allowed = getWebSettings().allowedHosts ?? [];
   return tr(
     `${url.host} は、このサーバーが開いてよいホストに含まれていません (許可: ${allowed.join("、")})。対象を増やすには、起動時のオプション --allow-host で指定してください。`,
     `${url.host} is not among the hosts this server may open (allowed: ${allowed.join(", ")}). To add it, start the server with --allow-host.`,
@@ -107,7 +84,7 @@ export function assertAllowedUrl(raw: string): URL {
   if (!ALLOWED_PROTOCOLS.has(url.protocol)) {
     throw new Error(tr(`対応していない URL スキームです: ${url.protocol} (http / https / file のみ)`, `Unsupported URL scheme: ${url.protocol} (only http, https and file)`));
   }
-  if (url.protocol === "file:") return resolveAllowedFile(url);
+  if (url.protocol === "file:") return getPlatform().resolveFile(url);
   if (!isHostAllowed(url)) throw new Error(hostNotAllowed(url));
   return url;
 }
@@ -160,55 +137,40 @@ function addNote(result: unknown, note: string): void {
 }
 
 /**
- * ページを開いて検査関数を実行する。呼び出しごとにブラウザを起動して閉じるので、
+ * ページを開いて検査関数を実行する。呼び出しごとにブラウザを開いて閉じるので、
  * 検査どうしが Cookie やフォーカス状態を引き継ぐことはない。
  */
 export async function withPage<T>(options: PageOptions, run: (page: Page) => Promise<T>): Promise<T> {
   const url = assertAllowedUrl(options.url);
   const timeout = options.timeoutMs ?? 30_000;
-  let browser: Browser | undefined;
+  let opened: OpenedBrowser | undefined;
+  let context: BrowserContext | undefined;
   try {
-    try {
-      // ブラウザ本体がまだなければ、設定に応じて、ここで 1 度だけ取得する。
-      browser = await launchWithInstall(() => chromium.launch(), getSettings().autoInstall);
-    } catch (error) {
-      if (!(error instanceof MissingBrowserError)) throw error;
-      throw new Error(
-        error.downloadFailure
-          ? tr(
-              `検査に使うブラウザを自動で取得できませんでした (${error.downloadFailure})。ネットワークを確かめ、\`npx kikori install\` を実行してから、もう一度試してください。`,
-              `The browser used for the checks could not be downloaded automatically (${error.downloadFailure}). Check the network, run \`npx kikori install\`, then try again.`,
-            )
-          : tr(
-              "検査に使うブラウザが入っていません。`npx kikori install` を実行してから、もう一度試してください。",
-              "The browser used for the checks is not installed. Run `npx kikori install`, then try again.",
-            ),
-      );
-    }
-    const statePath = getSettings().storageState;
+    opened = await getPlatform().open({ url, viewport: options.viewport });
+    const browser = opened.browser;
+    const statePath = getWebSettings().storageState;
     const storageState = statePath
       ? (filterStorageState(JSON.parse(readFileSync(statePath, "utf8")) as StorageState) as NonNullable<BrowserContextOptions["storageState"]>)
       : undefined;
-    const context = await browser.newContext({
-      viewport: options.viewport,
-      deviceScaleFactor: 1,
-      // デスクトップで拡大したときの挙動を再現するため、モバイル扱いにはしない。
-      isMobile: false,
+    context = await browser.newContext({
+      ...opened.context,
       reducedMotion: "reduce",
       // Service Worker が出す要求は、下の確認を通らない。宛先の制限をすり抜けないよう、登録させない。
       serviceWorkers: "block",
       // ログイン済みの状態を読み込む。開いてよいホストに属さない Cookie は、持ち込まない。
       ...(storageState ? { storageState } : {}),
     });
+    const allowsHere = opened.allows;
     const SAFE_SCHEMES = new Set(["about:", "data:", "blob:", "chrome-error:"]);
     /** iframe が読み込んでよい URL か。data: や about:blank は親のページ自身の内容なので止めない。 */
     const frameAllowed = (target: URL): boolean => {
+      if (allowsHere && !allowsHere(target)) return false;
       if (/^https?:$/.test(target.protocol)) return isFrameHostAllowed(target, url);
       if (target.protocol !== "file:") return SAFE_SCHEMES.has(target.protocol);
-      const frames = getSettings().allowedFrameHosts;
+      const frames = getWebSettings().allowedFrameHosts;
       if (url.protocol !== "file:" || !(frames.includes("self") || frames.includes("*"))) return false;
       try {
-        resolveAllowedFile(target);
+        getPlatform().resolveFile(target);
         return true;
       } catch {
         return false;
@@ -219,11 +181,12 @@ export async function withPage<T>(options: PageOptions, run: (page: Page) => Pro
      * HTML ファイルへ移る場合だけを認める。
      */
     const topAllowed = (target: URL): boolean => {
+      if (allowsHere && !allowsHere(target)) return false;
       if (/^https?:$/.test(target.protocol)) return isHostAllowed(target);
       if (target.protocol === "file:") {
         if (url.protocol !== "file:") return false;
         try {
-          resolveAllowedFile(target);
+          getPlatform().resolveFile(target);
           return true;
         } catch {
           return false;
@@ -238,8 +201,9 @@ export async function withPage<T>(options: PageOptions, run: (page: Page) => Pro
      * file: は、許可したディレクトリの中であれば、HTML 以外のファイルも読み込める。
      */
     const resourceAllowed = (target: URL): boolean => {
+      if (allowsHere && !allowsHere(target)) return false;
       if (/^(https?|wss?):$/.test(target.protocol)) return isHostAllowed(target);
-      if (target.protocol === "file:") return url.protocol === "file:" && isInsideFileRoot(target);
+      if (target.protocol === "file:") return url.protocol === "file:" && getPlatform().fileResourceAllowed(target);
       return SAFE_SCHEMES.has(target.protocol);
     };
     const blockedResources = new Set<string>();
@@ -249,7 +213,8 @@ export async function withPage<T>(options: PageOptions, run: (page: Page) => Pro
     let page!: Page;
 
     // すべての要求を、送る前に確かめる。
-    await context.route("**/*", (route) => {
+    const created = context;
+    await created.route("**/*", (route) => {
       const request = route.request();
       let target: URL;
       try {
@@ -275,7 +240,7 @@ export async function withPage<T>(options: PageOptions, run: (page: Page) => Pro
       return route.abort("blockedbyclient");
     });
     // WebSocket は上の仕組みを通らないので、別に確かめる。
-    await context.routeWebSocket(/.*/, (ws) => {
+    await created.routeWebSocket(/.*/, (ws) => {
       let allowed = false;
       try {
         allowed = resourceAllowed(new URL(ws.url()));
@@ -293,7 +258,7 @@ export async function withPage<T>(options: PageOptions, run: (page: Page) => Pro
       }
     });
 
-    page = await context.newPage();
+    page = await created.newPage();
     page.setDefaultTimeout(timeout);
     socketsOf.set(page, sockets);
 
@@ -361,6 +326,9 @@ export async function withPage<T>(options: PageOptions, run: (page: Page) => Pro
     assertStayed();
     const result = await run(page);
     assertStayed();
+    // 結果の viewport は検査が求めた値なので、違う大きさで開いたときは実際の値に置き換える。
+    if (opened.viewport && typeof result === "object" && result !== null && "viewport" in result) (result as { viewport: unknown }).viewport = opened.viewport;
+    if (opened.note) addNote(result, opened.note);
     if (blockedResources.size > 0) {
       const hosts = [...blockedResources].slice(0, 8).join(tr("、", ", "));
       addNote(
@@ -376,6 +344,7 @@ export async function withPage<T>(options: PageOptions, run: (page: Page) => Pro
     }
     return result;
   } finally {
-    await browser?.close();
+    await context?.close().catch(() => undefined);
+    await opened?.close();
   }
 }

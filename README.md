@@ -14,6 +14,8 @@ When an agent such as Claude Code calls it, findings come back with the success 
 
 For criteria that cannot be decided mechanically, kikori returns evidence and screenshots and lets the calling model judge. Automated checks and model judgments together reach a conclusion for every success criterion.
 
+kikori checks pages in a browser on this computer. To check them in a browser on an Android device, use [kikori-mobile](packages/mobile/README.md), which runs the same checks on the device.
+
 The name comes from the lumberjack who swings the axe: kikori uses axe-core as one of its tools and goes on to check what axe alone cannot reach. It is not an official product of Deque Systems or of axe-core.
 
 ## What it checks
@@ -330,7 +332,7 @@ There are two severities.
 - Hover content is detected only if it appears within 250 milliseconds. Native tooltips from the `title` attribute are out of scope.
 - Detection of framework event handlers has been verified with React, Vue and Angular samples. React receives events in one place, so handlers are read from internal properties on the elements. With a framework built the same way whose properties cannot be read, 2.5.1 and 2.5.2 become `needs_judgment`.
 - Pointer handlers registered directly on `window` are not detected, because they cannot be told apart from the ones Playwright registers there.
-- Checks run in Chromium only.
+- Checks run only in Chromium on this computer. For results under the engine, fonts and screen size of a browser on a device, use [kikori-mobile](packages/mobile/README.md).
 - Zero findings is not a guarantee that a criterion is satisfied. Finish with human eyes and assistive technology.
 
 ## Accuracy
@@ -358,6 +360,14 @@ The judgment finds more failures and costs some precision: 6 of the 7 false alar
 This is not a formal ACT implementation report. The method, its limits and the numbers for every rule are in [docs/act-results.md](docs/act-results.md).
 
 ## Development
+
+This repository holds two packages. kikori checks pages in a desktop browser, and [kikori-mobile](packages/mobile/README.md) checks them in a browser on an Android device.
+
+| Location | Contents |
+|---|---|
+| `packages/core` | What both packages use: the checks, the restrictions a page is opened under, the tool definitions and the catalogue of success criteria. It is not published on its own; each package compiles it into its own output |
+| `src` | What is specific to kikori: launching the browser, handling `file` URLs and its startup options |
+| `packages/mobile` | What is specific to kikori-mobile: talking to the device and its startup options |
 
 To work on kikori itself, build it from source.
 
@@ -392,7 +402,6 @@ kikori-mobile is versioned and released on its own. Update `version` in `package
 
 ## Roadmap
 
-- Mobile apps are handled by a separate, experimental package, [kikori-mobile](packages/mobile/README.md), which checks the screen of an Android app. Planned there: text clipping at a larger font scale, and iOS.
 - Detection of misreadings that are common when Japanese text is read aloud.
 
 ## License

@@ -1,6 +1,6 @@
-import { tr } from "../../packages/core/src/i18n.js";
-import { withPage } from "../browser.js";
-import { SC, summarize, type CheckResult, type Finding } from "../../packages/core/src/types.js";
+import { tr } from "../../i18n.js";
+import { assertSupported, withPage } from "../page.js";
+import { SC, summarize, type CheckResult, type Finding } from "../../types.js";
 import type { ElementInfo } from "../helpers.js";
 
 export interface ReflowOptions {
@@ -37,6 +37,7 @@ const TEXT_LIMIT = 3000;
 const MAX_REPORTED = 20;
 
 export async function checkReflow(options: ReflowOptions): Promise<CheckResult> {
+  assertSupported("check_reflow");
   const viewport = { width: options.width ?? 320, height: options.height ?? 256 };
 
   return withPage({ ...options, viewport: BASELINE }, async (page) => {

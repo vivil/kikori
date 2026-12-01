@@ -35,5 +35,5 @@ jobs:
       - name: Install Chromium
         run: npx playwright install --with-deps chromium
       - run: npm test
-      # The mobile package needs neither a browser nor a device: its tests use saved hierarchies.
+      # The mobile package needs no device: its tests use the Chromium installed above and a stand-in for adb.
       - run: npm test --workspace kikori-mobile

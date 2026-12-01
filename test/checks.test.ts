@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { auditPage } from "../src/checks/audit.js";
-import { checkAxe, criteriaFromTags } from "../src/checks/axe.js";
-import { checkKeyboardFocus } from "../src/checks/focus.js";
-import { checkPresentation } from "../src/checks/presentation.js";
-import { checkReflow } from "../src/checks/reflow.js";
-import { checkTextSpacing } from "../src/checks/textSpacing.js";
-import { assertAllowedUrl } from "../src/browser.js";
+import { auditPage } from "../packages/core/src/web/checks/audit.js";
+import { checkAxe, criteriaFromTags } from "../packages/core/src/web/checks/axe.js";
+import { checkKeyboardFocus } from "../packages/core/src/web/checks/focus.js";
+import { checkPresentation } from "../packages/core/src/web/checks/presentation.js";
+import { checkReflow } from "../packages/core/src/web/checks/reflow.js";
+import { checkTextSpacing } from "../packages/core/src/web/checks/textSpacing.js";
+import { assertAllowedUrl } from "../packages/core/src/web/page.js";
 import type { CheckResult, Severity } from "../packages/core/src/types.js";
 
 // コンパイル後は dist/test に置かれるので、リポジトリ直下の test/fixtures を指す。

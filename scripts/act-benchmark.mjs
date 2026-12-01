@@ -35,13 +35,16 @@ if (args.includes("--report-only")) {
 const dist = new URL("../dist/src/", import.meta.url);
 const load = (file) => import(new URL(file, dist).href);
 const { configure, getSettings } = await load("config.js");
-const { checkAxe } = await load("checks/axe.js");
-const { checkReflow } = await load("checks/reflow.js");
-const { checkKeyboardFocus } = await load("checks/focus.js");
-const { checkPresentation } = await load("checks/presentation.js");
-const { checkInteraction } = await load("checks/interaction.js");
+const { useDesktop } = await load("desktop.js");
+const web = (file) => import(new URL(`../packages/core/src/web/${file}`, dist).href);
+const { checkAxe } = await web("checks/axe.js");
+const { checkReflow } = await web("checks/reflow.js");
+const { checkKeyboardFocus } = await web("checks/focus.js");
+const { checkPresentation } = await web("checks/presentation.js");
+const { checkInteraction } = await web("checks/interaction.js");
 const { packageVersion } = await load("install.js");
 const { chromium } = await import("playwright");
+useDesktop();
 const axe = require("axe-core");
 const axeSource = readFileSync(require.resolve("axe-core/axe.min.js"), "utf8");
 

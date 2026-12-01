@@ -19,7 +19,9 @@ const out = path.resolve(option("--out", ".act-judging"));
 
 const dist = new URL("../dist/src/", import.meta.url);
 const { configure, getSettings } = await import(new URL("config.js", dist).href);
-const { collectEvidence, captureScreenshot } = await import(new URL("evidence.js", dist).href);
+const { useDesktop } = await import(new URL("desktop.js", dist).href);
+const { collectEvidence, captureScreenshot } = await import(new URL("../packages/core/src/web/evidence.js", dist).href);
+useDesktop();
 const { chromium } = await import("playwright");
 
 const TYPES = { ".html": "text/html; charset=utf-8", ".png": "image/png", ".jpg": "image/jpeg", ".gif": "image/gif", ".svg": "image/svg+xml", ".css": "text/css", ".js": "text/javascript", ".mp4": "video/mp4", ".mp3": "audio/mpeg", ".webm": "video/webm" };

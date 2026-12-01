@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { after, test } from "node:test";
-import { auditPage } from "../src/checks/audit.js";
+import { auditPage } from "../packages/core/src/web/checks/audit.js";
 import { configure, getSettings, usage } from "../src/config.js";
-import { collectEvidence } from "../src/evidence.js";
+import { collectEvidence } from "../packages/core/src/web/evidence.js";
 import { createServer } from "../src/server.js";
 
 const fixture = (name: string): string => new URL(`../../test/fixtures/${name}`, import.meta.url).href;
