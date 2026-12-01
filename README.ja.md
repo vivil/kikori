@@ -10,7 +10,7 @@
 [English](README.md) | 日本語 | [ウェブサイト](https://kikori.dev/ja/)
 
 kikori (木こり) は、WCAG 2.2 の達成基準を、実際のブラウザを動かして検証する MCP サーバーです。
-Claude Code などのエージェントから呼び出すと、指摘が達成基準の番号と CSS セレクタつきで返るため、そのまま修正に進めます。
+Claude Code や Codex などのコーディングエージェントから呼び出すと、指摘が達成基準の番号と CSS セレクタつきで返るため、そのまま修正に進めます。
 
 機械的に判定できない達成基準は、判断材料とスクリーンショットを返し、呼び出したモデルに判断させます。自動検査とモデルの判断を合わせて、すべての達成基準に結論を出せます。
 
@@ -143,11 +143,37 @@ kikori はこのコンピューターのブラウザで検査します。Android
 
 Node.js 22 以上が必要です。
 
-Claude Code に登録します。準備はこれだけです。
+kikori は標準入出力で通信する MCP サーバーです。MCP に対応したエージェントであれば、どれからでも使えます。エージェントに登録するのは、次のコマンドです。
+
+```sh
+npx -y kikori
+```
+
+登録のしかたはエージェントによって違います。Claude Code では、次のように登録します。
 
 ```sh
 claude mcp add kikori -- npx -y kikori
 ```
+
+Codex では、次のように登録します。
+
+```sh
+codex mcp add kikori -- npx -y kikori
+```
+
+MCP サーバーを JSON で設定するエージェントでは、多くの場合、次の形で書きます。
+
+```json
+{
+  "mcpServers": {
+    "kikori": { "command": "npx", "args": ["-y", "kikori"] }
+  }
+}
+```
+
+Cursor、Gemini CLI などのほかのエージェントでは、それぞれの説明書に従って、同じコマンドを登録してください。
+
+この README の以降の例では、サーバーを起動するコマンドだけを示します。オプションは、エージェントに登録したコマンドの後ろに足してください。
 
 最初の検査のときに、kikori が使うブラウザ (ヘッドレスの Chromium、ディスク上で約 300 MB) をダウンロードします。ダウンロードは 1 回だけで、回線によって数秒から 1 分ほどかかります。
 
@@ -194,7 +220,7 @@ http://localhost:3000/ を audit_page でレベル AA まで検査して、fail 
 公開しているサイトを検査するときは、そのホストを指定します。`--allow-host` を指定すると既定の一覧は使われなくなるので、開発サーバーも検査するなら `localhost` を並べて書いてください。
 
 ```sh
-claude mcp add kikori -- npx -y kikori --allow-host localhost --allow-host example.com
+npx -y kikori --allow-host localhost --allow-host example.com
 ```
 
 ホストの書き方は 3 通りあります。
@@ -215,7 +241,7 @@ claude mcp add kikori -- npx -y kikori --allow-host localhost --allow-host examp
 読み込みを止めたときは、結果の `notes` に宛先が入ります。フォントやスタイルを CDN から読み込むページでは、見た目が実際と違った状態で検査されます。`notes` に出たホストを `--allow-host` に足してください。
 
 ```sh
-claude mcp add kikori -- npx -y kikori --allow-host localhost --allow-host fonts.googleapis.com --allow-host fonts.gstatic.com
+npx -y kikori --allow-host localhost --allow-host fonts.googleapis.com --allow-host fonts.gstatic.com
 ```
 
 すべてのホストを開けるようにするには、`--allow-host '*'` を指定します。
@@ -233,7 +259,7 @@ iframe を読み込ませるには、`--allow-frame-host` で宛先を指定し�
 - `*`: すべての iframe を許可します。
 
 ```sh
-claude mcp add kikori -- npx -y kikori --allow-host localhost:3000 --allow-frame-host self
+npx -y kikori --allow-host localhost:3000 --allow-frame-host self
 ```
 
 `--allow-frame-host` は `--allow-host` とは別の一覧です。動画の埋め込み先を iframe として許可しても、そのホストを直接検査できるようにはなりません。
@@ -253,7 +279,7 @@ npx playwright codegen --save-storage=auth.json https://app.example.com/login
 そのファイルとホストを指定して、kikori を起動します。
 
 ```sh
-claude mcp add kikori -- npx -y kikori --allow-host app.example.com --storage-state /path/to/auth.json
+npx -y kikori --allow-host app.example.com --storage-state /path/to/auth.json
 ```
 
 次の点に注意してください。
@@ -378,7 +404,7 @@ node dist/src/index.js install
 npm test
 ```
 
-手元のビルドを Claude Code から試すには、`claude mcp add kikori-dev -- node /path/to/kikori/dist/src/index.js` で登録します。
+手元のビルドを試すには、`node /path/to/kikori/dist/src/index.js` を、`kikori-dev` のような別の名前でエージェントに登録します。
 
 `test/fixtures` に、問題のあるページと問題のないページを置いています。
 

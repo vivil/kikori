@@ -10,7 +10,7 @@
 English | [日本語](README.ja.md) | [Website](https://kikori.dev/)
 
 Kikori (木こり, "lumberjack") is an MCP server that audits WCAG 2.2 success criteria by driving a real browser. It can audit against WCAG 2.1 as well.
-When an agent such as Claude Code calls it, findings come back with the success criterion number and a CSS selector, so the agent can go straight to the fix.
+When a coding agent such as Claude Code or Codex calls it, findings come back with the success criterion number and a CSS selector, so the agent can go straight to the fix.
 
 For criteria that cannot be decided mechanically, kikori returns evidence and screenshots and lets the calling model judge. Automated checks and model judgments together reach a conclusion for every success criterion.
 
@@ -143,11 +143,37 @@ The browser is launched seven times per page, so each page takes around five sec
 
 Node.js 22 or later is required.
 
-Register kikori with Claude Code. That is all.
+kikori is an MCP server that talks over standard input and output, so any agent that supports MCP can use it. The command to register with your agent is this one.
+
+```sh
+npx -y kikori
+```
+
+How a server is registered depends on the agent. In Claude Code:
 
 ```sh
 claude mcp add kikori -- npx -y kikori
 ```
+
+In Codex:
+
+```sh
+codex mcp add kikori -- npx -y kikori
+```
+
+Agents that configure MCP servers in JSON usually take an entry of this shape.
+
+```json
+{
+  "mcpServers": {
+    "kikori": { "command": "npx", "args": ["-y", "kikori"] }
+  }
+}
+```
+
+For other agents, such as Cursor or Gemini CLI, register the same command in the way their documentation describes.
+
+The examples in the rest of this README show only the command that starts the server. Add the options after the command you registered with your agent.
 
 The first check downloads the browser kikori uses (headless Chromium, about 300 MB on disk). This happens once and takes a few seconds to a minute, depending on the network.
 
@@ -194,7 +220,7 @@ With no options, only servers on your own machine (`localhost`, `*.localhost`, `
 To audit a public site, name its host. Giving `--allow-host` replaces the default list, so list `localhost` as well if you also audit a dev server.
 
 ```sh
-claude mcp add kikori -- npx -y kikori --allow-host localhost --allow-host example.com
+npx -y kikori --allow-host localhost --allow-host example.com
 ```
 
 Hosts can be written in three ways.
@@ -215,7 +241,7 @@ Images, scripts, styles and connections (fetch and WebSocket) follow the same li
 When loads are blocked, the `notes` of the result give the destinations. A page that takes fonts or styles from a CDN is then audited looking different from what users see. Add the hosts named in `notes` to `--allow-host`.
 
 ```sh
-claude mcp add kikori -- npx -y kikori --allow-host localhost --allow-host fonts.googleapis.com --allow-host fonts.gstatic.com
+npx -y kikori --allow-host localhost --allow-host fonts.googleapis.com --allow-host fonts.gstatic.com
 ```
 
 To allow every host, pass `--allow-host '*'`.
@@ -233,7 +259,7 @@ To let iframes load, name their destinations with `--allow-frame-host`.
 - `*` allows every iframe.
 
 ```sh
-claude mcp add kikori -- npx -y kikori --allow-host localhost:3000 --allow-frame-host self
+npx -y kikori --allow-host localhost:3000 --allow-frame-host self
 ```
 
 `--allow-frame-host` is a separate list from `--allow-host`. Allowing a video host as an iframe does not make that host auditable directly.
@@ -253,7 +279,7 @@ npx playwright codegen --save-storage=auth.json https://app.example.com/login
 Then start kikori with the file and the host.
 
 ```sh
-claude mcp add kikori -- npx -y kikori --allow-host app.example.com --storage-state /path/to/auth.json
+npx -y kikori --allow-host app.example.com --storage-state /path/to/auth.json
 ```
 
 Keep the following in mind.
@@ -378,7 +404,7 @@ node dist/src/index.js install
 npm test
 ```
 
-To try a local build from Claude Code, register it with `claude mcp add kikori-dev -- node /path/to/kikori/dist/src/index.js`.
+To try a local build, register `node /path/to/kikori/dist/src/index.js` with your agent under another name, such as `kikori-dev`.
 
 `test/fixtures` holds pages with and without problems.
 
