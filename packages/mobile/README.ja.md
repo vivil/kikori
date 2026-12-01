@@ -51,8 +51,10 @@ kikori にあって kikori-mobile にないツールは、次の 3 つです。
 4. 検査に使うブラウザと、検査するホストを指定して、エージェントに登録します。
 
 ```sh
-claude mcp add kikori-mobile -- npx -y kikori-mobile --browser com.android.chrome --allow-host example.com
+npx -y kikori-mobile --browser com.android.chrome --allow-host example.com
 ```
+
+kikori-mobile は標準入出力で通信する MCP サーバーです。MCP に対応したエージェントであれば、どれからでも使えます。登録のしかたはエージェントによって違います。Claude Code では、上のコマンドの前に `claude mcp add kikori-mobile --` を付けます。Codex では、`codex mcp add kikori-mobile --` を付けます。Cursor、Gemini CLI などのほかのエージェントでは、それぞれの説明書に従って、同じコマンドを登録してください。
 
 `--browser` にはブラウザのパッケージ名を指定します。Chrome は `com.android.chrome`、Chrome Beta は `com.chrome.beta`、Brave は `com.brave.browser` です。
 

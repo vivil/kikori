@@ -51,8 +51,10 @@ Nothing has to be installed on the device.
 4. Register the server with your agent, giving the browser to use and the host to check.
 
 ```sh
-claude mcp add kikori-mobile -- npx -y kikori-mobile --browser com.android.chrome --allow-host example.com
+npx -y kikori-mobile --browser com.android.chrome --allow-host example.com
 ```
+
+kikori-mobile is an MCP server that talks over standard input and output, so any agent that supports MCP can use it. How a server is registered depends on the agent. In Claude Code, put `claude mcp add kikori-mobile --` in front of the command above. In Codex, put `codex mcp add kikori-mobile --` in front of it. For other agents, such as Cursor or Gemini CLI, register the same command in the way their documentation describes.
 
 `--browser` takes the package name of the browser: `com.android.chrome` for Chrome, `com.chrome.beta` for Chrome Beta, `com.brave.browser` for Brave.
 
