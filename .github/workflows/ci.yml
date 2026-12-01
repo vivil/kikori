@@ -1,9 +1,16 @@
 name: CI
 
+# A change that touches only documentation does not start the tests: no test reads these files.
 on:
   pull_request:
+    paths-ignore:
+      - "**/*.md"
+      - "LICENSE"
   push:
     branches: [main]
+    paths-ignore:
+      - "**/*.md"
+      - "LICENSE"
 
 permissions:
   contents: read
