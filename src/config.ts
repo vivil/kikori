@@ -1,5 +1,5 @@
 import { detectLang, setLang } from "../packages/core/src/i18n.js";
-import { assertWebSettings, hostList, setWebSettings, splitList, type WebSettings } from "../packages/core/src/web/settings.js";
+import { assertWebSettings, hostList, setWebSettings, splitList, type Experimental, type WebSettings } from "../packages/core/src/web/settings.js";
 
 export { filterStorageState, isFrameHostAllowed, isHostAllowed, LOOPBACK_HOSTS, type StorageState } from "../packages/core/src/web/settings.js";
 
@@ -28,6 +28,8 @@ function fromEnvironment(env: NodeJS.ProcessEnv): Settings {
     allowFile: env.KIKORI_NO_FILE !== "1",
     autoInstall: env.KIKORI_NO_AUTO_INSTALL !== "1",
     storageState: env.KIKORI_STORAGE_STATE || null,
+    // 名前の確かめは、起動時の設定をまとめて確かめるところで行う。
+    experimental: splitList(env.KIKORI_EXPERIMENTAL) as Experimental[],
   };
 }
 
@@ -66,10 +68,15 @@ const USAGE_JA = `使い方: kikori [オプション]
                           指定すると、その Cookie とローカルストレージを持った状態でページを開く。
   --no-auto-install       ブラウザがないとき、自動では取得しない。
                           指定しないときは、最初の検査の前にダウンロードする (ディスク上で約 300 MB)。
+  --experimental <名前>   まだ既定では動かない、実験的な検査を有効にする。複数回の指定と、カンマ区切りができる。
+                          media: 動画と音声の字幕、音声解説、代替の判断材料 (1.2.1、1.2.2、1.2.3、1.2.5、1.4.2)
+                          form-errors: フォームを誤った内容で送信して、エラーの示し方を調べる (3.3.1、3.3.3、3.3.4、4.1.3)
+                          time-limits: 時計を進めて、スクリプトによる時間制限を探す (2.2.1)
+                          flashes: 宣言されたアニメーションの明滅を測る (2.3.1)
   --help                  この説明を表示する。
 
 環境変数 KIKORI_LANG、KIKORI_ALLOWED_HOSTS、KIKORI_ALLOWED_FRAME_HOSTS、KIKORI_FILE_ROOT、
-KIKORI_STORAGE_STATE、KIKORI_NO_FILE=1、KIKORI_NO_AUTO_INSTALL=1 でも指定できる。オプションと環境変数の両方があるときは、オプションを使う。`;
+KIKORI_STORAGE_STATE、KIKORI_EXPERIMENTAL、KIKORI_NO_FILE=1、KIKORI_NO_AUTO_INSTALL=1 でも指定できる。オプションと環境変数の両方があるときは、オプションを使う。`;
 
 const USAGE_EN = `Usage: kikori [options]
        kikori install [--with-deps]   Install the browser used for the checks ahead of time.
@@ -92,10 +99,15 @@ const USAGE_EN = `Usage: kikori [options]
                           Pages are opened with its cookies and local storage.
   --no-auto-install       Do not download the browser automatically when it is missing.
                           By default it is downloaded before the first check (about 300 MB on disk).
+  --experimental <name>   Turn on an experimental check that does not run by default yet. Repeatable, or comma-separated.
+                          media: evidence for captions, audio description and alternatives (1.2.1, 1.2.2, 1.2.3, 1.2.5, 1.4.2)
+                          form-errors: submit forms with wrong input and record how errors are shown (3.3.1, 3.3.3, 3.3.4, 4.1.3)
+                          time-limits: advance the clock and look for script-driven time limits (2.2.1)
+                          flashes: measure the flashing of declared animations (2.3.1)
   --help                  Show this help.
 
 The same settings can be given with the environment variables KIKORI_LANG, KIKORI_ALLOWED_HOSTS,
-KIKORI_ALLOWED_FRAME_HOSTS, KIKORI_FILE_ROOT, KIKORI_STORAGE_STATE, KIKORI_NO_FILE=1 and
+KIKORI_ALLOWED_FRAME_HOSTS, KIKORI_FILE_ROOT, KIKORI_STORAGE_STATE, KIKORI_EXPERIMENTAL, KIKORI_NO_FILE=1 and
 KIKORI_NO_AUTO_INSTALL=1.
 Options take precedence.`;
 
@@ -112,6 +124,7 @@ export function parseArgs(argv: string[], env: NodeJS.ProcessEnv = process.env):
   const settings = fromEnvironment(env);
   const hosts: string[] = [];
   const frameHosts: string[] = [];
+  const experimental: Experimental[] = [];
   let help = false;
 
   for (let i = 0; i < argv.length; i++) {
@@ -144,6 +157,9 @@ export function parseArgs(argv: string[], env: NodeJS.ProcessEnv = process.env):
       case "--no-auto-install":
         settings.autoInstall = false;
         break;
+      case "--experimental":
+        experimental.push(...(splitList(value()) as Experimental[]));
+        break;
       case "--storage-state":
         settings.storageState = value();
         break;
@@ -157,6 +173,7 @@ export function parseArgs(argv: string[], env: NodeJS.ProcessEnv = process.env):
   }
   if (hosts.length > 0) settings.allowedHosts = hostList(hosts);
   if (frameHosts.length > 0) settings.allowedFrameHosts = frameHosts;
+  if (experimental.length > 0) settings.experimental = [...new Set(experimental)];
   assertWebSettings(settings, settings.lang);
   return { settings, help };
 }

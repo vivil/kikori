@@ -11,7 +11,7 @@ import { auditSite } from "../packages/core/src/web/checks/site.js";
 import { checkInteraction } from "../packages/core/src/web/checks/interaction.js";
 import { configure, filterStorageState, getSettings, isHostAllowed, LOOPBACK_HOSTS, parseArgs, type Settings } from "../src/config.js";
 
-const settings = (hosts: string[] | null, frames: string[] = []): Settings => ({ lang: "ja", allowedHosts: hosts, allowedFrameHosts: frames, fileRoot: null, allowFile: true, autoInstall: true, storageState: null });
+const settings = (hosts: string[] | null, frames: string[] = []): Settings => ({ lang: "ja", allowedHosts: hosts, allowedFrameHosts: frames, fileRoot: null, allowFile: true, autoInstall: true, storageState: null, experimental: [] });
 const original = getSettings();
 let server: Server;
 let port: number;
@@ -118,10 +118,16 @@ test("起動時の引数: ホストの一覧、file: の範囲、無効化を読
     allowFile: false,
     autoInstall: true,
     storageState: null,
+    experimental: [],
   });
   assert.equal(parseArgs(["--no-auto-install"], {}).settings.autoInstall, false);
+  // 実験的な検査は、名前を挙げたものだけを有効にする。知らない名前は、起動時に断る。
+  assert.deepEqual(parseArgs(["--experimental", "media,Form-Errors", "--experimental=media"], {}).settings.experimental, ["media", "form-errors"]);
+  assert.deepEqual(parseArgs([], { KIKORI_EXPERIMENTAL: "time-limits, flashes" }).settings.experimental, ["time-limits", "flashes"]);
+  assert.deepEqual(parseArgs(["--experimental", "media"], { KIKORI_EXPERIMENTAL: "flashes" }).settings.experimental, ["media"]);
+  assert.throws(() => parseArgs(["--experimental", "videos"], { KIKORI_LANG: "ja" }), /知らない実験的な機能です: videos/);
   assert.equal(parseArgs([], { KIKORI_NO_AUTO_INSTALL: "1" }).settings.autoInstall, false);
-  assert.deepEqual(parseArgs([], {}).settings, { lang: "en", allowedHosts: LOOPBACK_HOSTS, allowedFrameHosts: [], fileRoot: null, allowFile: true, autoInstall: true, storageState: null });
+  assert.deepEqual(parseArgs([], {}).settings, { lang: "en", allowedHosts: LOOPBACK_HOSTS, allowedFrameHosts: [], fileRoot: null, allowFile: true, autoInstall: true, storageState: null, experimental: [] });
   // * を指定したときだけ、すべてのホストを開く。
   assert.equal(parseArgs(["--allow-host", "*"], {}).settings.allowedHosts, null);
   assert.equal(parseArgs([], { KIKORI_ALLOWED_HOSTS: "*" }).settings.allowedHosts, null);
@@ -361,7 +367,7 @@ test("ログイン済みの状態: ファイルを読めないときは、起動
 });
 
 test("宛先の制限: file: の URL を無効にできる", () => {
-  configure({ lang: "ja", allowedHosts: null, allowedFrameHosts: [], fileRoot: null, allowFile: false, autoInstall: true, storageState: null });
+  configure({ lang: "ja", allowedHosts: null, allowedFrameHosts: [], fileRoot: null, allowFile: false, autoInstall: true, storageState: null, experimental: [] });
   const fixture = new URL("../../test/fixtures/good.html", import.meta.url).href;
   assert.throws(() => assertAllowedUrl(fixture), /受け付けない設定/);
   configure(original);

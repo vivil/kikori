@@ -1,5 +1,5 @@
 import { detectLang, setLang, type Lang } from "../../core/src/i18n.js";
-import { assertWebSettings, hostList, setWebSettings, splitList, type WebSettings } from "../../core/src/web/settings.js";
+import { assertWebSettings, hostList, setWebSettings, splitList, type Experimental, type WebSettings } from "../../core/src/web/settings.js";
 import { assertPackageName, assertSerial } from "./device/android.js";
 
 /**
@@ -20,6 +20,7 @@ function fromEnvironment(env: NodeJS.ProcessEnv): Settings {
     allowedHosts: hostList(splitList(env.KIKORI_ALLOWED_HOSTS)),
     allowedFrameHosts: splitList(env.KIKORI_ALLOWED_FRAME_HOSTS),
     storageState: env.KIKORI_STORAGE_STATE || null,
+    experimental: splitList(env.KIKORI_EXPERIMENTAL) as Experimental[],
     browser: env.KIKORI_ANDROID_BROWSER || null,
     serial: env.KIKORI_ANDROID_SERIAL || null,
   };
@@ -56,10 +57,15 @@ const USAGE_JA = `使い方: kikori-mobile --browser <パッケージ名> [オ�
                           self は検査しているページと同じホスト、* はすべてのホストを表す。
                           指定しないときは、iframe の読み込みをすべて止める。
   --storage-state <パス>  ログイン済みの状態を保存したファイル (Playwright の storageState 形式)。
+  --experimental <名前>   まだ既定では動かない、実験的な検査を有効にする。複数回の指定と、カンマ区切りができる。
+                          media: 動画と音声の字幕、音声解説、代替の判断材料 (1.2.1、1.2.2、1.2.3、1.2.5、1.4.2)
+                          form-errors: フォームを誤った内容で送信して、エラーの示し方を調べる (3.3.1、3.3.3、3.3.4、4.1.3)
+                          time-limits: 時計を進めて、スクリプトによる時間制限を探す (2.2.1)
+                          flashes: 宣言されたアニメーションの明滅を測る (2.3.1)
   --help                  この説明を表示する。
 
 環境変数 KIKORI_ANDROID_BROWSER、KIKORI_ANDROID_SERIAL、KIKORI_LANG、KIKORI_ALLOWED_HOSTS、
-KIKORI_ALLOWED_FRAME_HOSTS、KIKORI_STORAGE_STATE でも指定できる。オプションと環境変数の両方があるときは、オプションを使う。
+KIKORI_ALLOWED_FRAME_HOSTS、KIKORI_STORAGE_STATE、KIKORI_EXPERIMENTAL でも指定できる。オプションと環境変数の両方があるときは、オプションを使う。
 Android SDK の Platform-Tools に含まれる adb が必要。`;
 
 const USAGE_EN = `Usage: kikori-mobile --browser <package> [options]
@@ -80,11 +86,16 @@ const USAGE_EN = `Usage: kikori-mobile --browser <package> [options]
                           "self" means the host of the audited page, "*" means any host.
                           When omitted, every iframe load is blocked.
   --storage-state <path>  File holding a logged-in state (Playwright storageState format).
+  --experimental <name>   Turn on an experimental check that does not run by default yet. Repeatable, or comma-separated.
+                          media: evidence for captions, audio description and alternatives (1.2.1, 1.2.2, 1.2.3, 1.2.5, 1.4.2)
+                          form-errors: submit forms with wrong input and record how errors are shown (3.3.1, 3.3.3, 3.3.4, 4.1.3)
+                          time-limits: advance the clock and look for script-driven time limits (2.2.1)
+                          flashes: measure the flashing of declared animations (2.3.1)
   --help                  Show this help.
 
 The same settings can be given with the environment variables KIKORI_ANDROID_BROWSER,
-KIKORI_ANDROID_SERIAL, KIKORI_LANG, KIKORI_ALLOWED_HOSTS, KIKORI_ALLOWED_FRAME_HOSTS and
-KIKORI_STORAGE_STATE. Options take precedence.
+KIKORI_ANDROID_SERIAL, KIKORI_LANG, KIKORI_ALLOWED_HOSTS, KIKORI_ALLOWED_FRAME_HOSTS,
+KIKORI_STORAGE_STATE and KIKORI_EXPERIMENTAL. Options take precedence.
 adb from the Android SDK Platform-Tools is required.`;
 
 export function usage(language: Lang): string {
@@ -97,6 +108,7 @@ export function parseArgs(argv: string[], env: NodeJS.ProcessEnv = process.env):
   const say = (ja: string, en: string): string => (settings.lang === "ja" ? ja : en);
   const hosts: string[] = [];
   const frameHosts: string[] = [];
+  const experimental: Experimental[] = [];
   let help = false;
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i]!;
@@ -125,6 +137,9 @@ export function parseArgs(argv: string[], env: NodeJS.ProcessEnv = process.env):
       case "--allow-frame-host":
         frameHosts.push(...splitList(value()));
         break;
+      case "--experimental":
+        experimental.push(...(splitList(value()) as Experimental[]));
+        break;
       case "--storage-state":
         settings.storageState = value();
         break;
@@ -138,6 +153,7 @@ export function parseArgs(argv: string[], env: NodeJS.ProcessEnv = process.env):
   }
   if (hosts.length > 0) settings.allowedHosts = hostList(hosts);
   if (frameHosts.length > 0) settings.allowedFrameHosts = frameHosts;
+  if (experimental.length > 0) settings.experimental = [...new Set(experimental)];
   // adb の引数になる値なので、起動時に書式を確かめる。
   if (settings.browser !== null) assertPackageName(settings.browser);
   if (settings.serial !== null) assertSerial(settings.serial);
