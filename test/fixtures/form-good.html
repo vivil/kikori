@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>エラーを文章で伝えるフォーム</title>
+<style>
+  body { font: 16px/1.6 sans-serif; margin: 2rem; }
+  label { display: block; margin-top: 1rem; }
+  input { font: inherit; padding: 0.6rem; min-height: 44px; border: 2px solid #555; }
+  button { font: inherit; padding: 0.6rem 1.2rem; min-height: 44px; margin-top: 1rem; }
+  .message { color: #a40000; }
+</style>
+</head>
+<body>
+<main>
+<h1>エラーを文章で伝えるフォーム</h1>
+<form id="signup" novalidate aria-label="会員登録">
+  <div id="summary" role="alert"></div>
+  <label for="name">お名前 (必須)</label>
+  <input id="name" name="name" autocomplete="name" required aria-describedby="name-error">
+  <p id="name-error" class="message"></p>
+  <label for="email">メールアドレス (必須)</label>
+  <input id="email" name="email" type="email" autocomplete="email" required aria-describedby="email-error">
+  <p id="email-error" class="message"></p>
+  <button type="submit">登録する</button>
+</form>
+<h2>検索</h2>
+<form id="search" action="form-good.html" method="get" aria-label="サイト内検索">
+  <label for="q">キーワード</label>
+  <input id="q" name="q" type="search">
+  <button type="submit">検索する</button>
+</form>
+</main>
+<script>
+  document.getElementById("signup").addEventListener("submit", (event) => {
+    event.preventDefault();
+    const name = document.getElementById("name");
+    const email = document.getElementById("email");
+    const problems = [];
+    const set = (field, text) => {
+      document.getElementById(field.id + "-error").textContent = text;
+      if (text) { field.setAttribute("aria-invalid", "true"); problems.push(field); } else { field.removeAttribute("aria-invalid"); }
+    };
+    set(name, name.value.trim() ? "" : "お名前を入力してください。");
+    set(email, !email.value.trim() ? "メールアドレスを入力してください。" : /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email.value) ? "" : "メールアドレスの形式が正しくありません。例: taro@example.com");
+    document.getElementById("summary").textContent = problems.length ? problems.length + " 件の入力に誤りがあります。" : "";
+    if (problems.length) problems[0].focus();
+  });
+</script>
+</body>
+</html>

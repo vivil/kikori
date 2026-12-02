@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>エラーの伝え方に不備のあるフォーム</title>
+<style>
+  body { font: 16px/1.6 sans-serif; margin: 2rem; }
+  label { display: block; margin-top: 1rem; }
+  input { font: inherit; padding: 0.6rem; min-height: 44px; border: 2px solid #555; }
+  button { font: inherit; padding: 0.6rem 1.2rem; min-height: 44px; margin-top: 1rem; }
+  .bad { border-color: #d00000; }
+</style>
+</head>
+<body>
+<main>
+<h1>エラーの伝え方に不備のあるフォーム</h1>
+<h2>色だけで誤りを示す</h2>
+<form id="color-only" novalidate aria-label="問い合わせ">
+  <label for="c-name">お名前</label>
+  <input id="c-name" name="name" required>
+  <button type="submit">送信する</button>
+</form>
+<h2>欄と結びつかないエラー</h2>
+<form id="loose" novalidate aria-label="資料請求">
+  <label for="l-mail">メールアドレス</label>
+  <input id="l-mail" name="mail" type="email" required>
+  <button type="submit">請求する</button>
+  <div id="l-message"></div>
+</form>
+<h2>ブラウザ標準の検証</h2>
+<form id="native" aria-label="購入" action="form-bad.html" method="post">
+  <label for="n-card">カード番号</label>
+  <input id="n-card" name="card" autocomplete="cc-number" required>
+  <label><input type="checkbox" name="confirm"> 内容を確認しました</label>
+  <button type="submit">購入を確定する</button>
+</form>
+</main>
+<script>
+  document.getElementById("color-only").addEventListener("submit", (event) => {
+    event.preventDefault();
+    const field = document.getElementById("c-name");
+    field.classList.toggle("bad", !field.value.trim());
+  });
+  document.getElementById("loose").addEventListener("submit", (event) => {
+    event.preventDefault();
+    const field = document.getElementById("l-mail");
+    const ok = /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(field.value);
+    field.classList.toggle("bad", !ok);
+    document.getElementById("l-message").textContent = ok ? "" : "入力に誤りがあります。";
+  });
+</script>
+</body>
+</html>

@@ -2,10 +2,12 @@ import { tr } from "../../i18n.js";
 import { getPlatform } from "../page.js";
 import { checkAxe } from "./axe.js";
 import { checkKeyboardFocus } from "./focus.js";
+import { checkFormErrors } from "./formErrors.js";
 import { checkInteraction } from "./interaction.js";
 import { checkPresentation } from "./presentation.js";
 import { checkReflow } from "./reflow.js";
 import { checkTextSpacing } from "./textSpacing.js";
+import { isExperimental } from "../settings.js";
 import { type Level, type WcagVersion } from "../../criteria.js";
 import { ALWAYS_JUDGED } from "../evidence.js";
 import { limitToLevel, summarizeCriteria as summarize, type CriteriaSummary, type CriterionRow, type CriterionStatus, type Judgment, type Verdict } from "../../summary.js";
@@ -97,6 +99,8 @@ export async function auditPage(options: AuditOptions): Promise<AuditResult> {
   const textSpacing = await checkTextSpacing(options);
   const focus = unsupported.has("check_keyboard_focus") ? null : await checkKeyboardFocus(options);
   const interaction = await checkInteraction(options);
+  // 実験的な検査は、起動時に有効にしたものだけを実行する。
+  const formErrors = isExperimental("form-errors") ? await checkFormErrors(options) : null;
   const skipped = ["check_reflow", "check_keyboard_focus"].filter((tool) => unsupported.has(tool));
   if (skipped.length > 0) {
     axe.notes = [
@@ -107,7 +111,7 @@ export async function auditPage(options: AuditOptions): Promise<AuditResult> {
       ),
     ];
   }
-  const raw = [axe, reflow, textSpacing, focus, await presentation, interaction].filter((result): result is CheckResult => result !== null);
+  const raw = [axe, reflow, textSpacing, focus, await presentation, interaction, formErrors].filter((result): result is CheckResult => result !== null);
 
   // 目標のレベルを超える達成基準の指摘は、判定にも一覧にも含めない。
   const results = raw.map((result) => limitToLevel(result, level));

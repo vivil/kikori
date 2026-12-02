@@ -2,6 +2,7 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { auditPage } from "./checks/audit.js";
 import { checkAxe } from "./checks/axe.js";
+import { checkFormErrors } from "./checks/formErrors.js";
 import { checkInteraction } from "./checks/interaction.js";
 import { checkPresentation } from "./checks/presentation.js";
 import { auditSite } from "./checks/site.js";
@@ -11,6 +12,7 @@ import { checkTextSpacing } from "./checks/textSpacing.js";
 import { captureScreenshot, collectEvidence, judgeable } from "./evidence.js";
 import { tr } from "../i18n.js";
 import { getPlatform } from "./page.js";
+import { isExperimental, type Experimental } from "./settings.js";
 
 const annotations = { readOnlyHint: true, openWorldHint: true } as const;
 
@@ -49,9 +51,11 @@ async function respondWithImages(run: () => Promise<{ body: unknown; images: { d
 /** 検査のツールを登録する。説明文は起動時に決めた言語で作るので、サーバーを作る時点で呼ぶ。 */
 export function registerTools(server: McpServer): void {
   const platform = getPlatform();
+  // 実験的な検査のツールは、起動時に有効にしたときだけ登録する。
+  const EXPERIMENTAL_TOOLS: Record<string, Experimental> = { check_form_errors: "form-errors" };
+  const enabled = (name: string): boolean => !platform.unsupported.has(name) && (!(name in EXPERIMENTAL_TOOLS) || isExperimental(EXPERIMENTAL_TOOLS[name]!));
   // このプラットフォームで使えないツールは登録しない。
-  const register = ((name: string, ...rest: unknown[]) =>
-    platform.unsupported.has(name) ? undefined : (server.registerTool as (...args: unknown[]) => unknown)(name, ...rest)) as typeof server.registerTool;
+  const register = ((name: string, ...rest: unknown[]) => (enabled(name) ? (server.registerTool as (...args: unknown[]) => unknown)(name, ...rest) : undefined)) as typeof server.registerTool;
 
   const common = {
     url: z
@@ -227,6 +231,20 @@ export function registerTools(server: McpServer): void {
       annotations,
     },
     (args) => respond(() => checkInteraction(args)),
+  );
+
+  register(
+    "check_form_errors",
+    {
+      title: tr("フォームのエラーの検査 (WCAG 3.3.1 / 3.3.3 / 3.3.4 / 4.1.3)", "Form error check (WCAG 3.3.1 / 3.3.3 / 3.3.4 / 4.1.3)"),
+      description: tr(
+        "フォームを、空のままと、形式の合わない値で送信してみて、エラーの示し方を記録する。エラーの文章が現れるか、入力欄と結びついているか、支援技術に通知されるか、フォーカスがどこへ動くかを調べる。試す間は通信をすべて止めるので、送信の要求は外に出ない。入力するのはあらかじめ決めた値だけ。サーバー側で検証するフォームのエラーは確かめられない。文面が誤りと直し方を伝えているか (3.3.1、3.3.3)、誤りを防ぐ手段が要るフォームか (3.3.4) は、data.forms を見て判断する。",
+        "Submits each form empty and with wrongly formatted values, and records how errors are shown: whether error text appears, whether it is tied to its field, whether it is announced to assistive technology, and where focus moves. All requests are blocked while trying, so nothing is submitted. Only predefined values are entered. Errors from validation on the server cannot be checked. Whether the text says what is wrong and how to fix it (3.3.1, 3.3.3), and whether the form needs error prevention (3.3.4), is judged from data.forms.",
+      ),
+      inputSchema: { ...common, ...viewport },
+      annotations,
+    },
+    (args) => respond(() => checkFormErrors(args)),
   );
 
   register(

@@ -1,3 +1,4 @@
+import { probeForms, type FormsReport } from "./forms.js";
 import { probeMedia, seekMedia, type MediaInfo } from "./media.js";
 import { getPlatform, withPage } from "./page.js";
 import { getWebSettings, isExperimental } from "./settings.js";
@@ -189,6 +190,34 @@ function guides(): Record<string, { question: string; failWhen: string; unsureWh
       failWhen: tr("誤りのある欄が特定されていない、または何が誤りなのかが分からない。", "The field in error is not identified, or it is unclear what the error is."),
       unsureWhen: tr("どの入力が誤りになったのかを、evidence から確かめられない。", "The evidence does not show which input caused the error."),
     },
+    "3.3.3": {
+      question: tr(
+        "フォームを誤った内容で送信したときのエラーの文章 (forms の attempts の appeared、fields の linkedMessage と validationMessage) は、直し方を示していますか。",
+        "Does the error text shown when a form is submitted with wrong input (appeared, and linkedMessage and validationMessage of fields, in the attempts of forms) suggest how to correct it?",
+      ),
+      failWhen: tr(
+        "「入力に誤りがあります」のように誤りがあることだけを伝え、どう直せばよいかが分からない。必須の欄が空であることを伝えるだけのエラーは、直し方が明らかなので該当しない。",
+        "The text only says that something is wrong, such as \"Invalid input\", and does not tell how to correct it. An error that only says a required field is empty does not count, because the correction is obvious.",
+      ),
+      unsureWhen: tr(
+        "エラーが 1 つも現れていない (outcome が sent か nothing-happened)。または、形式の誤りを試せた欄がなく、空欄のエラーしか見ていない。",
+        "No error appeared at all (outcome is sent or nothing-happened). Or no field could be tried with a wrong format, so only empty-field errors were seen.",
+      ),
+    },
+    "3.3.4": {
+      question: tr(
+        "それぞれのフォーム (forms の name、submitLabel、purposes、fields) は、法的な義務や金銭の取引を生じさせる、利用者のデータを変更または削除する、試験の回答を送信する、のいずれかにあたりますか。あたる場合、送信を取り消せる、入力を確認して直せる、送信の前に見直して確定できる、のいずれかの手段がありますか。あたらない場合は inapplicable と答えてください。",
+        "Does each form (name, submitLabel, purposes and fields in forms) cause a legal commitment or a financial transaction, modify or delete the user's data, or submit test responses? If so, is submission reversible, is input checked with a chance to correct it, or can the user review and confirm before submitting? If not, answer inapplicable.",
+      ),
+      failWhen: tr(
+        "上のいずれかにあたるフォームなのに、取り消し、確認と訂正、送信前の見直しのどれも用意されていない。",
+        "The form is one of the kinds above, and none of reversal, checking with correction, or review before submission is provided.",
+      ),
+      unsureWhen: tr(
+        "何のフォームかを、name、submitLabel、欄の一覧から決められない。または、送信のあとに確認の画面が出るかどうかが、この材料からは分からない (通信を止めているので、送信のあとの画面は見ていない)。",
+        "You cannot tell what the form is for from name, submitLabel and the fields. Or the material does not show whether a confirmation screen follows submission (the network is blocked, so the screen after submission was not seen).",
+      ),
+    },
     "4.1.3": {
       question: tr("操作の結果を知らせるメッセージ (送信の完了、検索結果の件数、エラーなど) は、フォーカスを移さなくても支援技術に伝わりますか。", "Are messages about the result of an action (submission complete, number of results, errors) conveyed to assistive technology without moving focus?"),
       failWhen: tr("メッセージを表示する領域に role=\"status\"、role=\"alert\"、aria-live のいずれもない。", "The region that shows the message has none of role=\"status\", role=\"alert\" or aria-live."),
@@ -197,11 +226,12 @@ function guides(): Record<string, { question: string; failWhen: string; unsureWh
 }
 
 /** 判断材料を用意できる達成基準 */
-export const JUDGEABLE = ["1.1.1", "1.2.1", "1.2.2", "1.2.3", "1.2.5", "1.3.2", "1.3.3", "1.4.2", "1.4.5", "1.4.9", "1.4.11", "2.3.1", "2.4.2", "2.4.4", "2.4.6", "2.4.9", "2.5.1", "2.5.2", "3.1.1", "3.1.2", "3.3.1", "4.1.3"];
+export const JUDGEABLE = ["1.1.1", "1.2.1", "1.2.2", "1.2.3", "1.2.5", "1.3.2", "1.3.3", "1.4.2", "1.4.5", "1.4.9", "1.4.11", "2.3.1", "2.4.2", "2.4.4", "2.4.6", "2.4.9", "2.5.1", "2.5.2", "3.1.1", "3.1.2", "3.3.1", "3.3.3", "3.3.4", "4.1.3"];
 
 /** 実験的な機能を有効にしたときだけ、材料を用意する達成基準 */
 const EXPERIMENTAL_CRITERIA = {
   media: ["1.2.1", "1.2.2", "1.2.3", "1.2.5", "1.4.2"],
+  "form-errors": ["3.3.3", "3.3.4"],
 } as const;
 
 /** いまの設定で、判断材料を用意できる達成基準。起動時に有効にしていない実験的な機能のものは含めない。 */
@@ -215,6 +245,8 @@ export function judgeable(): string[] {
 export const ALWAYS_JUDGED = ["1.1.1", "1.3.2", "1.3.3", "1.4.5", "2.4.4", "2.4.6"];
 
 const MAX_SCREENSHOT_HEIGHT = 6000;
+/** フォームを送信してみた記録を材料にする達成基準 */
+const FORM_CRITERIA = ["3.3.1", "3.3.3", "3.3.4", "4.1.3"];
 /** 動画と音声の達成基準。メディアのないページでは、材料を返さない。 */
 const MEDIA_CRITERIA = ["1.2.1", "1.2.2", "1.2.3", "1.2.5"];
 /** コマを撮る動画の本数の上限と、撮る位置 (長さに対する割合) */
@@ -226,6 +258,16 @@ export async function collectEvidence(options: EvidenceOptions): Promise<Evidenc
   const available = judgeable().filter((id) => options.media !== false || !(EXPERIMENTAL_CRITERIA.media as readonly string[]).includes(id));
   let wanted = (explicit ? options.criteria! : available).filter((id) => available.includes(id));
   const guide = guides();
+
+  // フォームは、誤った内容で送信してみた記録を材料にする。専用のページを開いて試すので、先に済ませる。
+  const wantsForms = isExperimental("form-errors") && wanted.some((id) => FORM_CRITERIA.includes(id));
+  const formsReport: FormsReport = wantsForms ? await probeForms(options) : { forms: [], skipped: 0 };
+  // フォームのないページでは、求められていない限り、フォームだけに関わる項目を返さない。
+  if (!explicit && formsReport.forms.length === 0) wanted = wanted.filter((id) => !["3.3.3", "3.3.4"].includes(id));
+  const formsNote = tr(
+    "attempts は、フォームを空のまま (empty) と、形式の合わない値 (invalid) で送信してみた記録です。通信を止めて試したので、outcome が sent のときは、サーバー側の検証によるエラーは見えていません。",
+    "attempts records what happened when the form was submitted empty and with wrongly formatted values (invalid). The network was blocked, so when outcome is sent, errors from validation on the server were not seen.",
+  );
 
   return withPage({ ...options, viewport: { width: 1280, height: 720 } }, async (page) => {
     const raw = await page.evaluate(collectRaw, lang());
@@ -278,14 +320,16 @@ export async function collectEvidence(options: EvidenceOptions): Promise<Evidenc
       "2.4.9": { links: raw.links },
       "3.1.1": { lang: raw.pageLanguage, textInPageLanguage: raw.textInPageLanguage, namesInPageLanguage: raw.namesInPageLanguage, partsWithOwnLang: raw.languageParts.map((part) => part.lang) },
       "3.1.2": { pageLang: raw.pageLanguage, parts: raw.languageParts },
-      "3.3.1": { messages: raw.errorMessages, labels: raw.labels },
+      "3.3.1": { messages: raw.errorMessages, labels: raw.labels, ...(wantsForms ? { forms: formsReport.forms, note: formsNote } : {}) },
+      "3.3.3": { forms: formsReport.forms, note: formsNote },
+      "3.3.4": { forms: formsReport.forms.map(({ attempts, ...form }) => ({ ...form, fields: attempts[0]?.fields.map((field) => ({ label: field.label, type: field.type })) ?? [] })), note: formsNote },
       "1.4.11": { note: tr("check_interaction が入力欄の境界のコントラストを測っています。ここではアイコンや図をスクリーンショットで確認してください。", "check_interaction measures the contrast of field boundaries. Use the screenshot here to check icons and graphics."), iconCount: raw.iconCount },
       "2.3.1": { media: raw.media },
       "2.4.4": { links: raw.links },
       "2.4.6": { headings: raw.headings, labels: raw.labels },
       "2.5.1": { note: tr("ページの見た目と、手元にあるソースコードから判断してください。", "Judge from how the page looks and from the source code you have."), draggable: raw.draggable },
       "2.5.2": { note: tr("ソースコードで mousedown、pointerdown、touchstart の扱いを確認してください。", "Check how mousedown, pointerdown and touchstart are handled in the source code.") },
-      "4.1.3": { liveRegions: raw.liveRegions, forms: raw.forms },
+      "4.1.3": { liveRegions: raw.liveRegions, forms: raw.forms, ...(wantsForms ? { formAttempts: formsReport.forms.map(({ selector, attempts }) => ({ selector, attempts: attempts.map(({ attempt, outcome, appeared, focusMovedTo }) => ({ attempt, outcome, appeared, focusMovedTo })) })) } : {}) },
     };
 
     const items = wanted.map((id): EvidenceItem => {
