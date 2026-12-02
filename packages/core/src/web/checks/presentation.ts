@@ -1,5 +1,7 @@
 import { tr } from "../../i18n.js";
+import { judgeMedia, probeMedia } from "../media.js";
 import { withPage } from "../page.js";
+import { isExperimental } from "../settings.js";
 import { changedRegions, decodePng, type Region } from "../pixels.js";
 import { SC, summarize, type CheckResult, type Finding } from "../../types.js";
 import type { ElementInfo } from "../helpers.js";
@@ -12,6 +14,8 @@ export interface PresentationOptions {
   waitMs?: number;
   /** 画面を撮り比べて、宣言のない動きを探すか。5 秒待つので、省くと速くなる。既定値は true。 */
   motion?: boolean;
+  /** 動画と音声を調べるか。実験的な機能 media を有効にしているときだけ意味がある。既定値は true。 */
+  media?: boolean;
 }
 
 interface SmallTarget extends ElementInfo {
@@ -221,6 +225,16 @@ export async function checkPresentation(options: PresentationOptions): Promise<C
       });
     }
 
+    // 動画と音声は、動きを撮り比べたあとで調べる。位置を動かすので、先に行うと動きとして写る。
+    // 起動時に有効にしていなければ、調べない。その場合の結果は、この機能を足す前と同じになる。
+    const media = isExperimental("media") && options.media !== false ? judgeMedia(await probeMedia(page)) : null;
+    if (media) {
+      findings.push(...media.findings);
+      notes.push(...media.notes);
+    } else if (isExperimental("media") && report.hasMedia) {
+      notes.push(tr("media に false が指定されたため、動画と音声の字幕や代替は調べていません。", "media was set to false, so captions and alternatives for video and audio were not checked."));
+    }
+
     return {
       check: "presentation",
       url: options.url,
@@ -230,9 +244,10 @@ export async function checkPresentation(options: PresentationOptions): Promise<C
       checked: ["1.4.8", "2.2.2", "2.5.5", "2.5.8", ...(report.hasMedia ? ["1.4.2"] : []), ...(report.hasFormControls ? ["1.3.5"] : [])],
       // 音声や映像を埋め込む要素、入力欄がなければ、それぞれに関する達成基準は該当しないと推定する。
       inapplicable: [
-        ...(report.hasMedia ? [] : ["1.2.1", "1.2.2", "1.2.3", "1.2.4", "1.2.5", "1.2.6", "1.2.7", "1.2.8", "1.2.9", "1.4.2", "1.4.7"]),
+        ...(report.hasMedia ? (media?.inapplicable ?? []) : ["1.2.1", "1.2.2", "1.2.3", "1.2.4", "1.2.5", "1.2.6", "1.2.7", "1.2.8", "1.2.9", "1.4.2", "1.4.7"]),
         ...(report.hasFormControls ? [] : ["1.3.5", "3.3.1", "3.3.2", "3.3.3", "3.3.4", "3.3.5", "3.3.6"]),
       ],
+      ...(media && media.needsJudgment.length > 0 ? { needsJudgment: media.needsJudgment } : {}),
       data: { hasMedia: report.hasMedia, hasFormControls: report.hasFormControls },
       ...(notes.length > 0 ? { notes } : {}),
     };

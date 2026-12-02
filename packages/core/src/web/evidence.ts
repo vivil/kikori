@@ -1,5 +1,6 @@
+import { probeMedia, seekMedia, type MediaInfo } from "./media.js";
 import { getPlatform, withPage } from "./page.js";
-import { getWebSettings } from "./settings.js";
+import { getWebSettings, isExperimental } from "./settings.js";
 import { lang, tr } from "../i18n.js";
 import { criterion, type SuccessCriterion } from "../criteria.js";
 
@@ -9,6 +10,10 @@ export interface EvidenceOptions {
   criteria?: string[];
   /** スクリーンショットを付けるか。既定値は true。 */
   screenshot?: boolean;
+  /** 動画と音声の材料を集めるか。実験的な機能 media を有効にしているときだけ意味がある。既定値は true。 */
+  media?: boolean;
+  /** 動画の途中のコマを撮って付けるか。既定値は true。screenshot が false のときは撮らない。 */
+  mediaFrames?: boolean;
   waitForSelector?: string;
   waitMs?: number;
 }
@@ -47,6 +52,62 @@ function guides(): Record<string, { question: string; failWhen: string; unsureWh
       failWhen: tr("代替テキストがファイル名や「画像」のような意味のない語である、内容と食い違っている、または装飾でない画像の代替テキストが空である。", "The text alternative is a file name or a meaningless word such as \"image\", contradicts the image, or is empty on an image that is not decorative."),
       unsureWhen: tr("画像の中身を自分の目で確かめられないまま、代替テキストだけを見て決めようとしている。", "You would be deciding from the text alternative alone, without having seen what the image shows."),
     },
+    "1.2.1": {
+      question: tr(
+        "音声だけ、または映像だけのメディア (media の kind が audio-only か video-only のもの) に、同じ内容を伝える代替がありますか。音声だけなら書き起こし、映像だけなら文章か音声による説明です。",
+        "Does each audio-only or video-only media (kind audio-only or video-only in media) have an alternative that conveys the same content? A transcript for audio-only; a text or audio description for video-only.",
+      ),
+      failWhen: tr(
+        "内容のあるメディアなのに、alternatives にも textAfter にも、スクリーンショットにも、内容を伝える代替が見当たらない。kind が descriptions のトラックは、ブラウザが利用者に示さないので、それだけでは代替に数えない。メディアそのものが、ページの文章の代替として置かれている場合は該当しない。",
+        "The media has content, but no alternative that conveys it is found in alternatives, in textAfter or in the screenshots. A track of kind descriptions does not count on its own, because browsers do not present it to users. Media that is itself an alternative to text on the page does not count.",
+      ),
+      unsureWhen: tr(
+        "音声だけのメディアで、書き起こしらしい文章はあるが、音声を聞けないので内容が合っているか分からない。映像だけのメディアで、コマからは何を伝えているか分からない。装飾の動画かどうかを決められない。",
+        "For audio-only media, there is text that looks like a transcript, but you cannot hear the audio to tell whether it matches. For video-only media, the frames do not show what it conveys. You cannot tell whether a video is decoration.",
+      ),
+    },
+    "1.2.2": {
+      question: tr(
+        "音声トラックのある動画 (media の kind が video-with-audio-track のもの) に、字幕がありますか。tracks の字幕、コマに写った焼き込みの字幕、alternatives を見てください。",
+        "Does each video with an audio track (kind video-with-audio-track in media) have captions? Look at the caption tracks in tracks, at captions burnt into the frames, and at alternatives.",
+      ),
+      failWhen: tr(
+        "字幕トラック (kind が captions か subtitles) がなく、どのコマにも焼き込みの字幕が見えず、alternatives にも代替がない。メディアそのものが、ページの文章の代替として置かれている場合は該当しない。pass にできるのは、字幕トラックがあり、キューがメディアの長さ全体にわたっていて (firstCueStart と lastCueEnd)、最初、途中、最後のキュー (firstCues、middleCues、lastCues) が台詞や音の説明として読める場合だけ。",
+        "There is no caption track (kind captions or subtitles), no captions are burnt into any frame, and alternatives lists nothing. Media that is itself an alternative to text on the page does not count. Answer pass only when a caption track exists, its cues span the whole duration (firstCueStart and lastCueEnd), and the first, middle and last cues (firstCues, middleCues, lastCues) read like speech or descriptions of sound.",
+      ),
+      unsureWhen: tr(
+        "音を聞かないと決められない場合。たとえば、字幕が途中で終わっている (lastCueEnd が durationSeconds よりかなり短い)、キューが [音楽] のような説明ばかりで台詞があるかどうか分からない、字幕トラックを読み込めなかった (cueCount が null)、hasAudioTrack が null、音声トラックが無音かもしれない (audioSilent が null で、ミュートで自動再生して繰り返す動画など)。",
+        "When hearing the audio is needed to decide: the captions stop partway (lastCueEnd is well short of durationSeconds), the cues are only descriptions such as [music] and you cannot tell whether there is speech, the caption track could not be loaded (cueCount is null), hasAudioTrack is null, or the audio track may be silent (audioSilent is null and the video is muted, looping and autoplaying, for example).",
+      ),
+    },
+    "1.2.3": {
+      question: tr(
+        "音声トラックのある動画に、音声解説か、映像と音声の両方の内容を伝える文章による代替がありますか。映像だけで伝えている情報 (画面の文字、図、動作) がなければ、該当しません。",
+        "Does each video with an audio track have an audio description, or a text alternative that conveys both what is seen and what is heard? If nothing is conveyed only visually (on-screen text, diagrams, actions), the criterion does not apply.",
+      ),
+      failWhen: tr(
+        "コマに、映像だけで伝えている情報が写っている。かつ、解説つきの版へのリンクも、映像の内容まで書いた書き起こしも見当たらない。kind が descriptions のトラックは、ブラウザが利用者に示さないので、それだけでは音声解説にも代替にも数えない。",
+        "The frames show information conveyed only visually, and there is neither a link to a described version nor a transcript that also covers what is seen. A track of kind descriptions does not count on its own as an audio description or an alternative, because browsers do not present it to users.",
+      ),
+      unsureWhen: tr(
+        "コマからは、映像だけで伝えている情報があるかどうか分からない。または、音声がその情報を言葉で説明しているかもしれないが、聞けないので決められない。",
+        "The frames do not show whether information is conveyed only visually. Or the audio may already describe that information in words, and you cannot hear it to decide.",
+      ),
+    },
+    "1.2.5": {
+      question: tr(
+        "音声トラックのある動画に、音声解説がありますか。1.2.3 と違い、文章による代替だけでは満たせません。映像だけで伝えている情報がなければ、該当しません。",
+        "Does each video with an audio track have an audio description? Unlike 1.2.3, a text alternative alone does not satisfy this. If nothing is conveyed only visually, the criterion does not apply.",
+      ),
+      failWhen: tr(
+        "コマに、映像だけで伝えている情報が写っている。かつ、解説つきの版へのリンクが見当たらない。kind が descriptions のトラックは、ブラウザが利用者に示さないので、それだけでは音声解説に数えない。",
+        "The frames show information conveyed only visually, and there is no link to a described version. A track of kind descriptions does not count on its own as an audio description, because browsers do not present it to users.",
+      ),
+      unsureWhen: tr(
+        "コマからは、映像だけで伝えている情報があるかどうか分からない。または、音声がその情報を言葉で説明しているかもしれないが、聞けないので決められない。",
+        "The frames do not show whether information is conveyed only visually. Or the audio may already describe that information in words, and you cannot hear it to decide.",
+      ),
+    },
     "1.3.2": {
       question: tr("HTML の中の順序 (blocks の並び) で読み上げても、意味が通りますか。", "Does the content still make sense when read in HTML order (the order of blocks)?"),
       failWhen: tr("見た目の順序と HTML の順序が食い違い、HTML の順に読むと意味が変わる、または通じなくなる。", "Visual order and HTML order differ, and reading in HTML order changes or loses the meaning."),
@@ -55,6 +116,20 @@ function guides(): Record<string, { question: string; failWhen: string; unsureWh
       question: tr("候補の文章は、形、色、大きさ、位置、音だけを頼りに説明していませんか。", "Do the candidate sentences rely only on shape, color, size, position or sound?"),
       failWhen: tr("「右のボタン」「赤い項目」のように、感覚的な特徴だけで対象を示している。かつ、文章の中の名前などから namedTargets のどれを指すのかを特定できない。", "The target is identified only by a sensory characteristic, such as \"the button on the right\" or \"the red item\", and nothing in the sentence, such as a name, lets you pick the target out of namedTargets."),
       unsureWhen: tr("namedTargets やスクリーンショットを見ても、文章が指している対象を特定できない。", "You cannot tell which element the sentence refers to, even with namedTargets and the screenshot."),
+    },
+    "1.4.2": {
+      question: tr(
+        "自動で再生される音声 (autoplayingMedia) が 3 秒を超えて続く場合、それを止める、一時停止する、または音量を変える手段がありますか。メディアの controls と、controlsNearTop の部品を見てください。",
+        "When audio that plays automatically (autoplayingMedia) lasts more than 3 seconds, is there a way to pause or stop it, or to change its volume? Look at the controls of the media and at the components in controlsNearTop.",
+      ),
+      failWhen: tr(
+        "3 秒を超えて続く音声が自動で再生されるのに、メディアに controls がなく、controlsNearTop にも、音声を止める、または音量を変える部品が見当たらない。",
+        "Audio lasting more than 3 seconds plays automatically, the media has no controls, and controlsNearTop has no component that stops the audio or changes its volume.",
+      ),
+      unsureWhen: tr(
+        "音声トラックが無音かもしれない (hasAudioTrack は、無音のトラックでも true になる)。長さが分からない。または、部品の名前からは、音声を止めるものかどうかを決められない。",
+        "The audio track may be silent (hasAudioTrack is true for a silent track too). The duration is unknown. Or the names of the components do not tell whether one of them stops the audio.",
+      ),
     },
     "1.4.5": {
       question: tr("スクリーンショットを見て、文章を画像にしている箇所はありませんか。", "Looking at the screenshot, is any text presented as an image?"),
@@ -122,15 +197,34 @@ function guides(): Record<string, { question: string; failWhen: string; unsureWh
 }
 
 /** 判断材料を用意できる達成基準 */
-export const JUDGEABLE = ["1.1.1", "1.3.2", "1.3.3", "1.4.5", "1.4.9", "1.4.11", "2.3.1", "2.4.2", "2.4.4", "2.4.6", "2.4.9", "2.5.1", "2.5.2", "3.1.1", "3.1.2", "3.3.1", "4.1.3"];
+export const JUDGEABLE = ["1.1.1", "1.2.1", "1.2.2", "1.2.3", "1.2.5", "1.3.2", "1.3.3", "1.4.2", "1.4.5", "1.4.9", "1.4.11", "2.3.1", "2.4.2", "2.4.4", "2.4.6", "2.4.9", "2.5.1", "2.5.2", "3.1.1", "3.1.2", "3.3.1", "4.1.3"];
+
+/** 実験的な機能を有効にしたときだけ、材料を用意する達成基準 */
+const EXPERIMENTAL_CRITERIA = {
+  media: ["1.2.1", "1.2.2", "1.2.3", "1.2.5", "1.4.2"],
+} as const;
+
+/** いまの設定で、判断材料を用意できる達成基準。起動時に有効にしていない実験的な機能のものは含めない。 */
+export function judgeable(): string[] {
+  const off = new Set<string>();
+  for (const [name, ids] of Object.entries(EXPERIMENTAL_CRITERIA)) if (!isExperimental(name as keyof typeof EXPERIMENTAL_CRITERIA)) for (const id of ids) off.add(id);
+  return JUDGEABLE.filter((id) => !off.has(id));
+}
 
 /** 自動検査の結果にかかわらず、内容を見た判断が必ず要る達成基準。ほかは検査の結果に応じて判断待ちになる。 */
 export const ALWAYS_JUDGED = ["1.1.1", "1.3.2", "1.3.3", "1.4.5", "2.4.4", "2.4.6"];
 
 const MAX_SCREENSHOT_HEIGHT = 6000;
+/** 動画と音声の達成基準。メディアのないページでは、材料を返さない。 */
+const MEDIA_CRITERIA = ["1.2.1", "1.2.2", "1.2.3", "1.2.5"];
+/** コマを撮る動画の本数の上限と、撮る位置 (長さに対する割合) */
+const MAX_FRAMED_VIDEOS = 2;
+const FRAME_POSITIONS = [0.1, 0.5, 0.9];
 
 export async function collectEvidence(options: EvidenceOptions): Promise<EvidenceResult> {
-  const wanted = (options.criteria && options.criteria.length > 0 ? options.criteria : JUDGEABLE).filter((id) => JUDGEABLE.includes(id));
+  const explicit = options.criteria && options.criteria.length > 0;
+  const available = judgeable().filter((id) => options.media !== false || !(EXPERIMENTAL_CRITERIA.media as readonly string[]).includes(id));
+  let wanted = (explicit ? options.criteria! : available).filter((id) => available.includes(id));
   const guide = guides();
 
   return withPage({ ...options, viewport: { width: 1280, height: 720 } }, async (page) => {
@@ -143,9 +237,40 @@ export async function collectEvidence(options: EvidenceOptions): Promise<Evidenc
         if (found) link.destination = found;
       }
     }
+    // 動画と音声。位置を動かして調べるので、ほかの材料を集めたあとで行う。
+    const wantsMedia = wanted.some((id) => MEDIA_CRITERIA.includes(id) || id === "1.4.2");
+    const report = wantsMedia ? await probeMedia(page) : { media: [], embeds: [], otherFrames: 0 };
+    const mediaNote = tr(
+      "hasAudioTrack が true でも、音声トラックが無音のことがあります。audioSilent が false なら音が入っていて、true なら無音です。null のときは確かめられていません。音声の内容は聞けないので、字幕や代替が音声と合っているかは、この材料からは決められません。",
+      "hasAudioTrack can be true for a silent audio track. audioSilent is false when the track has sound and true when it is silent; null means this could not be checked. What is said cannot be listened to, so whether captions or an alternative match it cannot be decided from this material.",
+    );
+    const mediaEvidence = (kinds: MediaInfo["kind"][]): Record<string, unknown> => ({
+      media: report.media.filter((item) => kinds.includes(item.kind) || item.kind === "unknown"),
+      embeddedPlayers: report.embeds,
+      note: mediaNote,
+    });
+    // メディアのないページでは、求められていない限り、動画と音声の項目を返さない。
+    if (!explicit && report.media.length === 0) wanted = wanted.filter((id) => !MEDIA_CRITERIA.includes(id));
+    // 自動で再生され、音が出うるメディア。ミュートのものと、音声トラックがないと分かったものは除く。
+    const autoplaying = report.media.filter((item) => item.autoplay && !item.muted && item.hasAudioTrack !== false && item.audioSilent !== true);
+    if (!explicit && autoplaying.length === 0) wanted = wanted.filter((id) => id !== "1.4.2");
+    const controlsNearTop = wanted.includes("1.4.2")
+      ? await page.evaluate(() =>
+          Array.from(document.querySelectorAll<HTMLElement>('button, [role="button"], input[type="button"], input[type="range"], [role="slider"], a[href]'))
+            .filter((el) => window.__kikori.isVisible(el))
+            .slice(0, 15)
+            .map((el) => ({ selector: window.__kikori.selector(el), name: (el.getAttribute("aria-label") || el.textContent || (el as HTMLInputElement).value || el.getAttribute("title") || "").replace(/\s+/g, " ").trim().slice(0, 60) })),
+        )
+      : [];
+
     const evidenceFor: Record<string, Record<string, unknown>> = {
       "1.1.1": { images: raw.images },
+      "1.2.1": mediaEvidence(["audio-only", "video-only"]),
+      "1.2.2": mediaEvidence(["video-with-audio-track"]),
+      "1.2.3": mediaEvidence(["video-with-audio-track"]),
+      "1.2.5": mediaEvidence(["video-with-audio-track"]),
       "1.3.2": { blocks: raw.blocks, visualOrderMismatches: raw.orderMismatches },
+      "1.4.2": { autoplayingMedia: autoplaying, controlsNearTop, note: mediaNote },
       "1.3.3": { candidates: raw.sensory, namedTargets: raw.namedTargets },
       "1.4.5": { images: raw.images, backgroundImages: raw.backgroundImages },
       "1.4.9": { images: raw.images, backgroundImages: raw.backgroundImages },
@@ -190,6 +315,36 @@ export async function collectEvidence(options: EvidenceOptions): Promise<Evidenc
             )
           : tr(`ページ全体 (幅 1280px、高さ ${clipped}px${height > clipped ? `。全体は ${height}px あり、下の部分は切れています` : ""})`, `Full page (1280px wide, ${clipped}px high${height > clipped ? `; the page is ${height}px high and the lower part is cut off` : ""})`),
       });
+    }
+
+    // 動画の途中のコマ。焼き込みの字幕や、映像だけで伝えている内容を見るために付ける。
+    if (options.screenshot !== false && options.mediaFrames !== false && wantsMedia) {
+      const videos = report.media.filter((item) => item.tag === "video" && item.kind !== "audio-only" && item.durationSeconds !== null).slice(0, MAX_FRAMED_VIDEOS);
+      for (const video of videos) {
+        for (const fraction of FRAME_POSITIONS) {
+          if (!(await seekMedia(page, video.selector, fraction))) break;
+          const locator = page.locator(video.selector).first();
+          await locator.scrollIntoViewIfNeeded({ timeout: 3000 }).catch(() => undefined);
+          // ビューポートの外を撮れないブラウザでは、動画までスクロールして表示領域を撮る。
+          const buffer = getPlatform().capturesBeyondViewport
+            ? await locator.screenshot({ type: "jpeg", quality: 75, timeout: 5000 }).catch(() => null)
+            : await page.screenshot({ type: "jpeg", quality: 70 }).catch(() => null);
+          if (!buffer) break;
+          const at = Math.round(video.durationSeconds! * fraction * 10) / 10;
+          screenshots.push({
+            data: buffer.toString("base64"),
+            mimeType: "image/jpeg",
+            description: tr(`${video.selector} の ${at} 秒の位置のコマ (全体は ${video.durationSeconds} 秒)`, `Frame of ${video.selector} at ${at}s (of ${video.durationSeconds}s)`),
+          });
+        }
+      }
+      if (report.media.filter((item) => item.tag === "video").length > videos.length && videos.length === MAX_FRAMED_VIDEOS) {
+        // 撮らなかった動画があることは、材料の側に書いておく。
+        for (const id of MEDIA_CRITERIA) {
+          const target = evidenceFor[id];
+          if (target) target.framesNote = tr(`コマを撮ったのは、先頭の ${MAX_FRAMED_VIDEOS} 本の動画だけです。`, `Frames were taken only for the first ${MAX_FRAMED_VIDEOS} videos.`);
+        }
+      }
     }
 
     return {

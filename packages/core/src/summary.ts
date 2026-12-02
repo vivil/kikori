@@ -47,6 +47,8 @@ export interface PlatformRules {
   alwaysJudged?: string[];
   /** 常に満たすものとして扱う達成基準と、その理由 */
   alwaysSatisfied?: Record<string, () => string>;
+  /** 判断が pass でも、確かめられていない範囲が残る達成基準と、その説明。結果に必ず添える。 */
+  passCaveats?: Record<string, () => string>;
 }
 
 export interface CriteriaSummary {
@@ -119,6 +121,7 @@ export function summarizeCriteria(results: CheckResult[], level: Level, judgment
         note = tr("不適合という判断に、根拠の箇所が示されていません。要確認として扱っています。", "The failing judgment does not point to the evidence it relies on, so it is treated as a review item.");
       } else {
         status = judgment.verdict === "fail" ? "fail" : judgment.verdict === "pass" ? "judged_pass" : "inapplicable";
+        if (judgment.verdict === "pass") note = rules.passCaveats?.[sc.id]?.() ?? note;
       }
     }
     return {

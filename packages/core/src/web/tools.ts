@@ -8,7 +8,7 @@ import { auditSite } from "./checks/site.js";
 import { checkKeyboardFocus } from "./checks/focus.js";
 import { checkReflow } from "./checks/reflow.js";
 import { checkTextSpacing } from "./checks/textSpacing.js";
-import { captureScreenshot, collectEvidence, JUDGEABLE } from "./evidence.js";
+import { captureScreenshot, collectEvidence, judgeable } from "./evidence.js";
 import { tr } from "../i18n.js";
 import { getPlatform } from "./page.js";
 
@@ -80,6 +80,29 @@ export function registerTools(server: McpServer): void {
     .enum(["2.1", "2.2"])
     .optional()
     .describe(tr("対象とする WCAG のバージョン。既定値は 2.2。", "WCAG version to audit against. Default 2.2."));
+  // 動画と音声に関する引数。実験的な機能 media を有効にして起動したときだけ働く。
+  const media = {
+    media: z
+      .boolean()
+      .optional()
+      .describe(
+        tr(
+          "動画と音声の字幕、音声解説、代替を調べるか。false にすると、メディアのファイルを読みにいかない。既定値は true。実験的な機能 media を有効にして起動したときだけ働く。",
+          "Whether to look at captions, audio description and alternatives for video and audio. false keeps kikori from reading the media files. Default true. Only has an effect when the server was started with the experimental feature media.",
+        ),
+      ),
+  };
+  const mediaFrames = {
+    mediaFrames: z
+      .boolean()
+      .optional()
+      .describe(
+        tr(
+          "動画の途中のコマを撮って付けるか。焼き込みの字幕や、映像だけで伝えている内容を見るために使う。既定値は true。screenshot が false のときは撮らない。実験的な機能 media を有効にして起動したときだけ働く。",
+          "Whether to attach frames taken partway through each video. They show burnt-in captions and what is conveyed only visually. Default true. Not taken when screenshot is false. Only has an effect when the server was started with the experimental feature media.",
+        ),
+      ),
+  };
   const motion = z
     .boolean()
     .optional()
@@ -183,7 +206,7 @@ export function registerTools(server: McpServer): void {
         "押せる範囲が 44 × 44px に届かない操作部品、24 × 24px に届かず隣との間隔も足りない操作部品、両端揃えや行の高さ・行の長さが基準を外れる文章、5 秒を超えて動き続けるアニメーションや表示 (アニメーションの宣言と、5 秒後に撮り比べた画面から見つける)、音声つきの自動再生、autocomplete のない個人情報の入力欄を検出する。2.5.5 と 1.4.8 はレベル AAA、2.5.8 は WCAG 2.2 のレベル AA の達成基準。",
         "Detects controls whose target is smaller than 44 × 44px, controls below 24 × 24px that are also too close to a neighbour, text that is justified or whose line height or line length is out of range, animations and other content that keep moving for more than 5 seconds (found from the declared animations and by comparing screenshots taken after 5 seconds), autoplaying media with sound, and personal-data fields without autocomplete. 2.5.5 and 1.4.8 are Level AAA criteria; 2.5.8 is a Level AA criterion of WCAG 2.2.",
       ),
-      inputSchema: { ...common, ...viewport, motion },
+      inputSchema: { ...common, ...viewport, motion, ...media },
       annotations,
     },
     (args) => respond(() => checkPresentation(args)),
@@ -211,8 +234,8 @@ export function registerTools(server: McpServer): void {
     {
       title: tr("判断材料の収集", "Collect evidence for judgment"),
       description: tr(
-        `機械的には判定できず、内容を見て判断する達成基準について、判断材料を集めて返す。対応している達成基準は ${JUDGEABLE.join("、")}。それぞれに、答えるべき問い (question)、不適合とする条件 (failWhen)、材料 (evidence: 画像と代替テキストの一覧、HTML 順の文章、リンクの文言と文脈、見出しとラベルなど) が付く。ページ全体のスクリーンショットも画像として返す。audit_page の結果で needs_judgment になった達成基準について呼び出し、判断を audit_page の judgments に渡して再実行する。`,
-        `Gathers material for success criteria that cannot be decided mechanically and need a look at the content. Supported criteria: ${JUDGEABLE.join(", ")}. Each comes with the question to answer (question), the condition for failure (failWhen) and the material (evidence: images with their text alternatives, text in HTML order, link text with context, headings and labels, and so on). A full-page screenshot is returned as an image. Call it for criteria that audit_page marked needs_judgment, then run audit_page again with your decisions in judgments.`,
+        `機械的には判定できず、内容を見て判断する達成基準について、判断材料を集めて返す。対応している達成基準は ${judgeable().join("、")}。それぞれに、答えるべき問い (question)、不適合とする条件 (failWhen)、材料 (evidence: 画像と代替テキストの一覧、HTML 順の文章、リンクの文言と文脈、見出しとラベルなど) が付く。ページ全体のスクリーンショットも画像として返す。audit_page の結果で needs_judgment になった達成基準について呼び出し、判断を audit_page の judgments に渡して再実行する。`,
+        `Gathers material for success criteria that cannot be decided mechanically and need a look at the content. Supported criteria: ${judgeable().join(", ")}. Each comes with the question to answer (question), the condition for failure (failWhen) and the material (evidence: images with their text alternatives, text in HTML order, link text with context, headings and labels, and so on). A full-page screenshot is returned as an image. Call it for criteria that audit_page marked needs_judgment, then run audit_page again with your decisions in judgments.`,
       ),
       inputSchema: {
         ...common,
@@ -221,6 +244,8 @@ export function registerTools(server: McpServer): void {
           .optional()
           .describe(tr("材料を集める達成基準の番号。省くと、対応しているものすべてを集める。", "Success criteria to gather material for. Omit to gather for every supported one.")),
         screenshot: z.boolean().optional().describe(tr("ページ全体のスクリーンショットを付けるか。既定値は true。", "Whether to attach a full-page screenshot. Default true.")),
+        ...media,
+        ...mediaFrames,
       },
       annotations,
     },
@@ -265,7 +290,7 @@ export function registerTools(server: McpServer): void {
         "axe-core とこのサーバーの全検査を実行し、WCAG 2.2 (wcag で 2.1 も選べる) の目標レベルまでの全達成基準について状態を返す。criteria に達成基準ごとの状態が入る。fail は不適合、review は確認が必要な箇所あり、needs_judgment は内容を見た判断が必要、no_issue_found は自動検査の範囲で問題なし、inapplicable は対象の要素がなく該当しないと推定、manual は材料を集める手段がなく人の確認が必要。needs_judgment と review の達成基準は、collect_evidence で材料を集めて判断し、judgments に渡して再実行すると judged_pass などに変わる。conformance.verdict は、不適合があれば nonconformant、確認が残っていれば undetermined、すべて解消すれば no_failure_found になる。",
         "Runs axe-core and every check in this server, and returns a status for every WCAG 2.2 success criterion up to the target level (set wcag to audit against 2.1 instead). criteria holds the status of each one: fail is a failure, review has spots that need checking, needs_judgment requires a look at the content, no_issue_found means nothing was found within what automation covers, inapplicable means no relevant element was found so it is presumed not to apply, and manual means no material can be gathered and a person must check. For needs_judgment and review, gather material with collect_evidence, decide, and run again with judgments to turn them into judged_pass and so on. conformance.verdict is nonconformant when there is a failure, undetermined while anything is open, and no_failure_found once everything is resolved.",
       ),
-      inputSchema: { ...common, level, wcag, judgments, motion },
+      inputSchema: { ...common, level, wcag, judgments, motion, ...media },
       annotations,
     },
     (args) => respond(() => auditPage(args)),
@@ -296,6 +321,7 @@ export function registerTools(server: McpServer): void {
         wcag,
         judgments,
         motion,
+        ...media,
       },
       annotations,
     },
