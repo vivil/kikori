@@ -19,6 +19,8 @@ kikori-mobile is not affiliated with Deque Systems, axe-core or Google.
 | `check_text_spacing` | 1.4.12 Text Spacing | Widens line height and letter spacing, compares before and after, and detects clipped and overlapping text |
 | `check_presentation` | 2.5.5 / 2.5.8 / 1.4.8 / 2.2.2 / 1.4.2 / 1.3.5 | Detects targets that are too small or too close, text presentation, content that keeps moving, autoplay with sound, and fields without autocomplete |
 | `check_interaction` | 1.4.13 / 2.1.4 / 3.2.2 / 2.5.1 / 2.5.2 / 2.5.4 / 2.5.7 / 3.3.8 / 1.4.11 / 2.3.1 / 4.1.3 | Tries hover, character keys and field changes, and examines event listeners, boundary contrast, dragging and settings that obstruct authentication |
+| `check_form_errors` | 3.3.1 / 3.3.3 / 3.3.4 / 4.1.3 | Experimental (`form-errors`). Submits each form empty and with wrongly formatted values, with the network blocked, and records how errors are shown, tied to fields and announced |
+| `check_time_limits` | 2.2.1 | Experimental (`time-limits`). Advances the page's clock by two hours and looks for script-driven moves to another page, dialogs and notices of expiry |
 | `collect_evidence` | Criteria that need a judgment about content | Returns the question to answer, the condition for a failure, the material to judge from, and a screenshot of the viewport |
 | `capture_screenshot` | - | Returns a screenshot of the viewport. With a selector, it scrolls to that element first |
 
@@ -72,6 +74,7 @@ Which browser is used and which hosts are checked are decided by a person at sta
 | `--allow-host <host>` | `KIKORI_ALLOWED_HOSTS` | Host that may be opened. Repeatable, or comma-separated. When omitted, only `localhost` and `127.0.0.1` may be opened. `*` means every host |
 | `--allow-frame-host <host>` | `KIKORI_ALLOWED_FRAME_HOSTS` | Host that iframes in the page may load. `self` means the host of the audited page, `*` means any host. When omitted, every iframe load is blocked |
 | `--storage-state <path>` | `KIKORI_STORAGE_STATE` | File holding a logged-in state (Playwright storageState format) |
+| `--experimental <name>` | `KIKORI_EXPERIMENTAL` | Turns on an experimental check: `media`, `form-errors`, `time-limits` or `flashes`. Repeatable, or comma-separated. They are described in the [kikori README](https://github.com/vivil/kikori/blob/main/README.md#experimental-checks), and none of them has been run on a device yet |
 
 Options take precedence over environment variables.
 
@@ -89,6 +92,8 @@ Every tool requires `url`. `http` and `https` URLs are accepted. `file` URLs can
 | `judgments` | `audit_page` | Judgments made by the model or a person |
 | `motion` | `audit_page`, `check_presentation` | Whether to compare screenshots to find content that keeps moving. Default `true` |
 | `criteria` / `screenshot` | `collect_evidence` | Criteria to gather material for, and whether to attach a screenshot |
+| `media` | `audit_page`, `check_presentation`, `collect_evidence` | Whether to look at video and audio. `false` keeps kikori from reading the media files. Default `true`. Only with the experimental check `media` |
+| `mediaFrames` | `collect_evidence` | Whether to attach frames taken partway through each video. Default `true`. Only with the experimental check `media` |
 | `selector` | `capture_screenshot` | Scroll to this element before capturing |
 
 The `width` and `height` arguments are accepted but not used. The viewport matches the device screen.
@@ -135,6 +140,9 @@ Even so, two cases are not covered. When a check starts, a port to the remote de
 
 ## Roadmap
 
+- `check_keyboard_focus` and `audit_site` in a browser on a device.
+- A way to check reflow that fits a mobile browser.
+- Confirming on a device the checks that have only been run on a computer so far: moving content (2.2.2) in a tab that is not shown on the screen, video frames, form errors and time limits.
 - Checking what TalkBack reads is under consideration.
 - Support for iPhone is under consideration.
 
