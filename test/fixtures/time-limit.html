@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>時間制限のあるページ</title>
+</head>
+<body>
+<main>
+<h1>時間制限のあるページ</h1>
+<p>操作がないまま時間が過ぎると、ログインの画面へ戻ります。</p>
+<div id="warning" role="alertdialog" aria-label="お知らせ" hidden>
+  <p>あと 5 分でセッションの有効期限が切れます。</p>
+  <button type="button" id="extend">延長する</button>
+</div>
+</main>
+<script>
+  setTimeout(() => { document.getElementById("warning").hidden = false; }, 10 * 60 * 1000);
+  setTimeout(() => { location.href = "good.html?expired=1"; }, 15 * 60 * 1000);
+</script>
+</body>
+</html>

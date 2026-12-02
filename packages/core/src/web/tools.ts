@@ -9,6 +9,7 @@ import { auditSite } from "./checks/site.js";
 import { checkKeyboardFocus } from "./checks/focus.js";
 import { checkReflow } from "./checks/reflow.js";
 import { checkTextSpacing } from "./checks/textSpacing.js";
+import { checkTimeLimits } from "./checks/timing.js";
 import { captureScreenshot, collectEvidence, judgeable } from "./evidence.js";
 import { tr } from "../i18n.js";
 import { getPlatform } from "./page.js";
@@ -52,7 +53,7 @@ async function respondWithImages(run: () => Promise<{ body: unknown; images: { d
 export function registerTools(server: McpServer): void {
   const platform = getPlatform();
   // 実験的な検査のツールは、起動時に有効にしたときだけ登録する。
-  const EXPERIMENTAL_TOOLS: Record<string, Experimental> = { check_form_errors: "form-errors" };
+  const EXPERIMENTAL_TOOLS: Record<string, Experimental> = { check_form_errors: "form-errors", check_time_limits: "time-limits" };
   const enabled = (name: string): boolean => !platform.unsupported.has(name) && (!(name in EXPERIMENTAL_TOOLS) || isExperimental(EXPERIMENTAL_TOOLS[name]!));
   // このプラットフォームで使えないツールは登録しない。
   const register = ((name: string, ...rest: unknown[]) => (enabled(name) ? (server.registerTool as (...args: unknown[]) => unknown)(name, ...rest) : undefined)) as typeof server.registerTool;
@@ -245,6 +246,20 @@ export function registerTools(server: McpServer): void {
       annotations,
     },
     (args) => respond(() => checkFormErrors(args)),
+  );
+
+  register(
+    "check_time_limits",
+    {
+      title: tr("時間制限の検査 (WCAG 2.2.1)", "Time limit check (WCAG 2.2.1)"),
+      description: tr(
+        "ページの時計を 2 時間ぶん進めて、スクリプトによる別のページへの移動、ダイアログ、時間切れの通知を探す。見つけたものは要確認として返す。時間制限にあたるか、解除や延長の手段があるかは、data.events を見て判断する。サーバー側で切れるセッションは見つけられない。何も見つからなくても、時間制限がないことの証明にはならない。",
+        "Advances the page's clock by two hours and looks for script-driven moves to another page, dialogs and notices of expiry. What it finds is returned as review items. Whether it is a time limit, and whether it can be turned off or extended, is judged from data.events. A session that expires on the server cannot be found. Finding nothing is not proof that there is no time limit.",
+      ),
+      inputSchema: { ...common, ...viewport },
+      annotations,
+    },
+    (args) => respond(() => checkTimeLimits(args)),
   );
 
   register(

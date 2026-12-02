@@ -2,6 +2,7 @@ import { probeForms, type FormsReport } from "./forms.js";
 import { probeMedia, seekMedia, type MediaInfo } from "./media.js";
 import { getPlatform, withPage } from "./page.js";
 import { getWebSettings, isExperimental } from "./settings.js";
+import { probeTimeLimits, type TimeReport } from "./timing.js";
 import { lang, tr } from "../i18n.js";
 import { criterion, type SuccessCriterion } from "../criteria.js";
 
@@ -144,6 +145,20 @@ function guides(): Record<string, { question: string; failWhen: string; unsureWh
       question: tr("スクリーンショットを見て、アイコン、入力欄の境界、グラフなどは、隣り合う色と 3:1 以上の差がありますか。", "Looking at the screenshot, do icons, field boundaries, charts and similar have at least 3:1 contrast against adjacent colors?"),
       failWhen: tr("内容の理解や操作に必要な図やアイコン、部品の境界が、背景に溶け込んで見分けにくい。", "A graphic, icon or component boundary needed to understand or operate the content blends into the background."),
     },
+    "2.2.1": {
+      question: tr(
+        "events は、ページの時計を進めたときに起きたことです。そのうち、利用者が作業を終える前に切れる時間制限にあたるものはありますか。ある場合、制限を解除する、調整する、または切れる前に延長する手段がありますか。",
+        "events lists what happened when the page's clock was advanced. Is any of it a time limit that can run out before the user finishes? If so, can the limit be turned off, adjusted, or extended before it runs out?",
+      ),
+      failWhen: tr(
+        "時間が来ると、予告も延長の手段もなく、別のページへ移動する、または入力が失われる。20 時間を超える制限と、リアルタイムの催しや試験のように時間制限が欠かせない場合は該当しない。",
+        "When the time comes, the page moves elsewhere or input is lost, with no warning and no way to extend. A limit longer than 20 hours, and a limit that is essential such as a real-time event or a timed test, do not count.",
+      ),
+      unsureWhen: tr(
+        "移動や通知が時間制限によるものかどうかを、events の文面からは決められない。たとえば、一定時間ごとに内容を更新するだけの移動かもしれない。または、通知に延長の手段があるかどうかが分からない。",
+        "The text in events does not tell whether a move or a notice comes from a time limit. It may only refresh the content at intervals, for example. Or it is unclear whether the notice offers a way to extend.",
+      ),
+    },
     "2.3.1": {
       question: tr("動画、GIF、canvas の中に、1 秒に 3 回を超えて明滅する内容はありませんか。", "Does any video, GIF or canvas flash more than three times in one second?"),
       failWhen: tr("広い範囲が 1 秒に 3 回を超えて明滅する。", "A large area flashes more than three times in one second."),
@@ -226,12 +241,13 @@ function guides(): Record<string, { question: string; failWhen: string; unsureWh
 }
 
 /** 判断材料を用意できる達成基準 */
-export const JUDGEABLE = ["1.1.1", "1.2.1", "1.2.2", "1.2.3", "1.2.5", "1.3.2", "1.3.3", "1.4.2", "1.4.5", "1.4.9", "1.4.11", "2.3.1", "2.4.2", "2.4.4", "2.4.6", "2.4.9", "2.5.1", "2.5.2", "3.1.1", "3.1.2", "3.3.1", "3.3.3", "3.3.4", "4.1.3"];
+export const JUDGEABLE = ["1.1.1", "1.2.1", "1.2.2", "1.2.3", "1.2.5", "1.3.2", "1.3.3", "1.4.2", "1.4.5", "1.4.9", "1.4.11", "2.2.1", "2.3.1", "2.4.2", "2.4.4", "2.4.6", "2.4.9", "2.5.1", "2.5.2", "3.1.1", "3.1.2", "3.3.1", "3.3.3", "3.3.4", "4.1.3"];
 
 /** 実験的な機能を有効にしたときだけ、材料を用意する達成基準 */
 const EXPERIMENTAL_CRITERIA = {
   media: ["1.2.1", "1.2.2", "1.2.3", "1.2.5", "1.4.2"],
   "form-errors": ["3.3.3", "3.3.4"],
+  "time-limits": ["2.2.1"],
 } as const;
 
 /** いまの設定で、判断材料を用意できる達成基準。起動時に有効にしていない実験的な機能のものは含めない。 */
@@ -268,6 +284,10 @@ export async function collectEvidence(options: EvidenceOptions): Promise<Evidenc
     "attempts は、フォームを空のまま (empty) と、形式の合わない値 (invalid) で送信してみた記録です。通信を止めて試したので、outcome が sent のときは、サーバー側の検証によるエラーは見えていません。",
     "attempts records what happened when the form was submitted empty and with wrongly formatted values (invalid). The network was blocked, so when outcome is sent, errors from validation on the server were not seen.",
   );
+
+  // 時間制限は、時計を進めたときに起きたことを材料にする。これも専用のページで調べる。
+  const timeReport: TimeReport = wanted.includes("2.2.1") ? await probeTimeLimits(options) : { events: [], advancedSeconds: 0 };
+  if (!explicit && timeReport.events.length === 0) wanted = wanted.filter((id) => id !== "2.2.1");
 
   return withPage({ ...options, viewport: { width: 1280, height: 720 } }, async (page) => {
     const raw = await page.evaluate(collectRaw, lang());
@@ -313,6 +333,14 @@ export async function collectEvidence(options: EvidenceOptions): Promise<Evidenc
       "1.2.5": mediaEvidence(["video-with-audio-track"]),
       "1.3.2": { blocks: raw.blocks, visualOrderMismatches: raw.orderMismatches },
       "1.4.2": { autoplayingMedia: autoplaying, controlsNearTop, note: mediaNote },
+      "2.2.1": {
+        events: timeReport.events,
+        advancedSeconds: timeReport.advancedSeconds,
+        note: tr(
+          "ページの時計を進めて調べました。サーバー側で切れるセッションは、この方法では見つかりません。events が空でも、時間制限がないことの証明にはなりません。",
+          "Found by advancing the page's clock. A session that expires on the server cannot be found this way. An empty events list is not proof that there is no time limit.",
+        ),
+      },
       "1.3.3": { candidates: raw.sensory, namedTargets: raw.namedTargets },
       "1.4.5": { images: raw.images, backgroundImages: raw.backgroundImages },
       "1.4.9": { images: raw.images, backgroundImages: raw.backgroundImages },

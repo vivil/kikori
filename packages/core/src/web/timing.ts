@@ -1,0 +1,180 @@
+import type { Page } from "playwright";
+import { criterion } from "../criteria.js";
+import { tr } from "../i18n.js";
+import type { Finding } from "../types.js";
+import { withPage, type PageOptions } from "./page.js";
+
+/**
+ * ページの時計を進めて、スクリプトによる時間制限を探す。
+ *
+ * meta refresh のような宣言は、ほかの検査が見ている。ここで探すのは、setTimeout や setInterval で仕掛けられた、
+ * 別のページへの移動、時間切れの通知、確認のダイアログ。サーバー側で切れるセッションは、ページからは見えない。
+ */
+
+/**
+ * - navigation: スクリプトがページを移動させようとした
+ * - dialog: alert、confirm、prompt が開いた
+ * - notice: ダイアログや、時間切れを知らせる文章が現れた
+ */
+export type TimeEventKind = "navigation" | "dialog" | "notice";
+
+export interface TimeEvent {
+  kind: TimeEventKind;
+  /** 読み込みからこの時間までの間に起きた (秒) */
+  withinSeconds: number;
+  /** 移動先の URL、またはダイアログや通知の文面 */
+  detail: string;
+  selector?: string;
+}
+
+export interface TimeReport {
+  events: TimeEvent[];
+  /** 時計を進めた時間の合計 (秒) */
+  advancedSeconds: number;
+}
+
+/** 時計を進める刻み (読み込みからの秒数)。1 分から 2 時間まで。細かく刻むほど、起きた時刻が正確に分かる。 */
+const JUMPS = [60, 120, 300, 600, 900, 1200, 1800, 2700, 3600, 5400, 7200];
+/** 進めたあと、ページの処理が終わるのを待つ時間 (ミリ秒) */
+const SETTLE_MS = 200;
+const MAX_EVENTS = 10;
+
+declare global {
+  interface Window {
+    __kikoriNotices?: { found: { detail: string; selector: string }[]; seen: Set<Element> };
+  }
+}
+
+export async function probeTimeLimits(options: Omit<PageOptions, "viewport" | "beforeLoad"> & { viewport?: PageOptions["viewport"] }): Promise<TimeReport> {
+  const viewport = options.viewport ?? { width: 1280, height: 720 };
+  return withPage(
+    {
+      ...options,
+      viewport,
+      // ページのスクリプトが動く前に、時計を差し替える。差し替えたあとも、時間はふつうに流れる。
+      beforeLoad: (page) => page.clock.install(),
+    },
+    async (page) => {
+      const events: TimeEvent[] = [];
+      let now = 0;
+      const add = (event: Omit<TimeEvent, "withinSeconds">): void => {
+        if (events.length < MAX_EVENTS && !events.some((each) => each.kind === event.kind && each.detail === event.detail)) events.push({ ...event, withinSeconds: now });
+      };
+      page.on("dialog", (dialog) => {
+        add({ kind: "dialog", detail: dialog.message().slice(0, 200) });
+        void dialog.dismiss().catch(() => undefined);
+      });
+      // 移動は記録して止める。GET 以外の要求も止めて、サーバー側のデータを変えない。
+      await page.route("**/*", (route) => {
+        const request = route.request();
+        if (request.isNavigationRequest() && request.frame() === page.mainFrame()) {
+          add({ kind: "navigation", detail: request.url() });
+          // 中身のない応答を返すと、ブラウザは移動をやめて、いまのページを残す。要求を捨てると、エラーの画面に置き換わる。
+          return route.fulfill({ status: 204, body: "" });
+        }
+        if (request.method() !== "GET" && request.method() !== "HEAD") return route.abort();
+        return route.fallback();
+      });
+      await page.evaluate(watchNotices);
+
+      for (const jump of JUMPS) {
+        await page.clock.fastForward((jump - now) * 1000);
+        now = jump;
+        await page.waitForTimeout(SETTLE_MS);
+        const notices = await drain(page);
+        for (const notice of notices) add({ kind: "notice", ...notice });
+        if (events.length >= MAX_EVENTS) break;
+      }
+      return { events, advancedSeconds: now };
+    },
+  );
+}
+
+async function drain(page: Page): Promise<{ detail: string; selector: string }[]> {
+  return page
+    .evaluate(() => {
+      const state = window.__kikoriNotices;
+      return state ? state.found.splice(0) : [];
+    })
+    .catch(() => []);
+}
+
+export interface TimeVerdict {
+  findings: Finding[];
+  needsJudgment: string[];
+  notes: string[];
+}
+
+/**
+ * 記録から、機械的に言えることを決める。出すのは要確認までで、不適合は出さない。
+ * 時間制限にあたるか、延長や解除の手段があるかは、呼び出し側が判断する。
+ */
+export function judgeTimeLimits(report: TimeReport): TimeVerdict {
+  const minutes = (seconds: number): string => (seconds < 120 ? tr(`${seconds} 秒`, `${seconds} seconds`) : tr(`${Math.round(seconds / 60)} 分`, `${Math.round(seconds / 60)} minutes`));
+  const findings: Finding[] = report.events.map((event) => ({
+    sc: criterion("2.2.1"),
+    severity: "review",
+    selector: event.selector ?? "html",
+    message:
+      event.kind === "navigation"
+        ? tr(
+            `読み込みから ${minutes(event.withinSeconds)}以内に、スクリプトがページを ${event.detail} へ移動させます。時間制限にあたるなら、解除、調整、延長のいずれかの手段が必要です。`,
+            `Within ${minutes(event.withinSeconds)} of loading, a script moves the page to ${event.detail}. If this is a time limit, a way to turn it off, adjust it or extend it is required.`,
+          )
+        : event.kind === "dialog"
+          ? tr(
+              `読み込みから ${minutes(event.withinSeconds)}以内に、ダイアログが開きます (${event.detail})。時間制限の知らせなら、延長できるか確認してください。`,
+              `Within ${minutes(event.withinSeconds)} of loading, a dialog opens (${event.detail}). If it announces a time limit, check that it can be extended.`,
+            )
+          : tr(
+              `読み込みから ${minutes(event.withinSeconds)}以内に、通知が現れます (${event.detail})。時間制限の知らせなら、延長できるか確認してください。`,
+              `Within ${minutes(event.withinSeconds)} of loading, a notice appears (${event.detail}). If it announces a time limit, check that it can be extended.`,
+            ),
+    details: { kind: event.kind, withinSeconds: event.withinSeconds },
+  }));
+  const notes =
+    report.events.length > 0
+      ? [
+          tr(
+            "時間制限は、ページの時計を進めて探しました。サーバー側で切れるセッションは、この方法では見つかりません。",
+            "Time limits were looked for by advancing the page's clock. A session that expires on the server cannot be found this way.",
+          ),
+        ]
+      : [];
+  return { findings, needsJudgment: report.events.length > 0 ? ["2.2.1"] : [], notes };
+}
+
+/** ブラウザ側で実行する。現れたダイアログと、時間切れを知らせる文章を記録しはじめる。 */
+function watchNotices(): void {
+  const kikori = window.__kikori;
+  const TIMEOUT = /time(d)?\s?out|session|expire|inactiv|logged out|log you out|タイムアウト|セッション|有効期限|時間切れ|一定時間|自動的にログアウト|操作がない/i;
+  const state: NonNullable<Window["__kikoriNotices"]> = { found: [], seen: new Set() };
+  const consider = (el: Element): void => {
+    if (state.seen.has(el) || !el.isConnected || !kikori.isVisible(el)) return;
+    const text = (el.textContent ?? "").replace(/\s+/g, " ").trim();
+    if (text.length === 0) return;
+    const dialog = el.matches('dialog[open], [role="dialog"], [role="alertdialog"]');
+    // ダイアログは文面を問わず記録する。それ以外は、時間切れを知らせる文面だけを記録する。
+    if (!dialog && !(text.length <= 300 && TIMEOUT.test(text))) return;
+    // 同じ知らせを、外側と内側の要素で二重に数えない。
+    for (const seen of state.seen) if (seen.contains(el) || el.contains(seen)) return;
+    state.seen.add(el);
+    state.found.push({ detail: text.slice(0, 200), selector: kikori.selector(el) });
+  };
+  new MutationObserver((records) => {
+    for (const record of records) {
+      const target = record.target instanceof Element ? record.target : record.target.parentElement;
+      if (record.type === "childList") {
+        record.addedNodes.forEach((node) => {
+          const el = node instanceof Element ? node : node.parentElement;
+          if (!el) return;
+          const dialog = el.closest('dialog[open], [role="dialog"], [role="alertdialog"]') ?? el.querySelector('dialog[open], [role="dialog"], [role="alertdialog"]');
+          consider(dialog ?? el);
+        });
+      } else if (target) {
+        consider(target.closest('dialog[open], [role="dialog"], [role="alertdialog"]') ?? target);
+      }
+    }
+  }).observe(document.documentElement, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ["open", "hidden", "class", "style", "aria-hidden"] });
+  window.__kikoriNotices = state;
+}

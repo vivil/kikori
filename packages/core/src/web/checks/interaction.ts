@@ -1,6 +1,8 @@
 import { tr } from "../../i18n.js";
 import type { Page } from "playwright";
+import { measureFlashes, SAFE_AREA_PX } from "../flashes.js";
 import { freezeNetwork, withPage } from "../page.js";
+import { isExperimental } from "../settings.js";
 import { getWebSettings } from "../settings.js";
 import { SC, summarize, type CheckResult, type Finding } from "../../types.js";
 import type { ElementInfo } from "../helpers.js";
@@ -72,6 +74,8 @@ export async function checkInteraction(options: InteractionOptions): Promise<Che
     await page.emulateMedia({ reducedMotion: "no-preference" });
     await page.waitForTimeout(100);
     const report = await page.evaluate(collectStatic);
+    // 速い明滅は、アニメーションを 1 周期ぶん刻んで撮り、回数、面積、明るさの差を測る。
+    const flashes = isExperimental("flashes") ? await measureFlashes(page).catch(() => []) : [];
     await page.emulateMedia({ reducedMotion: "reduce" });
 
     for (const control of report.lowContrastControls.slice(0, MAX_REPORTED)) {
@@ -87,7 +91,34 @@ export async function checkInteraction(options: InteractionOptions): Promise<Che
     // アイコンや図のコントラストは、画面を見て判断する必要がある。
     needsJudgment.push("1.4.11");
 
-    for (const animation of report.fastAnimations.slice(0, MAX_REPORTED)) {
+    for (const flash of flashes) {
+      if (flash.verdict === "below") continue;
+      const measured = { cycleMs: Math.round(flash.cycleMs), flashesPerSecond: flash.flashesPerSecond, areaPx: flash.areaPx, safeAreaPx: SAFE_AREA_PX, luminanceSwing: flash.luminanceSwing, saturatedRed: flash.saturatedRed };
+      findings.push({
+        sc: SC.threeFlashes,
+        severity: flash.verdict === "fail" ? "fail" : "review",
+        selector: flash.selector,
+        message:
+          flash.verdict === "fail"
+            ? tr(
+                `1 秒に ${flash.flashesPerSecond} 回の明滅が、${flash.areaPx} 平方ピクセルの範囲で起きています。1 秒に 3 回を超え、面積も閾値 (${SAFE_AREA_PX} 平方ピクセル) を大きく超えています。回数を 3 回以下にするか、範囲を小さくしてください。`,
+                `An area of ${flash.areaPx} square pixels flashes ${flash.flashesPerSecond} times a second. That is more than three times a second, over an area well above the threshold (${SAFE_AREA_PX} square pixels). Reduce it to three flashes or fewer, or make the area smaller.`,
+              )
+            : flash.verdict === "review"
+              ? tr(
+                  `1 秒に ${flash.flashesPerSecond} 回の明滅が、${flash.areaPx} 平方ピクセルの範囲で起きています。閾値のあたりなので、面積と明るさの差を確認してください。`,
+                  `An area of ${flash.areaPx} square pixels flashes ${flash.flashesPerSecond} times a second. This is near the threshold, so check the area and the difference in brightness.`,
+                )
+              : tr(
+                  `色や透明度が ${Math.round(flash.cycleMs)} ミリ秒の周期で繰り返し変わりますが、測れませんでした (${flash.reason})。1 秒に 3 回を超える閃光にあたらないか確認してください。`,
+                  `Color or opacity changes repeatedly every ${Math.round(flash.cycleMs)} ms, but it could not be measured (${flash.reason}). Check that it does not flash more than three times a second.`,
+                ),
+        details: measured,
+      });
+    }
+    // 測った要素は、上の結果に従う。数の上限で測らなかったものは、これまでどおり要確認にする。
+    const measuredSelectors = new Set(flashes.map((flash) => flash.selector));
+    for (const animation of report.fastAnimations.filter((each) => !measuredSelectors.has(each.selector)).slice(0, MAX_REPORTED)) {
       findings.push({
         sc: SC.threeFlashes,
         severity: "review",
@@ -579,7 +610,9 @@ function collectStatic(): StaticReport {
     const repeats = timing.iterations === Infinity || Number(timing.iterations) >= 3;
     if (!repeats || !(period > 0) || period >= 334) continue;
     if (!effect.getKeyframes().some((frame) => FLASHING.some((prop) => prop in frame))) continue;
-    if (kikori.isVisible(effect.target)) fastAnimations.push({ ...kikori.describe(effect.target), periodMs: period });
+    // 明滅する要素は、調べた瞬間に透明なことがある。透明かどうかではなく、場所を占めているかで決める。
+    const box = effect.target.getBoundingClientRect();
+    if (box.width > 0 && box.height > 0 && getComputedStyle(effect.target).display !== "none") fastAnimations.push({ ...kikori.describe(effect.target), periodMs: period });
   }
 
   const LIVE = "[role='status'], [role='alert'], [role='log'], [aria-live]:not([aria-live='off']), output";

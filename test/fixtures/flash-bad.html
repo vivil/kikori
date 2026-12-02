@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>明滅するページ</title>
+<style>
+  body { font: 16px/1.6 sans-serif; margin: 2rem; background: #fff; color: #111; }
+  .box { background: #000; margin: 1rem 0; }
+  #strobe { width: 400px; height: 300px; animation: blink 100ms steps(1) infinite; }
+  #tiny { width: 20px; height: 20px; animation: blink 100ms steps(1) infinite; }
+  #gentle { width: 400px; height: 300px; background: #777; animation: dim 100ms steps(1) infinite; }
+  #edge { width: 400px; height: 120px; animation: fade 150ms linear infinite alternate; }
+  #slow { width: 400px; height: 100px; animation: blink 1000ms steps(1) infinite; }
+  #double { width: 400px; height: 300px; animation: twice 600ms steps(1) infinite; }
+  #red { width: 400px; height: 300px; background: #f00; animation: redden 100ms steps(1) infinite; }
+  @keyframes twice { 0% { opacity: 1; } 25% { opacity: 0; } 50% { opacity: 1; } 75% { opacity: 0; } 100% { opacity: 1; } }
+  @keyframes redden { 0% { background-color: #f00; } 50% { background-color: #ff5a5a; } 100% { background-color: #f00; } }
+  @keyframes blink { 0% { opacity: 1; } 50% { opacity: 0; } 100% { opacity: 1; } }
+  @keyframes dim { 0% { background-color: #777; } 50% { background-color: #7c7c7c; } 100% { background-color: #777; } }
+  @keyframes fade { from { background-color: #000; } to { background-color: #fff; } }
+</style>
+</head>
+<body>
+<main>
+<h1>明滅するページ</h1>
+<p>広い範囲が速く明滅する箱</p>
+<div id="strobe" class="box"></div>
+<p>小さな箱</p>
+<div id="tiny" class="box"></div>
+<p>明るさがほとんど変わらない箱</p>
+<div id="gentle" class="box"></div>
+<p>閾値のあたりの箱</p>
+<div id="edge" class="box"></div>
+<p>ゆっくり明滅する箱</p>
+<div id="slow" class="box"></div>
+<p>1 周期に 2 回明滅する箱</p>
+<div id="double" class="box"></div>
+<p>明るさはあまり変わらず、赤さが変わる箱</p>
+<div id="red" class="box"></div>
+</main>
+</body>
+</html>
