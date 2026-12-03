@@ -9,6 +9,7 @@ import { checkJaReading } from "./checks/reading.js";
 import { auditSite } from "./checks/site.js";
 import { checkKeyboardFocus } from "./checks/focus.js";
 import { checkReflow } from "./checks/reflow.js";
+import { checkStates } from "./checks/states.js";
 import { checkTextSpacing } from "./checks/textSpacing.js";
 import { checkTimeLimits } from "./checks/timing.js";
 import { captureScreenshot, collectEvidence, judgeable } from "./evidence.js";
@@ -54,7 +55,7 @@ async function respondWithImages(run: () => Promise<{ body: unknown; images: { d
 export function registerTools(server: McpServer): void {
   const platform = getPlatform();
   // 実験的な検査のツールは、起動時に有効にしたときだけ登録する。
-  const EXPERIMENTAL_TOOLS: Record<string, Experimental> = { check_form_errors: "form-errors", check_time_limits: "time-limits", check_ja_reading: "ja-reading" };
+  const EXPERIMENTAL_TOOLS: Record<string, Experimental> = { check_form_errors: "form-errors", check_time_limits: "time-limits", check_ja_reading: "ja-reading", check_states: "states" };
   const enabled = (name: string): boolean => !platform.unsupported.has(name) && (!(name in EXPERIMENTAL_TOOLS) || isExperimental(EXPERIMENTAL_TOOLS[name]!));
   // このプラットフォームで使えないツールは登録しない。
   const register = ((name: string, ...rest: unknown[]) => (enabled(name) ? (server.registerTool as (...args: unknown[]) => unknown)(name, ...rest) : undefined)) as typeof server.registerTool;
@@ -275,6 +276,20 @@ export function registerTools(server: McpServer): void {
       annotations,
     },
     (args) => respond(() => checkJaReading(args)),
+  );
+
+  register(
+    "check_states",
+    {
+      title: tr("操作のあとで現れる内容の検査", "Check content that appears after an action"),
+      description: tr(
+        "ダイアログ、メニュー、タブ、アコーディオンのように、押すと内容が現れる部品を 1 つずつ押して、現れた内容を調べる。押すのは、開閉することをマークアップが宣言している部品だけ (aria-expanded、aria-haspopup、選ばれていない role=tab、閉じている details、popovertarget、commandfor)。押す部品は呼び出し側からは指定できない。リンク、フォームの送信ボタン、状態を変えるトグル、削除や購入を思わせる名前の部品は押さない。部品ごとにページを開き直し、押す前に GET 以外の通信を止める。ログイン状態を読み込んでいるときは、通信をすべて止める。現れた内容に axe をかけ、ダイアログではフォーカスが中へ移るかなどを見る (2.4.3)。押しても aria-expanded が変わらないとき (4.1.2) と、メニューらしいのに開閉を宣言していないボタンは、要確認として返す。1 ページで押すのは 10 個まで。",
+        "Presses, one at a time, controls that reveal content when pressed, such as dialogs, menus, tabs and accordions, and checks what appears. Only controls whose markup declares that they open something are pressed (aria-expanded, aria-haspopup, an unselected role=tab, a closed details, popovertarget, commandfor). The caller cannot choose what is pressed. Links, form submit buttons, toggles that change a state, and controls whose names suggest deleting or buying are not pressed. The page is opened anew for each control, and requests other than GET are blocked before pressing; with a login state loaded, every request is blocked. axe is run on the revealed content, and for a dialog, whether focus moves into it is checked (2.4.3). A control that reveals content without changing aria-expanded (4.1.2), and a button that looks like a menu but declares nothing, are returned as review items. At most 10 controls are pressed per page.",
+      ),
+      inputSchema: { ...common, ...viewport, level, wcag },
+      annotations,
+    },
+    (args) => respond(() => checkStates(args)),
   );
 
   register(

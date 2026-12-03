@@ -1,6 +1,7 @@
 import { lang, tr } from "../../i18n.js";
 import { readFile } from "node:fs/promises";
 import { createRequire } from "node:module";
+import type { Page } from "playwright";
 import { withPage } from "../page.js";
 import { findCriterion, inVersion, withinLevel, type Level, type SuccessCriterion, type WcagVersion } from "../../criteria.js";
 import { summarize, type CheckResult, type Finding } from "../../types.js";
@@ -64,78 +65,101 @@ export function criteriaFromTags(tags: string[]): SuccessCriterion[] {
   return found;
 }
 
-export async function checkAxe(options: AxeOptions): Promise<CheckResult> {
-  const level = options.level ?? "AA";
-  const version = options.wcag ?? "2.2";
+export interface AxeRun {
+  findings: Finding[];
+  notes: string[];
+  checked: string[];
+  inapplicable: string[];
+  rulesRun: number;
+}
+
+/**
+ * 開いてあるページに axe をかける。include を渡すと、そのセレクタの要素の中だけを調べる。
+ * 操作のあとで現れた内容のように、ページの一部だけを調べたいときに使う。
+ */
+export async function runAxe(page: Page, options: { level: Level; wcag: WcagVersion; include?: string[] }): Promise<AxeRun> {
+  const { level, wcag: version } = options;
   // WCAG 2.2 で追加されたルールは、レベル AA 以上を対象にしたときだけ加える。
   const tags = [...TAGS[level], ...(version === "2.2" && level !== "A" ? ["wcag22aa"] : [])];
   const inScope = (sc: SuccessCriterion): boolean => withinLevel(sc, level) && inVersion(sc, version);
-  const viewport = { width: options.width ?? 1280, height: options.height ?? 720 };
   // axe の文面は英語が既定。日本語のときだけ、同梱の訳を読み込む。
   const locale = lang() === "ja" ? (JSON.parse(await readFile(require.resolve("axe-core/locales/ja.json"), "utf8")) as unknown) : null;
 
-  return withPage({ ...options, viewport }, async (page) => {
-    // script 要素として差し込むと、ページの Content Security Policy に止められることがある。
-    // ページの保護を外さずに済むよう、デバッグ用の経路で直接評価する。
-    await page.evaluate(await readFile(require.resolve("axe-core/axe.min.js"), "utf8"));
-    const results = (await page.evaluate(
-      async ({ locale, tags, experimental }) => {
-        // axe はページに読み込んだスクリプトが定義する。
-        const axe = (window as unknown as { axe: { configure(o: unknown): void; run(c: unknown, o: unknown): Promise<unknown> } }).axe;
-        if (locale) axe.configure({ locale });
-        return axe.run(document, {
-          runOnly: { type: "tag", values: tags },
-          rules: Object.fromEntries(experimental.map((id) => [id, { enabled: true }])),
-          resultTypes: ["violations", "incomplete"],
+  // script 要素として差し込むと、ページの Content Security Policy に止められることがある。
+  // ページの保護を外さずに済むよう、デバッグ用の経路で直接評価する。
+  await page.evaluate(await readFile(require.resolve("axe-core/axe.min.js"), "utf8"));
+  const results = (await page.evaluate(
+    async ({ locale, tags, experimental, include }) => {
+      // axe はページに読み込んだスクリプトが定義する。
+      const axe = (window as unknown as { axe: { configure(o: unknown): void; run(c: unknown, o: unknown): Promise<unknown> } }).axe;
+      if (locale) axe.configure({ locale });
+      return axe.run(include ? { include } : document, {
+        runOnly: { type: "tag", values: tags },
+        rules: Object.fromEntries(experimental.map((id) => [id, { enabled: true }])),
+        resultTypes: ["violations", "incomplete"],
+      });
+    },
+    { locale, tags, experimental: EXPERIMENTAL_RULES, include: options.include ?? null },
+  )) as AxeResults;
+
+  const findings: Finding[] = [];
+  const notes: string[] = [];
+  const push = (rule: AxeRuleResult, severity: "fail" | "review"): void => {
+    // 1 つのルールが複数の達成基準にまたがる場合は、範囲内のものすべてに記録する。
+    const criteria = criteriaFromTags(rule.tags).filter(inScope);
+    if (criteria.length === 0) return;
+    if (rule.nodes.length > MAX_NODES_PER_RULE) {
+      notes.push(tr(`${rule.id} の指摘は ${rule.nodes.length} 件あり、先頭の ${MAX_NODES_PER_RULE} 件だけを報告しています。`, `${rule.id} has ${rule.nodes.length} findings; only the first ${MAX_NODES_PER_RULE} are reported.`));
+    }
+    for (const node of rule.nodes.slice(0, MAX_NODES_PER_RULE)) {
+      for (const sc of criteria) {
+        findings.push({
+          sc,
+          severity,
+          selector: node.target.map((t) => (Array.isArray(t) ? t.join(" >>> ") : String(t))).join(" > "),
+          message: severity === "fail" ? rule.help : tr(`${rule.help} (自動では判定できなかったため、確認が必要です)`, `${rule.help} (axe could not decide automatically; needs review)`),
+          details: {
+            rule: rule.id,
+            impact: rule.impact ?? null,
+            helpUrl: rule.helpUrl,
+            html: node.html.slice(0, 200),
+            ...(node.failureSummary ? { summary: node.failureSummary } : {}),
+          },
         });
-      },
-      { locale, tags, experimental: EXPERIMENTAL_RULES },
-    )) as AxeResults;
-
-    const findings: Finding[] = [];
-    const notes: string[] = [];
-    const push = (rule: AxeRuleResult, severity: "fail" | "review"): void => {
-      // 1 つのルールが複数の達成基準にまたがる場合は、範囲内のものすべてに記録する。
-      const criteria = criteriaFromTags(rule.tags).filter(inScope);
-      if (criteria.length === 0) return;
-      if (rule.nodes.length > MAX_NODES_PER_RULE) {
-        notes.push(tr(`${rule.id} の指摘は ${rule.nodes.length} 件あり、先頭の ${MAX_NODES_PER_RULE} 件だけを報告しています。`, `${rule.id} has ${rule.nodes.length} findings; only the first ${MAX_NODES_PER_RULE} are reported.`));
       }
-      for (const node of rule.nodes.slice(0, MAX_NODES_PER_RULE)) {
-        for (const sc of criteria) {
-          findings.push({
-            sc,
-            severity,
-            selector: node.target.map((t) => (Array.isArray(t) ? t.join(" >>> ") : String(t))).join(" > "),
-            message: severity === "fail" ? rule.help : tr(`${rule.help} (自動では判定できなかったため、確認が必要です)`, `${rule.help} (axe could not decide automatically; needs review)`),
-            details: {
-              rule: rule.id,
-              impact: rule.impact ?? null,
-              helpUrl: rule.helpUrl,
-              html: node.html.slice(0, 200),
-              ...(node.failureSummary ? { summary: node.failureSummary } : {}),
-            },
-          });
-        }
-      }
-    };
-    for (const rule of results.violations) push(rule, "fail");
-    for (const rule of results.incomplete) push(rule, "review");
+    }
+  };
+  for (const rule of results.violations) push(rule, "fail");
+  for (const rule of results.incomplete) push(rule, "review");
 
-    const ids = (rules: AxeRuleResult[]): Set<string> =>
-      new Set(rules.flatMap((r) => criteriaFromTags(r.tags)).filter(inScope).map((sc) => sc.id));
-    const checked = ids([...results.passes, ...results.violations, ...results.incomplete]);
-    const inapplicable = [...ids(results.inapplicable)].filter((id) => !checked.has(id));
+  const ids = (rules: AxeRuleResult[]): Set<string> =>
+    new Set(rules.flatMap((r) => criteriaFromTags(r.tags)).filter(inScope).map((sc) => sc.id));
+  const checked = ids([...results.passes, ...results.violations, ...results.incomplete]);
+  const inapplicable = [...ids(results.inapplicable)].filter((id) => !checked.has(id));
+  return {
+    findings,
+    notes,
+    checked: [...checked].sort(),
+    inapplicable: inapplicable.sort(),
+    rulesRun: results.passes.length + results.violations.length + results.incomplete.length + results.inapplicable.length,
+  };
+}
 
+export async function checkAxe(options: AxeOptions): Promise<CheckResult> {
+  const level = options.level ?? "AA";
+  const version = options.wcag ?? "2.2";
+  const viewport = { width: options.width ?? 1280, height: options.height ?? 720 };
+  return withPage({ ...options, viewport }, async (page) => {
+    const { findings, notes, checked, inapplicable, rulesRun } = await runAxe(page, { level, wcag: version });
     return {
       check: "axe",
       url: options.url,
       viewport,
       summary: summarize(findings),
       findings,
-      checked: [...checked].sort(),
-      inapplicable: inapplicable.sort(),
-      data: { level, wcag: version, rulesRun: results.passes.length + results.violations.length + results.incomplete.length + results.inapplicable.length },
+      checked,
+      inapplicable,
+      data: { level, wcag: version, rulesRun },
       ...(notes.length > 0 ? { notes } : {}),
     };
   });
