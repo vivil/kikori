@@ -74,6 +74,8 @@ export interface CheckResult {
   /** 判断材料として返す補足データ (フォーカス順の一覧など) */
   data?: Record<string, unknown>;
   notes?: string[];
+  /** 検査の間にページの URL が変わったときの、前と後。URL ごとの検査 (audit_urls) でだけ付く。 */
+  urlChanged?: { from: string; to: string };
 }
 
 export function summarize(findings: Finding[]): { fail: number; review: number } {

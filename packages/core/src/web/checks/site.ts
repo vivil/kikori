@@ -38,6 +38,10 @@ interface NavInfo {
 
 export interface PageSnapshot {
   url: string;
+  /** 着いた先の URL を、そろえる前の形で持つ */
+  landedAt?: string;
+  /** 主たる応答の HTTP ステータス。取れなかったときは持たない */
+  status?: number;
   title: string;
   navs: NavInfo[];
   /** ヘッダー、フッター、ナビゲーションの中にある、繰り返し現れるリンク */
@@ -143,7 +147,7 @@ function normalize(href: string): string {
   return url.href;
 }
 
-async function takeSnapshot(options: { url: string; waitForSelector?: string | undefined; waitMs?: number | undefined }): Promise<PageSnapshot> {
+export async function takeSnapshot(options: { url: string; waitForSelector?: string | undefined; waitMs?: number | undefined }): Promise<PageSnapshot> {
   return withPage(
     {
       url: options.url,
@@ -153,11 +157,14 @@ async function takeSnapshot(options: { url: string; waitForSelector?: string | u
     },
     async (page) => {
       const raw = await page.evaluate(collectSnapshot);
+      const status = await page.evaluate(() => (performance.getEntriesByType("navigation")[0] as (PerformanceNavigationTiming & { responseStatus?: number }) | undefined)?.responseStatus ?? 0).catch(() => 0);
       const fix = (links: LinkInfo[]): LinkInfo[] => links.map((l) => ({ ...l, href: normalize(l.href) }));
       const helpLinks = unique(raw.helpLinks.map((href) => (/^(tel|mailto):/i.test(href) ? href : normalize(href))));
       return {
         ...raw,
         url: normalize(page.url()),
+        landedAt: page.url(),
+        ...(status > 0 ? { status } : {}),
         navs: raw.navs.map((nav) => ({ ...nav, links: fix(nav.links) })),
         repeatedLinks: fix(raw.repeatedLinks),
         internalLinks: unique(raw.internalLinks.map(normalize)),

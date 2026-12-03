@@ -34,6 +34,8 @@ export interface AuditOptions {
   motion?: boolean;
   /** 動画と音声を調べるか。実験的な機能 media を有効にしているときだけ意味がある。既定値は true。 */
   media?: boolean;
+  /** 検査の結果を、達成基準ごとにまとめる前に直す。ツールの引数からは渡せない。 */
+  adjust?: (results: CheckResult[]) => CheckResult[];
 }
 
 /**
@@ -120,7 +122,7 @@ export async function auditPage(options: AuditOptions): Promise<AuditResult> {
   const raw = [axe, reflow, textSpacing, focus, await presentation, interaction, formErrors, timeLimits, jaReading, states].filter((result): result is CheckResult => result !== null);
 
   // 目標のレベルを超える達成基準の指摘は、判定にも一覧にも含めない。
-  const results = raw.map((result) => limitToLevel(result, level));
+  const results = (options.adjust ? options.adjust(raw) : raw).map((result) => limitToLevel(result, level));
   const { criteria, beyondTarget, counts, verdict, explanation } = summarizeCriteria(results, level, options.judgments, version);
 
   return {
