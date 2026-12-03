@@ -1,7 +1,9 @@
+import type { Page } from "playwright";
 import { tr } from "../../i18n.js";
 import { judgeMedia, probeMedia } from "../media.js";
 import { withPage } from "../page.js";
 import { isExperimental } from "../settings.js";
+import { watchStreams } from "../streams.js";
 import { changedRegions, decodePng, type Region } from "../pixels.js";
 import { SC, summarize, type CheckResult, type Finding } from "../../types.js";
 import type { ElementInfo } from "../helpers.js";
@@ -59,7 +61,11 @@ const MOTION_INTERVAL_MS = 400;
 export async function checkPresentation(options: PresentationOptions): Promise<CheckResult> {
   const viewport = { width: options.width ?? 1280, height: options.height ?? 720 };
 
-  return withPage({ ...options, viewport }, async (page) => {
+  const looksAtMedia = isExperimental("media") && options.media !== false;
+  // ストリーミング配信の一覧ファイルは、読み込みの途中で流れてくる。ページを読み込む前から見ておく。
+  const beforeLoad = looksAtMedia ? async (page: Page): Promise<void> => watchStreams(page) : undefined;
+
+  return withPage({ ...options, viewport, ...(beforeLoad ? { beforeLoad } : {}) }, async (page) => {
     const loadedAt = Date.now();
     const findings: Finding[] = [];
     const notes: string[] = [];
@@ -227,7 +233,7 @@ export async function checkPresentation(options: PresentationOptions): Promise<C
 
     // 動画と音声は、動きを撮り比べたあとで調べる。位置を動かすので、先に行うと動きとして写る。
     // 起動時に有効にしていなければ、調べない。その場合の結果は、この機能を足す前と同じになる。
-    const media = isExperimental("media") && options.media !== false ? judgeMedia(await probeMedia(page)) : null;
+    const media = looksAtMedia ? judgeMedia(await probeMedia(page)) : null;
     if (media) {
       findings.push(...media.findings);
       notes.push(...media.notes);

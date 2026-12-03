@@ -9,6 +9,7 @@ import { auditPage } from "../packages/core/src/web/checks/audit.js";
 import { checkPresentation } from "../packages/core/src/web/checks/presentation.js";
 import { collectEvidence } from "../packages/core/src/web/evidence.js";
 import { judgeMedia, type MediaInfo, type MediaReport } from "../packages/core/src/web/media.js";
+import { parseDash, parseHls, type StreamManifest } from "../packages/core/src/web/streams.js";
 import { getWebSettings, setWebSettings } from "../packages/core/src/web/settings.js";
 
 // 字幕のトラックは、file: のページでは読み込めない。動画と音声のテストは、HTTP で配信したページで行う。
@@ -18,6 +19,9 @@ const TYPES: Record<string, string> = {
   ".webm": "video/webm",
   ".ogg": "audio/ogg",
   ".vtt": "text/vtt; charset=utf-8",
+  ".m3u8": "application/vnd.apple.mpegurl",
+  ".m4s": "video/iso.segment",
+  ".mp4": "video/mp4",
 };
 const root = fileURLToPath(new URL("../../test/fixtures/", import.meta.url));
 let server: Server;
@@ -47,6 +51,23 @@ before(async () => {
     if (path === "/elsewhere") {
       res.writeHead(200, { "content-type": TYPES[".html"] });
       res.end(html(`<video id="far" controls src="${elsewhere}/media/av.webm"></video>`));
+      return;
+    }
+    if (path === "/stream") {
+      // ブラウザが HLS をそのまま再生する。配信には字幕があるが、動画の要素のトラックには現れない。
+      res.writeHead(200, { "content-type": TYPES[".html"] });
+      res.end(html(`<video id="stream" controls muted src="/media/hls/master.m3u8"></video>`));
+      return;
+    }
+    if (path === "/endless") {
+      res.writeHead(200, { "content-type": TYPES[".html"] });
+      res.end(html(`<video id="endless" controls muted src="/endless.m3u8"></video>`));
+      return;
+    }
+    if (path === "/endless.m3u8") {
+      // 一覧ファイルの応答を、終わらせない。
+      res.writeHead(200, { "content-type": TYPES[".m3u8"] });
+      res.write("#EXTM3U\n");
       return;
     }
     if (path === "/plain") {
@@ -87,6 +108,7 @@ before(async () => {
 
 after(() => {
   setWebSettings(original);
+  server?.closeAllConnections();
   server?.close();
   other?.close();
 });
@@ -108,7 +130,7 @@ const item = (overrides: Partial<MediaInfo>): MediaInfo => ({
   textAfter: "",
   ...overrides,
 });
-const report = (media: MediaInfo[], rest: Partial<MediaReport> = {}): MediaReport => ({ media, embeds: [], otherFrames: 0, ...rest });
+const report = (media: MediaInfo[], rest: Partial<MediaReport> = {}): MediaReport => ({ media, embeds: [], otherFrames: 0, streams: [], ...rest });
 const captions = (cueCount: number | null, lastCueEnd: number | null, firstCueStart: number | null = cueCount ? 0 : null) => [{ kind: "captions", lang: "ja", label: null, cueCount, firstCues: [], middleCues: [], lastCues: [], firstCueStart, lastCueEnd }];
 
 test("メディア: 機械的に言うのは要確認までで、不適合は出さない", () => {
@@ -155,7 +177,7 @@ test("メディア: 種類に応じて、判断が要る達成基準と該当し
   // 埋め込みやほかのフレームがあるページでは、該当しないとは言わない。
   const mixed = judgeMedia(report([item({ tag: "audio", kind: "audio-only" })], { otherFrames: 1 }));
   assert.deepEqual(mixed.inapplicable, []);
-  const embedded = judgeMedia(report([], { embeds: [{ selector: "#p", tag: "iframe", service: "YouTube", title: null }] }));
+  const embedded = judgeMedia(report([], { embeds: [{ selector: "#p", tag: "iframe", service: "YouTube", host: "www.youtube.com", title: null }] }));
   assert.deepEqual(embedded.needsJudgment, []);
   assert.match(embedded.notes.join("\n"), /埋め込みのプレーヤーが 1 件あります \(YouTube\)/);
 });
@@ -232,7 +254,7 @@ test("メディア: 埋め込みのプレーヤーは、確かめられないこ
   assert.match(result.notes?.join("\n") ?? "", /埋め込みのプレーヤーが 1 件あります \(YouTube\)/);
   assert.ok(!result.inapplicable?.includes("1.2.2"));
   const evidence = await collectEvidence({ url: `${base}/embed`, criteria: ["1.2.2"], screenshot: false });
-  assert.deepEqual(evidence.items[0]?.evidence.embeddedPlayers, [{ selector: "#player", tag: "iframe", service: "YouTube", title: "紹介の動画" }]);
+  assert.deepEqual(evidence.items[0]?.evidence.embeddedPlayers, [{ selector: "#player", tag: "iframe", service: "YouTube", host: "www.youtube.com", title: "紹介の動画" }]);
 });
 
 test("メディア: 監査では判断待ちになり、pass の判断にも、確かめていない範囲を添える", async () => {
@@ -310,4 +332,87 @@ test("メディア: 開いてよいホストに含まれない配信元へは、
   } finally {
     setWebSettings({ ...original, experimental: ["media"] });
   }
+});
+
+test("メディア: 配信の一覧ファイルから、字幕と音声解説の宣言を読む", () => {
+  const hls = parseHls(`#EXTM3U
+#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="a",NAME="日本語",LANGUAGE="ja",DEFAULT=YES,URI="a.m3u8"
+#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="a",NAME="音声解説",LANGUAGE="ja",CHARACTERISTICS="public.accessibility.describes-video",URI="ad.m3u8"
+#EXT-X-MEDIA:TYPE=SUBTITLES,GROUP-ID="s",NAME="日本語",LANGUAGE="ja",URI="s.m3u8"
+#EXT-X-MEDIA:TYPE=SUBTITLES,GROUP-ID="s",NAME="聴覚障害者向け",LANGUAGE="ja",CHARACTERISTICS="public.accessibility.transcribes-spoken-dialog,public.accessibility.describes-music-and-sound",URI="cc.m3u8"
+#EXT-X-MEDIA:TYPE=CLOSED-CAPTIONS,GROUP-ID="cc",NAME="CC1",LANGUAGE="en",INSTREAM-ID="CC1"
+#EXT-X-STREAM-INF:BANDWIDTH=100000,AUDIO="a",SUBTITLES="s"
+v.m3u8`);
+  assert.deepEqual(hls, {
+    tracks: [
+      { kind: "descriptions", lang: "ja", name: "音声解説" },
+      { kind: "subtitles", lang: "ja", name: "日本語" },
+      { kind: "captions", lang: "ja", name: "聴覚障害者向け" },
+      { kind: "captions", lang: "en", name: "CC1" },
+    ],
+    audioTracks: 2,
+  });
+  // 区間の一覧には宣言がないので、何も言えない。一覧ファイルでないものも読まない。
+  assert.equal(parseHls("#EXTM3U\n#EXT-X-TARGETDURATION:4\n#EXTINF:4,\nseg0.m4s"), null);
+  assert.equal(parseHls("<html>"), null);
+  // 字幕の宣言のない配信は、宣言がないことが分かる。
+  assert.deepEqual(parseHls("#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1\nv.m3u8"), { tracks: [], audioTracks: null });
+
+  const dash = parseDash(`<?xml version="1.0"?><MPD xmlns="urn:mpeg:dash:schema:mpd:2011"><Period>
+<AdaptationSet contentType="video" mimeType="video/mp4"><Representation id="v"/></AdaptationSet>
+<AdaptationSet contentType="audio" lang="ja"><Representation id="a"/></AdaptationSet>
+<AdaptationSet contentType="audio" lang="ja"><Role schemeIdUri="urn:mpeg:dash:role:2011" value="description"/><Label>音声解説</Label><Representation id="ad"/></AdaptationSet>
+<AdaptationSet mimeType="text/vtt" lang="ja"><Role schemeIdUri="urn:mpeg:dash:role:2011" value="caption"/><Representation id="cc"/></AdaptationSet>
+<AdaptationSet contentType="text" lang="en"><Role schemeIdUri="urn:mpeg:dash:role:2011" value="subtitle"/><Representation id="s" mimeType="application/ttml+xml"/></AdaptationSet>
+</Period></MPD>`);
+  assert.deepEqual(dash, {
+    tracks: [
+      { kind: "descriptions", lang: "ja", name: "音声解説" },
+      { kind: "captions", lang: "ja", name: null },
+      { kind: "subtitles", lang: "en", name: null },
+    ],
+    audioTracks: 2,
+  });
+  assert.equal(parseDash("#EXTM3U"), null);
+
+  // 一覧ファイルの中身は、検査しているページのもの。壊れたものや、宣言を大量に並べたものでも、すぐに読み終える。
+  const started = Date.now();
+  const unterminated = parseDash(`<MPD>${'<AdaptationSet contentType="text">'.repeat(20000)}`);
+  const flood = parseDash(`<MPD>${'<AdaptationSet contentType="text"></AdaptationSet>'.repeat(20000)}`);
+  assert.ok(Date.now() - started < 1000);
+  assert.deepEqual(unterminated?.tracks, []);
+  // 読む宣言の数には上限がある。
+  assert.equal(flood?.tracks.length, 200);
+  // 終わりのないタグ、極端に長いタグや行も、時間をかけずに読み飛ばす。
+  const again = Date.now();
+  assert.deepEqual(parseDash(`<MPD><AdaptationSet contentType="text">${"<Role ".repeat(40000)}`)?.tracks, []);
+  assert.deepEqual(parseDash(`<MPD><AdaptationSet contentType="text" ${"x".repeat(5000)}></AdaptationSet><AdaptationSet mimeType="text/vtt"/>`)?.tracks, [{ kind: "subtitles", lang: null, name: null }]);
+  assert.deepEqual(parseHls(`#EXTM3U\n#EXT-X-MEDIA:${"A".repeat(200000)}\n#EXT-X-MEDIA:TYPE=SUBTITLES,NAME="字幕",LANGUAGE="ja"`), { tracks: [{ kind: "subtitles", lang: "ja", name: "字幕" }], audioTracks: null });
+  assert.ok(Date.now() - again < 1000);
+});
+
+test("メディア: 動画の要素に現れない字幕も、配信の宣言から分かる", async () => {
+  const result = await collectEvidence({ url: `${base}/stream`, criteria: ["1.2.2"], screenshot: false, waitMs: 1500 });
+  const evidence = result.items[0]!.evidence;
+  const media = (evidence.media as MediaInfo[])[0]!;
+  // 種類、長さ、音声トラックの有無は、配信でも分かる。無音かどうかは確かめられない。
+  assert.deepEqual([media.kind, media.hasAudioTrack, media.audioSilent], ["video-with-audio-track", true, null]);
+  assert.ok((media.durationSeconds ?? 0) >= 5.5);
+  assert.deepEqual(media.tracks, []);
+  // 一覧ファイルには、字幕の宣言がある。
+  const streams = evidence.streams as StreamManifest[];
+  assert.deepEqual(streams.map((stream) => [new URL(stream.url).pathname, stream.format, stream.tracks]), [["/media/hls/master.m3u8", "hls", [{ kind: "subtitles", lang: "ja", name: "subtitle_0" }]]]);
+
+  const check = await checkPresentation({ url: `${base}/stream`, motion: false, waitMs: 1500 });
+  assert.match(check.notes?.join("\n") ?? "", /ストリーミング配信の一覧ファイルに、字幕 1 件、音声解説 0 件の宣言があります/);
+  // 配信のないページでは、何も返さない。
+  const plain = await collectEvidence({ url: `${base}/media-good.html`, criteria: ["1.2.2"], screenshot: false });
+  assert.deepEqual(plain.items[0]!.evidence.streams, []);
+});
+
+test("メディア: 終わらない一覧ファイルの応答を、待ちつづけない", async () => {
+  const started = Date.now();
+  const result = await collectEvidence({ url: `${base}/endless`, criteria: ["1.2.2"], screenshot: false });
+  assert.ok(Date.now() - started < 20000);
+  assert.deepEqual(result.items[0]!.evidence.streams, []);
 });

@@ -2,6 +2,7 @@ import type { Page } from "playwright";
 import { criterion } from "../criteria.js";
 import { tr } from "../i18n.js";
 import type { Finding } from "../types.js";
+import { streamsOf, type StreamManifest } from "./streams.js";
 
 /**
  * ページの中の動画と音声について、機械的に分かることを集める。
@@ -69,6 +70,9 @@ export interface EmbeddedPlayer {
   tag: string;
   /** 動画や音声のサービスと分かるときの名前 */
   service: string | null;
+  /** 埋め込み先のホスト */
+  host: string | null;
+  /** 埋め込みに付いた名前 (title か aria-label)。ないときは null */
   title: string | null;
 }
 
@@ -78,6 +82,11 @@ export interface MediaReport {
   embeds: EmbeddedPlayer[];
   /** 上のどちらにも数えなかった iframe、object、embed の数。メディアを含むかどうかは分からない */
   otherFrames: number;
+  /**
+   * ページが読み込んだ、ストリーミング配信の一覧ファイル。字幕や音声解説のトラックの宣言が入っている。
+   * プレーヤーによっては、ここに宣言のある字幕が、動画の要素のトラックには現れない。
+   */
+  streams: StreamManifest[];
 }
 
 /** 字幕のキューが、メディアの長さのこの割合より手前で終わるか、この割合より後に始まれば、一部にしかないとみなす。 */
@@ -171,6 +180,16 @@ export function judgeMedia(report: MediaReport): MediaVerdict {
     notes.push(tr("音声トラックの有無を確かめられなかったメディアがあります。", "For some media, whether there is an audio track could not be determined."));
   }
   if (embeds.length > 0) notes.push(embedNote(embeds));
+  const declared = report.streams.flatMap((stream) => stream.tracks);
+  if (declared.length > 0) {
+    const count = (kind: string): number => declared.filter((track) => track.kind === kind).length;
+    notes.push(
+      tr(
+        `ストリーミング配信の一覧ファイルに、字幕 ${count("captions") + count("subtitles")} 件、音声解説 ${count("descriptions")} 件の宣言があります。動画の要素に現れないトラックの中身は、読んでいません。`,
+        `The streaming manifests declare ${count("captions") + count("subtitles")} caption or subtitle track(s) and ${count("descriptions")} audio description track(s). The content of tracks that do not appear on the video element was not read.`,
+      ),
+    );
+  }
 
   // 埋め込みやほかのフレームがあるページでは、その中にメディアがあるかもしれないので、該当しないとは言わない。
   const onlyElements = embeds.length === 0 && report.otherFrames === 0;
@@ -182,8 +201,8 @@ export function judgeMedia(report: MediaReport): MediaVerdict {
 function embedNote(embeds: EmbeddedPlayer[]): string {
   const names = [...new Set(embeds.map((embed) => embed.service ?? embed.tag))].join(tr("、", ", "));
   return tr(
-    `埋め込みのプレーヤーが ${embeds.length} 件あります (${names})。その中の字幕や代替の有無は確かめていません。`,
-    `There are ${embeds.length} embedded player(s) (${names}). Whether they have captions or alternatives was not checked.`,
+    `埋め込みのプレーヤーが ${embeds.length} 件あります (${names})。プレーヤーの中は別のサイトなので、字幕や代替の有無は確かめられません。`,
+    `There are ${embeds.length} embedded player(s) (${names}). The inside of a player is another site, so whether it has captions or alternatives cannot be checked.`,
   );
 }
 
@@ -191,7 +210,7 @@ function embedNote(embeds: EmbeddedPlayer[]): string {
 const MAX_MEDIA = 10;
 
 export async function probeMedia(page: Page): Promise<MediaReport> {
-  return page.evaluate(collectMedia, MAX_MEDIA);
+  return { ...(await page.evaluate(collectMedia, MAX_MEDIA)), streams: await streamsOf(page) };
 }
 
 /** メディアを、長さに対する割合の位置に動かす。動かせたら true を返す。 */
@@ -216,7 +235,7 @@ export async function seekMedia(page: Page, selector: string, fraction: number):
 }
 
 /** ブラウザ側で実行する。外側の変数は参照できない。 */
-async function collectMedia(limit: number): Promise<MediaReport> {
+async function collectMedia(limit: number): Promise<Omit<MediaReport, "streams">> {
   const kikori = window.__kikori;
   const clean = (value: string | null | undefined, max: number): string => (value ?? "").replace(/\s+/g, " ").trim().slice(0, max);
   const wait = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
@@ -459,7 +478,7 @@ async function collectMedia(limit: number): Promise<MediaReport> {
       otherFrames++;
       continue;
     }
-    embeds.push({ selector: kikori.selector(el), tag: el.tagName.toLowerCase(), service, title: clean(el.getAttribute("title") ?? el.getAttribute("aria-label"), 80) || null });
+    embeds.push({ selector: kikori.selector(el), tag: el.tagName.toLowerCase(), service, host: host || null, title: clean(el.getAttribute("title") ?? el.getAttribute("aria-label"), 80) || null });
   }
   return { media, embeds, otherFrames };
 }
