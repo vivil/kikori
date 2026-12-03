@@ -61,6 +61,10 @@ export interface MediaInfo {
   alternatives: MediaAlternative[];
   /** メディアのすぐあとに続く文章の冒頭 */
   textAfter: string;
+  /** メディアのすぐ前にある文章の末尾 */
+  textBefore: string;
+  /** 前後の文章のうち、支援技術から隠されているもの。あるときだけ持つ */
+  textHiddenFromAssistiveTech?: string;
   /** 読み込めなかった理由 */
   problem?: string;
 }
@@ -119,6 +123,8 @@ export function judgeMedia(report: MediaReport): MediaVerdict {
     // 種類が分からないメディアは、どちらの達成基準にも当たりうる。
     if (item.kind === "audio-only" || item.kind === "video-only" || item.kind === "unknown") needs.add("1.2.1");
     if (item.kind === "video-with-audio-track" || (item.kind === "unknown" && item.tag === "video")) for (const id of ["1.2.2", "1.2.3", "1.2.5"]) needs.add(id);
+    // 映像のあるメディアは、全体を文章で伝える代替 (1.2.8) の対象になる。
+    if (item.kind === "video-with-audio-track" || item.kind === "video-only" || (item.kind === "unknown" && item.tag === "video")) needs.add("1.2.8");
 
     if (item.live) {
       const id = item.tag === "audio" || item.kind === "audio-only" ? "1.2.9" : "1.2.4";
@@ -194,7 +200,7 @@ export function judgeMedia(report: MediaReport): MediaVerdict {
   // 埋め込みやほかのフレームがあるページでは、その中にメディアがあるかもしれないので、該当しないとは言わない。
   const onlyElements = embeds.length === 0 && report.otherFrames === 0;
   const live = media.some((item) => item.live);
-  const inapplicable = onlyElements ? [...["1.2.1", "1.2.2", "1.2.3", "1.2.5"].filter((id) => !needs.has(id)), ...(live ? [] : ["1.2.4", "1.2.9"])] : [];
+  const inapplicable = onlyElements ? [...["1.2.1", "1.2.2", "1.2.3", "1.2.5", "1.2.8"].filter((id) => !needs.has(id)), ...(live ? [] : ["1.2.4", "1.2.9"])] : [];
   return { findings, needsJudgment: [...needs].sort(), inapplicable, notes };
 }
 
@@ -260,7 +266,7 @@ async function collectMedia(limit: number): Promise<Omit<MediaReport, "streams">
   const ALTERNATIVE_HEADING = /transcript|text version|text alternative|audio descri|書き起こし|文字起こし|テキスト版|音声解説/i;
 
   /** メディアの近くにある、書き起こしや代替らしいリンクと文章を探す。 */
-  const alternativesNear = (el: Element): { alternatives: MediaAlternative[]; textAfter: string } => {
+  const alternativesNear = (el: Element): { alternatives: MediaAlternative[]; textAfter: string; textBefore: string; textHiddenFromAssistiveTech?: string } => {
     const container = el.closest("figure, article, section, li, td, main") ?? el.parentElement ?? document.body;
     const found: MediaAlternative[] = [];
     const seen = new Set<Element>();
@@ -285,13 +291,27 @@ async function collectMedia(limit: number): Promise<Omit<MediaReport, "streams">
       if (ALTERNATIVE_HEADING.test(heading.textContent ?? "")) add(heading, heading.textContent ?? "", null);
     }
     // メディアのあとに続く文章。書き起こしが見出しなしで置かれていることがある。
+    // 支援技術から隠された文章は、代替として伝わらないので、別に分ける。
     let after = "";
-    for (let node: Element | null = el; node && node !== container && after.length < 300; node = node.parentElement) {
-      for (let next = node.nextElementSibling; next && after.length < 300; next = next.nextElementSibling) {
-        if (next instanceof HTMLElement && !/^(SCRIPT|STYLE|TEMPLATE)$/.test(next.tagName)) after += ` ${next.innerText ?? ""}`;
+    let before = "";
+    let hidden = "";
+    const take = (node: Element): string => {
+      if (!(node instanceof HTMLElement) || /^(SCRIPT|STYLE|TEMPLATE)$/.test(node.tagName)) return "";
+      if (node.closest("[aria-hidden='true']")) {
+        hidden += ` ${node.innerText ?? ""}`;
+        return "";
       }
+      return ` ${node.innerText ?? ""}`;
+    };
+    for (let node: Element | null = el; node && node !== container && after.length < 300; node = node.parentElement) {
+      for (let next = node.nextElementSibling; next && after.length < 300; next = next.nextElementSibling) after += take(next);
     }
-    return { alternatives: found, textAfter: clean(after, 300) };
+    // メディアの前に置かれた文章。代替が先に書かれていることがある。
+    for (let node: Element | null = el; node && node !== container && before.length < 300; node = node.parentElement) {
+      for (let previous = node.previousElementSibling; previous && before.length < 300; previous = previous.previousElementSibling) before = `${take(previous)}${before}`;
+    }
+    const squeezed = before.replace(/\s+/g, " ").trim();
+    return { alternatives: found, textAfter: clean(after, 300), textBefore: squeezed.slice(Math.max(0, squeezed.length - 300)), ...(clean(hidden, 300) ? { textHiddenFromAssistiveTech: clean(hidden, 300) } : {}) };
   };
 
   /** トラックのキューを読む。読み込みが要るときは、表示しない状態で読み込ませる。 */

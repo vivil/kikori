@@ -2,7 +2,7 @@
 
 How axe-core on its own and kikori compare with the expected outcomes of the [W3C ACT Rules test cases](https://www.w3.org/WAI/standards-guidelines/act/rules/).
 
-- Generated: 2026-12-02, with kikori 0.3.2 and axe-core 4.14.1
+- Generated: 2026-12-03, with kikori 0.4.0 and axe-core 4.14.1
 - Source: https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases.json (1211 test cases)
 - Reproduce: `npm run benchmark:act`. The raw numbers are in [act-results.json](act-results.json).
 
@@ -12,30 +12,30 @@ How axe-core on its own and kikori compare with the expected outcomes of the [W3
 
 | | axe-core alone | kikori, automatic checks | kikori with a model's judgment | kikori with `--experimental`, automatic checks | kikori with `--experimental` and a model's judgment |
 |---|---|---|---|---|---|
-| Rules covered | 37 | 43 | 56 | 43 | 60 |
-| Expected failures reported as failures | 162 | 179 | 225 | 179 | 228 |
-| Expected failures only flagged for review | 15 | 32 | 35 | 32 | 44 |
-| Expected failures missed | 126 | 92 | 43 | 92 | 31 |
+| Rules covered | 37 | 43 | 56 | 44 | 62 |
+| Expected failures reported as failures | 162 | 179 | 235 | 179 | 243 |
+| Expected failures only flagged for review | 15 | 32 | 39 | 40 | 55 |
+| Expected failures missed | 126 | 92 | 29 | 84 | 5 |
 | False alarms | 0 | 1 | 7 | 1 | 7 |
-| Precision | 100.0% | 99.4% | 97.0% | 99.4% | 97.0% |
-| Recall | 53.5% | 59.1% | 74.3% | 59.1% | 75.2% |
-| Recall counting review flags | 58.4% | 69.6% | 85.8% | 69.6% | 89.8% |
+| Precision | 100.0% | 99.4% | 97.1% | 99.4% | 97.2% |
+| Recall | 53.5% | 59.1% | 77.6% | 59.1% | 80.2% |
+| Recall counting review flags | 58.4% | 69.6% | 90.4% | 72.3% | 98.3% |
 | Test cases that could not be run | 4 | 0 | 0 | 0 | 0 |
 
-The first three columns are what everyone gets by default. The last two are measured with the experimental checks turned on (`--experimental media,form-errors,time-limits,flashes`), which are off unless asked for. Of those checks only `media` has ACT rules to be measured against; form errors, time limits and flashes have none, so these columns say nothing about them.
+The first three columns are what everyone gets by default. The last two are measured with the experimental checks turned on (`--experimental media,form-errors,time-limits,flashes,extra-reviews`), which are off unless asked for. Of those checks only `media` and `extra-reviews` have ACT rules to be measured against; form errors, time limits and flashes have none, so these columns say nothing about them. `extra-reviews` only ever flags for review, which is why the automatic column with `--experimental` gains review flags and no reported failures.
 
 The columns of automatic checks are fully automatic and anyone can reproduce them. The columns with a model's judgment add the step kikori is designed around: the calling model judges the criteria that need a judgment about meaning, from the evidence kikori collects.
 
 ### How the columns with a model's judgment were produced
 
-- Claude was the judging model, run as a separate agent. It judged 256 test cases from 19 rules. It was given only what `collect_evidence` returns, including its instructions, and screenshots where the criterion is visual.
+- Claude was the judging model, run as a separate agent. It judged 265 test cases from 20 rules. It was given only what `collect_evidence` returns, including its instructions, and screenshots where the criterion is visual.
 - The expected outcomes were hidden. The page titles, which give them away, were masked, and the cases were ordered by test case id.
 - The judgment follows kikori's rules: a failing judgment has to point to the evidence it relies on, and the model answers unsure when the material is not enough. An unsure answer counts as flagged for review, not as a failure.
 - The judgments are in [act-judgments.json](act-judgments.json), and `scripts/act-judge-sheet.mjs` prepares the same material for another model or a person.
 - A model's judgment is not reproducible in the way the automatic columns are. Another model, or the same model on another day, will give different numbers. Read the column as one measured run.
 - The judgment costs some precision. The judged failures include false alarms that the automatic checks do not have, most of them on the two rules about links with identical names, where deciding whether two destinations serve the same purpose is itself a judgment. Treat a judged failure as a finding to confirm, not a verdict.
-- Those two rules also remain the weakest: the judgment reported 3 of their 14 expected failures.
-- The five rules about captions, audio description and alternatives for video and audio (39 test cases) count only in the last column. They were judged from material that the experimental check `media` collects, including a few frames of each video. The model cannot hear the audio, so it answered unsure for most cases: of the 15 expected failures of these rules it reported 3 and flagged 11 for review, with 0 false alarms. The rule about transcripts for 1.2.8 was not judged.
+- On those two rules the judgment reported 8 of the 14 expected failures and flagged the other 6 for review.
+- The six rules about captions, audio description, transcripts and alternatives for video and audio (48 test cases) count only in the last column. They were judged from material that the experimental check `media` collects, including a few frames of each video. The model cannot hear the audio, so it answered unsure for many cases: of the 19 expected failures of these rules it reported 8 and flagged 10 for review, with 0 false alarms.
 
 ## Method and limits
 
@@ -62,13 +62,13 @@ Each cell gives failures found / flagged for review / false alarms. A dash means
 | [Image accessible name is descriptive](https://www.w3.org/WAI/standards-guidelines/act/rules/qt1vmo/) | 1.1.1 | 3 | - | - | 3 / 0 / 0 | - | 3 / 0 / 0 |
 | [Video element visual-only content has accessible alternative](https://www.w3.org/WAI/standards-guidelines/act/rules/c3232f/) | 1.2.1 | 4 | - | - | - | - | 1 / 2 / 0 |
 | [Audio element content has text alternative](https://www.w3.org/WAI/standards-guidelines/act/rules/e7aa44/) | 1.2.1 | 2 | - | - | - | - | 1 / 1 / 0 |
-| [Video element auditory content has accessible alternative](https://www.w3.org/WAI/standards-guidelines/act/rules/eac66b/) | 1.2.2 | 2 | 0 / 2 / 0 | 0 / 2 / 0 | 0 / 2 / 0 | 0 / 2 / 0 | 1 / 1 / 0 |
-| [Video element visual content has accessible alternative](https://www.w3.org/WAI/standards-guidelines/act/rules/c5a4ea/) | 1.2.3 | 4 | - | - | - | - | 0 / 4 / 0 |
+| [Video element auditory content has accessible alternative](https://www.w3.org/WAI/standards-guidelines/act/rules/eac66b/) | 1.2.2 | 2 | 0 / 2 / 0 | 0 / 2 / 0 | 0 / 2 / 0 | 0 / 2 / 0 | 2 / 0 / 0 |
+| [Video element visual content has accessible alternative](https://www.w3.org/WAI/standards-guidelines/act/rules/c5a4ea/) | 1.2.3 | 4 | - | - | - | - | 1 / 3 / 0 |
 | [Video element visual content has strict accessible alternative](https://www.w3.org/WAI/standards-guidelines/act/rules/1ec09b/) | 1.2.5 | 3 | - | - | - | - | 0 / 3 / 0 |
-| [Audio and visuals of video element have transcript](https://www.w3.org/WAI/standards-guidelines/act/rules/1a02b0/) | 1.2.8 | 4 | - | - | - | - | - |
+| [Audio and visuals of video element have transcript](https://www.w3.org/WAI/standards-guidelines/act/rules/1a02b0/) | 1.2.8 | 4 | - | - | - | - | 3 / 1 / 0 |
 | [Headers attribute specified on a cell refers to cells in the same table element](https://www.w3.org/WAI/standards-guidelines/act/rules/a25f45/) | 1.3.1 | 4 | 4 / 0 / 0 | 4 / 0 / 0 | 4 / 0 / 0 | 4 / 0 / 0 | 4 / 0 / 0 |
 | [ARIA required owned elements](https://www.w3.org/WAI/standards-guidelines/act/rules/bc4a75/) | 1.3.1 | 10 | 9 / 0 / 0 | 9 / 0 / 0 | 9 / 0 / 0 | 9 / 0 / 0 | 9 / 0 / 0 |
-| [Table header cell has assigned cells](https://www.w3.org/WAI/standards-guidelines/act/rules/d0f69e/) | 1.3.1 | 3 | 0 / 2 / 0 | 0 / 2 / 0 | 0 / 2 / 0 | 0 / 2 / 0 | 0 / 2 / 0 |
+| [Table header cell has assigned cells](https://www.w3.org/WAI/standards-guidelines/act/rules/d0f69e/) | 1.3.1 | 3 | 0 / 2 / 0 | 0 / 2 / 0 | 0 / 2 / 0 | 0 / 3 / 0 | 0 / 3 / 0 |
 | [ARIA required context role](https://www.w3.org/WAI/standards-guidelines/act/rules/ff89c9/) | 1.3.1 | 4 | 4 / 0 / 0 | 4 / 0 / 0 | 4 / 0 / 0 | 4 / 0 / 0 | 4 / 0 / 0 |
 | [Content has alternative for visual reference](https://www.w3.org/WAI/standards-guidelines/act/rules/9bd38c/) | 1.3.3 | 4 | - | - | 3 / 1 / 0 | - | 3 / 1 / 0 |
 | [Orientation of the page is not restricted using CSS transforms](https://www.w3.org/WAI/standards-guidelines/act/rules/b33eff/) | 1.3.4 | 4 | 0 / 0 / 0 | 4 / 0 / 0 | 4 / 0 / 0 | 4 / 0 / 0 | 4 / 0 / 0 |
@@ -83,35 +83,35 @@ Each cell gives failures found / flagged for review / false alarms. A dash means
 | [Important line height in style attributes is wide enough](https://www.w3.org/WAI/standards-guidelines/act/rules/78fd32/) | 1.4.12 | 6 | 6 / 0 / 0 | 6 / 0 / 0 | 6 / 0 / 0 | 6 / 0 / 0 | 6 / 0 / 0 |
 | [Important word spacing in style attributes is wide enough](https://www.w3.org/WAI/standards-guidelines/act/rules/9e45ec/) | 1.4.12 | 4 | 4 / 0 / 0 | 4 / 0 / 0 | 4 / 0 / 0 | 4 / 0 / 0 | 4 / 0 / 0 |
 | [Scrollable content can be reached with sequential focus navigation](https://www.w3.org/WAI/standards-guidelines/act/rules/0ssw9k/) | 2.1.1, 2.1.3 | 2 | 2 / 0 / 0 | 2 / 0 / 0 | 2 / 0 / 0 | 2 / 0 / 0 | 2 / 0 / 0 |
-| [Iframe with interactive elements is not excluded from tab-order](https://www.w3.org/WAI/standards-guidelines/act/rules/akn7bn/) | 2.1.1 | 1 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 |
+| [Iframe with interactive elements is not excluded from tab-order](https://www.w3.org/WAI/standards-guidelines/act/rules/akn7bn/) | 2.1.1 | 1 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 1 / 0 | 0 / 1 / 0 |
 | [Focusable element has no keyboard trap](https://www.w3.org/WAI/standards-guidelines/act/rules/80af7b/) | 2.1.2 | 5 | - | 0 / 5 / 0 | 0 / 5 / 0 | 0 / 5 / 0 | 0 / 5 / 0 |
-| [No keyboard shortcut uses only printable characters](https://www.w3.org/WAI/standards-guidelines/act/rules/ffbc54/) | 2.1.4 | 2 | - | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 |
+| [No keyboard shortcut uses only printable characters](https://www.w3.org/WAI/standards-guidelines/act/rules/ffbc54/) | 2.1.4 | 2 | - | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 2 / 0 | 0 / 2 / 0 |
 | [Meta element has no refresh delay](https://www.w3.org/WAI/standards-guidelines/act/rules/bc659a/) | 2.2.1 | 4 | 4 / 0 / 0 | 4 / 0 / 0 | 4 / 0 / 0 | 4 / 0 / 0 | 4 / 0 / 0 |
-| [Text content that changes automatically can be paused, stopped or hidden](https://www.w3.org/WAI/standards-guidelines/act/rules/efbfc7/) | 2.2.2 | 1 | - | - | - | - | - |
+| [Text content that changes automatically can be paused, stopped or hidden](https://www.w3.org/WAI/standards-guidelines/act/rules/efbfc7/) | 2.2.2 | 1 | - | - | - | 0 / 1 / 0 | 0 / 1 / 0 |
 | [Meta element has no refresh delay (no exception)](https://www.w3.org/WAI/standards-guidelines/act/rules/bisz58/) | 2.2.4, 3.2.5 | 3 | 1 / 0 / 0 | 3 / 0 / 0 | 3 / 0 / 0 | 3 / 0 / 0 | 3 / 0 / 0 |
 | [Bypass Blocks of Repeated Content](https://www.w3.org/WAI/standards-guidelines/act/rules/cf77f2/) | 2.4.1 | 1 | 0 / 1 / 0 | 0 / 1 / 0 | 0 / 1 / 0 | 0 / 1 / 0 | 0 / 1 / 0 |
 | [HTML page has non-empty title](https://www.w3.org/WAI/standards-guidelines/act/rules/2779a5/) | 2.4.2 | 6 | 6 / 0 / 0 | 6 / 0 / 0 | 6 / 0 / 0 | 6 / 0 / 0 | 6 / 0 / 0 |
 | [HTML page title is descriptive](https://www.w3.org/WAI/standards-guidelines/act/rules/c4a8a4/) | 2.4.2 | 3 | - | - | 3 / 0 / 0 | - | 3 / 0 / 0 |
 | [Link in context is descriptive](https://www.w3.org/WAI/standards-guidelines/act/rules/5effbb/) | 2.4.4 | 6 | - | - | 6 / 0 / 0 | - | 6 / 0 / 0 |
 | [Link has non-empty accessible name](https://www.w3.org/WAI/standards-guidelines/act/rules/c487ae/) | 2.4.4, 4.1.2 | 11 | 11 / 0 / 0 | 11 / 0 / 0 | 11 / 0 / 0 | 11 / 0 / 0 | 11 / 0 / 0 |
-| [Links with identical accessible names and same context serve equivalent purpose](https://www.w3.org/WAI/standards-guidelines/act/rules/fd3a94/) | 2.4.4 | 8 | - | - | 1 / 2 / 3 | - | 1 / 2 / 3 |
-| [Heading is descriptive](https://www.w3.org/WAI/standards-guidelines/act/rules/b49b2e/) | 2.4.6 | 4 | - | - | 3 / 0 / 0 | - | 3 / 0 / 0 |
-| [Form field label is descriptive](https://www.w3.org/WAI/standards-guidelines/act/rules/cc0f0a/) | 2.4.6 | 6 | - | - | 4 / 0 / 0 | - | 4 / 0 / 0 |
+| [Links with identical accessible names and same context serve equivalent purpose](https://www.w3.org/WAI/standards-guidelines/act/rules/fd3a94/) | 2.4.4 | 8 | - | - | 6 / 2 / 3 | - | 6 / 2 / 3 |
+| [Heading is descriptive](https://www.w3.org/WAI/standards-guidelines/act/rules/b49b2e/) | 2.4.6 | 4 | - | - | 3 / 1 / 0 | - | 3 / 1 / 0 |
+| [Form field label is descriptive](https://www.w3.org/WAI/standards-guidelines/act/rules/cc0f0a/) | 2.4.6 | 6 | - | - | 6 / 0 / 0 | - | 6 / 0 / 0 |
 | [Element in sequential focus order has visible focus](https://www.w3.org/WAI/standards-guidelines/act/rules/oj04fd/) | 2.4.7 | 1 | - | 1 / 0 / 0 | 1 / 0 / 0 | 1 / 0 / 0 | 1 / 0 / 0 |
-| [Link is descriptive](https://www.w3.org/WAI/standards-guidelines/act/rules/aizyf1/) | 2.4.9 | 5 | - | - | 3 / 0 / 0 | - | 3 / 0 / 0 |
+| [Link is descriptive](https://www.w3.org/WAI/standards-guidelines/act/rules/aizyf1/) | 2.4.9 | 5 | - | - | 4 / 1 / 0 | - | 4 / 1 / 0 |
 | [Links with identical accessible names have equivalent purpose](https://www.w3.org/WAI/standards-guidelines/act/rules/b20e66/) | 2.4.9 | 6 | 0 / 0 / 0 | 0 / 6 / 0 | 2 / 4 / 2 | 0 / 6 / 0 | 2 / 4 / 2 |
 | [Visible label is part of accessible name](https://www.w3.org/WAI/standards-guidelines/act/rules/2ee8b8/) | 2.5.3 | 16 | 16 / 0 / 0 | 16 / 0 / 1 | 16 / 0 / 1 | 16 / 0 / 1 | 16 / 0 / 1 |
 | [Device motion based changes to the content can also be created from the user interface](https://www.w3.org/WAI/standards-guidelines/act/rules/7677a9/) | 2.5.4 | 1 | - | 0 / 1 / 0 | 0 / 1 / 0 | 0 / 1 / 0 | 0 / 1 / 0 |
 | [Device motion based changes to the content can be disabled](https://www.w3.org/WAI/standards-guidelines/act/rules/c249d5/) | 2.5.4 | 1 | - | 0 / 1 / 0 | 0 / 1 / 0 | 0 / 1 / 0 | 0 / 1 / 0 |
 | [HTML page has lang attribute](https://www.w3.org/WAI/standards-guidelines/act/rules/b5c3f8/) | 3.1.1 | 4 | 4 / 0 / 0 | 4 / 0 / 0 | 4 / 0 / 0 | 4 / 0 / 0 | 4 / 0 / 0 |
 | [HTML page `lang` attribute has valid language tag](https://www.w3.org/WAI/standards-guidelines/act/rules/bf051a/) | 3.1.1 | 4 | 4 / 0 / 0 | 4 / 0 / 0 | 4 / 0 / 0 | 4 / 0 / 0 | 4 / 0 / 0 |
-| [HTML page language subtag matches default language](https://www.w3.org/WAI/standards-guidelines/act/rules/ucwvc8/) | 3.1.1 | 5 | - | - | 4 / 0 / 0 | - | 4 / 0 / 0 |
+| [HTML page language subtag matches default language](https://www.w3.org/WAI/standards-guidelines/act/rules/ucwvc8/) | 3.1.1 | 5 | - | - | 5 / 0 / 0 | - | 5 / 0 / 0 |
 | [Element with lang attribute has valid language tag](https://www.w3.org/WAI/standards-guidelines/act/rules/de46e4/) | 3.1.2 | 9 | 9 / 0 / 0 | 9 / 0 / 0 | 9 / 0 / 0 | 9 / 0 / 0 | 9 / 0 / 0 |
-| [HTML element language subtag matches language](https://www.w3.org/WAI/standards-guidelines/act/rules/off6ek/) | 3.1.2 | 4 | - | - | 3 / 0 / 0 | - | 3 / 0 / 0 |
-| [Error message describes invalid form field value](https://www.w3.org/WAI/standards-guidelines/act/rules/36b590/) | 3.3.1 | 5 | - | - | 3 / 0 / 0 | - | 3 / 0 / 0 |
+| [HTML element language subtag matches language](https://www.w3.org/WAI/standards-guidelines/act/rules/off6ek/) | 3.1.2 | 4 | - | - | 4 / 0 / 0 | - | 4 / 0 / 0 |
+| [Error message describes invalid form field value](https://www.w3.org/WAI/standards-guidelines/act/rules/36b590/) | 3.3.1 | 5 | - | - | 3 / 2 / 0 | - | 3 / 2 / 0 |
 | [Summary element has non-empty accessible name](https://www.w3.org/WAI/standards-guidelines/act/rules/2t702h/) | 4.1.2 | 3 | - | - | - | - | - |
 | [Element with presentational children has no focusable content](https://www.w3.org/WAI/standards-guidelines/act/rules/307n5z/) | 4.1.2 | 5 | 5 / 0 / 0 | 5 / 0 / 0 | 5 / 0 / 0 | 5 / 0 / 0 | 5 / 0 / 0 |
-| [Iframe elements with identical accessible names have equivalent purpose](https://www.w3.org/WAI/standards-guidelines/act/rules/4b1c6c/) | 4.1.2 | 4 | 0 / 1 / 0 | 0 / 1 / 0 | 0 / 1 / 0 | 0 / 1 / 0 | 0 / 1 / 0 |
+| [Iframe elements with identical accessible names have equivalent purpose](https://www.w3.org/WAI/standards-guidelines/act/rules/4b1c6c/) | 4.1.2 | 4 | 0 / 1 / 0 | 0 / 1 / 0 | 0 / 1 / 0 | 0 / 4 / 0 | 0 / 4 / 0 |
 | [Element with aria-hidden has no content in sequential focus navigation](https://www.w3.org/WAI/standards-guidelines/act/rules/6cfa84/) | 4.1.2 | 6 | 5 / 1 / 0 | 5 / 1 / 0 | 5 / 1 / 0 | 5 / 1 / 0 | 5 / 1 / 0 |
 | [Button has non-empty accessible name](https://www.w3.org/WAI/standards-guidelines/act/rules/97a4e1/) | 4.1.2 | 5 | 5 / 0 / 0 | 5 / 0 / 0 | 5 / 0 / 0 | 5 / 0 / 0 | 5 / 0 / 0 |
 | [Iframe element has non-empty accessible name](https://www.w3.org/WAI/standards-guidelines/act/rules/cae760/) | 4.1.2 | 4 | 4 / 0 / 0 | 4 / 0 / 0 | 4 / 0 / 0 | 4 / 0 / 0 | 4 / 0 / 0 |

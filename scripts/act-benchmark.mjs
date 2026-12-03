@@ -42,6 +42,7 @@ const { checkReflow } = await web("checks/reflow.js");
 const { checkKeyboardFocus } = await web("checks/focus.js");
 const { checkPresentation } = await web("checks/presentation.js");
 const { checkInteraction } = await web("checks/interaction.js");
+const { checkExtraReviews } = await web("checks/extraReviews.js");
 const { packageVersion } = await load("install.js");
 const { chromium } = await import("playwright");
 useDesktop();
@@ -71,10 +72,16 @@ const OWN = {
 // other columns stay a measurement of the default configuration.
 const OWN_EXPERIMENTAL = {
   eac66b: { run: checkPresentation, criterion: "1.2.2" }, // Video element auditory content has accessible alternative
+  // The experimental check "extra-reviews". It only ever asks for review.
+  "4b1c6c": { run: checkExtraReviews, criterion: "4.1.2" }, // Iframe elements with identical accessible names have equivalent purpose
+  akn7bn: { run: checkExtraReviews, criterion: "2.1.1" }, // Iframe with interactive elements is not excluded from tab-order
+  d0f69e: { run: checkExtraReviews, criterion: "1.3.1" }, // Table header cell has assigned cells
+  efbfc7: { run: checkExtraReviews, criterion: "2.2.2" }, // Text content that changes automatically can be paused, stopped or hidden
+  ffbc54: { run: checkExtraReviews, criterion: "2.1.4" }, // No keyboard shortcut uses only printable characters
 };
 // Rules whose judgments were made from material that only the experimental check "media" collects.
-const JUDGED_EXPERIMENTAL = ["c3232f", "e7aa44", "eac66b", "c5a4ea", "1ec09b"];
-const EXPERIMENTAL = ["media", "form-errors", "time-limits", "flashes"];
+const JUDGED_EXPERIMENTAL = ["c3232f", "e7aa44", "eac66b", "c5a4ea", "1ec09b", "1a02b0"];
+const EXPERIMENTAL = ["media", "form-errors", "time-limits", "flashes", "extra-reviews"];
 
 /** Downloads a path from www.w3.org into the cache unless it is already there. */
 async function fetchCached(urlPath) {
@@ -345,7 +352,7 @@ ${data.testcases} test cases from ${data.rules.length} rules, of which ${a.expec
 | Recall counting review flags | ${pct(a.surfaced)} | ${pct(k.surfaced)} | ${pct(j.surfaced)} | ${pct(e.surfaced)} | ${pct(ej.surfaced)} |
 | Test cases that could not be run | ${a.error} | ${k.error} | ${j.error} | ${e.error} | ${ej.error} |
 
-The first three columns are what everyone gets by default. The last two are measured with the experimental checks turned on (\`--experimental media,form-errors,time-limits,flashes\`), which are off unless asked for. Of those checks only \`media\` has ACT rules to be measured against; form errors, time limits and flashes have none, so these columns say nothing about them.
+The first three columns are what everyone gets by default. The last two are measured with the experimental checks turned on (\`--experimental media,form-errors,time-limits,flashes,extra-reviews\`), which are off unless asked for. Of those checks only \`media\` and \`extra-reviews\` have ACT rules to be measured against; form errors, time limits and flashes have none, so these columns say nothing about them. \`extra-reviews\` only ever flags for review, which is why the automatic column with \`--experimental\` gains review flags and no reported failures.
 
 The columns of automatic checks are fully automatic and anyone can reproduce them. The columns with a model's judgment add the step kikori is designed around: the calling model judges the criteria that need a judgment about meaning, from the evidence kikori collects.
 
@@ -357,8 +364,8 @@ The columns of automatic checks are fully automatic and anyone can reproduce the
 - The judgments are in [act-judgments.json](act-judgments.json), and \`scripts/act-judge-sheet.mjs\` prepares the same material for another model or a person.
 - A model's judgment is not reproducible in the way the automatic columns are. Another model, or the same model on another day, will give different numbers. Read the column as one measured run.
 - The judgment costs some precision. The judged failures include false alarms that the automatic checks do not have, most of them on the two rules about links with identical names, where deciding whether two destinations serve the same purpose is itself a judgment. Treat a judged failure as a finding to confirm, not a verdict.
-- Those two rules also remain the weakest: the judgment reported 3 of their 14 expected failures.
-- The five rules about captions, audio description and alternatives for video and audio (${mediaRules.cases} test cases) count only in the last column. They were judged from material that the experimental check \`media\` collects, including a few frames of each video. The model cannot hear the audio, so it answered unsure for most cases: of the ${mediaRules.expected} expected failures of these rules it reported ${mediaRules.found} and flagged ${mediaRules.flagged} for review, with ${mediaRules.falseAlarm} false alarms. The rule about transcripts for 1.2.8 was not judged.
+- On those two rules the judgment reported 8 of the 14 expected failures and flagged the other 6 for review.
+- The six rules about captions, audio description, transcripts and alternatives for video and audio (${mediaRules.cases} test cases) count only in the last column. They were judged from material that the experimental check \`media\` collects, including a few frames of each video. The model cannot hear the audio, so it answered unsure for many cases: of the ${mediaRules.expected} expected failures of these rules it reported ${mediaRules.found} and flagged ${mediaRules.flagged} for review, with ${mediaRules.falseAlarm} false alarms.
 
 ## Method and limits
 

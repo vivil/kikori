@@ -68,8 +68,22 @@ function guides(): Record<string, { question: string; failWhen: string; unsureWh
         "The media has content, but no alternative that conveys it is found in alternatives, in textAfter or in the screenshots. A track of kind descriptions does not count on its own, because browsers do not present it to users. Media that is itself an alternative to text on the page does not count.",
       ),
       unsureWhen: tr(
-        "音声だけのメディアで、書き起こしらしい文章はあるが、音声を聞けないので内容が合っているか分からない。映像だけのメディアで、コマからは何を伝えているか分からない。装飾の動画かどうかを決められない。",
-        "For audio-only media, there is text that looks like a transcript, but you cannot hear the audio to tell whether it matches. For video-only media, the frames do not show what it conveys. You cannot tell whether a video is decoration.",
+        "音声だけのメディアで、書き起こしらしい文章はあるが、音声を聞けないので内容が合っているか分からない。映像だけのメディアで、コマからは何を伝えているか分からない。映像だけのメディアで、近くに同じ話題の文章 (textBefore、textAfter) はあるが、映像が伝えていることをすべて伝えているかを、数コマからは確かめられない。装飾の動画かどうかを決められない。",
+        "For audio-only media, there is text that looks like a transcript, but you cannot hear the audio to tell whether it matches. For video-only media, the frames do not show what it conveys. For video-only media, there is text on the same topic nearby (textBefore, textAfter), but a few frames are not enough to confirm that it conveys everything the video shows. You cannot tell whether a video is decoration.",
+      ),
+    },
+    "1.2.8": {
+      question: tr(
+        "それぞれの動画 (音声つきのものと、映像だけのもの) に、全体の内容を文章で伝える代替がありますか。話されている内容だけでなく、映像で伝えている内容も含む書き起こしです。",
+        "Does each video, with or without audio, have a text alternative for the whole of it: a transcript that conveys what is shown as well as what is said?",
+      ),
+      failWhen: tr(
+        "内容のある動画なのに、alternatives にも textBefore にも textAfter にも、スクリーンショットにも、書き起こしやその場所を示すものが見当たらない。字幕のトラックだけでは代替に数えない。映像で伝えている内容を含まないためである。textHiddenFromAssistiveTech にしかない文章も数えない。支援技術の利用者に伝わらないためである。近くの文章が、コマに写っている内容と食い違っている場合も不適合とする。動画そのものが、ページの文章の代替として置かれている場合は該当しない。",
+        "The video has content, but neither alternatives, textBefore, textAfter nor the screenshots show a transcript or where to find one. A caption track alone does not count, because it leaves out what is conveyed visually. Text that appears only in textHiddenFromAssistiveTech does not count, because it does not reach users of assistive technology. Text nearby that contradicts what the frames show also fails. Media that is itself an alternative to text on the page does not count.",
+      ),
+      unsureWhen: tr(
+        "書き起こしらしい文章やリンクはあるが、音声を聞けず、映像も数コマしか見ていないので、動画の内容をすべて伝えているかを確かめられない。リンク先の書き起こしは読んでいない。",
+        "There is text or a link that looks like a transcript, but you cannot hear the audio and have seen only a few frames, so you cannot confirm that it conveys everything in the video. A linked transcript was not read.",
       ),
     },
     "1.2.2": {
@@ -173,13 +187,19 @@ function guides(): Record<string, { question: string; failWhen: string; unsureWh
     },
     "2.4.4": {
       question: tr("それぞれのリンクは、リンクの文言と前後の文脈から行き先が分かりますか。同じ文言で同じ文脈のリンクは、同じ内容に行き着きますか。", "Can the destination of each link be determined from its text together with its context? Do links with the same text and the same context lead to the same content?"),
-      failWhen: tr("「こちら」「詳細」のような文言だけで、同じ文、段落、リスト項目、表のセルを読んでも行き先が分からない。または、文言も文脈も同じリンクが、destination を見ると別の内容に行き着く。支援技術から隠されたリンクは対象にしない。", "The text is only something like \"here\" or \"details\", and the destination is still unclear after reading the same sentence, paragraph, list item or table cell. Or links with the same text and the same context lead to different content according to their destination entries. Links hidden from assistive technology do not count."),
+      failWhen: tr("「こちら」「詳細」のような文言だけで、同じ文、段落、リスト項目、表のセルを読んでも行き先が分からない。または、文言も文脈も同じリンクが、destination を見ると別の内容に行き着く。同じ文や段落の中に並ぶ同じ文言のリンクは、文脈も同じものとして扱う。支援技術から隠されたリンクは対象にしない。", "The text is only something like \"here\" or \"details\", and the destination is still unclear after reading the same sentence, paragraph, list item or table cell. Or links with the same text and the same context lead to different content according to their destination entries. Links with the same text that sit in the same sentence or paragraph share that context, so it does not tell them apart. Links hidden from assistive technology do not count."),
       unsureWhen: tr("同じ文言のリンクの行き先が違うが、destination がなく、行き先の内容が同じかどうかを確かめられない。", "Links with the same text have different destinations, but there is no destination entry, so you cannot tell whether they lead to the same content."),
     },
     "2.4.6": {
       question: tr("見出しとラベルは、続く内容や入力欄の目的を表していますか。", "Do headings and labels describe the content that follows or the purpose of the field?"),
-      failWhen: tr("見出しやラベルが内容と合っていない、または何を指すのか分からない。", "A heading or label does not match the content, or it is unclear what it refers to."),
-      unsureWhen: tr("見出しに続く内容や、入力欄の目的を示す手がかりが evidence にない。", "The evidence does not show what follows the heading or what the field is for."),
+      failWhen: tr(
+        "見出しやラベルが内容と合っていない、または何を指すのか分からない。同じラベルの入力欄が複数あり、見分ける手がかりが一部の利用者にしか伝わらない場合も含む。画面の外に置かれた見出し (offscreen) や、nearbyHiddenText にしかない文章は、画面を見ている人には伝わらない。ラベルの一部が見えていない (visibleLabel が label と違う) ときは、見えている部分だけで欄の目的が分かるかも見る。見えている部分がまったくないラベル (visibleLabel が空) は、ここでは判断しない。",
+        "A heading or label does not match the content, or it is unclear what it refers to. This includes fields that share a label when what tells them apart reaches only some users: a heading placed off screen (offscreen) and text found only in nearbyHiddenText do not reach people who see the page. When part of a label is not visible (visibleLabel differs from label), also ask whether the visible part alone tells what the field is for. A label with no visible part at all (visibleLabel is empty) is not judged here.",
+      ),
+      unsureWhen: tr(
+        "見出しに続く内容や、入力欄の目的を示す手がかりが evidence にない。見出しが、続く内容の一部にしか当てはまらない、または別の話題の内容が先に続いている。",
+        "The evidence does not show what follows the heading or what the field is for. Or the heading fits only part of the content that follows, or content on another topic comes first.",
+      ),
     },
     "2.4.9": {
       question: tr("それぞれのリンクは、リンクの文言だけで行き先が分かりますか。同じ文言のリンクは、同じ内容に行き着きますか。", "Can the destination of each link be determined from its text alone? Do links with the same text lead to the same content?"),
@@ -220,8 +240,14 @@ function guides(): Record<string, { question: string; failWhen: string; unsureWh
     },
     "3.3.1": {
       question: tr("入力の誤りを知らせるメッセージは、どの欄の何が誤りなのかを文章で伝えていますか。", "Do the error messages say in text which field is wrong and what is wrong with it?"),
-      failWhen: tr("誤りのある欄が特定されていない、または何が誤りなのかが分からない。", "The field in error is not identified, or it is unclear what the error is."),
-      unsureWhen: tr("どの入力が誤りになったのかを、evidence から確かめられない。", "The evidence does not show which input caused the error."),
+      failWhen: tr(
+        "誤りのある欄が特定されていない、または何が誤りなのかが分からない。見えているメッセージが支援技術から隠されている (visible が true で hiddenFromAssistiveTech が true) 場合も不適合とする。支援技術の利用者には、誤りが文章で伝わらないためである。",
+        "The field in error is not identified, or it is unclear what the error is. A message that is visible but hidden from assistive technology (visible true and hiddenFromAssistiveTech true) also fails, because users of assistive technology are not told the error in text.",
+      ),
+      unsureWhen: tr(
+        "どの入力が誤りになったのかを、evidence から確かめられない。メッセージはあるが表示されていない (visible が false) ので、誤りがいま起きているのに伝わっていないのか、まだ誤りが起きていないだけなのかを決められない。メッセージが「値が正しくありません」のように誤りがあることだけを伝え、何が違うのかを書いていない場合も、判断を保留する。",
+        "The evidence does not show which input caused the error. Or a message exists but is not shown (visible false), so you cannot tell whether an error is present and not being reported, or no error has happened yet. Also when a message only says that a value is invalid, without saying what is wrong with it.",
+      ),
     },
     "3.3.3": {
       question: tr(
@@ -259,11 +285,11 @@ function guides(): Record<string, { question: string; failWhen: string; unsureWh
 }
 
 /** 判断材料を用意できる達成基準 */
-export const JUDGEABLE = ["1.1.1", "1.2.1", "1.2.2", "1.2.3", "1.2.5", "1.3.2", "1.3.3", "1.4.2", "1.4.5", "1.4.9", "1.4.11", "2.2.1", "2.3.1", "2.4.2", "2.4.4", "2.4.6", "2.4.9", "2.5.1", "2.5.2", "3.1.1", "3.1.2", "3.1.6", "3.3.1", "3.3.3", "3.3.4", "4.1.3"];
+export const JUDGEABLE = ["1.1.1", "1.2.1", "1.2.2", "1.2.3", "1.2.5", "1.2.8", "1.3.2", "1.3.3", "1.4.2", "1.4.5", "1.4.9", "1.4.11", "2.2.1", "2.3.1", "2.4.2", "2.4.4", "2.4.6", "2.4.9", "2.5.1", "2.5.2", "3.1.1", "3.1.2", "3.1.6", "3.3.1", "3.3.3", "3.3.4", "4.1.3"];
 
 /** 実験的な機能を有効にしたときだけ、材料を用意する達成基準 */
 const EXPERIMENTAL_CRITERIA = {
-  media: ["1.2.1", "1.2.2", "1.2.3", "1.2.5", "1.4.2"],
+  media: ["1.2.1", "1.2.2", "1.2.3", "1.2.5", "1.2.8", "1.4.2"],
   "form-errors": ["3.3.3", "3.3.4"],
   "time-limits": ["2.2.1"],
   "ja-reading": ["3.1.6"],
@@ -283,7 +309,7 @@ const MAX_SCREENSHOT_HEIGHT = 6000;
 /** フォームを送信してみた記録を材料にする達成基準 */
 const FORM_CRITERIA = ["3.3.1", "3.3.3", "3.3.4", "4.1.3"];
 /** 動画と音声の達成基準。メディアのないページでは、材料を返さない。 */
-const MEDIA_CRITERIA = ["1.2.1", "1.2.2", "1.2.3", "1.2.5"];
+const MEDIA_CRITERIA = ["1.2.1", "1.2.2", "1.2.3", "1.2.5", "1.2.8"];
 /** コマを撮る動画の本数の上限と、撮る位置 (長さに対する割合) */
 const MAX_FRAMED_VIDEOS = 2;
 const FRAME_POSITIONS = [0.1, 0.5, 0.9];
@@ -315,7 +341,7 @@ export async function collectEvidence(options: EvidenceOptions): Promise<Evidenc
     const raw = await page.evaluate(collectRaw, lang());
     if (wanted.includes("2.4.4") || wanted.includes("2.4.9")) {
       // ログイン状態を読み込んでいるときは、リンク先を取りにいかない。ログアウトのような操作を起こしかねないため。
-      const destinations = getWebSettings().storageState ? {} : await page.evaluate(fetchDestinations, sameNameTargets(raw.links));
+      const destinations = getWebSettings().storageState ? {} : await renderDestinations(sameNameTargets(raw.links), new URL(page.url()).origin);
       for (const link of raw.links) {
         const found = link.url ? destinations[link.url] : undefined;
         if (found) link.destination = found;
@@ -352,6 +378,10 @@ export async function collectEvidence(options: EvidenceOptions): Promise<Evidenc
     const reading = wanted.includes("3.1.6") ? await probeReading(page, JA_READINGS) : null;
     if (!explicit && (reading?.candidates.length ?? 0) === 0) wanted = wanted.filter((id) => id !== "3.1.6");
 
+    const namesNote = tr(
+      "names と namesInPageLanguage は、画像などの名前として読み上げられる文言です。aria-labelledby でほかの要素から取った名前は、名前が付く側の要素の言語で読まれます。取ってきた元の要素の lang 属性は効きません。",
+      "names and namesInPageLanguage hold text that is read out as the name of an image or another element. A name taken from another element with aria-labelledby is read in the language of the element it names. The lang attribute of the element it was taken from has no effect on it.",
+    );
     const evidenceFor: Record<string, Record<string, unknown>> = {
       "1.1.1": { images: raw.images },
       "3.1.6": {
@@ -366,6 +396,7 @@ export async function collectEvidence(options: EvidenceOptions): Promise<Evidenc
       "1.2.2": mediaEvidence(["video-with-audio-track"]),
       "1.2.3": mediaEvidence(["video-with-audio-track"]),
       "1.2.5": mediaEvidence(["video-with-audio-track"]),
+      "1.2.8": mediaEvidence(["video-with-audio-track", "video-only"]),
       "1.3.2": { blocks: raw.blocks, visualOrderMismatches: raw.orderMismatches },
       "1.4.2": { autoplayingMedia: autoplaying, controlsNearTop, note: mediaNote },
       "2.2.1": {
@@ -380,9 +411,10 @@ export async function collectEvidence(options: EvidenceOptions): Promise<Evidenc
       "1.4.5": { images: raw.images, backgroundImages: raw.backgroundImages },
       "1.4.9": { images: raw.images, backgroundImages: raw.backgroundImages },
       "2.4.2": { title: raw.title, headings: raw.headings.slice(0, 5), textSample: raw.textSample },
-      "2.4.9": { links: raw.links },
-      "3.1.1": { lang: raw.pageLanguage, textInPageLanguage: raw.textInPageLanguage, namesInPageLanguage: raw.namesInPageLanguage, partsWithOwnLang: raw.languageParts.map((part) => part.lang) },
-      "3.1.2": { pageLang: raw.pageLanguage, parts: raw.languageParts },
+      // リンクの文言だけで決める達成基準なので、文脈は渡さない。
+      "2.4.9": { links: raw.links.map(({ context: _context, describedBy: _describedBy, parentListItem: _parentListItem, tableHeaders: _tableHeaders, headingBefore: _headingBefore, ...link }) => link) },
+      "3.1.1": { lang: raw.pageLanguage, textInPageLanguage: raw.textInPageLanguage, namesInPageLanguage: raw.namesInPageLanguage, partsWithOwnLang: raw.languageParts.map((part) => part.lang), note: namesNote },
+      "3.1.2": { pageLang: raw.pageLanguage, parts: raw.languageParts, note: namesNote },
       "3.3.1": { messages: raw.errorMessages, labels: raw.labels, ...(wantsForms ? { forms: formsReport.forms, note: formsNote } : {}) },
       "3.3.3": { forms: formsReport.forms, note: formsNote },
       "3.3.4": { forms: formsReport.forms.map(({ attempts, ...form }) => ({ ...form, fields: attempts[0]?.fields.map((field) => ({ label: field.label, type: field.type })) ?? [] })), note: formsNote },
@@ -528,32 +560,30 @@ function sameNameTargets(links: { name: string; url: string | null; ignoredByAss
 }
 
 /**
- * ブラウザ側で実行する。同じ文言のリンクの行き先を読み、同じ内容かどうかを比べる。
- * 読むのは同じオリジンのページだけで、スクリプトは実行しない。
+ * 同じ文言のリンクの行き先を実際に開き、表示された内容が同じかどうかを比べる。
+ * スクリプトで内容を組み立てるページでは、HTML を読むだけでは行き先の違いが分からないため、ブラウザで開く。
+ * 開くのは、いまのページと同じオリジンの URL だけ。
  */
-async function fetchDestinations(groups: string[][]): Promise<Record<string, Destination>> {
-  const read = async (start: string): Promise<(Destination & { text: string }) | null> => {
-    let url = start;
-    for (let hop = 0; hop < 3; hop++) {
-      if (new URL(url).origin !== location.origin) return null;
-      const response = await fetch(url, { credentials: "same-origin", signal: AbortSignal.timeout(5000) });
-      if (!response.ok || !/html/.test(response.headers.get("content-type") ?? "")) return null;
-      const doc = new DOMParser().parseFromString(await response.text(), "text/html");
-      // すぐに別のページへ送る指定があれば、送り先を読む。
-      const refresh = /^\s*(\d+)\s*[;,]\s*(?:url\s*=\s*)?['"]?([^'"]+)/i.exec(doc.querySelector("meta[http-equiv='refresh' i]")?.getAttribute("content") ?? "");
-      if (refresh && Number(refresh[1]) === 0) {
-        url = new URL(refresh[2]!, response.url).href;
-        continue;
-      }
-      const squeeze = (value: string | null | undefined): string => (value ?? "").replace(/\s+/g, " ").trim();
-      doc.querySelectorAll("script, style, template").forEach((el) => el.remove());
-      return { finalUrl: response.url, title: squeeze(doc.title).slice(0, 80), heading: squeeze(doc.querySelector("h1")?.textContent).slice(0, 80), text: squeeze(doc.body?.textContent) };
-    }
-    return null;
+async function renderDestinations(groups: string[][], origin: string): Promise<Record<string, Destination>> {
+  const read = async (url: string): Promise<(Destination & { text: string }) | null> => {
+    if (new URL(url).origin !== origin) return null;
+    return withPage({ url, viewport: { width: 1280, height: 720 } }, async (page) => {
+      // すぐに別のページへ送る指定があれば、移動が済むのを待つ。
+      const refreshes = await page.evaluate(() => /^\s*[0-2]\s*([;,]|$)/.test(document.querySelector("meta[http-equiv='refresh' i]")?.getAttribute("content") ?? ""));
+      if (refreshes) await page.waitForURL((next) => next.href !== url, { timeout: 4000 }).catch(() => undefined);
+      if (new URL(page.url()).origin !== origin) return null;
+      const shown = await page.evaluate(() => {
+        const squeeze = (value: string | null | undefined): string => (value ?? "").replace(/\s+/g, " ").trim();
+        const heading = Array.from(document.querySelectorAll<HTMLElement>("h1")).find((el) => window.__kikori.isVisible(el));
+        return { title: squeeze(document.title).slice(0, 80), heading: squeeze(heading?.innerText).slice(0, 80), text: squeeze(document.body?.innerText) };
+      });
+      return { finalUrl: page.url(), ...shown };
+    });
   };
   const result: Record<string, Destination> = {};
   for (const group of groups) {
-    const pages = await Promise.all(group.map((url) => read(url).catch(() => null)));
+    const pages: ((Destination & { text: string }) | null)[] = [];
+    for (const url of group) pages.push(await read(url).catch(() => null));
     const complete = pages.every((page) => page !== null);
     group.forEach((url, i) => {
       const page = pages[i];
@@ -665,9 +695,10 @@ function collectRaw(language: "ja" | "en") {
       const value = clean(el.getAttribute(attr));
       if (value && inPageLanguage(el)) namesInPageLanguage.push(value);
     }
+    // ほかの要素から取った名前は、名前が付く側の要素の言語で読まれる。
     for (const id of (el.getAttribute("aria-labelledby") ?? "").split(/\s+/)) {
       const target = id ? document.getElementById(id) : null;
-      if (target && clean(target.textContent) && inPageLanguage(target)) namesInPageLanguage.push(clean(target.textContent));
+      if (target && clean(target.textContent) && inPageLanguage(el)) namesInPageLanguage.push(clean(target.textContent));
     }
   }
   const referenced = new Set<Element>();
@@ -762,20 +793,49 @@ function collectRaw(language: "ja" | "en") {
     ...(h.getBoundingClientRect().bottom + scrollY < 0 || h.getBoundingClientRect().right + scrollX < 0 ? { offscreen: true } : {}),
     selector: kikori.selector(h),
   }));
+  /** 画面の外に追い出されているか。position で遠くへ飛ばした文章は、innerText には残る。 */
+  const offscreen = (el: Element): boolean => {
+    const rect = el.getBoundingClientRect();
+    return rect.bottom + scrollY < 0 || rect.right + scrollX < 0;
+  };
+  /** 要素の中の文章を、画面に見えているものと、見えていないものに分ける。 */
+  const splitText = (root: Element | null): { shown: string; hidden: string } => {
+    const shown: string[] = [];
+    const hidden: string[] = [];
+    if (root) {
+      const texts = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+      for (let node = texts.nextNode(); node; node = texts.nextNode()) {
+        const parent = node.parentElement;
+        const text = clean(node.textContent, 200);
+        if (!parent || !text || ["SCRIPT", "STYLE", "NOSCRIPT", "TEMPLATE", "OPTION"].includes(parent.tagName)) continue;
+        (kikori.isVisible(parent) && !offscreen(parent) ? shown : hidden).push(text);
+      }
+    }
+    return { shown: shown.join(" "), hidden: hidden.join(" ") };
+  };
   const labels = Array.from(document.querySelectorAll<HTMLInputElement>("input:not([type='hidden']), select, textarea"))
     .slice(0, 40)
-    .map((field) => ({
-      selector: kikori.selector(field),
-      type: field.type,
-      label:
-        clean((field.getAttribute("aria-labelledby") ?? "").split(/\s+/).map((id) => document.getElementById(id)?.textContent ?? "").join(" ")) ||
-        clean(field.labels?.[0]?.innerText ?? field.getAttribute("aria-label") ?? ""),
-      // ラベルが欄の目的を表しているかを見比べる手がかり。
-      name: field.getAttribute("name"),
-      autocomplete: field.getAttribute("autocomplete"),
-      nearbyText: clean((field.closest("p, li, td, div, fieldset") as HTMLElement | null)?.innerText, 120),
-      placeholder: field.getAttribute("placeholder"),
-    }));
+    .map((field) => {
+      const sources = (field.getAttribute("aria-labelledby") ?? "").split(/\s+/).map((id) => (id ? document.getElementById(id) : null)).filter((el): el is HTMLElement => el !== null);
+      const fromSources = clean(sources.map((el) => el.textContent ?? "").join(" "));
+      const label = fromSources || clean(field.labels?.[0]?.innerText ?? field.getAttribute("aria-label") ?? "");
+      // ラベルのうち、画面に見えている部分。ほかの要素から取ったラベルは、元の要素が見えていないことがある。
+      const visibleLabel = fromSources ? clean(sources.map((el) => splitText(el).shown).join(" ")) : field.labels?.[0] ? clean(splitText(field.labels[0]).shown) : null;
+      const nearby = splitText(field.closest("p, li, td, div, fieldset"));
+      return {
+        selector: kikori.selector(field),
+        type: field.type,
+        label,
+        ...(visibleLabel !== null && visibleLabel !== label ? { visibleLabel } : {}),
+        // ラベルが欄の目的を表しているかを見比べる手がかり。
+        name: field.getAttribute("name"),
+        autocomplete: field.getAttribute("autocomplete"),
+        // 画面に見えている文章だけ。見えていない文章は nearbyHiddenText に分ける。
+        nearbyText: clean(nearby.shown, 120),
+        ...(clean(nearby.hidden) ? { nearbyHiddenText: clean(nearby.hidden, 120) } : {}),
+        placeholder: field.getAttribute("placeholder"),
+      };
+    });
 
   const LIVE = "[role='status'], [role='alert'], [role='log'], [aria-live]:not([aria-live='off']), output";
   return {
@@ -808,7 +868,11 @@ function collectRaw(language: "ja" | "en") {
         text: clean(kikori.isVisible(el) ? el.innerText : el.textContent, 160),
         // 内側に別の lang 属性が付いた部分を除いた、この部分だけの文章。
         ownText: clean(Array.from(el.querySelectorAll<HTMLElement>("*")).concat(el).flatMap((node) => (node.closest("[lang]") === el ? Array.from(node.childNodes).filter((n) => n.nodeType === Node.TEXT_NODE).map((n) => n.textContent ?? "") : [])).join(" "), 160),
-        names: Array.from(el.querySelectorAll("[alt], [aria-label]")).filter((node) => node.closest("[lang]") === el).map((node) => clean(node.getAttribute("alt") ?? node.getAttribute("aria-label"))).filter(Boolean).slice(0, 5),
+        names: Array.from(el.querySelectorAll("[alt], [aria-label], [aria-labelledby]"))
+          .filter((node) => node.closest("[lang]") === el)
+          .map((node) => clean((node.getAttribute("aria-labelledby") ?? "").split(/\s+/).map((id) => document.getElementById(id)?.textContent ?? "").join(" ")) || clean(node.getAttribute("aria-label") ?? node.getAttribute("alt")))
+          .filter(Boolean)
+          .slice(0, 5),
         ...(kikori.isVisible(el) ? {} : { hiddenButReferenced: true }),
       })),
     errorMessages: Array.from(document.querySelectorAll<HTMLElement>("[aria-invalid='true'], [role='alert'], [aria-errormessage], [class*='error' i], [id*='error' i]"))

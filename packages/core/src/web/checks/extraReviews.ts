@@ -1,0 +1,315 @@
+import type { Frame, Page } from "playwright";
+import { criterion } from "../../criteria.js";
+import { tr } from "../../i18n.js";
+import { SC, summarize, type CheckResult, type Finding } from "../../types.js";
+import { freezeNetwork, withPage } from "../page.js";
+import { getWebSettings } from "../settings.js";
+import { probeCharacterKeys } from "./interaction.js";
+
+export interface ExtraReviewsOptions {
+  url: string;
+  width?: number;
+  height?: number;
+  waitForSelector?: string;
+  waitMs?: number;
+}
+
+/** 文字の書き換わりを見はじめるまでの時間。2.2.2 が問題にするのは、5 秒を超えて続く変化。 */
+const WATCH_AFTER_MS = 5000;
+/** 文字の書き換わりを見る長さ。1 秒おき、2 秒おきの書き換えを拾える長さにする。 */
+const WATCH_FOR_MS = 2500;
+/** check_interaction が試さない、記号のキー。 */
+const SYMBOL_KEYS = [..."+-=[];',.\\`!@#$%^&*()_{}|:\"<>~"];
+const MAX_REPORTED = 5;
+const MAX_FRAMES = 30;
+
+interface FrameFacts {
+  selector: string;
+  /** 支援技術に伝わる名前。参照先、aria-label、title の順に採る */
+  name: string;
+  tabindex: number | null;
+  hidden: boolean;
+  /** 操作の対象から外れているか */
+  inert: boolean;
+  url: string;
+  /** 中に表示されている文章 */
+  text: string;
+  /** 中にある、キーボードで操作できる要素の数 */
+  focusable: number;
+  /** 入れ子の深さ。1 は、ページに直接置かれたフレーム */
+  depth: number;
+}
+
+/**
+ * 既定の検査が見ていないところを調べる。出すのは要確認までで、不適合は出さない。
+ * - 同じ名前で中身の違う iframe (4.1.2)
+ * - tabindex が負で、中に操作できる要素がある iframe (2.1.1)
+ * - ARIA で作った表の、どのセルにも結び付かない見出しセル (1.3.1)
+ * - 読み込みから 5 秒を過ぎても書き換わり続ける文字 (2.2.2)
+ * - 記号のキーだけで動くショートカット (2.1.4)
+ */
+export async function checkExtraReviews(options: ExtraReviewsOptions): Promise<CheckResult> {
+  const viewport = { width: options.width ?? 1280, height: options.height ?? 720 };
+  return withPage({ ...options, viewport }, async (page) => {
+    const findings: Finding[] = [];
+    const notes: string[] = [];
+
+    // キーを試す間は、ページの移動と、GET 以外の通信を止める。サーバー側のデータは変えない。
+    const navigations: { url: string; method: string }[] = [];
+    page.on("popup", (popup) => void popup.close().catch(() => undefined));
+    await page.route("**/*", (route) => {
+      const request = route.request();
+      if (request.isNavigationRequest() && request.frame() === page.mainFrame()) {
+        navigations.push({ url: request.url(), method: request.method() });
+        return route.abort();
+      }
+      if (request.method() !== "GET" && request.method() !== "HEAD") return route.abort();
+      return route.fallback();
+    });
+
+    // 文字の書き換わりは、ほかの調べものより先に見はじめる。待つ間に、読むだけの調べものを済ませる。
+    await page.evaluate(startTextWatch, WATCH_AFTER_MS);
+    const started = Date.now();
+
+    const frames = await collectFrames(page);
+    findings.push(...judgeFrames(frames));
+    if (frames.length >= MAX_FRAMES) notes.push(tr(`iframe は、先頭の ${MAX_FRAMES} 個だけを調べました。`, `Only the first ${MAX_FRAMES} iframes were looked at.`));
+
+    for (const header of await page.evaluate(collectUnassignedHeaders, MAX_REPORTED)) {
+      findings.push({
+        sc: criterion("1.3.1"),
+        severity: "review",
+        selector: header.selector,
+        message: tr(
+          `見出しセル「${header.text}」(${header.role}) に結び付くセルが、表の中に見当たりません。${header.role === "columnheader" ? "同じ列" : "同じ行"}にデータのセルがあるか、行や列の組み立てが意図どおりかを確認してください。`,
+          `No cell in the table is assigned to the header cell "${header.text}" (${header.role}). Check that there is a data cell in the same ${header.role === "columnheader" ? "column" : "row"}, and that the rows and columns are built as intended.`,
+        ),
+        details: { role: header.role, text: header.text, table: header.table },
+      });
+    }
+
+    await page.waitForTimeout(Math.max(0, WATCH_AFTER_MS + WATCH_FOR_MS - (Date.now() - started)));
+    const watched = await page.evaluate(stopTextWatch, MAX_REPORTED);
+    for (const changed of watched.changed) {
+      findings.push({
+        sc: SC.pauseStopHide,
+        severity: "review",
+        selector: changed.selector,
+        message: tr(
+          `読み込みから 5 秒を過ぎても、この部分の文字が書き換わり続けています (${WATCH_FOR_MS / 1000} 秒の間に ${changed.changes} 回)。ほかの内容と並んで表示される場合は、一時停止、停止、非表示のいずれかの手段があるか確認してください。`,
+          `The text of this part is still being rewritten more than 5 seconds after load (${changed.changes} time(s) in ${WATCH_FOR_MS / 1000} seconds). If it is shown alongside other content, check that it can be paused, stopped or hidden.`,
+        ),
+        details: { detectedBy: "text-changes", changes: changed.changes, text: changed.text },
+      });
+    }
+
+    // 記号のキー。ログイン状態を読み込んでいるときは、試す間の通信をすべて止める。
+    if (getWebSettings().storageState !== null) freezeNetwork(page);
+    // ひとりでに書き換わるページでは、変化がキーのせいかどうかを見分けられないので、試さない。
+    const reacted = watched.mutations > 0 ? [] : await probeCharacterKeys(page, navigations, SYMBOL_KEYS);
+    if (watched.mutations > 0) {
+      notes.push(
+        tr(
+          "ページがひとりでに書き換わり続けているので、記号のキーのショートカットは調べていません。キーによる変化と見分けられないためです。",
+          "The page keeps rewriting itself, so shortcuts on symbol keys were not looked at: a change caused by a key could not be told apart.",
+        ),
+      );
+    }
+    if (reacted.length > 0) {
+      findings.push({
+        sc: SC.characterKeyShortcuts,
+        severity: "review",
+        selector: "html",
+        message: tr(
+          `記号のキー (${reacted.slice(0, 12).join(" ")}) を押しただけで画面が変化しました。1 文字のショートカットがある場合は、無効にするか、修飾キーつきに変える手段が必要です。`,
+          `Pressing a symbol key alone (${reacted.slice(0, 12).join(" ")}) changed the page. If there are single-character shortcuts, a way to turn them off or remap them to include a modifier key is required.`,
+        ),
+        details: { keys: reacted },
+      });
+    }
+
+    return {
+      check: "extra_reviews",
+      url: options.url,
+      viewport,
+      summary: summarize(findings),
+      findings,
+      // 見ているのは一部の形だけ。指摘がなくても、その達成基準を調べたとは言わない。
+      checked: [],
+      data: { frames: frames.length, symbolKeysTried: SYMBOL_KEYS.length },
+      ...(notes.length > 0 ? { notes } : {}),
+    };
+  });
+}
+
+/** ページの中のフレームを、入れ子のものも含めて調べる。 */
+async function collectFrames(page: Page): Promise<FrameFacts[]> {
+  const depthOf = (frame: Frame): number => {
+    let depth = 0;
+    for (let cur: Frame | null = frame; cur && cur !== page.mainFrame(); cur = cur.parentFrame()) depth++;
+    return depth;
+  };
+  const facts: FrameFacts[] = [];
+  for (const frame of page.frames()) {
+    if (frame === page.mainFrame() || facts.length >= MAX_FRAMES) continue;
+    try {
+      const element = await frame.frameElement();
+      const outer = await element.evaluate((node) => {
+        const el = node as HTMLElement;
+        const squeeze = (value: string | null | undefined): string => (value ?? "").replace(/\s+/g, " ").trim();
+        const labelledBy = (el.getAttribute("aria-labelledby") ?? "")
+          .split(/\s+/)
+          .map((id) => (id ? (el.ownerDocument.getElementById(id)?.textContent ?? "") : ""))
+          .join(" ");
+        const rect = el.getBoundingClientRect();
+        const style = getComputedStyle(el);
+        const tabindex = el.getAttribute("tabindex");
+        // ページのいちばん外からたどれる形にはできないので、フレームの中での位置を書く。
+        const position = Array.from(el.ownerDocument.querySelectorAll("iframe, frame")).indexOf(el) + 1;
+        return {
+          selector: el.id ? `#${CSS.escape(el.id)}` : `${el.tagName.toLowerCase()}:nth-of-type(${position})`,
+          name: (squeeze(labelledBy) || squeeze(el.getAttribute("aria-label")) || squeeze(el.getAttribute("title"))).slice(0, 120),
+          tabindex: tabindex !== null && /^-?\d+$/.test(tabindex.trim()) ? Number(tabindex) : null,
+          // 1px しかないフレームは、利用者に見せるためのものではない。
+          hidden: el.clientWidth < 2 || el.clientHeight < 2 || rect.width <= 0 || style.display === "none" || style.visibility !== "visible" || el.closest("[aria-hidden='true']") !== null,
+          // inert の中と、開いているモーダルダイアログの外は、操作の対象から外れている。
+          inert: el.closest("[inert]") !== null || Array.from(el.ownerDocument.querySelectorAll("dialog")).some((dialog) => dialog.matches(":modal") && !dialog.contains(el)),
+        };
+      });
+      const inner = await frame.evaluate(() => {
+        const shown = (el: Element): boolean => {
+          const rect = el.getBoundingClientRect();
+          const style = getComputedStyle(el);
+          return rect.width > 0 && rect.height > 0 && style.visibility === "visible" && style.display !== "none";
+        };
+        const CONTROLS = "a[href], button:not([disabled]), input:not([type='hidden']):not([disabled]), select:not([disabled]), textarea:not([disabled]), summary, audio[controls], video[controls], [contenteditable=''], [contenteditable='true'], [tabindex]";
+        const focusable = Array.from(document.querySelectorAll<HTMLElement>(CONTROLS)).filter((el) => shown(el) && el.tabIndex >= 0).length;
+        return { text: `${document.title} ${(document.body?.innerText ?? "").replace(/\s+/g, " ").trim()}`.slice(0, 5000), focusable };
+      });
+      facts.push({ ...outer, ...inner, url: frame.url(), depth: depthOf(frame) });
+    } catch {
+      // 読み込みの途中で消えたフレームや、中を読めないフレームは数えない。
+    }
+  }
+  return facts;
+}
+
+function judgeFrames(frames: FrameFacts[]): Finding[] {
+  const findings: Finding[] = [];
+  const seen = frames.filter((frame) => !frame.hidden);
+
+  // 同じ名前のフレームは、同じ目的のものとして読み上げられる。中身が違えば、名前で見分けられない。
+  const byName = new Map<string, FrameFacts[]>();
+  for (const frame of seen) {
+    if (!frame.name) continue;
+    const key = frame.name.toLowerCase();
+    byName.set(key, [...(byName.get(key) ?? []), frame]);
+  }
+  for (const group of byName.values()) {
+    // srcdoc などの about: の URL は、どのフレームでも同じなので、中身の違いだけで比べる。
+    const different = group.filter((frame) => (frame.url !== group[0]!.url || frame.url.startsWith("about:")) && frame.text !== group[0]!.text);
+    if (different.length === 0 || findings.length >= MAX_REPORTED) continue;
+    findings.push({
+      sc: criterion("4.1.2"),
+      severity: "review",
+      selector: group[0]!.selector,
+      message: tr(
+        `「${group[0]!.name}」という同じ名前の iframe が ${group.length} 個あり、中身が違います。名前だけでは見分けられないので、それぞれの目的が同じかどうかを確認し、違うなら名前を変えてください。`,
+        `${group.length} iframes share the name "${group[0]!.name}", and their content differs. They cannot be told apart by name, so check whether they serve the same purpose, and give them different names if they do not.`,
+      ),
+      details: { name: group[0]!.name, frames: group.map((frame) => ({ selector: frame.selector, url: frame.url, depth: frame.depth })) },
+    });
+  }
+
+  // tabindex が負の iframe は、中の要素ごと Tab キーの順路から外すブラウザがある。
+  for (const frame of seen.filter((each) => !each.inert && each.tabindex !== null && each.tabindex < 0 && each.focusable > 0).slice(0, MAX_REPORTED)) {
+    findings.push({
+      sc: criterion("2.1.1"),
+      severity: "review",
+      selector: frame.selector,
+      message: tr(
+        `この iframe は tabindex が ${frame.tabindex} で、中にキーボードで操作できる要素が ${frame.focusable} 個あります。ブラウザによっては、中の要素に Tab キーで移れません。キーボードだけで操作できるか確認してください。`,
+        `This iframe has tabindex ${frame.tabindex} and holds ${frame.focusable} element(s) that take keyboard focus. In some browsers the Tab key cannot reach them. Check that they can be operated with the keyboard alone.`,
+      ),
+      details: { tabindex: frame.tabindex, focusable: frame.focusable, url: frame.url },
+    });
+  }
+  return findings;
+}
+
+/** ブラウザ側で実行する。文字の書き換わりを数えはじめる。after ミリ秒が過ぎるまでの変化は数えない。 */
+function startTextWatch(after: number): void {
+  const counts = new Map<Element, number>();
+  const from = performance.now() + after;
+  const observer = new MutationObserver((records) => {
+    if (performance.now() < from) return;
+    for (const record of records) {
+      state.mutations++;
+      // 属性だけの変化は、文字の書き換わりには数えない。ページがひとりでに変わっていることだけを覚えておく。
+      if (record.type === "attributes") continue;
+      const target = record.type === "characterData" ? record.target.parentElement : (record.target as Element);
+      if (target) counts.set(target, (counts.get(target) ?? 0) + 1);
+    }
+  });
+  observer.observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true });
+  const state = { counts, observer, mutations: 0 };
+  (window as unknown as { __kikoriTextWatch?: typeof state }).__kikoriTextWatch = state;
+}
+
+/** ブラウザ側で実行する。書き換わった要素のうち、見えていて文字のあるものを返す。 */
+function stopTextWatch(max: number): { mutations: number; changed: { selector: string; text: string; changes: number }[] } {
+  const watch = (window as unknown as { __kikoriTextWatch?: { counts: Map<Element, number>; observer: MutationObserver; mutations: number } }).__kikoriTextWatch;
+  if (!watch) return { mutations: 0, changed: [] };
+  watch.observer.disconnect();
+  const kikori = window.__kikori;
+  const found: { el: Element; changes: number }[] = [];
+  for (const [el, changes] of watch.counts) {
+    if (!el.isConnected || !kikori.isVisible(el) || !(el as HTMLElement).innerText?.trim()) continue;
+    // 動画や音声の操作部品、入力中の欄は、文字の内容にあたらない。
+    if (el.closest("video, audio, input, textarea, [contenteditable='true']")) continue;
+    // 外側の要素が数えられていれば、内側は重ねて出さない。
+    if (found.some((known) => known.el.contains(el))) continue;
+    for (let i = found.length - 1; i >= 0; i--) if (el.contains(found[i]!.el)) found.splice(i, 1);
+    found.push({ el, changes });
+  }
+  // 2.2.2 が問題にするのは、ほかの内容と並んで表示される変化。変わる部分のほかに文字がなければ、対象にしない。
+  const squeeze = (value: string | null | undefined): string => (value ?? "").replace(/\s+/g, "");
+  const whole = squeeze(document.body.innerText).length;
+  const alone = found.reduce((sum, { el }) => sum + squeeze((el as HTMLElement).innerText).length, 0) >= whole;
+  if (alone) return { mutations: watch.mutations, changed: [] };
+  return {
+    mutations: watch.mutations,
+    changed: found.slice(0, max).map(({ el, changes }) => ({ selector: kikori.selector(el), text: ((el as HTMLElement).innerText ?? "").replace(/\s+/g, " ").trim().slice(0, 80), changes })),
+  };
+}
+
+/**
+ * ブラウザ側で実行する。ARIA の役割で作った表から、どのセルにも結び付かない見出しセルを探す。
+ * table 要素で作った表は、axe が調べるので対象にしない。行や列をまたぐ指定のある表は、位置を決めきれないので調べない。
+ */
+function collectUnassignedHeaders(max: number): { selector: string; text: string; role: "columnheader" | "rowheader"; table: string }[] {
+  const kikori = window.__kikori;
+  const found: { selector: string; text: string; role: "columnheader" | "rowheader"; table: string }[] = [];
+  const TABLES = "[role='table'], [role='grid'], [role='treegrid']";
+  const CELLS = "[role='columnheader'], [role='rowheader'], [role='cell'], [role='gridcell']";
+  for (const table of document.querySelectorAll(TABLES)) {
+    if (found.length >= max) break;
+    if (table.tagName === "TABLE" || !kikori.isVisible(table) || table.closest("[aria-hidden='true']")) continue;
+    if (table.querySelector("table, [aria-rowspan], [aria-colspan], [aria-owns]") || table.hasAttribute("aria-owns")) continue;
+    const rows = Array.from(table.querySelectorAll("[role='row']")).filter((row) => row.closest(TABLES) === table);
+    const grid = rows.map((row) => Array.from(row.querySelectorAll(CELLS)).filter((cell) => cell.closest("[role='row']") === row));
+    grid.forEach((cells, rowIndex) => {
+      cells.forEach((cell, column) => {
+        const role = cell.getAttribute("role");
+        if (found.length >= max || (role !== "columnheader" && role !== "rowheader")) return;
+        const isData = (other: Element | undefined): boolean => other !== undefined && other !== cell && ["cell", "gridcell"].includes(other.getAttribute("role") ?? "");
+        // 列見出しは同じ列のほかの行に、行見出しは同じ行に、データのセルが要る。
+        // 行見出しの列の上にある列見出し (表の角のセル) は、行見出しに結び付いているものとして扱う。
+        const below = (other: Element | undefined): boolean => isData(other) || other?.getAttribute("role") === "rowheader";
+        const assigned = role === "columnheader" ? grid.some((others, index) => index !== rowIndex && below(others[column])) : cells.some((other) => isData(other));
+        if (!assigned) found.push({ selector: kikori.selector(cell), text: (cell.textContent ?? "").replace(/\s+/g, " ").trim().slice(0, 60), role, table: kikori.selector(table) });
+      });
+    });
+  }
+  return found;
+}

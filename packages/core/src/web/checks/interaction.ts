@@ -313,7 +313,7 @@ export async function checkInteraction(options: InteractionOptions): Promise<Che
   });
 }
 
-async function probeCharacterKeys(page: Page, navigations: unknown[]): Promise<string[]> {
+export async function probeCharacterKeys(page: Page, navigations: unknown[], keys: readonly string[] = PROBE_KEYS): Promise<string[]> {
   // タイマーなどで勝手に書き換わるページでは、DOM の変化をキーの影響と区別できない。
   const idle = await page.evaluate(async () => {
     (document.activeElement as HTMLElement | null)?.blur();
@@ -346,7 +346,7 @@ async function probeCharacterKeys(page: Page, navigations: unknown[]): Promise<s
 
   const reacted: string[] = [];
   let before = `${await snapshot()}|${navigations.length}`;
-  for (const key of PROBE_KEYS) {
+  for (const key of keys) {
     await page.keyboard.press(key);
     await page.waitForTimeout(25);
     const after = `${await snapshot()}|${navigations.length}`;
