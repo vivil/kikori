@@ -33,8 +33,9 @@ export interface WebSettings {
  * - form-errors: フォームを誤った内容で送信して、エラーの示し方を調べる (3.3.1、3.3.3、3.3.4、4.1.3)
  * - time-limits: 時計を進めて、スクリプトによる時間制限を探す (2.2.1)
  * - flashes: 宣言されたアニメーションの明滅を測る (2.3.1)
+ * - ja-reading: 日本語の文章で、スクリーンリーダーが誤って読みそうな箇所を探す (1.3.2、3.1.6)
  */
-export const EXPERIMENTAL = ["media", "form-errors", "time-limits", "flashes"] as const;
+export const EXPERIMENTAL = ["media", "form-errors", "time-limits", "flashes", "ja-reading"] as const;
 export type Experimental = (typeof EXPERIMENTAL)[number];
 
 /** 既定で開いてよいホスト。開発サーバーの検査は、設定なしでできるようにする。 */

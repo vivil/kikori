@@ -21,6 +21,7 @@ kikori-mobile は、Deque Systems、axe-core、Google とは関係がありま�
 | `check_interaction` | 1.4.13 / 2.1.4 / 3.2.2 / 2.5.1 / 2.5.2 / 2.5.4 / 2.5.7 / 3.3.8 / 1.4.11 / 2.3.1 / 4.1.3 | ホバー、文字キー、入力欄の変更を実際に試し、イベントリスナー、境界のコントラスト、ドラッグ操作、認証を妨げる指定も調べます |
 | `check_form_errors` | 3.3.1 / 3.3.3 / 3.3.4 / 4.1.3 | 実験的な検査 (`form-errors`)。通信を止めた状態で、フォームを空のままと形式の合わない値で送信し、エラーの表示、入力欄との結びつき、通知のしかたを記録します |
 | `check_time_limits` | 2.2.1 | 実験的な検査 (`time-limits`)。ページの時計を 2 時間ぶん進めて、スクリプトによる別のページへの移動、ダイアログ、時間切れの通知を探します |
+| `check_ja_reading` | 1.3.2 / 3.1.6 | 実験的な検査 (`ja-reading`)。日本語の文章のうち、スクリーンリーダーが書き手の意図と違って読みそうな箇所を探します |
 | `collect_evidence` | 内容を見た判断が要る達成基準 | 答えるべき問い、不適合とする条件、判断材料、表示領域のスクリーンショットを返します |
 | `capture_screenshot` | - | 表示領域のスクリーンショットを返します。要素を指定すると、そこまでスクロールしてから撮ります |
 
@@ -74,7 +75,7 @@ kikori-mobile は標準入出力で通信する MCP サーバーです。MCP に
 | `--allow-host <ホスト>` | `KIKORI_ALLOWED_HOSTS` | 開いてよいホスト。複数回の指定と、カンマ区切りができます。指定しないときは、`localhost` と `127.0.0.1` だけを開きます。`*` はすべてのホストを表します |
 | `--allow-frame-host <ホスト>` | `KIKORI_ALLOWED_FRAME_HOSTS` | ページの中の iframe が読み込んでよいホスト。`self` は検査しているページと同じホスト、`*` はすべてのホストを表します。指定しないときは、iframe の読み込みをすべて止めます |
 | `--storage-state <パス>` | `KIKORI_STORAGE_STATE` | ログイン済みの状態を保存したファイル (Playwright の storageState 形式) |
-| `--experimental <名前>` | `KIKORI_EXPERIMENTAL` | 実験的な検査を有効にします。`media`、`form-errors`、`time-limits`、`flashes` を指定できます。複数回の指定と、カンマ区切りができます。内容は [kikori の README](https://github.com/vivil/kikori/blob/main/README.ja.md#実験的な検査) を参照。どれも、実機ではまだ動かしていません |
+| `--experimental <名前>` | `KIKORI_EXPERIMENTAL` | 実験的な検査を有効にします。`media`、`form-errors`、`time-limits`、`flashes`、`ja-reading` を指定できます。複数回の指定と、カンマ区切りができます。内容は [kikori の README](https://github.com/vivil/kikori/blob/main/README.ja.md#実験的な検査) を参照。どれも、実機ではまだ動かしていません |
 
 オプションと環境変数の両方があるときは、オプションを使います。
 
