@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ダイアログ</title>
+<style>
+  body { font-family: sans-serif; color: #111; background: #fff; }
+  [hidden] { display: none; }
+  .box { border: 1px solid #333; padding: 1em; background: #fff; }
+</style>
+</head>
+<body>
+<main>
+<h1>ダイアログ</h1>
+
+<!-- 行儀のよいモーダル。フォーカスが中へ移り、Escape で閉じて、フォーカスが戻る。 -->
+<button type="button" id="good-button" aria-haspopup="dialog">設定を開く</button>
+<dialog id="good" aria-labelledby="good-title">
+  <h2 id="good-title">設定</h2>
+  <label>表示名 <input type="text" autocomplete="nickname"></label>
+  <button type="button" id="good-close">閉じる</button>
+</dialog>
+
+<!-- フォーカスが中へ移らないダイアログ。 -->
+<button type="button" id="lost-button" aria-haspopup="dialog">お知らせを開く</button>
+<div id="lost" class="box" role="dialog" aria-label="お知らせ" hidden>
+  <p>お知らせの本文です。</p>
+  <button type="button">わかりました</button>
+</div>
+
+<!-- モーダルと宣言しているが、Tab で外へ出る。Escape で閉じても、フォーカスが戻らない。 -->
+<button type="button" id="leaky-button" aria-expanded="false" aria-controls="leaky">確認を開く</button>
+<div id="leaky" class="box" role="dialog" aria-modal="true" aria-label="確認" hidden>
+  <p>確認の本文です。</p>
+  <button type="button" id="leaky-ok">はい</button>
+</div>
+<p><a href="#after">ダイアログのうしろのリンク</a></p>
+</main>
+<script>
+  const byId = (id) => document.getElementById(id);
+  byId("good-button").addEventListener("click", () => byId("good").showModal());
+  byId("good-close").addEventListener("click", () => byId("good").close());
+  byId("lost-button").addEventListener("click", () => { byId("lost").hidden = false; });
+  byId("leaky-button").addEventListener("click", () => {
+    byId("leaky").hidden = false;
+    byId("leaky-button").setAttribute("aria-expanded", "true");
+    byId("leaky-ok").focus();
+  });
+  document.addEventListener("keydown", (event) => {
+    if (event.key !== "Escape" || byId("leaky").hidden) return;
+    byId("leaky").hidden = true;
+    byId("leaky-button").setAttribute("aria-expanded", "false");
+  });
+</script>
+</body>
+</html>

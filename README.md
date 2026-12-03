@@ -33,6 +33,7 @@ The name comes from the lumberjack who swings the axe: kikori uses axe-core as o
 | `check_form_errors` | 3.3.1 / 3.3.3 / 3.3.4 / 4.1.3 | Experimental (`form-errors`). Submits each form empty and with wrongly formatted values, with the network blocked, and records how errors are shown, tied to fields and announced |
 | `check_time_limits` | 2.2.1 | Experimental (`time-limits`). Advances the page's clock by two hours and looks for script-driven moves to another page, dialogs and notices of expiry |
 | `check_ja_reading` | 1.3.2 / 3.1.6 | Experimental (`ja-reading`). Finds Japanese text that a screen reader is likely to read differently from what the author meant |
+| `check_states` | 4.1.2 / 2.4.3 and what axe covers | Experimental (`states`). Presses controls that declare they open something, such as menus, dialogs, tabs and accordions, and checks the content that appears |
 | `collect_evidence` | Criteria that need a look at the content | Returns the question to answer, the failure condition, the evidence and a full-page screenshot |
 | `capture_screenshot` | - | Returns a screenshot of the page or an element, for a closer look |
 
@@ -145,7 +146,7 @@ There are two ways to choose the pages.
 
 `criteria` in the result is the status across all pages: one failing page makes the criterion `fail`. Findings from comparing pages are in `crossPage`, and per-page findings are in `pages`.
 
-The browser is launched seven times per page, so each page takes around six seconds. The experimental checks `form-errors` and `time-limits` each open more pages: with both, a page takes around eight seconds, and a few seconds more when it has forms.
+The browser is launched seven times per page, so each page takes around six seconds. The experimental checks `form-errors` and `time-limits` each open more pages: with both, a page takes around eight seconds, and a few seconds more when it has forms. `states` opens the page once more for each control it presses, which adds about half a second per control, up to ten controls.
 
 ## Getting started
 
@@ -221,7 +222,7 @@ Results include screenshots and text from the page. So that a misled model canno
 | `--file-root <path>` | `KIKORI_FILE_ROOT` | Directory that `file` URLs may be opened from. Defaults to the directory the server was started in |
 | `--no-file` | `KIKORI_NO_FILE=1` | Refuse `file` URLs |
 | `--storage-state <path>` | `KIKORI_STORAGE_STATE` | File holding a logged-in state. Pages are opened with its cookies and local storage |
-| `--experimental <name>` | `KIKORI_EXPERIMENTAL` | Turns on an experimental check: `media`, `form-errors`, `time-limits`, `flashes` or `ja-reading`. Repeatable, or comma-separated. See [Experimental checks](#experimental-checks) |
+| `--experimental <name>` | `KIKORI_EXPERIMENTAL` | Turns on an experimental check: `media`, `form-errors`, `time-limits`, `flashes`, `ja-reading` or `states`. Repeatable, or comma-separated. See [Experimental checks](#experimental-checks) |
 | `--no-auto-install` | `KIKORI_NO_AUTO_INSTALL=1` | Do not download the browser automatically when it is missing |
 
 With no options, only servers on your own machine (`localhost`, `*.localhost`, `127.0.0.1`, `[::1]`) can be audited. Auditing a site under development needs no configuration.
@@ -306,7 +307,7 @@ Keep the following in mind.
 Some checks are new and have not been tried on enough real pages yet. They do not run unless they are turned on at startup, so results stay the same as before for everyone who has not asked for them.
 
 ```sh
-npx -y kikori --experimental media,form-errors,time-limits,flashes,ja-reading
+npx -y kikori --experimental media,form-errors,time-limits,flashes,ja-reading,states
 ```
 
 | Name | Criteria | What it adds |
@@ -316,6 +317,7 @@ npx -y kikori --experimental media,form-errors,time-limits,flashes,ja-reading
 | `time-limits` | 2.2.1 | The tool `check_time_limits`, which `audit_page` then also runs |
 | `flashes` | 2.3.1 | `check_interaction` measures fast animations frame by frame. Without it, a fast animation is only flagged for review |
 | `ja-reading` | 1.3.2 / 3.1.6 | The tool `check_ja_reading`, which `audit_page` then also runs. `collect_evidence` returns words with more than one reading for 3.1.6 |
+| `states` | 4.1.2 / 2.4.3 and what axe covers | The tool `check_states`, which `audit_page` then also runs. Findings say which control was pressed |
 
 A check that is not turned on does nothing: its tool is not listed, `audit_page` does not run it, and `collect_evidence` returns no material for its criteria. With `media` turned on, a single call can still skip it with `media: false`.
 
@@ -399,6 +401,7 @@ There are two severities.
 - With the experimental check `flashes`, flashes (2.3.1) are measured for animations declared with CSS or the Web Animations API that are running when the page is shown and repeat within two seconds. The animation clock is stepped through one period, a frame is taken at each step, and the number of flashes per second, the flashing area and the change in luminance are computed. A failure is reported only when all three are well above the thresholds; near the thresholds the result is a review item. A red flash, where saturated red changes with little change in luminance, is counted separately and reported as a review item at most. Animations that start on scroll or hover are not measured, and neither are overlapping animations with different periods. Videos, GIFs, canvases and script-driven changes cannot be stepped this way, so they are handed to the model.
 - With the experimental check `time-limits`, `check_time_limits` installs a fake clock before the page loads and advances it in steps up to two hours. It finds limits set with `setTimeout` or `setInterval`. A session that expires on the server, and a `meta refresh` with a delay, are not found this way. Finding nothing is not reported as "checked". Moves to another page are stopped, and requests other than GET are blocked.
 - With the experimental check `ja-reading`, `check_ja_reading` looks at horizontal text in parts whose `lang` is `ja`, and leaves out text with ruby. It reports as review items for 1.3.2 only what can be told mechanically: three or more single characters separated by spaces or line breaks, and a line break inside a katakana word. A two-character word spaced apart is not caught, because it cannot be told from a list of words. Half-width katakana, characters such as circled numbers, symbols in the names of headings, links and buttons, text art and abbreviated dates do not map to a WCAG criterion, so they are returned apart from the findings, in `data.readingNotes`, and do not change any status. Words with more than one reading come from a short list in `packages/core/src/web/jaReadings.ts`, which is not exhaustive. How text is actually read differs between screen readers; this check only says where a misreading is likely.
+- With the experimental check `states`, `check_states` presses controls that reveal content and checks what appears. It presses only controls whose markup declares that they open something: `aria-expanded="false"`, `aria-haspopup`, an unselected `role="tab"`, the `summary` of a closed `details`, and buttons with `popovertarget` or `commandfor`. The caller cannot choose what is pressed. Links that lead to another page, form submit buttons, toggles that change a state (`aria-pressed`, switches, names such as "favorite"), and controls whose names suggest deleting, buying, sending or logging out are not pressed, and neither is a button that declares nothing, even when it is called "menu"; such a button is reported as a review item for 4.1.2, saying that what it opens was not checked. The page is opened anew for each control, and one control is pressed; nested controls are not opened. Before pressing, requests other than GET are blocked, and with a login state loaded every request is blocked, so content fetched on opening does not appear. A site that changes state on a GET request can still be affected. A control that moves to another page is recorded and left out. After pressing, kikori waits until animations have finished, then runs axe on the revealed content only. For a dialog it checks whether focus moved into it, whether Tab stays inside a modal one, and whether focus returns to the control after Escape; these are review items for 2.4.3 at most. A control that reveals content without changing `aria-expanded` or `aria-selected` is a review item for 4.1.2. At most 10 controls are pressed per page, and the first 2 of each run of similar controls; the result says how many were left out and why. Because only some controls are pressed, finding nothing is not reported as "checked". `collect_evidence` does not gather material in the opened state.
 - Moving content (2.2.2) is found in two ways: from the animations the page declares with CSS or the Web Animations API, and by comparing screenshots taken more than 5 seconds after load. The second way also catches changes made by scripts, videos, GIFs and canvas. It only sees the part of the page inside the viewport, and it cannot tell whether the content can be paused, so every finding is for review. `check_presentation` therefore takes about 6 seconds. `audit_page` runs it alongside the other checks, which adds about 2 seconds per page. Pass `motion: false` to skip the comparison when speed matters more; the result then says so in `notes`.
 - Hover content is detected only if it appears within 250 milliseconds. Native tooltips from the `title` attribute are out of scope.
 - Detection of framework event handlers has been verified with React, Vue and Angular samples. React receives events in one place, so handlers are read from internal properties on the elements. With a framework built the same way whose properties cannot be read, 2.5.1 and 2.5.2 become `needs_judgment`.
@@ -475,7 +478,7 @@ kikori-mobile is versioned and released on its own. Update `version` in `package
 
 ## Roadmap
 
-- **Experimental checks**: try `media`, `form-errors`, `time-limits`, `flashes` and `ja-reading` on real sites, and make each one run by default once it has proved itself.
+- **Experimental checks**: try `media`, `form-errors`, `time-limits`, `flashes`, `ja-reading` and `states` on real sites, and make each one run by default once it has proved itself.
 - **Precision**: links that share a name (2.4.4), which cause most of the false alarms in the benchmark, and information carried by colour alone (1.4.1).
 - **After an action**: content that appears only after an action, such as dialogs and menus, and flows that span several pages. The design is not settled.
 - **Japanese reading**: more of the misreadings that are common when Japanese text is read aloud. A two-character word spaced apart, vertical text, and a longer list of words with more than one reading.

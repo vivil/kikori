@@ -1,0 +1,613 @@
+import type { Page } from "playwright";
+import { criterion, type Level, type WcagVersion } from "../criteria.js";
+import { tr } from "../i18n.js";
+import { SC, type Finding } from "../types.js";
+import { runAxe } from "./checks/axe.js";
+import { freezeNetwork, getPlatform, withPage, type PageOptions } from "./page.js";
+import { getWebSettings } from "./settings.js";
+
+/**
+ * 操作のあとで現れる内容を調べる。ダイアログ、メニュー、タブ、アコーディオンの中身は、
+ * ページを開いただけでは見えないので、ほかの検査は調べていない。
+ *
+ * ページを操作する検査なので、次の決まりを守る。
+ * - 押すのは、開閉することをマークアップが宣言している部品だけ。名前から推し量って押すことはしない。
+ * - 押す部品は、ここで決める。呼び出し側は指定できない。
+ * - 部品ごとに、専用のページを開き直して 1 つだけ押す。入れ子は開かない。
+ * - 押す前に、GET 以外の通信を止める。ログイン状態を読み込んでいるときは、通信をすべて止める。
+ * - 押してページが移動したら、その部品は対象から外して記録する。
+ */
+
+/**
+ * 部品の種類。
+ * - disclosure: aria-expanded="false" を持つ
+ * - popup: aria-haspopup を持ち、aria-expanded を持たない
+ * - tab: role="tab" で、選ばれていない
+ * - details: 閉じている details の summary
+ * - popover: popovertarget か commandfor で、ポップオーバーや dialog を開く
+ */
+export type WidgetKind = "disclosure" | "popup" | "tab" | "details" | "popover";
+
+/**
+ * 押した結果。
+ * - opened: 状態が変わった、または内容が現れた
+ * - no-change: 押しても、状態も内容も変わらなかった
+ * - navigated: ページが移動した、または移動しようとした
+ * - could-not-press: 押せなかった
+ */
+export type StateOutcome = "opened" | "no-change" | "navigated" | "could-not-press";
+
+export interface Widget {
+  selector: string;
+  name: string;
+  kind: WidgetKind;
+}
+
+export interface DialogReport {
+  selector: string;
+  /** aria-modal="true" か、showModal() で開いたものか */
+  modal: boolean;
+  /** showModal() で開いたものか。このときは、ブラウザが外の内容を操作できなくする */
+  native: boolean;
+  /** 開いた直後に、フォーカスが中にあったか */
+  focusInside: boolean;
+  /** Tab を押し続けて、フォーカスが中にとどまったか。確かめられなかったときは null */
+  tabStaysInside: boolean | null;
+  /** Escape で閉じたか。確かめなかったときは null */
+  closesOnEscape: boolean | null;
+  /** 閉じたあと、フォーカスが押した部品に戻ったか。確かめられなかったときは null */
+  focusReturns: boolean | null;
+}
+
+export interface StateReport extends Widget {
+  outcome: StateOutcome;
+  /** 宣言された状態 (aria-expanded など) が、押したあとで変わったか。宣言を持たない種類では null */
+  stateChanged: boolean | null;
+  /** 押したあとに現れた内容の、いちばん外側の要素 */
+  revealed: { selector: string; role: string; text: string }[];
+  dialog?: DialogReport;
+  /** 現れた内容に axe をかけて見つかった指摘 */
+  findings: Finding[];
+}
+
+export interface StatesReport {
+  states: StateReport[];
+  /** 押さなかった部品の数と、その理由 */
+  skipped: Record<SkipReason, number>;
+  /** メニューらしい名前を持つのに、開閉を宣言していないボタン */
+  undeclared: { selector: string; name: string }[];
+  frozen: boolean;
+  /** キーボードの操作を試したか。試せないブラウザでは false */
+  keyboard: boolean;
+}
+
+/**
+ * 押さなかった理由。
+ * - risky-name: 削除、購入、送信、ログアウトなどを思わせる名前
+ * - toggle: 開閉ではなく、状態を変えるためのトグル
+ * - link: ページを移動するリンク
+ * - submit: フォームの送信ボタン
+ * - not-a-button: ボタンとして押す部品ではない (入力欄など)
+ * - disabled: 無効になっている
+ * - hidden: 見えていない
+ * - same-group: 同じ並びの部品を、すでに試した
+ * - over-limit: 1 ページで試す数の上限を超えた
+ */
+export type SkipReason = "risky-name" | "toggle" | "link" | "submit" | "not-a-button" | "disabled" | "hidden" | "same-group" | "over-limit";
+
+/** 1 ページで押す部品の数の上限 */
+export const MAX_WIDGETS = 10;
+/** 同じ並びの部品 (アコーディオンの項目など) のうち、押す数 */
+const PER_GROUP = 2;
+/** 開いたあと、表示が落ち着くのを待つ時間の上限 (ミリ秒) */
+const STABLE_TIMEOUT_MS = 1500;
+/** モーダルの中で Tab を押す回数の上限 */
+const MAX_TABS = 25;
+/** 1 つの部品について報告する、現れた内容の数の上限 */
+const MAX_REVEALED = 5;
+const MAX_UNDECLARED = 5;
+
+interface Plan {
+  widgets: Widget[];
+  skipped: Record<SkipReason, number>;
+  undeclared: { selector: string; name: string }[];
+}
+
+export interface StatesOptions extends Omit<PageOptions, "viewport"> {
+  viewport?: PageOptions["viewport"];
+  level: Level;
+  wcag: WcagVersion;
+}
+
+/** 開閉を宣言している部品を集め、1 つずつ、開き直したページで押して調べる。 */
+export async function probeStates(options: StatesOptions): Promise<StatesReport> {
+  const viewport = options.viewport ?? { width: 1280, height: 720 };
+  const pageOptions = { ...options, viewport };
+  // ログイン状態のまま操作すると、本人の権限で何かが実行されかねない。通信をすべて止める。
+  const frozen = getWebSettings().storageState !== null;
+  // キーボードの検査ができないブラウザでは、Tab と Escape を試さない。
+  const keyboard = !getPlatform().unsupported.has("check_keyboard_focus");
+
+  const plan = await withPage(pageOptions, (page) => page.evaluate(planStates, { max: MAX_WIDGETS, perGroup: PER_GROUP, maxUndeclared: MAX_UNDECLARED }));
+  const states: StateReport[] = [];
+  for (const widget of plan.widgets) {
+    const state = await withPage(pageOptions, (page) => openOne(page, widget, { frozen, keyboard, level: options.level, wcag: options.wcag })).catch(
+      (): StateReport => ({ ...widget, outcome: "could-not-press", stateChanged: null, revealed: [], findings: [] }),
+    );
+    states.push(state);
+  }
+  return { states, skipped: plan.skipped, undeclared: plan.undeclared, frozen, keyboard };
+}
+
+const sameDocument = (before: string, after: string): boolean => {
+  const strip = (href: string): string => {
+    try {
+      const url = new URL(href);
+      url.hash = "";
+      return url.href;
+    } catch {
+      return href;
+    }
+  };
+  return strip(before) === strip(after);
+};
+
+async function openOne(page: Page, widget: Widget, options: { frozen: boolean; keyboard: boolean; level: Level; wcag: WcagVersion }): Promise<StateReport> {
+  const base: StateReport = { ...widget, outcome: "could-not-press", stateChanged: null, revealed: [], findings: [] };
+  const startUrl = page.url();
+  let navigated = false;
+  // 移動は記録して止める。GET 以外の要求も止めて、サーバー側のデータを変えない。
+  await page.route("**/*", (route) => {
+    const request = route.request();
+    if (request.isNavigationRequest() && request.frame() === page.mainFrame()) {
+      navigated = true;
+      // 中身のない応答を返すと、ブラウザは移動をやめて、いまのページを残す。
+      return route.fulfill({ status: 204, body: "" });
+    }
+    if (request.method() !== "GET" && request.method() !== "HEAD") return route.abort();
+    return route.fallback();
+  });
+  if (options.frozen) freezeNetwork(page);
+  // 新しく開いたウィンドウは、すぐに閉じる。
+  page.on("popup", (popup) => void popup.close().catch(() => undefined));
+
+  const marked = await page.evaluate(markBefore, widget.selector);
+  if (!marked) return base;
+  const pressed = await page
+    .locator(widget.selector)
+    .first()
+    .click({ timeout: 2000 })
+    .then(() => true)
+    .catch(() => false);
+  if (!pressed) return base;
+
+  await settleAfterPress(page);
+  if (navigated || !sameDocument(startUrl, page.url())) return { ...base, outcome: "navigated" };
+  const after = await page.evaluate(readAfter, { selector: widget.selector, maxRevealed: MAX_REVEALED }).catch(() => null);
+  // 読み取れないのは、ページが入れ替わったとき。
+  if (!after) return { ...base, outcome: "navigated" };
+  if (!after.stateChanged && after.revealed.length === 0) return { ...base, outcome: "no-change", stateChanged: after.stateChanged };
+
+  const report: StateReport = { ...base, outcome: "opened", stateChanged: after.stateChanged, revealed: after.revealed };
+  if (after.revealed.length > 0) {
+    // 現れた内容の中だけに axe をかける。もともと見えていた部分の指摘を、重ねて出さない。
+    const axe = await runAxe(page, { level: options.level, wcag: options.wcag, include: after.revealed.map((root) => root.selector) }).catch(() => null);
+    if (axe) report.findings = axe.findings;
+  }
+  if (after.dialog) {
+    const dialog: DialogReport = { ...after.dialog, tabStaysInside: null, closesOnEscape: null, focusReturns: null };
+    if (options.keyboard) {
+      // ブラウザ標準のモーダルは、外の内容を操作できなくするので、押して確かめるまでもない。
+      if (dialog.native) dialog.tabStaysInside = true;
+      else if (dialog.modal && dialog.focusInside) dialog.tabStaysInside = await tabThrough(page, dialog.selector);
+      await page.keyboard.press("Escape").catch(() => undefined);
+      await page.waitForTimeout(300);
+      const closed = await page.evaluate(readClosed, { dialog: dialog.selector, trigger: widget.selector }).catch(() => null);
+      if (closed) {
+        dialog.closesOnEscape = closed.closed;
+        if (closed.closed) dialog.focusReturns = closed.focusOnTrigger;
+      }
+    }
+    report.dialog = dialog;
+  }
+  return report;
+}
+
+/**
+ * 開いたあと、表示が落ち着くのを待つ。アニメーションの途中で調べると、途中の状態への指摘が出る。
+ * 終わりのあるアニメーションがなくなり、ページの大きさが続けて同じになったら、落ち着いたとみなす。
+ */
+async function settleAfterPress(page: Page): Promise<void> {
+  const deadline = Date.now() + STABLE_TIMEOUT_MS;
+  let last = "";
+  while (Date.now() < deadline) {
+    await page.waitForTimeout(120);
+    const now = await page
+      .evaluate(() => {
+        const running = document.getAnimations().filter((animation) => {
+          const iterations = animation.effect?.getComputedTiming().iterations;
+          return animation.playState === "running" && iterations !== Infinity;
+        }).length;
+        const root = document.documentElement;
+        return `${running}|${root.scrollWidth}x${root.scrollHeight}|${document.querySelectorAll("*").length}`;
+      })
+      .catch(() => "moving");
+    if (now === last && now.startsWith("0|")) return;
+    last = now;
+  }
+}
+
+/** モーダルの中で Tab を押し続け、フォーカスが中にとどまるかを見る。外へ出たら false、確かめきれなければ null。 */
+async function tabThrough(page: Page, dialog: string): Promise<boolean | null> {
+  const seen = new Set<string>();
+  for (let index = 0; index < MAX_TABS; index++) {
+    await page.keyboard.press("Tab").catch(() => undefined);
+    const where = await page
+      .evaluate((selector) => {
+        const root = document.querySelector(selector);
+        const active = document.activeElement;
+        if (!root) return "gone";
+        if (!active || active === document.body || active === document.documentElement) return "nowhere";
+        return root.contains(active) ? `in:${window.__kikori.selector(active)}` : "out";
+      }, dialog)
+      .catch(() => "gone");
+    if (where === "out") return false;
+    // フォーカスがどこにもないのは、ブラウザの枠へ出たときにも起きる。どちらとも言えない。
+    if (where === "gone" || where === "nowhere") return null;
+    // 同じ要素に戻ってきたら、ひと回りした。
+    if (seen.has(where)) return true;
+    seen.add(where);
+  }
+  return null;
+}
+
+/** 記録から、機械的に言えることを決める。ここで足すのは要確認までで、不適合は axe が見つけたものだけ。 */
+export function judgeStates(report: StatesReport): { findings: Finding[]; notes: string[] } {
+  const findings: Finding[] = [];
+  const notes: string[] = [];
+  const nameValueRole = criterion("4.1.2");
+  const label = (state: Widget): string => state.name || state.selector;
+
+  for (const state of report.states) {
+    const context = { state: { trigger: state.selector, name: state.name, kind: state.kind } };
+    for (const finding of state.findings) {
+      findings.push({
+        ...finding,
+        message: tr(`「${label(state)}」を開いた状態: ${finding.message}`, `With "${label(state)}" opened: ${finding.message}`),
+        details: { ...finding.details, ...context },
+      });
+    }
+    if (state.outcome !== "opened") continue;
+    if (state.stateChanged === false && state.revealed.length > 0) {
+      const attribute = state.kind === "tab" ? "aria-selected" : "aria-expanded";
+      findings.push({
+        sc: nameValueRole,
+        severity: "review",
+        selector: state.selector,
+        message: tr(
+          `「${label(state)}」を押すと内容が現れましたが、${attribute} は変わりませんでした。開いているかどうかが、支援技術に伝わっているか確認してください。`,
+          `Pressing "${label(state)}" revealed content, but ${attribute} did not change. Check that assistive technology is told whether it is open.`,
+        ),
+        details: { ...context, revealed: state.revealed.map((root) => root.selector) },
+      });
+    }
+    const dialog = state.dialog;
+    if (!dialog) continue;
+    if (!dialog.focusInside) {
+      findings.push({
+        sc: SC.focusOrder,
+        severity: "review",
+        selector: dialog.selector,
+        message: tr(
+          `「${label(state)}」でダイアログが開きましたが、フォーカスが中へ移りませんでした。キーボードで、続けて中を操作できるか確認してください。`,
+          `"${label(state)}" opened a dialog, but focus did not move into it. Check that a keyboard user can go on to operate it.`,
+        ),
+        details: { ...context },
+      });
+    }
+    if (dialog.tabStaysInside === false) {
+      findings.push({
+        sc: SC.focusOrder,
+        severity: "review",
+        selector: dialog.selector,
+        message: tr(
+          `「${label(state)}」で開いたモーダルのダイアログから、Tab でフォーカスが外へ出ました。背後の内容を操作できてしまわないか確認してください。`,
+          `Tab moved focus out of the modal dialog opened by "${label(state)}". Check that the content behind it cannot be operated.`,
+        ),
+        details: { ...context },
+      });
+    }
+    if (dialog.closesOnEscape && dialog.focusReturns === false) {
+      findings.push({
+        sc: SC.focusOrder,
+        severity: "review",
+        selector: state.selector,
+        message: tr(
+          `「${label(state)}」で開いたダイアログを Escape で閉じたあと、フォーカスが押した部品に戻りませんでした。閉じたあとの位置が、操作の流れに合っているか確認してください。`,
+          `After the dialog opened by "${label(state)}" was closed with Escape, focus did not return to the control that opened it. Check that where focus lands fits the flow.`,
+        ),
+        details: { ...context },
+      });
+    }
+  }
+
+  for (const button of report.undeclared) {
+    findings.push({
+      sc: nameValueRole,
+      severity: "review",
+      selector: button.selector,
+      message: tr(
+        `「${button.name || button.selector}」は、メニューなどを開く部品に見えますが、aria-expanded も aria-haspopup もありません。開閉の宣言がないので、押しておらず、中身は確かめていません。`,
+        `"${button.name || button.selector}" looks like it opens a menu or the like, but has neither aria-expanded nor aria-haspopup. Since it does not declare that it opens something, it was not pressed and what it opens was not checked.`,
+      ),
+      details: { undeclared: true },
+    });
+  }
+
+  const count = (outcome: StateOutcome): number => report.states.filter((state) => state.outcome === outcome).length;
+  if (report.states.length === 0) {
+    notes.push(tr("開閉を宣言している部品が見つからなかったので、何も押していません。", "No control that declares it opens something was found, so nothing was pressed."));
+  } else {
+    notes.push(
+      tr(
+        `${report.states.length} 個の部品を押しました。開いたものが ${count("opened")}、変化がなかったものが ${count("no-change")}、ページが移動しようとしたものが ${count("navigated")}、押せなかったものが ${count("could-not-press")} です。開いた状態で調べたのは、現れた内容への axe と、ダイアログのフォーカスだけです。`,
+        `${report.states.length} control(s) were pressed: ${count("opened")} opened, ${count("no-change")} did not change anything, ${count("navigated")} tried to move to another page, and ${count("could-not-press")} could not be pressed. In the opened state, only axe on the revealed content and focus in dialogs were checked.`,
+      ),
+    );
+  }
+  const reasons = (Object.entries(report.skipped) as [SkipReason, number][]).filter(([, n]) => n > 0);
+  if (reasons.length > 0) {
+    notes.push(
+      tr(
+        `押さなかった部品があります (${reasons.map(([reason, n]) => `${reason}: ${n}`).join("、")})。その中身は調べていません。`,
+        `Some controls were not pressed (${reasons.map(([reason, n]) => `${reason}: ${n}`).join(", ")}). What they open was not checked.`,
+      ),
+    );
+  }
+  if (report.skipped["over-limit"] > 0 || report.skipped["same-group"] > 0) {
+    notes.push(
+      tr(
+        `1 ページで押すのは ${MAX_WIDGETS} 個まで、同じ並びの部品は先頭の ${PER_GROUP} 個までです。`,
+        `At most ${MAX_WIDGETS} controls are pressed per page, and the first ${PER_GROUP} of each run of similar controls.`,
+      ),
+    );
+  }
+  if (report.frozen && report.states.length > 0) {
+    notes.push(
+      tr(
+        "ログイン状態を読み込んでいるため、押す前に通信をすべて止めました。開いたときに通信で読み込む内容は、現れていません。",
+        "A login state is loaded, so every request was blocked before pressing. Content that is fetched when a control opens did not appear.",
+      ),
+    );
+  }
+  if (!report.keyboard && report.states.some((state) => state.dialog)) {
+    notes.push(tr("このブラウザではキーボードの操作を試せないので、Tab と Escape の確認はしていません。", "Keyboard operation cannot be tried in this browser, so Tab and Escape were not checked."));
+  }
+  return { findings, notes };
+}
+
+/** ブラウザ側で実行する。外側の変数は参照できない。押す部品を選ぶ。 */
+function planStates(limits: { max: number; perGroup: number; maxUndeclared: number }): Plan {
+  const kikori = window.__kikori;
+  // 押すと取り消せないことが起きそうな名前。宣言があっても押さない。
+  const RISKY =
+    /削除|消去|購入|注文|決済|支払|送信|投稿|登録|申し?込|保存|確定|ログアウト|サインアウト|退会|解約|delete|remove|erase|buy|purchase|checkout|order|pay\b|payment|submit|send|post\b|sign ?up|register|save|confirm|log ?out|sign ?out|unsubscribe|cancel/i;
+  // 開閉ではなく、状態を変えるためのトグルを思わせる名前。
+  const TOGGLE = /お気に入り|いいね|フォロー|ブックマーク|購読|ミュート|like\b|favou?rite|follow|bookmark|subscribe|mute|star\b|pin\b/i;
+  const MENU = /メニュー|ナビゲーション|ナビ|menu|navigation|hamburger|drawer/i;
+  const skipped: Plan["skipped"] = { "risky-name": 0, toggle: 0, link: 0, submit: 0, "not-a-button": 0, disabled: 0, hidden: 0, "same-group": 0, "over-limit": 0 };
+
+  const nameOf = (el: Element): string => {
+    const labelledBy = (el.getAttribute("aria-labelledby") ?? "")
+      .split(/\s+/)
+      .map((id) => document.getElementById(id)?.textContent ?? "")
+      .join(" ");
+    const text = el.getAttribute("aria-label") || labelledBy.trim() || (el as HTMLElement).innerText || el.getAttribute("title") || el.querySelector("img[alt]")?.getAttribute("alt") || "";
+    return text.replace(/\s+/g, " ").trim().slice(0, 80);
+  };
+
+  const found: { el: Element; kind: WidgetKind }[] = [];
+  const seen = new Set<Element>();
+  const add = (el: Element, kind: WidgetKind): void => {
+    if (seen.has(el)) return;
+    seen.add(el);
+    found.push({ el, kind });
+  };
+  for (const el of document.querySelectorAll("details:not([open]) > summary")) add(el, "details");
+  for (const el of document.querySelectorAll('[role="tab"]')) if (el.getAttribute("aria-selected") !== "true") add(el, "tab");
+  for (const el of document.querySelectorAll("button[popovertarget], input[popovertarget], button[commandfor]")) {
+    // commandfor は、開く指定のものだけ。閉じる指定や、独自の指定は押さない。
+    const command = el.getAttribute("command");
+    if (el.hasAttribute("commandfor") && !el.hasAttribute("popovertarget") && !["show-modal", "show-popover", "toggle-popover"].includes(command ?? "")) continue;
+    if (el.getAttribute("popovertargetaction") === "hide") continue;
+    add(el, "popover");
+  }
+  for (const el of document.querySelectorAll('[aria-expanded="false"]')) add(el, "disclosure");
+  for (const el of document.querySelectorAll("[aria-haspopup]")) {
+    if (el.getAttribute("aria-haspopup") !== "false" && !el.hasAttribute("aria-expanded")) add(el, "popup");
+  }
+
+  const reasonToSkip = (el: Element, kind: WidgetKind): SkipReason | null => {
+    if (!kikori.isVisible(el)) return "hidden";
+    if ((el as HTMLButtonElement).disabled === true || el.getAttribute("aria-disabled") === "true") return "disabled";
+    const role = el.getAttribute("role") ?? "";
+    const tag = el.tagName;
+    if (tag === "A" && el.hasAttribute("href")) {
+      // ページの中の位置を指すだけのリンクは、ページを移動しない。
+      const href = el.getAttribute("href") ?? "";
+      if (!href.startsWith("#")) return "link";
+    } else if (role === "link") {
+      return "link";
+    }
+    const type = (el.getAttribute("type") ?? "").toLowerCase();
+    if ((tag === "BUTTON" || tag === "INPUT") && el.closest("form") && (type === "submit" || type === "image" || (tag === "BUTTON" && type === ""))) return "submit";
+    const pressable =
+      tag === "BUTTON" ||
+      tag === "SUMMARY" ||
+      tag === "A" ||
+      (tag === "INPUT" && type === "button") ||
+      ["button", "tab", "menuitem"].includes(role) ||
+      (role === "" && el.hasAttribute("tabindex") && !["INPUT", "SELECT", "TEXTAREA"].includes(tag));
+    if (!pressable) return "not-a-button";
+    if (el.hasAttribute("aria-pressed") || el.hasAttribute("aria-checked") || ["switch", "checkbox", "radio", "menuitemcheckbox", "menuitemradio"].includes(role)) return "toggle";
+    const name = nameOf(el);
+    if (RISKY.test(name)) return "risky-name";
+    if (kind !== "tab" && kind !== "details" && TOGGLE.test(name)) return "toggle";
+    return null;
+  };
+
+  // 同じ並びの部品は、先頭のいくつかだけを試す。
+  const groupOf = (el: Element, kind: WidgetKind): string => {
+    if (kind === "tab") {
+      const list = el.closest('[role="tablist"]');
+      return `tab|${list ? kikori.selector(list) : ""}`;
+    }
+    const parent = el.parentElement;
+    const grand = parent?.parentElement;
+    const className = typeof el.className === "string" ? el.className : "";
+    // 項目ごとの入れ物に 1 つずつ入っている部品は、入れ物が同じ形なら、同じ並びとみなす。
+    const wrapped = parent !== null && found.filter((other) => other.el !== el && parent.contains(other.el)).length === 0;
+    if (wrapped) return [kind, el.tagName, className, parent.tagName, parent.className, grand ? kikori.selector(grand) : ""].join("|");
+    // 同じ親にじかに並ぶ部品は、同じクラスを持つときだけ、同じ並びとみなす。
+    return className ? [kind, el.tagName, className, parent ? kikori.selector(parent) : ""].join("|") : kikori.selector(el);
+  };
+  const perGroup = new Map<string, number>();
+  const widgets: Widget[] = [];
+  for (const { el, kind } of found) {
+    const reason = reasonToSkip(el, kind);
+    if (reason) {
+      skipped[reason]++;
+      continue;
+    }
+    const group = groupOf(el, kind);
+    const used = perGroup.get(group) ?? 0;
+    if (used >= limits.perGroup) {
+      skipped["same-group"]++;
+      continue;
+    }
+    if (widgets.length >= limits.max) {
+      skipped["over-limit"]++;
+      continue;
+    }
+    perGroup.set(group, used + 1);
+    widgets.push({ selector: kikori.selector(el), name: nameOf(el), kind });
+  }
+
+  // 宣言のないボタンは押さない。メニューらしい名前のものだけ、確かめられなかったことを伝える。
+  const undeclared: Plan["undeclared"] = [];
+  for (const el of document.querySelectorAll('button, [role="button"]')) {
+    if (undeclared.length >= limits.maxUndeclared) break;
+    if (seen.has(el) || el.hasAttribute("aria-expanded") || el.hasAttribute("aria-haspopup") || el.hasAttribute("popovertarget") || el.hasAttribute("commandfor")) continue;
+    if (!kikori.isVisible(el)) continue;
+    const name = nameOf(el);
+    if (!MENU.test(`${name} ${el.id} ${typeof el.className === "string" ? el.className : ""}`)) continue;
+    undeclared.push({ selector: kikori.selector(el), name });
+  }
+  return { widgets, skipped, undeclared };
+}
+
+interface BeforeState {
+  visible: WeakSet<Element>;
+  expanded: string | null;
+  selected: string | null;
+  detailsOpen: boolean | null;
+  targetOpen: boolean | null;
+}
+
+/** ブラウザ側で実行する。押す前に、見えている要素と、部品の状態を覚える。 */
+function markBefore(selector: string): boolean {
+  const kikori = window.__kikori;
+  const trigger = document.querySelector(selector);
+  if (!trigger) return false;
+  const visible = new WeakSet<Element>();
+  for (const el of document.body.querySelectorAll("*")) if (kikori.isVisible(el)) visible.add(el);
+  const targetId = trigger.getAttribute("popovertarget") ?? trigger.getAttribute("commandfor");
+  const target = targetId ? document.getElementById(targetId) : null;
+  const details = trigger.tagName === "SUMMARY" ? (trigger.parentElement as HTMLDetailsElement | null) : null;
+  const state: BeforeState = {
+    visible,
+    expanded: trigger.getAttribute("aria-expanded"),
+    selected: trigger.getAttribute("aria-selected"),
+    detailsOpen: details ? details.open : null,
+    targetOpen: target ? kikori.isVisible(target) : null,
+  };
+  (window as unknown as { __kikoriState: BeforeState }).__kikoriState = state;
+  return true;
+}
+
+interface AfterState {
+  stateChanged: boolean | null;
+  revealed: { selector: string; role: string; text: string }[];
+  dialog: { selector: string; modal: boolean; native: boolean; focusInside: boolean } | null;
+}
+
+/** ブラウザ側で実行する。押したあとに、状態の変化と、現れた内容を読む。 */
+function readAfter(input: { selector: string; maxRevealed: number }): AfterState | null {
+  const kikori = window.__kikori;
+  const before = (window as unknown as { __kikoriState?: BeforeState }).__kikoriState;
+  const trigger = document.querySelector(input.selector);
+  if (!before) return null;
+
+  let stateChanged: boolean | null = null;
+  if (trigger) {
+    const targetId = trigger.getAttribute("popovertarget") ?? trigger.getAttribute("commandfor");
+    const target = targetId ? document.getElementById(targetId) : null;
+    const details = trigger.tagName === "SUMMARY" ? (trigger.parentElement as HTMLDetailsElement | null) : null;
+    if (before.detailsOpen !== null && details) stateChanged = details.open !== before.detailsOpen;
+    else if (before.expanded !== null) stateChanged = trigger.getAttribute("aria-expanded") !== before.expanded;
+    else if (trigger.getAttribute("role") === "tab") stateChanged = trigger.getAttribute("aria-selected") !== before.selected;
+    else if (before.targetOpen !== null && target) stateChanged = kikori.isVisible(target) !== before.targetOpen;
+  }
+
+  // 押す前には見えておらず、いま見えている要素のうち、いちばん外側のものを集める。
+  const roots: Element[] = [];
+  const fresh = new Set<Element>();
+  for (const el of document.body.querySelectorAll("*")) {
+    if (before.visible.has(el) || !kikori.isVisible(el)) continue;
+    fresh.add(el);
+    // 押した部品の中で入れ替わったアイコンなどは、現れた内容として数えない。
+    if (trigger && trigger.contains(el)) continue;
+    if (el.parentElement && fresh.has(el.parentElement)) continue;
+    const rect = el.getBoundingClientRect();
+    if (rect.width * rect.height < 64) continue;
+    roots.push(el);
+  }
+  const revealed = roots.slice(0, input.maxRevealed).map((el) => ({
+    selector: kikori.selector(el),
+    role: el.getAttribute("role") ?? el.tagName.toLowerCase(),
+    text: ((el as HTMLElement).innerText ?? "").replace(/\s+/g, " ").trim().slice(0, 120),
+  }));
+
+  // 現れた内容がダイアログか、ダイアログを含むか。
+  const DIALOG = 'dialog[open], [role="dialog"], [role="alertdialog"]';
+  let dialogEl: Element | null = null;
+  for (const root of roots) {
+    dialogEl = root.matches(DIALOG) ? root : root.querySelector(DIALOG);
+    if (dialogEl && kikori.isVisible(dialogEl)) break;
+    dialogEl = null;
+  }
+  let dialog: AfterState["dialog"] = null;
+  if (dialogEl) {
+    let native = false;
+    try {
+      native = dialogEl.matches(":modal");
+    } catch {
+      // :modal を知らないブラウザでは、aria-modal だけで決める。
+    }
+    const modal = native || dialogEl.getAttribute("aria-modal") === "true";
+    const active = document.activeElement;
+    dialog = { selector: kikori.selector(dialogEl), modal, native, focusInside: active !== null && active !== document.body && dialogEl.contains(active) };
+  }
+  return { stateChanged, revealed, dialog };
+}
+
+/** ブラウザ側で実行する。Escape のあとに、ダイアログが閉じたかと、フォーカスの位置を読む。 */
+function readClosed(input: { dialog: string; trigger: string }): { closed: boolean; focusOnTrigger: boolean } {
+  const dialog = document.querySelector(input.dialog);
+  const trigger = document.querySelector(input.trigger);
+  const active = document.activeElement;
+  return {
+    closed: !dialog || !window.__kikori.isVisible(dialog),
+    focusOnTrigger: trigger !== null && active !== null && (active === trigger || trigger.contains(active)),
+  };
+}
