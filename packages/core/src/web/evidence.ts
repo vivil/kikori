@@ -1,9 +1,11 @@
+import type { Page } from "playwright";
 import { probeForms, type FormsReport } from "./forms.js";
 import { probeMedia, seekMedia, type MediaInfo } from "./media.js";
 import { JA_READINGS } from "./jaReadings.js";
 import { getPlatform, withPage } from "./page.js";
 import { probeReading } from "./reading.js";
 import { getWebSettings, isExperimental } from "./settings.js";
+import { watchStreams } from "./streams.js";
 import { probeTimeLimits, type TimeReport } from "./timing.js";
 import { lang, tr } from "../i18n.js";
 import { criterion, type SuccessCriterion } from "../criteria.js";
@@ -76,12 +78,12 @@ function guides(): Record<string, { question: string; failWhen: string; unsureWh
         "Does each video with an audio track (kind video-with-audio-track in media) have captions? Look at the caption tracks in tracks, at captions burnt into the frames, and at alternatives.",
       ),
       failWhen: tr(
-        "字幕トラック (kind が captions か subtitles) がなく、どのコマにも焼き込みの字幕が見えず、alternatives にも代替がない。メディアそのものが、ページの文章の代替として置かれている場合は該当しない。pass にできるのは、字幕トラックがあり、キューがメディアの長さ全体にわたっていて (firstCueStart と lastCueEnd)、最初、途中、最後のキュー (firstCues、middleCues、lastCues) が台詞や音の説明として読める場合だけ。",
-        "There is no caption track (kind captions or subtitles), no captions are burnt into any frame, and alternatives lists nothing. Media that is itself an alternative to text on the page does not count. Answer pass only when a caption track exists, its cues span the whole duration (firstCueStart and lastCueEnd), and the first, middle and last cues (firstCues, middleCues, lastCues) read like speech or descriptions of sound.",
+        "字幕トラック (kind が captions か subtitles) がなく、どのコマにも焼き込みの字幕が見えず、alternatives にも代替がない。メディアそのものが、ページの文章の代替として置かれている場合は該当しない。streams に captions か subtitles のトラックの宣言があるときは、トラックがないことを理由に fail としない。配信には字幕があり、動画の要素に現れていないだけで、中身は読んでいない。pass にできるのは、字幕トラックがあり、キューがメディアの長さ全体にわたっていて (firstCueStart と lastCueEnd)、最初、途中、最後のキュー (firstCues、middleCues、lastCues) が台詞や音の説明として読める場合だけ。",
+        "There is no caption track (kind captions or subtitles), no captions are burnt into any frame, and alternatives lists nothing. Media that is itself an alternative to text on the page does not count. When streams declares a captions or subtitles track, do not answer fail for lack of a track: the stream has captions that the video element does not expose, and their content was not read. Answer pass only when a caption track exists, its cues span the whole duration (firstCueStart and lastCueEnd), and the first, middle and last cues (firstCues, middleCues, lastCues) read like speech or descriptions of sound.",
       ),
       unsureWhen: tr(
-        "音を聞かないと決められない場合。たとえば、字幕が途中で終わっている (lastCueEnd が durationSeconds よりかなり短い)、キューが [音楽] のような説明ばかりで台詞があるかどうか分からない、字幕トラックを読み込めなかった (cueCount が null)、hasAudioTrack が null、音声トラックが無音かもしれない (audioSilent が null で、ミュートで自動再生して繰り返す動画など)。",
-        "When hearing the audio is needed to decide: the captions stop partway (lastCueEnd is well short of durationSeconds), the cues are only descriptions such as [music] and you cannot tell whether there is speech, the caption track could not be loaded (cueCount is null), hasAudioTrack is null, or the audio track may be silent (audioSilent is null and the video is muted, looping and autoplaying, for example).",
+        "音を聞かないと決められない場合。たとえば、字幕が途中で終わっている (lastCueEnd が durationSeconds よりかなり短い)、キューが [音楽] のような説明ばかりで台詞があるかどうか分からない、字幕トラックを読み込めなかった (cueCount が null)、streams に字幕の宣言はあるが tracks に現れず、中身を確かめられない、hasAudioTrack が null、音声トラックが無音かもしれない (audioSilent が null で、ミュートで自動再生して繰り返す動画など)。",
+        "When hearing the audio is needed to decide: the captions stop partway (lastCueEnd is well short of durationSeconds), the cues are only descriptions such as [music] and you cannot tell whether there is speech, the caption track could not be loaded (cueCount is null), streams declares captions that do not appear in tracks, so their content cannot be checked, hasAudioTrack is null, or the audio track may be silent (audioSilent is null and the video is muted, looping and autoplaying, for example).",
       ),
     },
     "1.2.3": {
@@ -90,8 +92,8 @@ function guides(): Record<string, { question: string; failWhen: string; unsureWh
         "Does each video with an audio track have an audio description, or a text alternative that conveys both what is seen and what is heard? If nothing is conveyed only visually (on-screen text, diagrams, actions), the criterion does not apply.",
       ),
       failWhen: tr(
-        "コマに、映像だけで伝えている情報が写っている。かつ、解説つきの版へのリンクも、映像の内容まで書いた書き起こしも見当たらない。kind が descriptions のトラックは、ブラウザが利用者に示さないので、それだけでは音声解説にも代替にも数えない。",
-        "The frames show information conveyed only visually, and there is neither a link to a described version nor a transcript that also covers what is seen. A track of kind descriptions does not count on its own as an audio description or an alternative, because browsers do not present it to users.",
+        "コマに、映像だけで伝えている情報が写っている。かつ、解説つきの版へのリンクも、映像の内容まで書いた書き起こしも見当たらない。tracks の中の kind が descriptions のトラックは、ブラウザが利用者に示さないので、それだけでは音声解説にも代替にも数えない。streams の中の descriptions は、音声解説の入った音声トラックの宣言なので、音声解説がある手がかりになる。",
+        "The frames show information conveyed only visually, and there is neither a link to a described version nor a transcript that also covers what is seen. A track of kind descriptions in tracks does not count on its own as an audio description or an alternative, because browsers do not present it to users. A descriptions entry in streams declares an audio track that carries audio description, so it is a sign that one exists.",
       ),
       unsureWhen: tr(
         "コマからは、映像だけで伝えている情報があるかどうか分からない。または、音声がその情報を言葉で説明しているかもしれないが、聞けないので決められない。",
@@ -104,8 +106,8 @@ function guides(): Record<string, { question: string; failWhen: string; unsureWh
         "Does each video with an audio track have an audio description? Unlike 1.2.3, a text alternative alone does not satisfy this. If nothing is conveyed only visually, the criterion does not apply.",
       ),
       failWhen: tr(
-        "コマに、映像だけで伝えている情報が写っている。かつ、解説つきの版へのリンクが見当たらない。kind が descriptions のトラックは、ブラウザが利用者に示さないので、それだけでは音声解説に数えない。",
-        "The frames show information conveyed only visually, and there is no link to a described version. A track of kind descriptions does not count on its own as an audio description, because browsers do not present it to users.",
+        "コマに、映像だけで伝えている情報が写っている。かつ、解説つきの版へのリンクが見当たらない。tracks の中の kind が descriptions のトラックは、ブラウザが利用者に示さないので、それだけでは音声解説に数えない。streams の中の descriptions は、音声解説の入った音声トラックの宣言なので、音声解説がある手がかりになる。",
+        "The frames show information conveyed only visually, and there is no link to a described version. A track of kind descriptions in tracks does not count on its own as an audio description, because browsers do not present it to users. A descriptions entry in streams declares an audio track that carries audio description, so it is a sign that one exists.",
       ),
       unsureWhen: tr(
         "コマからは、映像だけで伝えている情報があるかどうか分からない。または、音声がその情報を言葉で説明しているかもしれないが、聞けないので決められない。",
@@ -306,7 +308,10 @@ export async function collectEvidence(options: EvidenceOptions): Promise<Evidenc
   const timeReport: TimeReport = wanted.includes("2.2.1") ? await probeTimeLimits(options) : { events: [], advancedSeconds: 0 };
   if (!explicit && timeReport.events.length === 0) wanted = wanted.filter((id) => id !== "2.2.1");
 
-  return withPage({ ...options, viewport: { width: 1280, height: 720 } }, async (page) => {
+  // ストリーミング配信の一覧ファイルは、読み込みの途中で流れてくる。動画と音声を調べるなら、ページを読み込む前から見ておく。
+  const beforeLoad = wanted.some((id) => (EXPERIMENTAL_CRITERIA.media as readonly string[]).includes(id)) ? async (page: Page): Promise<void> => watchStreams(page) : undefined;
+
+  return withPage({ ...options, viewport: { width: 1280, height: 720 }, ...(beforeLoad ? { beforeLoad } : {}) }, async (page) => {
     const raw = await page.evaluate(collectRaw, lang());
     if (wanted.includes("2.4.4") || wanted.includes("2.4.9")) {
       // ログイン状態を読み込んでいるときは、リンク先を取りにいかない。ログアウトのような操作を起こしかねないため。
@@ -318,7 +323,7 @@ export async function collectEvidence(options: EvidenceOptions): Promise<Evidenc
     }
     // 動画と音声。位置を動かして調べるので、ほかの材料を集めたあとで行う。
     const wantsMedia = wanted.some((id) => MEDIA_CRITERIA.includes(id) || id === "1.4.2");
-    const report = wantsMedia ? await probeMedia(page) : { media: [], embeds: [], otherFrames: 0 };
+    const report = wantsMedia ? await probeMedia(page) : { media: [], embeds: [], otherFrames: 0, streams: [] };
     const mediaNote = tr(
       "hasAudioTrack が true でも、音声トラックが無音のことがあります。audioSilent が false なら音が入っていて、true なら無音です。null のときは確かめられていません。音声の内容は聞けないので、字幕や代替が音声と合っているかは、この材料からは決められません。",
       "hasAudioTrack can be true for a silent audio track. audioSilent is false when the track has sound and true when it is silent; null means this could not be checked. What is said cannot be listened to, so whether captions or an alternative match it cannot be decided from this material.",
@@ -326,6 +331,7 @@ export async function collectEvidence(options: EvidenceOptions): Promise<Evidenc
     const mediaEvidence = (kinds: MediaInfo["kind"][]): Record<string, unknown> => ({
       media: report.media.filter((item) => kinds.includes(item.kind) || item.kind === "unknown"),
       embeddedPlayers: report.embeds,
+      streams: report.streams,
       note: mediaNote,
     });
     // メディアのないページでは、求められていない限り、動画と音声の項目を返さない。

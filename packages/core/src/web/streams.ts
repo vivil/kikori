@@ -1,0 +1,188 @@
+import type { Page } from "playwright";
+
+/**
+ * ストリーミング配信 (HLS、DASH) の一覧ファイルから、字幕と音声解説の宣言を読む。
+ *
+ * プレーヤーによっては、字幕のトラックを動画の要素に足さない。ブラウザが HLS をそのまま再生するときも同じで、
+ * 要素だけを見ると「字幕がない」ように見える。一覧ファイルには宣言があるので、そちらを読む。
+ * 読むのは、ページが自分で読み込んだ応答だけ。ここから新しい要求は出さない。字幕の中身は読まない。
+ */
+
+export interface StreamTrack {
+  /** captions、subtitles、descriptions のいずれか。descriptions は、音声解説の音声トラック */
+  kind: "captions" | "subtitles" | "descriptions";
+  lang: string | null;
+  name: string | null;
+}
+
+export interface StreamManifest {
+  /** 一覧ファイルの場所。クエリは落とす */
+  url: string;
+  format: "hls" | "dash";
+  /** 一覧ファイルが宣言している、字幕と音声解説のトラック */
+  tracks: StreamTrack[];
+  /** 音声のトラックの数。宣言がなく、映像と一緒になっているときは null */
+  audioTracks: number | null;
+}
+
+/**
+ * 読む一覧ファイルの数と大きさの上限。中身は検査しているページのものなので、信用しない。
+ * 一覧ファイルは小さい。大きなものや、宣言の多すぎるものは、読まずに済ませる。
+ */
+const MAX_MANIFESTS = 8;
+const MAX_BYTES = 256 * 1024;
+const MAX_LINES = 5000;
+const MAX_LINE_LENGTH = 4096;
+const MAX_ADAPTATION_SETS = 200;
+const MAX_TAGS = 20000;
+const MAX_TAG_LENGTH = 2048;
+/** 一覧ファイルの応答が届ききるのを待つ時間の上限 (ミリ秒)。終わらない応答に、検査を止めさせない。 */
+const MANIFEST_DEADLINE_MS = 3000;
+
+const attributes = (line: string): Record<string, string> => {
+  const found: Record<string, string> = {};
+  for (const match of line.matchAll(/([A-Z0-9-]+)=("([^"]*)"|[^,]*)/g)) found[match[1]!] = match[3] ?? match[2]!;
+  return found;
+};
+
+/** HLS の一覧ファイル (.m3u8) を読む。字幕や音声の宣言は、全体の一覧 (マスタープレイリスト) にある。 */
+export function parseHls(text: string): Pick<StreamManifest, "tracks" | "audioTracks"> | null {
+  if (!text.trimStart().startsWith("#EXTM3U")) return null;
+  const tracks: StreamTrack[] = [];
+  let audio = 0;
+  let declares = false;
+  for (const line of text.split(/\r?\n/, MAX_LINES)) {
+    // 属性は正規表現で読む。極端に長い行は、読まずに飛ばす。
+    if (line.length > MAX_LINE_LENGTH) continue;
+    if (line.startsWith("#EXT-X-STREAM-INF")) declares = true;
+    if (!line.startsWith("#EXT-X-MEDIA:")) continue;
+    declares = true;
+    const a = attributes(line.slice("#EXT-X-MEDIA:".length));
+    const lang = a.LANGUAGE || null;
+    const name = a.NAME || null;
+    if (a.TYPE === "SUBTITLES") {
+      // 聴覚に障害のある人に向けた字幕は、その旨が宣言されている。
+      tracks.push({ kind: /transcribes-spoken-dialog|describes-music-and-sound/.test(a.CHARACTERISTICS ?? "") ? "captions" : "subtitles", lang, name });
+    } else if (a.TYPE === "CLOSED-CAPTIONS") {
+      tracks.push({ kind: "captions", lang, name });
+    } else if (a.TYPE === "AUDIO") {
+      audio++;
+      if (/describes-video/.test(a.CHARACTERISTICS ?? "")) tracks.push({ kind: "descriptions", lang, name });
+    }
+  }
+  // 区間の一覧 (メディアプレイリスト) には、字幕や音声の宣言がない。何も言えないので、読まなかったことにする。
+  if (!declares) return null;
+  return { tracks, audioTracks: audio > 0 ? audio : null };
+}
+
+/** DASH の一覧ファイル (.mpd) を読む。 */
+export function parseDash(text: string): Pick<StreamManifest, "tracks" | "audioTracks"> | null {
+  if (!/<MPD[\s>]/.test(text)) return null;
+  const tracks: StreamTrack[] = [];
+  let audio = 0;
+  // タグを前から順に 1 つずつ切り出す。属性は、長さを限った 1 つのタグの中だけで探す。
+  // 全体や、開始から終了までの中身に正規表現をかけると、壊れた入力で処理が極端に遅くなる。
+  const attributeOf = (tag: string, name: string): string | null => new RegExp(`\\s${name}="([^"]*)"`).exec(tag)?.[1] ?? null;
+  interface Open {
+    contentType: string;
+    mimeType: string;
+    codecs: string;
+    lang: string | null;
+    roles: string[];
+    label: string | null;
+    described: boolean;
+  }
+  let open: Open | null = null;
+  let sets = 0;
+  const close = (set: Open): void => {
+    const type = `${set.contentType} ${set.mimeType}`;
+    if (/\btext\b|text\/vtt|application\/ttml|stpp|wvtt/.test(`${type} ${set.codecs}`)) {
+      tracks.push({ kind: set.roles.includes("caption") ? "captions" : "subtitles", lang: set.lang, name: set.label });
+    } else if (/\baudio\b/.test(type)) {
+      audio++;
+      // 音声解説は、役割が description のもの。視覚に障害のある人に向けた音声としての宣言もある。
+      if (set.roles.includes("description") || set.described) tracks.push({ kind: "descriptions", lang: set.lang, name: set.label });
+    }
+  };
+  let at = 0;
+  for (let count = 0; count < MAX_TAGS && sets <= MAX_ADAPTATION_SETS; count++) {
+    const start = text.indexOf("<", at);
+    if (start === -1) break;
+    const end = text.indexOf(">", start);
+    if (end === -1) break;
+    at = end + 1;
+    // 極端に長いタグは、読まずに飛ばす。
+    if (end - start > MAX_TAG_LENGTH) continue;
+    const tag = text.slice(start + 1, end);
+    const name = /^\/?[A-Za-z:]+/.exec(tag)?.[0] ?? "";
+    if (name === "AdaptationSet") {
+      if (++sets > MAX_ADAPTATION_SETS) break;
+      const set: Open = { contentType: attributeOf(tag, "contentType") ?? "", mimeType: attributeOf(tag, "mimeType") ?? "", codecs: attributeOf(tag, "codecs") ?? "", lang: attributeOf(tag, "lang"), roles: [], label: null, described: false };
+      if (tag.endsWith("/")) close(set);
+      else open = set;
+    } else if (name === "/AdaptationSet") {
+      if (open) close(open);
+      open = null;
+    } else if (open) {
+      if (name === "Role") {
+        const value = attributeOf(tag, "value");
+        if (value) open.roles.push(value);
+      } else if (name === "Representation") {
+        if (!open.mimeType) open.mimeType = attributeOf(tag, "mimeType") ?? "";
+        if (!open.codecs) open.codecs = attributeOf(tag, "codecs") ?? "";
+      } else if (name === "Accessibility") {
+        if (attributeOf(tag, "schemeIdUri") === "urn:tva:metadata:cs:AudioPurposeCS:2007" && attributeOf(tag, "value") === "1") open.described = true;
+      } else if (name === "Label" && open.label === null) {
+        const next = text.indexOf("<", at);
+        if (next !== -1 && next - at <= 200) open.label = text.slice(at, next).trim() || null;
+      }
+    }
+  }
+  return { tracks, audioTracks: audio > 0 ? audio : null };
+}
+
+const collected = new WeakMap<Page, Promise<StreamManifest | null>[]>();
+
+/**
+ * ページが読み込む一覧ファイルを覚えておく。ページを読み込む前に呼ぶ。
+ * 応答を横から読むだけで、要求を足したり変えたりはしない。
+ */
+export function watchStreams(page: Page): void {
+  const pending: Promise<StreamManifest | null>[] = [];
+  collected.set(page, pending);
+  page.on("response", (response) => {
+    if (pending.length >= MAX_MANIFESTS) return;
+    let url: URL;
+    try {
+      url = new URL(response.url());
+    } catch {
+      return;
+    }
+    const type = (response.headers()["content-type"] ?? "").toLowerCase();
+    const hls = /\.m3u8$/i.test(url.pathname) || /mpegurl/.test(type);
+    const dash = /\.mpd$/i.test(url.pathname) || /dash\+xml/.test(type);
+    if ((!hls && !dash) || !response.ok()) return;
+    // 大きさが宣言されていて、上限を超えるものは、読み始めない。
+    const declared = Number(response.headers()["content-length"] ?? "0");
+    if (declared > MAX_BYTES) return;
+    const read = response
+        .finished()
+        // 宣言のない応答は、届いた大きさを先に確かめる。中身をこちらへ写すのは、小さいと分かってから。
+        .then(() => response.request().sizes())
+        .then((sizes) => (sizes.responseBodySize > MAX_BYTES ? null : response.body()))
+        .then((body) => {
+          if (body === null || body.length > MAX_BYTES) return null;
+          const parsed = hls ? parseHls(body.toString("utf8")) : parseDash(body.toString("utf8"));
+          return parsed ? { url: url.origin + url.pathname, format: hls ? ("hls" as const) : ("dash" as const), ...parsed } : null;
+        })
+        .catch(() => null);
+    // 届ききらない応答は、待たずにあきらめる。
+    pending.push(Promise.race([read, new Promise<null>((resolve) => setTimeout(() => resolve(null), MANIFEST_DEADLINE_MS).unref())]));
+  });
+}
+
+/** 覚えておいた一覧ファイルを返す。同じ場所のものは 1 つにまとめる。 */
+export async function streamsOf(page: Page): Promise<StreamManifest[]> {
+  const found = (await Promise.all(collected.get(page) ?? [])).filter((manifest): manifest is StreamManifest => manifest !== null);
+  return found.filter((manifest, index) => found.findIndex((other) => other.url === manifest.url) === index);
+}
