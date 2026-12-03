@@ -36,9 +36,22 @@
   <button type="button" id="leaky-ok">はい</button>
 </div>
 <p><a href="#after">ダイアログのうしろのリンク</a></p>
+<!-- 名前に order や登録を含むが、押してよい部品 -->
+<button type="button" id="sort-button" class="filter" aria-expanded="false" aria-controls="sort">並び順 (Reorder)</button>
+<div id="sort" hidden><p>新しい順、古い順</p></div>
+<button type="button" id="profile-button" class="account" aria-expanded="false" aria-controls="profile">登録情報</button>
+<div id="profile" hidden><p>登録情報の本文です。</p></div>
+
+<!-- 押すと、新しいウィンドウを開こうとする。 -->
+<button type="button" id="window-button" class="external" aria-expanded="false">別のウィンドウで開く部品</button>
+
 </main>
 <script>
   const byId = (id) => document.getElementById(id);
+  const show = (button, panel) => { panel.hidden = false; button.setAttribute("aria-expanded", "true"); };
+  byId("sort-button").addEventListener("click", () => show(byId("sort-button"), byId("sort")));
+  byId("profile-button").addEventListener("click", () => show(byId("profile-button"), byId("profile")));
+  byId("window-button").addEventListener("click", () => { window.open("good.html"); });
   byId("good-button").addEventListener("click", () => byId("good").showModal());
   byId("good-close").addEventListener("click", () => byId("good").close());
   byId("lost-button").addEventListener("click", () => { byId("lost").hidden = false; });

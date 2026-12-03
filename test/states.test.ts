@@ -97,6 +97,7 @@ test("操作のあと: 押さない部品を押さず、理由ごとに数える
   assert.equal(undeclared.severity, "review");
   assert.match(undeclared.message, /押しておらず、中身は確かめていません/);
   assert.match((result.notes ?? []).join("\n"), /押さなかった部品があります/);
+  assert.match((result.notes ?? []).join("\n"), /判断するための材料を集めていません/);
 });
 
 test("操作のあと: ダイアログでは、フォーカスの移り方を見る", async () => {
@@ -126,16 +127,27 @@ test("操作のあと: ダイアログでは、フォーカスの移り方を見
   const about = result.findings.filter((finding) => /確認を開く/.test(finding.message));
   assert.equal(about.length, 2);
   assert.ok(about.every((finding) => finding.sc.id === "2.4.3" && finding.severity === "review"));
+
+  // 並び替えや登録情報のように、開いて確かめたい部品は、名前で外さない。
+  assert.equal(stateOf(data, "#sort-button").outcome, "opened");
+  assert.equal(stateOf(data, "#profile-button").outcome, "opened");
+  // 新しいウィンドウを開く部品は、ウィンドウに何も読み込ませず、対象から外す。
+  assert.equal(stateOf(data, "#window-button").outcome, "navigated");
 });
 
 test("操作のあと: 記録から決めるのは要確認までで、開かなかった部品には何も言わない", () => {
   const skipped = { "risky-name": 0, toggle: 0, link: 0, submit: 0, "not-a-button": 0, disabled: 0, hidden: 0, "same-group": 0, "over-limit": 0 };
-  const state = (overrides: Partial<StateReport>): StateReport => ({ selector: "#b", name: "部品", kind: "disclosure", outcome: "opened", stateChanged: true, revealed: [], findings: [], ...overrides });
+  const state = (overrides: Partial<StateReport>): StateReport => ({ selector: "#b", name: "部品", kind: "disclosure", outcome: "opened", stateChanged: true, revealed: [{ selector: "#p", role: "div", text: "" }], requests: [], findings: [], ...overrides });
   const report = (states: StateReport[], more: Partial<StatesReport> = {}): StatesReport => ({ states, skipped, undeclared: [], frozen: false, keyboard: true, ...more });
 
   assert.deepEqual(judgeStates(report([state({ outcome: "no-change", stateChanged: false }), state({ outcome: "navigated" }), state({ outcome: "could-not-press" })])).findings, []);
-  // 状態が変わっていれば、内容が見つからなくても指摘しない。
   assert.deepEqual(judgeStates(report([state({})])).findings, []);
+  // 状態だけが変わり、現れた内容を特定できなかったときは、4.1.2 の要確認にする。
+  const unseen = judgeStates(report([state({ revealed: [] })])).findings;
+  assert.equal(unseen.length, 1);
+  assert.equal(unseen[0]?.sc.id, "4.1.2");
+  assert.equal(unseen[0]?.severity, "review");
+  assert.match(unseen[0]?.message ?? "", /現れた内容を特定できませんでした/);
   // Tab を確かめきれなかったときと、Escape で閉じなかったときは、指摘しない。
   const dialog = { selector: "#d", modal: true, native: false, focusInside: true, tabStaysInside: null, closesOnEscape: false, focusReturns: null };
   assert.deepEqual(judgeStates(report([state({ dialog })])).findings, []);
@@ -149,8 +161,10 @@ test("操作のあと: 記録から決めるのは要確認までで、開かな
 test("操作のあと: 押しても、GET 以外の要求は外に出ない", async () => {
   const seen: string[] = [];
   const page = `<!doctype html><html lang="ja"><head><meta charset="utf-8"><title>通信</title></head><body><main><h1>通信</h1>
-    <button type="button" id="b" aria-expanded="false">履歴を表示</button><div id="p" hidden><p>履歴です。</p></div></main>
-    <script>document.getElementById("b").addEventListener("click", () => {
+    <button type="button" id="b" aria-expanded="false">履歴を表示</button><div id="p" hidden><p>履歴です。</p></div>
+    <button type="button" id="w" class="other" aria-expanded="false">別のウィンドウ</button></main>
+    <script>document.getElementById("w").addEventListener("click", () => { window.open("/popup"); });
+    document.getElementById("b").addEventListener("click", () => {
       fetch("/record", { method: "POST", body: "x" }).catch(() => {});
       fetch("/read").catch(() => {});
       document.getElementById("p").hidden = false;
@@ -168,7 +182,12 @@ test("操作のあと: 押しても、GET 以外の要求は外に出ない", as
     const result = await checkStates({ url: `http://127.0.0.1:${port}/` });
     assert.equal((result.data as Data).states[0]?.outcome, "opened");
     assert.ok(seen.includes("GET /read"), "GET の要求が届いていない");
+    // 押したあとに出た GET の宛先は、結果に残す。
+    assert.deepEqual((result.data as Data).states[0]?.requests, [`http://127.0.0.1:${port}/read`]);
     assert.ok(!seen.some((line) => line.startsWith("POST")), `POST の要求が外に出た: ${seen.join(", ")}`);
+    // 新しく開いたウィンドウには、何も読み込ませない。
+    assert.equal((result.data as Data).states[1]?.outcome, "navigated");
+    assert.ok(!seen.includes("GET /popup"), "新しいウィンドウの読み込みが外に出た");
 
     // ログイン状態を読み込んでいるときは、押したあとの要求を、GET も含めてすべて止める。
     const statePath = join(mkdtempSync(join(tmpdir(), "kikori-states-")), "state.json");
@@ -178,6 +197,7 @@ test("操作のあと: 押しても、GET 以外の要求は外に出ない", as
     try {
       const frozen = await checkStates({ url: `http://127.0.0.1:${port}/` });
       assert.equal((frozen.data as Data).states[0]?.outcome, "opened");
+      assert.deepEqual((frozen.data as Data).states[0]?.requests, []);
       assert.ok(!seen.includes("GET /read") && !seen.some((line) => line.startsWith("POST")), `押したあとの要求が外に出た: ${seen.join(", ")}`);
       assert.match((frozen.notes ?? []).join("\n"), /通信をすべて止めました/);
     } finally {

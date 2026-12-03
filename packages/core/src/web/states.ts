@@ -65,6 +65,8 @@ export interface StateReport extends Widget {
   stateChanged: boolean | null;
   /** 押したあとに現れた内容の、いちばん外側の要素 */
   revealed: { selector: string; role: string; text: string }[];
+  /** 押したあとに出た GET の要求の宛先。クエリは落とす。通信をすべて止めているときは空 */
+  requests: string[];
   dialog?: DialogReport;
   /** 現れた内容に axe をかけて見つかった指摘 */
   findings: Finding[];
@@ -106,6 +108,8 @@ const MAX_TABS = 25;
 /** 1 つの部品について報告する、現れた内容の数の上限 */
 const MAX_REVEALED = 5;
 const MAX_UNDECLARED = 5;
+/** 1 つの部品について残す、押したあとの要求の宛先の数の上限 */
+const MAX_REQUESTS = 10;
 
 interface Plan {
   widgets: Widget[];
@@ -132,7 +136,7 @@ export async function probeStates(options: StatesOptions): Promise<StatesReport>
   const states: StateReport[] = [];
   for (const widget of plan.widgets) {
     const state = await withPage(pageOptions, (page) => openOne(page, widget, { frozen, keyboard, level: options.level, wcag: options.wcag })).catch(
-      (): StateReport => ({ ...widget, outcome: "could-not-press", stateChanged: null, revealed: [], findings: [] }),
+      (): StateReport => ({ ...widget, outcome: "could-not-press", stateChanged: null, revealed: [], requests: [], findings: [] }),
     );
     states.push(state);
   }
@@ -153,26 +157,58 @@ const sameDocument = (before: string, after: string): boolean => {
 };
 
 async function openOne(page: Page, widget: Widget, options: { frozen: boolean; keyboard: boolean; level: Level; wcag: WcagVersion }): Promise<StateReport> {
-  const base: StateReport = { ...widget, outcome: "could-not-press", stateChanged: null, revealed: [], findings: [] };
+  const base: StateReport = { ...widget, outcome: "could-not-press", stateChanged: null, revealed: [], requests: [], findings: [] };
   const startUrl = page.url();
   let navigated = false;
-  // 移動は記録して止める。GET 以外の要求も止めて、サーバー側のデータを変えない。
-  await page.route("**/*", (route) => {
+  let pressedAt = false;
+  const requests = new Set<string>();
+  // 要求は、ページごとではなく、ブラウザの文脈ごとに確かめる。新しく開いたウィンドウの読み込みも、同じ決まりで止まる。
+  await page.context().route("**/*", (route) => {
     const request = route.request();
-    if (request.isNavigationRequest() && request.frame() === page.mainFrame()) {
+    let own = false;
+    let top = false;
+    try {
+      const frame = request.frame();
+      own = frame.page() === page;
+      top = frame.parentFrame() === null;
+    } catch {
+      // どのページの要求か分からないものは、通さない。開いたばかりのウィンドウの最初の読み込みが、これにあたる。
+      if (request.isNavigationRequest()) navigated = true;
+      return route.abort("blockedbyclient");
+    }
+    // 新しく開いたウィンドウには、何も読み込ませない。
+    if (!own) {
+      if (request.isNavigationRequest() && top) navigated = true;
+      return route.abort("blockedbyclient");
+    }
+    if (request.isNavigationRequest() && top) {
       navigated = true;
       // 中身のない応答を返すと、ブラウザは移動をやめて、いまのページを残す。
       return route.fulfill({ status: 204, body: "" });
     }
-    if (request.method() !== "GET" && request.method() !== "HEAD") return route.abort();
+    // GET 以外の要求を止めて、サーバー側のデータを変えない。
+    if (request.method() !== "GET" && request.method() !== "HEAD") return route.abort("blockedbyclient");
+    // 押したあとに出た要求の宛先は、あとで確かめられるように残す。通信をすべて止めているときは、外に出ないので残さない。
+    if (pressedAt && !options.frozen && requests.size < MAX_REQUESTS) {
+      try {
+        const target = new URL(request.url());
+        if (/^https?:$/.test(target.protocol)) requests.add(target.origin + target.pathname);
+      } catch {
+        // URL として読めない宛先は、残さない。
+      }
+    }
     return route.fallback();
   });
   if (options.frozen) freezeNetwork(page);
   // 新しく開いたウィンドウは、すぐに閉じる。
-  page.on("popup", (popup) => void popup.close().catch(() => undefined));
+  page.on("popup", (popup) => {
+    navigated = true;
+    void popup.close().catch(() => undefined);
+  });
 
   const marked = await page.evaluate(markBefore, widget.selector);
   if (!marked) return base;
+  pressedAt = true;
   const pressed = await page
     .locator(widget.selector)
     .first()
@@ -182,13 +218,14 @@ async function openOne(page: Page, widget: Widget, options: { frozen: boolean; k
   if (!pressed) return base;
 
   await settleAfterPress(page);
-  if (navigated || !sameDocument(startUrl, page.url())) return { ...base, outcome: "navigated" };
+  const sent = [...requests];
+  if (navigated || !sameDocument(startUrl, page.url())) return { ...base, outcome: "navigated", requests: sent };
   const after = await page.evaluate(readAfter, { selector: widget.selector, maxRevealed: MAX_REVEALED }).catch(() => null);
   // 読み取れないのは、ページが入れ替わったとき。
-  if (!after) return { ...base, outcome: "navigated" };
-  if (!after.stateChanged && after.revealed.length === 0) return { ...base, outcome: "no-change", stateChanged: after.stateChanged };
+  if (!after) return { ...base, outcome: "navigated", requests: sent };
+  if (!after.stateChanged && after.revealed.length === 0) return { ...base, outcome: "no-change", stateChanged: after.stateChanged, requests: sent };
 
-  const report: StateReport = { ...base, outcome: "opened", stateChanged: after.stateChanged, revealed: after.revealed };
+  const report: StateReport = { ...base, outcome: "opened", stateChanged: after.stateChanged, revealed: after.revealed, requests: sent };
   if (after.revealed.length > 0) {
     // 現れた内容の中だけに axe をかける。もともと見えていた部分の指摘を、重ねて出さない。
     const axe = await runAxe(page, { level: options.level, wcag: options.wcag, include: after.revealed.map((root) => root.selector) }).catch(() => null);
@@ -291,6 +328,19 @@ export function judgeStates(report: StatesReport): { findings: Finding[]; notes:
         details: { ...context, revealed: state.revealed.map((root) => root.selector) },
       });
     }
+    if (state.stateChanged === true && state.revealed.length === 0) {
+      const attribute = state.kind === "tab" ? "aria-selected" : state.kind === "details" ? "open" : "aria-expanded";
+      findings.push({
+        sc: nameValueRole,
+        severity: "review",
+        selector: state.selector,
+        message: tr(
+          `「${label(state)}」を押すと ${attribute} などの状態は変わりましたが、現れた内容を特定できませんでした。内容が実際に現れているか、状態と合っているか確認してください。`,
+          `Pressing "${label(state)}" changed its state (${attribute} or the like), but the content that appeared could not be identified. Check that content does appear and that the state matches it.`,
+        ),
+        details: { ...context },
+      });
+    }
     const dialog = state.dialog;
     if (!dialog) continue;
     if (!dialog.focusInside) {
@@ -350,8 +400,8 @@ export function judgeStates(report: StatesReport): { findings: Finding[]; notes:
   } else {
     notes.push(
       tr(
-        `${report.states.length} 個の部品を押しました。開いたものが ${count("opened")}、変化がなかったものが ${count("no-change")}、ページが移動しようとしたものが ${count("navigated")}、押せなかったものが ${count("could-not-press")} です。開いた状態で調べたのは、現れた内容への axe と、ダイアログのフォーカスだけです。`,
-        `${report.states.length} control(s) were pressed: ${count("opened")} opened, ${count("no-change")} did not change anything, ${count("navigated")} tried to move to another page, and ${count("could-not-press")} could not be pressed. In the opened state, only axe on the revealed content and focus in dialogs were checked.`,
+        `${report.states.length} 個の部品を押しました。開いたものが ${count("opened")}、変化がなかったものが ${count("no-change")}、ページが移動しようとしたものが ${count("navigated")}、押せなかったものが ${count("could-not-press")} です。開いた状態で調べたのは、現れた内容への axe と、ダイアログのフォーカスだけです。開いた中身については、内容を見て判断するための材料を集めていません。リンクの文言や代替テキストが適切かどうかは、この結果からは判断できません。`,
+        `${report.states.length} control(s) were pressed: ${count("opened")} opened, ${count("no-change")} did not change anything, ${count("navigated")} tried to move to another page, and ${count("could-not-press")} could not be pressed. In the opened state, only axe on the revealed content and focus in dialogs were checked. No material was gathered for judging what the opened content means, so whether its link text or text alternatives fit cannot be judged from this result.`,
       ),
     );
   }
@@ -390,8 +440,9 @@ export function judgeStates(report: StatesReport): { findings: Finding[]; notes:
 function planStates(limits: { max: number; perGroup: number; maxUndeclared: number }): Plan {
   const kikori = window.__kikori;
   // 押すと取り消せないことが起きそうな名前。宣言があっても押さない。
+  // 「登録」「保存」は、それをする部品の言い方だけを拾う。「登録情報」「並び順」のような、開いて確かめたい部品を巻き込まない。
   const RISKY =
-    /削除|消去|購入|注文|決済|支払|送信|投稿|登録|申し?込|保存|確定|ログアウト|サインアウト|退会|解約|delete|remove|erase|buy|purchase|checkout|order|pay\b|payment|submit|send|post\b|sign ?up|register|save|confirm|log ?out|sign ?out|unsubscribe|cancel/i;
+    /削除|消去|購入|注文|決済|支払|送信|投稿|申し?込|確定|ログアウト|サインアウト|退会|解約|(新規|会員|無料|本|仮)登録|登録(する|します|はこちら)|^登録$|保存(する|します)|を保存$|^保存$|\b(delete|remove|erase|buy|purchase|checkout|order|pay|payment|submit|send|post|sign ?up|register|save|confirm|log ?out|sign ?out|unsubscribe|cancel)\b/i;
   // 開閉ではなく、状態を変えるためのトグルを思わせる名前。
   const TOGGLE = /お気に入り|いいね|フォロー|ブックマーク|購読|ミュート|like\b|favou?rite|follow|bookmark|subscribe|mute|star\b|pin\b/i;
   const MENU = /メニュー|ナビゲーション|ナビ|menu|navigation|hamburger|drawer/i;
