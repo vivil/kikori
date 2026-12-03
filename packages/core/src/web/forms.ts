@@ -1,0 +1,500 @@
+import type { Page } from "playwright";
+import { criterion } from "../criteria.js";
+import { tr } from "../i18n.js";
+import type { Finding } from "../types.js";
+import { freezeNetwork, withPage, type PageOptions } from "./page.js";
+
+/**
+ * フォームを誤った内容のまま送信してみて、エラーの示し方を記録する。
+ *
+ * 操作してから見る検査なので、次の決まりを守る。
+ * - 試すたびに、専用のページを開き直す。前の試行の状態を引き継がない。
+ * - 操作を始める前に、ページからの通信をすべて止める。送信の要求は外に出ない。
+ * - 入力するのは、ここで決めた値だけ。呼び出し側は値を指定できない。
+ */
+
+/** 試し方。empty は何も入力せずに送信する。invalid は、型のある欄に形式の合わない値を入れて送信する。 */
+export type Attempt = "empty" | "invalid";
+
+/**
+ * 送信を試みた結果。
+ * - native-validation: ブラウザ標準の検証が送信を止めた
+ * - handled-by-script: ページのスクリプトが送信を受け取り、既定の送信を止めた
+ * - sent: 止められずに送信された。通信は止めてあるので、サーバー側の検証の結果は見えない
+ * - nothing-happened: 送信のボタンを押しても、何も起きなかった
+ */
+export type Outcome = "native-validation" | "handled-by-script" | "sent" | "nothing-happened";
+
+export interface FieldState {
+  selector: string;
+  label: string;
+  type: string;
+  required: boolean;
+  /** 入力した値。入力していなければ null */
+  entered: string | null;
+  /** ブラウザの検証で誤りとされたか */
+  invalid: boolean;
+  ariaInvalid: boolean;
+  /** ブラウザ標準の検証の文面。画面には吹き出しで出る */
+  validationMessage: string;
+  /** aria-describedby と aria-errormessage で結びつけた文章のうち、送信のあとに現れた、または変わったもの */
+  linkedMessage: string;
+  /** 送信のあとで、枠線、輪郭、背景のいずれかの色が変わったか */
+  styleChanged: boolean;
+}
+
+export interface AppearedText {
+  selector: string;
+  text: string;
+  /** 入力欄と結びついているか。結びついていれば、その欄のセレクタ */
+  field: string | null;
+  /** role="alert"、role="status"、aria-live のいずれかの中にあるか */
+  announced: boolean;
+}
+
+export interface FormAttempt {
+  attempt: Attempt;
+  outcome: Outcome;
+  fields: FieldState[];
+  /** 送信のあとに現れた文章 */
+  appeared: AppearedText[];
+  /** 送信のあとに、フォーカスが移った先。誤りのある欄にとどまっているときも、その欄を返す。どちらでもなければ null */
+  focusMovedTo: string | null;
+}
+
+export interface FormReport {
+  selector: string;
+  /** フォームの名前や見出し、送信ボタンの文言。何のフォームかを判断する手がかり */
+  name: string;
+  submitLabel: string;
+  /** 入力の目的を示す autocomplete の値 */
+  purposes: string[];
+  /** 確認、見直し、取り消しの手段らしいもの */
+  safeguards: string[];
+  attempts: FormAttempt[];
+}
+
+export interface FormsReport {
+  forms: FormReport[];
+  /** 送信ボタンのないフォームなど、試さなかったものの数 */
+  skipped: number;
+}
+
+/** 1 ページで試すフォームの数の上限 */
+const MAX_FORMS = 3;
+/** 送信のあと、エラーが現れるのを待つ時間 (ミリ秒) */
+const SETTLE_MS = 700;
+
+/** 型のある欄に入れる、形式の合わない値。どれも無害な文字列にする。 */
+const INVALID_VALUES: Record<string, string> = {
+  email: "kikori-test",
+  url: "kikori test",
+  tel: "kikori",
+};
+/** 必須の欄を埋めるための値。invalid の試行で、空欄のエラーと型のエラーを分けるために使う。 */
+const FILLER = "kikori";
+
+interface FormPlan {
+  selector: string;
+  name: string;
+  submitLabel: string;
+  submitSelector: string | null;
+  purposes: string[];
+  safeguards: string[];
+  fields: { selector: string; type: string; hasPattern: boolean; fillable: boolean }[];
+}
+
+/** フォームごとに、空のままと、形式の合わない値での送信を試す。フォームのないページでは、空の結果を返す。 */
+export async function probeForms(options: Omit<PageOptions, "viewport"> & { viewport?: PageOptions["viewport"] }): Promise<FormsReport> {
+  const viewport = options.viewport ?? { width: 1280, height: 720 };
+  const first = await withPage({ ...options, viewport }, async (page) => {
+    const found = await page.evaluate(planForms, MAX_FORMS);
+    const attempts: FormAttempt[] = [];
+    // 1 つめのフォームの 1 回めの試行は、開いたこのページで行う。
+    if (found.plans[0]) attempts.push(await attemptOn(page, found.plans[0], "empty"));
+    return { ...found, attempts };
+  });
+  const forms: FormReport[] = first.plans.map(({ selector, name, submitLabel, purposes, safeguards }) => ({ selector, name, submitLabel, purposes, safeguards, attempts: [] }));
+  if (first.attempts[0]) forms[0]!.attempts.push(first.attempts[0]);
+
+  // 残りの試行は、そのたびにページを開き直す。1 回めの送信で、ページの状態が変わっているため。
+  for (const [index, plan] of first.plans.entries()) {
+    for (const attempt of ["empty", "invalid"] as const) {
+      if (index === 0 && attempt === "empty") continue;
+      // 形式の合わない値を入れられる欄がなければ、2 回めは 1 回めと同じになるので試さない。
+      if (attempt === "invalid" && !plan.fields.some((field) => field.type in INVALID_VALUES || field.hasPattern)) continue;
+      const result = await withPage({ ...options, viewport }, (page) => attemptOn(page, plan, attempt)).catch(() => null);
+      if (result) forms[index]!.attempts.push(result);
+    }
+  }
+  return { forms, skipped: first.skipped };
+}
+
+async function attemptOn(page: Page, plan: FormPlan, attempt: Attempt): Promise<FormAttempt> {
+  // 以後、このページからの通信はすべて止まる。送信の要求も、検証のための問い合わせも外に出ない。
+  freezeNetwork(page);
+  let navigated = false;
+  page.on("request", (request) => {
+    if (request.isNavigationRequest() && request.frame() === page.mainFrame()) navigated = true;
+  });
+
+  const entered: Record<string, string> = {};
+  if (attempt === "invalid") {
+    for (const field of plan.fields) {
+      if (!field.fillable) continue;
+      const value = INVALID_VALUES[field.type] ?? (field.hasPattern ? "!" : FILLER);
+      const done = await page
+        .locator(field.selector)
+        .first()
+        .fill(value, { timeout: 1500 })
+        .then(() => true)
+        .catch(() => false);
+      if (done) entered[field.selector] = value;
+    }
+  }
+
+  await page.evaluate(watchForm, plan.selector);
+  const clicked = plan.submitSelector
+    ? await page
+        .locator(plan.submitSelector)
+        .first()
+        .click({ timeout: 2000 })
+        .then(() => true)
+        .catch(() => false)
+    : false;
+  if (!clicked) await page.evaluate((selector) => (document.querySelector(selector) as HTMLFormElement | null)?.requestSubmit(), plan.selector).catch(() => undefined);
+  await page.waitForTimeout(SETTLE_MS);
+
+  const after = await page.evaluate(readForm, plan.selector).catch(() => null);
+  if (!after) {
+    // 送信でページが入れ替わると、読み取れない。送信されたものとして扱う。
+    return { attempt, outcome: "sent", fields: [], appeared: [], focusMovedTo: null };
+  }
+  const outcome: Outcome = after.submitFired
+    ? after.defaultPrevented
+      ? "handled-by-script"
+      : "sent"
+    : navigated
+      ? "sent"
+      : after.fields.some((field) => field.invalid)
+        ? "native-validation"
+        : after.appeared.length > 0 || after.fields.some((field) => field.ariaInvalid || field.styleChanged)
+          ? "handled-by-script"
+          : "nothing-happened";
+  return {
+    attempt,
+    outcome,
+    fields: after.fields.map((field) => ({ ...field, entered: entered[field.selector] ?? null })),
+    appeared: after.appeared,
+    focusMovedTo: after.focusMovedTo,
+  };
+}
+
+export interface FormsVerdict {
+  findings: Finding[];
+  checked: string[];
+  needsJudgment: string[];
+  notes: string[];
+}
+
+/**
+ * 記録から、機械的に言えることを決める。ここで出すのは要確認までで、不適合は出さない。
+ * エラーの文面が誤りを伝えているか、直し方を示しているかは、呼び出し側が判断する。
+ */
+export function judgeForms(report: FormsReport): FormsVerdict {
+  const findings: Finding[] = [];
+  const notes: string[] = [];
+  const checked = new Set<string>();
+  const needs = new Set<string>();
+  if (report.skipped > 0) {
+    notes.push(tr(`送信ボタンが見つからないなどの理由で、${report.skipped} 件のフォームは試していません。`, `${report.skipped} form(s) were not tried, for example because no submit button was found.`));
+  }
+
+  // 2 回の試行で同じ不備が見つかっても、指摘は 1 つにする。
+  const reported = new Set<string>();
+  const report1 = (key: string, finding: Finding): void => {
+    if (reported.has(key)) return;
+    reported.add(key);
+    findings.push(finding);
+  };
+
+  for (const form of report.forms) {
+    // 何のフォームかは、内容を見ないと決められない。法的、金融、データの変更にあたるかを判断させる。
+    needs.add("3.3.4");
+    let sawError = false;
+    for (const attempt of form.attempts) {
+      const how = attempt.attempt === "empty" ? tr("空のまま送信したとき", "when submitted empty") : tr("形式の合わない値で送信したとき", "when submitted with wrongly formatted values");
+      if (attempt.outcome === "sent") {
+        notes.push(
+          tr(
+            `${form.selector} は、${how}に、そのまま送信されました。通信を止めているので、サーバー側の検証によるエラーの表示は確かめられませんでした。`,
+            `${form.selector} was submitted as it was ${how}. The network is blocked, so errors shown after validation on the server could not be checked.`,
+          ),
+        );
+        continue;
+      }
+      if (attempt.outcome === "nothing-happened") continue;
+      if (attempt.outcome === "native-validation") {
+        // ブラウザの文面は、誤りのある欄と理由を示す。直し方まで伝えているかは、文面を見て判断させる。
+        checked.add("3.3.1");
+        needs.add("3.3.3");
+        notes.push(
+          tr(
+            `${form.selector} は、${how}のエラーの表示を、ブラウザ標準の検証に任せています。誤りのある欄と理由は、ブラウザが吹き出しで示します。`,
+            `${form.selector} relies on the browser's built-in validation ${how}. The browser shows the field in error and the reason in its own bubble.`,
+          ),
+        );
+        continue;
+      }
+
+      // ここからは、ページのスクリプトが送信を止めた場合。
+      const marked = attempt.fields.filter((field) => field.ariaInvalid || field.styleChanged || field.invalid);
+      if (attempt.appeared.length === 0 && attempt.fields.every((field) => !field.linkedMessage)) {
+        // 送信を止めた裏づけがあるときだけ指摘する。何も変わっていなければ、送信が成功しただけかもしれない。
+        if (marked.length > 0) {
+          report1(`${form.selector} no-text`, {
+            sc: criterion("3.3.1"),
+            severity: "review",
+            selector: marked[0]!.selector,
+            message: tr(
+              `${how}に、入力欄の見た目や状態は変わりましたが、誤りを伝える文章がどこにも現れませんでした。色や枠線だけで誤りを示していないか確認してください。`,
+              `The fields changed in appearance or state ${how}, but no text describing the error appeared anywhere. Check that errors are not shown by colour or border alone.`,
+            ),
+            details: { form: form.selector, attempt: attempt.attempt, fields: marked.map((field) => field.selector) },
+          });
+          checked.add("3.3.1");
+        }
+        continue;
+      }
+
+      sawError = true;
+      // 欄と結びついていないエラーの文章。どの欄の誤りかが、支援技術には伝わらないおそれがある。
+      const linked = new Set(attempt.fields.filter((field) => field.linkedMessage).map((field) => field.selector));
+      // 文章の中で欄の名前を挙げていれば、どの欄の誤りかは伝わる。短すぎるラベルは、偶然の一致があるので当てにしない。
+      const names = (field: FieldState): boolean => {
+        const label = field.label.replace(/[\s:：*＊()（）必須]|required/gi, "").toLowerCase();
+        return label.length >= 2 && attempt.appeared.some((text) => text.text.replace(/\s/g, "").toLowerCase().includes(label));
+      };
+      const loose = marked.filter((field) => !linked.has(field.selector) && !attempt.appeared.some((text) => text.field === field.selector) && !names(field));
+      if (loose.length > 0 && attempt.appeared.some((text) => text.field === null)) {
+        report1(`${form.selector} loose`, {
+          sc: criterion("3.3.1"),
+          severity: "review",
+          selector: loose[0]!.selector,
+          message: tr(
+            `${how}に現れたエラーの文章が、入力欄と結びついていません。aria-describedby や aria-errormessage で結びつけるか、文章の中で欄の名前を示してください。`,
+            `The error text that appeared ${how} is not tied to its field. Tie it with aria-describedby or aria-errormessage, or name the field in the text.`,
+          ),
+          details: { form: form.selector, attempt: attempt.attempt, fields: loose.map((field) => field.selector), messages: attempt.appeared.filter((text) => text.field === null).map((text) => text.text) },
+        });
+      }
+      // フォーカスも動かず、通知の領域にもないエラーは、画面を見ていない利用者に伝わらない。
+      const announced = attempt.appeared.some((text) => text.announced);
+      if (!announced && attempt.focusMovedTo === null && attempt.appeared.length > 0) {
+        report1(`${form.selector} silent`, {
+          sc: criterion("4.1.3"),
+          severity: "review",
+          selector: attempt.appeared[0]!.selector,
+          message: tr(
+            `${how}に現れたエラーが、role="alert" や aria-live の領域になく、フォーカスも動きません。支援技術の利用者に、エラーが出たことが伝わらないおそれがあります。`,
+            `The errors that appeared ${how} are not in a role="alert" or aria-live region, and focus does not move. Users of assistive technology may not learn that an error occurred.`,
+          ),
+          details: { form: form.selector, attempt: attempt.attempt, messages: attempt.appeared.map((text) => text.text) },
+        });
+      }
+      checked.add("3.3.1");
+      checked.add("4.1.3");
+    }
+    // エラーが出たら、文面が誤りと直し方を伝えているかを判断させる。
+    if (sawError) for (const id of ["3.3.1", "3.3.3"]) needs.add(id);
+  }
+  return { findings, checked: [...checked].sort(), needsJudgment: [...needs].sort(), notes };
+}
+
+/** ブラウザ側で実行する。試すフォームと、その欄を決める。 */
+function planForms(limit: number): { plans: FormPlan[]; skipped: number } {
+  const kikori = window.__kikori;
+  const clean = (value: string | null | undefined, max = 80): string => (value ?? "").replace(/\s+/g, " ").trim().slice(0, max);
+  const FIELD = 'input:not([type="hidden"]):not([type="submit"]):not([type="button"]):not([type="reset"]):not([type="image"]), select, textarea';
+  const TEXT_LIKE = new Set(["text", "email", "url", "tel", "search", "password", ""]);
+  const SAFEGUARD = /confirm|review|undo|cancel|確認|見直|取り消|キャンセル|戻る/i;
+  const plans: FormPlan[] = [];
+  let skipped = 0;
+  for (const form of Array.from(document.querySelectorAll("form"))) {
+    const fields = Array.from(form.querySelectorAll<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>(FIELD)).filter((el) => kikori.isVisible(el) && !el.disabled);
+    if (fields.length === 0) continue;
+    const submit = Array.from(form.querySelectorAll<HTMLElement>('button:not([type="button"]):not([type="reset"]), input[type="submit"], input[type="image"]')).find((el) => kikori.isVisible(el));
+    if (!submit || plans.length >= limit) {
+      skipped++;
+      continue;
+    }
+    const heading = form.querySelector("legend, h1, h2, h3, h4, h5, h6");
+    const labelled = (form.getAttribute("aria-labelledby") ?? "").split(/\s+/).map((id) => document.getElementById(id)?.textContent ?? "").join(" ");
+    plans.push({
+      selector: kikori.selector(form),
+      name: clean(form.getAttribute("aria-label") || labelled || heading?.textContent || form.getAttribute("name") || ""),
+      submitLabel: clean(submit instanceof HTMLInputElement ? submit.value || submit.alt : submit.textContent || submit.getAttribute("aria-label")),
+      submitSelector: kikori.selector(submit),
+      purposes: [...new Set(fields.map((el) => el.getAttribute("autocomplete") ?? "").filter((value) => value && value !== "off" && value !== "on"))].slice(0, 12),
+      safeguards: Array.from(form.querySelectorAll<HTMLElement>('input[type="checkbox"], button, a[href], [role="button"]'))
+        .map((el) => clean(el instanceof HTMLInputElement ? (el.labels?.[0]?.textContent ?? el.getAttribute("aria-label")) : el.textContent || el.getAttribute("aria-label")))
+        .filter((text) => SAFEGUARD.test(text))
+        .slice(0, 5),
+      fields: fields.slice(0, 30).map((el) => {
+        const type = el instanceof HTMLInputElement ? el.type : el.tagName.toLowerCase();
+        return { selector: kikori.selector(el), type, hasPattern: el instanceof HTMLInputElement && el.hasAttribute("pattern"), fillable: (el instanceof HTMLInputElement && TEXT_LIKE.has(type) && !el.readOnly) || (el instanceof HTMLTextAreaElement && !el.readOnly) };
+      }),
+    });
+  }
+  return { plans, skipped };
+}
+
+interface WatchState {
+  submitFired: boolean;
+  defaultPrevented: boolean;
+  focusBefore: Element | null;
+  changed: Set<Node>;
+  before: Map<Element, { style: string; linked: string }>;
+  observer: MutationObserver;
+}
+
+declare global {
+  interface Window {
+    __kikoriForm?: WatchState;
+  }
+}
+
+/** ブラウザ側で実行する。送信の前の状態を覚え、送信のあとに変わったところを記録しはじめる。 */
+function watchForm(selector: string): void {
+  const form = document.querySelector(selector);
+  const FIELD = 'input:not([type="hidden"]):not([type="submit"]):not([type="button"]):not([type="reset"]):not([type="image"]), select, textarea';
+  const linkedText = (el: Element): string =>
+    `${el.getAttribute("aria-describedby") ?? ""} ${el.getAttribute("aria-errormessage") ?? ""}`
+      .split(/\s+/)
+      .filter(Boolean)
+      .map((id) => document.getElementById(id)?.textContent ?? "")
+      .join(" ")
+      .replace(/\s+/g, " ")
+      .trim();
+  const styleOf = (el: Element): string => {
+    const style = getComputedStyle(el);
+    return [style.borderTopColor, style.borderBottomColor, style.outlineColor, style.outlineStyle, style.backgroundColor, style.boxShadow].join("|");
+  };
+  const state: WatchState = {
+    submitFired: false,
+    defaultPrevented: false,
+    focusBefore: document.activeElement,
+    changed: new Set(),
+    before: new Map(Array.from(form?.querySelectorAll(FIELD) ?? []).map((el) => [el, { style: styleOf(el), linked: linkedText(el) }])),
+    observer: new MutationObserver((records) => {
+      for (const record of records) {
+        if (record.type === "childList") record.addedNodes.forEach((node) => state.changed.add(node));
+        state.changed.add(record.target);
+      }
+    }),
+  };
+  // ページ自身の処理が終わったあとで、既定の送信が止められたかを読む。
+  window.addEventListener(
+    "submit",
+    (event) => {
+      if (event.target !== form) return;
+      state.submitFired = true;
+      setTimeout(() => {
+        state.defaultPrevented = event.defaultPrevented;
+      }, 0);
+    },
+    true,
+  );
+  state.observer.observe(document.body, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ["hidden", "class", "style", "aria-hidden"] });
+  window.__kikoriForm = state;
+}
+
+/** ブラウザ側で実行する。送信のあとの状態を読む。 */
+function readForm(selector: string): { submitFired: boolean; defaultPrevented: boolean; fields: Omit<FieldState, "entered">[]; appeared: AppearedText[]; focusMovedTo: string | null } {
+  const kikori = window.__kikori;
+  const state = window.__kikoriForm!;
+  state.observer.disconnect();
+  const form = document.querySelector(selector)!;
+  const clean = (value: string | null | undefined, max = 160): string => (value ?? "").replace(/\s+/g, " ").trim().slice(0, max);
+  const styleOf = (el: Element): string => {
+    const style = getComputedStyle(el);
+    return [style.borderTopColor, style.borderBottomColor, style.outlineColor, style.outlineStyle, style.backgroundColor, style.boxShadow].join("|");
+  };
+  const linkedIds = (el: Element): string[] => `${el.getAttribute("aria-describedby") ?? ""} ${el.getAttribute("aria-errormessage") ?? ""}`.split(/\s+/).filter(Boolean);
+  const active = document.activeElement;
+
+  // 欄と結びついた要素。現れた文章がどの欄のものかを決めるために使う。
+  const owner = new Map<Element, Element>();
+  const fieldElements = Array.from(state.before.keys()).filter((el) => el.isConnected);
+  for (const el of fieldElements) {
+    for (const id of linkedIds(el)) {
+      const target = document.getElementById(id);
+      if (target) owner.set(target, el);
+    }
+    for (const label of Array.from((el as HTMLInputElement).labels ?? [])) owner.set(label, el);
+  }
+  const ownerOf = (el: Element): Element | null => {
+    for (let node: Element | null = el; node; node = node.parentElement) {
+      const found = owner.get(node);
+      if (found) return found;
+    }
+    return null;
+  };
+
+  const fields = fieldElements.map((el) => {
+    const input = el as HTMLInputElement;
+    const previous = state.before.get(el)!;
+    const linked = linkedIds(el)
+      .map((id) => document.getElementById(id))
+      .filter((target): target is HTMLElement => target !== null && kikori.isVisible(target))
+      .map((target) => target.textContent ?? "")
+      .join(" ");
+    const linkedNow = clean(linked);
+    // フォーカスが移っただけで変わる見た目を、誤りの表示と取り違えない。
+    const focused = el === active;
+    return {
+      selector: kikori.selector(el),
+      label: clean(input.labels?.[0]?.textContent || el.getAttribute("aria-label") || el.getAttribute("placeholder") || el.getAttribute("name"), 80),
+      type: el instanceof HTMLInputElement ? el.type : el.tagName.toLowerCase(),
+      required: input.required === true || el.getAttribute("aria-required") === "true",
+      invalid: typeof input.checkValidity === "function" && !input.checkValidity(),
+      ariaInvalid: el.getAttribute("aria-invalid") === "true",
+      validationMessage: clean(input.validationMessage),
+      linkedMessage: linkedNow !== previous.linked ? linkedNow : "",
+      styleChanged: !focused && styleOf(el) !== previous.style,
+    };
+  });
+
+  // 現れた、または変わった文章。いちばん内側の要素だけを残す。
+  const candidates = new Set<Element>();
+  for (const node of state.changed) {
+    const el = node instanceof Element ? node : node.parentElement;
+    if (!el || !el.isConnected || el === document.body || el === form) continue;
+    if (/^(SCRIPT|STYLE|TEMPLATE|INPUT|SELECT|TEXTAREA|OPTION)$/.test(el.tagName)) continue;
+    candidates.add(el);
+  }
+  const appeared: AppearedText[] = [];
+  const texts = new Set<string>();
+  for (const el of candidates) {
+    if (!kikori.isVisible(el)) continue;
+    // 入力欄を含む大きな枠は、エラーの文章そのものではない。
+    if (el.querySelector("input, select, textarea, form")) continue;
+    if (Array.from(candidates).some((other) => other !== el && el.contains(other) && kikori.isVisible(other) && clean(other.textContent).length > 0)) continue;
+    const text = clean(el.textContent);
+    if (text.length === 0 || texts.has(text)) continue;
+    texts.add(text);
+    const field = ownerOf(el);
+    appeared.push({
+      selector: kikori.selector(el),
+      text,
+      field: field ? kikori.selector(field) : null,
+      announced: el.closest('[role="alert"], [role="status"], [aria-live="polite"], [aria-live="assertive"]') !== null,
+    });
+    if (appeared.length >= 12) break;
+  }
+
+  // 入力した最後の欄にフォーカスが残っていることがある。その欄が誤りなら、フォーカスは誤りの場所にある。
+  const onInvalidField = active !== null && state.before.has(active) && (active.getAttribute("aria-invalid") === "true" || !(active as HTMLInputElement).checkValidity());
+  const moved = active && (active !== state.focusBefore || onInvalidField) && active !== document.body && !active.matches('button, input[type="submit"], input[type="image"]');
+  return { submitFired: state.submitFired, defaultPrevented: state.defaultPrevented, fields, appeared, focusMovedTo: moved ? kikori.selector(active) : null };
+}

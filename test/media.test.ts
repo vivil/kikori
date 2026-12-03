@@ -1,0 +1,313 @@
+import assert from "node:assert/strict";
+import { createReadStream, existsSync, statSync } from "node:fs";
+import { createServer, type Server } from "node:http";
+import type { AddressInfo } from "node:net";
+import { extname } from "node:path";
+import { fileURLToPath } from "node:url";
+import { after, before, test } from "node:test";
+import { auditPage } from "../packages/core/src/web/checks/audit.js";
+import { checkPresentation } from "../packages/core/src/web/checks/presentation.js";
+import { collectEvidence } from "../packages/core/src/web/evidence.js";
+import { judgeMedia, type MediaInfo, type MediaReport } from "../packages/core/src/web/media.js";
+import { getWebSettings, setWebSettings } from "../packages/core/src/web/settings.js";
+
+// 字幕のトラックは、file: のページでは読み込めない。動画と音声のテストは、HTTP で配信したページで行う。
+
+const TYPES: Record<string, string> = {
+  ".html": "text/html; charset=utf-8",
+  ".webm": "video/webm",
+  ".ogg": "audio/ogg",
+  ".vtt": "text/vtt; charset=utf-8",
+};
+const root = fileURLToPath(new URL("../../test/fixtures/", import.meta.url));
+let server: Server;
+let base: string;
+/** 別のホストとして扱う配信元。ここへの要求を数える。 */
+let other: Server;
+let elsewhere: string;
+let requestsElsewhere = 0;
+// 動画と音声の検査は実験的な機能なので、このファイルのテストの間だけ有効にする。
+const original = getWebSettings();
+
+before(async () => {
+  setWebSettings({ ...original, experimental: ["media"] });
+  const html = (body: string): string => `<!doctype html><html lang="ja"><head><meta charset="utf-8"><title>ページ</title></head><body><main><h1>ページ</h1>${body}</main></body></html>`;
+  server = createServer((req, res) => {
+    const path = new URL(req.url ?? "/", "http://localhost").pathname;
+    if (path === "/embed") {
+      res.writeHead(200, { "content-type": TYPES[".html"] });
+      res.end(html(`<iframe id="player" title="紹介の動画" src="https://www.youtube.com/embed/abc"></iframe><iframe id="map" title="地図" src="https://maps.example.com/"></iframe>`));
+      return;
+    }
+    if (path === "/long") {
+      res.writeHead(200, { "content-type": TYPES[".html"] });
+      res.end(html(`<video id="long" controls src="/media/av.webm"><track kind="captions" srclang="ja" src="/media/long.vtt"></video>`));
+      return;
+    }
+    if (path === "/elsewhere") {
+      res.writeHead(200, { "content-type": TYPES[".html"] });
+      res.end(html(`<video id="far" controls src="${elsewhere}/media/av.webm"></video>`));
+      return;
+    }
+    if (path === "/plain") {
+      res.writeHead(200, { "content-type": TYPES[".html"] });
+      res.end(html("<p>文章だけのページです。</p>"));
+      return;
+    }
+    const file = root + path.replace(/^\/+/, "");
+    if (path.includes("..") || !existsSync(file) || !statSync(file).isFile()) {
+      res.writeHead(404);
+      res.end();
+      return;
+    }
+    // 位置を動かせるように、範囲の指定に応える。
+    const size = statSync(file).size;
+    const headers = { "content-type": TYPES[extname(file)] ?? "application/octet-stream", "accept-ranges": "bytes" };
+    const range = /bytes=(\d+)-(\d*)/.exec(req.headers.range ?? "");
+    if (range) {
+      const start = Number(range[1]);
+      const end = range[2] ? Number(range[2]) : size - 1;
+      res.writeHead(206, { ...headers, "content-range": `bytes ${start}-${end}/${size}`, "content-length": end - start + 1 });
+      createReadStream(file, { start, end }).pipe(res);
+      return;
+    }
+    res.writeHead(200, { ...headers, "content-length": size });
+    createReadStream(file).pipe(res);
+  });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  other = createServer((_req, res) => {
+    requestsElsewhere++;
+    res.writeHead(200, { "content-type": "video/webm", "access-control-allow-origin": "*" });
+    createReadStream(`${root}media/av.webm`).pipe(res);
+  });
+  await new Promise<void>((resolve) => other.listen(0, "127.0.0.1", resolve));
+  elsewhere = `http://127.0.0.1:${(other.address() as AddressInfo).port}`;
+});
+
+after(() => {
+  setWebSettings(original);
+  server?.close();
+  other?.close();
+});
+
+const item = (overrides: Partial<MediaInfo>): MediaInfo => ({
+  selector: "#v",
+  tag: "video",
+  kind: "video-with-audio-track",
+  durationSeconds: 60,
+  live: false,
+  hasAudioTrack: true,
+  audioSilent: false,
+  autoplay: false,
+  muted: false,
+  loop: false,
+  controls: true,
+  tracks: [],
+  alternatives: [],
+  textAfter: "",
+  ...overrides,
+});
+const report = (media: MediaInfo[], rest: Partial<MediaReport> = {}): MediaReport => ({ media, embeds: [], otherFrames: 0, ...rest });
+const captions = (cueCount: number | null, lastCueEnd: number | null, firstCueStart: number | null = cueCount ? 0 : null) => [{ kind: "captions", lang: "ja", label: null, cueCount, firstCues: [], middleCues: [], lastCues: [], firstCueStart, lastCueEnd }];
+
+test("メディア: 機械的に言うのは要確認までで、不適合は出さない", () => {
+  // 字幕も代替もない動画。不適合かどうかは、コマを見た呼び出し側が決める。
+  const bare = judgeMedia(report([item({})]));
+  assert.deepEqual(bare.findings, []);
+  assert.deepEqual(bare.needsJudgment, ["1.2.2", "1.2.3", "1.2.5"]);
+  assert.deepEqual(bare.inapplicable, ["1.2.1", "1.2.4", "1.2.9"]);
+
+  // 字幕が空、または途中で終わるときは、要確認にする。長さ全体にあれば指摘しない。
+  const empty = judgeMedia(report([item({ tracks: captions(0, null) })]));
+  assert.deepEqual(empty.findings.map((f) => [f.sc.id, f.severity]), [["1.2.2", "review"]]);
+  const short = judgeMedia(report([item({ tracks: captions(4, 20) })]));
+  assert.deepEqual(short.findings.map((f) => [f.sc.id, f.severity]), [["1.2.2", "review"]]);
+  assert.deepEqual(short.findings[0]?.details, { captionsEndSeconds: 20, durationSeconds: 60 });
+  assert.deepEqual(judgeMedia(report([item({ tracks: captions(30, 58) })])).findings, []);
+  // 後半にしかない字幕も、要確認にする。冒頭に少し間があるだけなら指摘しない。
+  const late = judgeMedia(report([item({ tracks: captions(10, 58, 40) })]));
+  assert.deepEqual(late.findings.map((f) => [f.sc.id, f.severity, f.details]), [["1.2.2", "review", { captionsStartSeconds: 40, durationSeconds: 60 }]]);
+  assert.deepEqual(judgeMedia(report([item({ tracks: captions(30, 58, 20) })])).findings, []);
+  // 読み込めなかった字幕は、指摘にせず、確かめられなかったことを伝える。
+  const unread = judgeMedia(report([item({ tracks: captions(null, null) })]));
+  assert.deepEqual(unread.findings, []);
+  assert.match(unread.notes.join("\n"), /字幕トラックを読み込めず/);
+});
+
+test("メディア: 種類に応じて、判断が要る達成基準と該当しない達成基準を分ける", () => {
+  const audio = judgeMedia(report([item({ tag: "audio", kind: "audio-only" })]));
+  assert.deepEqual(audio.needsJudgment, ["1.2.1"]);
+  assert.deepEqual(audio.inapplicable, ["1.2.2", "1.2.3", "1.2.5", "1.2.4", "1.2.9"]);
+  const silent = judgeMedia(report([item({ kind: "video-only", hasAudioTrack: false })]));
+  assert.deepEqual(silent.needsJudgment, ["1.2.1"]);
+
+  // 種類が分からない動画は、どの達成基準にも当たりうる。
+  const unknown = judgeMedia(report([item({ kind: "unknown", hasAudioTrack: null, durationSeconds: null })]));
+  assert.deepEqual(unknown.needsJudgment, ["1.2.1", "1.2.2", "1.2.3", "1.2.5"]);
+  assert.match(unknown.notes.join("\n"), /音声トラックの有無を確かめられなかった/);
+
+  // 終わりのない配信は、ライブとして人の確認に回す。
+  const live = judgeMedia(report([item({ live: true, durationSeconds: null })]));
+  assert.deepEqual(live.findings.map((f) => [f.sc.id, f.severity]), [["1.2.4", "review"]]);
+  assert.ok(!live.inapplicable.includes("1.2.4"));
+
+  // 埋め込みやほかのフレームがあるページでは、該当しないとは言わない。
+  const mixed = judgeMedia(report([item({ tag: "audio", kind: "audio-only" })], { otherFrames: 1 }));
+  assert.deepEqual(mixed.inapplicable, []);
+  const embedded = judgeMedia(report([], { embeds: [{ selector: "#p", tag: "iframe", service: "YouTube", title: null }] }));
+  assert.deepEqual(embedded.needsJudgment, []);
+  assert.match(embedded.notes.join("\n"), /埋め込みのプレーヤーが 1 件あります \(YouTube\)/);
+});
+
+test("メディア: 字幕の中身、近くの代替、途中のコマを判断材料として返す", async () => {
+  const result = await collectEvidence({ url: `${base}/media-good.html` });
+  const captioned = result.items.find((i) => i.id === "1.2.2");
+  assert.ok(captioned?.question && captioned.failWhen && captioned.unsureWhen);
+  const media = (captioned.evidence.media as MediaInfo[])[0]!;
+  assert.equal(media.selector, "#captioned");
+  assert.equal(media.kind, "video-with-audio-track");
+  assert.equal(media.hasAudioTrack, true);
+  // 短いメディアは、音声を取り出して、音が入っていることまで確かめる。
+  assert.equal(media.audioSilent, false);
+  assert.equal(media.durationSeconds, 6);
+  assert.deepEqual(media.tracks, [{ kind: "captions", lang: "ja", label: "日本語", cueCount: 3, firstCues: ["こんにちは。kikori の紹介です。", "[斧で木を切る音]", "以上です。"], middleCues: [], lastCues: [], firstCueStart: 0, lastCueEnd: 6 }]);
+  assert.ok(media.alternatives.some((alternative) => alternative.text === "動画の書き起こし" && alternative.href?.endsWith("#text")));
+  // 音声だけ、映像だけのメディアはないので、1.2.1 の材料には何も入らない。
+  assert.deepEqual(result.items.find((i) => i.id === "1.2.1")?.evidence.media, []);
+  // ページ全体の 1 枚に加えて、動画の 3 か所のコマが付く。
+  assert.equal(result.screenshots.length, 4);
+  assert.match(result.screenshots[2]!.description, /#captioned の 3 秒の位置のコマ/);
+
+  const withoutFrames = await collectEvidence({ url: `${base}/media-good.html`, criteria: ["1.2.2"], mediaFrames: false });
+  assert.equal(withoutFrames.screenshots.length, 1);
+});
+
+test("メディア: 映像だけ、音声だけ、読み込めないメディアを見分ける", async () => {
+  const result = await collectEvidence({ url: `${base}/media-bad.html`, criteria: ["1.2.1", "1.2.2"], screenshot: false });
+  const kinds = (id: string): Record<string, string> => Object.fromEntries((result.items.find((i) => i.id === id)!.evidence.media as MediaInfo[]).map((m) => [m.selector, m.kind]));
+  // 種類が分からないメディアは、どちらの材料にも入れる。
+  // 無音の音声トラックを持つ動画は、映像だけの動画として扱う。
+  assert.deepEqual(kinds("1.2.1"), { "#silent": "video-only", "#muted-track": "video-only", "#podcast": "audio-only", "#broken": "unknown" });
+  const all = result.items.find((i) => i.id === "1.2.1")!.evidence.media as MediaInfo[];
+  assert.deepEqual([all.find((m) => m.selector === "#muted-track")!.hasAudioTrack, all.find((m) => m.selector === "#muted-track")!.audioSilent], [true, true]);
+  assert.deepEqual([all.find((m) => m.selector === "#silent")!.hasAudioTrack, all.find((m) => m.selector === "#silent")!.audioSilent], [false, null]);
+  assert.deepEqual(kinds("1.2.2"), { "#no-captions": "video-with-audio-track", "#short-captions": "video-with-audio-track", "#empty-captions": "video-with-audio-track", "#broken": "unknown" });
+  const media = result.items.find((i) => i.id === "1.2.2")!.evidence.media as MediaInfo[];
+  // preload="none" の動画も、長さと字幕を読む。
+  const short = media.find((m) => m.selector === "#short-captions")!;
+  assert.equal(short.durationSeconds, 6);
+  assert.equal(short.tracks[0]?.lastCueEnd, 1.5);
+  assert.equal(media.find((m) => m.selector === "#empty-captions")!.tracks[0]?.cueCount, 0);
+  // 「字幕のない動画」という見出しを、代替として拾わない。
+  assert.deepEqual(media.find((m) => m.selector === "#no-captions")!.alternatives, []);
+  assert.match(media.find((m) => m.selector === "#broken")!.problem ?? "", /could not be loaded/);
+  assert.equal(result.screenshots.length, 0);
+});
+
+test("メディア: 見た目の検査が、字幕の不足を要確認にし、判断待ちの達成基準を返す", async () => {
+  const result = await checkPresentation({ url: `${base}/media-bad.html`, motion: false });
+  const media = result.findings.filter((f) => f.sc.id.startsWith("1.2."));
+  assert.deepEqual(media.map((f) => [f.sc.id, f.severity, f.selector]).sort(), [
+    ["1.2.2", "review", "#empty-captions"],
+    ["1.2.2", "review", "#short-captions"],
+  ]);
+  assert.deepEqual(result.needsJudgment, ["1.2.1", "1.2.2", "1.2.3", "1.2.5"]);
+  assert.ok(result.inapplicable?.includes("1.2.4"));
+  assert.ok(!result.checked.some((id) => id.startsWith("1.2.")));
+
+  // 動画も音声もないページでは、これまでどおり該当しないと推定する。
+  const plain = await checkPresentation({ url: `${base}/plain`, motion: false });
+  assert.ok(plain.inapplicable?.includes("1.2.2"));
+  assert.equal(plain.needsJudgment, undefined);
+  const nothing = await collectEvidence({ url: `${base}/plain`, screenshot: false });
+  assert.ok(!nothing.items.some((i) => i.id.startsWith("1.2.")));
+  // 求められたときは、メディアがなくても項目を返す。
+  const asked = await collectEvidence({ url: `${base}/plain`, criteria: ["1.2.2"], screenshot: false });
+  assert.deepEqual(asked.items[0]?.evidence.media, []);
+});
+
+test("メディア: 埋め込みのプレーヤーは、確かめられないことを伝え、該当しないとは言わない", async () => {
+  const result = await checkPresentation({ url: `${base}/embed`, motion: false });
+  assert.match(result.notes?.join("\n") ?? "", /埋め込みのプレーヤーが 1 件あります \(YouTube\)/);
+  assert.ok(!result.inapplicable?.includes("1.2.2"));
+  const evidence = await collectEvidence({ url: `${base}/embed`, criteria: ["1.2.2"], screenshot: false });
+  assert.deepEqual(evidence.items[0]?.evidence.embeddedPlayers, [{ selector: "#player", tag: "iframe", service: "YouTube", title: "紹介の動画" }]);
+});
+
+test("メディア: 監査では判断待ちになり、pass の判断にも、確かめていない範囲を添える", async () => {
+  const url = `${base}/media-good.html`;
+  const before = await auditPage({ url, motion: false });
+  const status = (audit: typeof before, id: string) => audit.criteria.find((row) => row.id === id);
+  assert.equal(status(before, "1.2.2")?.status, "needs_judgment");
+  assert.equal(status(before, "1.2.3")?.status, "needs_judgment");
+  assert.equal(status(before, "1.2.5")?.status, "needs_judgment");
+  assert.equal(status(before, "1.2.1")?.status, "inapplicable");
+  assert.equal(status(before, "1.2.4")?.status, "inapplicable");
+
+  const judged = await auditPage({
+    url,
+    motion: false,
+    judgments: [
+      { id: "1.2.2", verdict: "pass", reason: "字幕トラックがあり、キューが全体にわたっている。" },
+      { id: "1.2.3", verdict: "fail", reason: "映像だけで伝えている内容に代替がない。", evidence: "#captioned" },
+    ],
+  });
+  assert.equal(status(judged, "1.2.2")?.status, "judged_pass");
+  assert.match(status(judged, "1.2.2")?.note ?? "", /音声は聞いていない/);
+  assert.equal(status(judged, "1.2.3")?.status, "fail");
+});
+
+test("メディア: 有効にしていなければ調べず、結果は機能を足す前と同じになる", async () => {
+  setWebSettings({ ...original, experimental: [] });
+  try {
+    const result = await checkPresentation({ url: `${base}/media-bad.html`, motion: false });
+    assert.ok(!result.findings.some((f) => f.sc.id.startsWith("1.2.")));
+    assert.equal(result.needsJudgment, undefined);
+    assert.ok(!result.inapplicable?.some((id) => id.startsWith("1.2.")));
+    const evidence = await collectEvidence({ url: `${base}/media-bad.html`, criteria: ["1.2.2", "1.4.2", "2.4.2"], screenshot: false });
+    assert.deepEqual(evidence.items.map((i) => i.id), ["2.4.2"]);
+    const audit = await auditPage({ url: `${base}/media-good.html`, motion: false });
+    assert.equal(audit.criteria.find((row) => row.id === "1.2.1")?.status, "manual");
+  } finally {
+    setWebSettings({ ...original, experimental: ["media"] });
+  }
+
+  // 有効にしていても、呼び出しごとに止められる。そのときは、調べていないことを伝える。
+  const skipped = await checkPresentation({ url: `${base}/media-bad.html`, motion: false, media: false });
+  assert.equal(skipped.needsJudgment, undefined);
+  assert.match(skipped.notes?.join("\n") ?? "", /media に false が指定されたため、動画と音声の字幕や代替は調べていません/);
+  const none = await collectEvidence({ url: `${base}/media-bad.html`, criteria: ["1.2.2"], screenshot: false, media: false });
+  assert.deepEqual(none.items, []);
+});
+
+test("メディア: 長い字幕は、最初、途中、最後のキューを材料に入れる", async () => {
+  const result = await collectEvidence({ url: `${base}/long`, criteria: ["1.2.2"], screenshot: false });
+  const track = (result.items[0]!.evidence.media as MediaInfo[])[0]!.tracks[0]!;
+  assert.equal(track.cueCount, 14);
+  assert.deepEqual([track.firstCueStart, track.lastCueEnd], [0, 5.6]);
+  assert.deepEqual(track.firstCues, ["台詞 1", "台詞 2", "台詞 3", "台詞 4", "台詞 5"]);
+  assert.deepEqual(track.middleCues, ["台詞 7", "台詞 8", "台詞 9"]);
+  assert.deepEqual(track.lastCues, ["台詞 12", "台詞 13", "台詞 14"]);
+});
+
+test("メディア: 開いてよいホストに含まれない配信元へは、音声を確かめるためにも読みにいかない", async () => {
+  const host = new URL(base).host;
+  setWebSettings({ ...original, allowedHosts: [host], experimental: ["media"] });
+  try {
+    requestsElsewhere = 0;
+    const blocked = await collectEvidence({ url: `${base}/elsewhere`, criteria: ["1.2.2"], screenshot: false });
+    const media = (blocked.items[0]!.evidence.media as MediaInfo[])[0]!;
+    assert.equal(requestsElsewhere, 0);
+    assert.deepEqual([media.kind, media.hasAudioTrack, media.audioSilent], ["unknown", null, null]);
+
+    // 配信元も許可すれば、読み込んで確かめる。
+    setWebSettings({ ...original, allowedHosts: [host, new URL(elsewhere).host], experimental: ["media"] });
+    const allowed = await collectEvidence({ url: `${base}/elsewhere`, criteria: ["1.2.2"], screenshot: false });
+    const loaded = (allowed.items[0]!.evidence.media as MediaInfo[])[0]!;
+    assert.ok(requestsElsewhere > 0);
+    assert.deepEqual([loaded.kind, loaded.hasAudioTrack, loaded.audioSilent], ["video-with-audio-track", true, false]);
+  } finally {
+    setWebSettings({ ...original, experimental: ["media"] });
+  }
+});

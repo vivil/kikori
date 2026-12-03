@@ -12,6 +12,8 @@ export interface PageOptions {
   /** 読み込み後に追加で待つ時間 (ミリ秒) */
   waitMs?: number;
   timeoutMs?: number;
+  /** ページを読み込む前に行う準備。時計の差し替えのように、ページのスクリプトより先に済ませるものに使う。 */
+  beforeLoad?: (page: Page) => Promise<void>;
 }
 
 /** 検査のために開いたブラウザ。開き方と閉じ方は、プラットフォームが決める。 */
@@ -302,6 +304,7 @@ export async function withPage<T>(options: PageOptions, run: (page: Page) => Pro
       watch(page.url(), false);
       if (violation) throw new Error(violation);
     };
+    if (options.beforeLoad) await options.beforeLoad(page);
     await page.goto(url.href, { waitUntil: "load", timeout });
     assertStayed();
     if (options.waitForSelector) {

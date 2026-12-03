@@ -67,6 +67,15 @@ const OWN = {
   c249d5: { run: checkInteraction, criterion: "2.5.4" }, // Device motion based changes can be disabled
 };
 
+// Checks that run only with --experimental. They are measured in columns of their own, so that the
+// other columns stay a measurement of the default configuration.
+const OWN_EXPERIMENTAL = {
+  eac66b: { run: checkPresentation, criterion: "1.2.2" }, // Video element auditory content has accessible alternative
+};
+// Rules whose judgments were made from material that only the experimental check "media" collects.
+const JUDGED_EXPERIMENTAL = ["c3232f", "e7aa44", "eac66b", "c5a4ea", "1ec09b"];
+const EXPERIMENTAL = ["media", "form-errors", "time-limits", "flashes"];
+
 /** Downloads a path from www.w3.org into the cache unless it is already there. */
 async function fetchCached(urlPath) {
   const file = path.join(cache, urlPath);
@@ -97,7 +106,17 @@ const server = createServer(async (req, res) => {
   try {
     const urlPath = decodeURIComponent(new URL(req.url, "http://localhost").pathname);
     const file = await fetchCached(urlPath);
-    res.writeHead(200, { "content-type": TYPES[path.extname(file).toLowerCase()] ?? "application/octet-stream" }).end(readFileSync(file));
+    const body = readFileSync(file);
+    const headers = { "content-type": TYPES[path.extname(file).toLowerCase()] ?? "application/octet-stream", "accept-ranges": "bytes" };
+    // Large videos keep their index at the end of the file, so the browser has to be able to ask for a range.
+    const range = /bytes=(\d+)-(\d*)/.exec(req.headers.range ?? "");
+    if (range) {
+      const start = Number(range[1]);
+      const end = range[2] ? Number(range[2]) : body.length - 1;
+      res.writeHead(206, { ...headers, "content-range": `bytes ${start}-${end}/${body.length}` }).end(body.subarray(start, end + 1));
+      return;
+    }
+    res.writeHead(200, headers).end(body);
   } catch {
     res.writeHead(404).end();
   }
@@ -106,7 +125,8 @@ await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
 const base = `http://127.0.0.1:${server.address().port}`;
 
 // A few test cases redirect to these hosts at once. Allow them so that the destination can be checked.
-configure({ ...getSettings(), lang: "en", allowedHosts: ["127.0.0.1", "w3.org", "www.w3.org", "github.com"], allowedFrameHosts: ["self"], storageState: null });
+const settings = { ...getSettings(), lang: "en", allowedHosts: ["127.0.0.1", "w3.org", "www.w3.org", "github.com"], allowedFrameHosts: ["self"], storageState: null };
+configure({ ...settings, experimental: [] });
 
 const verdict = (failed, review) => (failed ? "failed" : review ? "cantTell" : "passed");
 
@@ -168,7 +188,9 @@ for (const testcase of cases) {
       criteria,
       coveredByAxe: axeRulesFor.has(testcase.ruleId),
       coveredByKikori: axeRulesFor.has(testcase.ruleId) || testcase.ruleId in OWN,
-      judged: testcase.ruleId in judgments,
+      coveredByExperimental: axeRulesFor.has(testcase.ruleId) || testcase.ruleId in OWN || testcase.ruleId in OWN_EXPERIMENTAL,
+      judged: testcase.ruleId in judgments && !JUDGED_EXPERIMENTAL.includes(testcase.ruleId),
+      judgedExperimental: testcase.ruleId in judgments,
       cases: [],
     });
   }
@@ -183,11 +205,31 @@ async function worker() {
     // A tool that has nothing for a rule reports nothing for its test cases.
     const a = rule.coveredByAxe ? await attempt(() => axeAlone(url, rule.id)) : { outcome: "passed" };
     const k = rule.coveredByKikori ? await attempt(() => kikori(url, rule.id, testcase)) : { outcome: "passed" };
-    rule.cases.push({ id: testcase.testcaseId, title: testcase.testcaseTitle, expected: testcase.expected, axe: a.outcome, kikori: k.outcome, judged: withJudgment(k.outcome, judgments[rule.id]?.[testcase.testcaseId]), ...(a.error ? { axeError: a.error } : {}), ...(k.error ? { kikoriError: k.error } : {}) });
+    rule.cases.push({ id: testcase.testcaseId, title: testcase.testcaseTitle, expected: testcase.expected, axe: a.outcome, kikori: k.outcome, judged: withJudgment(k.outcome, rule.judged ? judgments[rule.id]?.[testcase.testcaseId] : undefined), ...(a.error ? { axeError: a.error } : {}), ...(k.error ? { kikoriError: k.error } : {}) });
     if (++done % 50 === 0) console.error(`${done} / ${done + queue.length}`);
   }
 }
 await Promise.all(Array.from({ length: jobs }, worker));
+
+// A second pass with the experimental checks turned on. Only the rules that one of them covers can
+// come out differently, so only their test cases are run again. The settings are global, which is why
+// this is a separate pass and not a second call inside the first one.
+configure({ ...settings, experimental: EXPERIMENTAL });
+for (const rule of rules.values()) {
+  for (const c of rule.cases) {
+    const own = OWN_EXPERIMENTAL[rule.id];
+    if (own && c.kikori !== "failed" && c.kikori !== "error") {
+      const url = base + new URL(cases.find((t) => t.testcaseId === c.id).url).pathname;
+      const extra = await attempt(async () => (await own.run({ url })).findings.filter((f) => f.sc.id === own.criterion));
+      const findings = extra.outcome === "error" ? [] : extra.outcome;
+      c.kikoriExperimental = findings.some((f) => f.severity === "fail") ? "failed" : findings.some((f) => f.severity === "review") ? "cantTell" : c.kikori;
+    } else {
+      c.kikoriExperimental = c.kikori;
+    }
+    c.judgedExperimental = withJudgment(c.kikoriExperimental, judgments[rule.id]?.[c.id]);
+  }
+}
+configure({ ...settings, experimental: [] });
 await browser.close();
 server.close();
 
@@ -222,7 +264,14 @@ function tally(list, tool) {
 }
 
 const perRule = [...rules.values()]
-  .map((rule) => ({ ...rule, axe: tally(rule.cases, "axe"), kikori: tally(rule.cases, "kikori"), withJudgment: tally(rule.cases, "judged") }))
+  .map((rule) => ({
+    ...rule,
+    axe: tally(rule.cases, "axe"),
+    kikori: tally(rule.cases, "kikori"),
+    withJudgment: tally(rule.cases, "judged"),
+    experimental: tally(rule.cases, "kikoriExperimental"),
+    experimentalWithJudgment: tally(rule.cases, "judgedExperimental"),
+  }))
   .sort((a, b) => a.criteria[0].localeCompare(b.criteria[0], undefined, { numeric: true }) || a.id.localeCompare(b.id));
 const all = perRule.flatMap((r) => r.cases);
 const summary = {
@@ -233,7 +282,13 @@ const summary = {
   testcasesInSource: index.testcases.length,
   testcases: all.length,
   skipped,
-  overall: { axe: tally(all, "axe"), kikori: tally(all, "kikori"), withJudgment: tally(all, "judged") },
+  overall: {
+    axe: tally(all, "axe"),
+    kikori: tally(all, "kikori"),
+    withJudgment: tally(all, "judged"),
+    experimental: tally(all, "kikoriExperimental"),
+    experimentalWithJudgment: tally(all, "judgedExperimental"),
+  },
   rules: perRule,
 };
 
@@ -248,12 +303,23 @@ function report(data) {
   const a = data.overall.axe;
   const k = data.overall.kikori;
   const j = data.overall.withJudgment;
-  const judgedRules = data.rules.filter((r) => r.judged);
+  const e = data.overall.experimental;
+  const ej = data.overall.experimentalWithJudgment;
+  const judgedRules = data.rules.filter((r) => r.judgedExperimental);
   const judgedCases = judgedRules.reduce((sum, r) => sum + r.cases.length, 0);
   const covered = (key) => data.rules.filter((r) => r[key]).length;
+  // The rules about video and audio, which are judged without hearing the audio.
+  const mediaRules = { expected: 0, found: 0, flagged: 0, falseAlarm: 0, cases: 0 };
+  for (const r of data.rules.filter((each) => each.judgedExperimental && !each.judged)) {
+    mediaRules.expected += r.experimentalWithJudgment.expectedFailures;
+    mediaRules.found += r.experimentalWithJudgment.found;
+    mediaRules.flagged += r.experimentalWithJudgment.flagged;
+    mediaRules.falseAlarm += r.experimentalWithJudgment.falseAlarm;
+    mediaRules.cases += r.cases.length;
+  }
   const rows = data.rules.map((r) => {
     const cell = (t, has) => (has ? `${t.found} / ${t.flagged} / ${t.falseAlarm}` : "-");
-    return `| [${r.name.replaceAll("|", "/")}](https://www.w3.org/WAI/standards-guidelines/act/rules/${r.id}/) | ${r.criteria.join(", ")} | ${r.axe.expectedFailures} | ${cell(r.axe, r.coveredByAxe)} | ${cell(r.kikori, r.coveredByKikori)} | ${cell(r.withJudgment, r.coveredByKikori || r.judged)} |`;
+    return `| [${r.name.replaceAll("|", "/")}](https://www.w3.org/WAI/standards-guidelines/act/rules/${r.id}/) | ${r.criteria.join(", ")} | ${r.axe.expectedFailures} | ${cell(r.axe, r.coveredByAxe)} | ${cell(r.kikori, r.coveredByKikori)} | ${cell(r.withJudgment, r.coveredByKikori || r.judged)} | ${cell(r.experimental, r.coveredByExperimental)} | ${cell(r.experimentalWithJudgment, r.coveredByExperimental || r.judgedExperimental)} |`;
   });
   return `# ACT Rules benchmark
 
@@ -267,21 +333,23 @@ How axe-core on its own and kikori compare with the expected outcomes of the [W3
 
 ${data.testcases} test cases from ${data.rules.length} rules, of which ${a.expectedFailures} are expected to fail.
 
-| | axe-core alone | kikori, automatic checks | kikori with a model's judgment |
-|---|---|---|---|
-| Rules covered | ${covered("coveredByAxe")} | ${covered("coveredByKikori")} | ${data.rules.filter((r) => r.coveredByKikori || r.judged).length} |
-| Expected failures reported as failures | ${a.found} | ${k.found} | ${j.found} |
-| Expected failures only flagged for review | ${a.flagged} | ${k.flagged} | ${j.flagged} |
-| Expected failures missed | ${a.missed} | ${k.missed} | ${j.missed} |
-| False alarms | ${a.falseAlarm} | ${k.falseAlarm} | ${j.falseAlarm} |
-| Precision | ${pct(a.precision)} | ${pct(k.precision)} | ${pct(j.precision)} |
-| Recall | ${pct(a.recall)} | ${pct(k.recall)} | ${pct(j.recall)} |
-| Recall counting review flags | ${pct(a.surfaced)} | ${pct(k.surfaced)} | ${pct(j.surfaced)} |
-| Test cases that could not be run | ${a.error} | ${k.error} | ${j.error} |
+| | axe-core alone | kikori, automatic checks | kikori with a model's judgment | kikori with \`--experimental\`, automatic checks | kikori with \`--experimental\` and a model's judgment |
+|---|---|---|---|---|---|
+| Rules covered | ${covered("coveredByAxe")} | ${covered("coveredByKikori")} | ${data.rules.filter((r) => r.coveredByKikori || r.judged).length} | ${covered("coveredByExperimental")} | ${data.rules.filter((r) => r.coveredByExperimental || r.judgedExperimental).length} |
+| Expected failures reported as failures | ${a.found} | ${k.found} | ${j.found} | ${e.found} | ${ej.found} |
+| Expected failures only flagged for review | ${a.flagged} | ${k.flagged} | ${j.flagged} | ${e.flagged} | ${ej.flagged} |
+| Expected failures missed | ${a.missed} | ${k.missed} | ${j.missed} | ${e.missed} | ${ej.missed} |
+| False alarms | ${a.falseAlarm} | ${k.falseAlarm} | ${j.falseAlarm} | ${e.falseAlarm} | ${ej.falseAlarm} |
+| Precision | ${pct(a.precision)} | ${pct(k.precision)} | ${pct(j.precision)} | ${pct(e.precision)} | ${pct(ej.precision)} |
+| Recall | ${pct(a.recall)} | ${pct(k.recall)} | ${pct(j.recall)} | ${pct(e.recall)} | ${pct(ej.recall)} |
+| Recall counting review flags | ${pct(a.surfaced)} | ${pct(k.surfaced)} | ${pct(j.surfaced)} | ${pct(e.surfaced)} | ${pct(ej.surfaced)} |
+| Test cases that could not be run | ${a.error} | ${k.error} | ${j.error} | ${e.error} | ${ej.error} |
 
-The first two columns are fully automatic and anyone can reproduce them. The third adds the step kikori is designed around: the calling model judges the criteria that need a judgment about meaning, from the evidence kikori collects.
+The first three columns are what everyone gets by default. The last two are measured with the experimental checks turned on (\`--experimental media,form-errors,time-limits,flashes\`), which are off unless asked for. Of those checks only \`media\` has ACT rules to be measured against; form errors, time limits and flashes have none, so these columns say nothing about them.
 
-### How the third column was produced
+The columns of automatic checks are fully automatic and anyone can reproduce them. The columns with a model's judgment add the step kikori is designed around: the calling model judges the criteria that need a judgment about meaning, from the evidence kikori collects.
+
+### How the columns with a model's judgment were produced
 
 - Claude was the judging model, run as a separate agent. It judged ${judgedCases} test cases from ${judgedRules.length} rules. It was given only what \`collect_evidence\` returns, including its instructions, and screenshots where the criterion is visual.
 - The expected outcomes were hidden. The page titles, which give them away, were masked, and the cases were ordered by test case id.
@@ -290,7 +358,7 @@ The first two columns are fully automatic and anyone can reproduce them. The thi
 - A model's judgment is not reproducible in the way the automatic columns are. Another model, or the same model on another day, will give different numbers. Read the column as one measured run.
 - The judgment costs some precision. The judged failures include false alarms that the automatic checks do not have, most of them on the two rules about links with identical names, where deciding whether two destinations serve the same purpose is itself a judgment. Treat a judged failure as a finding to confirm, not a verdict.
 - Those two rules also remain the weakest: the judgment reported 3 of their 14 expected failures.
-- Rules about captions, audio description and transcripts were not judged, because that needs watching and listening to the media.
+- The five rules about captions, audio description and alternatives for video and audio (${mediaRules.cases} test cases) count only in the last column. They were judged from material that the experimental check \`media\` collects, including a few frames of each video. The model cannot hear the audio, so it answered unsure for most cases: of the ${mediaRules.expected} expected failures of these rules it reported ${mediaRules.found} and flagged ${mediaRules.flagged} for review, with ${mediaRules.falseAlarm} false alarms. The rule about transcripts for 1.2.8 was not judged.
 
 ## Method and limits
 
@@ -307,8 +375,8 @@ The first two columns are fully automatic and anyone can reproduce them. The thi
 
 Each cell gives failures found / flagged for review / false alarms. A dash means the rule is not covered.
 
-| Rule | Success criteria | Expected failures | axe-core alone | kikori, automatic | kikori with judgment |
-|---|---|---|---|---|---|
+| Rule | Success criteria | Expected failures | axe-core alone | kikori, automatic | kikori with judgment | \`--experimental\`, automatic | \`--experimental\` with judgment |
+|---|---|---|---|---|---|---|---|
 ${rows.join("\n")}
 `;
 }

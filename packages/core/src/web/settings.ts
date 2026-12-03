@@ -20,12 +20,27 @@ export interface WebSettings {
    * 指定すると、その Cookie とローカルストレージを持った状態でページを開く。
    */
   storageState: string | null;
+  /**
+   * 有効にする実験的な機能。ここにない機能は、検査も材料の収集もしない。
+   * 既定の結果を変えないために、新しい検査はまずここに置き、確かめてから既定に上げる。
+   */
+  experimental: Experimental[];
 }
+
+/**
+ * 実験的な機能の名前。
+ * - media: 動画と音声の字幕、音声解説、代替の判断材料 (1.2.1、1.2.2、1.2.3、1.2.5、1.4.2)
+ * - form-errors: フォームを誤った内容で送信して、エラーの示し方を調べる (3.3.1、3.3.3、3.3.4、4.1.3)
+ * - time-limits: 時計を進めて、スクリプトによる時間制限を探す (2.2.1)
+ * - flashes: 宣言されたアニメーションの明滅を測る (2.3.1)
+ */
+export const EXPERIMENTAL = ["media", "form-errors", "time-limits", "flashes"] as const;
+export type Experimental = (typeof EXPERIMENTAL)[number];
 
 /** 既定で開いてよいホスト。開発サーバーの検査は、設定なしでできるようにする。 */
 export const LOOPBACK_HOSTS = ["localhost", "*.localhost", "127.0.0.1", "[::1]"];
 
-let current: WebSettings = { allowedHosts: [...LOOPBACK_HOSTS], allowedFrameHosts: [], storageState: null };
+let current: WebSettings = { allowedHosts: [...LOOPBACK_HOSTS], allowedFrameHosts: [], storageState: null, experimental: [] };
 
 export function getWebSettings(): WebSettings {
   return current;
@@ -33,6 +48,11 @@ export function getWebSettings(): WebSettings {
 
 export function setWebSettings(settings: WebSettings): void {
   current = settings;
+}
+
+/** 実験的な機能が、起動時に有効にされているか。 */
+export function isExperimental(name: Experimental): boolean {
+  return current.experimental.includes(name);
 }
 
 /** ホストの一覧を解釈する。* が含まれていれば、すべてのホストを許可する。 */
@@ -51,6 +71,11 @@ export function splitList(value: string | undefined): string[] {
 /** 起動時の設定の書式を確かめる。検査のたびに失敗するより、原因が分かりやすい。 */
 export function assertWebSettings(settings: WebSettings, lang: "ja" | "en"): void {
   const say = (ja: string, en: string): string => (lang === "ja" ? ja : en);
+  for (const name of settings.experimental) {
+    if (!(EXPERIMENTAL as readonly string[]).includes(name)) {
+      throw new Error(say(`知らない実験的な機能です: ${name} (指定できるのは ${EXPERIMENTAL.join("、")})`, `Unknown experimental feature: ${name} (available: ${EXPERIMENTAL.join(", ")})`));
+    }
+  }
   const HOST = /^(\*\.)?[a-z0-9.-]+(:\d+)?$|^\[[0-9a-f:]+\](:\d+)?$/;
   for (const pattern of settings.allowedHosts ?? []) {
     if (!HOST.test(pattern) && !LOOPBACK_HOSTS.includes(pattern)) {

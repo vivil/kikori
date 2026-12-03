@@ -48,3 +48,17 @@ test("MCP クライアントからツールの一覧を取得し、検査を呼�
     await client.close();
   }
 });
+
+test("実験的な検査は、起動時に有効にしたときだけ、ツールの一覧と監査に加わる", async () => {
+  const client = new Client({ name: "test", version: "0.0.0" });
+  await client.connect(new StdioClientTransport({ command: process.execPath, args: [entry, "--experimental", "form-errors,time-limits"], env: process.env as Record<string, string> }));
+  try {
+    const names = (await client.listTools()).tools.map((t) => t.name);
+    assert.ok(names.includes("check_form_errors") && names.includes("check_time_limits"));
+    const audit = await client.callTool({ name: "audit_page", arguments: { url: fixture("good.html"), motion: false } });
+    const parsed = JSON.parse((audit.content as { text: string }[])[0]!.text) as { results: { check: string }[] };
+    assert.deepEqual(parsed.results.map((result) => result.check).slice(-2), ["form_errors", "time_limits"]);
+  } finally {
+    await client.close();
+  }
+});

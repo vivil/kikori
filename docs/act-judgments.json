@@ -1,5 +1,5 @@
 {
- "about": "Judgments a model made for the ACT test cases of rules that need a judgment about meaning. The judging model was Claude, run as a separate agent that was given only what kikori's collect_evidence returns (with its instructions) and, for visual criteria, screenshots. The expected outcomes were hidden: page titles were masked, and the cases were ordered by test case id. Values are fail, review (the model answered unsure) or pass, keyed by ACT rule id and test case id.",
+ "about": "Judgments a model made for the ACT test cases of rules that need a judgment about meaning. The judging model was Claude, run as a separate agent that was given only what kikori's collect_evidence returns (with its instructions) and, for visual criteria, screenshots. For the rules about video and audio it was also given the frames that collect_evidence takes partway through each video; it could not hear the audio. The expected outcomes were hidden: page titles were masked, and the cases were ordered by test case id. Values are fail, review (the model answered unsure) or pass, keyed by ACT rule id and test case id.",
  "rules": {
   "qt1vmo": {
    "0ab8d652533229aae98191a6a43c2168e1959963": "pass",
@@ -245,6 +245,55 @@
    "b0b11b83ebfd0d8ce9d2261ad4efe2a738fa670b": "pass",
    "e3debccdca560d85dc223b86e9355db89b505350": "pass",
    "fa5104f9bd07fe52813d7e511c3cc87c4c1cf232": "fail"
+  },
+  "c3232f": {
+   "0f884e5935b0e6b1bd809d550738772e32f439c5": "pass",
+   "2e9bff37ba69e76a995b6339748eaad2f7a30aca": "review",
+   "481e55b81376491b363aab5c622e58fe6b63bace": "pass",
+   "5ed3a98f771c2069c1d4581ff5f85cc38d9b5ec0": "review",
+   "634bb07611c5d126e49caf4bfce8b6d50c872fce": "review",
+   "91f0cca7d0cc5c6a757f72dbeed84bcc1b79625b": "fail",
+   "91f5189004dff8c702eefb7214486bd18868fee1": "pass",
+   "ce350e33e78f587703aa35b78fa319b9efe9291d": "pass",
+   "dc2a0bf420d21c386d9a7027a888276c07271988": "review"
+  },
+  "e7aa44": {
+   "1c9dada7fa918fd9cffdd6d4c3443107aee373f5": "pass",
+   "7162304a7c27feed90f68fdf4587c94cb47dd300": "pass",
+   "85c98d1402dbc9c68ace2fbf5f063d145b8e5bd7": "review",
+   "97850b2083474a9c7b9585c2a1cb16b85b370032": "review",
+   "dedfb667190bd564527247550565cdea8ccefd3f": "pass",
+   "eba170767ac1de0092d33a9bee2c0ecf2ebdfd46": "pass",
+   "ef13bb60f3547081df4e6e0e668ef5497644a734": "fail",
+   "fae177d6e342bce9e0b7ea3dad353d4253bd4e67": "review"
+  },
+  "eac66b": {
+   "13431678b898bf6d148b326375b719f4234cb741": "review",
+   "4663502bcb6da984af2f46bbc105cb5b70d5a2b2": "review",
+   "47dd719ce35a9aef8dddd58fc3b1c08956d92889": "pass",
+   "4b86a2baaa324f721a4bf646b87993be599b82a1": "review",
+   "67da88481f2c979c57d48e085146a39938d6221a": "fail",
+   "9f640c8743b6ebee3942fc833f106984b5ee49bb": "pass"
+  },
+  "c5a4ea": {
+   "1b605662e74aa7411e29dc56dfa4530efe95ae67": "review",
+   "366b3437e37e58175a9edba0ce28a37e25d82902": "review",
+   "4095c53d7b6550e5af6a9edf43ec7c803bc1e462": "review",
+   "4b86a2baaa324f721a4bf646b87993be599b82a1": "review",
+   "5168368fb6d8cc4ea41b679e312c84e283baea9f": "review",
+   "830584542b47beaac2df52e84ceff7530be043fb": "review",
+   "8664da01669e891e6f0aa73cd85e71277961cc4c": "review",
+   "91f5189004dff8c702eefb7214486bd18868fee1": "pass",
+   "92f8362bf7b6778410dd0a0f660918794c85df27": "review"
+  },
+  "1ec09b": {
+   "1b605662e74aa7411e29dc56dfa4530efe95ae67": "review",
+   "4095c53d7b6550e5af6a9edf43ec7c803bc1e462": "review",
+   "5168368fb6d8cc4ea41b679e312c84e283baea9f": "review",
+   "830584542b47beaac2df52e84ceff7530be043fb": "review",
+   "8664da01669e891e6f0aa73cd85e71277961cc4c": "review",
+   "91f5189004dff8c702eefb7214486bd18868fee1": "review",
+   "92f8362bf7b6778410dd0a0f660918794c85df27": "review"
   }
  }
 }
