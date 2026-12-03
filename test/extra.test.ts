@@ -109,6 +109,10 @@ test("判断材料: 同じ文言のリンクの行き先を、表示された内
   type Link = { name: string; context?: string | null; parentListItem?: string | null; destination?: { heading: string; sameContentAsOthers?: boolean } };
   const links = (id: string) => result.items.find((item) => item.id === id)?.evidence.links as Link[];
   const [chat, phone] = links("2.4.4");
+  // 行き先を開いたことは、材料に書く。
+  const evidence = result.items.find((item) => item.id === "2.4.4")?.evidence as { openedDestinations: string[]; note: string };
+  assert.deepEqual(evidence.openedDestinations, [`${origin}/contact?by=chat`, `${origin}/contact?by=phone`]);
+  assert.match(evidence.note, /ブラウザで開いて/);
   // HTML は同じでも、スクリプトが組み立てた内容は違う。
   assert.equal(chat?.destination?.heading, "チャットで問い合わせる");
   assert.equal(phone?.destination?.heading, "電話で問い合わせる");

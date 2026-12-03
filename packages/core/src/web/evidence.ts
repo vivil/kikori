@@ -339,12 +339,24 @@ export async function collectEvidence(options: EvidenceOptions): Promise<Evidenc
 
   return withPage({ ...options, viewport: { width: 1280, height: 720 }, ...(beforeLoad ? { beforeLoad } : {}) }, async (page) => {
     const raw = await page.evaluate(collectRaw, lang());
+    // 行き先を比べるために開いた URL。開いたことを、材料と一緒に返す。
+    let destinationsNote: { openedDestinations: string[]; note: string } | Record<string, never> = {};
     if (wanted.includes("2.4.4") || wanted.includes("2.4.9")) {
       // ログイン状態を読み込んでいるときは、リンク先を取りにいかない。ログアウトのような操作を起こしかねないため。
       const destinations = getWebSettings().storageState ? {} : await renderDestinations(sameNameTargets(raw.links), new URL(page.url()).origin);
       for (const link of raw.links) {
         const found = link.url ? destinations[link.url] : undefined;
         if (found) link.destination = found;
+      }
+      const opened = Object.keys(destinations);
+      if (opened.length > 0) {
+        destinationsNote = {
+          openedDestinations: opened,
+          note: tr(
+            "同じ文言で行き先の違うリンクがあったので、行き先のページをブラウザで開いて内容を比べました。開いたページでは、そのページのスクリプトが動いています。",
+            "Links with the same text went to different URLs, so the destination pages were opened in the browser to compare their content. Scripts on those pages ran while they were open.",
+          ),
+        };
       }
     }
     // 動画と音声。位置を動かして調べるので、ほかの材料を集めたあとで行う。
@@ -412,7 +424,7 @@ export async function collectEvidence(options: EvidenceOptions): Promise<Evidenc
       "1.4.9": { images: raw.images, backgroundImages: raw.backgroundImages },
       "2.4.2": { title: raw.title, headings: raw.headings.slice(0, 5), textSample: raw.textSample },
       // リンクの文言だけで決める達成基準なので、文脈は渡さない。
-      "2.4.9": { links: raw.links.map(({ context: _context, describedBy: _describedBy, parentListItem: _parentListItem, tableHeaders: _tableHeaders, headingBefore: _headingBefore, ...link }) => link) },
+      "2.4.9": { links: raw.links.map(({ context: _context, describedBy: _describedBy, parentListItem: _parentListItem, tableHeaders: _tableHeaders, headingBefore: _headingBefore, ...link }) => link), ...destinationsNote },
       "3.1.1": { lang: raw.pageLanguage, textInPageLanguage: raw.textInPageLanguage, namesInPageLanguage: raw.namesInPageLanguage, partsWithOwnLang: raw.languageParts.map((part) => part.lang), note: namesNote },
       "3.1.2": { pageLang: raw.pageLanguage, parts: raw.languageParts, note: namesNote },
       "3.3.1": { messages: raw.errorMessages, labels: raw.labels, ...(wantsForms ? { forms: formsReport.forms, note: formsNote } : {}) },
@@ -420,7 +432,7 @@ export async function collectEvidence(options: EvidenceOptions): Promise<Evidenc
       "3.3.4": { forms: formsReport.forms.map(({ attempts, ...form }) => ({ ...form, fields: attempts[0]?.fields.map((field) => ({ label: field.label, type: field.type })) ?? [] })), note: formsNote },
       "1.4.11": { note: tr("check_interaction が入力欄の境界のコントラストを測っています。ここではアイコンや図をスクリーンショットで確認してください。", "check_interaction measures the contrast of field boundaries. Use the screenshot here to check icons and graphics."), iconCount: raw.iconCount },
       "2.3.1": { media: raw.media },
-      "2.4.4": { links: raw.links },
+      "2.4.4": { links: raw.links, ...destinationsNote },
       "2.4.6": { headings: raw.headings, labels: raw.labels },
       "2.5.1": { note: tr("ページの見た目と、手元にあるソースコードから判断してください。", "Judge from how the page looks and from the source code you have."), draggable: raw.draggable },
       "2.5.2": { note: tr("ソースコードで mousedown、pointerdown、touchstart の扱いを確認してください。", "Check how mousedown, pointerdown and touchstart are handled in the source code.") },
