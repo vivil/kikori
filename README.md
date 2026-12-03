@@ -32,6 +32,7 @@ The name comes from the lumberjack who swings the axe: kikori uses axe-core as o
 | `check_interaction` | 1.4.13 / 2.1.4 / 3.2.2 / 2.5.1 / 2.5.2 / 2.5.4 / 2.5.7 / 3.3.8 / 1.4.11 / 2.3.1 / 4.1.3 | Tries hover, character keys and input changes, and inspects event listeners, boundary contrast, dragging and obstacles to authentication |
 | `check_form_errors` | 3.3.1 / 3.3.3 / 3.3.4 / 4.1.3 | Experimental (`form-errors`). Submits each form empty and with wrongly formatted values, with the network blocked, and records how errors are shown, tied to fields and announced |
 | `check_time_limits` | 2.2.1 | Experimental (`time-limits`). Advances the page's clock by two hours and looks for script-driven moves to another page, dialogs and notices of expiry |
+| `check_ja_reading` | 1.3.2 / 3.1.6 | Experimental (`ja-reading`). Finds Japanese text that a screen reader is likely to read differently from what the author meant |
 | `collect_evidence` | Criteria that need a look at the content | Returns the question to answer, the failure condition, the evidence and a full-page screenshot |
 | `capture_screenshot` | - | Returns a screenshot of the page or an element, for a closer look |
 
@@ -118,6 +119,7 @@ kikori keeps a model's judgment from turning into a failure too easily:
 | 2.4.6 Headings and Labels | Headings and labels |
 | 2.5.1 / 2.5.2 | Draggable elements. Used on pages where a framework receives events in one place |
 | 3.1.1 / 3.1.2 Language | The `lang` attributes and the text they apply to |
+| 3.1.6 Pronunciation | Experimental (`ja-reading`). Japanese words with more than one reading, with the text around them |
 | 3.3.1 Error Identification / 3.3.3 Error Suggestion | Fields marked invalid and their messages. With the experimental check `form-errors`, also 3.3.3 and what appeared when each form was submitted empty and with wrongly formatted values |
 | 3.3.4 Error Prevention | Experimental (`form-errors`). What each form is for: its name, its submit button, the purposes of its fields, and controls that look like confirmation or undo |
 | 4.1.3 Status Messages | Live regions and forms. With the experimental check `form-errors`, also whether the errors that appeared on submission were announced |
@@ -219,7 +221,7 @@ Results include screenshots and text from the page. So that a misled model canno
 | `--file-root <path>` | `KIKORI_FILE_ROOT` | Directory that `file` URLs may be opened from. Defaults to the directory the server was started in |
 | `--no-file` | `KIKORI_NO_FILE=1` | Refuse `file` URLs |
 | `--storage-state <path>` | `KIKORI_STORAGE_STATE` | File holding a logged-in state. Pages are opened with its cookies and local storage |
-| `--experimental <name>` | `KIKORI_EXPERIMENTAL` | Turns on an experimental check: `media`, `form-errors`, `time-limits` or `flashes`. Repeatable, or comma-separated. See [Experimental checks](#experimental-checks) |
+| `--experimental <name>` | `KIKORI_EXPERIMENTAL` | Turns on an experimental check: `media`, `form-errors`, `time-limits`, `flashes` or `ja-reading`. Repeatable, or comma-separated. See [Experimental checks](#experimental-checks) |
 | `--no-auto-install` | `KIKORI_NO_AUTO_INSTALL=1` | Do not download the browser automatically when it is missing |
 
 With no options, only servers on your own machine (`localhost`, `*.localhost`, `127.0.0.1`, `[::1]`) can be audited. Auditing a site under development needs no configuration.
@@ -304,7 +306,7 @@ Keep the following in mind.
 Some checks are new and have not been tried on enough real pages yet. They do not run unless they are turned on at startup, so results stay the same as before for everyone who has not asked for them.
 
 ```sh
-npx -y kikori --experimental media,form-errors,time-limits,flashes
+npx -y kikori --experimental media,form-errors,time-limits,flashes,ja-reading
 ```
 
 | Name | Criteria | What it adds |
@@ -313,6 +315,7 @@ npx -y kikori --experimental media,form-errors,time-limits,flashes
 | `form-errors` | 3.3.1 / 3.3.3 / 3.3.4 / 4.1.3 | The tool `check_form_errors`, which `audit_page` then also runs |
 | `time-limits` | 2.2.1 | The tool `check_time_limits`, which `audit_page` then also runs |
 | `flashes` | 2.3.1 | `check_interaction` measures fast animations frame by frame. Without it, a fast animation is only flagged for review |
+| `ja-reading` | 1.3.2 / 3.1.6 | The tool `check_ja_reading`, which `audit_page` then also runs. `collect_evidence` returns words with more than one reading for 3.1.6 |
 
 A check that is not turned on does nothing: its tool is not listed, `audit_page` does not run it, and `collect_evidence` returns no material for its criteria. With `media` turned on, a single call can still skip it with `media: false`.
 
@@ -395,6 +398,7 @@ There are two severities.
 - With the experimental check `form-errors`, `check_form_errors` blocks every request before it touches a form, so nothing is submitted. It enters only predefined values and tries each form twice, each time on a freshly opened page: empty, and with wrongly formatted values in typed fields. Errors that come from validation on the server never appear with the network blocked, and the result says so. A form that relies on the browser's built-in validation is treated as identifying its errors. Only the first three forms and the first screen of a multi-step form are tried. The automated part reports at most a review item; whether the text says what is wrong and how to fix it is judged by the model.
 - With the experimental check `flashes`, flashes (2.3.1) are measured for animations declared with CSS or the Web Animations API that are running when the page is shown and repeat within two seconds. The animation clock is stepped through one period, a frame is taken at each step, and the number of flashes per second, the flashing area and the change in luminance are computed. A failure is reported only when all three are well above the thresholds; near the thresholds the result is a review item. A red flash, where saturated red changes with little change in luminance, is counted separately and reported as a review item at most. Animations that start on scroll or hover are not measured, and neither are overlapping animations with different periods. Videos, GIFs, canvases and script-driven changes cannot be stepped this way, so they are handed to the model.
 - With the experimental check `time-limits`, `check_time_limits` installs a fake clock before the page loads and advances it in steps up to two hours. It finds limits set with `setTimeout` or `setInterval`. A session that expires on the server, and a `meta refresh` with a delay, are not found this way. Finding nothing is not reported as "checked". Moves to another page are stopped, and requests other than GET are blocked.
+- With the experimental check `ja-reading`, `check_ja_reading` looks at horizontal text in parts whose `lang` is `ja`, and leaves out text with ruby. It reports as review items for 1.3.2 only what can be told mechanically: three or more single characters separated by spaces or line breaks, and a line break inside a katakana word. A two-character word spaced apart is not caught, because it cannot be told from a list of words. Half-width katakana, characters such as circled numbers, symbols in the names of headings, links and buttons, text art and abbreviated dates do not map to a WCAG criterion, so they are returned apart from the findings, in `data.readingNotes`, and do not change any status. Words with more than one reading come from a short list in `packages/core/src/web/jaReadings.ts`, which is not exhaustive. How text is actually read differs between screen readers; this check only says where a misreading is likely.
 - Moving content (2.2.2) is found in two ways: from the animations the page declares with CSS or the Web Animations API, and by comparing screenshots taken more than 5 seconds after load. The second way also catches changes made by scripts, videos, GIFs and canvas. It only sees the part of the page inside the viewport, and it cannot tell whether the content can be paused, so every finding is for review. `check_presentation` therefore takes about 6 seconds. `audit_page` runs it alongside the other checks, which adds about 2 seconds per page. Pass `motion: false` to skip the comparison when speed matters more; the result then says so in `notes`.
 - Hover content is detected only if it appears within 250 milliseconds. Native tooltips from the `title` attribute are out of scope.
 - Detection of framework event handlers has been verified with React, Vue and Angular samples. React receives events in one place, so handlers are read from internal properties on the elements. With a framework built the same way whose properties cannot be read, 2.5.1 and 2.5.2 become `needs_judgment`.
@@ -471,11 +475,11 @@ kikori-mobile is versioned and released on its own. Update `version` in `package
 
 ## Roadmap
 
-- **Experimental checks**: try `media`, `form-errors`, `time-limits` and `flashes` on real sites, and make each one run by default once it has proved itself.
+- **Experimental checks**: try `media`, `form-errors`, `time-limits`, `flashes` and `ja-reading` on real sites, and make each one run by default once it has proved itself.
 - **Precision**: links that share a name (2.4.4), which cause most of the false alarms in the benchmark, and information carried by colour alone (1.4.1).
 - **Media**: captions of embedded players such as YouTube, and streamed media.
 - **After an action**: content that appears only after an action, such as dialogs and menus, and flows that span several pages. The design is not settled.
-- Detection of misreadings that are common when Japanese text is read aloud.
+- **Japanese reading**: more of the misreadings that are common when Japanese text is read aloud. A two-character word spaced apart, vertical text, and a longer list of words with more than one reading.
 
 ## License
 

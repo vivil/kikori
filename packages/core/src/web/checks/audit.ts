@@ -5,6 +5,7 @@ import { checkKeyboardFocus } from "./focus.js";
 import { checkFormErrors } from "./formErrors.js";
 import { checkInteraction } from "./interaction.js";
 import { checkPresentation } from "./presentation.js";
+import { checkJaReading } from "./reading.js";
 import { checkReflow } from "./reflow.js";
 import { checkTextSpacing } from "./textSpacing.js";
 import { checkTimeLimits } from "./timing.js";
@@ -103,6 +104,7 @@ export async function auditPage(options: AuditOptions): Promise<AuditResult> {
   // 実験的な検査は、起動時に有効にしたものだけを実行する。
   const formErrors = isExperimental("form-errors") ? await checkFormErrors(options) : null;
   const timeLimits = isExperimental("time-limits") ? await checkTimeLimits(options) : null;
+  const jaReading = isExperimental("ja-reading") ? await checkJaReading(options) : null;
   const skipped = ["check_reflow", "check_keyboard_focus"].filter((tool) => unsupported.has(tool));
   if (skipped.length > 0) {
     axe.notes = [
@@ -113,7 +115,7 @@ export async function auditPage(options: AuditOptions): Promise<AuditResult> {
       ),
     ];
   }
-  const raw = [axe, reflow, textSpacing, focus, await presentation, interaction, formErrors, timeLimits].filter((result): result is CheckResult => result !== null);
+  const raw = [axe, reflow, textSpacing, focus, await presentation, interaction, formErrors, timeLimits, jaReading].filter((result): result is CheckResult => result !== null);
 
   // 目標のレベルを超える達成基準の指摘は、判定にも一覧にも含めない。
   const results = raw.map((result) => limitToLevel(result, level));

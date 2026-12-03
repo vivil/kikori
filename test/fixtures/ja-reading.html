@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>読み上げで誤読されそうなページ</title>
+<style>
+  body { font: 16px/1.8 sans-serif; margin: 2rem; }
+  .wide { letter-spacing: 1em; }
+  .vertical { writing-mode: vertical-rl; height: 8em; }
+</style>
+</head>
+<body>
+<main>
+<h1 id="spaced">お 知 ら せ</h1>
+<p id="spaced-wide">日　時　と　場　所</p>
+<p id="spans"><span>受</span> <span>付</span> <span>中</span></p>
+<p id="css-spacing" class="wide">お知らせ</p>
+<p id="list">東京 大阪 名古屋</p>
+<p id="two">東 京</p>
+
+<h2 id="stacked">営<br>業<br>時<br>間</h2>
+<p id="katakana-break">アクセシ<br>ビリティを確かめます。</p>
+<p id="phrase-break">開発中のページを<br>確かめます。</p>
+
+<p id="half">ｱｸｾｼﾋﾞﾘﾃｨの検証</p>
+<p id="machine">①はじめに ㈱きこり</p>
+<h2 id="symbol-heading">料金 → お支払い</h2>
+<p><a id="symbol-link" href="#x">詳細はこちら ▶</a></p>
+<p id="symbol-body">※ 価格は税込です。→ 次のページへ</p>
+<p id="art">ありがとうございます (^_^) ★★★★☆</p>
+<p id="date">受付は 12/3 の 10:00〜12:00 です。</p>
+
+<p id="ambiguous">昨日は市場に行った。会場は人気がなかった。</p>
+<p id="compound">市場調査の結果と大人気の商品。</p>
+<p id="with-ruby"><ruby>市場<rt>いちば</rt></ruby>で買った。</p>
+
+<section lang="en" id="english">
+  <h2 id="english-heading">Price → Payment</h2>
+  <p>A B C D</p>
+</section>
+<p id="vertical" class="vertical">お 知 ら せ</p>
+</main>
+</body>
+</html>

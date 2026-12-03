@@ -73,6 +73,7 @@ const USAGE_JA = `使い方: kikori [オプション]
                           form-errors: フォームを誤った内容で送信して、エラーの示し方を調べる (3.3.1、3.3.3、3.3.4、4.1.3)
                           time-limits: 時計を進めて、スクリプトによる時間制限を探す (2.2.1)
                           flashes: 宣言されたアニメーションの明滅を測る (2.3.1)
+                          ja-reading: 日本語の文章で、読み上げで誤って読まれそうな箇所を探す (1.3.2、3.1.6)
   --help                  この説明を表示する。
 
 環境変数 KIKORI_LANG、KIKORI_ALLOWED_HOSTS、KIKORI_ALLOWED_FRAME_HOSTS、KIKORI_FILE_ROOT、
@@ -104,6 +105,7 @@ const USAGE_EN = `Usage: kikori [options]
                           form-errors: submit forms with wrong input and record how errors are shown (3.3.1, 3.3.3, 3.3.4, 4.1.3)
                           time-limits: advance the clock and look for script-driven time limits (2.2.1)
                           flashes: measure the flashing of declared animations (2.3.1)
+                          ja-reading: find Japanese text that a screen reader is likely to misread (1.3.2, 3.1.6)
   --help                  Show this help.
 
 The same settings can be given with the environment variables KIKORI_LANG, KIKORI_ALLOWED_HOSTS,

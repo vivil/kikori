@@ -1,6 +1,8 @@
 import { probeForms, type FormsReport } from "./forms.js";
 import { probeMedia, seekMedia, type MediaInfo } from "./media.js";
+import { JA_READINGS } from "./jaReadings.js";
 import { getPlatform, withPage } from "./page.js";
+import { probeReading } from "./reading.js";
 import { getWebSettings, isExperimental } from "./settings.js";
 import { probeTimeLimits, type TimeReport } from "./timing.js";
 import { lang, tr } from "../i18n.js";
@@ -200,6 +202,20 @@ function guides(): Record<string, { question: string; failWhen: string; unsureWh
       failWhen: tr("lang 属性の言語と、その部分の文章の言語が違う。", "The language in the lang attribute differs from the language of that part's text."),
       unsureWhen: tr("その部分の文章が短く、複数の言語で通じる語で、言語を決められない。", "The text of the part is short or reads the same in several languages, so its language cannot be determined."),
     },
+    "3.1.6": {
+      question: tr(
+        "candidates は、読みが複数ある語です。それぞれ、前後の文 (context) から、スクリーンリーダーが別の読みで読むと意味が変わりますか。変わる場合、ルビや書き換えで読みを示していますか。",
+        "candidates lists words that have more than one reading. For each, judging from the surrounding text (context), would the meaning change if a screen reader chose the other reading? If so, is the reading shown, with ruby or by rewording?",
+      ),
+      failWhen: tr(
+        "別の読みで読まれると意味が変わる、または通じなくなる語があり、読みを示す手がかりがない。文脈から、どちらの読みでも意味が変わらない語は該当しない。",
+        "A word would change meaning, or stop making sense, when read the other way, and nothing shows its reading. A word whose meaning stays the same either way does not count.",
+      ),
+      unsureWhen: tr(
+        "前後の文が短く、書き手がどちらの読みを意図したかを決められない。実際にどちらで読まれるかは、スクリーンリーダーによって違うので、読まれ方そのものは決めなくてよい。",
+        "The surrounding text is too short to tell which reading the author meant. How it is actually read differs between screen readers, so you do not have to decide that.",
+      ),
+    },
     "3.3.1": {
       question: tr("入力の誤りを知らせるメッセージは、どの欄の何が誤りなのかを文章で伝えていますか。", "Do the error messages say in text which field is wrong and what is wrong with it?"),
       failWhen: tr("誤りのある欄が特定されていない、または何が誤りなのかが分からない。", "The field in error is not identified, or it is unclear what the error is."),
@@ -241,13 +257,14 @@ function guides(): Record<string, { question: string; failWhen: string; unsureWh
 }
 
 /** 判断材料を用意できる達成基準 */
-export const JUDGEABLE = ["1.1.1", "1.2.1", "1.2.2", "1.2.3", "1.2.5", "1.3.2", "1.3.3", "1.4.2", "1.4.5", "1.4.9", "1.4.11", "2.2.1", "2.3.1", "2.4.2", "2.4.4", "2.4.6", "2.4.9", "2.5.1", "2.5.2", "3.1.1", "3.1.2", "3.3.1", "3.3.3", "3.3.4", "4.1.3"];
+export const JUDGEABLE = ["1.1.1", "1.2.1", "1.2.2", "1.2.3", "1.2.5", "1.3.2", "1.3.3", "1.4.2", "1.4.5", "1.4.9", "1.4.11", "2.2.1", "2.3.1", "2.4.2", "2.4.4", "2.4.6", "2.4.9", "2.5.1", "2.5.2", "3.1.1", "3.1.2", "3.1.6", "3.3.1", "3.3.3", "3.3.4", "4.1.3"];
 
 /** 実験的な機能を有効にしたときだけ、材料を用意する達成基準 */
 const EXPERIMENTAL_CRITERIA = {
   media: ["1.2.1", "1.2.2", "1.2.3", "1.2.5", "1.4.2"],
   "form-errors": ["3.3.3", "3.3.4"],
   "time-limits": ["2.2.1"],
+  "ja-reading": ["3.1.6"],
 } as const;
 
 /** いまの設定で、判断材料を用意できる達成基準。起動時に有効にしていない実験的な機能のものは含めない。 */
@@ -325,8 +342,20 @@ export async function collectEvidence(options: EvidenceOptions): Promise<Evidenc
         )
       : [];
 
+    // 読みが複数ある語の候補。日本語の文章がないページでは、求められていない限り項目を返さない。
+    const reading = wanted.includes("3.1.6") ? await probeReading(page, JA_READINGS) : null;
+    if (!explicit && (reading?.candidates.length ?? 0) === 0) wanted = wanted.filter((id) => id !== "3.1.6");
+
     const evidenceFor: Record<string, Record<string, unknown>> = {
       "1.1.1": { images: raw.images },
+      "3.1.6": {
+        candidates: reading?.candidates ?? [],
+        truncated: reading?.truncated.includes("candidates") ?? false,
+        note: tr(
+          "誤って読まれることが知られている語の、短い一覧から探した候補です。網羅はしていません。ルビのある箇所は外しています。",
+          "These candidates come from a short list of words known to be misread. The list is not exhaustive. Text with ruby is left out.",
+        ),
+      },
       "1.2.1": mediaEvidence(["audio-only", "video-only"]),
       "1.2.2": mediaEvidence(["video-with-audio-track"]),
       "1.2.3": mediaEvidence(["video-with-audio-track"]),

@@ -5,6 +5,7 @@ import { checkAxe } from "./checks/axe.js";
 import { checkFormErrors } from "./checks/formErrors.js";
 import { checkInteraction } from "./checks/interaction.js";
 import { checkPresentation } from "./checks/presentation.js";
+import { checkJaReading } from "./checks/reading.js";
 import { auditSite } from "./checks/site.js";
 import { checkKeyboardFocus } from "./checks/focus.js";
 import { checkReflow } from "./checks/reflow.js";
@@ -53,7 +54,7 @@ async function respondWithImages(run: () => Promise<{ body: unknown; images: { d
 export function registerTools(server: McpServer): void {
   const platform = getPlatform();
   // 実験的な検査のツールは、起動時に有効にしたときだけ登録する。
-  const EXPERIMENTAL_TOOLS: Record<string, Experimental> = { check_form_errors: "form-errors", check_time_limits: "time-limits" };
+  const EXPERIMENTAL_TOOLS: Record<string, Experimental> = { check_form_errors: "form-errors", check_time_limits: "time-limits", check_ja_reading: "ja-reading" };
   const enabled = (name: string): boolean => !platform.unsupported.has(name) && (!(name in EXPERIMENTAL_TOOLS) || isExperimental(EXPERIMENTAL_TOOLS[name]!));
   // このプラットフォームで使えないツールは登録しない。
   const register = ((name: string, ...rest: unknown[]) => (enabled(name) ? (server.registerTool as (...args: unknown[]) => unknown)(name, ...rest) : undefined)) as typeof server.registerTool;
@@ -260,6 +261,20 @@ export function registerTools(server: McpServer): void {
       annotations,
     },
     (args) => respond(() => checkTimeLimits(args)),
+  );
+
+  register(
+    "check_ja_reading",
+    {
+      title: tr("日本語の読み上げの検査 (WCAG 1.3.2 / 3.1.6)", "Japanese reading check (WCAG 1.3.2 / 3.1.6)"),
+      description: tr(
+        "日本語の文章のうち、スクリーンリーダーが書き手の意図と違って読みそうな箇所を探す。1 文字ずつ空白や改行で区切った語は、達成基準 1.3.2 の要確認として返す。半角カタカナ、丸数字などの文字、見出しやリンクの名前の中の記号、文字で作った図、略して書いた日付は、WCAG の指摘とは分けて data.readingNotes に返す。読みが複数ある語の候補は data.ambiguousReadings に返す。対象は lang が ja の部分の横書きの文章で、ルビのある箇所は外す。実際にどう読まれるかは、スクリーンリーダーによって違う。",
+        "Looks for Japanese text that a screen reader is likely to read differently from what the author meant. Words written one character at a time with spaces or line breaks are returned as review items for 1.3.2. Half-width katakana, characters such as circled numbers, symbols in the names of headings and links, text art and abbreviated dates are returned apart from the WCAG findings, in data.readingNotes. Words with more than one reading are returned in data.ambiguousReadings. Only horizontal text in parts whose lang is ja is looked at, and text with ruby is left out. How the text is actually read depends on the screen reader.",
+      ),
+      inputSchema: { ...common, ...viewport },
+      annotations,
+    },
+    (args) => respond(() => checkJaReading(args)),
   );
 
   register(
