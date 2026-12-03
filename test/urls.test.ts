@@ -53,8 +53,13 @@ before(async () => {
     const path = new URL(req.url ?? "/", "http://x").pathname;
     seen.push(`${req.method} ${path}`);
     if (path === "/robots.txt") {
-      res.writeHead(200, { "content-type": "text/plain" }).end(`User-agent: *\nDisallow: /private/\nSitemap: ${otherOrigin}/sitemap.xml\nSitemap: ${origin}/more.xml.gz\n`);
+      res.writeHead(200, { "content-type": "text/plain" }).end(`User-agent: *\nDisallow: /private/\nSitemap: ${otherOrigin}/sitemap.xml\nSitemap: ${origin}/more.xml.gz\nSitemap: ${origin}/away.xml\n`);
     } else if (path === "/sitemap.xml") {
+      // 同じオリジンの中の転送には、付いていく。
+      res.writeHead(301, { location: "/maps/main.xml" }).end();
+    } else if (path === "/away.xml") {
+      res.writeHead(302, { location: `${otherOrigin}/away.xml` }).end();
+    } else if (path === "/maps/main.xml") {
       res
         .writeHead(200, { "content-type": "application/xml" })
         .end(
@@ -84,6 +89,8 @@ const paths = (urls: { url: string }[]): string[] => urls.map((each) => each.url
 test("URL の鍵: 計測用のクエリ、末尾のスラッシュ、クエリの並び、フラグメントの違いをまとめる", () => {
   assert.equal(urlKey("https://example.com/a/?utm_source=x&b=2&a=1#top"), urlKey("https://example.com/a?a=1&b=2"));
   assert.notEqual(urlKey("https://example.com/a?page=2"), urlKey("https://example.com/a"));
+  // ref は、内容を変える意味で使うサイトがあるので、まとめない。
+  assert.notEqual(urlKey("https://example.com/a?ref=top"), urlKey("https://example.com/a"));
   // SPA の画面を指すフラグメントは、別のページとして残す。
   assert.notEqual(urlKey("https://example.com/app#/settings"), urlKey("https://example.com/app#/profile"));
   assert.equal(urlKey("https://example.com/"), "https://example.com/");
@@ -197,6 +204,7 @@ test("複数の URL の検査: 渡された URL だけを開き、転送には�
   assert.equal(outcome("/gone")?.outcome, "redirected_out_of_scope");
   assert.equal(outcome("/gone")?.finalUrl, `${origin}/deeper`);
   assert.equal(outcome("/b")?.outcome, "audited");
+  assert.equal(outcome("/b")?.status, 200);
   assert.deepEqual(result.summary.pages, { audited: 2, duplicate_of: 1, redirected_out_of_scope: 1, could_not_open: 0, not_audited: 0 });
   // リンクはたどらない。転送の先は開くが、検査はしない。
   const opened = new Set(seen.filter((line) => line.startsWith("GET /") && !/favicon|x\.png/.test(line)));
@@ -230,12 +238,16 @@ test("複数の URL の検査: 範囲の外の URL が 1 つでもあれば何�
 });
 
 test("複数の URL の検査: 予算を使い切ったら、残りを not_audited にする", async () => {
-  const result = await auditUrls({ urls: [`${origin}/a`, `${origin}/deeper`], motion: false, budgetMinutes: 0.0001 });
+  const result = await auditUrls({ urls: [`${origin}/missing`, `${origin}/deeper`], motion: false, budgetMinutes: 0.0001 });
   assert.deepEqual(
     result.pages.map((each) => each.outcome),
     ["audited", "not_audited"],
   );
   assert.equal(result.pages[1]?.reason, "budget");
+  // エラーの応答で返されたページは、検査したうえで、そのことが分かるようにする。
+  assert.equal(result.pages[0]?.status, 404);
+  assert.match((result.pages[0]?.notes ?? []).join("\n"), /HTTP 404 で返されました/);
+  assert.match(result.notes.join("\n"), /1 件の URL は、エラーの応答/);
   assert.match(result.notes.join("\n"), /時間の予算/);
 });
 

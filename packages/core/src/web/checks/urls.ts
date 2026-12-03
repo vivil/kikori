@@ -96,6 +96,8 @@ export interface UrlResult {
   /** could_not_open と not_audited の理由 */
   reason?: string;
   title?: string;
+  /** 主たる応答の HTTP ステータス。400 以上なら、検査したのはエラーのページ */
+  status?: number;
   conformance?: { verdict: Verdict; explanation: string; counts: Record<CriterionStatus, number> };
   /** 不適合、要確認、判断が必要、のいずれかの達成基準。ほかの状態は counts で数だけ分かる。 */
   criteria?: CriterionRow[];
@@ -236,11 +238,20 @@ export async function auditUrls(options: AuditUrlsOptions): Promise<AuditUrlsRes
       );
       const urlChanges = audit.results.flatMap((result) => (result.urlChanged ? [{ check: result.check, ...result.urlChanged }] : []));
       const pageNotes = [...new Set(audit.results.flatMap((result) => result.notes ?? []))];
+      if (snapshot.status !== undefined && snapshot.status >= 400) {
+        pageNotes.unshift(
+          tr(
+            `このページは HTTP ${snapshot.status} で返されました。検査したのは、エラーのページです。URL が正しいかを確かめてください。`,
+            `This page was answered with HTTP ${snapshot.status}. What was audited is the error page. Check that the URL is right.`,
+          ),
+        );
+      }
       pages.push({
         requestedUrl: target.url,
         outcome: "audited",
         finalUrl,
         title: snapshot.title,
+        ...(snapshot.status !== undefined ? { status: snapshot.status } : {}),
         conformance: audit.conformance,
         criteria: audit.criteria.filter((row) => OPEN_STATUSES.includes(row.status)),
         findings,
@@ -265,6 +276,15 @@ export async function auditUrls(options: AuditUrlsOptions): Promise<AuditUrlsRes
     }
   }
   const audited = pages.filter((page) => page.outcome === "audited");
+  const errors = audited.filter((page) => (page.status ?? 0) >= 400).length;
+  if (errors > 0) {
+    notes.push(
+      tr(
+        `${errors} 件の URL は、エラーの応答 (HTTP 400 以上) で返されました。検査したのはエラーのページです。pages の status を見てください。`,
+        `${errors} URL(s) were answered with an error (HTTP 400 or above). What was audited is the error page. See status in pages.`,
+      ),
+    );
+  }
   if (count("not_audited") > 0) {
     notes.push(
       tr(

@@ -52,7 +52,7 @@ const MAX_RULES = 500;
 const EXAMPLES = 3;
 
 /** 広告や計測のためのクエリ。ページの内容を変えないので、同じページとみなす。 */
-const TRACKING = /^(utm_[a-z0-9_]+|gclid|fbclid|msclkid|yclid|mc_cid|mc_eid|_ga|ref)$/i;
+const TRACKING = /^(utm_[a-z0-9_]+|gclid|fbclid|msclkid|yclid|mc_cid|mc_eid|_ga)$/i;
 const SKIP_EXTENSIONS = /\.(pdf|zip|png|jpe?g|gif|svg|webp|avif|ico|mp4|webm|mp3|wav|csv|xlsx?|docx?|pptx?|xml|json|txt|css|js)$/i;
 /** 開くだけで状態が変わりそうな URL や、リンクの名前。 */
 const CAUTION = /log-?out|sign-?out|signoff|delete|remove|destroy|unsubscribe|cancel|withdraw|ログアウト|サインアウト|削除|退会|解約/i;
@@ -221,12 +221,31 @@ export function isDisallowed(robots: Robots, href: string): boolean {
   return best !== null && !best.allow;
 }
 
-/** 大きさと時間に上限を付けて、文章を取ってくる。転送には付いていかない。取れなければ null。 */
-async function fetchText(url: URL, maxBytes: number): Promise<string | null> {
+const MAX_REDIRECTS = 3;
+
+/** 取ってきた結果。text は中身、elsewhere は、よそのオリジンへ転送されたので読まなかったときの宛先のホスト。 */
+type Fetched = { text: string } | { elsewhere: string } | null;
+
+/**
+ * 大きさと時間に上限を付けて、文章を取ってくる。
+ * 転送には、同じオリジンで、許可されたホストの中にあるあいだだけ付いていく。取れなければ null。
+ */
+async function fetchText(start: URL, maxBytes: number): Promise<Fetched> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), FETCH_DEADLINE_MS);
   try {
-    const response = await fetch(url, { redirect: "manual", signal: controller.signal, headers: { accept: "application/xml,text/xml,text/plain,*/*;q=0.1" } });
+    let url = start;
+    let response: Response;
+    for (let hops = 0; ; hops++) {
+      response = await fetch(url, { redirect: "manual", signal: controller.signal, headers: { accept: "application/xml,text/xml,text/plain,*/*;q=0.1" } });
+      if (response.status < 300 || response.status >= 400) break;
+      const location = response.headers.get("location");
+      await response.body?.cancel().catch(() => undefined);
+      if (!location || hops >= MAX_REDIRECTS) return null;
+      const next = new URL(location, url);
+      if (next.origin !== start.origin || !isHostAllowed(next)) return { elsewhere: next.host };
+      url = next;
+    }
     if (!response.ok || !response.body) return null;
     const declared = Number(response.headers.get("content-length") ?? "0");
     if (declared > maxBytes) return null;
@@ -243,7 +262,7 @@ async function fetchText(url: URL, maxBytes: number): Promise<string | null> {
       }
       chunks.push(value);
     }
-    return Buffer.concat(chunks).toString("utf8");
+    return { text: Buffer.concat(chunks).toString("utf8") };
   } catch {
     return null;
   } finally {
@@ -311,8 +330,16 @@ export async function collectSiteUrls(options: CollectOptions): Promise<Collecte
 
   const http = start.protocol !== "file:";
   if (http) {
-    const text = await fetchText(new URL("/robots.txt", start), MAX_ROBOTS_BYTES);
-    if (text !== null) robots = parseRobots(text);
+    const fetched = await fetchText(new URL("/robots.txt", start), MAX_ROBOTS_BYTES);
+    if (fetched && "text" in fetched) robots = parseRobots(fetched.text);
+    else if (fetched) {
+      notes.push(
+        tr(
+          `robots.txt は、ほかのホスト (${fetched.elsewhere}) へ転送されたので読んでいません。disallowed の印は付いていません。`,
+          `robots.txt redirected to another host (${fetched.elsewhere}) and was not read. No URL is marked disallowed.`,
+        ),
+      );
+    }
   }
   add(start.href, "links");
   for (const listed of options.urls ?? []) add(listed, "listed");
@@ -323,6 +350,7 @@ export async function collectSiteUrls(options: CollectOptions): Promise<Collecte
     const elsewhere = new Set<string>();
     let read = 0;
     let children = 0;
+    let skippedIndexes = 0;
     while (queue.length > 0 && read < MAX_SITEMAPS) {
       const next = queue.shift()!;
       let target: URL;
@@ -342,10 +370,14 @@ export async function collectSiteUrls(options: CollectOptions): Promise<Collecte
         notes.push(tr(`圧縮された sitemap (${target.pathname}) は読んでいません。`, `A compressed sitemap (${target.pathname}) was not read.`));
         continue;
       }
-      const text = await fetchText(target, MAX_SITEMAP_BYTES);
-      if (text === null) continue;
+      const fetched = await fetchText(target, MAX_SITEMAP_BYTES);
+      if (fetched === null) continue;
+      if ("elsewhere" in fetched) {
+        elsewhere.add(fetched.elsewhere);
+        continue;
+      }
       read++;
-      const parsed = parseSitemap(text);
+      const parsed = parseSitemap(fetched.text);
       if (parsed.index) {
         // 索引は 1 段だけ開く。索引の中の索引は読まない。
         if (children === 0) {
@@ -353,7 +385,7 @@ export async function collectSiteUrls(options: CollectOptions): Promise<Collecte
             queue.push(loc);
             children++;
           }
-        }
+        } else skippedIndexes++;
         continue;
       }
       for (const loc of parsed.locs) add(loc, "sitemap");
@@ -363,6 +395,14 @@ export async function collectSiteUrls(options: CollectOptions): Promise<Collecte
         tr(
           `ほかのホスト (${[...elsewhere].slice(0, 5).join("、")}) にある sitemap は読んでいません。読むのは、起点と同じオリジンのものだけです。`,
           `Sitemaps on other hosts (${[...elsewhere].slice(0, 5).join(", ")}) were not read. Only sitemaps on the origin of the start page are read.`,
+        ),
+      );
+    }
+    if (skippedIndexes > 0) {
+      notes.push(
+        tr(
+          `sitemap の索引は、最初の 1 つだけを開きました。ほかの ${skippedIndexes} つの索引が指す sitemap は読んでいません。`,
+          `Only the first sitemap index was opened. The sitemaps that ${skippedIndexes} other index(es) point to were not read.`,
         ),
       );
     }
