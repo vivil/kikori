@@ -91,7 +91,7 @@ const en: Content = {
   },
   checks: {
     heading: "Ten tools, one status per success criterion",
-    lead: "Run the whole audit, or one check while you fix one thing.",
+    lead: "Run the whole audit, or one check while you fix one thing. Five more checks, for video and audio, form errors, time limits, flashes and how Japanese text is read aloud, are off by default and can be turned on with --experimental.",
     caption: "The tools kikori provides",
     columns: ["Tool", "Success criteria", "What it does"],
     rows: [
@@ -129,8 +129,8 @@ const en: Content = {
     optionsLink: "Startup options",
   },
   mobile: {
-    heading: "Android apps, experimentally",
-    body: "kikori-mobile is a separate package that reads the screen of an Android app through adb. It reports unnamed controls, small touch targets and reading-order mismatches, with the same criterion numbers and statuses.",
+    heading: "On an Android device, experimentally",
+    body: "kikori-mobile is a separate package that runs the same checks in a browser on an Android device connected through adb. Pages are checked with the device's own engine, fonts and screen size. It does not inspect native apps.",
     link: "kikori-mobile on GitHub",
   },
   footer: {
@@ -213,7 +213,7 @@ const ja: Content = {
   },
   checks: {
     heading: "用意している 10 個のツール",
-    lead: "検証は 1 回でまとめて実行できます。1 か所を直している最中なら、関係する検査だけを実行することもできます。",
+    lead: "検証は 1 回でまとめて実行できます。1 か所を直している最中なら、関係する検査だけを実行することもできます。このほかに、既定ではオフの検査が 5 つあります。動画と音声、フォームのエラー、時間制限、閃光、日本語の読み上げが対象で、--experimental で有効にできます。",
     caption: "kikori が提供するツール",
     columns: ["ツール", "対象の達成基準", "できること"],
     rows: [
@@ -251,8 +251,8 @@ const ja: Content = {
     optionsLink: "起動時のオプション",
   },
   mobile: {
-    heading: "Android アプリにも試験的に対応",
-    body: "kikori-mobile は kikori とは別のパッケージで、adb 経由で Android アプリの画面を読み取ります。名前の付いていない操作部品、小さすぎるタッチターゲット、読み上げ順のずれを報告します。達成基準の番号と結果の種類は kikori と共通です。",
+    heading: "Android の実機でも試験的に検証",
+    body: "kikori-mobile は kikori とは別のパッケージで、adb でつないだ Android 端末のブラウザで、同じ検査を実行します。端末のエンジン、フォント、画面の大きさのままでページを確かめられます。ネイティブアプリの画面は対象外です。",
     link: "kikori-mobile を GitHub で見る",
   },
   footer: {
