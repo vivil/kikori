@@ -35,6 +35,7 @@ Three tools in kikori are not in kikori-mobile.
 | `check_reflow` | It reproduces a desktop screen zoomed to 400% by narrowing the viewport to 320px. A mobile browser shows a page without a viewport declaration at a wide width, scaled down, so the same method does not apply |
 | `check_keyboard_focus` | The step that compares focus indicators in screenshots does not work under device conditions yet |
 | `audit_site` | Auditing several pages has not been verified in a browser on a device yet |
+| `list_site_urls`, `audit_urls` | Experimental (`site-scope`). Collecting candidate URLs and auditing several URLs have not been verified in a browser on a device yet |
 
 `audit_page` skips `check_reflow` and `check_keyboard_focus` and says so in the result. Check the criteria they cover (1.4.4, 1.4.10, 2.1.1, 2.4.3, 2.4.7 and others) with kikori.
 
@@ -76,7 +77,7 @@ Which browser is used and which hosts are checked are decided by a person at sta
 | `--allow-host <host>` | `KIKORI_ALLOWED_HOSTS` | Host that may be opened. Repeatable, or comma-separated. When omitted, only `localhost` and `127.0.0.1` may be opened. `*` means every host |
 | `--allow-frame-host <host>` | `KIKORI_ALLOWED_FRAME_HOSTS` | Host that iframes in the page may load. `self` means the host of the audited page, `*` means any host. When omitted, every iframe load is blocked |
 | `--storage-state <path>` | `KIKORI_STORAGE_STATE` | File holding a logged-in state (Playwright storageState format) |
-| `--experimental <name>` | `KIKORI_EXPERIMENTAL` | Turns on an experimental check: `media`, `form-errors`, `time-limits`, `flashes`, `ja-reading` or `states`. Repeatable, or comma-separated. They are described in the [kikori README](https://github.com/vivil/kikori/blob/main/README.md#experimental-checks), and none of them has been run on a device yet |
+| `--experimental <name>` | `KIKORI_EXPERIMENTAL` | Turns on an experimental check: `media`, `form-errors`, `time-limits`, `flashes`, `ja-reading`, `states` or `site-scope`. Repeatable, or comma-separated. They are described in the [kikori README](https://github.com/vivil/kikori/blob/main/README.md#experimental-checks), and none of them has been run on a device yet |
 
 Options take precedence over environment variables.
 

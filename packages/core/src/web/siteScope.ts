@@ -1,0 +1,441 @@
+import { tr } from "../i18n.js";
+import { assertAllowedUrl, withPage } from "./page.js";
+import { getWebSettings, isHostAllowed } from "./settings.js";
+
+/**
+ * 検査する URL の候補を集める。集めるだけで、検査はしない。
+ *
+ * どのページを検査するかは、人が決める。ここでは、決めるための一覧を作る。
+ * - 候補にするのは、起点と同じオリジンで、起動時に許可したホストにある URL だけ。
+ * - リンクをたどるために開くページの数と深さには、上限がある。
+ * - ログイン状態を読み込んでいるときは、起点のページより先を開かない。
+ * - ログアウトや削除を思わせる URL と、robots.txt が拒む URL は、たどるためには開かない。候補には、印を付けて残す。
+ */
+
+/** 候補の出どころ。links はページのリンク、sitemap は sitemap.xml、listed は利用者が渡した一覧 */
+export type Source = "links" | "sitemap" | "listed";
+
+export interface Candidate {
+  /** 最初に見つかった形の URL。フラグメントは、画面の指定とみなせるものだけを残す */
+  url: string;
+  from: Source[];
+  /** ログアウトや削除を思わせる。開くだけで状態が変わるかもしれない */
+  caution?: true;
+  /** robots.txt が拒んでいる */
+  disallowed?: true;
+}
+
+export interface CandidateGroup {
+  /** パスの形。数字や識別子の部分は {id} に、クエリの値は {…} に置き換える */
+  pattern: string;
+  count: number;
+  /** この形の URL の例。audit_urls にそのまま渡せる */
+  examples: string[];
+  from: Source[];
+  caution?: true;
+  disallowed?: true;
+}
+
+export const MAX_CANDIDATES = 500;
+/** これより多いときは、パスの形ごとにまとめて返す */
+export const LIST_UP_TO = 30;
+export const MAX_DEPTH = 3;
+/** リンクを集めるために開くページの数の上限 */
+export const MAX_CRAWLED = 30;
+const MAX_SITEMAPS = 5;
+const MAX_SITEMAP_BYTES = 1024 * 1024;
+const MAX_ROBOTS_BYTES = 256 * 1024;
+const FETCH_DEADLINE_MS = 3000;
+const MAX_LOCS = 5000;
+const MAX_URL_LENGTH = 2048;
+const MAX_RULES = 500;
+const EXAMPLES = 3;
+
+/** 広告や計測のためのクエリ。ページの内容を変えないので、同じページとみなす。 */
+const TRACKING = /^(utm_[a-z0-9_]+|gclid|fbclid|msclkid|yclid|mc_cid|mc_eid|_ga|ref)$/i;
+const SKIP_EXTENSIONS = /\.(pdf|zip|png|jpe?g|gif|svg|webp|avif|ico|mp4|webm|mp3|wav|csv|xlsx?|docx?|pptx?|xml|json|txt|css|js)$/i;
+/** 開くだけで状態が変わりそうな URL や、リンクの名前。 */
+const CAUTION = /log-?out|sign-?out|signoff|delete|remove|destroy|unsubscribe|cancel|withdraw|ログアウト|サインアウト|削除|退会|解約/i;
+
+/** SPA の画面を指すフラグメントか。#/ や #! で始まるものは、画面の指定とみなす。 */
+const isRoute = (hash: string): boolean => hash.startsWith("#/") || hash.startsWith("#!");
+
+/** 開くときに使う形にそろえる。画面の指定でないフラグメントを落とす。URL として読めなければ null。 */
+export function cleanUrl(href: string): string | null {
+  try {
+    const url = new URL(href);
+    if (!isRoute(url.hash)) url.hash = "";
+    return url.href;
+  } catch {
+    return null;
+  }
+}
+
+/** 候補として見せる形にそろえる。開くときの形から、計測用のクエリも落とす。 */
+function tidyUrl(href: string): string | null {
+  const cleaned = cleanUrl(href);
+  if (!cleaned) return null;
+  const url = new URL(cleaned);
+  for (const name of [...new Set(url.searchParams.keys())]) if (TRACKING.test(name)) url.searchParams.delete(name);
+  return url.href;
+}
+
+/**
+ * 同じページを同じ文字列にそろえた、見分けるための鍵。
+ * 末尾のスラッシュ、計測用のクエリ、クエリの並び順、画面の指定でないフラグメントの違いを無視する。
+ */
+export function urlKey(href: string): string {
+  const url = new URL(href);
+  if (!isRoute(url.hash)) url.hash = "";
+  if (url.pathname.length > 1 && url.pathname.endsWith("/")) url.pathname = url.pathname.slice(0, -1);
+  const kept = [...url.searchParams.entries()].filter(([name]) => !TRACKING.test(name));
+  kept.sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+  url.search = "";
+  for (const [name, value] of kept) url.searchParams.append(name, value);
+  return url.href;
+}
+
+/** http から https に上がっただけで、ほかは同じ URL か。 */
+export function onlySchemeUpgraded(requestedKey: string, finalKey: string): boolean {
+  if (!requestedKey.startsWith("http://") || !finalKey.startsWith("https://")) return false;
+  return `https://${requestedKey.slice("http://".length)}` === finalKey;
+}
+
+/** パスの形。数字だけの部分、UUID、長い 16 進の並びを {id} に、クエリの値を {…} に置き換える。 */
+export function patternOf(href: string): string {
+  const url = new URL(href);
+  const ID = /^(\d+|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|[0-9a-f]{16,}|\d{4}-\d{2}-\d{2})$/i;
+  const path = url.pathname
+    .split("/")
+    .map((part) => (ID.test(part) ? "{id}" : part))
+    .join("/");
+  const names = [...new Set([...url.searchParams.keys()].filter((name) => !TRACKING.test(name)))].sort();
+  const query = names.length > 0 ? `?${names.map((name) => `${name}={…}`).join("&")}` : "";
+  return `${path}${query}${isRoute(url.hash) ? url.hash : ""}`;
+}
+
+/** 候補を、パスの形ごとにまとめる。 */
+export function groupCandidates(candidates: Candidate[]): CandidateGroup[] {
+  const groups = new Map<string, CandidateGroup>();
+  for (const candidate of candidates) {
+    const pattern = patternOf(candidate.url);
+    const group = groups.get(pattern) ?? { pattern, count: 0, examples: [], from: [] };
+    group.count++;
+    if (group.examples.length < EXAMPLES) group.examples.push(candidate.url);
+    for (const source of candidate.from) if (!group.from.includes(source)) group.from.push(source);
+    if (candidate.caution) group.caution = true;
+    if (candidate.disallowed) group.disallowed = true;
+    groups.set(pattern, group);
+  }
+  return [...groups.values()];
+}
+
+const decodeEntities = (text: string): string =>
+  text.replace(/&(amp|lt|gt|quot|apos);/g, (_, name: string) => ({ amp: "&", lt: "<", gt: ">", quot: '"', apos: "'" })[name] ?? "");
+
+/**
+ * sitemap から、loc の中身を取り出す。XML の解釈器は使わない。実体を展開しないので、外部実体は働かない。
+ * 文字を先頭から 1 回たどるだけで、取り出す数と長さに上限がある。
+ */
+export function parseSitemap(text: string): { index: boolean; locs: string[] } {
+  const index = text.includes("<sitemapindex");
+  const locs: string[] = [];
+  let at = 0;
+  while (locs.length < MAX_LOCS) {
+    const open = text.indexOf("<loc>", at);
+    if (open < 0) break;
+    const close = text.indexOf("</loc>", open + 5);
+    if (close < 0) break;
+    at = close + 6;
+    if (close - open - 5 > MAX_URL_LENGTH) continue;
+    let value = text.slice(open + 5, close).trim();
+    if (value.startsWith("<![CDATA[") && value.endsWith("]]>")) value = value.slice(9, -3).trim();
+    else value = decodeEntities(value);
+    if (value !== "") locs.push(value);
+  }
+  return { index, locs };
+}
+
+export interface Robots {
+  sitemaps: string[];
+  /** すべてのクローラーに向けた Disallow と Allow */
+  rules: { allow: boolean; path: string }[];
+}
+
+/** robots.txt から、Sitemap の行と、すべてのクローラーに向けた決まりを読む。 */
+export function parseRobots(text: string): Robots {
+  const sitemaps: string[] = [];
+  const rules: Robots["rules"] = [];
+  let applies = false;
+  let lastWasAgent = false;
+  for (const raw of text.split(/\r?\n/, 5000)) {
+    const line = raw.split("#", 1)[0]!.trim();
+    const colon = line.indexOf(":");
+    if (colon < 0) continue;
+    const field = line.slice(0, colon).trim().toLowerCase();
+    const value = line.slice(colon + 1).trim();
+    if (field === "sitemap") {
+      if (value.length <= MAX_URL_LENGTH && sitemaps.length < MAX_SITEMAPS) sitemaps.push(value);
+    } else if (field === "user-agent") {
+      // 続けて並んだ User-agent は、同じ組に属する。
+      applies = lastWasAgent ? applies || value === "*" : value === "*";
+      lastWasAgent = true;
+      continue;
+    } else if ((field === "disallow" || field === "allow") && applies && value !== "" && value.length <= MAX_URL_LENGTH && rules.length < MAX_RULES) {
+      rules.push({ allow: field === "allow", path: value });
+    }
+    lastWasAgent = false;
+  }
+  return { sitemaps, rules };
+}
+
+/** 決まりの書き方 (* と末尾の $) に、パスが当てはまるか。先頭から順に探すだけなので、長い入力でも遅くならない。 */
+function matchesRule(rule: string, path: string): boolean {
+  const anchored = rule.endsWith("$");
+  const parts = (anchored ? rule.slice(0, -1) : rule).split("*");
+  let at = 0;
+  for (const [index, part] of parts.entries()) {
+    if (index === 0) {
+      if (!path.startsWith(part)) return false;
+      at = part.length;
+      continue;
+    }
+    const last = index === parts.length - 1;
+    if (last && anchored) return path.length - part.length >= at && path.endsWith(part);
+    const found = path.indexOf(part, at);
+    if (found < 0) return false;
+    at = found + part.length;
+  }
+  return !anchored || at === path.length;
+}
+
+/** robots.txt が、この URL を拒んでいるか。いちばん長く当てはまる決まりに従う。 */
+export function isDisallowed(robots: Robots, href: string): boolean {
+  const url = new URL(href);
+  const path = url.pathname + url.search;
+  let best: { allow: boolean; path: string } | null = null;
+  for (const rule of robots.rules) {
+    if (!matchesRule(rule.path, path)) continue;
+    if (!best || rule.path.length > best.path.length || (rule.path.length === best.path.length && rule.allow)) best = rule;
+  }
+  return best !== null && !best.allow;
+}
+
+/** 大きさと時間に上限を付けて、文章を取ってくる。転送には付いていかない。取れなければ null。 */
+async function fetchText(url: URL, maxBytes: number): Promise<string | null> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), FETCH_DEADLINE_MS);
+  try {
+    const response = await fetch(url, { redirect: "manual", signal: controller.signal, headers: { accept: "application/xml,text/xml,text/plain,*/*;q=0.1" } });
+    if (!response.ok || !response.body) return null;
+    const declared = Number(response.headers.get("content-length") ?? "0");
+    if (declared > maxBytes) return null;
+    const reader = response.body.getReader();
+    const chunks: Uint8Array[] = [];
+    let size = 0;
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      size += value.byteLength;
+      if (size > maxBytes) {
+        await reader.cancel().catch(() => undefined);
+        return null;
+      }
+      chunks.push(value);
+    }
+    return Buffer.concat(chunks).toString("utf8");
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+export interface CollectOptions {
+  url: string;
+  sources?: ("links" | "sitemap")[];
+  /** リンクをたどる深さ。1 は、起点のページにあるリンクまで。 */
+  depth?: number;
+  /** 利用者が渡した一覧。候補に加える。 */
+  urls?: string[];
+  waitForSelector?: string;
+  waitMs?: number;
+}
+
+export interface Collected {
+  start: string;
+  candidates: Candidate[];
+  truncated: boolean;
+  /** リンクを集めるために開いたページの数 */
+  crawled: number;
+  notes: string[];
+}
+
+/** 起点から、検査する URL の候補を集める。 */
+export async function collectSiteUrls(options: CollectOptions): Promise<Collected> {
+  const start = assertAllowedUrl(options.url);
+  const sources = options.sources ?? ["links", "sitemap"];
+  const depth = Math.max(0, Math.min(options.depth ?? 1, MAX_DEPTH));
+  const notes: string[] = [];
+  const found = new Map<string, Candidate>();
+  let truncated = false;
+
+  // file: の URL はオリジンを比べられないので、同じディレクトリ以下を同じサイトとみなす。
+  const base = start.href.slice(0, start.href.lastIndexOf("/") + 1);
+  const inScope = (url: URL): boolean => {
+    if (start.protocol === "file:") return url.protocol === "file:" && url.href.startsWith(base);
+    return url.origin === start.origin && isHostAllowed(url);
+  };
+  let robots: Robots = { sitemaps: [], rules: [] };
+  const add = (href: string, source: Source, name = ""): Candidate | null => {
+    const cleaned = href.length <= MAX_URL_LENGTH ? tidyUrl(href.trim()) : null;
+    if (!cleaned) return null;
+    const url = new URL(cleaned);
+    if (!inScope(url) || SKIP_EXTENSIONS.test(url.pathname)) return null;
+    const key = urlKey(cleaned);
+    const existing = found.get(key);
+    if (existing) {
+      if (!existing.from.includes(source)) existing.from.push(source);
+      return existing;
+    }
+    if (found.size >= MAX_CANDIDATES) {
+      truncated = true;
+      return null;
+    }
+    const candidate: Candidate = { url: cleaned, from: [source] };
+    if (CAUTION.test(`${url.pathname}${url.search} ${name}`)) candidate.caution = true;
+    if (start.protocol !== "file:" && isDisallowed(robots, cleaned)) candidate.disallowed = true;
+    found.set(key, candidate);
+    return candidate;
+  };
+
+  const http = start.protocol !== "file:";
+  if (http) {
+    const text = await fetchText(new URL("/robots.txt", start), MAX_ROBOTS_BYTES);
+    if (text !== null) robots = parseRobots(text);
+  }
+  add(start.href, "links");
+  for (const listed of options.urls ?? []) add(listed, "listed");
+
+  if (sources.includes("sitemap") && http) {
+    const queue: string[] = [new URL("/sitemap.xml", start).href, ...robots.sitemaps];
+    const seen = new Set<string>();
+    const elsewhere = new Set<string>();
+    let read = 0;
+    let children = 0;
+    while (queue.length > 0 && read < MAX_SITEMAPS) {
+      const next = queue.shift()!;
+      let target: URL;
+      try {
+        target = new URL(next, start);
+      } catch {
+        continue;
+      }
+      if (seen.has(target.href)) continue;
+      seen.add(target.href);
+      // 読むのは、起点と同じオリジンにある sitemap だけ。
+      if (target.origin !== start.origin || !isHostAllowed(target)) {
+        elsewhere.add(target.host);
+        continue;
+      }
+      if (/\.gz$/i.test(target.pathname)) {
+        notes.push(tr(`圧縮された sitemap (${target.pathname}) は読んでいません。`, `A compressed sitemap (${target.pathname}) was not read.`));
+        continue;
+      }
+      const text = await fetchText(target, MAX_SITEMAP_BYTES);
+      if (text === null) continue;
+      read++;
+      const parsed = parseSitemap(text);
+      if (parsed.index) {
+        // 索引は 1 段だけ開く。索引の中の索引は読まない。
+        if (children === 0) {
+          for (const loc of parsed.locs) {
+            queue.push(loc);
+            children++;
+          }
+        }
+        continue;
+      }
+      for (const loc of parsed.locs) add(loc, "sitemap");
+    }
+    if (elsewhere.size > 0) {
+      notes.push(
+        tr(
+          `ほかのホスト (${[...elsewhere].slice(0, 5).join("、")}) にある sitemap は読んでいません。読むのは、起点と同じオリジンのものだけです。`,
+          `Sitemaps on other hosts (${[...elsewhere].slice(0, 5).join(", ")}) were not read. Only sitemaps on the origin of the start page are read.`,
+        ),
+      );
+    }
+    if (queue.length > 0) notes.push(tr(`sitemap は ${MAX_SITEMAPS} つまで読みました。残りは読んでいません。`, `Up to ${MAX_SITEMAPS} sitemaps were read. The rest were not.`));
+  }
+
+  let crawled = 0;
+  if (sources.includes("links")) {
+    // ログイン状態のままリンクをたどると、ログアウトや削除のような操作のリンクを開きかねない。
+    const loggedIn = getWebSettings().storageState !== null;
+    const maxDepth = loggedIn ? Math.min(depth, 1) : depth;
+    if (loggedIn && depth > 1) {
+      notes.push(
+        tr(
+          "ログイン状態を読み込んでいるため、リンクは起点のページのものだけを集めました。その先のページは開いていません。",
+          "A login state is loaded, so only the links on the start page were collected. Pages beyond it were not opened.",
+        ),
+      );
+    }
+    let level: string[] = [start.href];
+    const opened = new Set<string>();
+    let unopened = 0;
+    for (let at = 0; at < maxDepth && level.length > 0; at++) {
+      const next: string[] = [];
+      for (const pageUrl of level) {
+        if (crawled >= MAX_CRAWLED) {
+          unopened++;
+          continue;
+        }
+        const key = urlKey(pageUrl);
+        if (opened.has(key)) continue;
+        opened.add(key);
+        crawled++;
+        const links = await withPage(
+          { url: pageUrl, viewport: { width: 1280, height: 720 }, ...(options.waitForSelector ? { waitForSelector: options.waitForSelector } : {}), ...(options.waitMs ? { waitMs: options.waitMs } : {}) },
+          (page) => page.evaluate(collectLinks),
+        ).catch(() => null);
+        if (!links) {
+          if (at === 0) throw new Error(tr(`起点のページを開けませんでした: ${pageUrl}`, `The start page could not be opened: ${pageUrl}`));
+          continue;
+        }
+        for (const link of links) {
+          const candidate = add(link.href, "links", link.name);
+          // 印の付いた URL は、リンクを集めるためには開かない。
+          if (candidate && !candidate.caution && !candidate.disallowed && !opened.has(urlKey(candidate.url))) next.push(candidate.url);
+        }
+      }
+      level = next;
+    }
+    if (unopened > 0) {
+      notes.push(
+        tr(
+          `リンクを集めるために開くのは ${MAX_CRAWLED} ページまでです。${unopened} ページは開いておらず、その先のリンクは集めていません。`,
+          `At most ${MAX_CRAWLED} pages are opened to collect links. ${unopened} page(s) were not opened, and the links beyond them were not collected.`,
+        ),
+      );
+    }
+  }
+
+  if (truncated) {
+    notes.push(tr(`候補が上限の ${MAX_CANDIDATES} 件に達したので、そこで打ち切りました。`, `The candidates reached the limit of ${MAX_CANDIDATES}, and collection stopped there.`));
+  }
+  return { start: cleanUrl(start.href) ?? start.href, candidates: [...found.values()], truncated, crawled, notes };
+}
+
+/** ブラウザ側で実行する。ページの中のリンクと、その名前を集める。 */
+function collectLinks(): { href: string; name: string }[] {
+  const links: { href: string; name: string }[] = [];
+  for (const a of document.querySelectorAll<HTMLAnchorElement>("a[href]")) {
+    if (links.length >= 2000) break;
+    if (!/^(https?|file):$/.test(a.protocol) || a.hasAttribute("download")) continue;
+    const name = (a.getAttribute("aria-label") ?? a.textContent ?? "").replace(/\s+/g, " ").trim().slice(0, 80);
+    links.push({ href: a.href, name });
+  }
+  return links;
+}

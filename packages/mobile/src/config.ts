@@ -64,6 +64,7 @@ const USAGE_JA = `使い方: kikori-mobile --browser <パッケージ名> [オ�
                           flashes: 宣言されたアニメーションの明滅を測る (2.3.1)
                           ja-reading: 日本語の文章で、読み上げで誤って読まれそうな箇所を探す (1.3.2、3.1.6)
                           states: 開閉を宣言している部品を押して、現れた内容を調べる (4.1.2、2.4.3 など)
+                          site-scope: 検査する URL の候補を集め、決まった URL だけを検査して、URL ごとの結果を返す (端末では使えない)
   --help                  この説明を表示する。
 
 環境変数 KIKORI_ANDROID_BROWSER、KIKORI_ANDROID_SERIAL、KIKORI_LANG、KIKORI_ALLOWED_HOSTS、
@@ -95,6 +96,7 @@ const USAGE_EN = `Usage: kikori-mobile --browser <package> [options]
                           flashes: measure the flashing of declared animations (2.3.1)
                           ja-reading: find Japanese text that a screen reader is likely to misread (1.3.2, 3.1.6)
                           states: press controls that declare they open something and check what appears (4.1.2, 2.4.3 and others)
+                          site-scope: collect candidate URLs, audit only the ones decided on, and report per URL (not available on a device)
   --help                  Show this help.
 
 The same settings can be given with the environment variables KIKORI_ANDROID_BROWSER,

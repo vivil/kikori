@@ -1,4 +1,5 @@
 import { tr } from "../i18n.js";
+import { AsyncLocalStorage } from "node:async_hooks";
 import { readFileSync } from "node:fs";
 import type { Browser, BrowserContext, BrowserContextOptions, Page, WebSocketRoute } from "playwright";
 import { installHelpers } from "./helpers.js";
@@ -89,6 +90,17 @@ export function assertAllowedUrl(raw: string): URL {
   if (url.protocol === "file:") return getPlatform().resolveFile(url);
   if (!isHostAllowed(url)) throw new Error(hostNotAllowed(url));
   return url;
+}
+
+/** 検査の間にページの URL が変わったかを、見張るかどうか。見張るのは、求められたときだけ。 */
+const urlWatch = new AsyncLocalStorage<{ same: (before: string, after: string) => boolean }>();
+
+/**
+ * この中で行う検査について、検査の間にページの URL が変わったら、その検査の結果に urlChanged を付ける。
+ * same は、2 つの URL を同じページとみなすかを決める。
+ */
+export function watchingUrlChanges<T>(same: (before: string, after: string) => boolean, run: () => Promise<T>): Promise<T> {
+  return urlWatch.run({ same }, run);
 }
 
 const frozen = new WeakSet<Page>();
@@ -327,8 +339,14 @@ export async function withPage<T>(options: PageOptions, run: (page: Page) => Pro
       );
     }
     assertStayed();
+    const startedAt = page.url();
     const result = await run(page);
     assertStayed();
+    // 検査の間に別の画面へ移っていたら、どちらの画面の結果かを決められない。そのことを結果に残す。
+    const watching = urlWatch.getStore();
+    if (watching && typeof result === "object" && result !== null && "check" in result && !watching.same(startedAt, page.url())) {
+      (result as { urlChanged?: { from: string; to: string } }).urlChanged = { from: startedAt, to: page.url() };
+    }
     // 結果の viewport は検査が求めた値なので、違う大きさで開いたときは実際の値に置き換える。
     if (opened.viewport && typeof result === "object" && result !== null && "viewport" in result) (result as { viewport: unknown }).viewport = opened.viewport;
     if (opened.note) addNote(result, opened.note);

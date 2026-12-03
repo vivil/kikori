@@ -86,6 +86,8 @@ const UNSUPPORTED = new Map<string, () => string>([
     "check_keyboard_focus",
     () => tr("フォーカスの表示を画像で比べる処理が、端末の画面の条件ではまだ動きません。", "The step that compares focus indicators in screenshots does not work under the screen conditions of a device yet."),
   ],
+  ["list_site_urls", () => tr("検査する URL の候補を集めるしくみは、端末のブラウザではまだ確かめていません。", "Collecting candidate URLs has not been verified in a browser on a device yet.")],
+  ["audit_urls", () => tr("複数の URL の検査は、端末のブラウザではまだ確かめていません。ページごとに audit_page を使ってください。", "Auditing several URLs has not been verified in a browser on a device yet. Use audit_page for each page.")],
   ["audit_site", () => tr("複数のページをたどる監査は、端末のブラウザではまだ確かめていません。ページごとに audit_page を使ってください。", "Auditing several pages has not been verified in a browser on a device yet. Use audit_page for each page.")],
 ]);
 

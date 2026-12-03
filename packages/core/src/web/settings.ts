@@ -35,8 +35,9 @@ export interface WebSettings {
  * - flashes: 宣言されたアニメーションの明滅を測る (2.3.1)
  * - ja-reading: 日本語の文章で、スクリーンリーダーが誤って読みそうな箇所を探す (1.3.2、3.1.6)
  * - states: 開閉を宣言している部品を押して、現れた内容を調べる (4.1.2、2.4.3 と、axe が調べる達成基準)
+ * - site-scope: 検査する URL の候補を集め、決まった URL だけを 1 つずつ検査して、URL ごとの結果を返す
  */
-export const EXPERIMENTAL = ["media", "form-errors", "time-limits", "flashes", "ja-reading", "states"] as const;
+export const EXPERIMENTAL = ["media", "form-errors", "time-limits", "flashes", "ja-reading", "states", "site-scope"] as const;
 export type Experimental = (typeof EXPERIMENTAL)[number];
 
 /** 既定で開いてよいホスト。開発サーバーの検査は、設定なしでできるようにする。 */

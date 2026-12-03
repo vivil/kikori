@@ -35,6 +35,7 @@ kikori にあって kikori-mobile にないツールは、次の 3 つです。
 | `check_reflow` | PC の画面を 400% に拡大した状態を、表示幅を 320px に狭めて再現する検査です。モバイルのブラウザは、viewport の指定がないページを広い幅のまま縮小して表示するので、同じ方法では確かめられません |
 | `check_keyboard_focus` | フォーカスの表示を画像で比べる処理が、端末の条件ではまだ動きません |
 | `audit_site` | 複数のページをたどる監査は、端末のブラウザではまだ確かめていません |
+| `list_site_urls`、`audit_urls` | 実験的な機能 (`site-scope`)。URL の候補の収集と、複数の URL の検査は、端末のブラウザではまだ確かめていません |
 
 `audit_page` は、`check_reflow` と `check_keyboard_focus` を飛ばし、飛ばしたことを結果に書きます。この 2 つが調べる達成基準 (1.4.4、1.4.10、2.1.1、2.4.3、2.4.7 など) は、kikori で確かめてください。
 
@@ -76,7 +77,7 @@ kikori-mobile は標準入出力で通信する MCP サーバーです。MCP に
 | `--allow-host <ホスト>` | `KIKORI_ALLOWED_HOSTS` | 開いてよいホスト。複数回の指定と、カンマ区切りができます。指定しないときは、`localhost` と `127.0.0.1` だけを開きます。`*` はすべてのホストを表します |
 | `--allow-frame-host <ホスト>` | `KIKORI_ALLOWED_FRAME_HOSTS` | ページの中の iframe が読み込んでよいホスト。`self` は検査しているページと同じホスト、`*` はすべてのホストを表します。指定しないときは、iframe の読み込みをすべて止めます |
 | `--storage-state <パス>` | `KIKORI_STORAGE_STATE` | ログイン済みの状態を保存したファイル (Playwright の storageState 形式) |
-| `--experimental <名前>` | `KIKORI_EXPERIMENTAL` | 実験的な検査を有効にします。`media`、`form-errors`、`time-limits`、`flashes`、`ja-reading`、`states` を指定できます。複数回の指定と、カンマ区切りができます。内容は [kikori の README](https://github.com/vivil/kikori/blob/main/README.ja.md#実験的な検査) を参照。どれも、実機ではまだ動かしていません |
+| `--experimental <名前>` | `KIKORI_EXPERIMENTAL` | 実験的な検査を有効にします。`media`、`form-errors`、`time-limits`、`flashes`、`ja-reading`、`states`、`site-scope` を指定できます。複数回の指定と、カンマ区切りができます。内容は [kikori の README](https://github.com/vivil/kikori/blob/main/README.ja.md#実験的な検査) を参照。どれも、実機ではまだ動かしていません |
 
 オプションと環境変数の両方があるときは、オプションを使います。
 

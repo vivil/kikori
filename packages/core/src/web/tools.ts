@@ -12,6 +12,7 @@ import { checkReflow } from "./checks/reflow.js";
 import { checkStates } from "./checks/states.js";
 import { checkTextSpacing } from "./checks/textSpacing.js";
 import { checkTimeLimits } from "./checks/timing.js";
+import { auditUrls, listSiteUrls } from "./checks/urls.js";
 import { captureScreenshot, collectEvidence, judgeable } from "./evidence.js";
 import { tr } from "../i18n.js";
 import { getPlatform } from "./page.js";
@@ -55,7 +56,7 @@ async function respondWithImages(run: () => Promise<{ body: unknown; images: { d
 export function registerTools(server: McpServer): void {
   const platform = getPlatform();
   // 実験的な検査のツールは、起動時に有効にしたときだけ登録する。
-  const EXPERIMENTAL_TOOLS: Record<string, Experimental> = { check_form_errors: "form-errors", check_time_limits: "time-limits", check_ja_reading: "ja-reading", check_states: "states" };
+  const EXPERIMENTAL_TOOLS: Record<string, Experimental> = { check_form_errors: "form-errors", check_time_limits: "time-limits", check_ja_reading: "ja-reading", check_states: "states", list_site_urls: "site-scope", audit_urls: "site-scope" };
   const enabled = (name: string): boolean => !platform.unsupported.has(name) && (!(name in EXPERIMENTAL_TOOLS) || isExperimental(EXPERIMENTAL_TOOLS[name]!));
   // このプラットフォームで使えないツールは登録しない。
   const register = ((name: string, ...rest: unknown[]) => (enabled(name) ? (server.registerTool as (...args: unknown[]) => unknown)(name, ...rest) : undefined)) as typeof server.registerTool;
@@ -389,6 +390,60 @@ export function registerTools(server: McpServer): void {
       annotations,
     },
     (args) => respond(() => auditSite(args)),
+  );
+
+  register(
+    "list_site_urls",
+    {
+      title: tr("検査する URL の候補の収集", "Collect candidate URLs to audit"),
+      description: tr(
+        "起点のページから、検査する URL の候補を集めて返す。検査はしない。候補は、起点と同じオリジンで、起動時に許可したホストにある URL だけ。集める元は、ページのリンク (深さは depth、既定は 1) と sitemap.xml。計測用のクエリや末尾のスラッシュの違いは、同じページとしてまとめる。30 件を超えたら、パスの形ごとに件数と例をまとめて返す。500 件で打ち切り、そのことを返す。ログイン状態を読み込んでいるときは、起点のページより先を開かない。ログアウトや削除を思わせる URL には caution、robots.txt が拒む URL には disallowed の印が付き、どちらもリンクを集めるためには開かない。返ってきた一覧は利用者に見せて、検査する URL を決めてもらうこと。決まった URL だけを audit_urls に渡す。",
+        "Collects, from a start page, the URLs that could be audited. It audits nothing. Candidates are only URLs on the origin of the start page and on a host allowed at startup. They come from links on pages (to the depth given, default 1) and from sitemap.xml. URLs that differ only in tracking parameters or a trailing slash are merged. Above 30 candidates they are grouped by the shape of their paths, with a count and examples. Collection stops at 500 and says so. With a login state loaded, no page beyond the start page is opened. URLs that suggest logging out or deleting are marked caution and URLs that robots.txt disallows are marked disallowed; neither is opened to collect links. Show the list to the user and let them decide which URLs to audit, then pass only those to audit_urls.",
+      ),
+      inputSchema: {
+        ...common,
+        url: z.string().describe(tr("起点のページの URL。", "URL of the start page.")),
+        sources: z
+          .array(z.enum(["links", "sitemap"]))
+          .optional()
+          .describe(tr("候補を集める元。既定値は links と sitemap の両方。", "Where to collect candidates from. Default: both links and sitemap.")),
+        depth: z.number().int().min(0).max(3).optional().describe(tr("リンクをたどる深さ。1 は、起点のページにあるリンクまで。既定値は 1、上限は 3。", "How deep to follow links. 1 means the links on the start page. Default 1, at most 3.")),
+        urls: z
+          .array(z.string())
+          .max(500)
+          .optional()
+          .describe(tr("利用者が挙げた URL。候補に加えて、同じページを指すものをまとめる。", "URLs the user listed. They are added to the candidates, and ones pointing to the same page are merged.")),
+      },
+      annotations,
+    },
+    (args) => respond(() => listSiteUrls(args)),
+  );
+
+  register(
+    "audit_urls",
+    {
+      title: tr("決まった URL だけの WCAG の監査", "WCAG audit of the listed URLs only"),
+      description: tr(
+        "渡された URL だけを 1 つずつ監査し、URL ごとの結果を返す。リンクはたどらず、途中で対象を増やさない。利用者が検査すると決めた URL だけを渡すこと。候補は list_site_urls で集められる。各 URL に audit_page と同じ検査を行い、pages に URL ごとの状態、未解決の達成基準、指摘を返す。指摘には、どの状態で見つかったか (state) が付く。着いた先が一覧のほかの URL なら duplicate_of、一覧にない URL なら redirected_out_of_scope として記録し、検査しない (http から https に上がっただけのときは検査する)。検査の間に URL が変わった検査は、不適合を要確認に下げて、そのことを書く。summary は URL ごとの結果の要約で、サイト全体の適合の判定ではない。1 回に 20 URL まで。時間の予算 (budgetMinutes) を使い切ると、残りは not_audited になる。judgments には url を付けて渡す。",
+        "Audits only the URLs given, one at a time, and returns a result for each. It follows no links and adds no targets on the way. Pass only the URLs the user decided to audit; list_site_urls collects candidates. Each URL gets the same checks as audit_page, and pages holds, per URL, its status, its open criteria and its findings. Each finding says in which state it was found (state). A URL that lands on another URL in the list is recorded as duplicate_of, and one that lands outside the list as redirected_out_of_scope; neither is audited (a move from http to https alone is followed). A check during which the URL changed has its failures lowered to review items, and says so. summary sums up the per-URL results and is not a verdict on the site as a whole. At most 20 URLs per call. When the time budget (budgetMinutes) runs out, the rest are not_audited. Give each judgment its url.",
+      ),
+      inputSchema: {
+        urls: z.array(z.string()).min(1).max(100).describe(tr("監査する URL の一覧。20 件まで。", "The URLs to audit. At most 20.")),
+        waitForSelector: common.waitForSelector,
+        waitMs: common.waitMs,
+        level,
+        wcag,
+        judgments: z
+          .array(z.object({ url: z.string(), id: z.string(), verdict: z.enum(["pass", "fail", "inapplicable", "unsure"]), reason: z.string(), evidence: z.string().optional() }))
+          .optional()
+          .describe(tr("URL ごとの判断。url に、判断が当てはまるページの URL を入れる。ほかは audit_page の judgments と同じ。", "Judgments per URL. url names the page a judgment applies to. The rest is as in the judgments of audit_page.")),
+        budgetMinutes: z.number().int().min(1).max(60).optional().describe(tr("全体にかける時間の予算 (分)。既定値は 15。", "Time budget for the whole call, in minutes. Default 15.")),
+        motion,
+        ...media,
+      },
+      annotations,
+    },
+    (args) => respond(() => auditUrls(args)),
   );
 
 }
