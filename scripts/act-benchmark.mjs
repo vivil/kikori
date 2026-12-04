@@ -54,6 +54,14 @@ const axeRulesFor = new Map();
 for (const rule of axe.getRules()) {
   for (const id of rule.actIds ?? []) axeRulesFor.set(id, [...(axeRulesFor.get(id) ?? []), rule.ruleId]);
 }
+// axe-core rules that test what an ACT rule tests without declaring it. Without these, a failure that
+// axe-core does report on the rule's test cases would be counted as missed. Each entry was measured on
+// the rule's own test cases before it was added: it must not raise a false alarm.
+const AXE_UNDECLARED = {
+  "2t702h": ["summary-name"], // Summary element has non-empty accessible name
+  bc4a75: ["list"], // ARIA required owned elements: a list whose children are not list items
+};
+for (const [id, rules] of Object.entries(AXE_UNDECLARED)) axeRulesFor.set(id, [...new Set([...(axeRulesFor.get(id) ?? []), ...rules])]);
 
 // kikori's own checks that test the same thing as an ACT rule: the check to run, and the success
 // criterion under which it reports. Checks that share a criterion with a rule but look at something
@@ -354,6 +362,8 @@ ${data.testcases} test cases from ${data.rules.length} rules, of which ${a.expec
 
 The first three columns are what everyone gets by default. The last two are measured with the experimental checks turned on (\`--experimental media,form-errors,time-limits,flashes,extra-reviews\`), which are off unless asked for. Of those checks only \`media\` and \`extra-reviews\` have ACT rules to be measured against; form errors, time limits and flashes have none, so these columns say nothing about them. \`extra-reviews\` only ever flags for review, which is why the automatic column with \`--experimental\` gains review flags and no reported failures.
 
+An axe-core finding counts for an ACT rule when axe-core declares that its rule implements it. Two axe-core rules test what an ACT rule tests without declaring it, and are mapped by hand: \`summary-name\` to the rule about \`summary\` names (2t702h) and \`list\` to the rule about required owned elements (bc4a75). Before this mapping, the four failures they report were counted as missed in every column, axe-core's included. Neither mapping adds a false alarm or a review flag on the rules' test cases.
+
 The columns of automatic checks are fully automatic and anyone can reproduce them. The columns with a model's judgment add the step kikori is designed around: the calling model judges the criteria that need a judgment about meaning, from the evidence kikori collects.
 
 ### How the columns with a model's judgment were produced
@@ -361,7 +371,6 @@ The columns of automatic checks are fully automatic and anyone can reproduce the
 - Claude was the judging model, run as a separate agent. It judged ${judgedCases} test cases from ${judgedRules.length} rules. It was given only what \`collect_evidence\` returns, including its instructions, and screenshots where the criterion is visual.
 - The expected outcomes were hidden. The page titles, which give them away, were masked, and the cases were ordered by test case id.
 - The judgment follows kikori's rules: a failing judgment has to point to the evidence it relies on, and the model answers unsure when the material is not enough. An unsure answer counts as flagged for review, not as a failure.
-- Four of the failures counted as missed are reported by kikori as failures all the same: the three of the rule about \`summary\` names (2t702h, through axe-core's \`summary-name\`) and one of the rule about required owned elements (bc4a75, through \`list\`). Those axe-core rules do not declare the ACT rule, and this benchmark counts an axe-core finding only when they do. The mapping was left as it is.
 - The judging was done in two rounds. After the first round the guidance for 2.4.4, 2.4.6 and 3.3.1 was reworded, and only the five rules that use that guidance were judged again, with the outcomes hidden as before. The other rules keep their first-round judgments, and five rules whose material and guidance did not change keep the judgments of the earlier run. So the column mixes rounds; a cleaner run would judge every rule again after any change to the guidance.
 - The judgments are in [act-judgments.json](act-judgments.json), and \`scripts/act-judge-sheet.mjs\` prepares the same material for another model or a person.
 - A model's judgment is not reproducible in the way the automatic columns are. Another model, or the same model on another day, will give different numbers. Read the column as one measured run.

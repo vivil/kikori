@@ -2,7 +2,7 @@
 
 How axe-core on its own and kikori compare with the expected outcomes of the [W3C ACT Rules test cases](https://www.w3.org/WAI/standards-guidelines/act/rules/).
 
-- Generated: 2026-12-03, with kikori 0.4.0 and axe-core 4.14.1
+- Generated: 2026-12-04, with kikori 0.4.0 and axe-core 4.14.1
 - Source: https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases.json (1211 test cases)
 - Reproduce: `npm run benchmark:act`. The raw numbers are in [act-results.json](act-results.json).
 
@@ -12,17 +12,19 @@ How axe-core on its own and kikori compare with the expected outcomes of the [W3
 
 | | axe-core alone | kikori, automatic checks | kikori with a model's judgment | kikori with `--experimental`, automatic checks | kikori with `--experimental` and a model's judgment |
 |---|---|---|---|---|---|
-| Rules covered | 37 | 43 | 56 | 44 | 62 |
-| Expected failures reported as failures | 162 | 179 | 235 | 179 | 243 |
+| Rules covered | 38 | 44 | 57 | 45 | 63 |
+| Expected failures reported as failures | 166 | 183 | 239 | 183 | 247 |
 | Expected failures only flagged for review | 15 | 32 | 39 | 40 | 55 |
-| Expected failures missed | 126 | 92 | 29 | 84 | 5 |
+| Expected failures missed | 122 | 88 | 25 | 80 | 1 |
 | False alarms | 0 | 1 | 7 | 1 | 7 |
-| Precision | 100.0% | 99.4% | 97.1% | 99.4% | 97.2% |
-| Recall | 53.5% | 59.1% | 77.6% | 59.1% | 80.2% |
-| Recall counting review flags | 58.4% | 69.6% | 90.4% | 72.3% | 98.3% |
+| Precision | 100.0% | 99.5% | 97.2% | 99.5% | 97.2% |
+| Recall | 54.8% | 60.4% | 78.9% | 60.4% | 81.5% |
+| Recall counting review flags | 59.7% | 71.0% | 91.7% | 73.6% | 99.7% |
 | Test cases that could not be run | 4 | 0 | 0 | 0 | 0 |
 
 The first three columns are what everyone gets by default. The last two are measured with the experimental checks turned on (`--experimental media,form-errors,time-limits,flashes,extra-reviews`), which are off unless asked for. Of those checks only `media` and `extra-reviews` have ACT rules to be measured against; form errors, time limits and flashes have none, so these columns say nothing about them. `extra-reviews` only ever flags for review, which is why the automatic column with `--experimental` gains review flags and no reported failures.
+
+An axe-core finding counts for an ACT rule when axe-core declares that its rule implements it. Two axe-core rules test what an ACT rule tests without declaring it, and are mapped by hand: `summary-name` to the rule about `summary` names (2t702h) and `list` to the rule about required owned elements (bc4a75). Before this mapping, the four failures they report were counted as missed in every column, axe-core's included. Neither mapping adds a false alarm or a review flag on the rules' test cases.
 
 The columns of automatic checks are fully automatic and anyone can reproduce them. The columns with a model's judgment add the step kikori is designed around: the calling model judges the criteria that need a judgment about meaning, from the evidence kikori collects.
 
@@ -31,7 +33,6 @@ The columns of automatic checks are fully automatic and anyone can reproduce the
 - Claude was the judging model, run as a separate agent. It judged 265 test cases from 20 rules. It was given only what `collect_evidence` returns, including its instructions, and screenshots where the criterion is visual.
 - The expected outcomes were hidden. The page titles, which give them away, were masked, and the cases were ordered by test case id.
 - The judgment follows kikori's rules: a failing judgment has to point to the evidence it relies on, and the model answers unsure when the material is not enough. An unsure answer counts as flagged for review, not as a failure.
-- Four of the failures counted as missed are reported by kikori as failures all the same: the three of the rule about `summary` names (2t702h, through axe-core's `summary-name`) and one of the rule about required owned elements (bc4a75, through `list`). Those axe-core rules do not declare the ACT rule, and this benchmark counts an axe-core finding only when they do. The mapping was left as it is.
 - The judging was done in two rounds. After the first round the guidance for 2.4.4, 2.4.6 and 3.3.1 was reworded, and only the five rules that use that guidance were judged again, with the outcomes hidden as before. The other rules keep their first-round judgments, and five rules whose material and guidance did not change keep the judgments of the earlier run. So the column mixes rounds; a cleaner run would judge every rule again after any change to the guidance.
 - The judgments are in [act-judgments.json](act-judgments.json), and `scripts/act-judge-sheet.mjs` prepares the same material for another model or a person.
 - A model's judgment is not reproducible in the way the automatic columns are. Another model, or the same model on another day, will give different numbers. Read the column as one measured run.
@@ -69,7 +70,7 @@ Each cell gives failures found / flagged for review / false alarms. A dash means
 | [Video element visual content has strict accessible alternative](https://www.w3.org/WAI/standards-guidelines/act/rules/1ec09b/) | 1.2.5 | 3 | - | - | - | - | 0 / 3 / 0 |
 | [Audio and visuals of video element have transcript](https://www.w3.org/WAI/standards-guidelines/act/rules/1a02b0/) | 1.2.8 | 4 | - | - | - | - | 3 / 1 / 0 |
 | [Headers attribute specified on a cell refers to cells in the same table element](https://www.w3.org/WAI/standards-guidelines/act/rules/a25f45/) | 1.3.1 | 4 | 4 / 0 / 0 | 4 / 0 / 0 | 4 / 0 / 0 | 4 / 0 / 0 | 4 / 0 / 0 |
-| [ARIA required owned elements](https://www.w3.org/WAI/standards-guidelines/act/rules/bc4a75/) | 1.3.1 | 10 | 9 / 0 / 0 | 9 / 0 / 0 | 9 / 0 / 0 | 9 / 0 / 0 | 9 / 0 / 0 |
+| [ARIA required owned elements](https://www.w3.org/WAI/standards-guidelines/act/rules/bc4a75/) | 1.3.1 | 10 | 10 / 0 / 0 | 10 / 0 / 0 | 10 / 0 / 0 | 10 / 0 / 0 | 10 / 0 / 0 |
 | [Table header cell has assigned cells](https://www.w3.org/WAI/standards-guidelines/act/rules/d0f69e/) | 1.3.1 | 3 | 0 / 2 / 0 | 0 / 2 / 0 | 0 / 2 / 0 | 0 / 3 / 0 | 0 / 3 / 0 |
 | [ARIA required context role](https://www.w3.org/WAI/standards-guidelines/act/rules/ff89c9/) | 1.3.1 | 4 | 4 / 0 / 0 | 4 / 0 / 0 | 4 / 0 / 0 | 4 / 0 / 0 | 4 / 0 / 0 |
 | [Content has alternative for visual reference](https://www.w3.org/WAI/standards-guidelines/act/rules/9bd38c/) | 1.3.3 | 4 | - | - | 3 / 1 / 0 | - | 3 / 1 / 0 |
@@ -111,7 +112,7 @@ Each cell gives failures found / flagged for review / false alarms. A dash means
 | [Element with lang attribute has valid language tag](https://www.w3.org/WAI/standards-guidelines/act/rules/de46e4/) | 3.1.2 | 9 | 9 / 0 / 0 | 9 / 0 / 0 | 9 / 0 / 0 | 9 / 0 / 0 | 9 / 0 / 0 |
 | [HTML element language subtag matches language](https://www.w3.org/WAI/standards-guidelines/act/rules/off6ek/) | 3.1.2 | 4 | - | - | 4 / 0 / 0 | - | 4 / 0 / 0 |
 | [Error message describes invalid form field value](https://www.w3.org/WAI/standards-guidelines/act/rules/36b590/) | 3.3.1 | 5 | - | - | 3 / 2 / 0 | - | 3 / 2 / 0 |
-| [Summary element has non-empty accessible name](https://www.w3.org/WAI/standards-guidelines/act/rules/2t702h/) | 4.1.2 | 3 | - | - | - | - | - |
+| [Summary element has non-empty accessible name](https://www.w3.org/WAI/standards-guidelines/act/rules/2t702h/) | 4.1.2 | 3 | 3 / 0 / 0 | 3 / 0 / 0 | 3 / 0 / 0 | 3 / 0 / 0 | 3 / 0 / 0 |
 | [Element with presentational children has no focusable content](https://www.w3.org/WAI/standards-guidelines/act/rules/307n5z/) | 4.1.2 | 5 | 5 / 0 / 0 | 5 / 0 / 0 | 5 / 0 / 0 | 5 / 0 / 0 | 5 / 0 / 0 |
 | [Iframe elements with identical accessible names have equivalent purpose](https://www.w3.org/WAI/standards-guidelines/act/rules/4b1c6c/) | 4.1.2 | 4 | 0 / 1 / 0 | 0 / 1 / 0 | 0 / 1 / 0 | 0 / 4 / 0 | 0 / 4 / 0 |
 | [Element with aria-hidden has no content in sequential focus navigation](https://www.w3.org/WAI/standards-guidelines/act/rules/6cfa84/) | 4.1.2 | 6 | 5 / 1 / 0 | 5 / 1 / 0 | 5 / 1 / 0 | 5 / 1 / 0 | 5 / 1 / 0 |
