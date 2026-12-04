@@ -80,7 +80,7 @@ The audits target WCAG 2.2 by default. Pass `wcag: "2.1"` to audit against WCAG 
 
 Whether a text alternative matches the image, or whether a heading describes what follows, cannot be decided mechanically. The calling model judges these criteria as follows.
 
-1. Run `audit_page`. Criteria that need a judgment come back as `needs_judgment`.
+1. Run `audit_page`. Criteria that need a judgment come back as `needs_judgment`. Some always do, even when the automated checks found nothing, because those checks only see that something is there, not whether it fits: text alternatives (1.1.1), reading order (1.3.2), sensory characteristics (1.3.3), images of text (1.4.5, 1.4.9), page titles (2.4.2), link purpose (2.4.4, 2.4.9), headings and labels (2.4.6) and language (3.1.1, 3.1.2).
 2. Run `collect_evidence`. Each criterion comes with a question (`question`), the failure condition (`failWhen`), when to answer `unsure` (`unsureWhen`) and the material (`evidence`), plus a full-page screenshot.
 3. Use `capture_screenshot` to zoom in on an element when detail is needed.
 4. Run `audit_page` again with the decisions in `judgments`.

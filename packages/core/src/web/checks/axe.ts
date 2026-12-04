@@ -6,6 +6,9 @@ import { withPage } from "../page.js";
 import { findCriterion, inVersion, withinLevel, type Level, type SuccessCriterion, type WcagVersion } from "../../criteria.js";
 import { summarize, type CheckResult, type Finding } from "../../types.js";
 
+/** axe のルールが対象外でも、達成基準が対象外とは言えないもの */
+const INAPPLICABLE_SAYS_NOTHING = ["3.1.2"];
+
 export interface AxeOptions {
   url: string;
   /** 目標とする適合レベル。既定値は AA。 */
@@ -135,7 +138,8 @@ export async function runAxe(page: Page, options: { level: Level; wcag: WcagVers
   const ids = (rules: AxeRuleResult[]): Set<string> =>
     new Set(rules.flatMap((r) => criteriaFromTags(r.tags)).filter(inScope).map((sc) => sc.id));
   const checked = ids([...results.passes, ...results.violations, ...results.incomplete]);
-  const inapplicable = [...ids(results.inapplicable)].filter((id) => !checked.has(id));
+  // axe の 3.1.2 のルールは lang 属性の付いた部分だけを見る。そうした部分がなくても、別の言語の文章がないとは言えない。
+  const inapplicable = [...ids(results.inapplicable)].filter((id) => !checked.has(id) && !INAPPLICABLE_SAYS_NOTHING.includes(id));
   return {
     findings,
     notes,

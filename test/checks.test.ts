@@ -188,7 +188,8 @@ test("監査: 全達成基準の状態を返し、適合とは判定しない", 
   assert.equal(aa.conformance.counts.fail, 0);
   const status = (id: string): string | undefined => aa.criteria.find((c) => c.id === id)?.status;
   assert.equal(status("1.4.10"), "no_issue_found");
-  assert.equal(status("2.4.2"), "no_issue_found");
+  // タイトルや lang の値があるだけでは、内容に合っているかは分からない。判断待ちにする。
+  for (const id of ["2.4.2", "3.1.1", "3.1.2"]) assert.equal(status(id), "needs_judgment", id);
   assert.equal(status("1.2.2"), "inapplicable");
   assert.equal(status("3.2.3"), "manual");
   assert.equal(status("2.4.11"), "no_issue_found");
