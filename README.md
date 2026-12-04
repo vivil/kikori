@@ -80,7 +80,7 @@ The audits target WCAG 2.2 by default. Pass `wcag: "2.1"` to audit against WCAG 
 
 Whether a text alternative matches the image, or whether a heading describes what follows, cannot be decided mechanically. The calling model judges these criteria as follows.
 
-1. Run `audit_page`. Criteria that need a judgment come back as `needs_judgment`.
+1. Run `audit_page`. Criteria that need a judgment come back as `needs_judgment`. Some always do, even when the automated checks found nothing, because those checks only see that something is there, not whether it fits: text alternatives (1.1.1), reading order (1.3.2), sensory characteristics (1.3.3), images of text (1.4.5, 1.4.9), page titles (2.4.2), link purpose (2.4.4, 2.4.9), headings and labels (2.4.6) and language (3.1.1, 3.1.2).
 2. Run `collect_evidence`. Each criterion comes with a question (`question`), the failure condition (`failWhen`), when to answer `unsure` (`unsureWhen`) and the material (`evidence`), plus a full-page screenshot.
 3. Use `capture_screenshot` to zoom in on an element when detail is needed.
 4. Run `audit_page` again with the decisions in `judgments`.
@@ -392,6 +392,7 @@ There are two severities.
 
 - Reflow compares 320px wide against a 1280px baseline. Text that is already clipped at the baseline is not reported.
 - Text spacing compares before and after the style override. Text that already overlaps is not reported.
+- An element that gives up focus as soon as Tab moves it there, for example with `onfocus="blur()"`, is reported as a failure of 2.1.1 and 2.4.7 (WCAG failure F55), and the Tab sequence goes on past it. Such elements are listed in `droppedFocus`, not in the sequence.
 - Focus indicators are detected by comparing a screenshot taken while focused with one taken right after blurring. Because focus is removed once along the way, results can be off on pages that show a validation error on `blur`. On a page where something keeps moving (scripts, videos, GIFs), kikori takes one more screenshot without focus and leaves the moving part out of the comparison. When the whole element keeps moving, it cannot tell and reports the element for review. A change that happens to fall between the screenshots can still be missed.
 - Iframe loads are blocked by default. Even when allowed with `--allow-frame-host`, elements inside iframes are outside the axe and focus checks.
 - Line length is an estimate that counts a CJK character as 1em and a Latin character as 0.5em.

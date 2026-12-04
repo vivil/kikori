@@ -88,8 +88,13 @@ export async function checkKeyboardFocus(options: FocusOptions): Promise<CheckRe
     let popups = 0;
     page.on("popup", () => popups++);
     const startUrl = withoutHash(page.url());
+    // フォーカスを受けた直後に自ら外す要素 (onfocus="blur()" など) は、Tab を押した後に調べてもフォーカスが残っていない。
+    // その要素を見落とさないよう、フォーカスを受けた要素を記録し、Tab を押すたびに見る。
+    await page.evaluate(recordFocusin);
+    const dropped = new Set<string>();
 
     for (let step = 1; step <= maxSteps; step++) {
+      await page.evaluate(() => window.__kikoriFocusin?.splice(0));
       await page.keyboard.press("Tab");
       // フォーカスを受け取っただけでページが移動したり、新しいウィンドウが開いたりしないかを見る。
       await page.waitForTimeout(30);
@@ -107,9 +112,18 @@ export async function checkKeyboardFocus(options: FocusOptions): Promise<CheckRe
       const state = await page.evaluate(inspectFocus);
 
       if (state.kind === "none") {
-        // フォーカスが文書の先頭に戻った。一巡したとみなす。
-        completed = true;
-        break;
+        const lost = await page.evaluate(describeDroppedFocus);
+        if (!lost) {
+          // どの要素もフォーカスを受けなかった。最後の要素を過ぎて、文書の外に出たとみなす。
+          completed = true;
+          break;
+        }
+        // 要素がフォーカスを受けた直後に外した。ブラウザは外れた位置から次の Tab を続けるので、走査は止めない。
+        if (!dropped.has(lost.selector)) {
+          dropped.add(lost.selector);
+          if (dropped.size <= MAX_REPORTED) findings.push(...droppedFocusFindings(lost));
+        }
+        continue;
       }
       if (state.isFrame && previous?.index === state.index) {
         // iframe の中を移動している間は、外側からは同じ要素に見える。
@@ -178,8 +192,16 @@ export async function checkKeyboardFocus(options: FocusOptions): Promise<CheckRe
     if (!completed && sequence.length >= maxSteps) {
       notes.push(tr(`Tab キーを ${maxSteps} 回押してもフォーカスが一巡しなかったため、途中で打ち切りました。maxSteps を増やすと続きを検査できます。`, `Focus did not complete a cycle within ${maxSteps} Tab presses, so the check was cut short. Raise maxSteps to continue.`));
     }
-    if (sequence.length === 0) {
+    if (sequence.length === 0 && dropped.size === 0) {
       notes.push(tr("Tab キーでフォーカスできる要素が見つかりませんでした。", "No element could be focused with the Tab key."));
+    }
+    if (dropped.size > 0) {
+      notes.push(
+        tr(
+          `${dropped.size} 個の要素が、フォーカスを受けた直後にそれを外しました。これらは順序の一覧に含めていません。${dropped.size > MAX_REPORTED ? `指摘は最初の ${MAX_REPORTED} 個だけです。` : ""}`,
+          `${dropped.size} elements gave up focus as soon as they received it. They are not listed in the sequence.${dropped.size > MAX_REPORTED ? ` Only the first ${MAX_REPORTED} are reported.` : ""}`,
+        ),
+      );
     }
 
     if (contextChanged) {
@@ -192,7 +214,7 @@ export async function checkKeyboardFocus(options: FocusOptions): Promise<CheckRe
         summary: summarize(findings),
         findings,
         checked: ["3.2.1"],
-        data: { completedCycle: false, focusableCount: sequence.length, sequence },
+        data: { completedCycle: false, focusableCount: sequence.length, sequence, droppedFocus: [...dropped] },
         notes,
       };
     }
@@ -236,10 +258,64 @@ export async function checkKeyboardFocus(options: FocusOptions): Promise<CheckRe
       summary: summarize(findings),
       findings,
       checked: ["2.1.1", "2.1.2", "2.4.3", "2.4.7", "2.4.11", "2.4.12", "2.4.13", "3.2.1"],
-      data: { completedCycle: completed, focusableCount: sequence.length, sequence },
+      data: { completedCycle: completed, focusableCount: sequence.length, sequence, droppedFocus: [...dropped] },
       ...(notes.length > 0 ? { notes } : {}),
     };
   });
+}
+
+/** フォーカスを受けた直後に外した要素について、2.1.1 と 2.4.7 の不適合を作る (WCAG の失敗例 F55)。 */
+function droppedFocusFindings(lost: ElementInfo): Finding[] {
+  const details = { text: lost.text, technique: "F55" };
+  return [
+    {
+      sc: SC.keyboard,
+      severity: "fail",
+      selector: lost.selector,
+      message: tr(
+        "Tab キーでフォーカスが来た直後に、フォーカスが外れます (onfocus で blur() を呼ぶなど)。キーボードではこの要素を操作できません。フォーカスを外す処理を取り除いてください。",
+        "Focus leaves this element as soon as Tab moves it there, for example because blur() is called on focus. It cannot be operated from the keyboard. Remove the code that takes focus away.",
+      ),
+      details,
+    },
+    {
+      sc: SC.focusVisible,
+      severity: "fail",
+      selector: lost.selector,
+      message: tr(
+        "フォーカスがすぐに外れるため、この要素にフォーカス表示が現れません。",
+        "Focus leaves this element at once, so no focus indicator can appear on it.",
+      ),
+      details,
+    },
+  ];
+}
+
+declare global {
+  interface Window {
+    /** Tab を押してからフォーカスを受けた要素 */
+    __kikoriFocusin?: Element[];
+  }
+}
+
+/** ブラウザ側で実行する。フォーカスを受けた要素を記録し始める。 */
+function recordFocusin(): void {
+  if (window.__kikoriFocusin) return;
+  const log: Element[] = [];
+  window.__kikoriFocusin = log;
+  // focusin は、要素が focus の処理の中でフォーカスを外すと発生しないことがある。
+  // focus を捕捉の段階で聞けば、要素自身の処理より先に記録できる。
+  document.addEventListener("focus", (event) => log.push(event.target as Element), true);
+}
+
+/** ブラウザ側で実行する。直前の Tab でフォーカスを受け、もう手放している要素があれば、その情報を返す。 */
+function describeDroppedFocus(): ElementInfo | null {
+  const log = window.__kikoriFocusin ?? [];
+  for (let i = log.length - 1; i >= 0; i--) {
+    const el = log[i];
+    if (el && el.isConnected && el !== document.body && el !== document.documentElement && el !== document.activeElement) return window.__kikori.describe(el);
+  }
+  return null;
 }
 
 function withoutHash(url: string): string {

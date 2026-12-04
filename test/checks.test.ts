@@ -64,6 +64,31 @@ test("フォーカス: 順序の一覧を返し、正の tabindex を要確認�
   assert.ok(has(result, "2.4.3", "review", "#jump"));
 });
 
+test("フォーカス: 受けた直後に外す要素を、2.1.1 と 2.4.7 の不適合として報告し、走査を続ける", async () => {
+  const result = await checkKeyboardFocus({ url: fixture("focus-drop.html") });
+  for (const selector of ["#drop-first", "#drop-mid", "#drop-last"]) {
+    assert.ok(has(result, "2.1.1", "fail", selector), `${selector} の 2.1.1`);
+    assert.ok(has(result, "2.4.7", "fail", selector), `${selector} の 2.4.7`);
+  }
+  const sequence = result.data?.sequence as { selector: string }[];
+  assert.deepEqual(
+    sequence.map((s) => s.selector),
+    ["#keep-a", "#keep-b"],
+  );
+  assert.deepEqual(result.data?.droppedFocus, ["#drop-first", "#drop-mid", "#drop-last"]);
+  assert.equal(result.data?.completedCycle, true);
+  assert.ok(!result.findings.some((f) => ["#keep-a", "#keep-b"].includes(f.selector)), "フォーカスを保つ要素には指摘を出さない");
+});
+
+test("フォーカス: すべての要素がフォーカスを外しても、フォーカスできる要素がないとは言わない", async () => {
+  const result = await checkKeyboardFocus({ url: fixture("focus-drop-all.html") });
+  assert.ok(has(result, "2.1.1", "fail", "#only-a"));
+  assert.ok(has(result, "2.1.1", "fail", "#only-b"));
+  assert.deepEqual(result.data?.sequence, []);
+  assert.equal(result.data?.completedCycle, true);
+  assert.ok(!(result.notes ?? []).some((n) => /No element could be focused|フォーカスできる要素が見つかりません/.test(n)));
+});
+
 test("フォーカス: キーボードで届かない操作部品を報告する", async () => {
   const result = await checkKeyboardFocus({ url: fixture("focus-bad.html") });
   assert.ok(has(result, "2.1.1", "fail", "#fake-button"));
@@ -163,7 +188,8 @@ test("監査: 全達成基準の状態を返し、適合とは判定しない", 
   assert.equal(aa.conformance.counts.fail, 0);
   const status = (id: string): string | undefined => aa.criteria.find((c) => c.id === id)?.status;
   assert.equal(status("1.4.10"), "no_issue_found");
-  assert.equal(status("2.4.2"), "no_issue_found");
+  // タイトルや lang の値があるだけでは、内容に合っているかは分からない。判断待ちにする。
+  for (const id of ["2.4.2", "3.1.1", "3.1.2"]) assert.equal(status(id), "needs_judgment", id);
   assert.equal(status("1.2.2"), "inapplicable");
   assert.equal(status("3.2.3"), "manual");
   assert.equal(status("2.4.11"), "no_issue_found");
