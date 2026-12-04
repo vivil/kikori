@@ -5,8 +5,8 @@ import type { Ring } from "./content";
  * Each growth ring is an arc whose length is the share of expected failures reported.
  * The picture is one image for assistive technology; the same numbers follow it as text.
  */
-const RADII: Record<Ring["key"], number> = { judged: 158, automatic: 112, axe: 66 };
-const ORDER: Ring["key"][] = ["axe", "automatic", "judged"];
+const RADII: Record<Ring["key"], number> = { experimental: 162, judged: 123, automatic: 84, axe: 45 };
+const ORDER: Ring["key"][] = ["axe", "automatic", "judged", "experimental"];
 
 export function Rings({ items, summary }: { items: Ring[]; summary: string }) {
   const byKey = Object.fromEntries(items.map((item) => [item.key, item])) as Record<Ring["key"], Ring>;

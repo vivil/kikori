@@ -20,7 +20,7 @@
 
 /*
  * kikori: the colours of the logo, carried through the page.
- * Bark and sapwood come from the mark. Steel is the axe head, moss and resin are what grows on the wood.
+ * Bark and sapwood come from the mark. Steel is the axe head, moss, resin and berries are what grows on the wood.
  */
 :root {
   --bark: #4a2e17;
@@ -30,6 +30,7 @@
   --steel: #2f5d73;
   --moss: #4e6b2a;
   --resin: #b5651d;
+  --berry: #7b3f61;
   --measure: 50ch;
   --lily-font-sans: "LINE Seed JP", "Hiragino Sans", "Noto Sans JP", "Yu Gothic UI", Meiryo, system-ui, sans-serif;
 }
@@ -60,6 +61,7 @@
   --band-bark-link: #c9e4ee;
   --stump-bark: #4a2e17;
   --kerf: #4a2e17;
+  --ring-experimental: #7b3f61;
   --ring-judged: #b5651d;
   --ring-automatic: #4e6b2a;
   --ring-axe: #2f5d73;
@@ -89,6 +91,7 @@
   --band-bark-link: #b9dcea;
   --stump-bark: #8a5a30;
   --kerf: #d4bd97;
+  --ring-experimental: #e0a3c6;
   --ring-judged: #e59a4c;
   --ring-automatic: #a9c77a;
   --ring-axe: #8fc0d4;
@@ -120,7 +123,8 @@
     --band-bark-link: #b9dcea;
     --stump-bark: #8a5a30;
     --kerf: #d4bd97;
-    --ring-judged: #e59a4c;
+    --ring-experimental: #e0a3c6;
+  --ring-judged: #e59a4c;
     --ring-automatic: #a9c77a;
     --ring-axe: #8fc0d4;
   }
@@ -397,14 +401,14 @@ code {
 .rings__track {
   fill: none;
   stroke: #e7d6b6;
-  stroke-width: 26;
+  stroke-width: 24;
 }
 
 .rings__arc {
   fill: none;
-  stroke-width: 26;
+  stroke-width: 24;
   stroke-linecap: round;
-  /* Short, and nearly together: a screenshot taken a second after load must show all three. */
+  /* Short, and nearly together: a screenshot taken a second after load must show all four. */
   animation: grow 700ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
   animation-delay: calc(var(--order) * 90ms + 100ms);
 }
@@ -419,6 +423,10 @@ code {
 
 .rings__arc--judged {
   stroke: var(--resin);
+}
+
+.rings__arc--experimental {
+  stroke: var(--berry);
 }
 
 .rings__pith {
@@ -456,6 +464,7 @@ code {
   transition: opacity 180ms ease-out;
 }
 
+.hero__figure:has(.legend__item--experimental:hover) .rings__arc:not(.rings__arc--experimental),
 .hero__figure:has(.legend__item--judged:hover) .rings__arc:not(.rings__arc--judged),
 .hero__figure:has(.legend__item--automatic:hover) .rings__arc:not(.rings__arc--automatic),
 .hero__figure:has(.legend__item--axe:hover) .rings__arc:not(.rings__arc--axe) {
@@ -489,21 +498,27 @@ code {
   border: 0.3rem solid;
 }
 
+.legend__item--experimental .legend__swatch {
+  width: 1.55rem;
+  height: 1.55rem;
+  border-color: var(--ring-experimental);
+}
+
 .legend__item--judged .legend__swatch {
-  width: 1.5rem;
-  height: 1.5rem;
+  width: 1.25rem;
+  height: 1.25rem;
   border-color: var(--ring-judged);
 }
 
 .legend__item--automatic .legend__swatch {
-  width: 1.1rem;
-  height: 1.1rem;
+  width: 0.95rem;
+  height: 0.95rem;
   border-color: var(--ring-automatic);
 }
 
 .legend__item--axe .legend__swatch {
-  width: 0.7rem;
-  height: 0.7rem;
+  width: 0.65rem;
+  height: 0.65rem;
   border-color: var(--ring-axe);
 }
 
@@ -516,6 +531,18 @@ code {
 .legend__count {
   font-weight: 400;
   color: var(--lily-color-fg-muted);
+}
+
+/* On a narrow screen the long labels need the whole width, so the numbers go below them. */
+@media (max-width: 36rem) {
+  .legend__item {
+    grid-template-columns: 1.6rem 1fr;
+    row-gap: 0.1rem;
+  }
+
+  .legend__value {
+    grid-column: 2;
+  }
 }
 
 .rings-caption,

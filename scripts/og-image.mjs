@@ -15,9 +15,10 @@ const CARDS = [
   { file: "og-ja.png", lang: "ja", title: "axe-core の先まで調べる WCAG 検証", sub: "コーディングエージェント向けの MCP サーバー" },
 ];
 const RINGS = [
-  { r: 158, value: 77.6, color: "#b5651d" },
-  { r: 112, value: 60.4, color: "#4e6b2a" },
-  { r: 66, value: 54.8, color: "#2f5d73" },
+  { r: 162, value: 80.2, color: "#7b3f61" },
+  { r: 123, value: 77.6, color: "#b5651d" },
+  { r: 84, value: 60.4, color: "#4e6b2a" },
+  { r: 45, value: 54.8, color: "#2f5d73" },
 ];
 
 const browser = await chromium.launch();
@@ -36,7 +37,7 @@ for (const card of CARDS) {
     <div class="copy"><div class="logo">${logo}</div><h1>${card.title.replace("axe-core", '<span style="white-space:nowrap">axe-core</span>')}</h1><p>${card.sub}</p></div>
     <svg class="stump" viewBox="0 0 400 400">
       <circle cx="200" cy="200" r="194" fill="#4a2e17"/><circle cx="200" cy="200" r="183" fill="#fbf3e2"/>
-      ${RINGS.map((ring) => `<circle cx="200" cy="200" r="${ring.r}" fill="none" stroke="#e7d6b6" stroke-width="26"/><circle cx="200" cy="200" r="${ring.r}" fill="none" stroke="${ring.color}" stroke-width="26" stroke-linecap="round" pathLength="100" stroke-dasharray="${ring.value} 100" transform="rotate(-90 200 200)"/>`).join("")}
+      ${RINGS.map((ring) => `<circle cx="200" cy="200" r="${ring.r}" fill="none" stroke="#e7d6b6" stroke-width="24"/><circle cx="200" cy="200" r="${ring.r}" fill="none" stroke="${ring.color}" stroke-width="24" stroke-linecap="round" pathLength="100" stroke-dasharray="${ring.value} 100" transform="rotate(-90 200 200)"/>`).join("")}
       <circle cx="200" cy="200" r="9" fill="#4a2e17"/><path d="M304 38 L333 62 L236 174 Z" fill="#4a2e17"/>
     </svg>
   </body></html>`);
