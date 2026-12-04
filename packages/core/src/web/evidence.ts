@@ -6,6 +6,7 @@ import { getPlatform, withPage } from "./page.js";
 import { probeReading } from "./reading.js";
 import { getWebSettings, isExperimental } from "./settings.js";
 import { watchStreams } from "./streams.js";
+import { sharedTitles } from "./titles.js";
 import { probeTimeLimits, type TimeReport } from "./timing.js";
 import { lang, tr } from "../i18n.js";
 import { criterion, type SuccessCriterion } from "../criteria.js";
@@ -129,8 +130,14 @@ function guides(): Record<string, { question: string; failWhen: string; unsureWh
       ),
     },
     "1.3.2": {
-      question: tr("HTML の中の順序 (blocks の並び) で読み上げても、意味が通りますか。", "Does the content still make sense when read in HTML order (the order of blocks)?"),
-      failWhen: tr("見た目の順序と HTML の順序が食い違い、HTML の順に読むと意味が変わる、または通じなくなる。", "Visual order and HTML order differ, and reading in HTML order changes or loses the meaning."),
+      question: tr(
+        "HTML の中の順序 (blocks の並び) で読み上げても、意味が通りますか。layoutTables があれば、セルを cellsInHtmlOrder の順に読んでも、意味が通りますか。",
+        "Does the content still make sense when read in HTML order (the order of blocks)? If there are layoutTables, does it still make sense when their cells are read in the order of cellsInHtmlOrder?",
+      ),
+      failWhen: tr(
+        "見た目の順序と HTML の順序が食い違い、HTML の順に読むと意味が変わる、または通じなくなる。レイアウト用の表で、セルを HTML の順に読むと、見出しと本文、ラベルと値、続きの文章などが離れて、意味が変わる、または通じなくなる場合も含む。",
+        "Visual order and HTML order differ, and reading in HTML order changes or loses the meaning. This includes layout tables whose cells, read in HTML order, separate a heading from its text, a label from its value or one part of a passage from the rest, so that the meaning changes or is lost.",
+      ),
     },
     "1.3.3": {
       question: tr("候補の文章は、形、色、大きさ、位置、音だけを頼りに説明していませんか。", "Do the candidate sentences rely only on shape, color, size, position or sound?"),
@@ -184,7 +191,10 @@ function guides(): Record<string, { question: string; failWhen: string; unsureWh
     "2.4.2": {
       question: tr("ページのタイトルは、そのページの主題や目的を表していますか。", "Does the page title describe the topic or purpose of the page?"),
       failWhen: tr("タイトルが本文の内容と食い違っている、または何のページか分からない。", "The title contradicts the content of the page, or does not tell what the page is about."),
-      unsureWhen: tr("タイトルがサイト名や組織名だけで、そのサイトのどのページなのかを示していない。", "The title gives only the name of the site or organization, and does not say which page of the site this is."),
+      unsureWhen: tr(
+        "タイトルがサイト名や組織名だけで、そのサイトのどのページなのかを示していない。または、sameTitleAs のページが、内容の違うページなのに同じタイトルを使っている。",
+        "The title gives only the name of the site or organization, and does not say which page of the site this is. Or the pages in sameTitleAs use the same title although their content is different.",
+      ),
     },
     "2.4.4": {
       question: tr("それぞれのリンクは、リンクの文言と前後の文脈から行き先が分かりますか。同じ文言で同じ文脈のリンクは、同じ内容に行き着きますか。", "Can the destination of each link be determined from its text together with its context? Do links with the same text and the same context lead to the same content?"),
@@ -221,8 +231,14 @@ function guides(): Record<string, { question: string; failWhen: string; unsureWh
       unsureWhen: tr("textInPageLanguage が短く、固有名詞や数字ばかりで、言語を決められない。", "textInPageLanguage is short, or only names and numbers, so its language cannot be determined."),
     },
     "3.1.2": {
-      question: tr("lang 属性の付いた部分は、その部分の文章の言語と合っていますか。", "Does each part with a lang attribute match the language of its text?"),
-      failWhen: tr("lang 属性の言語と、その部分の文章の言語が違う。", "The language in the lang attribute differs from the language of that part's text."),
+      question: tr(
+        "lang 属性の付いた部分は、その部分の文章の言語と合っていますか。また、textInPageLanguage の中に、lang 属性のないまま、ページの言語と違う言語で書かれた語句や文はありませんか。",
+        "Does each part with a lang attribute match the language of its text? And does textInPageLanguage contain a phrase or sentence in a language other than the page's that has no lang attribute?",
+      ),
+      failWhen: tr(
+        "lang 属性の言語と、その部分の文章の言語が違う。または、textInPageLanguage の中に、ページの言語と違う言語の語句や文が lang 属性なしで含まれている。固有名詞、専門用語、言語を決められない語、周りの言語に取り込まれた語は数えない。",
+        "The language in the lang attribute differs from the language of that part's text. Or textInPageLanguage contains a phrase or sentence in a language other than the page's, without a lang attribute. Proper names, technical terms, words of indeterminate language and words that have become part of the surrounding language do not count.",
+      ),
       unsureWhen: tr("その部分の文章が短く、複数の言語で通じる語で、言語を決められない。", "The text of the part is short or reads the same in several languages, so its language cannot be determined."),
     },
     "3.1.6": {
@@ -364,6 +380,24 @@ export async function collectEvidence(options: EvidenceOptions): Promise<Evidenc
         };
       }
     }
+    // 2.4.2: 同じサイトのほかのページとタイトルを比べる。1 ページだけを見ても、ほかのページと同じタイトルかどうかは分からないため。
+    // ログイン状態を読み込んでいるときは、リンク先を取りにいかない。
+    let titleComparison: Record<string, unknown> = {};
+    if (wanted.includes("2.4.2") && !getWebSettings().storageState) {
+      const here = page.url().split("#")[0]!;
+      const others = await readTitles(sameSiteLinks(raw.links, here), new URL(here).origin);
+      if (others.length > 0) {
+        const shared = sharedTitles([{ url: here, title: squeeze(raw.title) }, ...others]).find((group) => group.urls.includes(here));
+        titleComparison = {
+          otherPagesOnSite: others,
+          ...(shared ? { sameTitleAs: shared.urls.filter((url) => url !== here) } : {}),
+          titleNote: tr(
+            "このページのリンクから、同じオリジンのページをいくつか開いて、タイトルを読みました。サイト全体を見たわけではありません。audit_site は、同じタイトルのページを要確認として挙げます。",
+            "A few pages on the same origin were opened from this page's links to read their titles. This is not the whole site. audit_site reports pages that share a title as review items.",
+          ),
+        };
+      }
+    }
     // 動画と音声。位置を動かして調べるので、ほかの材料を集めたあとで行う。
     const wantsMedia = wanted.some((id) => MEDIA_CRITERIA.includes(id) || id === "1.4.2");
     const report = wantsMedia ? await probeMedia(page) : { media: [], embeds: [], otherFrames: 0, streams: [] };
@@ -414,7 +448,7 @@ export async function collectEvidence(options: EvidenceOptions): Promise<Evidenc
       "1.2.3": mediaEvidence(["video-with-audio-track"]),
       "1.2.5": mediaEvidence(["video-with-audio-track"]),
       "1.2.8": mediaEvidence(["video-with-audio-track", "video-only"]),
-      "1.3.2": { blocks: raw.blocks, visualOrderMismatches: raw.orderMismatches },
+      "1.3.2": { blocks: raw.blocks, visualOrderMismatches: raw.orderMismatches, ...(raw.layoutTables.length > 0 ? { layoutTables: raw.layoutTables } : {}) },
       "1.4.2": { autoplayingMedia: autoplaying, controlsNearTop, note: mediaNote },
       "2.2.1": {
         events: timeReport.events,
@@ -427,11 +461,11 @@ export async function collectEvidence(options: EvidenceOptions): Promise<Evidenc
       "1.3.3": { candidates: raw.sensory, namedTargets: raw.namedTargets },
       "1.4.5": { images: raw.images, backgroundImages: raw.backgroundImages },
       "1.4.9": { images: raw.images, backgroundImages: raw.backgroundImages },
-      "2.4.2": { title: raw.title, headings: raw.headings.slice(0, 5), textSample: raw.textSample },
+      "2.4.2": { title: raw.title, headings: raw.headings.slice(0, 5), textSample: raw.textSample, ...titleComparison },
       // リンクの文言だけで決める達成基準なので、文脈は渡さない。
       "2.4.9": { links: raw.links.map(({ context: _context, describedBy: _describedBy, parentListItem: _parentListItem, tableHeaders: _tableHeaders, headingBefore: _headingBefore, ...link }) => link), ...destinationsNote },
       "3.1.1": { lang: raw.pageLanguage, textInPageLanguage: raw.textInPageLanguage, namesInPageLanguage: raw.namesInPageLanguage, partsWithOwnLang: raw.languageParts.map((part) => part.lang), note: namesNote },
-      "3.1.2": { pageLang: raw.pageLanguage, parts: raw.languageParts, note: namesNote },
+      "3.1.2": { pageLang: raw.pageLanguage, parts: raw.languageParts, textInPageLanguage: raw.longTextInPageLanguage, note: namesNote },
       "3.3.1": { messages: raw.errorMessages, labels: raw.labels, ...(wantsForms ? { forms: formsReport.forms, note: formsNote } : {}) },
       "3.3.3": { forms: formsReport.forms, note: formsNote },
       "3.3.4": { forms: formsReport.forms.map(({ attempts, ...form }) => ({ ...form, fields: attempts[0]?.fields.map((field) => ({ label: field.label, type: field.type })) ?? [] })), note: formsNote },
@@ -576,6 +610,39 @@ function sameNameTargets(links: { name: string; url: string | null; ignoredByAss
   return [...groups.values()].filter((urls) => urls.size > 1).map((urls) => [...urls].slice(0, 4)).slice(0, 4);
 }
 
+const squeeze = (value: string): string => value.replace(/\s+/g, " ").trim();
+
+/** タイトルを比べるために開く、同じオリジンのページ。ログアウトや削除のような操作を起こしかねないリンクは開かない。 */
+function sameSiteLinks(links: { name: string; url: string | null; ignoredByAssistiveTech: boolean; inNavigation?: boolean }[], here: string): string[] {
+  const origin = new URL(here).origin;
+  // ナビゲーションの中のリンクは、同じサイトのほかのページを指していることが多いので、先に開く。
+  links = [...links.filter((link) => link.inNavigation), ...links.filter((link) => !link.inNavigation)];
+  const RISKY = /log\s*-?\s*out|sign\s*-?\s*out|ログアウト|サインアウト|delete|remove|unsubscribe|削除|退会|解除/i;
+  const urls: string[] = [];
+  for (const link of links) {
+    if (urls.length >= 4) break;
+    if (!link.url || link.ignoredByAssistiveTech || RISKY.test(link.name) || RISKY.test(link.url)) continue;
+    const url = new URL(link.url);
+    if (url.origin !== origin || !/^https?:$/.test(url.protocol) || link.url === here || urls.includes(link.url)) continue;
+    urls.push(link.url);
+  }
+  return urls;
+}
+
+/** ページを開いてタイトルを読む。開いた先が別のオリジンに移ったものは外す。 */
+async function readTitles(urls: string[], origin: string): Promise<{ url: string; title: string }[]> {
+  const result: { url: string; title: string }[] = [];
+  for (const url of urls) {
+    const found = await withPage({ url, viewport: { width: 1280, height: 720 } }, async (page) => {
+      if (new URL(page.url()).origin !== origin) return null;
+      return { url: page.url().split("#")[0]!, title: squeeze(await page.title()) };
+    }).catch(() => null);
+    // withPage が付ける注記 (notes) は、タイトルの比較には要らない。
+    if (found) result.push({ url: found.url, title: found.title });
+  }
+  return result;
+}
+
 /**
  * 同じ文言のリンクの行き先を実際に開き、表示された内容が同じかどうかを比べる。
  * スクリプトで内容を組み立てるページでは、HTML を読むだけでは行き先の違いが分からないため、ブラウザで開く。
@@ -676,6 +743,29 @@ function collectRaw(language: "ja" | "en") {
   }
   const blocks = blockList.map(({ selector, text, top, left }) => ({ selector, text, top, left }));
 
+  // レイアウト用の表は、セルを HTML の順に読むと、見た目とは違う順に並ぶことがある。
+  // 見出しのセルも caption もない表をレイアウト用とみなし、いちばん外側の表ごとに、内側に表を持たないセルを HTML の順に並べる。
+  const isLayoutTable = (table: HTMLTableElement): boolean => {
+    const role = table.getAttribute("role");
+    if (role === "presentation" || role === "none") return true;
+    if (role || table.querySelector(":scope > caption")) return false;
+    return Array.from(table.rows).every((row) => Array.from(row.cells).every((cell) => cell.tagName === "TD" && !cell.hasAttribute("scope") && !cell.hasAttribute("headers")));
+  };
+  const layoutTables = Array.from(document.body.querySelectorAll<HTMLTableElement>("table"))
+    .filter((table) => isLayoutTable(table) && kikori.isVisible(table) && !(table.parentElement?.closest("table") && isLayoutTable(table.parentElement.closest("table")!)))
+    .map((table) => ({
+      selector: kikori.selector(table),
+      cellsInHtmlOrder: Array.from(table.querySelectorAll<HTMLTableCellElement>("td"))
+        .filter((cell) => !cell.querySelector("table") && kikori.isVisible(cell) && clean(cell.innerText))
+        .slice(0, 40)
+        .map((cell) => {
+          const rect = cell.getBoundingClientRect();
+          return { text: clean(cell.innerText, 60), top: Math.round(rect.top + scrollY), left: Math.round(rect.left) };
+        }),
+    }))
+    .filter((table) => table.cellsInHtmlOrder.length >= 2)
+    .slice(0, 3);
+
   const SENSORY = /(右|左|上|下)(側|記|の|に(ある|表示))|(赤|青|緑|黄|オレンジ|灰|グレー)(色|い|の)|丸い|四角|三角|大きい(ボタン|文字)|音が(鳴|し)|ビープ|(on the |to the )?(left|right)\b|\b(above|below)\b|\b(red|green|blue|yellow|round|square|circular|triangle|triangular|rectangular)\s+(button|icon|link|text|menu|tab|image|box|area|section)/i;
   const sensory: { selector: string; text: string }[] = [];
   for (const el of document.body.querySelectorAll<HTMLElement>("p, li, dd, td, label, span, div")) {
@@ -699,7 +789,7 @@ function collectRaw(language: "ja" | "en") {
   const inPageLanguage = (el: Element | null): boolean => (el?.closest("[lang]") ?? document.documentElement) === document.documentElement;
   const pageLanguageText: string[] = [];
   const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
-  for (let node = walker.nextNode(); node && pageLanguageText.join(" ").length < 400; node = walker.nextNode()) {
+  for (let node = walker.nextNode(); node && pageLanguageText.join(" ").length < 1500; node = walker.nextNode()) {
     const parent = node.parentElement;
     if (!parent || ["SCRIPT", "STYLE", "NOSCRIPT", "TEMPLATE"].includes(parent.tagName)) continue;
     if (clean(node.textContent) && inPageLanguage(parent) && kikori.isVisible(parent)) pageLanguageText.push(clean(node.textContent, 400));
@@ -804,6 +894,7 @@ function collectRaw(language: "ja" | "en") {
       destination: undefined as Destination | undefined,
       // 支援技術から隠されたリンクは、読み上げられない。
       ignoredByAssistiveTech: a.closest("[aria-hidden='true']") !== null,
+      ...(a.closest("nav, [role='navigation']") ? { inNavigation: true } : {}),
       ...(GENERIC.test(name) || name === "" ? { generic: true } : {}),
       // リンクの文言と同じなら、文脈は何も足していない。
       context: context && context !== name ? context : null,
@@ -883,9 +974,12 @@ function collectRaw(language: "ja" | "en") {
     backgroundImages,
     blocks,
     orderMismatches,
+    layoutTables,
     sensory,
     namedTargets,
     textInPageLanguage: clean(pageLanguageText.join(" "), 400),
+    // 3.1.2 では、lang 属性のない別の言語の語句を探すので、長めに渡す。
+    longTextInPageLanguage: clean(pageLanguageText.join(" "), 1500),
     namesInPageLanguage,
     links,
     headings,
