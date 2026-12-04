@@ -64,6 +64,31 @@ test("フォーカス: 順序の一覧を返し、正の tabindex を要確認�
   assert.ok(has(result, "2.4.3", "review", "#jump"));
 });
 
+test("フォーカス: 受けた直後に外す要素を、2.1.1 と 2.4.7 の不適合として報告し、走査を続ける", async () => {
+  const result = await checkKeyboardFocus({ url: fixture("focus-drop.html") });
+  for (const selector of ["#drop-first", "#drop-mid", "#drop-last"]) {
+    assert.ok(has(result, "2.1.1", "fail", selector), `${selector} の 2.1.1`);
+    assert.ok(has(result, "2.4.7", "fail", selector), `${selector} の 2.4.7`);
+  }
+  const sequence = result.data?.sequence as { selector: string }[];
+  assert.deepEqual(
+    sequence.map((s) => s.selector),
+    ["#keep-a", "#keep-b"],
+  );
+  assert.deepEqual(result.data?.droppedFocus, ["#drop-first", "#drop-mid", "#drop-last"]);
+  assert.equal(result.data?.completedCycle, true);
+  assert.ok(!result.findings.some((f) => ["#keep-a", "#keep-b"].includes(f.selector)), "フォーカスを保つ要素には指摘を出さない");
+});
+
+test("フォーカス: すべての要素がフォーカスを外しても、フォーカスできる要素がないとは言わない", async () => {
+  const result = await checkKeyboardFocus({ url: fixture("focus-drop-all.html") });
+  assert.ok(has(result, "2.1.1", "fail", "#only-a"));
+  assert.ok(has(result, "2.1.1", "fail", "#only-b"));
+  assert.deepEqual(result.data?.sequence, []);
+  assert.equal(result.data?.completedCycle, true);
+  assert.ok(!(result.notes ?? []).some((n) => /No element could be focused|フォーカスできる要素が見つかりません/.test(n)));
+});
+
 test("フォーカス: キーボードで届かない操作部品を報告する", async () => {
   const result = await checkKeyboardFocus({ url: fixture("focus-bad.html") });
   assert.ok(has(result, "2.1.1", "fail", "#fake-button"));

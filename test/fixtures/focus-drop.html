@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Focus dropped on arrival</title>
+<style>
+  body { font: 16px/1.5 sans-serif; margin: 2rem; }
+  a, button { display: inline-block; margin: 0.5rem; padding: 0.5rem; }
+  a:focus, button:focus { outline: 3px solid #1d4a5c; outline-offset: 2px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Focus dropped on arrival</h1>
+  <p><a id="drop-first" href="#one" onfocus="blur();">First, drops focus</a></p>
+  <p><a id="keep-a" href="#two">Keeps focus</a></p>
+  <p><a id="drop-mid" href="#three" onfocus="this.blur();">Middle, drops focus</a></p>
+  <p><button id="keep-b" type="button">Keeps focus too</button></p>
+  <p><a id="drop-last" href="#four" onfocus="blur();">Last, drops focus</a></p>
+</main>
+</body>
+</html>
