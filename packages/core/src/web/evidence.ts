@@ -68,8 +68,8 @@ function guides(): Record<string, { question: string; failWhen: string; unsureWh
         "The media has content, but no alternative that conveys it is found in alternatives, in textAfter or in the screenshots. A track of kind descriptions does not count on its own, because browsers do not present it to users. Media that is itself an alternative to text on the page does not count.",
       ),
       unsureWhen: tr(
-        "音声だけのメディアで、書き起こしらしい文章はあるが、音声を聞けないので内容が合っているか分からない。映像だけのメディアで、コマからは何を伝えているか分からない。映像だけのメディアで、近くに同じ話題の文章 (textBefore、textAfter) はあるが、映像が伝えていることをすべて伝えているかを、数コマからは確かめられない。装飾の動画かどうかを決められない。",
-        "For audio-only media, there is text that looks like a transcript, but you cannot hear the audio to tell whether it matches. For video-only media, the frames do not show what it conveys. For video-only media, there is text on the same topic nearby (textBefore, textAfter), but a few frames are not enough to confirm that it conveys everything the video shows. You cannot tell whether a video is decoration.",
+        "音声だけのメディアで、書き起こしらしい文章はあるが、音声を聞けないので内容が合っているか分からない。映像だけのメディアで、コマからは何を伝えているか分からない。映像だけのメディアで、近くに同じ話題の文章 (textBefore、textAfter) はあるが、映像が伝えていることをすべて伝えているかを、数コマからは確かめられない。近くの文章がメディアの内容と一致していても、その文章がメディアの説明であること、またはメディアが文章の代わりであることを、ページが示していない。装飾の動画かどうかを決められない。",
+        "For audio-only media, there is text that looks like a transcript, but you cannot hear the audio to tell whether it matches. For video-only media, the frames do not show what it conveys. For video-only media, there is text on the same topic nearby (textBefore, textAfter), but a few frames are not enough to confirm that it conveys everything the video shows. Text nearby matches what the media conveys, but the page does not say that the text describes the media or that the media is an alternative to the text. You cannot tell whether a video is decoration.",
       ),
     },
     "1.2.8": {
@@ -135,7 +135,7 @@ function guides(): Record<string, { question: string; failWhen: string; unsureWh
     "1.3.3": {
       question: tr("候補の文章は、形、色、大きさ、位置、音だけを頼りに説明していませんか。", "Do the candidate sentences rely only on shape, color, size, position or sound?"),
       failWhen: tr("「右のボタン」「赤い項目」のように、感覚的な特徴だけで対象を示している。かつ、文章の中の名前などから namedTargets のどれを指すのかを特定できない。", "The target is identified only by a sensory characteristic, such as \"the button on the right\" or \"the red item\", and nothing in the sentence, such as a name, lets you pick the target out of namedTargets."),
-      unsureWhen: tr("namedTargets やスクリーンショットを見ても、文章が指している対象を特定できない。", "You cannot tell which element the sentence refers to, even with namedTargets and the screenshot."),
+      unsureWhen: tr("namedTargets やスクリーンショットを見ても、文章が指している対象を特定できない。または、文章が別のページにある対象を指していて、この材料ではそのページを確かめられない。", "You cannot tell which element the sentence refers to, even with namedTargets and the screenshot. Or the sentence points to something on another page, which this material does not show."),
     },
     "1.4.2": {
       question: tr(
@@ -184,6 +184,7 @@ function guides(): Record<string, { question: string; failWhen: string; unsureWh
     "2.4.2": {
       question: tr("ページのタイトルは、そのページの主題や目的を表していますか。", "Does the page title describe the topic or purpose of the page?"),
       failWhen: tr("タイトルが本文の内容と食い違っている、または何のページか分からない。", "The title contradicts the content of the page, or does not tell what the page is about."),
+      unsureWhen: tr("タイトルがサイト名や組織名だけで、そのサイトのどのページなのかを示していない。", "The title gives only the name of the site or organization, and does not say which page of the site this is."),
     },
     "2.4.4": {
       question: tr("それぞれのリンクは、リンクの文言と前後の文脈から行き先が分かりますか。同じ文言で同じ文脈のリンクは、同じ内容に行き着きますか。", "Can the destination of each link be determined from its text together with its context? Do links with the same text and the same context lead to the same content?"),
@@ -671,7 +672,7 @@ function collectRaw(language: "ja" | "en") {
   }
   const blocks = blockList.map(({ selector, text, top, left }) => ({ selector, text, top, left }));
 
-  const SENSORY = /(右|左|上|下)(側|記|の|に(ある|表示))|(赤|青|緑|黄|オレンジ|灰|グレー)(色|い|の)|丸い|四角|三角|大きい(ボタン|文字)|音が(鳴|し)|ビープ|(on the |to the )?(left|right)\b|\b(above|below)\b|\b(red|green|blue|round|square)\s+(button|icon|link|text)/i;
+  const SENSORY = /(右|左|上|下)(側|記|の|に(ある|表示))|(赤|青|緑|黄|オレンジ|灰|グレー)(色|い|の)|丸い|四角|三角|大きい(ボタン|文字)|音が(鳴|し)|ビープ|(on the |to the )?(left|right)\b|\b(above|below)\b|\b(red|green|blue|yellow|round|square|circular|triangle|triangular|rectangular)\s+(button|icon|link|text|menu|tab|image|box|area|section)/i;
   const sensory: { selector: string; text: string }[] = [];
   for (const el of document.body.querySelectorAll<HTMLElement>("p, li, dd, td, label, span, div")) {
     if (sensory.length >= 20 || !kikori.isVisible(el)) continue;
@@ -744,9 +745,23 @@ function collectRaw(language: "ja" | "en") {
       if (text) found.add(text);
     }
     for (const th of row.querySelectorAll("th")) if (th !== cell) found.add(clean(th.textContent));
+    // 列の位置は、結合 (colspan) を数えて求める。複数の列にまたがる見出しは、その下のどのセルにもかかる。
+    const span = (each: HTMLTableCellElement): [number, number] => {
+      let start = 0;
+      for (const before of (each.parentElement as HTMLTableRowElement).cells) {
+        if (before === each) break;
+        start += before.colSpan;
+      }
+      return [start, start + each.colSpan];
+    };
+    const [from, to] = span(cell);
     for (const other of table.rows) {
-      const above: HTMLTableCellElement | undefined = other.cells[cell.cellIndex];
-      if (above && above !== cell && above.tagName === "TH") found.add(clean(above.textContent));
+      if (other === row) continue;
+      for (const above of other.cells) {
+        if (above.tagName !== "TH") continue;
+        const [start, end] = span(above);
+        if (start < to && from < end) found.add(clean(above.textContent));
+      }
     }
     found.delete("");
     return found.size > 0 ? [...found] : null;

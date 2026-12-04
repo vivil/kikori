@@ -43,7 +43,8 @@ const pages: Record<string, string> = {
   "/contact": page(`<h1 id="heading"></h1><p id="body"></p><script>const chat = new URLSearchParams(location.search).get("by") === "chat";
     document.getElementById("heading").textContent = chat ? "チャットで問い合わせる" : "電話で問い合わせる"; document.getElementById("body").textContent = chat ? "24 時間受け付けています。" : "平日の 9 時から 18 時まで受け付けています。";</script>`),
   "/links": page(`<p>ご用の方は、チャットで<a href="/contact?by=chat">問い合わせる</a>か、電話で<a href="/contact?by=phone">問い合わせる</a>ことができます。</p>
-    <ul><li>利用規約<ul><li><a href="/terms.html">HTML 版</a></li></ul></li></ul>`),
+    <ul><li>利用規約<ul><li><a href="/terms.html">HTML 版</a></li></ul></li></ul>
+    <table><tr><th colspan="2">年次報告書</th></tr><tr><td><a href="/report.html">HTML</a></td><td><a href="/report.pdf">PDF</a></td></tr></table>`),
   "/labels": page(`
     <fieldset><h2 style="position: absolute; left: -9999px">お届け先</h2><label>氏名 <input name="shipping-name"></label></fieldset>
     <fieldset><h2 style="position: absolute; left: -9999px">ご請求先</h2><label>氏名 <input name="billing-name"></label></fieldset>
@@ -123,6 +124,14 @@ test("判断材料: 同じ文言のリンクの行き先を、表示された内
   assert.equal(alone.every((link) => !("context" in link) && !("parentListItem" in link) && !("headingBefore" in link)), true);
   assert.equal(alone[0]?.destination?.sameContentAsOthers, false);
   assert.equal(links("2.4.4")[2]?.parentListItem, "利用規約");
+  // 複数の列にまたがる見出しは、その下のどのセルのリンクにもかかる。
+  assert.deepEqual(
+    (links("2.4.4") as unknown as { name: string; tableHeaders: string[] | null }[]).filter((link) => link.tableHeaders).map((link) => [link.name, link.tableHeaders]),
+    [
+      ["HTML", ["年次報告書"]],
+      ["PDF", ["年次報告書"]],
+    ],
+  );
 });
 
 test("判断材料: ラベルの見えている部分と、見えていない周りの文章を分ける", async () => {
