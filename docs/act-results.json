@@ -1,6 +1,6 @@
 {
-  "generated": "2026-12-02",
-  "kikori": "0.3.2",
+  "generated": "2026-12-04",
+  "kikori": "0.4.0",
   "axeCore": "4.14.1",
   "source": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases.json",
   "testcasesInSource": 1211,
@@ -12,58 +12,58 @@
   "overall": {
     "axe": {
       "expectedFailures": 303,
-      "found": 162,
+      "found": 166,
       "flagged": 15,
-      "missed": 126,
+      "missed": 122,
       "falseAlarm": 0,
       "error": 4,
       "precision": 1,
-      "recall": 0.5346534653465347,
-      "surfaced": 0.5841584158415841
+      "recall": 0.5478547854785478,
+      "surfaced": 0.5973597359735974
     },
     "kikori": {
       "expectedFailures": 303,
-      "found": 179,
+      "found": 183,
       "flagged": 32,
-      "missed": 92,
+      "missed": 88,
       "falseAlarm": 1,
       "error": 0,
-      "precision": 0.9944444444444445,
-      "recall": 0.5907590759075908,
-      "surfaced": 0.6963696369636964
+      "precision": 0.9945652173913043,
+      "recall": 0.6039603960396039,
+      "surfaced": 0.7095709570957096
     },
     "withJudgment": {
       "expectedFailures": 303,
-      "found": 225,
-      "flagged": 35,
-      "missed": 43,
-      "falseAlarm": 7,
+      "found": 235,
+      "flagged": 43,
+      "missed": 25,
+      "falseAlarm": 8,
       "error": 0,
-      "precision": 0.9698275862068966,
-      "recall": 0.7425742574257426,
-      "surfaced": 0.858085808580858
+      "precision": 0.9670781893004116,
+      "recall": 0.7755775577557755,
+      "surfaced": 0.9174917491749175
     },
     "experimental": {
       "expectedFailures": 303,
-      "found": 179,
-      "flagged": 32,
-      "missed": 92,
+      "found": 183,
+      "flagged": 40,
+      "missed": 80,
       "falseAlarm": 1,
       "error": 0,
-      "precision": 0.9944444444444445,
-      "recall": 0.5907590759075908,
-      "surfaced": 0.6963696369636964
+      "precision": 0.9945652173913043,
+      "recall": 0.6039603960396039,
+      "surfaced": 0.735973597359736
     },
     "experimentalWithJudgment": {
       "expectedFailures": 303,
-      "found": 228,
-      "flagged": 44,
-      "missed": 31,
-      "falseAlarm": 7,
+      "found": 243,
+      "flagged": 60,
+      "missed": 0,
+      "falseAlarm": 9,
       "error": 0,
-      "precision": 0.9702127659574468,
-      "recall": 0.7524752475247525,
-      "surfaced": 0.8976897689768977
+      "precision": 0.9642857142857143,
+      "recall": 0.801980198019802,
+      "surfaced": 1
     }
   },
   "rules": [
@@ -120,6 +120,16 @@
           "judgedExperimental": "passed"
         },
         {
+          "id": "e8f40f5af06646ef15283302903f6c78f7d7a505",
+          "title": "Passed Example 6",
+          "expected": "passed",
+          "axe": "passed",
+          "kikori": "passed",
+          "judged": "passed",
+          "kikoriExperimental": "passed",
+          "judgedExperimental": "passed"
+        },
+        {
           "id": "2f35ed62ed14afb6d9e8b886e95e846f0cfa0d2a",
           "title": "Passed Example 5",
           "expected": "passed",
@@ -132,16 +142,6 @@
         {
           "id": "13b8678881fba03e7465f82b5550abc5093f7968",
           "title": "Passed Example 7",
-          "expected": "passed",
-          "axe": "passed",
-          "kikori": "passed",
-          "judged": "passed",
-          "kikoriExperimental": "passed",
-          "judgedExperimental": "passed"
-        },
-        {
-          "id": "e8f40f5af06646ef15283302903f6c78f7d7a505",
-          "title": "Passed Example 6",
           "expected": "passed",
           "axe": "passed",
           "kikori": "passed",
@@ -220,8 +220,8 @@
           "judgedExperimental": "passed"
         },
         {
-          "id": "25e5364c0a1320a08e2742fa59a0f8627591bc61",
-          "title": "Inapplicable Example 2",
+          "id": "e15b9aca4aaa53cb3a96ae48e78e1af064b9a01d",
+          "title": "Inapplicable Example 3",
           "expected": "inapplicable",
           "axe": "passed",
           "kikori": "passed",
@@ -230,8 +230,8 @@
           "judgedExperimental": "passed"
         },
         {
-          "id": "e15b9aca4aaa53cb3a96ae48e78e1af064b9a01d",
-          "title": "Inapplicable Example 3",
+          "id": "25e5364c0a1320a08e2742fa59a0f8627591bc61",
+          "title": "Inapplicable Example 2",
           "expected": "inapplicable",
           "axe": "passed",
           "kikori": "passed",
@@ -420,8 +420,8 @@
           "judgedExperimental": "passed"
         },
         {
-          "id": "ebd0080bacb8debc7ad069072240657df38c3e2c",
-          "title": "Inapplicable Example 4",
+          "id": "9ceceeffee45fea0d16ce4d87d4c048f1a68ca93",
+          "title": "Inapplicable Example 3",
           "expected": "inapplicable",
           "axe": "passed",
           "kikori": "passed",
@@ -430,8 +430,8 @@
           "judgedExperimental": "passed"
         },
         {
-          "id": "9ceceeffee45fea0d16ce4d87d4c048f1a68ca93",
-          "title": "Inapplicable Example 3",
+          "id": "ebd0080bacb8debc7ad069072240657df38c3e2c",
+          "title": "Inapplicable Example 4",
           "expected": "inapplicable",
           "axe": "passed",
           "kikori": "passed",
@@ -708,8 +708,8 @@
           "judgedExperimental": "passed"
         },
         {
-          "id": "dd651de8f984bc2bc5d791eceedf16e70cca0cdc",
-          "title": "Passed Example 2",
+          "id": "c3ed1c920db04a7b13d043fae5766694cf50d561",
+          "title": "Passed Example 4",
           "expected": "passed",
           "axe": "passed",
           "kikori": "passed",
@@ -718,8 +718,8 @@
           "judgedExperimental": "passed"
         },
         {
-          "id": "c3ed1c920db04a7b13d043fae5766694cf50d561",
-          "title": "Passed Example 4",
+          "id": "dd651de8f984bc2bc5d791eceedf16e70cca0cdc",
+          "title": "Passed Example 2",
           "expected": "passed",
           "axe": "passed",
           "kikori": "passed",
@@ -778,16 +778,6 @@
           "judgedExperimental": "failed"
         },
         {
-          "id": "f6b0a52f8bb37ab0a8b290237add5be669a28b2f",
-          "title": "Failed Example 6",
-          "expected": "failed",
-          "axe": "failed",
-          "kikori": "failed",
-          "judged": "failed",
-          "kikoriExperimental": "failed",
-          "judgedExperimental": "failed"
-        },
-        {
           "id": "fd273c99d6129f0972ffdbe529b2b1cfa1116cf0",
           "title": "Inapplicable Example 1",
           "expected": "inapplicable",
@@ -806,6 +796,16 @@
           "judged": "passed",
           "kikoriExperimental": "passed",
           "judgedExperimental": "passed"
+        },
+        {
+          "id": "f6b0a52f8bb37ab0a8b290237add5be669a28b2f",
+          "title": "Failed Example 6",
+          "expected": "failed",
+          "axe": "failed",
+          "kikori": "failed",
+          "judged": "failed",
+          "kikoriExperimental": "failed",
+          "judgedExperimental": "failed"
         },
         {
           "id": "52ac3fd2be278ede2bb32987a32673c6d5ee5edb",
@@ -828,6 +828,16 @@
           "judgedExperimental": "passed"
         },
         {
+          "id": "fac8b25d43d0bbea83f5fe8c5fddf1b3566ac1fb",
+          "title": "Inapplicable Example 7",
+          "expected": "inapplicable",
+          "axe": "passed",
+          "kikori": "passed",
+          "judged": "passed",
+          "kikoriExperimental": "passed",
+          "judgedExperimental": "passed"
+        },
+        {
           "id": "511c1b1647549d8af305f68253dda6d4161bd9bc",
           "title": "Inapplicable Example 5",
           "expected": "inapplicable",
@@ -840,16 +850,6 @@
         {
           "id": "852f57fb1f11a0a58d288746c14d52ce8f8dd97a",
           "title": "Inapplicable Example 6",
-          "expected": "inapplicable",
-          "axe": "passed",
-          "kikori": "passed",
-          "judged": "passed",
-          "kikoriExperimental": "passed",
-          "judgedExperimental": "passed"
-        },
-        {
-          "id": "fac8b25d43d0bbea83f5fe8c5fddf1b3566ac1fb",
-          "title": "Inapplicable Example 7",
           "expected": "inapplicable",
           "axe": "passed",
           "kikori": "passed",
@@ -982,9 +982,9 @@
           "expected": "passed",
           "axe": "passed",
           "kikori": "passed",
-          "judged": "passed",
+          "judged": "cantTell",
           "kikoriExperimental": "passed",
-          "judgedExperimental": "passed"
+          "judgedExperimental": "cantTell"
         },
         {
           "id": "e5b8fa7ab66409e7b52b335a8b6aebe11fd78635",
@@ -992,9 +992,9 @@
           "expected": "failed",
           "axe": "passed",
           "kikori": "passed",
-          "judged": "failed",
+          "judged": "cantTell",
           "kikoriExperimental": "passed",
-          "judgedExperimental": "failed"
+          "judgedExperimental": "cantTell"
         },
         {
           "id": "5d0c52f3b06b60f712efaa08eb6947f18494c241",
@@ -1092,9 +1092,9 @@
           "expected": "inapplicable",
           "axe": "passed",
           "kikori": "passed",
-          "judged": "passed",
+          "judged": "cantTell",
           "kikoriExperimental": "passed",
-          "judgedExperimental": "passed"
+          "judgedExperimental": "cantTell"
         },
         {
           "id": "5b2b8357b761ba5ad2753c322f3120442b0b8ab8",
@@ -1161,13 +1161,13 @@
       },
       "withJudgment": {
         "expectedFailures": 5,
-        "found": 3,
-        "flagged": 2,
+        "found": 2,
+        "flagged": 3,
         "missed": 0,
         "falseAlarm": 1,
         "error": 0,
-        "precision": 0.75,
-        "recall": 0.6,
+        "precision": 0.6666666666666666,
+        "recall": 0.4,
         "surfaced": 1
       },
       "experimental": {
@@ -1183,13 +1183,13 @@
       },
       "experimentalWithJudgment": {
         "expectedFailures": 5,
-        "found": 3,
-        "flagged": 2,
+        "found": 2,
+        "flagged": 3,
         "missed": 0,
         "falseAlarm": 1,
         "error": 0,
-        "precision": 0.75,
-        "recall": 0.6,
+        "precision": 0.6666666666666666,
+        "recall": 0.4,
         "surfaced": 1
       }
     },
@@ -1291,9 +1291,9 @@
           "expected": "inapplicable",
           "axe": "passed",
           "kikori": "passed",
-          "judged": "passed",
+          "judged": "cantTell",
           "kikoriExperimental": "passed",
-          "judgedExperimental": "passed"
+          "judgedExperimental": "cantTell"
         },
         {
           "id": "9f373a7eca6b3dc1089e76fa275cdb63c7a8d4b6",
@@ -1301,9 +1301,9 @@
           "expected": "inapplicable",
           "axe": "passed",
           "kikori": "passed",
-          "judged": "passed",
+          "judged": "cantTell",
           "kikoriExperimental": "passed",
-          "judgedExperimental": "passed"
+          "judgedExperimental": "cantTell"
         },
         {
           "id": "2e1787fbc8a76fd8a2f8cae08d72097dab75abfd",
@@ -1321,9 +1321,9 @@
           "expected": "inapplicable",
           "axe": "passed",
           "kikori": "passed",
-          "judged": "passed",
+          "judged": "cantTell",
           "kikoriExperimental": "passed",
-          "judgedExperimental": "passed"
+          "judgedExperimental": "cantTell"
         },
         {
           "id": "4d04a4946e1f06834c89b91f0a765367f9d0d492",
@@ -1341,9 +1341,9 @@
           "expected": "inapplicable",
           "axe": "passed",
           "kikori": "passed",
-          "judged": "passed",
+          "judged": "cantTell",
           "kikoriExperimental": "passed",
-          "judgedExperimental": "passed"
+          "judgedExperimental": "cantTell"
         },
         {
           "id": "8ff1c1f8ce6c58b66365fd70f6828a89527874e3",
@@ -1452,7 +1452,7 @@
           "kikori": "passed",
           "judged": "passed",
           "kikoriExperimental": "passed",
-          "judgedExperimental": "cantTell"
+          "judgedExperimental": "failed"
         },
         {
           "id": "481e55b81376491b363aab5c622e58fe6b63bace",
@@ -1482,7 +1482,7 @@
           "kikori": "passed",
           "judged": "passed",
           "kikoriExperimental": "passed",
-          "judgedExperimental": "cantTell"
+          "judgedExperimental": "failed"
         },
         {
           "id": "0f884e5935b0e6b1bd809d550738772e32f439c5",
@@ -1492,7 +1492,7 @@
           "kikori": "passed",
           "judged": "passed",
           "kikoriExperimental": "passed",
-          "judgedExperimental": "passed"
+          "judgedExperimental": "cantTell"
         },
         {
           "id": "91f0cca7d0cc5c6a757f72dbeed84bcc1b79625b",
@@ -1571,14 +1571,14 @@
       },
       "experimentalWithJudgment": {
         "expectedFailures": 4,
-        "found": 1,
+        "found": 2,
         "flagged": 2,
-        "missed": 1,
-        "falseAlarm": 0,
+        "missed": 0,
+        "falseAlarm": 1,
         "error": 0,
-        "precision": 1,
-        "recall": 0.25,
-        "surfaced": 0.75
+        "precision": 0.6666666666666666,
+        "recall": 0.5,
+        "surfaced": 1
       }
     },
     {
@@ -1611,7 +1611,7 @@
           "kikori": "passed",
           "judged": "passed",
           "kikoriExperimental": "passed",
-          "judgedExperimental": "passed"
+          "judgedExperimental": "cantTell"
         },
         {
           "id": "fae177d6e342bce9e0b7ea3dad353d4253bd4e67",
@@ -1641,7 +1641,7 @@
           "kikori": "passed",
           "judged": "passed",
           "kikoriExperimental": "passed",
-          "judgedExperimental": "failed"
+          "judgedExperimental": "cantTell"
         },
         {
           "id": "eba170767ac1de0092d33a9bee2c0ecf2ebdfd46",
@@ -1651,7 +1651,7 @@
           "kikori": "passed",
           "judged": "passed",
           "kikoriExperimental": "passed",
-          "judgedExperimental": "passed"
+          "judgedExperimental": "cantTell"
         },
         {
           "id": "1c9dada7fa918fd9cffdd6d4c3443107aee373f5",
@@ -1661,7 +1661,7 @@
           "kikori": "passed",
           "judged": "passed",
           "kikoriExperimental": "passed",
-          "judgedExperimental": "passed"
+          "judgedExperimental": "cantTell"
         },
         {
           "id": "7162304a7c27feed90f68fdf4587c94cb47dd300",
@@ -1720,13 +1720,13 @@
       },
       "experimentalWithJudgment": {
         "expectedFailures": 2,
-        "found": 1,
-        "flagged": 1,
+        "found": 0,
+        "flagged": 2,
         "missed": 0,
         "falseAlarm": 0,
         "error": 0,
-        "precision": 1,
-        "recall": 0.5,
+        "precision": null,
+        "recall": 0,
         "surfaced": 1
       }
     },
@@ -1750,17 +1750,7 @@
           "kikori": "passed",
           "judged": "passed",
           "kikoriExperimental": "passed",
-          "judgedExperimental": "passed"
-        },
-        {
-          "id": "67da88481f2c979c57d48e085146a39938d6221a",
-          "title": "Failed Example 1",
-          "expected": "failed",
-          "axe": "cantTell",
-          "kikori": "cantTell",
-          "judged": "cantTell",
-          "kikoriExperimental": "cantTell",
-          "judgedExperimental": "failed"
+          "judgedExperimental": "cantTell"
         },
         {
           "id": "47dd719ce35a9aef8dddd58fc3b1c08956d92889",
@@ -1773,6 +1763,16 @@
           "judgedExperimental": "cantTell"
         },
         {
+          "id": "67da88481f2c979c57d48e085146a39938d6221a",
+          "title": "Failed Example 1",
+          "expected": "failed",
+          "axe": "cantTell",
+          "kikori": "cantTell",
+          "judged": "cantTell",
+          "kikoriExperimental": "cantTell",
+          "judgedExperimental": "failed"
+        },
+        {
           "id": "4b86a2baaa324f721a4bf646b87993be599b82a1",
           "title": "Failed Example 2",
           "expected": "failed",
@@ -1780,7 +1780,7 @@
           "kikori": "cantTell",
           "judged": "cantTell",
           "kikoriExperimental": "cantTell",
-          "judgedExperimental": "cantTell"
+          "judgedExperimental": "failed"
         },
         {
           "id": "13431678b898bf6d148b326375b719f4234cb741",
@@ -1849,13 +1849,13 @@
       },
       "experimentalWithJudgment": {
         "expectedFailures": 2,
-        "found": 1,
-        "flagged": 1,
+        "found": 2,
+        "flagged": 0,
         "missed": 0,
         "falseAlarm": 0,
         "error": 0,
         "precision": 1,
-        "recall": 0.5,
+        "recall": 1,
         "surfaced": 1
       }
     },
@@ -1899,7 +1899,7 @@
           "kikori": "passed",
           "judged": "passed",
           "kikoriExperimental": "passed",
-          "judgedExperimental": "passed"
+          "judgedExperimental": "cantTell"
         },
         {
           "id": "4095c53d7b6550e5af6a9edf43ec7c803bc1e462",
@@ -1939,7 +1939,7 @@
           "kikori": "passed",
           "judged": "passed",
           "kikoriExperimental": "passed",
-          "judgedExperimental": "cantTell"
+          "judgedExperimental": "failed"
         },
         {
           "id": "8664da01669e891e6f0aa73cd85e71277961cc4c",
@@ -2008,13 +2008,13 @@
       },
       "experimentalWithJudgment": {
         "expectedFailures": 4,
-        "found": 0,
-        "flagged": 4,
+        "found": 1,
+        "flagged": 3,
         "missed": 0,
         "falseAlarm": 0,
         "error": 0,
-        "precision": null,
-        "recall": 0,
+        "precision": 1,
+        "recall": 0.25,
         "surfaced": 1
       }
     },
@@ -2167,7 +2167,7 @@
       "coveredByKikori": false,
       "coveredByExperimental": false,
       "judged": false,
-      "judgedExperimental": false,
+      "judgedExperimental": true,
       "cases": [
         {
           "id": "8ebc51b6599b22345051dc57d2c7649724f58f0b",
@@ -2177,7 +2177,7 @@
           "kikori": "passed",
           "judged": "passed",
           "kikoriExperimental": "passed",
-          "judgedExperimental": "passed"
+          "judgedExperimental": "cantTell"
         },
         {
           "id": "07965ba721519d8e4c53bc91692db1f97b8d7575",
@@ -2187,7 +2187,7 @@
           "kikori": "passed",
           "judged": "passed",
           "kikoriExperimental": "passed",
-          "judgedExperimental": "passed"
+          "judgedExperimental": "cantTell"
         },
         {
           "id": "a96a4eb928454e8fbf06f6e7c6ef1269f30c77df",
@@ -2197,7 +2197,7 @@
           "kikori": "passed",
           "judged": "passed",
           "kikoriExperimental": "passed",
-          "judgedExperimental": "passed"
+          "judgedExperimental": "cantTell"
         },
         {
           "id": "a4db5d80848f49290a026e2ee5c0fa7416f14dc6",
@@ -2207,7 +2207,7 @@
           "kikori": "passed",
           "judged": "passed",
           "kikoriExperimental": "passed",
-          "judgedExperimental": "passed"
+          "judgedExperimental": "cantTell"
         },
         {
           "id": "5f361cfcf29c6c37a88c0fcdb4246fd8ec0a65c1",
@@ -2217,7 +2217,7 @@
           "kikori": "passed",
           "judged": "passed",
           "kikoriExperimental": "passed",
-          "judgedExperimental": "passed"
+          "judgedExperimental": "failed"
         },
         {
           "id": "50ee346de986982007936f25602b28bf6929ea5d",
@@ -2227,7 +2227,7 @@
           "kikori": "passed",
           "judged": "passed",
           "kikoriExperimental": "passed",
-          "judgedExperimental": "passed"
+          "judgedExperimental": "cantTell"
         },
         {
           "id": "58833c5284a944298827df756cc31d10cea1f58f",
@@ -2237,7 +2237,7 @@
           "kikori": "passed",
           "judged": "passed",
           "kikoriExperimental": "passed",
-          "judgedExperimental": "passed"
+          "judgedExperimental": "failed"
         },
         {
           "id": "9f640c8743b6ebee3942fc833f106984b5ee49bb",
@@ -2247,7 +2247,7 @@
           "kikori": "passed",
           "judged": "passed",
           "kikoriExperimental": "passed",
-          "judgedExperimental": "passed"
+          "judgedExperimental": "failed"
         },
         {
           "id": "1594b82a7acb107fc96345b864d4c1fe92f4b165",
@@ -2257,7 +2257,7 @@
           "kikori": "passed",
           "judged": "passed",
           "kikoriExperimental": "passed",
-          "judgedExperimental": "passed"
+          "judgedExperimental": "cantTell"
         }
       ],
       "axe": {
@@ -2306,14 +2306,14 @@
       },
       "experimentalWithJudgment": {
         "expectedFailures": 4,
-        "found": 0,
-        "flagged": 0,
-        "missed": 4,
+        "found": 3,
+        "flagged": 1,
+        "missed": 0,
         "falseAlarm": 0,
         "error": 0,
-        "precision": null,
-        "recall": 0,
-        "surfaced": 0
+        "precision": 1,
+        "recall": 0.75,
+        "surfaced": 1
       }
     },
     {
@@ -2329,16 +2329,6 @@
       "judgedExperimental": false,
       "cases": [
         {
-          "id": "f99c8bd6aa53c3b2f4d63fee994333453df410c6",
-          "title": "Passed Example 1",
-          "expected": "passed",
-          "axe": "passed",
-          "kikori": "passed",
-          "judged": "passed",
-          "kikoriExperimental": "passed",
-          "judgedExperimental": "passed"
-        },
-        {
           "id": "1400d13aa5a86dbacf71db631f5de1abfc982094",
           "title": "Passed Example 2",
           "expected": "passed",
@@ -2349,8 +2339,8 @@
           "judgedExperimental": "passed"
         },
         {
-          "id": "8391fee07d35c11cfb3fecd19ddaad0fb8c68871",
-          "title": "Passed Example 3",
+          "id": "f99c8bd6aa53c3b2f4d63fee994333453df410c6",
+          "title": "Passed Example 1",
           "expected": "passed",
           "axe": "passed",
           "kikori": "passed",
@@ -2359,8 +2349,8 @@
           "judgedExperimental": "passed"
         },
         {
-          "id": "ba5019010a6e0cfbcb46b2f7e9e63a6117e06f97",
-          "title": "Passed Example 6",
+          "id": "8391fee07d35c11cfb3fecd19ddaad0fb8c68871",
+          "title": "Passed Example 3",
           "expected": "passed",
           "axe": "passed",
           "kikori": "passed",
@@ -2389,6 +2379,16 @@
           "judgedExperimental": "passed"
         },
         {
+          "id": "ba5019010a6e0cfbcb46b2f7e9e63a6117e06f97",
+          "title": "Passed Example 6",
+          "expected": "passed",
+          "axe": "passed",
+          "kikori": "passed",
+          "judged": "passed",
+          "kikoriExperimental": "passed",
+          "judgedExperimental": "passed"
+        },
+        {
           "id": "b1b17ab86ee2ebce350af1c41d2e6ff8911a33f1",
           "title": "Passed Example 7",
           "expected": "passed",
@@ -2409,8 +2409,8 @@
           "judgedExperimental": "passed"
         },
         {
-          "id": "d0c53c06c9e0a766fd5830fbbaa7df76f8cef92a",
-          "title": "Failed Example 3",
+          "id": "7f2be26b42fa5846a09019bb949c44be95586e0d",
+          "title": "Failed Example 1",
           "expected": "failed",
           "axe": "failed",
           "kikori": "failed",
@@ -2429,8 +2429,8 @@
           "judgedExperimental": "failed"
         },
         {
-          "id": "7f2be26b42fa5846a09019bb949c44be95586e0d",
-          "title": "Failed Example 1",
+          "id": "d0c53c06c9e0a766fd5830fbbaa7df76f8cef92a",
+          "title": "Failed Example 3",
           "expected": "failed",
           "axe": "failed",
           "kikori": "failed",
@@ -2449,16 +2449,6 @@
           "judgedExperimental": "failed"
         },
         {
-          "id": "09d9fb1862a6f579a948259a44e1117af595d937",
-          "title": "Inapplicable Example 2",
-          "expected": "inapplicable",
-          "axe": "passed",
-          "kikori": "passed",
-          "judged": "passed",
-          "kikoriExperimental": "passed",
-          "judgedExperimental": "passed"
-        },
-        {
           "id": "9f7979f4854efa0b1ac299f920229d20246710b9",
           "title": "Inapplicable Example 1",
           "expected": "inapplicable",
@@ -2471,6 +2461,16 @@
         {
           "id": "76b79146e3be6b8ea6920df93b68352b8b9d3c8b",
           "title": "Inapplicable Example 3",
+          "expected": "inapplicable",
+          "axe": "passed",
+          "kikori": "passed",
+          "judged": "passed",
+          "kikoriExperimental": "passed",
+          "judgedExperimental": "passed"
+        },
+        {
+          "id": "09d9fb1862a6f579a948259a44e1117af595d937",
+          "title": "Inapplicable Example 2",
           "expected": "inapplicable",
           "axe": "passed",
           "kikori": "passed",
@@ -2608,8 +2608,8 @@
           "judgedExperimental": "passed"
         },
         {
-          "id": "9b8254ecd2ab2ecca6bdc6e050f87f0f42f16c38",
-          "title": "Passed Example 3",
+          "id": "e74d875a66842a61c1667ec316b9d455e7e3a331",
+          "title": "Passed Example 4",
           "expected": "passed",
           "axe": "passed",
           "kikori": "passed",
@@ -2618,8 +2618,8 @@
           "judgedExperimental": "passed"
         },
         {
-          "id": "e74d875a66842a61c1667ec316b9d455e7e3a331",
-          "title": "Passed Example 4",
+          "id": "9b8254ecd2ab2ecca6bdc6e050f87f0f42f16c38",
+          "title": "Passed Example 3",
           "expected": "passed",
           "axe": "passed",
           "kikori": "passed",
@@ -2648,16 +2648,6 @@
           "judgedExperimental": "passed"
         },
         {
-          "id": "9ed4f5f7c0a9b8377e7652022430cbd5b1eddccf",
-          "title": "Passed Example 7",
-          "expected": "passed",
-          "axe": "passed",
-          "kikori": "passed",
-          "judged": "passed",
-          "kikoriExperimental": "passed",
-          "judgedExperimental": "passed"
-        },
-        {
           "id": "a25a181de38e32b880188d4279d02e8589d7a283",
           "title": "Passed Example 8",
           "expected": "passed",
@@ -2668,8 +2658,28 @@
           "judgedExperimental": "passed"
         },
         {
+          "id": "9ed4f5f7c0a9b8377e7652022430cbd5b1eddccf",
+          "title": "Passed Example 7",
+          "expected": "passed",
+          "axe": "passed",
+          "kikori": "passed",
+          "judged": "passed",
+          "kikoriExperimental": "passed",
+          "judgedExperimental": "passed"
+        },
+        {
           "id": "faa124300ae3b5ccdce631d2c79a461946066902",
           "title": "Passed Example 9",
+          "expected": "passed",
+          "axe": "passed",
+          "kikori": "passed",
+          "judged": "passed",
+          "kikoriExperimental": "passed",
+          "judgedExperimental": "passed"
+        },
+        {
+          "id": "81104ca788ec9b7f87446a4665932812471952fa",
+          "title": "Passed Example 10",
           "expected": "passed",
           "axe": "passed",
           "kikori": "passed",
@@ -2698,16 +2708,6 @@
           "judgedExperimental": "failed"
         },
         {
-          "id": "81104ca788ec9b7f87446a4665932812471952fa",
-          "title": "Passed Example 10",
-          "expected": "passed",
-          "axe": "passed",
-          "kikori": "passed",
-          "judged": "passed",
-          "kikoriExperimental": "passed",
-          "judgedExperimental": "passed"
-        },
-        {
           "id": "0fd4574e8dd585f4cb14c20f9966bf94f2139ea9",
           "title": "Failed Example 3",
           "expected": "failed",
@@ -2728,8 +2728,8 @@
           "judgedExperimental": "failed"
         },
         {
-          "id": "5e0e88f9ed776c89735d7db606c1381a7a1fb877",
-          "title": "Failed Example 6",
+          "id": "f656ec33b2faf9fa804c61d09102fc70e1b916d2",
+          "title": "Failed Example 5",
           "expected": "failed",
           "axe": "failed",
           "kikori": "failed",
@@ -2738,8 +2738,8 @@
           "judgedExperimental": "failed"
         },
         {
-          "id": "f656ec33b2faf9fa804c61d09102fc70e1b916d2",
-          "title": "Failed Example 5",
+          "id": "5e0e88f9ed776c89735d7db606c1381a7a1fb877",
+          "title": "Failed Example 6",
           "expected": "failed",
           "axe": "failed",
           "kikori": "failed",
@@ -2781,11 +2781,11 @@
           "id": "8b65672c9aefc4957b09a338eb85ad7dff6e53de",
           "title": "Failed Example 10",
           "expected": "failed",
-          "axe": "passed",
-          "kikori": "passed",
-          "judged": "passed",
-          "kikoriExperimental": "passed",
-          "judgedExperimental": "passed"
+          "axe": "failed",
+          "kikori": "failed",
+          "judged": "failed",
+          "kikoriExperimental": "failed",
+          "judgedExperimental": "failed"
         },
         {
           "id": "83d80bc34891ae13f05150c8c677028591f1d199",
@@ -2830,58 +2830,58 @@
       ],
       "axe": {
         "expectedFailures": 10,
-        "found": 9,
+        "found": 10,
         "flagged": 0,
-        "missed": 1,
+        "missed": 0,
         "falseAlarm": 0,
         "error": 0,
         "precision": 1,
-        "recall": 0.9,
-        "surfaced": 0.9
+        "recall": 1,
+        "surfaced": 1
       },
       "kikori": {
         "expectedFailures": 10,
-        "found": 9,
+        "found": 10,
         "flagged": 0,
-        "missed": 1,
+        "missed": 0,
         "falseAlarm": 0,
         "error": 0,
         "precision": 1,
-        "recall": 0.9,
-        "surfaced": 0.9
+        "recall": 1,
+        "surfaced": 1
       },
       "withJudgment": {
         "expectedFailures": 10,
-        "found": 9,
+        "found": 10,
         "flagged": 0,
-        "missed": 1,
+        "missed": 0,
         "falseAlarm": 0,
         "error": 0,
         "precision": 1,
-        "recall": 0.9,
-        "surfaced": 0.9
+        "recall": 1,
+        "surfaced": 1
       },
       "experimental": {
         "expectedFailures": 10,
-        "found": 9,
+        "found": 10,
         "flagged": 0,
-        "missed": 1,
+        "missed": 0,
         "falseAlarm": 0,
         "error": 0,
         "precision": 1,
-        "recall": 0.9,
-        "surfaced": 0.9
+        "recall": 1,
+        "surfaced": 1
       },
       "experimentalWithJudgment": {
         "expectedFailures": 10,
-        "found": 9,
+        "found": 10,
         "flagged": 0,
-        "missed": 1,
+        "missed": 0,
         "falseAlarm": 0,
         "error": 0,
         "precision": 1,
-        "recall": 0.9,
-        "surfaced": 0.9
+        "recall": 1,
+        "surfaced": 1
       }
     },
     {
@@ -2917,6 +2917,16 @@
           "judgedExperimental": "passed"
         },
         {
+          "id": "28e0234356523086d570a5b8f959e8cc5ea6b4a6",
+          "title": "Passed Example 5",
+          "expected": "passed",
+          "axe": "passed",
+          "kikori": "passed",
+          "judged": "passed",
+          "kikoriExperimental": "passed",
+          "judgedExperimental": "passed"
+        },
+        {
           "id": "9fbe21d1ffdb176ef89afc95cc3f4f666353ee25",
           "title": "Passed Example 3",
           "expected": "passed",
@@ -2937,16 +2947,6 @@
           "judgedExperimental": "passed"
         },
         {
-          "id": "28e0234356523086d570a5b8f959e8cc5ea6b4a6",
-          "title": "Passed Example 5",
-          "expected": "passed",
-          "axe": "passed",
-          "kikori": "passed",
-          "judged": "passed",
-          "kikoriExperimental": "passed",
-          "judgedExperimental": "passed"
-        },
-        {
           "id": "47a80af86b4ea6357997fa76a62cd55dcb8f2fe7",
           "title": "Passed Example 6",
           "expected": "passed",
@@ -2957,8 +2957,8 @@
           "judgedExperimental": "passed"
         },
         {
-          "id": "664972feaac1097f9365d73aac844c81fa927fa2",
-          "title": "Failed Example 1",
+          "id": "6bb6ca5dcdbd1fef063561f61de88740db24bd5d",
+          "title": "Failed Example 2",
           "expected": "failed",
           "axe": "cantTell",
           "kikori": "cantTell",
@@ -2967,8 +2967,8 @@
           "judgedExperimental": "cantTell"
         },
         {
-          "id": "6bb6ca5dcdbd1fef063561f61de88740db24bd5d",
-          "title": "Failed Example 2",
+          "id": "664972feaac1097f9365d73aac844c81fa927fa2",
+          "title": "Failed Example 1",
           "expected": "failed",
           "axe": "cantTell",
           "kikori": "cantTell",
@@ -2983,8 +2983,8 @@
           "axe": "passed",
           "kikori": "passed",
           "judged": "passed",
-          "kikoriExperimental": "passed",
-          "judgedExperimental": "passed"
+          "kikoriExperimental": "cantTell",
+          "judgedExperimental": "cantTell"
         },
         {
           "id": "7ab8f027dde4ee91a2b45b52a61cff442ec676d8",
@@ -3093,24 +3093,24 @@
       "experimental": {
         "expectedFailures": 3,
         "found": 0,
-        "flagged": 2,
-        "missed": 1,
+        "flagged": 3,
+        "missed": 0,
         "falseAlarm": 0,
         "error": 0,
         "precision": null,
         "recall": 0,
-        "surfaced": 0.6666666666666666
+        "surfaced": 1
       },
       "experimentalWithJudgment": {
         "expectedFailures": 3,
         "found": 0,
-        "flagged": 2,
-        "missed": 1,
+        "flagged": 3,
+        "missed": 0,
         "falseAlarm": 0,
         "error": 0,
         "precision": null,
         "recall": 0,
-        "surfaced": 0.6666666666666666
+        "surfaced": 1
       }
     },
     {
@@ -3156,8 +3156,8 @@
           "judgedExperimental": "passed"
         },
         {
-          "id": "2ffe7d6cfa547dc8b107922a6bd7542ea36c96d6",
-          "title": "Passed Example 5",
+          "id": "b81cf2923d30381d48980be59729a5cb0d792059",
+          "title": "Passed Example 4",
           "expected": "passed",
           "axe": "passed",
           "kikori": "passed",
@@ -3166,8 +3166,8 @@
           "judgedExperimental": "passed"
         },
         {
-          "id": "b81cf2923d30381d48980be59729a5cb0d792059",
-          "title": "Passed Example 4",
+          "id": "2ffe7d6cfa547dc8b107922a6bd7542ea36c96d6",
+          "title": "Passed Example 5",
           "expected": "passed",
           "axe": "passed",
           "kikori": "passed",
@@ -3196,8 +3196,8 @@
           "judgedExperimental": "failed"
         },
         {
-          "id": "52508dc0ac389108301d7cbd7f931be45a45741f",
-          "title": "Failed Example 3",
+          "id": "2fb70cb7f44a01a2d75f4ef7ca7992cf3fb4fe1d",
+          "title": "Failed Example 2",
           "expected": "failed",
           "axe": "failed",
           "kikori": "failed",
@@ -3206,8 +3206,8 @@
           "judgedExperimental": "failed"
         },
         {
-          "id": "2fb70cb7f44a01a2d75f4ef7ca7992cf3fb4fe1d",
-          "title": "Failed Example 2",
+          "id": "52508dc0ac389108301d7cbd7f931be45a45741f",
+          "title": "Failed Example 3",
           "expected": "failed",
           "axe": "failed",
           "kikori": "failed",
@@ -3360,9 +3360,9 @@
           "expected": "passed",
           "axe": "passed",
           "kikori": "passed",
-          "judged": "passed",
+          "judged": "cantTell",
           "kikoriExperimental": "passed",
-          "judgedExperimental": "passed"
+          "judgedExperimental": "cantTell"
         },
         {
           "id": "5c97d7f0e034132669260719d7ea5ae899990ad4",
@@ -3470,9 +3470,9 @@
           "expected": "passed",
           "axe": "passed",
           "kikori": "passed",
-          "judged": "passed",
+          "judged": "cantTell",
           "kikoriExperimental": "passed",
-          "judgedExperimental": "passed"
+          "judgedExperimental": "cantTell"
         },
         {
           "id": "b1ea0d4d1bb1b2edc85aa84e424b57d5545c705d",
@@ -3664,16 +3664,6 @@
           "judgedExperimental": "failed"
         },
         {
-          "id": "388f97562ae3b7e3aec7ad6305df36a91b68cf77",
-          "title": "Failed Example 2",
-          "expected": "failed",
-          "axe": "passed",
-          "kikori": "failed",
-          "judged": "failed",
-          "kikoriExperimental": "failed",
-          "judgedExperimental": "failed"
-        },
-        {
           "id": "93ad10ce32325be5b7c8cbaec7254d55e8fb577c",
           "title": "Failed Example 3",
           "expected": "failed",
@@ -3684,8 +3674,8 @@
           "judgedExperimental": "failed"
         },
         {
-          "id": "8f341a73c698daf157613c32a521878ed5aa7310",
-          "title": "Failed Example 4",
+          "id": "388f97562ae3b7e3aec7ad6305df36a91b68cf77",
+          "title": "Failed Example 2",
           "expected": "failed",
           "axe": "passed",
           "kikori": "failed",
@@ -3702,6 +3692,16 @@
           "judged": "cantTell",
           "kikoriExperimental": "cantTell",
           "judgedExperimental": "cantTell"
+        },
+        {
+          "id": "8f341a73c698daf157613c32a521878ed5aa7310",
+          "title": "Failed Example 4",
+          "expected": "failed",
+          "axe": "passed",
+          "kikori": "failed",
+          "judged": "failed",
+          "kikoriExperimental": "failed",
+          "judgedExperimental": "failed"
         },
         {
           "id": "b8d71ae629b704bd374b0a2dcde569bd108c848e",
@@ -3883,8 +3883,8 @@
           "judgedExperimental": "passed"
         },
         {
-          "id": "41c94e01a5809d1558eea96efc67a3ac6c90c148",
-          "title": "Passed Example 7",
+          "id": "35d0948a2cb309923e9a7cc5dd99a8ffc975088b",
+          "title": "Passed Example 8",
           "expected": "passed",
           "axe": "passed",
           "kikori": "passed",
@@ -3893,8 +3893,8 @@
           "judgedExperimental": "passed"
         },
         {
-          "id": "35d0948a2cb309923e9a7cc5dd99a8ffc975088b",
-          "title": "Passed Example 8",
+          "id": "41c94e01a5809d1558eea96efc67a3ac6c90c148",
+          "title": "Passed Example 7",
           "expected": "passed",
           "axe": "passed",
           "kikori": "passed",
@@ -3963,8 +3963,8 @@
           "judgedExperimental": "passed"
         },
         {
-          "id": "b3ca8290eb74aa794ffbfd3e338facc52e675746",
-          "title": "Inapplicable Example 2",
+          "id": "84ead6cf6757e4ddb90a2912c50ee670b2c776ba",
+          "title": "Inapplicable Example 3",
           "expected": "inapplicable",
           "axe": "passed",
           "kikori": "passed",
@@ -3973,8 +3973,8 @@
           "judgedExperimental": "passed"
         },
         {
-          "id": "84ead6cf6757e4ddb90a2912c50ee670b2c776ba",
-          "title": "Inapplicable Example 3",
+          "id": "b3ca8290eb74aa794ffbfd3e338facc52e675746",
+          "title": "Inapplicable Example 2",
           "expected": "inapplicable",
           "axe": "passed",
           "kikori": "passed",
@@ -3993,8 +3993,8 @@
           "judgedExperimental": "passed"
         },
         {
-          "id": "4700b31c9114050fe08d832c6a634d9e54ac78ee",
-          "title": "Inapplicable Example 6",
+          "id": "84895e9fbb270edde8d9356fa9924eabaf86cf02",
+          "title": "Inapplicable Example 5",
           "expected": "inapplicable",
           "axe": "passed",
           "kikori": "passed",
@@ -4003,8 +4003,8 @@
           "judgedExperimental": "passed"
         },
         {
-          "id": "84895e9fbb270edde8d9356fa9924eabaf86cf02",
-          "title": "Inapplicable Example 5",
+          "id": "4700b31c9114050fe08d832c6a634d9e54ac78ee",
+          "title": "Inapplicable Example 6",
           "expected": "inapplicable",
           "axe": "passed",
           "kikori": "passed",
@@ -4073,6 +4073,16 @@
           "judgedExperimental": "failed"
         },
         {
+          "id": "41c0b66bc0208aef009343935649f2bec3ae778d",
+          "title": "Inapplicable Example 8",
+          "expected": "inapplicable",
+          "axe": "passed",
+          "kikori": "passed",
+          "judged": "passed",
+          "kikoriExperimental": "passed",
+          "judgedExperimental": "passed"
+        },
+        {
           "id": "92214e0008b9b2e7bd98d991d27c09bb33d4c92c",
           "title": "Failed Example 10",
           "expected": "failed",
@@ -4085,16 +4095,6 @@
         {
           "id": "631fc4f23b93e9486e5cc07aed11a99003d4f354",
           "title": "Inapplicable Example 9",
-          "expected": "inapplicable",
-          "axe": "passed",
-          "kikori": "passed",
-          "judged": "passed",
-          "kikoriExperimental": "passed",
-          "judgedExperimental": "passed"
-        },
-        {
-          "id": "41c0b66bc0208aef009343935649f2bec3ae778d",
-          "title": "Inapplicable Example 8",
           "expected": "inapplicable",
           "axe": "passed",
           "kikori": "passed",
@@ -4202,16 +4202,6 @@
           "judgedExperimental": "passed"
         },
         {
-          "id": "968b12b14eb008b424f050ab74277426b2ea81bf",
-          "title": "Failed Example 1",
-          "expected": "failed",
-          "axe": "cantTell",
-          "kikori": "failed",
-          "judged": "failed",
-          "kikoriExperimental": "failed",
-          "judgedExperimental": "failed"
-        },
-        {
           "id": "29ea904ef03f14401a7b43a5ffc9b30271697bc7",
           "title": "Passed Example 3",
           "expected": "passed",
@@ -4232,9 +4222,29 @@
           "judgedExperimental": "cantTell"
         },
         {
+          "id": "968b12b14eb008b424f050ab74277426b2ea81bf",
+          "title": "Failed Example 1",
+          "expected": "failed",
+          "axe": "cantTell",
+          "kikori": "failed",
+          "judged": "failed",
+          "kikoriExperimental": "failed",
+          "judgedExperimental": "failed"
+        },
+        {
           "id": "b712209d068fff2878cceadf40efe21a3ec4f6d8",
           "title": "Failed Example 2",
           "expected": "failed",
+          "axe": "cantTell",
+          "kikori": "cantTell",
+          "judged": "cantTell",
+          "kikoriExperimental": "cantTell",
+          "judgedExperimental": "cantTell"
+        },
+        {
+          "id": "7d3d7214d9fca81a8a09a819665871a474f85548",
+          "title": "Inapplicable Example 2",
+          "expected": "inapplicable",
           "axe": "cantTell",
           "kikori": "cantTell",
           "judged": "cantTell",
@@ -4250,16 +4260,6 @@
           "judged": "passed",
           "kikoriExperimental": "passed",
           "judgedExperimental": "passed"
-        },
-        {
-          "id": "7d3d7214d9fca81a8a09a819665871a474f85548",
-          "title": "Inapplicable Example 2",
-          "expected": "inapplicable",
-          "axe": "cantTell",
-          "kikori": "cantTell",
-          "judged": "cantTell",
-          "kikoriExperimental": "cantTell",
-          "judgedExperimental": "cantTell"
         },
         {
           "id": "ffa08bb05064fdf4005d0e3baff46b9f7de21336",
@@ -4391,6 +4391,16 @@
           "judgedExperimental": "passed"
         },
         {
+          "id": "aed692e9f0a1be5c87ef1de56afa8e23e14cc3ba",
+          "title": "Passed Example 6",
+          "expected": "passed",
+          "axe": "passed",
+          "kikori": "passed",
+          "judged": "passed",
+          "kikoriExperimental": "passed",
+          "judgedExperimental": "passed"
+        },
+        {
           "id": "2845a8409b1c07caa856d1bfbf42ed244b0de9c2",
           "title": "Passed Example 7",
           "expected": "passed",
@@ -4403,16 +4413,6 @@
         {
           "id": "c7c09c1019dcf1d1c67183001b4d459dee7a87ff",
           "title": "Passed Example 8",
-          "expected": "passed",
-          "axe": "passed",
-          "kikori": "passed",
-          "judged": "passed",
-          "kikoriExperimental": "passed",
-          "judgedExperimental": "passed"
-        },
-        {
-          "id": "aed692e9f0a1be5c87ef1de56afa8e23e14cc3ba",
-          "title": "Passed Example 6",
           "expected": "passed",
           "axe": "passed",
           "kikori": "passed",
@@ -4441,16 +4441,6 @@
           "judgedExperimental": "passed"
         },
         {
-          "id": "eaf0a926896f045a498073da42ea6263a4d6d36c",
-          "title": "Failed Example 1",
-          "expected": "failed",
-          "axe": "failed",
-          "kikori": "failed",
-          "judged": "failed",
-          "kikoriExperimental": "failed",
-          "judgedExperimental": "failed"
-        },
-        {
           "id": "668856825e6d3b4e480005acf97723c7b1004ba3",
           "title": "Passed Example 11",
           "expected": "passed",
@@ -4459,6 +4449,16 @@
           "judged": "passed",
           "kikoriExperimental": "passed",
           "judgedExperimental": "passed"
+        },
+        {
+          "id": "eaf0a926896f045a498073da42ea6263a4d6d36c",
+          "title": "Failed Example 1",
+          "expected": "failed",
+          "axe": "failed",
+          "kikori": "failed",
+          "judged": "failed",
+          "kikoriExperimental": "failed",
+          "judgedExperimental": "failed"
         },
         {
           "id": "e8f3acb1dc814b8b815c69b7150cdea67d5bd98e",
@@ -4481,8 +4481,8 @@
           "judgedExperimental": "cantTell"
         },
         {
-          "id": "7507c8139cfda2c482c394fe00aaaf69e15acabb",
-          "title": "Failed Example 5",
+          "id": "7b27adc8d5a8f07dca43b0f90806f40bc2a1b15b",
+          "title": "Failed Example 4",
           "expected": "failed",
           "axe": "failed",
           "kikori": "failed",
@@ -4491,8 +4491,8 @@
           "judgedExperimental": "failed"
         },
         {
-          "id": "7b27adc8d5a8f07dca43b0f90806f40bc2a1b15b",
-          "title": "Failed Example 4",
+          "id": "7507c8139cfda2c482c394fe00aaaf69e15acabb",
+          "title": "Failed Example 5",
           "expected": "failed",
           "axe": "failed",
           "kikori": "failed",
@@ -4521,8 +4521,8 @@
           "judgedExperimental": "cantTell"
         },
         {
-          "id": "a7d34d6d1dad765c7e444d3c3f63b18ca4742e9e",
-          "title": "Failed Example 9",
+          "id": "308839f424ef1d9dbb5aab0cd9079827ecb00895",
+          "title": "Failed Example 8",
           "expected": "failed",
           "axe": "failed",
           "kikori": "failed",
@@ -4531,8 +4531,8 @@
           "judgedExperimental": "failed"
         },
         {
-          "id": "308839f424ef1d9dbb5aab0cd9079827ecb00895",
-          "title": "Failed Example 8",
+          "id": "a7d34d6d1dad765c7e444d3c3f63b18ca4742e9e",
+          "title": "Failed Example 9",
           "expected": "failed",
           "axe": "failed",
           "kikori": "failed",
@@ -4591,8 +4591,8 @@
           "judgedExperimental": "cantTell"
         },
         {
-          "id": "20f9cd78dd0fa87ee8d40ea3ed35a1fe3ff66508",
-          "title": "Inapplicable Example 5",
+          "id": "7c7d6412dae7381d90517a6f3c0a30104d63062a",
+          "title": "Inapplicable Example 7",
           "expected": "inapplicable",
           "axe": "passed",
           "kikori": "passed",
@@ -4611,8 +4611,8 @@
           "judgedExperimental": "passed"
         },
         {
-          "id": "7c7d6412dae7381d90517a6f3c0a30104d63062a",
-          "title": "Inapplicable Example 7",
+          "id": "20f9cd78dd0fa87ee8d40ea3ed35a1fe3ff66508",
+          "title": "Inapplicable Example 5",
           "expected": "inapplicable",
           "axe": "passed",
           "kikori": "passed",
@@ -4661,16 +4661,6 @@
           "judgedExperimental": "passed"
         },
         {
-          "id": "8c33a0af471cc3c1abbb9f709afa6629b13daf3a",
-          "title": "Failed Example 11",
-          "expected": "failed",
-          "axe": "failed",
-          "kikori": "failed",
-          "judged": "failed",
-          "kikoriExperimental": "failed",
-          "judgedExperimental": "failed"
-        },
-        {
           "id": "eb4bfbbeba4e803fef10ebad17427f32e306ae82",
           "title": "Passed Example 7",
           "expected": "passed",
@@ -4679,6 +4669,16 @@
           "judged": "cantTell",
           "kikoriExperimental": "cantTell",
           "judgedExperimental": "cantTell"
+        },
+        {
+          "id": "8c33a0af471cc3c1abbb9f709afa6629b13daf3a",
+          "title": "Failed Example 11",
+          "expected": "failed",
+          "axe": "failed",
+          "kikori": "failed",
+          "judged": "failed",
+          "kikoriExperimental": "failed",
+          "judgedExperimental": "failed"
         }
       ],
       "axe": {
@@ -4770,16 +4770,6 @@
           "judgedExperimental": "cantTell"
         },
         {
-          "id": "f6c5d3bf4a33699dfa4d53d1949c262df1021735",
-          "title": "Passed Example 3",
-          "expected": "passed",
-          "axe": "passed",
-          "kikori": "cantTell",
-          "judged": "cantTell",
-          "kikoriExperimental": "cantTell",
-          "judgedExperimental": "cantTell"
-        },
-        {
           "id": "b17a15385fc63a75363c56ea30ff402056c1da8f",
           "title": "Passed Example 4",
           "expected": "passed",
@@ -4788,6 +4778,16 @@
           "judged": "passed",
           "kikoriExperimental": "passed",
           "judgedExperimental": "passed"
+        },
+        {
+          "id": "f6c5d3bf4a33699dfa4d53d1949c262df1021735",
+          "title": "Passed Example 3",
+          "expected": "passed",
+          "axe": "passed",
+          "kikori": "cantTell",
+          "judged": "cantTell",
+          "kikoriExperimental": "cantTell",
+          "judgedExperimental": "cantTell"
         },
         {
           "id": "c5cd793a4f7c929182a1302f1bb8c1e43508de1b",
@@ -4840,8 +4840,8 @@
           "judgedExperimental": "cantTell"
         },
         {
-          "id": "881897444deae644139c4b799b8eeb4b4b764c2a",
-          "title": "Inapplicable Example 2",
+          "id": "6331217170b53156f0e8e17d771a1bdf4edb329d",
+          "title": "Inapplicable Example 1",
           "expected": "inapplicable",
           "axe": "passed",
           "kikori": "passed",
@@ -4850,8 +4850,8 @@
           "judgedExperimental": "passed"
         },
         {
-          "id": "6331217170b53156f0e8e17d771a1bdf4edb329d",
-          "title": "Inapplicable Example 1",
+          "id": "881897444deae644139c4b799b8eeb4b4b764c2a",
+          "title": "Inapplicable Example 2",
           "expected": "inapplicable",
           "axe": "passed",
           "kikori": "passed",
@@ -4969,8 +4969,8 @@
           "judgedExperimental": "passed"
         },
         {
-          "id": "d143bfe343ecf75bceb92b6fc9807cc5f453b319",
-          "title": "Passed Example 2",
+          "id": "4ade33e41dda291c9078e56ca2a95c4825dbc1fe",
+          "title": "Passed Example 3",
           "expected": "passed",
           "axe": "passed",
           "kikori": "passed",
@@ -4979,8 +4979,8 @@
           "judgedExperimental": "passed"
         },
         {
-          "id": "4ade33e41dda291c9078e56ca2a95c4825dbc1fe",
-          "title": "Passed Example 3",
+          "id": "d143bfe343ecf75bceb92b6fc9807cc5f453b319",
+          "title": "Passed Example 2",
           "expected": "passed",
           "axe": "passed",
           "kikori": "passed",
@@ -5089,8 +5089,8 @@
           "judgedExperimental": "passed"
         },
         {
-          "id": "c94a59f8c3b17d722781af36da3556ff4b418776",
-          "title": "Failed Example 3",
+          "id": "8735b02e59dd802a5a9e9a7ea1934a106d2963eb",
+          "title": "Failed Example 2",
           "expected": "failed",
           "axe": "failed",
           "kikori": "failed",
@@ -5099,8 +5099,8 @@
           "judgedExperimental": "failed"
         },
         {
-          "id": "8735b02e59dd802a5a9e9a7ea1934a106d2963eb",
-          "title": "Failed Example 2",
+          "id": "c94a59f8c3b17d722781af36da3556ff4b418776",
+          "title": "Failed Example 3",
           "expected": "failed",
           "axe": "failed",
           "kikori": "failed",
@@ -5264,9 +5264,9 @@
           "expected": "passed",
           "axe": "passed",
           "kikori": "passed",
-          "judged": "passed",
+          "judged": "cantTell",
           "kikoriExperimental": "passed",
-          "judgedExperimental": "passed"
+          "judgedExperimental": "cantTell"
         },
         {
           "id": "80ff3d6a9f2de0b2b9f179a13d91d47ce8c9ab26",
@@ -5418,16 +5418,6 @@
           "judgedExperimental": "passed"
         },
         {
-          "id": "d011f0ef2a8d94ccf3d3d393a50d7fd8c576d3c3",
-          "title": "Passed Example 3",
-          "expected": "passed",
-          "axe": "cantTell",
-          "kikori": "cantTell",
-          "judged": "cantTell",
-          "kikoriExperimental": "cantTell",
-          "judgedExperimental": "cantTell"
-        },
-        {
           "id": "2f0bb5467d45f7fabf95b3f85741a10af03dc7f6",
           "title": "Passed Example 2",
           "expected": "passed",
@@ -5446,6 +5436,16 @@
           "judged": "passed",
           "kikoriExperimental": "passed",
           "judgedExperimental": "passed"
+        },
+        {
+          "id": "d011f0ef2a8d94ccf3d3d393a50d7fd8c576d3c3",
+          "title": "Passed Example 3",
+          "expected": "passed",
+          "axe": "cantTell",
+          "kikori": "cantTell",
+          "judged": "cantTell",
+          "kikoriExperimental": "cantTell",
+          "judgedExperimental": "cantTell"
         },
         {
           "id": "7768acdf84efd498cc557368e73aa9da495727c9",
@@ -5498,16 +5498,6 @@
           "judgedExperimental": "passed"
         },
         {
-          "id": "67fe402a5de9743bf9882d7d52deb9749005d16c",
-          "title": "Failed Example 1",
-          "expected": "failed",
-          "axe": "passed",
-          "kikori": "failed",
-          "judged": "failed",
-          "kikoriExperimental": "failed",
-          "judgedExperimental": "failed"
-        },
-        {
           "id": "668856825e6d3b4e480005acf97723c7b1004ba3",
           "title": "Passed Example 10",
           "expected": "passed",
@@ -5526,6 +5516,16 @@
           "judged": "cantTell",
           "kikoriExperimental": "cantTell",
           "judgedExperimental": "cantTell"
+        },
+        {
+          "id": "67fe402a5de9743bf9882d7d52deb9749005d16c",
+          "title": "Failed Example 1",
+          "expected": "failed",
+          "axe": "passed",
+          "kikori": "failed",
+          "judged": "failed",
+          "kikoriExperimental": "failed",
+          "judgedExperimental": "failed"
         },
         {
           "id": "04344f745bd9bad51292748e7893f146c045aae4",
@@ -5588,16 +5588,6 @@
           "judgedExperimental": "failed"
         },
         {
-          "id": "1882d796de0dcb4b85924f3abfbf565eeef2d963",
-          "title": "Failed Example 10",
-          "expected": "failed",
-          "axe": "cantTell",
-          "kikori": "cantTell",
-          "judged": "cantTell",
-          "kikoriExperimental": "cantTell",
-          "judgedExperimental": "cantTell"
-        },
-        {
           "id": "4c47eeaeb5dd826b90c8a9efb081962f04f5d339",
           "title": "Failed Example 9",
           "expected": "failed",
@@ -5606,6 +5596,16 @@
           "judged": "failed",
           "kikoriExperimental": "failed",
           "judgedExperimental": "failed"
+        },
+        {
+          "id": "1882d796de0dcb4b85924f3abfbf565eeef2d963",
+          "title": "Failed Example 10",
+          "expected": "failed",
+          "axe": "cantTell",
+          "kikori": "cantTell",
+          "judged": "cantTell",
+          "kikoriExperimental": "cantTell",
+          "judgedExperimental": "cantTell"
         },
         {
           "id": "a34d15d4bb754339339996802d1bc32d464643da",
@@ -5628,16 +5628,6 @@
           "judgedExperimental": "failed"
         },
         {
-          "id": "2347a45232c34aa309087ed099f4781cd70b5b1e",
-          "title": "Inapplicable Example 1",
-          "expected": "inapplicable",
-          "axe": "passed",
-          "kikori": "passed",
-          "judged": "passed",
-          "kikoriExperimental": "passed",
-          "judgedExperimental": "passed"
-        },
-        {
           "id": "2e81c3e60722202d2e92089a0695d74e8b49cdaa",
           "title": "Failed Example 13",
           "expected": "failed",
@@ -5646,6 +5636,16 @@
           "judged": "failed",
           "kikoriExperimental": "failed",
           "judgedExperimental": "failed"
+        },
+        {
+          "id": "2347a45232c34aa309087ed099f4781cd70b5b1e",
+          "title": "Inapplicable Example 1",
+          "expected": "inapplicable",
+          "axe": "passed",
+          "kikori": "passed",
+          "judged": "passed",
+          "kikoriExperimental": "passed",
+          "judgedExperimental": "passed"
         },
         {
           "id": "dbd2374952b96375369afe2a012bfbadd182bf6b",
@@ -5857,8 +5857,8 @@
           "judgedExperimental": "passed"
         },
         {
-          "id": "cabfcae45afac141b38fd9cac2e07a64fb6b9896",
-          "title": "Passed Example 5",
+          "id": "f000a9c495f11a4a11a4314871b91f4173e4589a",
+          "title": "Passed Example 4",
           "expected": "passed",
           "axe": "passed",
           "kikori": "passed",
@@ -5867,8 +5867,8 @@
           "judgedExperimental": "passed"
         },
         {
-          "id": "f000a9c495f11a4a11a4314871b91f4173e4589a",
-          "title": "Passed Example 4",
+          "id": "cabfcae45afac141b38fd9cac2e07a64fb6b9896",
+          "title": "Passed Example 5",
           "expected": "passed",
           "axe": "passed",
           "kikori": "passed",
@@ -5897,8 +5897,8 @@
           "judgedExperimental": "failed"
         },
         {
-          "id": "b5a8fe74fbbea40e8bbee407f167ae808e14ea49",
-          "title": "Failed Example 2",
+          "id": "d8e379c210cdb651d28985c883fea21a4529ed59",
+          "title": "Failed Example 3",
           "expected": "failed",
           "axe": "failed",
           "kikori": "failed",
@@ -5907,8 +5907,8 @@
           "judgedExperimental": "failed"
         },
         {
-          "id": "d8e379c210cdb651d28985c883fea21a4529ed59",
-          "title": "Failed Example 3",
+          "id": "b5a8fe74fbbea40e8bbee407f167ae808e14ea49",
+          "title": "Failed Example 2",
           "expected": "failed",
           "axe": "failed",
           "kikori": "failed",
@@ -6106,8 +6106,8 @@
           "judgedExperimental": "passed"
         },
         {
-          "id": "639b3bdba21f19efaa8fc304a8f95e6e7105e3cb",
-          "title": "Passed Example 5",
+          "id": "844c8f6a1100db804ee5b4d335098a74ff628238",
+          "title": "Passed Example 4",
           "expected": "passed",
           "axe": "passed",
           "kikori": "passed",
@@ -6116,8 +6116,8 @@
           "judgedExperimental": "passed"
         },
         {
-          "id": "844c8f6a1100db804ee5b4d335098a74ff628238",
-          "title": "Passed Example 4",
+          "id": "639b3bdba21f19efaa8fc304a8f95e6e7105e3cb",
+          "title": "Passed Example 5",
           "expected": "passed",
           "axe": "passed",
           "kikori": "passed",
@@ -6156,8 +6156,8 @@
           "judgedExperimental": "passed"
         },
         {
-          "id": "c8c447e4e9065a1f8676c78dd937486e074026f7",
-          "title": "Failed Example 1",
+          "id": "67159173d21bc9cf00d1bb5a7ec817696ccee05c",
+          "title": "Failed Example 2",
           "expected": "failed",
           "axe": "failed",
           "kikori": "failed",
@@ -6166,8 +6166,8 @@
           "judgedExperimental": "failed"
         },
         {
-          "id": "67159173d21bc9cf00d1bb5a7ec817696ccee05c",
-          "title": "Failed Example 2",
+          "id": "c8c447e4e9065a1f8676c78dd937486e074026f7",
+          "title": "Failed Example 1",
           "expected": "failed",
           "axe": "failed",
           "kikori": "failed",
@@ -6206,16 +6206,6 @@
           "judgedExperimental": "failed"
         },
         {
-          "id": "bed4bc29cbcd1f681c4e0f0d7ff7e05c579fefec",
-          "title": "Failed Example 6",
-          "expected": "failed",
-          "axe": "failed",
-          "kikori": "failed",
-          "judged": "failed",
-          "kikoriExperimental": "failed",
-          "judgedExperimental": "failed"
-        },
-        {
           "id": "0128de1beb7862298366680f6920bd3b3874d752",
           "title": "Inapplicable Example 2",
           "expected": "inapplicable",
@@ -6224,6 +6214,16 @@
           "judged": "passed",
           "kikoriExperimental": "passed",
           "judgedExperimental": "passed"
+        },
+        {
+          "id": "bed4bc29cbcd1f681c4e0f0d7ff7e05c579fefec",
+          "title": "Failed Example 6",
+          "expected": "failed",
+          "axe": "failed",
+          "kikori": "failed",
+          "judged": "failed",
+          "kikoriExperimental": "failed",
+          "judgedExperimental": "failed"
         },
         {
           "id": "6e034188bb709c8e0011612448b6244427bd8d4f",
@@ -6246,16 +6246,6 @@
           "judgedExperimental": "passed"
         },
         {
-          "id": "bc3e59c1292a265135ed7043d2cdcaa62cdfac66",
-          "title": "Inapplicable Example 5",
-          "expected": "inapplicable",
-          "axe": "passed",
-          "kikori": "passed",
-          "judged": "passed",
-          "kikoriExperimental": "passed",
-          "judgedExperimental": "passed"
-        },
-        {
           "id": "7f23d5ee7e2a51c9d0922493c542953680972bb6",
           "title": "Inapplicable Example 6",
           "expected": "inapplicable",
@@ -6266,8 +6256,8 @@
           "judgedExperimental": "passed"
         },
         {
-          "id": "f6c53855436de3898c29ee685d5c1cf02be24c72",
-          "title": "Inapplicable Example 8",
+          "id": "bc3e59c1292a265135ed7043d2cdcaa62cdfac66",
+          "title": "Inapplicable Example 5",
           "expected": "inapplicable",
           "axe": "passed",
           "kikori": "passed",
@@ -6286,8 +6276,8 @@
           "judgedExperimental": "passed"
         },
         {
-          "id": "b3ba5eaa37846b4b01ca04ae6e5f2d54c4813c1d",
-          "title": "Inapplicable Example 9",
+          "id": "f6c53855436de3898c29ee685d5c1cf02be24c72",
+          "title": "Inapplicable Example 8",
           "expected": "inapplicable",
           "axe": "passed",
           "kikori": "passed",
@@ -6298,6 +6288,16 @@
         {
           "id": "0f8063a09807c4bf8d5f7c796cbf0f2aa20e7e57",
           "title": "Inapplicable Example 10",
+          "expected": "inapplicable",
+          "axe": "passed",
+          "kikori": "passed",
+          "judged": "passed",
+          "kikoriExperimental": "passed",
+          "judgedExperimental": "passed"
+        },
+        {
+          "id": "b3ba5eaa37846b4b01ca04ae6e5f2d54c4813c1d",
+          "title": "Inapplicable Example 9",
           "expected": "inapplicable",
           "axe": "passed",
           "kikori": "passed",
@@ -6465,16 +6465,6 @@
           "judgedExperimental": "failed"
         },
         {
-          "id": "d9fe2bdf199d96c133830ded7907a28c4c33efcc",
-          "title": "Failed Example 4",
-          "expected": "failed",
-          "axe": "failed",
-          "kikori": "failed",
-          "judged": "failed",
-          "kikoriExperimental": "failed",
-          "judgedExperimental": "failed"
-        },
-        {
           "id": "fdd3c30f28464b32eb8a1397f70a41dfd3b2cb1c",
           "title": "Inapplicable Example 2",
           "expected": "inapplicable",
@@ -6483,6 +6473,16 @@
           "judged": "passed",
           "kikoriExperimental": "passed",
           "judgedExperimental": "passed"
+        },
+        {
+          "id": "d9fe2bdf199d96c133830ded7907a28c4c33efcc",
+          "title": "Failed Example 4",
+          "expected": "failed",
+          "axe": "failed",
+          "kikori": "failed",
+          "judged": "failed",
+          "kikoriExperimental": "failed",
+          "judgedExperimental": "failed"
         },
         {
           "id": "32f0d32619e3d22a8988256e0f3ebae3e0f801c9",
@@ -6505,8 +6505,8 @@
           "judgedExperimental": "passed"
         },
         {
-          "id": "51faee765656c7bfe86b959373e1df8679726779",
-          "title": "Inapplicable Example 6",
+          "id": "92e706402d8f8cb13d73ffb759ce35ec910d272c",
+          "title": "Inapplicable Example 5",
           "expected": "inapplicable",
           "axe": "passed",
           "kikori": "passed",
@@ -6515,8 +6515,8 @@
           "judgedExperimental": "passed"
         },
         {
-          "id": "92e706402d8f8cb13d73ffb759ce35ec910d272c",
-          "title": "Inapplicable Example 5",
+          "id": "51faee765656c7bfe86b959373e1df8679726779",
+          "title": "Inapplicable Example 6",
           "expected": "inapplicable",
           "axe": "passed",
           "kikori": "passed",
@@ -6635,16 +6635,6 @@
           "judgedExperimental": "passed"
         },
         {
-          "id": "305891f137b5927d99e74aa1efe9997e4a8a2803",
-          "title": "Passed Example 2",
-          "expected": "passed",
-          "axe": "passed",
-          "kikori": "passed",
-          "judged": "passed",
-          "kikoriExperimental": "passed",
-          "judgedExperimental": "passed"
-        },
-        {
           "id": "5fa34d0a7eea03109cd12c0e7c21fce793c268db",
           "title": "Failed Example 1",
           "expected": "failed",
@@ -6665,6 +6655,16 @@
           "judgedExperimental": "failed"
         },
         {
+          "id": "305891f137b5927d99e74aa1efe9997e4a8a2803",
+          "title": "Passed Example 2",
+          "expected": "passed",
+          "axe": "passed",
+          "kikori": "passed",
+          "judged": "passed",
+          "kikoriExperimental": "passed",
+          "judgedExperimental": "passed"
+        },
+        {
           "id": "bb9ee4cc0b4779228701779090f461ecb2947b82",
           "title": "Inapplicable Example 1",
           "expected": "inapplicable",
@@ -6675,8 +6675,8 @@
           "judgedExperimental": "passed"
         },
         {
-          "id": "997b49af2f0596bb505c7cbbfd501c0f2fa393a5",
-          "title": "Inapplicable Example 2",
+          "id": "d7f9b0ca63b41bfc560c867696744a14f8590394",
+          "title": "Inapplicable Example 3",
           "expected": "inapplicable",
           "axe": "passed",
           "kikori": "passed",
@@ -6685,8 +6685,8 @@
           "judgedExperimental": "passed"
         },
         {
-          "id": "d7f9b0ca63b41bfc560c867696744a14f8590394",
-          "title": "Inapplicable Example 3",
+          "id": "997b49af2f0596bb505c7cbbfd501c0f2fa393a5",
+          "title": "Inapplicable Example 2",
           "expected": "inapplicable",
           "axe": "passed",
           "kikori": "passed",
@@ -6854,6 +6854,16 @@
           "judgedExperimental": "passed"
         },
         {
+          "id": "033e04cced5973596d9aa724feacb027d23b4c53",
+          "title": "Inapplicable Example 2",
+          "expected": "inapplicable",
+          "axe": "passed",
+          "kikori": "passed",
+          "judged": "passed",
+          "kikoriExperimental": "passed",
+          "judgedExperimental": "passed"
+        },
+        {
           "id": "a16be608639d0976b9d044360695d853384f56f0",
           "title": "Passed Example 2",
           "expected": "passed",
@@ -6870,18 +6880,8 @@
           "axe": "passed",
           "kikori": "passed",
           "judged": "passed",
-          "kikoriExperimental": "passed",
-          "judgedExperimental": "passed"
-        },
-        {
-          "id": "033e04cced5973596d9aa724feacb027d23b4c53",
-          "title": "Inapplicable Example 2",
-          "expected": "inapplicable",
-          "axe": "passed",
-          "kikori": "passed",
-          "judged": "passed",
-          "kikoriExperimental": "passed",
-          "judgedExperimental": "passed"
+          "kikoriExperimental": "cantTell",
+          "judgedExperimental": "cantTell"
         },
         {
           "id": "c90de6661c91b4449b96fb31e487c70d1e3350df",
@@ -6980,24 +6980,24 @@
       "experimental": {
         "expectedFailures": 1,
         "found": 0,
-        "flagged": 0,
-        "missed": 1,
+        "flagged": 1,
+        "missed": 0,
         "falseAlarm": 0,
         "error": 0,
         "precision": null,
         "recall": 0,
-        "surfaced": 0
+        "surfaced": 1
       },
       "experimentalWithJudgment": {
         "expectedFailures": 1,
         "found": 0,
-        "flagged": 0,
-        "missed": 1,
+        "flagged": 1,
+        "missed": 0,
         "falseAlarm": 0,
         "error": 0,
         "precision": null,
         "recall": 0,
-        "surfaced": 0
+        "surfaced": 1
       }
     },
     {
@@ -7242,28 +7242,28 @@
       "judgedExperimental": false,
       "cases": [
         {
-          "id": "5eb51f191548caa164fc474a272f511493bd7b9c",
-          "title": "Passed Example 2",
-          "expected": "passed",
-          "axe": "passed",
-          "kikori": "passed",
-          "judged": "passed",
-          "kikoriExperimental": "passed",
-          "judgedExperimental": "passed"
-        },
-        {
           "id": "42e3322c82511e8b5df7ced0de580da73d48cee3",
           "title": "Passed Example 1",
           "expected": "passed",
           "axe": "passed",
           "kikori": "passed",
           "judged": "passed",
-          "kikoriExperimental": "passed",
-          "judgedExperimental": "passed"
+          "kikoriExperimental": "cantTell",
+          "judgedExperimental": "cantTell"
         },
         {
-          "id": "8b11ae88e8b977839b56670eed8f1ff3ebae0fef",
-          "title": "Passed Example 3",
+          "id": "5eb51f191548caa164fc474a272f511493bd7b9c",
+          "title": "Passed Example 2",
+          "expected": "passed",
+          "axe": "passed",
+          "kikori": "passed",
+          "judged": "passed",
+          "kikoriExperimental": "cantTell",
+          "judgedExperimental": "cantTell"
+        },
+        {
+          "id": "1370e47918de81be8896117540364bc18930eef4",
+          "title": "Passed Example 4",
           "expected": "passed",
           "axe": "passed",
           "kikori": "cantTell",
@@ -7272,8 +7272,8 @@
           "judgedExperimental": "cantTell"
         },
         {
-          "id": "1370e47918de81be8896117540364bc18930eef4",
-          "title": "Passed Example 4",
+          "id": "8b11ae88e8b977839b56670eed8f1ff3ebae0fef",
+          "title": "Passed Example 3",
           "expected": "passed",
           "axe": "passed",
           "kikori": "cantTell",
@@ -7298,8 +7298,8 @@
           "axe": "passed",
           "kikori": "passed",
           "judged": "passed",
-          "kikoriExperimental": "passed",
-          "judgedExperimental": "passed"
+          "kikoriExperimental": "cantTell",
+          "judgedExperimental": "cantTell"
         },
         {
           "id": "5824a1b3c92824e9ac93f1ca91e743deb6ca795e",
@@ -7308,8 +7308,8 @@
           "axe": "passed",
           "kikori": "passed",
           "judged": "passed",
-          "kikoriExperimental": "passed",
-          "judgedExperimental": "passed"
+          "kikoriExperimental": "cantTell",
+          "judgedExperimental": "cantTell"
         },
         {
           "id": "bd5c8ee943fe77cf5cd46ce0e810bd949b537050",
@@ -7318,8 +7318,8 @@
           "axe": "passed",
           "kikori": "passed",
           "judged": "passed",
-          "kikoriExperimental": "passed",
-          "judgedExperimental": "passed"
+          "kikoriExperimental": "cantTell",
+          "judgedExperimental": "cantTell"
         },
         {
           "id": "7310b8cc841e92ccd85c6cf2899a460290da881f",
@@ -7378,24 +7378,24 @@
       "experimental": {
         "expectedFailures": 2,
         "found": 0,
-        "flagged": 0,
-        "missed": 2,
+        "flagged": 2,
+        "missed": 0,
         "falseAlarm": 0,
         "error": 0,
         "precision": null,
         "recall": 0,
-        "surfaced": 0
+        "surfaced": 1
       },
       "experimentalWithJudgment": {
         "expectedFailures": 2,
         "found": 0,
-        "flagged": 0,
-        "missed": 2,
+        "flagged": 2,
+        "missed": 0,
         "falseAlarm": 0,
         "error": 0,
         "precision": null,
         "recall": 0,
-        "surfaced": 0
+        "surfaced": 1
       }
     },
     {
@@ -7411,6 +7411,16 @@
       "judgedExperimental": false,
       "cases": [
         {
+          "id": "56857820788db21498e95a5cbba65d59a9a2b892",
+          "title": "Failed Example 1",
+          "expected": "failed",
+          "axe": "failed",
+          "kikori": "failed",
+          "judged": "failed",
+          "kikoriExperimental": "failed",
+          "judgedExperimental": "failed"
+        },
+        {
           "id": "b5ca868de7980f6944142ecdb849f47ad2cdfb5c",
           "title": "Passed Example 3",
           "expected": "passed",
@@ -7421,8 +7431,19 @@
           "judgedExperimental": "passed"
         },
         {
-          "id": "56857820788db21498e95a5cbba65d59a9a2b892",
-          "title": "Failed Example 1",
+          "id": "d48be8e9b638b9c27714cb3118a335376ed65f0f",
+          "title": "Passed Example 2",
+          "expected": "passed",
+          "axe": "error",
+          "kikori": "passed",
+          "judged": "passed",
+          "axeError": "page.addScriptTag: Execution context was destroyed, most likely because of a navigation",
+          "kikoriExperimental": "passed",
+          "judgedExperimental": "passed"
+        },
+        {
+          "id": "b2e7f3e00ffce0a2a1078f860452814e6445445d",
+          "title": "Failed Example 3",
           "expected": "failed",
           "axe": "failed",
           "kikori": "failed",
@@ -7452,35 +7473,14 @@
           "judgedExperimental": "passed"
         },
         {
-          "id": "b2e7f3e00ffce0a2a1078f860452814e6445445d",
-          "title": "Failed Example 3",
-          "expected": "failed",
-          "axe": "failed",
-          "kikori": "failed",
-          "judged": "failed",
-          "kikoriExperimental": "failed",
-          "judgedExperimental": "failed"
-        },
-        {
-          "id": "d48be8e9b638b9c27714cb3118a335376ed65f0f",
-          "title": "Passed Example 2",
-          "expected": "passed",
-          "axe": "error",
+          "id": "a05aeffa53890c3ed9fd9cefa544eb1071497de5",
+          "title": "Inapplicable Example 3",
+          "expected": "inapplicable",
+          "axe": "passed",
           "kikori": "passed",
           "judged": "passed",
-          "axeError": "page.addScriptTag: Execution context was destroyed, most likely because of a navigation",
           "kikoriExperimental": "passed",
           "judgedExperimental": "passed"
-        },
-        {
-          "id": "5d4d5b214459c8a0779600ab39a5668003271c62",
-          "title": "Failed Example 4",
-          "expected": "failed",
-          "axe": "failed",
-          "kikori": "failed",
-          "judged": "failed",
-          "kikoriExperimental": "failed",
-          "judgedExperimental": "failed"
         },
         {
           "id": "48a600254c0883cd5a72471420b1ac5a532ca6c3",
@@ -7493,14 +7493,14 @@
           "judgedExperimental": "passed"
         },
         {
-          "id": "a05aeffa53890c3ed9fd9cefa544eb1071497de5",
-          "title": "Inapplicable Example 3",
-          "expected": "inapplicable",
-          "axe": "passed",
-          "kikori": "passed",
-          "judged": "passed",
-          "kikoriExperimental": "passed",
-          "judgedExperimental": "passed"
+          "id": "5d4d5b214459c8a0779600ab39a5668003271c62",
+          "title": "Failed Example 4",
+          "expected": "failed",
+          "axe": "failed",
+          "kikori": "failed",
+          "judged": "failed",
+          "kikoriExperimental": "failed",
+          "judgedExperimental": "failed"
         },
         {
           "id": "4dffd30573a924ad0158d813733e029aac160194",
@@ -7523,8 +7523,8 @@
           "judgedExperimental": "passed"
         },
         {
-          "id": "ca4a053f47b6e322ad6de680fdabd05f651bf49b",
-          "title": "Inapplicable Example 5",
+          "id": "b42a3a108d5d0f65258cd8157eb0011b78ce9253",
+          "title": "Inapplicable Example 6",
           "expected": "inapplicable",
           "axe": "passed",
           "kikori": "passed",
@@ -7533,8 +7533,8 @@
           "judgedExperimental": "passed"
         },
         {
-          "id": "b42a3a108d5d0f65258cd8157eb0011b78ce9253",
-          "title": "Inapplicable Example 6",
+          "id": "ca4a053f47b6e322ad6de680fdabd05f651bf49b",
+          "title": "Inapplicable Example 5",
           "expected": "inapplicable",
           "axe": "passed",
           "kikori": "passed",
@@ -7627,7 +7627,7 @@
       ],
       "coveredByAxe": false,
       "coveredByKikori": false,
-      "coveredByExperimental": false,
+      "coveredByExperimental": true,
       "judged": false,
       "judgedExperimental": false,
       "cases": [
@@ -7638,8 +7638,8 @@
           "axe": "passed",
           "kikori": "passed",
           "judged": "passed",
-          "kikoriExperimental": "passed",
-          "judgedExperimental": "passed"
+          "kikoriExperimental": "cantTell",
+          "judgedExperimental": "cantTell"
         },
         {
           "id": "18adb94ce561c2d1f29dec32d91f3dd39a8e45b2",
@@ -7648,8 +7648,8 @@
           "axe": "passed",
           "kikori": "passed",
           "judged": "passed",
-          "kikoriExperimental": "passed",
-          "judgedExperimental": "passed"
+          "kikoriExperimental": "cantTell",
+          "judgedExperimental": "cantTell"
         },
         {
           "id": "337477ac8e969c4d134079babf891b0f1fd33eba",
@@ -7658,8 +7658,8 @@
           "axe": "passed",
           "kikori": "passed",
           "judged": "passed",
-          "kikoriExperimental": "passed",
-          "judgedExperimental": "passed"
+          "kikoriExperimental": "cantTell",
+          "judgedExperimental": "cantTell"
         },
         {
           "id": "a17f7d747d85f4a7e1f071b6278e7234e445ac13",
@@ -7668,8 +7668,8 @@
           "axe": "passed",
           "kikori": "passed",
           "judged": "passed",
-          "kikoriExperimental": "passed",
-          "judgedExperimental": "passed"
+          "kikoriExperimental": "cantTell",
+          "judgedExperimental": "cantTell"
         },
         {
           "id": "9f538bf383d5cffaacb52ef47102b7b00ac9b5f4",
@@ -7678,8 +7678,8 @@
           "axe": "passed",
           "kikori": "passed",
           "judged": "passed",
-          "kikoriExperimental": "passed",
-          "judgedExperimental": "passed"
+          "kikoriExperimental": "cantTell",
+          "judgedExperimental": "cantTell"
         },
         {
           "id": "8f0a05348afb0a218f3934157dad1b4d1673ea6a",
@@ -7688,8 +7688,8 @@
           "axe": "passed",
           "kikori": "passed",
           "judged": "passed",
-          "kikoriExperimental": "passed",
-          "judgedExperimental": "passed"
+          "kikoriExperimental": "cantTell",
+          "judgedExperimental": "cantTell"
         },
         {
           "id": "37668beb45f00408309f73569e36e63dc9327620",
@@ -7778,24 +7778,24 @@
       "experimental": {
         "expectedFailures": 1,
         "found": 0,
-        "flagged": 0,
-        "missed": 1,
+        "flagged": 1,
+        "missed": 0,
         "falseAlarm": 0,
         "error": 0,
         "precision": null,
         "recall": 0,
-        "surfaced": 0
+        "surfaced": 1
       },
       "experimentalWithJudgment": {
         "expectedFailures": 1,
         "found": 0,
-        "flagged": 0,
-        "missed": 1,
+        "flagged": 1,
+        "missed": 0,
         "falseAlarm": 0,
         "error": 0,
         "precision": null,
         "recall": 0,
-        "surfaced": 0
+        "surfaced": 1
       }
     },
     {
@@ -7842,6 +7842,16 @@
           "judgedExperimental": "failed"
         },
         {
+          "id": "3761ce87e64549073f62df26071fbde9850e649e",
+          "title": "Inapplicable Example 1",
+          "expected": "inapplicable",
+          "axe": "passed",
+          "kikori": "passed",
+          "judged": "passed",
+          "kikoriExperimental": "passed",
+          "judgedExperimental": "passed"
+        },
+        {
           "id": "6a414a1455a58e4505d7c550486d628f0fd80fdd",
           "title": "Passed Example 1",
           "expected": "passed",
@@ -7849,16 +7859,6 @@
           "kikori": "passed",
           "judged": "passed",
           "axeError": "page.addScriptTag: Execution context was destroyed, most likely because of a navigation",
-          "kikoriExperimental": "passed",
-          "judgedExperimental": "passed"
-        },
-        {
-          "id": "3761ce87e64549073f62df26071fbde9850e649e",
-          "title": "Inapplicable Example 1",
-          "expected": "inapplicable",
-          "axe": "passed",
-          "kikori": "passed",
-          "judged": "passed",
           "kikoriExperimental": "passed",
           "judgedExperimental": "passed"
         },
@@ -8113,16 +8113,6 @@
           "judgedExperimental": "passed"
         },
         {
-          "id": "f937af9c794522e5f421d5cfc3937d34fad2a9e7",
-          "title": "Passed Example 11",
-          "expected": "passed",
-          "axe": "cantTell",
-          "kikori": "cantTell",
-          "judged": "cantTell",
-          "kikoriExperimental": "cantTell",
-          "judgedExperimental": "cantTell"
-        },
-        {
           "id": "ac55a162907e372577bb09a3fbebf252aea90e64",
           "title": "Passed Example 12",
           "expected": "passed",
@@ -8131,6 +8121,16 @@
           "judged": "passed",
           "kikoriExperimental": "passed",
           "judgedExperimental": "passed"
+        },
+        {
+          "id": "f937af9c794522e5f421d5cfc3937d34fad2a9e7",
+          "title": "Passed Example 11",
+          "expected": "passed",
+          "axe": "cantTell",
+          "kikori": "cantTell",
+          "judged": "cantTell",
+          "kikoriExperimental": "cantTell",
+          "judgedExperimental": "cantTell"
         },
         {
           "id": "55a6cc3efc35180844d75a9f207b456373b1435c",
@@ -8252,8 +8252,8 @@
           "judgedExperimental": "passed"
         },
         {
-          "id": "314d991fa5328e41f8a806bfbac84d748b41f7ed",
-          "title": "Failed Example 2",
+          "id": "820fb18c9bb20fb1a940a0806a87c6f6e468bb5b",
+          "title": "Failed Example 1",
           "expected": "failed",
           "axe": "failed",
           "kikori": "failed",
@@ -8262,8 +8262,8 @@
           "judgedExperimental": "failed"
         },
         {
-          "id": "820fb18c9bb20fb1a940a0806a87c6f6e468bb5b",
-          "title": "Failed Example 1",
+          "id": "314d991fa5328e41f8a806bfbac84d748b41f7ed",
+          "title": "Failed Example 2",
           "expected": "failed",
           "axe": "failed",
           "kikori": "failed",
@@ -8456,9 +8456,9 @@
           "expected": "failed",
           "axe": "passed",
           "kikori": "passed",
-          "judged": "failed",
+          "judged": "cantTell",
           "kikoriExperimental": "passed",
-          "judgedExperimental": "failed"
+          "judgedExperimental": "cantTell"
         }
       ],
       "axe": {
@@ -8485,13 +8485,13 @@
       },
       "withJudgment": {
         "expectedFailures": 3,
-        "found": 3,
-        "flagged": 0,
+        "found": 2,
+        "flagged": 1,
         "missed": 0,
         "falseAlarm": 0,
         "error": 0,
         "precision": 1,
-        "recall": 1,
+        "recall": 0.6666666666666666,
         "surfaced": 1
       },
       "experimental": {
@@ -8507,13 +8507,13 @@
       },
       "experimentalWithJudgment": {
         "expectedFailures": 3,
-        "found": 3,
-        "flagged": 0,
+        "found": 2,
+        "flagged": 1,
         "missed": 0,
         "falseAlarm": 0,
         "error": 0,
         "precision": 1,
-        "recall": 1,
+        "recall": 0.6666666666666666,
         "surfaced": 1
       }
     },
@@ -8585,9 +8585,9 @@
           "expected": "passed",
           "axe": "passed",
           "kikori": "passed",
-          "judged": "cantTell",
+          "judged": "passed",
           "kikoriExperimental": "passed",
-          "judgedExperimental": "cantTell"
+          "judgedExperimental": "passed"
         },
         {
           "id": "474db50232349ade7714e41c88af801d1f1e378b",
@@ -8655,9 +8655,9 @@
           "expected": "failed",
           "axe": "passed",
           "kikori": "passed",
-          "judged": "failed",
+          "judged": "cantTell",
           "kikoriExperimental": "passed",
-          "judgedExperimental": "failed"
+          "judgedExperimental": "cantTell"
         },
         {
           "id": "43730455b69439980b95151be477ca594e0d7556",
@@ -8665,9 +8665,9 @@
           "expected": "failed",
           "axe": "passed",
           "kikori": "passed",
-          "judged": "failed",
+          "judged": "cantTell",
           "kikoriExperimental": "passed",
-          "judgedExperimental": "failed"
+          "judgedExperimental": "cantTell"
         },
         {
           "id": "45d884e81c4ef8234cfbd85d259dd6a64685c9d2",
@@ -8675,9 +8675,9 @@
           "expected": "failed",
           "axe": "passed",
           "kikori": "passed",
-          "judged": "failed",
+          "judged": "cantTell",
           "kikoriExperimental": "passed",
-          "judgedExperimental": "failed"
+          "judgedExperimental": "cantTell"
         },
         {
           "id": "e64416f9e9792cd76b77ee209a26269d47c3ff97",
@@ -8734,13 +8734,13 @@
       },
       "withJudgment": {
         "expectedFailures": 6,
-        "found": 6,
-        "flagged": 0,
+        "found": 3,
+        "flagged": 3,
         "missed": 0,
         "falseAlarm": 0,
         "error": 0,
         "precision": 1,
-        "recall": 1,
+        "recall": 0.5,
         "surfaced": 1
       },
       "experimental": {
@@ -8756,13 +8756,13 @@
       },
       "experimentalWithJudgment": {
         "expectedFailures": 6,
-        "found": 6,
-        "flagged": 0,
+        "found": 3,
+        "flagged": 3,
         "missed": 0,
         "falseAlarm": 0,
         "error": 0,
         "precision": 1,
-        "recall": 1,
+        "recall": 0.5,
         "surfaced": 1
       }
     },
@@ -8780,8 +8780,8 @@
       "judgedExperimental": false,
       "cases": [
         {
-          "id": "a8cc66de4d60e34c7ee0d09fd6ab965ac23d9b4f",
-          "title": "Passed Example 1",
+          "id": "d761116217a5875490cd7a2adf0219bdb1bff5cf",
+          "title": "Passed Example 2",
           "expected": "passed",
           "axe": "passed",
           "kikori": "passed",
@@ -8790,8 +8790,8 @@
           "judgedExperimental": "passed"
         },
         {
-          "id": "d761116217a5875490cd7a2adf0219bdb1bff5cf",
-          "title": "Passed Example 2",
+          "id": "a8cc66de4d60e34c7ee0d09fd6ab965ac23d9b4f",
+          "title": "Passed Example 1",
           "expected": "passed",
           "axe": "passed",
           "kikori": "passed",
@@ -8820,8 +8820,8 @@
           "judgedExperimental": "passed"
         },
         {
-          "id": "4493c4b542c8e059e8423c77945ce5895428ab88",
-          "title": "Passed Example 5",
+          "id": "d6a239059266b317de6a6e73dbf443c5ca8a6f5f",
+          "title": "Passed Example 6",
           "expected": "passed",
           "axe": "passed",
           "kikori": "passed",
@@ -8830,8 +8830,8 @@
           "judgedExperimental": "passed"
         },
         {
-          "id": "d6a239059266b317de6a6e73dbf443c5ca8a6f5f",
-          "title": "Passed Example 6",
+          "id": "4493c4b542c8e059e8423c77945ce5895428ab88",
+          "title": "Passed Example 5",
           "expected": "passed",
           "axe": "passed",
           "kikori": "passed",
@@ -8850,6 +8850,16 @@
           "judgedExperimental": "passed"
         },
         {
+          "id": "e277de30edb9e550d8f9d5a72e1e3adde961d01d",
+          "title": "Passed Example 8",
+          "expected": "passed",
+          "axe": "passed",
+          "kikori": "passed",
+          "judged": "passed",
+          "kikoriExperimental": "passed",
+          "judgedExperimental": "passed"
+        },
+        {
           "id": "dee6c55162904cfb77c7f65614c4e6ae2baacea2",
           "title": "Passed Example 9",
           "expected": "passed",
@@ -8860,8 +8870,8 @@
           "judgedExperimental": "passed"
         },
         {
-          "id": "e277de30edb9e550d8f9d5a72e1e3adde961d01d",
-          "title": "Passed Example 8",
+          "id": "b9a3949e2a7521698472a966c782434c4d9ce6fb",
+          "title": "Passed Example 10",
           "expected": "passed",
           "axe": "passed",
           "kikori": "passed",
@@ -8880,18 +8890,18 @@
           "judgedExperimental": "failed"
         },
         {
-          "id": "b9a3949e2a7521698472a966c782434c4d9ce6fb",
-          "title": "Passed Example 10",
-          "expected": "passed",
-          "axe": "passed",
-          "kikori": "passed",
-          "judged": "passed",
-          "kikoriExperimental": "passed",
-          "judgedExperimental": "passed"
-        },
-        {
           "id": "633d9136ef3e040b7653b287651c65e4302fe417",
           "title": "Failed Example 2",
+          "expected": "failed",
+          "axe": "failed",
+          "kikori": "failed",
+          "judged": "failed",
+          "kikoriExperimental": "failed",
+          "judgedExperimental": "failed"
+        },
+        {
+          "id": "e729027165e293dc32ea88b7264e4c62c306fdd5",
+          "title": "Failed Example 4",
           "expected": "failed",
           "axe": "failed",
           "kikori": "failed",
@@ -8912,16 +8922,6 @@
         {
           "id": "e5b522e069394fa6666bef3746705b70b4628819",
           "title": "Failed Example 5",
-          "expected": "failed",
-          "axe": "failed",
-          "kikori": "failed",
-          "judged": "failed",
-          "kikoriExperimental": "failed",
-          "judgedExperimental": "failed"
-        },
-        {
-          "id": "e729027165e293dc32ea88b7264e4c62c306fdd5",
-          "title": "Failed Example 4",
           "expected": "failed",
           "axe": "failed",
           "kikori": "failed",
@@ -8980,8 +8980,8 @@
           "judgedExperimental": "failed"
         },
         {
-          "id": "322c1a6d65f31fd534b1ddac680e3c6ea69e3207",
-          "title": "Inapplicable Example 1",
+          "id": "9d8527dff8e8dcd338fc501863c14c13cd151b9c",
+          "title": "Inapplicable Example 2",
           "expected": "inapplicable",
           "axe": "passed",
           "kikori": "passed",
@@ -8990,8 +8990,8 @@
           "judgedExperimental": "passed"
         },
         {
-          "id": "9d8527dff8e8dcd338fc501863c14c13cd151b9c",
-          "title": "Inapplicable Example 2",
+          "id": "322c1a6d65f31fd534b1ddac680e3c6ea69e3207",
+          "title": "Inapplicable Example 1",
           "expected": "inapplicable",
           "axe": "passed",
           "kikori": "passed",
@@ -9224,9 +9224,9 @@
           "expected": "failed",
           "axe": "passed",
           "kikori": "passed",
-          "judged": "passed",
+          "judged": "failed",
           "kikoriExperimental": "passed",
-          "judgedExperimental": "passed"
+          "judgedExperimental": "failed"
         },
         {
           "id": "8dc58c481c594488a331cd267974a324b97c9c98",
@@ -9244,9 +9244,9 @@
           "expected": "failed",
           "axe": "passed",
           "kikori": "passed",
-          "judged": "passed",
+          "judged": "failed",
           "kikoriExperimental": "passed",
-          "judgedExperimental": "passed"
+          "judgedExperimental": "failed"
         },
         {
           "id": "f92350be3a294ad1a41de6d7202f09bdd4e5d6c0",
@@ -9254,9 +9254,9 @@
           "expected": "failed",
           "axe": "passed",
           "kikori": "passed",
-          "judged": "passed",
+          "judged": "failed",
           "kikoriExperimental": "passed",
-          "judgedExperimental": "passed"
+          "judgedExperimental": "failed"
         },
         {
           "id": "0b01e772dff47d4fd971ca4cfda2a9810843c10a",
@@ -9264,9 +9264,9 @@
           "expected": "failed",
           "axe": "passed",
           "kikori": "passed",
-          "judged": "passed",
+          "judged": "failed",
           "kikoriExperimental": "passed",
-          "judgedExperimental": "passed"
+          "judgedExperimental": "failed"
         },
         {
           "id": "dddcd76a61f61fa6652f847b66cd77fdcf7724cf",
@@ -9284,9 +9284,9 @@
           "expected": "failed",
           "axe": "passed",
           "kikori": "passed",
-          "judged": "passed",
+          "judged": "failed",
           "kikoriExperimental": "passed",
-          "judgedExperimental": "passed"
+          "judgedExperimental": "failed"
         },
         {
           "id": "1379913f0770843f89d37ceaad3a63e36f07924e",
@@ -9393,14 +9393,14 @@
       },
       "withJudgment": {
         "expectedFailures": 8,
-        "found": 1,
+        "found": 6,
         "flagged": 2,
-        "missed": 5,
+        "missed": 0,
         "falseAlarm": 3,
         "error": 0,
-        "precision": 0.25,
-        "recall": 0.125,
-        "surfaced": 0.375
+        "precision": 0.6666666666666666,
+        "recall": 0.75,
+        "surfaced": 1
       },
       "experimental": {
         "expectedFailures": 8,
@@ -9415,14 +9415,14 @@
       },
       "experimentalWithJudgment": {
         "expectedFailures": 8,
-        "found": 1,
+        "found": 6,
         "flagged": 2,
-        "missed": 5,
+        "missed": 0,
         "falseAlarm": 3,
         "error": 0,
-        "precision": 0.25,
-        "recall": 0.125,
-        "surfaced": 0.375
+        "precision": 0.6666666666666666,
+        "recall": 0.75,
+        "surfaced": 1
       }
     },
     {
@@ -9533,9 +9533,9 @@
           "expected": "failed",
           "axe": "passed",
           "kikori": "passed",
-          "judged": "passed",
+          "judged": "cantTell",
           "kikoriExperimental": "passed",
-          "judgedExperimental": "passed"
+          "judgedExperimental": "cantTell"
         },
         {
           "id": "69658c922aa926b0b8e4e1f113620c1dff5d64a9",
@@ -9583,13 +9583,13 @@
       "withJudgment": {
         "expectedFailures": 4,
         "found": 3,
-        "flagged": 0,
-        "missed": 1,
+        "flagged": 1,
+        "missed": 0,
         "falseAlarm": 0,
         "error": 0,
         "precision": 1,
         "recall": 0.75,
-        "surfaced": 0.75
+        "surfaced": 1
       },
       "experimental": {
         "expectedFailures": 4,
@@ -9605,13 +9605,13 @@
       "experimentalWithJudgment": {
         "expectedFailures": 4,
         "found": 3,
-        "flagged": 0,
-        "missed": 1,
+        "flagged": 1,
+        "missed": 0,
         "falseAlarm": 0,
         "error": 0,
         "precision": 1,
         "recall": 0.75,
-        "surfaced": 0.75
+        "surfaced": 1
       }
     },
     {
@@ -9732,9 +9732,9 @@
           "expected": "failed",
           "axe": "passed",
           "kikori": "passed",
-          "judged": "passed",
+          "judged": "failed",
           "kikoriExperimental": "passed",
-          "judgedExperimental": "passed"
+          "judgedExperimental": "failed"
         },
         {
           "id": "2f1d964151ff5269a6027371956ee3b4a4a23fe7",
@@ -9742,9 +9742,9 @@
           "expected": "failed",
           "axe": "passed",
           "kikori": "passed",
-          "judged": "passed",
+          "judged": "failed",
           "kikoriExperimental": "passed",
-          "judgedExperimental": "passed"
+          "judgedExperimental": "failed"
         },
         {
           "id": "3ee841b7513a315f4f5161893d1333386f0f1d21",
@@ -9811,14 +9811,14 @@
       },
       "withJudgment": {
         "expectedFailures": 6,
-        "found": 4,
+        "found": 6,
         "flagged": 0,
-        "missed": 2,
+        "missed": 0,
         "falseAlarm": 0,
         "error": 0,
         "precision": 1,
-        "recall": 0.6666666666666666,
-        "surfaced": 0.6666666666666666
+        "recall": 1,
+        "surfaced": 1
       },
       "experimental": {
         "expectedFailures": 6,
@@ -9833,14 +9833,14 @@
       },
       "experimentalWithJudgment": {
         "expectedFailures": 6,
-        "found": 4,
+        "found": 6,
         "flagged": 0,
-        "missed": 2,
+        "missed": 0,
         "falseAlarm": 0,
         "error": 0,
         "precision": 1,
-        "recall": 0.6666666666666666,
-        "surfaced": 0.6666666666666666
+        "recall": 1,
+        "surfaced": 1
       }
     },
     {
@@ -9886,14 +9886,14 @@
           "judgedExperimental": "passed"
         },
         {
-          "id": "dd9628d86628e285fe99ce98efdacbe441c20ca5",
-          "title": "Passed Example 4",
-          "expected": "passed",
+          "id": "f1c9efb4c8d1b5f7870c693bce2e6ca046dd768d",
+          "title": "Failed Example 1",
+          "expected": "failed",
           "axe": "passed",
-          "kikori": "passed",
-          "judged": "passed",
-          "kikoriExperimental": "passed",
-          "judgedExperimental": "passed"
+          "kikori": "failed",
+          "judged": "failed",
+          "kikoriExperimental": "failed",
+          "judgedExperimental": "failed"
         },
         {
           "id": "90789ad82a761b7697418e8cb403db103f0925a2",
@@ -9906,14 +9906,14 @@
           "judgedExperimental": "passed"
         },
         {
-          "id": "f1c9efb4c8d1b5f7870c693bce2e6ca046dd768d",
-          "title": "Failed Example 1",
-          "expected": "failed",
+          "id": "dd9628d86628e285fe99ce98efdacbe441c20ca5",
+          "title": "Passed Example 4",
+          "expected": "passed",
           "axe": "passed",
-          "kikori": "failed",
-          "judged": "failed",
-          "kikoriExperimental": "failed",
-          "judgedExperimental": "failed"
+          "kikori": "passed",
+          "judged": "passed",
+          "kikoriExperimental": "passed",
+          "judgedExperimental": "passed"
         },
         {
           "id": "b12f1f45eef29c30197ca3bda79d793cd90eeadd",
@@ -10090,9 +10090,9 @@
           "expected": "failed",
           "axe": "passed",
           "kikori": "passed",
-          "judged": "passed",
+          "judged": "failed",
           "kikoriExperimental": "passed",
-          "judgedExperimental": "passed"
+          "judgedExperimental": "failed"
         },
         {
           "id": "b130285915a8ca42926a11553a5791f44b65d487",
@@ -10100,9 +10100,9 @@
           "expected": "failed",
           "axe": "passed",
           "kikori": "passed",
-          "judged": "passed",
+          "judged": "failed",
           "kikoriExperimental": "passed",
-          "judgedExperimental": "passed"
+          "judgedExperimental": "failed"
         },
         {
           "id": "e64416f9e9792cd76b77ee209a26269d47c3ff97",
@@ -10159,14 +10159,14 @@
       },
       "withJudgment": {
         "expectedFailures": 5,
-        "found": 3,
+        "found": 5,
         "flagged": 0,
-        "missed": 2,
+        "missed": 0,
         "falseAlarm": 0,
         "error": 0,
         "precision": 1,
-        "recall": 0.6,
-        "surfaced": 0.6
+        "recall": 1,
+        "surfaced": 1
       },
       "experimental": {
         "expectedFailures": 5,
@@ -10181,14 +10181,14 @@
       },
       "experimentalWithJudgment": {
         "expectedFailures": 5,
-        "found": 3,
+        "found": 5,
         "flagged": 0,
-        "missed": 2,
+        "missed": 0,
         "falseAlarm": 0,
         "error": 0,
         "precision": 1,
-        "recall": 0.6,
-        "surfaced": 0.6
+        "recall": 1,
+        "surfaced": 1
       }
     },
     {
@@ -10249,9 +10249,9 @@
           "expected": "passed",
           "axe": "passed",
           "kikori": "passed",
-          "judged": "cantTell",
+          "judged": "passed",
           "kikoriExperimental": "passed",
-          "judgedExperimental": "cantTell"
+          "judgedExperimental": "passed"
         },
         {
           "id": "11e8780590560ae2acdf79d708b541ca0666def5",
@@ -10284,8 +10284,8 @@
           "judgedExperimental": "cantTell"
         },
         {
-          "id": "1e657a8e23e1ec1f52032bc68d5403cea50bc003",
-          "title": "Passed Example 9",
+          "id": "b9f1dad8a8d15e046de4628e8d4e29d31b950048",
+          "title": "Passed Example 10",
           "expected": "passed",
           "axe": "passed",
           "kikori": "passed",
@@ -10294,8 +10294,8 @@
           "judgedExperimental": "passed"
         },
         {
-          "id": "b9f1dad8a8d15e046de4628e8d4e29d31b950048",
-          "title": "Passed Example 10",
+          "id": "1e657a8e23e1ec1f52032bc68d5403cea50bc003",
+          "title": "Passed Example 9",
           "expected": "passed",
           "axe": "passed",
           "kikori": "passed",
@@ -10344,6 +10344,16 @@
           "judgedExperimental": "cantTell"
         },
         {
+          "id": "71d6745fb37e3348784179c751be9af0b997fa5b",
+          "title": "Failed Example 4",
+          "expected": "failed",
+          "axe": "passed",
+          "kikori": "cantTell",
+          "judged": "cantTell",
+          "kikoriExperimental": "cantTell",
+          "judgedExperimental": "cantTell"
+        },
+        {
           "id": "e339e9e7b77f88ce8041dba8e672a618f515df84",
           "title": "Passed Example 12",
           "expected": "passed",
@@ -10356,16 +10366,6 @@
         {
           "id": "a9c292b40ed314545cf73b58a2496f47a268592e",
           "title": "Failed Example 5",
-          "expected": "failed",
-          "axe": "passed",
-          "kikori": "cantTell",
-          "judged": "cantTell",
-          "kikoriExperimental": "cantTell",
-          "judgedExperimental": "cantTell"
-        },
-        {
-          "id": "71d6745fb37e3348784179c751be9af0b997fa5b",
-          "title": "Failed Example 4",
           "expected": "failed",
           "axe": "passed",
           "kikori": "cantTell",
@@ -10513,16 +10513,6 @@
           "judgedExperimental": "passed"
         },
         {
-          "id": "f88ac89cc14d59302666047a0da91bbc51d27bb2",
-          "title": "Passed Example 4",
-          "expected": "passed",
-          "axe": "passed",
-          "kikori": "passed",
-          "judged": "passed",
-          "kikoriExperimental": "passed",
-          "judgedExperimental": "passed"
-        },
-        {
           "id": "79af5d3e531aecd27961f0b9ed260d95f39440c0",
           "title": "Passed Example 5",
           "expected": "passed",
@@ -10533,8 +10523,8 @@
           "judgedExperimental": "cantTell"
         },
         {
-          "id": "aa38d4aa8f070ed0d96a67dda33c040f965c24be",
-          "title": "Passed Example 7",
+          "id": "f88ac89cc14d59302666047a0da91bbc51d27bb2",
+          "title": "Passed Example 4",
           "expected": "passed",
           "axe": "passed",
           "kikori": "passed",
@@ -10543,18 +10533,8 @@
           "judgedExperimental": "passed"
         },
         {
-          "id": "efa9543339cdad5412c7719b266a633a29ce149e",
-          "title": "Passed Example 6",
-          "expected": "passed",
-          "axe": "passed",
-          "kikori": "failed",
-          "judged": "failed",
-          "kikoriExperimental": "failed",
-          "judgedExperimental": "failed"
-        },
-        {
-          "id": "5fccc3aa980834bf0889dbd79fba656eeb208fe4",
-          "title": "Passed Example 9",
+          "id": "aa38d4aa8f070ed0d96a67dda33c040f965c24be",
+          "title": "Passed Example 7",
           "expected": "passed",
           "axe": "passed",
           "kikori": "passed",
@@ -10573,8 +10553,8 @@
           "judgedExperimental": "passed"
         },
         {
-          "id": "6b4b31eda2d3dc72d5b5d7dc18f594336ce3de7d",
-          "title": "Passed Example 10",
+          "id": "5fccc3aa980834bf0889dbd79fba656eeb208fe4",
+          "title": "Passed Example 9",
           "expected": "passed",
           "axe": "passed",
           "kikori": "passed",
@@ -10583,8 +10563,18 @@
           "judgedExperimental": "passed"
         },
         {
-          "id": "2c5fa101415fbeeb8802044427d3f8762a63f1b1",
-          "title": "Passed Example 12",
+          "id": "efa9543339cdad5412c7719b266a633a29ce149e",
+          "title": "Passed Example 6",
+          "expected": "passed",
+          "axe": "passed",
+          "kikori": "failed",
+          "judged": "failed",
+          "kikoriExperimental": "failed",
+          "judgedExperimental": "failed"
+        },
+        {
+          "id": "6b4b31eda2d3dc72d5b5d7dc18f594336ce3de7d",
+          "title": "Passed Example 10",
           "expected": "passed",
           "axe": "passed",
           "kikori": "passed",
@@ -10603,8 +10593,8 @@
           "judgedExperimental": "passed"
         },
         {
-          "id": "94a7ce7aea9dbfaa375c459c26d3a5923de84e7a",
-          "title": "Passed Example 14",
+          "id": "2c5fa101415fbeeb8802044427d3f8762a63f1b1",
+          "title": "Passed Example 12",
           "expected": "passed",
           "axe": "passed",
           "kikori": "passed",
@@ -10623,8 +10613,8 @@
           "judgedExperimental": "passed"
         },
         {
-          "id": "710e48ef6593478abfd4a367b0b3668c5f410092",
-          "title": "Passed Example 16",
+          "id": "94a7ce7aea9dbfaa375c459c26d3a5923de84e7a",
+          "title": "Passed Example 14",
           "expected": "passed",
           "axe": "passed",
           "kikori": "passed",
@@ -10633,8 +10623,8 @@
           "judgedExperimental": "passed"
         },
         {
-          "id": "c9b81bf076633f3d7c2c52b75e11ca89f921bf29",
-          "title": "Passed Example 15",
+          "id": "710e48ef6593478abfd4a367b0b3668c5f410092",
+          "title": "Passed Example 16",
           "expected": "passed",
           "axe": "passed",
           "kikori": "passed",
@@ -10653,6 +10643,16 @@
           "judgedExperimental": "failed"
         },
         {
+          "id": "c9b81bf076633f3d7c2c52b75e11ca89f921bf29",
+          "title": "Passed Example 15",
+          "expected": "passed",
+          "axe": "passed",
+          "kikori": "passed",
+          "judged": "passed",
+          "kikoriExperimental": "passed",
+          "judgedExperimental": "passed"
+        },
+        {
           "id": "8db20b5fa0a59906a7b182c5698d6a9ce7e85f10",
           "title": "Failed Example 2",
           "expected": "failed",
@@ -10665,6 +10665,16 @@
         {
           "id": "e117393d6711d6bdf32821005219c9d9474dfeb8",
           "title": "Failed Example 3",
+          "expected": "failed",
+          "axe": "failed",
+          "kikori": "failed",
+          "judged": "failed",
+          "kikoriExperimental": "failed",
+          "judgedExperimental": "failed"
+        },
+        {
+          "id": "2d84f4a814eeb0765868126ab9ff8ce678101e01",
+          "title": "Failed Example 5",
           "expected": "failed",
           "axe": "failed",
           "kikori": "failed",
@@ -10693,8 +10703,8 @@
           "judgedExperimental": "failed"
         },
         {
-          "id": "2d84f4a814eeb0765868126ab9ff8ce678101e01",
-          "title": "Failed Example 5",
+          "id": "717b92a7cf27de3490f81971e714dfb39a1656a5",
+          "title": "Failed Example 7",
           "expected": "failed",
           "axe": "failed",
           "kikori": "failed",
@@ -10703,8 +10713,8 @@
           "judgedExperimental": "failed"
         },
         {
-          "id": "717b92a7cf27de3490f81971e714dfb39a1656a5",
-          "title": "Failed Example 7",
+          "id": "9bc0a53c1621afedb8621a4c36c01c9a5e809ea3",
+          "title": "Failed Example 9",
           "expected": "failed",
           "axe": "failed",
           "kikori": "failed",
@@ -10733,8 +10743,8 @@
           "judgedExperimental": "failed"
         },
         {
-          "id": "9bc0a53c1621afedb8621a4c36c01c9a5e809ea3",
-          "title": "Failed Example 9",
+          "id": "8303bfbcf99b4b105928ee3ccd2bb90225cd5361",
+          "title": "Failed Example 12",
           "expected": "failed",
           "axe": "failed",
           "kikori": "failed",
@@ -10745,16 +10755,6 @@
         {
           "id": "d2054fb7aaf3f6f34ec2b146add8e3cfce3409ff",
           "title": "Failed Example 11",
-          "expected": "failed",
-          "axe": "failed",
-          "kikori": "failed",
-          "judged": "failed",
-          "kikoriExperimental": "failed",
-          "judgedExperimental": "failed"
-        },
-        {
-          "id": "8303bfbcf99b4b105928ee3ccd2bb90225cd5361",
-          "title": "Failed Example 12",
           "expected": "failed",
           "axe": "failed",
           "kikori": "failed",
@@ -10783,16 +10783,6 @@
           "judgedExperimental": "failed"
         },
         {
-          "id": "f5c9811c984987443476760a1c5b91b1067f7e19",
-          "title": "Failed Example 15",
-          "expected": "failed",
-          "axe": "failed",
-          "kikori": "failed",
-          "judged": "failed",
-          "kikoriExperimental": "failed",
-          "judgedExperimental": "failed"
-        },
-        {
           "id": "40838e577307be46e8de7e090faf04da7787f8b0",
           "title": "Failed Example 16",
           "expected": "failed",
@@ -10811,6 +10801,16 @@
           "judged": "passed",
           "kikoriExperimental": "passed",
           "judgedExperimental": "passed"
+        },
+        {
+          "id": "f5c9811c984987443476760a1c5b91b1067f7e19",
+          "title": "Failed Example 15",
+          "expected": "failed",
+          "axe": "failed",
+          "kikori": "failed",
+          "judged": "failed",
+          "kikoriExperimental": "failed",
+          "judgedExperimental": "failed"
         },
         {
           "id": "87e3c42fdc98d63d89a6a0d984f44f00adf02015",
@@ -11160,16 +11160,6 @@
       "judgedExperimental": false,
       "cases": [
         {
-          "id": "473352935acf2463b14dbd8e38073e913eeb5c08",
-          "title": "Failed Example 1",
-          "expected": "failed",
-          "axe": "failed",
-          "kikori": "failed",
-          "judged": "failed",
-          "kikoriExperimental": "failed",
-          "judgedExperimental": "failed"
-        },
-        {
           "id": "0fac26928e2bf6b7db6c7f46a1e0ab50aaa8a7c1",
           "title": "Passed Example 1",
           "expected": "passed",
@@ -11178,6 +11168,16 @@
           "judged": "passed",
           "kikoriExperimental": "passed",
           "judgedExperimental": "passed"
+        },
+        {
+          "id": "473352935acf2463b14dbd8e38073e913eeb5c08",
+          "title": "Failed Example 1",
+          "expected": "failed",
+          "axe": "failed",
+          "kikori": "failed",
+          "judged": "failed",
+          "kikoriExperimental": "failed",
+          "judgedExperimental": "failed"
         },
         {
           "id": "98681b2a7949e49b2da1b353f70e688528fe7ddc",
@@ -11289,16 +11289,6 @@
           "judgedExperimental": "passed"
         },
         {
-          "id": "b7a35f8080e756776877bca013a910dafde8ef73",
-          "title": "Failed Example 1",
-          "expected": "failed",
-          "axe": "failed",
-          "kikori": "failed",
-          "judged": "failed",
-          "kikoriExperimental": "failed",
-          "judgedExperimental": "failed"
-        },
-        {
           "id": "a49f11c86ad81c4d42700dfca58a7eeec377f02e",
           "title": "Passed Example 2",
           "expected": "passed",
@@ -11307,6 +11297,16 @@
           "judged": "passed",
           "kikoriExperimental": "passed",
           "judgedExperimental": "passed"
+        },
+        {
+          "id": "b7a35f8080e756776877bca013a910dafde8ef73",
+          "title": "Failed Example 1",
+          "expected": "failed",
+          "axe": "failed",
+          "kikori": "failed",
+          "judged": "failed",
+          "kikoriExperimental": "failed",
+          "judgedExperimental": "failed"
         },
         {
           "id": "5c998eef8cb13a8f577dade1a3b9fe591bc69204",
@@ -11493,9 +11493,9 @@
           "expected": "failed",
           "axe": "passed",
           "kikori": "passed",
-          "judged": "passed",
+          "judged": "failed",
           "kikoriExperimental": "passed",
-          "judgedExperimental": "passed"
+          "judgedExperimental": "failed"
         },
         {
           "id": "941efb7368e46b27b937d34b07fc4d41da01b002",
@@ -11523,9 +11523,9 @@
           "expected": "inapplicable",
           "axe": "passed",
           "kikori": "passed",
-          "judged": "cantTell",
+          "judged": "passed",
           "kikoriExperimental": "passed",
-          "judgedExperimental": "cantTell"
+          "judgedExperimental": "passed"
         },
         {
           "id": "0f73e7179e17f050380f0ea350d2551611820fd5",
@@ -11572,14 +11572,14 @@
       },
       "withJudgment": {
         "expectedFailures": 5,
-        "found": 4,
+        "found": 5,
         "flagged": 0,
-        "missed": 1,
+        "missed": 0,
         "falseAlarm": 0,
         "error": 0,
         "precision": 1,
-        "recall": 0.8,
-        "surfaced": 0.8
+        "recall": 1,
+        "surfaced": 1
       },
       "experimental": {
         "expectedFailures": 5,
@@ -11594,14 +11594,14 @@
       },
       "experimentalWithJudgment": {
         "expectedFailures": 5,
-        "found": 4,
+        "found": 5,
         "flagged": 0,
-        "missed": 1,
+        "missed": 0,
         "falseAlarm": 0,
         "error": 0,
         "precision": 1,
-        "recall": 0.8,
-        "surfaced": 0.8
+        "recall": 1,
+        "surfaced": 1
       }
     },
     {
@@ -11627,8 +11627,8 @@
           "judgedExperimental": "passed"
         },
         {
-          "id": "a746b387d13dc61266d1fcde19b91b89441b1be7",
-          "title": "Passed Example 1",
+          "id": "d8c5a59532ae0624edd875aea31ef39086873b7a",
+          "title": "Passed Example 4",
           "expected": "passed",
           "axe": "passed",
           "kikori": "passed",
@@ -11647,18 +11647,8 @@
           "judgedExperimental": "passed"
         },
         {
-          "id": "d8c5a59532ae0624edd875aea31ef39086873b7a",
-          "title": "Passed Example 4",
-          "expected": "passed",
-          "axe": "passed",
-          "kikori": "passed",
-          "judged": "passed",
-          "kikoriExperimental": "passed",
-          "judgedExperimental": "passed"
-        },
-        {
-          "id": "cecfce83c949d20c816a0e43cbc4c26a3468754b",
-          "title": "Passed Example 5",
+          "id": "a746b387d13dc61266d1fcde19b91b89441b1be7",
+          "title": "Passed Example 1",
           "expected": "passed",
           "axe": "passed",
           "kikori": "passed",
@@ -11677,16 +11667,6 @@
           "judgedExperimental": "failed"
         },
         {
-          "id": "78de8b1ca470302aebb53065c32eddf08da008b5",
-          "title": "Failed Example 3",
-          "expected": "failed",
-          "axe": "failed",
-          "kikori": "failed",
-          "judged": "failed",
-          "kikoriExperimental": "failed",
-          "judgedExperimental": "failed"
-        },
-        {
           "id": "b1765660b28464b5a73e502ef30b7370ba294ff5",
           "title": "Failed Example 1",
           "expected": "failed",
@@ -11697,28 +11677,28 @@
           "judgedExperimental": "failed"
         },
         {
+          "id": "78de8b1ca470302aebb53065c32eddf08da008b5",
+          "title": "Failed Example 3",
+          "expected": "failed",
+          "axe": "failed",
+          "kikori": "failed",
+          "judged": "failed",
+          "kikoriExperimental": "failed",
+          "judgedExperimental": "failed"
+        },
+        {
+          "id": "cecfce83c949d20c816a0e43cbc4c26a3468754b",
+          "title": "Passed Example 5",
+          "expected": "passed",
+          "axe": "passed",
+          "kikori": "passed",
+          "judged": "passed",
+          "kikoriExperimental": "passed",
+          "judgedExperimental": "passed"
+        },
+        {
           "id": "d8ba52b5fa5e123def1f778821219aaec20ca0fe",
           "title": "Failed Example 5",
-          "expected": "failed",
-          "axe": "failed",
-          "kikori": "failed",
-          "judged": "failed",
-          "kikoriExperimental": "failed",
-          "judgedExperimental": "failed"
-        },
-        {
-          "id": "61f81c57325a77a89481f036e4e2116399fb6714",
-          "title": "Failed Example 6",
-          "expected": "failed",
-          "axe": "failed",
-          "kikori": "failed",
-          "judged": "failed",
-          "kikoriExperimental": "failed",
-          "judgedExperimental": "failed"
-        },
-        {
-          "id": "5ba0306adadd581e4331b9415c2ef9f8ecccc0f2",
-          "title": "Failed Example 7",
           "expected": "failed",
           "axe": "failed",
           "kikori": "failed",
@@ -11737,8 +11717,18 @@
           "judgedExperimental": "failed"
         },
         {
-          "id": "915cdae554a817caa4792101fde1adf14563227d",
-          "title": "Failed Example 8",
+          "id": "5ba0306adadd581e4331b9415c2ef9f8ecccc0f2",
+          "title": "Failed Example 7",
+          "expected": "failed",
+          "axe": "failed",
+          "kikori": "failed",
+          "judged": "failed",
+          "kikoriExperimental": "failed",
+          "judgedExperimental": "failed"
+        },
+        {
+          "id": "61f81c57325a77a89481f036e4e2116399fb6714",
+          "title": "Failed Example 6",
           "expected": "failed",
           "axe": "failed",
           "kikori": "failed",
@@ -11755,6 +11745,16 @@
           "judged": "passed",
           "kikoriExperimental": "passed",
           "judgedExperimental": "passed"
+        },
+        {
+          "id": "915cdae554a817caa4792101fde1adf14563227d",
+          "title": "Failed Example 8",
+          "expected": "failed",
+          "axe": "failed",
+          "kikori": "failed",
+          "judged": "failed",
+          "kikoriExperimental": "failed",
+          "judgedExperimental": "failed"
         },
         {
           "id": "50e733e0c505a556fc53e6265eb5b432823570f7",
@@ -11777,8 +11777,8 @@
           "judgedExperimental": "passed"
         },
         {
-          "id": "a44f5e11d20feec4ae39e2db0336ddef0a8e04ec",
-          "title": "Inapplicable Example 3",
+          "id": "471e3f82cdd9122e2886d2d7bcfc8cda1397a51d",
+          "title": "Inapplicable Example 4",
           "expected": "inapplicable",
           "axe": "passed",
           "kikori": "passed",
@@ -11797,8 +11797,8 @@
           "judgedExperimental": "passed"
         },
         {
-          "id": "471e3f82cdd9122e2886d2d7bcfc8cda1397a51d",
-          "title": "Inapplicable Example 4",
+          "id": "a44f5e11d20feec4ae39e2db0336ddef0a8e04ec",
+          "title": "Inapplicable Example 3",
           "expected": "inapplicable",
           "axe": "passed",
           "kikori": "passed",
@@ -11911,9 +11911,9 @@
           "expected": "passed",
           "axe": "passed",
           "kikori": "passed",
-          "judged": "cantTell",
+          "judged": "passed",
           "kikoriExperimental": "passed",
-          "judgedExperimental": "cantTell"
+          "judgedExperimental": "passed"
         },
         {
           "id": "61c507e0aab456cce20538400fc1067be37953a0",
@@ -11921,9 +11921,9 @@
           "expected": "passed",
           "axe": "passed",
           "kikori": "passed",
-          "judged": "cantTell",
+          "judged": "failed",
           "kikoriExperimental": "passed",
-          "judgedExperimental": "cantTell"
+          "judgedExperimental": "failed"
         },
         {
           "id": "5b88bdc5f7d936eaa1fdd2f5f8fdd4022548d5ac",
@@ -11961,9 +11961,9 @@
           "expected": "failed",
           "axe": "passed",
           "kikori": "passed",
-          "judged": "passed",
+          "judged": "failed",
           "kikoriExperimental": "passed",
-          "judgedExperimental": "passed"
+          "judgedExperimental": "failed"
         },
         {
           "id": "1aebc3e73c262d1417cfffd8c6e50cfb5fc37f82",
@@ -12030,14 +12030,14 @@
       },
       "withJudgment": {
         "expectedFailures": 4,
-        "found": 3,
+        "found": 4,
         "flagged": 0,
-        "missed": 1,
-        "falseAlarm": 0,
+        "missed": 0,
+        "falseAlarm": 1,
         "error": 0,
-        "precision": 1,
-        "recall": 0.75,
-        "surfaced": 0.75
+        "precision": 0.8,
+        "recall": 1,
+        "surfaced": 1
       },
       "experimental": {
         "expectedFailures": 4,
@@ -12052,14 +12052,14 @@
       },
       "experimentalWithJudgment": {
         "expectedFailures": 4,
-        "found": 3,
+        "found": 4,
         "flagged": 0,
-        "missed": 1,
-        "falseAlarm": 0,
+        "missed": 0,
+        "falseAlarm": 1,
         "error": 0,
-        "precision": 1,
-        "recall": 0.75,
-        "surfaced": 0.75
+        "precision": 0.8,
+        "recall": 1,
+        "surfaced": 1
       }
     },
     {
@@ -12120,9 +12120,9 @@
           "expected": "failed",
           "axe": "passed",
           "kikori": "passed",
-          "judged": "failed",
+          "judged": "cantTell",
           "kikoriExperimental": "passed",
-          "judgedExperimental": "failed"
+          "judgedExperimental": "cantTell"
         },
         {
           "id": "e76345ab4164567a24c0dc9dece56cee1794dc0c",
@@ -12130,9 +12130,9 @@
           "expected": "failed",
           "axe": "passed",
           "kikori": "passed",
-          "judged": "passed",
+          "judged": "cantTell",
           "kikoriExperimental": "passed",
-          "judgedExperimental": "passed"
+          "judgedExperimental": "cantTell"
         },
         {
           "id": "ddcd6a3065a711139251df4ab4777ae096856c58",
@@ -12140,9 +12140,9 @@
           "expected": "failed",
           "axe": "passed",
           "kikori": "passed",
-          "judged": "passed",
+          "judged": "failed",
           "kikoriExperimental": "passed",
-          "judgedExperimental": "passed"
+          "judgedExperimental": "failed"
         },
         {
           "id": "d7863608ff2aab99c43663cb3701c65c28b75c23",
@@ -12190,13 +12190,13 @@
       "withJudgment": {
         "expectedFailures": 5,
         "found": 3,
-        "flagged": 0,
-        "missed": 2,
+        "flagged": 2,
+        "missed": 0,
         "falseAlarm": 0,
         "error": 0,
         "precision": 1,
         "recall": 0.6,
-        "surfaced": 0.6
+        "surfaced": 1
       },
       "experimental": {
         "expectedFailures": 5,
@@ -12212,13 +12212,13 @@
       "experimentalWithJudgment": {
         "expectedFailures": 5,
         "found": 3,
-        "flagged": 0,
-        "missed": 2,
+        "flagged": 2,
+        "missed": 0,
         "falseAlarm": 0,
         "error": 0,
         "precision": 1,
         "recall": 0.6,
-        "surfaced": 0.6
+        "surfaced": 1
       }
     },
     {
@@ -12227,15 +12227,15 @@
       "criteria": [
         "4.1.2"
       ],
-      "coveredByAxe": false,
-      "coveredByKikori": false,
-      "coveredByExperimental": false,
+      "coveredByAxe": true,
+      "coveredByKikori": true,
+      "coveredByExperimental": true,
       "judged": false,
       "judgedExperimental": false,
       "cases": [
         {
-          "id": "174322a2ade5e022c611bdb8389419ce299e3267",
-          "title": "Passed Example 1",
+          "id": "83d39ed6bf5538f6d251150530112b9f66fca6fa",
+          "title": "Passed Example 2",
           "expected": "passed",
           "axe": "passed",
           "kikori": "passed",
@@ -12244,8 +12244,8 @@
           "judgedExperimental": "passed"
         },
         {
-          "id": "83d39ed6bf5538f6d251150530112b9f66fca6fa",
-          "title": "Passed Example 2",
+          "id": "174322a2ade5e022c611bdb8389419ce299e3267",
+          "title": "Passed Example 1",
           "expected": "passed",
           "axe": "passed",
           "kikori": "passed",
@@ -12287,31 +12287,31 @@
           "id": "f0f5f9e727e46e257e5d6420a8ab11b760c75617",
           "title": "Failed Example 1",
           "expected": "failed",
-          "axe": "passed",
-          "kikori": "passed",
-          "judged": "passed",
-          "kikoriExperimental": "passed",
-          "judgedExperimental": "passed"
+          "axe": "failed",
+          "kikori": "failed",
+          "judged": "failed",
+          "kikoriExperimental": "failed",
+          "judgedExperimental": "failed"
         },
         {
           "id": "a7fd233a404e737baaee10e34c35e40bbe7f14bb",
           "title": "Failed Example 2",
           "expected": "failed",
-          "axe": "passed",
-          "kikori": "passed",
-          "judged": "passed",
-          "kikoriExperimental": "passed",
-          "judgedExperimental": "passed"
+          "axe": "failed",
+          "kikori": "failed",
+          "judged": "failed",
+          "kikoriExperimental": "failed",
+          "judgedExperimental": "failed"
         },
         {
           "id": "f76f484c92eec764dbd1ee3e5ee3421f230a56d7",
           "title": "Failed Example 3",
           "expected": "failed",
-          "axe": "passed",
-          "kikori": "passed",
-          "judged": "passed",
-          "kikoriExperimental": "passed",
-          "judgedExperimental": "passed"
+          "axe": "failed",
+          "kikori": "failed",
+          "judged": "failed",
+          "kikoriExperimental": "failed",
+          "judgedExperimental": "failed"
         },
         {
           "id": "d0f1dd469c5e48feec2db9ef84a98e143212f574",
@@ -12356,58 +12356,58 @@
       ],
       "axe": {
         "expectedFailures": 3,
-        "found": 0,
+        "found": 3,
         "flagged": 0,
-        "missed": 3,
+        "missed": 0,
         "falseAlarm": 0,
         "error": 0,
-        "precision": null,
-        "recall": 0,
-        "surfaced": 0
+        "precision": 1,
+        "recall": 1,
+        "surfaced": 1
       },
       "kikori": {
         "expectedFailures": 3,
-        "found": 0,
+        "found": 3,
         "flagged": 0,
-        "missed": 3,
+        "missed": 0,
         "falseAlarm": 0,
         "error": 0,
-        "precision": null,
-        "recall": 0,
-        "surfaced": 0
+        "precision": 1,
+        "recall": 1,
+        "surfaced": 1
       },
       "withJudgment": {
         "expectedFailures": 3,
-        "found": 0,
+        "found": 3,
         "flagged": 0,
-        "missed": 3,
+        "missed": 0,
         "falseAlarm": 0,
         "error": 0,
-        "precision": null,
-        "recall": 0,
-        "surfaced": 0
+        "precision": 1,
+        "recall": 1,
+        "surfaced": 1
       },
       "experimental": {
         "expectedFailures": 3,
-        "found": 0,
+        "found": 3,
         "flagged": 0,
-        "missed": 3,
+        "missed": 0,
         "falseAlarm": 0,
         "error": 0,
-        "precision": null,
-        "recall": 0,
-        "surfaced": 0
+        "precision": 1,
+        "recall": 1,
+        "surfaced": 1
       },
       "experimentalWithJudgment": {
         "expectedFailures": 3,
-        "found": 0,
+        "found": 3,
         "flagged": 0,
-        "missed": 3,
+        "missed": 0,
         "falseAlarm": 0,
         "error": 0,
-        "precision": null,
-        "recall": 0,
-        "surfaced": 0
+        "precision": 1,
+        "recall": 1,
+        "surfaced": 1
       }
     },
     {
@@ -12493,14 +12493,14 @@
           "judgedExperimental": "passed"
         },
         {
-          "id": "ad7e2441b992318debdeec5a07f92b0241f80a14",
-          "title": "Failed Example 5",
-          "expected": "failed",
-          "axe": "failed",
-          "kikori": "failed",
-          "judged": "failed",
-          "kikoriExperimental": "failed",
-          "judgedExperimental": "failed"
+          "id": "ede992d9573d350db7cd0cb8685de5b96460fbc1",
+          "title": "Passed Example 4",
+          "expected": "passed",
+          "axe": "passed",
+          "kikori": "passed",
+          "judged": "passed",
+          "kikoriExperimental": "passed",
+          "judgedExperimental": "passed"
         },
         {
           "id": "7bfb3a2d5783ade108f4f9fee10597a2343f8665",
@@ -12513,14 +12513,14 @@
           "judgedExperimental": "failed"
         },
         {
-          "id": "ede992d9573d350db7cd0cb8685de5b96460fbc1",
-          "title": "Passed Example 4",
-          "expected": "passed",
-          "axe": "passed",
-          "kikori": "passed",
-          "judged": "passed",
-          "kikoriExperimental": "passed",
-          "judgedExperimental": "passed"
+          "id": "ad7e2441b992318debdeec5a07f92b0241f80a14",
+          "title": "Failed Example 5",
+          "expected": "failed",
+          "axe": "failed",
+          "kikori": "failed",
+          "judged": "failed",
+          "kikoriExperimental": "failed",
+          "judgedExperimental": "failed"
         },
         {
           "id": "837f998533e07e309d5f9a587b7a5ff013a73c7a",
@@ -12728,8 +12728,8 @@
           "axe": "passed",
           "kikori": "passed",
           "judged": "passed",
-          "kikoriExperimental": "passed",
-          "judgedExperimental": "passed"
+          "kikoriExperimental": "cantTell",
+          "judgedExperimental": "cantTell"
         },
         {
           "id": "4d33680e81b31e47fc46d3b6543cc050e369525b",
@@ -12738,8 +12738,8 @@
           "axe": "passed",
           "kikori": "passed",
           "judged": "passed",
-          "kikoriExperimental": "passed",
-          "judgedExperimental": "passed"
+          "kikoriExperimental": "cantTell",
+          "judgedExperimental": "cantTell"
         },
         {
           "id": "486f868f7a1f41507a2bc214eb94087a8e906b4c",
@@ -12748,8 +12748,8 @@
           "axe": "passed",
           "kikori": "passed",
           "judged": "passed",
-          "kikoriExperimental": "passed",
-          "judgedExperimental": "passed"
+          "kikoriExperimental": "cantTell",
+          "judgedExperimental": "cantTell"
         },
         {
           "id": "3482a8bfa5017d02f2fc3d8a01560837b23ee9dd",
@@ -12782,8 +12782,8 @@
           "judgedExperimental": "passed"
         },
         {
-          "id": "2c65e532caf63bbf142e3bb8310f282366343ebb",
-          "title": "Inapplicable Example 4",
+          "id": "f686e5e01a34866c49dabed05e5a840873c3c708",
+          "title": "Inapplicable Example 7",
           "expected": "inapplicable",
           "axe": "passed",
           "kikori": "passed",
@@ -12792,8 +12792,8 @@
           "judgedExperimental": "passed"
         },
         {
-          "id": "f686e5e01a34866c49dabed05e5a840873c3c708",
-          "title": "Inapplicable Example 7",
+          "id": "2c65e532caf63bbf142e3bb8310f282366343ebb",
+          "title": "Inapplicable Example 4",
           "expected": "inapplicable",
           "axe": "passed",
           "kikori": "passed",
@@ -12878,24 +12878,24 @@
       "experimental": {
         "expectedFailures": 4,
         "found": 0,
-        "flagged": 1,
-        "missed": 3,
+        "flagged": 4,
+        "missed": 0,
         "falseAlarm": 0,
         "error": 0,
         "precision": null,
         "recall": 0,
-        "surfaced": 0.25
+        "surfaced": 1
       },
       "experimentalWithJudgment": {
         "expectedFailures": 4,
         "found": 0,
-        "flagged": 1,
-        "missed": 3,
+        "flagged": 4,
+        "missed": 0,
         "falseAlarm": 0,
         "error": 0,
         "precision": null,
         "recall": 0,
-        "surfaced": 0.25
+        "surfaced": 1
       }
     },
     {
@@ -12941,14 +12941,14 @@
           "judgedExperimental": "passed"
         },
         {
-          "id": "2dcf10cb4314dd7964dd38c2afe7d399bfcbcfac",
-          "title": "Passed Example 6",
+          "id": "d343bc6a2877b62d80153453c3781debc33e0b1d",
+          "title": "Passed Example 4",
           "expected": "passed",
-          "axe": "passed",
-          "kikori": "passed",
-          "judged": "passed",
-          "kikoriExperimental": "passed",
-          "judgedExperimental": "passed"
+          "axe": "cantTell",
+          "kikori": "cantTell",
+          "judged": "cantTell",
+          "kikoriExperimental": "cantTell",
+          "judgedExperimental": "cantTell"
         },
         {
           "id": "85a2d2ea8aeb1eddb5a6576edb958c2d1597ddfc",
@@ -12961,14 +12961,14 @@
           "judgedExperimental": "passed"
         },
         {
-          "id": "d343bc6a2877b62d80153453c3781debc33e0b1d",
-          "title": "Passed Example 4",
+          "id": "2dcf10cb4314dd7964dd38c2afe7d399bfcbcfac",
+          "title": "Passed Example 6",
           "expected": "passed",
-          "axe": "cantTell",
-          "kikori": "cantTell",
-          "judged": "cantTell",
-          "kikoriExperimental": "cantTell",
-          "judgedExperimental": "cantTell"
+          "axe": "passed",
+          "kikori": "passed",
+          "judged": "passed",
+          "kikoriExperimental": "passed",
+          "judgedExperimental": "passed"
         },
         {
           "id": "4e7955d592cbf361a55113fcd4524e979b16bb08",
@@ -13041,8 +13041,8 @@
           "judgedExperimental": "passed"
         },
         {
-          "id": "22d7a78f0d6680f70dae9cc412f496450a2acf4e",
-          "title": "Inapplicable Example 2",
+          "id": "4d71a1ad253efab083f05dc558656d94eb430ca7",
+          "title": "Inapplicable Example 3",
           "expected": "inapplicable",
           "axe": "passed",
           "kikori": "passed",
@@ -13051,8 +13051,8 @@
           "judgedExperimental": "passed"
         },
         {
-          "id": "4d71a1ad253efab083f05dc558656d94eb430ca7",
-          "title": "Inapplicable Example 3",
+          "id": "22d7a78f0d6680f70dae9cc412f496450a2acf4e",
+          "title": "Inapplicable Example 2",
           "expected": "inapplicable",
           "axe": "passed",
           "kikori": "passed",
@@ -13160,16 +13160,6 @@
           "judgedExperimental": "passed"
         },
         {
-          "id": "5bfdf45a98f7d2f0e93a700f7ce0fe5f723bf0f7",
-          "title": "Passed Example 5",
-          "expected": "passed",
-          "axe": "passed",
-          "kikori": "passed",
-          "judged": "passed",
-          "kikoriExperimental": "passed",
-          "judgedExperimental": "passed"
-        },
-        {
           "id": "ff4b76894bd9aaad29242e72fe93fd9798bf85af",
           "title": "Passed Example 4",
           "expected": "passed",
@@ -13180,8 +13170,8 @@
           "judgedExperimental": "passed"
         },
         {
-          "id": "3fe70212e0020d7fa552b7c6c035a466c900c4b9",
-          "title": "Passed Example 7",
+          "id": "5bfdf45a98f7d2f0e93a700f7ce0fe5f723bf0f7",
+          "title": "Passed Example 5",
           "expected": "passed",
           "axe": "passed",
           "kikori": "passed",
@@ -13192,6 +13182,16 @@
         {
           "id": "00fe207175e40ddc81a86fb09504e5fa33b7dd0f",
           "title": "Passed Example 6",
+          "expected": "passed",
+          "axe": "passed",
+          "kikori": "passed",
+          "judged": "passed",
+          "kikoriExperimental": "passed",
+          "judgedExperimental": "passed"
+        },
+        {
+          "id": "3fe70212e0020d7fa552b7c6c035a466c900c4b9",
+          "title": "Passed Example 7",
           "expected": "passed",
           "axe": "passed",
           "kikori": "passed",
@@ -13240,16 +13240,6 @@
           "judgedExperimental": "failed"
         },
         {
-          "id": "0666607827b30150ed0a5be439f58623b3222131",
-          "title": "Inapplicable Example 1",
-          "expected": "inapplicable",
-          "axe": "passed",
-          "kikori": "passed",
-          "judged": "passed",
-          "kikoriExperimental": "passed",
-          "judgedExperimental": "passed"
-        },
-        {
           "id": "ac9a749a026c47209c34677ca6ac0dc093d24888",
           "title": "Failed Example 5",
           "expected": "failed",
@@ -13258,6 +13248,16 @@
           "judged": "failed",
           "kikoriExperimental": "failed",
           "judgedExperimental": "failed"
+        },
+        {
+          "id": "0666607827b30150ed0a5be439f58623b3222131",
+          "title": "Inapplicable Example 1",
+          "expected": "inapplicable",
+          "axe": "passed",
+          "kikori": "passed",
+          "judged": "passed",
+          "kikoriExperimental": "passed",
+          "judgedExperimental": "passed"
         },
         {
           "id": "14c51a76c14250316a756b7660b2489f18896d5a",
@@ -13280,8 +13280,8 @@
           "judgedExperimental": "passed"
         },
         {
-          "id": "b6b0eec01fc2759e3335fa4e448e5772161a9da6",
-          "title": "Inapplicable Example 4",
+          "id": "21bbd170c05cd535fd5096f9c7eebc54eb72d936",
+          "title": "Inapplicable Example 5",
           "expected": "inapplicable",
           "axe": "passed",
           "kikori": "passed",
@@ -13290,8 +13290,8 @@
           "judgedExperimental": "passed"
         },
         {
-          "id": "21bbd170c05cd535fd5096f9c7eebc54eb72d936",
-          "title": "Inapplicable Example 5",
+          "id": "b6b0eec01fc2759e3335fa4e448e5772161a9da6",
+          "title": "Inapplicable Example 4",
           "expected": "inapplicable",
           "axe": "passed",
           "kikori": "passed",
@@ -13379,8 +13379,8 @@
           "judgedExperimental": "passed"
         },
         {
-          "id": "4075167ff3009336f6b8e87774a297de217a09b5",
-          "title": "Passed Example 2",
+          "id": "99f10671a6d11813673cd05b0a0c82169c3ec821",
+          "title": "Passed Example 3",
           "expected": "passed",
           "axe": "passed",
           "kikori": "passed",
@@ -13389,8 +13389,8 @@
           "judgedExperimental": "passed"
         },
         {
-          "id": "99f10671a6d11813673cd05b0a0c82169c3ec821",
-          "title": "Passed Example 3",
+          "id": "4075167ff3009336f6b8e87774a297de217a09b5",
+          "title": "Passed Example 2",
           "expected": "passed",
           "axe": "passed",
           "kikori": "passed",
@@ -13439,8 +13439,8 @@
           "judgedExperimental": "passed"
         },
         {
-          "id": "5090c2468b8947fdab34a7537029658f022e983b",
-          "title": "Failed Example 3",
+          "id": "0a18c94e7b8bd8d0a54c14acbc56958918fcad2b",
+          "title": "Failed Example 4",
           "expected": "failed",
           "axe": "failed",
           "kikori": "failed",
@@ -13449,8 +13449,8 @@
           "judgedExperimental": "failed"
         },
         {
-          "id": "0a18c94e7b8bd8d0a54c14acbc56958918fcad2b",
-          "title": "Failed Example 4",
+          "id": "5090c2468b8947fdab34a7537029658f022e983b",
+          "title": "Failed Example 3",
           "expected": "failed",
           "axe": "failed",
           "kikori": "failed",
@@ -13568,8 +13568,8 @@
           "judgedExperimental": "passed"
         },
         {
-          "id": "2183d2e337eec311b7c2e06c2f9cec759913dba9",
-          "title": "Passed Example 4",
+          "id": "6726b79b0534d80f567c3e5fd7174962d411be95",
+          "title": "Passed Example 3",
           "expected": "passed",
           "axe": "passed",
           "kikori": "passed",
@@ -13578,8 +13578,8 @@
           "judgedExperimental": "passed"
         },
         {
-          "id": "6726b79b0534d80f567c3e5fd7174962d411be95",
-          "title": "Passed Example 3",
+          "id": "2183d2e337eec311b7c2e06c2f9cec759913dba9",
+          "title": "Passed Example 4",
           "expected": "passed",
           "axe": "passed",
           "kikori": "passed",
@@ -13658,16 +13658,6 @@
           "judgedExperimental": "failed"
         },
         {
-          "id": "552732aff853ed413ed7b5ff4a6202d11fd0c1a5",
-          "title": "Failed Example 5",
-          "expected": "failed",
-          "axe": "failed",
-          "kikori": "failed",
-          "judged": "failed",
-          "kikoriExperimental": "failed",
-          "judgedExperimental": "failed"
-        },
-        {
           "id": "4246616cd947040f64dc183b66e1f6c30b2d7fbb",
           "title": "Failed Example 6",
           "expected": "failed",
@@ -13680,6 +13670,16 @@
         {
           "id": "b0c554cfdddfdc0fe15923066b329868dd9e70c8",
           "title": "Failed Example 7",
+          "expected": "failed",
+          "axe": "failed",
+          "kikori": "failed",
+          "judged": "failed",
+          "kikoriExperimental": "failed",
+          "judgedExperimental": "failed"
+        },
+        {
+          "id": "552732aff853ed413ed7b5ff4a6202d11fd0c1a5",
+          "title": "Failed Example 5",
           "expected": "failed",
           "axe": "failed",
           "kikori": "failed",
@@ -13718,16 +13718,6 @@
           "judgedExperimental": "passed"
         },
         {
-          "id": "d9ee6c2ae6da41521bd4ba0bf25c4b6bcd253f37",
-          "title": "Passed Example 8",
-          "expected": "passed",
-          "axe": "passed",
-          "kikori": "passed",
-          "judged": "passed",
-          "kikoriExperimental": "passed",
-          "judgedExperimental": "passed"
-        },
-        {
           "id": "bd816c3ef10b8982f18411e1623887d2444d7311",
           "title": "Failed Example 8",
           "expected": "failed",
@@ -13736,6 +13726,16 @@
           "judged": "failed",
           "kikoriExperimental": "failed",
           "judgedExperimental": "failed"
+        },
+        {
+          "id": "d9ee6c2ae6da41521bd4ba0bf25c4b6bcd253f37",
+          "title": "Passed Example 8",
+          "expected": "passed",
+          "axe": "passed",
+          "kikori": "passed",
+          "judged": "passed",
+          "kikoriExperimental": "passed",
+          "judgedExperimental": "passed"
         },
         {
           "id": "cfb1790405bb1ff793ed15a73372d53e79d2d7e0",
@@ -13847,16 +13847,6 @@
           "judgedExperimental": "passed"
         },
         {
-          "id": "78c41b8461997477cb7b6a9d163ba8a387ad56b8",
-          "title": "Passed Example 2",
-          "expected": "passed",
-          "axe": "passed",
-          "kikori": "passed",
-          "judged": "passed",
-          "kikoriExperimental": "passed",
-          "judgedExperimental": "passed"
-        },
-        {
           "id": "83a0c030f9172c3d8d862d01138e75ec7aaf4f4e",
           "title": "Passed Example 3",
           "expected": "passed",
@@ -13867,8 +13857,8 @@
           "judgedExperimental": "passed"
         },
         {
-          "id": "c05155744a79e6ff72f1b691b8bae15338e8146b",
-          "title": "Passed Example 4",
+          "id": "78c41b8461997477cb7b6a9d163ba8a387ad56b8",
+          "title": "Passed Example 2",
           "expected": "passed",
           "axe": "passed",
           "kikori": "passed",
@@ -13885,6 +13875,16 @@
           "judged": "failed",
           "kikoriExperimental": "failed",
           "judgedExperimental": "failed"
+        },
+        {
+          "id": "c05155744a79e6ff72f1b691b8bae15338e8146b",
+          "title": "Passed Example 4",
+          "expected": "passed",
+          "axe": "passed",
+          "kikori": "passed",
+          "judged": "passed",
+          "kikoriExperimental": "passed",
+          "judgedExperimental": "passed"
         },
         {
           "id": "c261108b8bb62e118a47a52d0a157b4265a6e143",

@@ -1,23 +1,23 @@
 {
- "about": "Judgments a model made for the ACT test cases of rules that need a judgment about meaning. The judging model was Claude, run as a separate agent that was given only what kikori's collect_evidence returns (with its instructions) and, for visual criteria, screenshots. For the rules about video and audio it was also given the frames that collect_evidence takes partway through each video; it could not hear the audio. The expected outcomes were hidden: page titles were masked, and the cases were ordered by test case id. Values are fail, review (the model answered unsure) or pass, keyed by ACT rule id and test case id.",
+ "about": "Judgments a model made for the ACT test cases of rules that need a judgment about meaning. The judging model was Claude, run three times per rule as separate agents that did not see each other's answers, each given only what kikori's collect_evidence returns (with its instructions) and, for visual criteria, screenshots. For the rules about video and audio it was also given the frames that collect_evidence takes partway through each video; it could not hear the audio. The expected outcomes were hidden: page titles were masked, and the cases were ordered by test case id. Values are fail (all three answered fail), pass (all three answered pass or inapplicable) or review (any other combination, including an unsure answer), keyed by ACT rule id and test case id.",
  "rules": {
   "qt1vmo": {
    "0ab8d652533229aae98191a6a43c2168e1959963": "pass",
    "2a66c7b8d8ef78d350b1c995e0ad232008f6564f": "pass",
    "2e1787fbc8a76fd8a2f8cae08d72097dab75abfd": "pass",
    "2f7d82593e287df64b7459695e355a840254255c": "fail",
-   "4629221e66963f356b68f6e17dacea9a937fe7d3": "pass",
+   "4629221e66963f356b68f6e17dacea9a937fe7d3": "review",
    "485f10faf222cd48fea2ab3ee79c2d354e51ea33": "fail",
    "4d04a4946e1f06834c89b91f0a765367f9d0d492": "review",
    "5d314574052bf16676abb0e9a67e48dd70116c2e": "pass",
    "8ff1c1f8ce6c58b66365fd70f6828a89527874e3": "pass",
-   "9f373a7eca6b3dc1089e76fa275cdb63c7a8d4b6": "pass",
+   "9f373a7eca6b3dc1089e76fa275cdb63c7a8d4b6": "review",
    "a09270ba161c0259b258844551e94c40cdd6b52e": "review",
    "af4423575333947073fa3729f502ff0a0c6c2fbf": "pass",
    "bac67a5a2ada971100bbec89961ad3e6c869f268": "fail",
    "ce2c30787caebdf1d6adcd6aedfac8fa8842a9c4": "pass",
-   "d5ce8939312a4c283084d0a7fdc7dd4cf6b35d4f": "pass",
-   "e3fa823fa9ba97ac106cc8d13f2ba7e771cb9c75": "pass"
+   "d5ce8939312a4c283084d0a7fdc7dd4cf6b35d4f": "review",
+   "e3fa823fa9ba97ac106cc8d13f2ba7e771cb9c75": "review"
   },
   "e88epe": {
    "0d0061ffdf406f0d9b21aaa00f5d557e4137e0b2": "fail",
@@ -26,18 +26,18 @@
    "410778b7d0c30044bfafed29789220f4b7ca98f1": "pass",
    "41452bcdbcb440d3f741c74fcc885a93c68d63ce": "pass",
    "57982b4d5dad90f3f2c06d5e0233694c46842bd0": "pass",
-   "59911c86fd770ba2c98dc1c669f9003c2c7e71ac": "pass",
+   "59911c86fd770ba2c98dc1c669f9003c2c7e71ac": "review",
    "5b2b8357b761ba5ad2753c322f3120442b0b8ab8": "pass",
    "5d0c52f3b06b60f712efaa08eb6947f18494c241": "review",
    "5e61a02512d3de1b3b0c3f32b4f6c30634108e29": "pass",
    "6d108d00cc7a54f66547f02d7e7606342b11f801": "fail",
    "8ff1c1f8ce6c58b66365fd70f6828a89527874e3": "pass",
-   "918a4aecd343530c1d3d2160b4015a74a5ad55f7": "pass",
+   "918a4aecd343530c1d3d2160b4015a74a5ad55f7": "review",
    "9554e68de401c2912fd4895b6c062cd5ec2734b2": "pass",
    "9f5f3718830124266a4866dc42f539a5a03e37e5": "fail",
    "9ff50232e74195770418bcfb23c1508dfcef639a": "review",
    "a09270ba161c0259b258844551e94c40cdd6b52e": "review",
-   "e5b8fa7ab66409e7b52b335a8b6aebe11fd78635": "fail",
+   "e5b8fa7ab66409e7b52b335a8b6aebe11fd78635": "review",
    "ebd0080bacb8debc7ad069072240657df38c3e2c": "pass",
    "f9c84eeeb2ab4f07802f2739786dfda1d8f974a0": "pass"
   },
@@ -46,7 +46,7 @@
    "1844d7bce889d85a80b620468baa804eab3ff2c8": "fail",
    "2c1397032aad720fe43dee2be0d326be56957320": "fail",
    "2f9709573bf080a0feccfb2fd4b4a657383ef235": "pass",
-   "4c72b3b9b06bf1edc3c959070731b65871ee0c8f": "fail",
+   "4c72b3b9b06bf1edc3c959070731b65871ee0c8f": "review",
    "c19c231ab5175fb62b6a74b998aec0dd965c25c5": "pass"
   },
   "9bd38c": {
@@ -64,12 +64,12 @@
    "8ffada5cb337c6481f65a1b0c0fc318f0695fd56": "pass",
    "b1ea0d4d1bb1b2edc85aa84e424b57d5545c705d": "pass",
    "b98e3574a99c86e8cc5b63c6f85868ab4427f4e9": "fail",
-   "ba67863826af41061dd4e55c5ad1fe4a5d741092": "pass",
+   "ba67863826af41061dd4e55c5ad1fe4a5d741092": "review",
    "d76ef447c5266fed36f05cbe00cf2a11b649f652": "pass",
    "d9e9bc689ec574b6788279af9e433a0abd4a2c62": "pass",
    "dcc4ce96f7930eae43e20af69cb33038b64a2f4d": "pass",
    "e25c4256ff639ea16f196a9b9fedcdabba540125": "fail",
-   "e871d671f9e22112d76505e07c6297f1605a844d": "pass",
+   "e871d671f9e22112d76505e07c6297f1605a844d": "review",
    "f435059abb93ebf8727962b7601eae3cacad532b": "pass"
   },
   "b49b2e": {
@@ -83,7 +83,7 @@
    "8a83ca44601cb4ab173c388413df9649c8aac11f": "pass",
    "910c8881245425846a502b38758fff7db5c213ef": "pass",
    "acae544ba63bf9c71988fb67d491c7d404164f52": "fail",
-   "d76e8834b616356b2803586a8fbd0825a84e3fc8": "pass",
+   "d76e8834b616356b2803586a8fbd0825a84e3fc8": "review",
    "fd12fb78f149251c49409189ee65a041c7d03ec5": "pass"
   },
   "0va7u6": {
@@ -93,7 +93,7 @@
    "45041ac39ebf8f9d8ff642ea0bb56e947f0ac76e": "fail",
    "48f02a3a361b09761b70fe85571ce0fe55b62e18": "pass",
    "5b1f5cf021116b02ca9a1846b18fa3e48860646b": "review",
-   "671c8b76af94397191ae1ed8b6fdeacb3658509b": "pass",
+   "671c8b76af94397191ae1ed8b6fdeacb3658509b": "review",
    "68dc6c98d514826f67cf700d1a5c7d449061b9ee": "pass",
    "6a7f199a37309ccab08941b0bc64e182770c29ac": "fail",
    "6e6a506352542f40f4fe08a805ce736e89b46b06": "pass",
@@ -108,8 +108,8 @@
    "5f654ecf0b7a0af4d0ba120a5cd1db2761ffa79c": "pass",
    "61b97f487132c7aca3dd9787e9ff1454903d45fb": "fail",
    "6616b9ffd712e7789c50b01da8420fd665786677": "fail",
-   "80e6225b051ac34c23c7c0ede7d28d426d1be084": "review",
-   "864ccfb9bdb2c7f797602c5e4f25d1a0ad2aad7c": "pass",
+   "80e6225b051ac34c23c7c0ede7d28d426d1be084": "pass",
+   "864ccfb9bdb2c7f797602c5e4f25d1a0ad2aad7c": "fail",
    "941efb7368e46b27b937d34b07fc4d41da01b002": "pass",
    "96785fb73282803fa4ca791ffdc0c3bc46b90702": "pass",
    "a67210a4d3e4db840309518c1ec557459b709206": "pass",
@@ -122,11 +122,11 @@
   "off6ek": {
    "1aebc3e73c262d1417cfffd8c6e50cfb5fc37f82": "pass",
    "39063a3b4d2872cbadefc9e252d0492ba44ff74f": "pass",
-   "53d05e6fdcc63ff61ef1e5ea8454eea318aa038a": "review",
+   "53d05e6fdcc63ff61ef1e5ea8454eea318aa038a": "pass",
    "5532e66ea71ed1f352f9911e224cbf290c7cc8e6": "pass",
    "5b88bdc5f7d936eaa1fdd2f5f8fdd4022548d5ac": "fail",
-   "61c507e0aab456cce20538400fc1067be37953a0": "review",
-   "895a754e85f4fbc8e11cea52295381f41eb384ca": "pass",
+   "61c507e0aab456cce20538400fc1067be37953a0": "fail",
+   "895a754e85f4fbc8e11cea52295381f41eb384ca": "fail",
    "9fa4aaa2575cccf2f83db23b8a66a584cee96486": "pass",
    "cc8b4db7f82f4095bc010311b00c73091e427302": "pass",
    "d00a83015b309b51bebfc2c85f62488daec3a5d1": "fail",
@@ -137,21 +137,21 @@
   "36b590": {
    "34b98eee090db39d3c703d360e3b8c49d9b8acfa": "pass",
    "3bb6b76d2dd823e02cace7c6be2a7ebe535d1d97": "fail",
-   "a51e05dc7b64d927ff25bc493bb0aa069c963d29": "fail",
+   "a51e05dc7b64d927ff25bc493bb0aa069c963d29": "review",
    "ac63f6ffcb1831a5614e525627822e7a6f15343d": "pass",
    "baa48e5f5a149f6d4d8038b693477ec94176d5a0": "pass",
    "d7863608ff2aab99c43663cb3701c65c28b75c23": "fail",
-   "ddcd6a3065a711139251df4ab4777ae096856c58": "pass",
+   "ddcd6a3065a711139251df4ab4777ae096856c58": "fail",
    "e2cc934a42be5a597106214fa0fbcefd6ceac599": "pass",
-   "e76345ab4164567a24c0dc9dece56cee1794dc0c": "pass"
+   "e76345ab4164567a24c0dc9dece56cee1794dc0c": "review"
   },
   "aizyf1": {
    "2eb4856e68c4cf8b3ed55f7d34b08ad4ae8b3fdd": "pass",
    "474db50232349ade7714e41c88af801d1f1e378b": "pass",
-   "771c36b9967faec9926af86041d834b4a108a52e": "pass",
+   "771c36b9967faec9926af86041d834b4a108a52e": "fail",
    "9863e3ea603a1bdde28e5b94f8675579e33a16d7": "pass",
    "afcf56e62d62b8f69b4a2881475f625a1ed7ecf9": "pass",
-   "b130285915a8ca42926a11553a5791f44b65d487": "pass",
+   "b130285915a8ca42926a11553a5791f44b65d487": "fail",
    "b2a671d96ac510ccc6e34dd58a141d13bb196508": "fail",
    "bf3ba787eb7a6819ea1a6adccdfd1f30842ed788": "fail",
    "c7661d61606728f898297f6e69f68af3d5b6c6d0": "pass",
@@ -161,14 +161,14 @@
   },
   "5effbb": {
    "2eb4856e68c4cf8b3ed55f7d34b08ad4ae8b3fdd": "pass",
-   "43730455b69439980b95151be477ca594e0d7556": "fail",
-   "45d884e81c4ef8234cfbd85d259dd6a64685c9d2": "fail",
+   "43730455b69439980b95151be477ca594e0d7556": "review",
+   "45d884e81c4ef8234cfbd85d259dd6a64685c9d2": "review",
    "474db50232349ade7714e41c88af801d1f1e378b": "pass",
    "4e89fcc7903980482fe12350f864ca75963d6efd": "pass",
    "771c36b9967faec9926af86041d834b4a108a52e": "pass",
    "9863e3ea603a1bdde28e5b94f8675579e33a16d7": "pass",
-   "98f0638a038a244b0bde70ff316cde1be7ce9a3b": "fail",
-   "a1e9ff296f0728e180aeb920beacb26bf88ddb12": "review",
+   "98f0638a038a244b0bde70ff316cde1be7ce9a3b": "review",
+   "a1e9ff296f0728e180aeb920beacb26bf88ddb12": "pass",
    "afcf56e62d62b8f69b4a2881475f625a1ed7ecf9": "pass",
    "b130285915a8ca42926a11553a5791f44b65d487": "pass",
    "b2a671d96ac510ccc6e34dd58a141d13bb196508": "fail",
@@ -180,7 +180,7 @@
    "e6a7c924092d2351c3a5b4361ccde7917ad23c66": "fail"
   },
   "fd3a94": {
-   "0b01e772dff47d4fd971ca4cfda2a9810843c10a": "pass",
+   "0b01e772dff47d4fd971ca4cfda2a9810843c10a": "fail",
    "0c9cee5afaadc35a08ce533448f02b50d6526eda": "pass",
    "1379913f0770843f89d37ceaad3a63e36f07924e": "fail",
    "19d5c2888e4434b3e0fb2d9ea5818808e8380422": "pass",
@@ -189,20 +189,20 @@
    "4902c330569df88302c98581dcd6c1a449e72783": "pass",
    "547d69dca1d88658ee7036136b8cd29e05a28823": "pass",
    "58087cbeb108ebf723ffc232c9996123a6eb168b": "fail",
-   "7ebe961dbb4fb0e259fc3bc98a8f048170b063af": "pass",
+   "7ebe961dbb4fb0e259fc3bc98a8f048170b063af": "fail",
    "8dc58c481c594488a331cd267974a324b97c9c98": "review",
    "8e6c190e0d2ba8f37707910bd1b984b6885ab548": "fail",
    "91abed1247fb6c9314457a6738343493056fe3bb": "pass",
    "9abd9bcfa7c5eb5000df1bd7e72440c6233566a5": "pass",
-   "9ceacbea5df44a14dc17df2089edb134f22decd3": "pass",
+   "9ceacbea5df44a14dc17df2089edb134f22decd3": "fail",
    "a799c111fc2dd2b2e6dade9bf227790d8cb33f68": "pass",
    "b55973d2f813b2fa7d0841202c13f65e41ca8823": "fail",
    "c6927fede2d5da439b2d346f39d2ec8980212b31": "pass",
    "dddcd76a61f61fa6652f847b66cd77fdcf7724cf": "review",
    "e0d32d9583b2b545ca76295cff78e016a44854b6": "pass",
    "ea07736554f372e47c098f3cb946d0bbbbd22d82": "pass",
-   "ef75d42424140b163d7939aacc6a80c8dbc8816a": "pass",
-   "f92350be3a294ad1a41de6d7202f09bdd4e5d6c0": "pass",
+   "ef75d42424140b163d7939aacc6a80c8dbc8816a": "fail",
+   "f92350be3a294ad1a41de6d7202f09bdd4e5d6c0": "fail",
    "fb1e5016cd1630a2839dc7d70d503babd2ccfefc": "review"
   },
   "b20e66": {
@@ -224,7 +224,7 @@
    "a9c292b40ed314545cf73b58a2496f47a268592e": "review",
    "b9f1dad8a8d15e046de4628e8d4e29d31b950048": "pass",
    "bf3cbb86a637d04ffea4fd63bb2430b639ebcdca": "pass",
-   "d6b244548c375ed83a8f3fb60193ed66442e7c68": "review",
+   "d6b244548c375ed83a8f3fb60193ed66442e7c68": "pass",
    "e339e9e7b77f88ce8041dba8e672a618f515df84": "pass",
    "f34241fb3e5b4e23fa3813f2f29ddb7227a79c65": "review"
   },
@@ -234,10 +234,10 @@
    "1a9ad651245309194777d426823bbd4ad9aade7a": "pass",
    "1d7c2f68ba65c3d81cb8a858f52be30d48a296c3": "pass",
    "1e52060759a535934176a5a981446066aad6b31f": "fail",
-   "2f1d964151ff5269a6027371956ee3b4a4a23fe7": "pass",
+   "2f1d964151ff5269a6027371956ee3b4a4a23fe7": "fail",
    "39a5a085f5d5455d67ba73e192d936b2fc9b366e": "pass",
    "3ee841b7513a315f4f5161893d1333386f0f1d21": "fail",
-   "649946098faf6f36b8232ea74fc3bae3cf8997e7": "pass",
+   "649946098faf6f36b8232ea74fc3bae3cf8997e7": "fail",
    "6b256544fb761a04ec863859b1fe5a5c84d096af": "pass",
    "886f79117b8bf284c124c689233842e81b7cf2e9": "pass",
    "9b967559ff2691dc30436766f53feea55447b348": "fail",
@@ -247,33 +247,33 @@
    "fa5104f9bd07fe52813d7e511c3cc87c4c1cf232": "fail"
   },
   "c3232f": {
-   "0f884e5935b0e6b1bd809d550738772e32f439c5": "pass",
-   "2e9bff37ba69e76a995b6339748eaad2f7a30aca": "review",
+   "0f884e5935b0e6b1bd809d550738772e32f439c5": "review",
+   "2e9bff37ba69e76a995b6339748eaad2f7a30aca": "fail",
    "481e55b81376491b363aab5c622e58fe6b63bace": "pass",
    "5ed3a98f771c2069c1d4581ff5f85cc38d9b5ec0": "review",
-   "634bb07611c5d126e49caf4bfce8b6d50c872fce": "review",
+   "634bb07611c5d126e49caf4bfce8b6d50c872fce": "fail",
    "91f0cca7d0cc5c6a757f72dbeed84bcc1b79625b": "fail",
    "91f5189004dff8c702eefb7214486bd18868fee1": "pass",
    "ce350e33e78f587703aa35b78fa319b9efe9291d": "pass",
    "dc2a0bf420d21c386d9a7027a888276c07271988": "review"
   },
   "e7aa44": {
-   "1c9dada7fa918fd9cffdd6d4c3443107aee373f5": "pass",
+   "1c9dada7fa918fd9cffdd6d4c3443107aee373f5": "review",
    "7162304a7c27feed90f68fdf4587c94cb47dd300": "pass",
    "85c98d1402dbc9c68ace2fbf5f063d145b8e5bd7": "review",
    "97850b2083474a9c7b9585c2a1cb16b85b370032": "review",
-   "dedfb667190bd564527247550565cdea8ccefd3f": "pass",
-   "eba170767ac1de0092d33a9bee2c0ecf2ebdfd46": "pass",
-   "ef13bb60f3547081df4e6e0e668ef5497644a734": "fail",
+   "dedfb667190bd564527247550565cdea8ccefd3f": "review",
+   "eba170767ac1de0092d33a9bee2c0ecf2ebdfd46": "review",
+   "ef13bb60f3547081df4e6e0e668ef5497644a734": "review",
    "fae177d6e342bce9e0b7ea3dad353d4253bd4e67": "review"
   },
   "eac66b": {
    "13431678b898bf6d148b326375b719f4234cb741": "review",
    "4663502bcb6da984af2f46bbc105cb5b70d5a2b2": "review",
    "47dd719ce35a9aef8dddd58fc3b1c08956d92889": "pass",
-   "4b86a2baaa324f721a4bf646b87993be599b82a1": "review",
+   "4b86a2baaa324f721a4bf646b87993be599b82a1": "fail",
    "67da88481f2c979c57d48e085146a39938d6221a": "fail",
-   "9f640c8743b6ebee3942fc833f106984b5ee49bb": "pass"
+   "9f640c8743b6ebee3942fc833f106984b5ee49bb": "review"
   },
   "c5a4ea": {
    "1b605662e74aa7411e29dc56dfa4530efe95ae67": "review",
@@ -283,8 +283,8 @@
    "5168368fb6d8cc4ea41b679e312c84e283baea9f": "review",
    "830584542b47beaac2df52e84ceff7530be043fb": "review",
    "8664da01669e891e6f0aa73cd85e71277961cc4c": "review",
-   "91f5189004dff8c702eefb7214486bd18868fee1": "pass",
-   "92f8362bf7b6778410dd0a0f660918794c85df27": "review"
+   "91f5189004dff8c702eefb7214486bd18868fee1": "review",
+   "92f8362bf7b6778410dd0a0f660918794c85df27": "fail"
   },
   "1ec09b": {
    "1b605662e74aa7411e29dc56dfa4530efe95ae67": "review",
@@ -294,6 +294,17 @@
    "8664da01669e891e6f0aa73cd85e71277961cc4c": "review",
    "91f5189004dff8c702eefb7214486bd18868fee1": "review",
    "92f8362bf7b6778410dd0a0f660918794c85df27": "review"
+  },
+  "1a02b0": {
+   "07965ba721519d8e4c53bc91692db1f97b8d7575": "review",
+   "1594b82a7acb107fc96345b864d4c1fe92f4b165": "review",
+   "50ee346de986982007936f25602b28bf6929ea5d": "review",
+   "58833c5284a944298827df756cc31d10cea1f58f": "fail",
+   "5f361cfcf29c6c37a88c0fcdb4246fd8ec0a65c1": "fail",
+   "8ebc51b6599b22345051dc57d2c7649724f58f0b": "review",
+   "9f640c8743b6ebee3942fc833f106984b5ee49bb": "fail",
+   "a4db5d80848f49290a026e2ee5c0fa7416f14dc6": "review",
+   "a96a4eb928454e8fbf06f6e7c6ef1269f30c77df": "review"
   }
  }
 }

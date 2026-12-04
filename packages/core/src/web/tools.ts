@@ -11,6 +11,7 @@ import { checkKeyboardFocus } from "./checks/focus.js";
 import { checkReflow } from "./checks/reflow.js";
 import { checkStates } from "./checks/states.js";
 import { checkTextSpacing } from "./checks/textSpacing.js";
+import { checkExtraReviews } from "./checks/extraReviews.js";
 import { checkTimeLimits } from "./checks/timing.js";
 import { auditUrls, listSiteUrls } from "./checks/urls.js";
 import { captureScreenshot, collectEvidence, judgeable } from "./evidence.js";
@@ -56,7 +57,7 @@ async function respondWithImages(run: () => Promise<{ body: unknown; images: { d
 export function registerTools(server: McpServer): void {
   const platform = getPlatform();
   // 実験的な検査のツールは、起動時に有効にしたときだけ登録する。
-  const EXPERIMENTAL_TOOLS: Record<string, Experimental> = { check_form_errors: "form-errors", check_time_limits: "time-limits", check_ja_reading: "ja-reading", check_states: "states", list_site_urls: "site-scope", audit_urls: "site-scope" };
+  const EXPERIMENTAL_TOOLS: Record<string, Experimental> = { check_form_errors: "form-errors", check_time_limits: "time-limits", check_ja_reading: "ja-reading", check_states: "states", check_extra_reviews: "extra-reviews", list_site_urls: "site-scope", audit_urls: "site-scope" };
   const enabled = (name: string): boolean => !platform.unsupported.has(name) && (!(name in EXPERIMENTAL_TOOLS) || isExperimental(EXPERIMENTAL_TOOLS[name]!));
   // このプラットフォームで使えないツールは登録しない。
   const register = ((name: string, ...rest: unknown[]) => (enabled(name) ? (server.registerTool as (...args: unknown[]) => unknown)(name, ...rest) : undefined)) as typeof server.registerTool;
@@ -291,6 +292,20 @@ export function registerTools(server: McpServer): void {
       annotations,
     },
     (args) => respond(() => checkStates(args)),
+  );
+
+  register(
+    "check_extra_reviews",
+    {
+      title: tr("既定の検査が見ていない形の検査", "Check patterns the default checks leave out"),
+      description: tr(
+        "既定の検査が見ていない形を調べて、要確認として返す。不適合は出さない。調べるのは次の 5 つ。同じ名前で中身の違う iframe (4.1.2)。tabindex が負で、中に操作できる要素がある iframe (2.1.1)。ARIA の役割で作った表の、どのセルにも結び付かない見出しセル (1.3.1)。読み込みから 5 秒を過ぎても書き換わり続ける文字 (2.2.2)。記号のキーだけで動くショートカット (2.1.4)。キーを試す間は、ページの移動と GET 以外の通信を止める。見ているのは一部の形だけなので、指摘がなくても、その達成基準を調べたとは報告しない。",
+        "Looks at patterns the default checks leave out and flags them for review. It reports no failures. Five things are looked at: iframes that share a name while their content differs (4.1.2); an iframe with a negative tabindex that holds elements taking keyboard focus (2.1.1); header cells assigned to no cell in a table built with ARIA roles (1.3.1); text that is still being rewritten more than 5 seconds after load (2.2.2); and shortcuts triggered by a symbol key alone (2.1.4). While keys are tried, navigation and requests other than GET are blocked. Only some patterns are covered, so finding nothing is not reported as having checked the criterion.",
+      ),
+      inputSchema: { ...common, ...viewport },
+      annotations,
+    },
+    (args) => respond(() => checkExtraReviews(args)),
   );
 
   register(

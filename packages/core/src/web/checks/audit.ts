@@ -9,6 +9,7 @@ import { checkJaReading } from "./reading.js";
 import { checkReflow } from "./reflow.js";
 import { checkStates } from "./states.js";
 import { checkTextSpacing } from "./textSpacing.js";
+import { checkExtraReviews } from "./extraReviews.js";
 import { checkTimeLimits } from "./timing.js";
 import { isExperimental } from "../settings.js";
 import { type Level, type WcagVersion } from "../../criteria.js";
@@ -65,6 +66,7 @@ const PASS_CAVEATS: Record<string, () => string> = {
   "1.2.2": HEARD_NOTHING,
   "1.2.3": SAW_FEW_FRAMES,
   "1.2.5": SAW_FEW_FRAMES,
+  "1.2.8": SAW_FEW_FRAMES,
 };
 
 /** 検査結果の集まりを、達成基準ごとの状態にまとめる。ウェブの検査に固有の決まりを、核の処理に渡す。 */
@@ -109,6 +111,7 @@ export async function auditPage(options: AuditOptions): Promise<AuditResult> {
   const timeLimits = isExperimental("time-limits") ? await checkTimeLimits(options) : null;
   const jaReading = isExperimental("ja-reading") ? await checkJaReading(options) : null;
   const states = isExperimental("states") ? await checkStates({ ...options, level, wcag: version }) : null;
+  const extraReviews = isExperimental("extra-reviews") ? await checkExtraReviews(options) : null;
   const skipped = ["check_reflow", "check_keyboard_focus"].filter((tool) => unsupported.has(tool));
   if (skipped.length > 0) {
     axe.notes = [
@@ -119,7 +122,7 @@ export async function auditPage(options: AuditOptions): Promise<AuditResult> {
       ),
     ];
   }
-  const raw = [axe, reflow, textSpacing, focus, await presentation, interaction, formErrors, timeLimits, jaReading, states].filter((result): result is CheckResult => result !== null);
+  const raw = [axe, reflow, textSpacing, focus, await presentation, interaction, formErrors, timeLimits, jaReading, states, extraReviews].filter((result): result is CheckResult => result !== null);
 
   // 目標のレベルを超える達成基準の指摘は、判定にも一覧にも含めない。
   const results = (options.adjust ? options.adjust(raw) : raw).map((result) => limitToLevel(result, level));

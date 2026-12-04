@@ -128,6 +128,7 @@ const item = (overrides: Partial<MediaInfo>): MediaInfo => ({
   tracks: [],
   alternatives: [],
   textAfter: "",
+  textBefore: "",
   ...overrides,
 });
 const report = (media: MediaInfo[], rest: Partial<MediaReport> = {}): MediaReport => ({ media, embeds: [], otherFrames: 0, streams: [], ...rest });
@@ -137,7 +138,7 @@ test("メディア: 機械的に言うのは要確認までで、不適合は出
   // 字幕も代替もない動画。不適合かどうかは、コマを見た呼び出し側が決める。
   const bare = judgeMedia(report([item({})]));
   assert.deepEqual(bare.findings, []);
-  assert.deepEqual(bare.needsJudgment, ["1.2.2", "1.2.3", "1.2.5"]);
+  assert.deepEqual(bare.needsJudgment, ["1.2.2", "1.2.3", "1.2.5", "1.2.8"]);
   assert.deepEqual(bare.inapplicable, ["1.2.1", "1.2.4", "1.2.9"]);
 
   // 字幕が空、または途中で終わるときは、要確認にする。長さ全体にあれば指摘しない。
@@ -160,13 +161,13 @@ test("メディア: 機械的に言うのは要確認までで、不適合は出
 test("メディア: 種類に応じて、判断が要る達成基準と該当しない達成基準を分ける", () => {
   const audio = judgeMedia(report([item({ tag: "audio", kind: "audio-only" })]));
   assert.deepEqual(audio.needsJudgment, ["1.2.1"]);
-  assert.deepEqual(audio.inapplicable, ["1.2.2", "1.2.3", "1.2.5", "1.2.4", "1.2.9"]);
+  assert.deepEqual(audio.inapplicable, ["1.2.2", "1.2.3", "1.2.5", "1.2.8", "1.2.4", "1.2.9"]);
   const silent = judgeMedia(report([item({ kind: "video-only", hasAudioTrack: false })]));
-  assert.deepEqual(silent.needsJudgment, ["1.2.1"]);
+  assert.deepEqual(silent.needsJudgment, ["1.2.1", "1.2.8"]);
 
   // 種類が分からない動画は、どの達成基準にも当たりうる。
   const unknown = judgeMedia(report([item({ kind: "unknown", hasAudioTrack: null, durationSeconds: null })]));
-  assert.deepEqual(unknown.needsJudgment, ["1.2.1", "1.2.2", "1.2.3", "1.2.5"]);
+  assert.deepEqual(unknown.needsJudgment, ["1.2.1", "1.2.2", "1.2.3", "1.2.5", "1.2.8"]);
   assert.match(unknown.notes.join("\n"), /音声トラックの有無を確かめられなかった/);
 
   // 終わりのない配信は、ライブとして人の確認に回す。
@@ -234,7 +235,7 @@ test("メディア: 見た目の検査が、字幕の不足を要確認にし、
     ["1.2.2", "review", "#empty-captions"],
     ["1.2.2", "review", "#short-captions"],
   ]);
-  assert.deepEqual(result.needsJudgment, ["1.2.1", "1.2.2", "1.2.3", "1.2.5"]);
+  assert.deepEqual(result.needsJudgment, ["1.2.1", "1.2.2", "1.2.3", "1.2.5", "1.2.8"]);
   assert.ok(result.inapplicable?.includes("1.2.4"));
   assert.ok(!result.checked.some((id) => id.startsWith("1.2.")));
 
