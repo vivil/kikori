@@ -744,23 +744,32 @@ function collectRaw(language: "ja" | "en") {
       const text = clean(document.getElementById(id)?.textContent);
       if (text) found.add(text);
     }
-    for (const th of row.querySelectorAll("th")) if (th !== cell) found.add(clean(th.textContent));
-    // 列の位置は、結合 (colspan) を数えて求める。複数の列にまたがる見出しは、その下のどのセルにもかかる。
-    const span = (each: HTMLTableCellElement): [number, number] => {
-      let start = 0;
-      for (const before of (each.parentElement as HTMLTableRowElement).cells) {
-        if (before === each) break;
-        start += before.colSpan;
+    // セルの位置は、表全体の格子に結合 (colspan、rowspan) を置いて求める。
+    // 上の行から rowspan で伸びてきたセルが占める列は、後ろのセルの位置に数える。
+    // 同じ行にかかる見出しは行見出し、同じ列にかかる見出しは列見出しとして扱う。
+    const rows = [...table.rows];
+    const grid: HTMLTableCellElement[][] = rows.map(() => []);
+    const place = new Map<HTMLTableCellElement, { top: number; bottom: number; left: number; right: number }>();
+    rows.forEach((each, r) => {
+      let c = 0;
+      for (const item of each.cells) {
+        while (grid[r]![c]) c++;
+        const height = item.rowSpan === 0 ? rows.length - r : Math.max(1, item.rowSpan);
+        const width = Math.max(1, item.colSpan);
+        for (let dr = 0; dr < height && r + dr < rows.length; dr++) {
+          for (let dc = 0; dc < width; dc++) grid[r + dr]![c + dc] = item;
+        }
+        place.set(item, { top: r, bottom: r + height, left: c, right: c + width });
+        c += width;
       }
-      return [start, start + each.colSpan];
-    };
-    const [from, to] = span(cell);
-    for (const other of table.rows) {
-      if (other === row) continue;
-      for (const above of other.cells) {
-        if (above.tagName !== "TH") continue;
-        const [start, end] = span(above);
-        if (start < to && from < end) found.add(clean(above.textContent));
+    });
+    const here = place.get(cell);
+    if (here) {
+      for (const [item, at] of place) {
+        if (item === cell || item.tagName !== "TH") continue;
+        const sameRow = at.top < here.bottom && here.top < at.bottom;
+        const sameColumn = at.left < here.right && here.left < at.right;
+        if (sameRow || sameColumn) found.add(clean(item.textContent));
       }
     }
     found.delete("");

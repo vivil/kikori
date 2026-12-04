@@ -44,7 +44,8 @@ const pages: Record<string, string> = {
     document.getElementById("heading").textContent = chat ? "チャットで問い合わせる" : "電話で問い合わせる"; document.getElementById("body").textContent = chat ? "24 時間受け付けています。" : "平日の 9 時から 18 時まで受け付けています。";</script>`),
   "/links": page(`<p>ご用の方は、チャットで<a href="/contact?by=chat">問い合わせる</a>か、電話で<a href="/contact?by=phone">問い合わせる</a>ことができます。</p>
     <ul><li>利用規約<ul><li><a href="/terms.html">HTML 版</a></li></ul></li></ul>
-    <table><tr><th colspan="2">年次報告書</th></tr><tr><td><a href="/report.html">HTML</a></td><td><a href="/report.pdf">PDF</a></td></tr></table>`),
+    <table><tr><th colspan="2">年次報告書</th></tr><tr><td><a href="/report.html">HTML</a></td><td><a href="/report.pdf">PDF</a></td></tr></table>
+    <table><tr><th>年度</th><th>報告書</th><th>資料</th></tr><tr><th rowspan="2">2025 年度</th><td><a href="/2025.html">本文</a></td><td><a href="/2025.csv">データ</a></td></tr><tr><td><a href="/2025-summary.html">概要</a></td><td><a href="/2025-figures.csv">図表</a></td></tr></table>`),
   "/labels": page(`
     <fieldset><h2 style="position: absolute; left: -9999px">お届け先</h2><label>氏名 <input name="shipping-name"></label></fieldset>
     <fieldset><h2 style="position: absolute; left: -9999px">ご請求先</h2><label>氏名 <input name="billing-name"></label></fieldset>
@@ -125,11 +126,16 @@ test("判断材料: 同じ文言のリンクの行き先を、表示された内
   assert.equal(alone[0]?.destination?.sameContentAsOthers, false);
   assert.equal(links("2.4.4")[2]?.parentListItem, "利用規約");
   // 複数の列にまたがる見出しは、その下のどのセルのリンクにもかかる。
+  // 上の行から rowspan で伸びた見出しは、その行のセルの行見出しになり、後ろのセルの列の位置もずらす。
   assert.deepEqual(
     (links("2.4.4") as unknown as { name: string; tableHeaders: string[] | null }[]).filter((link) => link.tableHeaders).map((link) => [link.name, link.tableHeaders]),
     [
       ["HTML", ["年次報告書"]],
       ["PDF", ["年次報告書"]],
+      ["本文", ["報告書", "2025 年度"]],
+      ["データ", ["資料", "2025 年度"]],
+      ["概要", ["報告書", "2025 年度"]],
+      ["図表", ["資料", "2025 年度"]],
     ],
   );
 });
