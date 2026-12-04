@@ -55,16 +55,16 @@ const en: Content = {
   },
   rings: {
     summary:
-      "Three growth rings of a tree stump, drawn as arcs. Inner ring: axe-core alone reports 53.5% of the expected failures. Middle ring: kikori's automatic checks report 59.1%. Outer ring: kikori with a model's judgment reports 74.3%.",
+      "Three growth rings of a tree stump, drawn as arcs. Inner ring: axe-core alone reports 54.8% of the expected failures. Middle ring: kikori's automatic checks report 60.4%. Outer ring: kikori with a model's judgment reports 77.6%.",
     heading: "How much of what should fail gets reported",
     caption: "Expected failures reported, out of 303, on the W3C ACT Rules test cases.",
     count: (reported) => `${reported} of 303`,
     items: [
-      { key: "judged", label: "kikori with a model's judgment", value: 74.3, count: 225 },
-      { key: "automatic", label: "kikori, automatic checks", value: 59.1, count: 179 },
-      { key: "axe", label: "axe-core alone", value: 53.5, count: 162 },
+      { key: "judged", label: "kikori with a model's judgment", value: 77.6, count: 235 },
+      { key: "automatic", label: "kikori, automatic checks", value: 60.4, count: 183 },
+      { key: "axe", label: "axe-core alone", value: 54.8, count: 166 },
     ],
-    note: "The result with a model's judgment comes from Claude, judging with the expected outcomes hidden. The judgment adds some false alarms: precision is 97.0%, against 99.4% for the automatic checks and 100% for axe-core. This is not a formal ACT implementation report.",
+    note: "The result with a model's judgment comes from Claude, which judged each rule three times with the expected outcomes hidden. A case counts as a failure only when all three runs agreed. The judgment adds some false alarms: precision is 96.7%, against 99.5% for the automatic checks and 100% for axe-core. This is not a formal ACT implementation report.",
     noteLink: "Method, limits and per-rule numbers",
   },
   beyond: {
@@ -91,7 +91,7 @@ const en: Content = {
   },
   checks: {
     heading: "Ten tools, one status per success criterion",
-    lead: "Run the whole audit, or one check while you fix one thing. Five more checks, for video and audio, form errors, time limits, flashes and how Japanese text is read aloud, are off by default and can be turned on with --experimental.",
+    lead: "Run the whole audit, or one check while you fix one thing. More checks are off by default and can be turned on with --experimental. They cover video and audio, form errors, time limits, flashes, how Japanese text is read aloud, menus and dialogs that open on a press, patterns left for a person to review, and auditing only the URLs you choose.",
     caption: "The tools kikori provides",
     columns: ["Tool", "Success criteria", "What it does"],
     rows: [
@@ -177,16 +177,16 @@ const ja: Content = {
   },
   rings: {
     summary:
-      "切り株の年輪になぞらえた 3 本の弧のグラフ。内側は axe-core 単体で 53.5%、中央は kikori の自動検査のみで 59.1%、外側は kikori にモデルの判断を加えた場合で 74.3%。いずれも、不適合と判定されるべき 303 件のうち報告できた割合。",
+      "切り株の年輪になぞらえた 3 本の弧のグラフ。内側は axe-core 単体で 54.8%、中央は kikori の自動検査のみで 60.4%、外側は kikori にモデルの判断を加えた場合で 77.6%。いずれも、不適合と判定されるべき 303 件のうち報告できた割合。",
     heading: "不適合をどこまで見つけられるか",
     caption: "W3C が公開している ACT Rules のテストケースで測りました。不適合と判定されるべき 303 件のうち、実際に不適合として報告できた割合です。",
     count: (reported) => `303 件中 ${reported} 件`,
     items: [
-      { key: "judged", label: "kikori にモデルの判断を加えた場合", value: 74.3, count: 225 },
-      { key: "automatic", label: "kikori の自動検査のみ", value: 59.1, count: 179 },
-      { key: "axe", label: "axe-core 単体", value: 53.5, count: 162 },
+      { key: "judged", label: "kikori にモデルの判断を加えた場合", value: 77.6, count: 235 },
+      { key: "automatic", label: "kikori の自動検査のみ", value: 60.4, count: 183 },
+      { key: "axe", label: "axe-core 単体", value: 54.8, count: 166 },
     ],
-    note: "モデルの判断を加えた場合の結果は、正解を見せずに Claude に判断させたものです。モデルに判断させると誤検出も少し増え、適合率は 97.0% になります。自動検査のみなら 99.4%、axe-core 単体なら 100% です。なお、これは ACT の正式な実装報告ではありません。",
+    note: "モデルの判断を加えた場合の結果は、正解を見せずに Claude にルールごとに 3 回判断させ、3 回とも不適合と答えたものだけを不適合として数えています。モデルに判断させると誤検出も少し増え、適合率は 96.7% になります。自動検査のみなら 99.5%、axe-core 単体なら 100% です。なお、これは ACT の正式な実装報告ではありません。",
     noteLink: "計測方法と限界、ルールごとの結果 (英語)",
   },
   beyond: {
@@ -213,7 +213,7 @@ const ja: Content = {
   },
   checks: {
     heading: "用意している 10 個のツール",
-    lead: "検証は 1 回でまとめて実行できます。1 か所を直している最中なら、関係する検査だけを実行することもできます。このほかに、既定ではオフの検査が 5 つあります。動画と音声、フォームのエラー、時間制限、閃光、日本語の読み上げが対象で、--experimental で有効にできます。",
+    lead: "検証は 1 回でまとめて実行できます。1 か所を直している最中なら、関係する検査だけを実行することもできます。このほかに、既定ではオフの検査があり、--experimental で有効にできます。対象は、動画と音声、フォームのエラー、時間制限、閃光、日本語の読み上げ、押すと開くメニューやダイアログ、人の確認が要る形、選んだ URL だけの検証です。",
     caption: "kikori が提供するツール",
     columns: ["ツール", "対象の達成基準", "できること"],
     rows: [

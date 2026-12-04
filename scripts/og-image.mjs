@@ -15,9 +15,9 @@ const CARDS = [
   { file: "og-ja.png", lang: "ja", title: "axe-core の先まで調べる WCAG 検証", sub: "コーディングエージェント向けの MCP サーバー" },
 ];
 const RINGS = [
-  { r: 158, value: 74.3, color: "#b5651d" },
-  { r: 112, value: 59.1, color: "#4e6b2a" },
-  { r: 66, value: 53.5, color: "#2f5d73" },
+  { r: 158, value: 77.6, color: "#b5651d" },
+  { r: 112, value: 60.4, color: "#4e6b2a" },
+  { r: 66, value: 54.8, color: "#2f5d73" },
 ];
 
 const browser = await chromium.launch();
