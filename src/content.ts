@@ -55,17 +55,17 @@ const en: Content = {
   },
   rings: {
     summary:
-      "Four growth rings of a tree stump, drawn as arcs. From the inside: axe-core alone reports 54.8% of the expected failures, kikori's automatic checks 60.4%, kikori with a model's judgment 77.6%, and the same with the experimental checks turned on 80.2%.",
+      "Four growth rings of a tree stump, drawn as arcs. From the inside: axe-core alone reports 54.8% of the expected failures, kikori's automatic checks 60.4%, kikori with a model's judgment 78.9%, and the same with the experimental checks turned on 81.2%.",
     heading: "How much of what should fail gets reported",
     caption: "Expected failures reported, out of 303, on the W3C ACT Rules test cases.",
     count: (reported) => `${reported} of 303`,
     items: [
-      { key: "experimental", label: "kikori with experimental checks and a model's judgment", value: 80.2, count: 243 },
-      { key: "judged", label: "kikori with a model's judgment", value: 77.6, count: 235 },
+      { key: "experimental", label: "kikori with experimental checks and a model's judgment", value: 81.2, count: 246 },
+      { key: "judged", label: "kikori with a model's judgment", value: 78.9, count: 239 },
       { key: "automatic", label: "kikori, automatic checks", value: 60.4, count: 183 },
       { key: "axe", label: "axe-core alone", value: 54.8, count: 166 },
     ],
-    note: "The results with a model's judgment come from Claude, which judged each rule three times with the expected outcomes hidden. A case counts as a failure only when all three runs agreed. The outer ring also turns on the experimental checks, which are off by default. The judgment adds some false alarms: precision is 96.7%, or 96.4% with the experimental checks, against 99.5% for the automatic checks and 100% for axe-core. This is not a formal ACT implementation report.",
+    note: "The results with a model's judgment come from Claude, which judged each rule once with the expected outcomes hidden. They are one measurement: the same model can answer differently on another run, so read them as a measurement, not a verdict. The outer ring also turns on the experimental checks, which are off by default. The judgment adds some false alarms: precision is 97.2%, or 96.5% with the experimental checks, against 99.5% for the automatic checks and 100% for axe-core. This is not a formal ACT implementation report.",
     noteLink: "Method, limits and per-rule numbers",
   },
   beyond: {
@@ -178,17 +178,17 @@ const ja: Content = {
   },
   rings: {
     summary:
-      "切り株の年輪になぞらえた 4 本の弧のグラフ。内側から順に、axe-core 単体で 54.8%、kikori の自動検査のみで 60.4%、kikori にモデルの判断を加えた場合で 77.6%、さらに実験的な検査も有効にした場合で 80.2%。いずれも、不適合と判定されるべき 303 件のうち報告できた割合。",
+      "切り株の年輪になぞらえた 4 本の弧のグラフ。内側から順に、axe-core 単体で 54.8%、kikori の自動検査のみで 60.4%、kikori にモデルの判断を加えた場合で 78.9%、さらに実験的な検査も有効にした場合で 81.2%。いずれも、不適合と判定されるべき 303 件のうち報告できた割合。",
     heading: "不適合をどこまで見つけられるか",
     caption: "W3C が公開している ACT Rules のテストケースで測りました。不適合と判定されるべき 303 件のうち、実際に不適合として報告できた割合です。",
     count: (reported) => `303 件中 ${reported} 件`,
     items: [
-      { key: "experimental", label: "kikori に実験的な検査とモデルの判断を加えた場合", value: 80.2, count: 243 },
-      { key: "judged", label: "kikori にモデルの判断を加えた場合", value: 77.6, count: 235 },
+      { key: "experimental", label: "kikori に実験的な検査とモデルの判断を加えた場合", value: 81.2, count: 246 },
+      { key: "judged", label: "kikori にモデルの判断を加えた場合", value: 78.9, count: 239 },
       { key: "automatic", label: "kikori の自動検査のみ", value: 60.4, count: 183 },
       { key: "axe", label: "axe-core 単体", value: 54.8, count: 166 },
     ],
-    note: "モデルの判断を加えた場合の結果は、正解を見せずに Claude にルールごとに 3 回判断させ、3 回とも不適合と答えたものだけを不適合として数えています。いちばん外側の輪は、既定ではオフの実験的な検査も有効にした場合です。モデルに判断させると誤検出も少し増え、適合率は 96.7%、実験的な検査も使うと 96.4% になります。自動検査のみなら 99.5%、axe-core 単体なら 100% です。なお、これは ACT の正式な実装報告ではありません。",
+    note: "モデルの判断を加えた場合の結果は、正解を見せずに Claude にルールごとに 1 回判断させたものです。同じモデルでも回によって答えが変わるので、判定ではなく、1 回の計測の結果として読んでください。いちばん外側の輪は、既定ではオフの実験的な検査も有効にした場合です。モデルに判断させると誤検出も少し増え、適合率は 97.2%、実験的な検査も使うと 96.5% になります。自動検査のみなら 99.5%、axe-core 単体なら 100% です。なお、これは ACT の正式な実装報告ではありません。",
     noteLink: "計測方法と限界、ルールごとの結果 (英語)",
   },
   beyond: {
