@@ -5,6 +5,7 @@ import { getWebSettings } from "../settings.js";
 import type { Level, WcagVersion } from "../../criteria.js";
 import { SC, summarize, type CheckResult, type Finding } from "../../types.js";
 import { CORE_VERSION } from "../../version.js";
+import { sharedTitles } from "../titles.js";
 
 export interface SiteOptions {
   /** 起点のページ。urls を省いたときは、ここから同じサイト内のリンクをたどる。 */
@@ -298,10 +299,7 @@ export function comparePages(pages: PageSnapshot[]): CheckResult {
 
   // 2.4.2: 違うページに同じタイトルが付いていないか。
   checked.push("2.4.2");
-  const pagesByTitle = new Map<string, string[]>();
-  for (const page of pages) pagesByTitle.set(page.title, [...(pagesByTitle.get(page.title) ?? []), page.url]);
-  for (const [title, urls] of pagesByTitle) {
-    if (urls.length < 2) continue;
+  for (const { title, urls } of sharedTitles(pages)) {
     findings.push({
       sc: SC.pageTitled,
       severity: title === "" ? "fail" : "review",

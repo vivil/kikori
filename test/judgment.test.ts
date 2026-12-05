@@ -127,8 +127,18 @@ test("判断材料: canvas や svg の画像、支援技術から隠された画
   assert.equal(item("3.1.1")?.evidence.lang, "en");
   assert.match(String(item("3.1.1")?.evidence.textInPageLanguage), /日本語で書かれています/);
   assert.deepEqual((item("3.1.2")?.evidence.parts as { selector: string; lang: string }[]).map((p) => [p.selector, p.lang]), [["#french", "fr"]]);
+  // lang 属性のない別の言語の文章を探せるように、3.1.2 にもページの言語の文章を渡す。
+  assert.match(String(item("3.1.2")?.evidence.textInPageLanguage), /日本語で書かれています/);
   const message = (item("3.3.1")?.evidence.messages as { selector: string; label: string; message: string }[]).find((m) => m.selector === "#age");
   assert.equal(message?.label, "年齢");
   assert.equal(message?.message, "入力に誤りがあります。");
   assert.ok(item("2.4.9")?.question);
+});
+
+test("判断材料: レイアウト用の表は、内側に表を持たないセルを HTML の順に並べて返す", async () => {
+  const result = await collectEvidence({ url: fixture("layout-table.html"), criteria: ["1.3.2"], screenshot: false });
+  const tables = result.items[0]!.evidence.layoutTables as { selector: string; cellsInHtmlOrder: { text: string }[] }[];
+  // 入れ子の表はいちばん外側の表にまとめ、見出しのセルを持つデータの表は含めない。
+  assert.deepEqual(tables.map((t) => t.selector), ["#layout"]);
+  assert.deepEqual(tables[0]!.cellsInHtmlOrder.map((c) => c.text), ["Opening hours", "Address", "Monday to Friday, 9 to 5", "1 Main Road"]);
 });

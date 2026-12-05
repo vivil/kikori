@@ -332,6 +332,15 @@ function report(data) {
     mediaRules.falseAlarm += r.experimentalWithJudgment.falseAlarm;
     mediaRules.cases += r.cases.length;
   }
+  // The two rules about links with identical names, where deciding whether two destinations serve the same purpose is itself a judgment.
+  const linkRules = { expected: 0, found: 0, flagged: 0, falseAlarm: 0 };
+  for (const r of data.rules.filter((each) => ["fd3a94", "b20e66"].includes(each.id))) {
+    linkRules.expected += r.withJudgment.expectedFailures;
+    linkRules.found += r.withJudgment.found;
+    linkRules.flagged += r.withJudgment.flagged;
+    linkRules.falseAlarm += r.withJudgment.falseAlarm;
+  }
+  const judgedFalseAlarms = j.falseAlarm - k.falseAlarm;
   const rows = data.rules.map((r) => {
     const cell = (t, has) => (has ? `${t.found} / ${t.flagged} / ${t.falseAlarm}` : "-");
     return `| [${r.name.replaceAll("|", "/")}](https://www.w3.org/WAI/standards-guidelines/act/rules/${r.id}/) | ${r.criteria.join(", ")} | ${r.axe.expectedFailures} | ${cell(r.axe, r.coveredByAxe)} | ${cell(r.kikori, r.coveredByKikori)} | ${cell(r.withJudgment, r.coveredByKikori || r.judged)} | ${cell(r.experimental, r.coveredByExperimental)} | ${cell(r.experimentalWithJudgment, r.coveredByExperimental || r.judgedExperimental)} |`;
@@ -368,16 +377,16 @@ The columns of automatic checks are fully automatic and anyone can reproduce the
 
 ### How the columns with a model's judgment were produced
 
-- Claude was the judging model, run as separate agents. It judged ${judgedCases} test cases from ${judgedRules.length} rules. It was given only what \`collect_evidence\` returns, including its instructions, and screenshots where the criterion is visual.
+- Claude was the judging model. Each rule was judged once, by one agent, which judged every test case of the rule. It judged ${judgedCases} test cases from ${judgedRules.length} rules. It was given only what \`collect_evidence\` returns, including its instructions, and screenshots where the criterion is visual.
 - The expected outcomes were hidden. The page titles, which give them away, were masked, and the cases were ordered by test case id.
-- The judgment follows kikori's rules: a failing judgment has to point to the evidence it relies on, and the model answers unsure when the material is not enough. An unsure answer counts as flagged for review, not as a failure.
-- Each rule was judged three times by the same model, run as three separate agents that did not see each other's answers. A case counts as a failure only when all three answered fail, and as passed only when all three answered pass or inapplicable. Any other combination, including any unsure answer, flags the case for review. This keeps the quirks of a single run out of the failures and the passes. Because passes also need all three to agree, part of the review flags on cases that are not expected to fail comes from this rule, not from the material.
-- This method replaced a single run per rule, and the model is not the one used for the earlier published numbers, so the two sets of numbers cannot be compared directly. An earlier limit of 7 false alarms in the judged columns was set for the single-run method; this run exceeds it and reports every false alarm. Reproducing the column takes three times as many judgments as a single run.
+- The judgment follows kikori's rules: a failing judgment has to point to the evidence it relies on, and the model answers unsure when the material is not enough. A fail answer counts as a reported failure, a pass or inapplicable answer as passed, and an unsure answer as flagged for review.
+- A model's judgment is not a deterministic computation. The same model given the same material can answer differently from one run to the next, and another model or another day will give different numbers. Read the columns with a model's judgment as the result of one measurement, not as a verdict on the rules.
+- The automatic checks decide what can be decided mechanically, and anyone can reproduce those columns. What needs a judgment is left to the judgment, and "cannot judge" is a proper answer there: it stays a review item.
+- These numbers replace earlier ones that combined several runs per rule. They are not comparable with them.
 - All rules were judged with the current material and guidance.
 - The judgments are in [act-judgments.json](act-judgments.json), and \`scripts/act-judge-sheet.mjs\` prepares the same material for another model or a person.
-- A model's judgment is not reproducible in the way the automatic columns are. Another model, or the same model on another day, will give different numbers. Combining three runs makes the numbers steadier, not fixed. Read the column as one measured set of runs.
-- The judgment costs some precision. The judged failures include false alarms that the automatic checks do not have, most of them on the two rules about links with identical names, where deciding whether two destinations serve the same purpose is itself a judgment. Treat a judged failure as a finding to confirm, not a verdict.
-- On those two rules the judgment reported 8 of the 14 expected failures and flagged the other 6 for review.
+- The judgment costs some precision: the judged columns have ${judgedFalseAlarms} false alarm${judgedFalseAlarms === 1 ? "" : "s"} more than the automatic ones. Treat a judged failure as a finding to confirm, not a verdict.
+- On the two rules about links with identical names, where deciding whether two destinations serve the same purpose is itself a judgment, the judgment reported ${linkRules.found} of the ${linkRules.expected} expected failures and flagged ${linkRules.flagged} for review, with ${linkRules.falseAlarm} false alarm${linkRules.falseAlarm === 1 ? "" : "s"}.
 - The six rules about captions, audio description, transcripts and alternatives for video and audio (${mediaRules.cases} test cases) count only in the last column. They were judged from material that the experimental check \`media\` collects, including a few frames of each video. The model cannot hear the audio, so it answered unsure for many cases: of the ${mediaRules.expected} expected failures of these rules it reported ${mediaRules.found} and flagged ${mediaRules.flagged} for review, with ${mediaRules.falseAlarm} false alarm${mediaRules.falseAlarm === 1 ? "" : "s"}.
 
 ## Method and limits

@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Layout table</title>
+<style>
+  body { font-family: sans-serif; }
+  td { vertical-align: top; padding: 4px; }
+</style>
+</head>
+<body>
+<table id="layout">
+  <tr>
+    <td>Opening hours</td>
+    <td>Address</td>
+  </tr>
+  <tr>
+    <td>
+      <table id="inner">
+        <tr><td>Monday to Friday, 9 to 5</td></tr>
+      </table>
+    </td>
+    <td>1 Main Road</td>
+  </tr>
+</table>
+<table id="data">
+  <tr><th scope="col">Month</th><th scope="col">Visitors</th></tr>
+  <tr><td>May</td><td>120</td></tr>
+</table>
+</body>
+</html>

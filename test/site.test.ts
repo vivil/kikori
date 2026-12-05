@@ -135,3 +135,15 @@ test("判断材料: 同じ文言のリンクは、行き先の内容が同じか
   assert.match(language.textInPageLanguage, /お問い合わせ/);
   assert.deepEqual(language.partsWithOwnLang, ["en"]);
 });
+
+test("判断材料: 2.4.2 では、同じオリジンのほかのページのタイトルと比べる", async () => {
+  const about = await collectEvidence({ url: `${origin}/site/about.html`, criteria: ["2.4.2"], screenshot: false });
+  const evidence = about.items[0]!.evidence as { otherPagesOnSite: { url: string; title: string }[]; sameTitleAs?: string[] };
+  assert.ok(evidence.otherPagesOnSite.some((page) => page.title === "ホーム | サンプル商店"));
+  // サイトの検査と同じく、違うページに付いた同じタイトルを挙げる。
+  assert.deepEqual(evidence.sameTitleAs, [`${origin}/site/contact.html`]);
+  assert.match(about.items[0]!.unsureWhen ?? "", /sameTitleAs/);
+
+  const home = await collectEvidence({ url: `${origin}/site/index.html`, criteria: ["2.4.2"], screenshot: false });
+  assert.equal((home.items[0]!.evidence as { sameTitleAs?: string[] }).sameTitleAs, undefined);
+});
