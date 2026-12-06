@@ -24,6 +24,7 @@ export const SC = {
   pauseStopHide: criterion("2.2.2"),
   interruptions: criterion("2.2.4"),
   threeFlashes: criterion("2.3.1"),
+  animationFromInteractions: criterion("2.3.3"),
   pageTitled: criterion("2.4.2"),
   focusOrder: criterion("2.4.3"),
   linkPurpose: criterion("2.4.4"),

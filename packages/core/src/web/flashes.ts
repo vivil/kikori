@@ -1,12 +1,16 @@
-import type { Page } from "playwright";
+import type { CDPSession, Page } from "playwright";
 import { decodePng, type Bitmap } from "./pixels.js";
 
 /**
- * CSS や Web Animations API で宣言された、速い明滅を測る。
+ * 速い明滅を、2 つの方法で測る。
  *
- * 画面を撮り比べる方法では、1 秒に十数コマしか取れず、速い明滅を取りこぼす。
+ * 1 つめは、CSS や Web Animations API で宣言されたアニメーションを測る方法。
  * 宣言されたアニメーションは時刻を直接動かせるので、1 周期を細かく刻んで撮れば、取りこぼしなしに測れる。
- * 対象は、ページを表示した時点で動いていて、周期が 2 秒より短いものに限る。スクロールやホバーで始まるものは測らない。
+ * 対象は、ページを表示した時点で動いていて、周期が 2 秒より短いものに限る。
+ *
+ * 2 つめは、ブラウザが描いたコマを、時刻つきで数秒ぶん受け取って測る方法。
+ * スクリプトが色を書き換える明滅のように、宣言のないものも測れる。
+ * 見るのはページの先頭の表示領域だけで、スクロールやホバーで始まるものは測らない。
  */
 
 /**
@@ -169,8 +173,25 @@ export function analyseFrames(frames: Bitmap[], cycleMs: number, scale = 1): Pic
   };
 }
 
-/** ページを表示した時点で動いている、速い明滅を測る。測ったあと、アニメーションは元どおり動かす。 */
-export async function measureFlashes(page: Page): Promise<FlashMeasure[]> {
+/**
+ * 速い明滅を、2 つの方法で測る。宣言されたアニメーションを先に測り、そのあとで、描かれたコマを受け取って測る。
+ * 先に測った要素のアニメーションは、コマを受け取る間は止めておく。同じ明滅を 2 回指摘しないため。
+ */
+export async function measureAllFlashes(page: Page): Promise<{ declared: FlashMeasure[]; sampled: SampledFlash | null }> {
+  try {
+    const declared = await measureFlashes(page, true).catch(() => []);
+    const sampled = await sampleFlashes(page).catch(() => null);
+    return { declared, sampled };
+  } finally {
+    await page.evaluate(resumeFlashes, false).catch(() => undefined);
+  }
+}
+
+/**
+ * ページを表示した時点で動いている、速い明滅を測る。測ったあと、アニメーションは元どおり動かす。
+ * holdMeasured を指定すると、測った要素のアニメーションだけは止めたままにする。
+ */
+export async function measureFlashes(page: Page, holdMeasured = false): Promise<FlashMeasure[]> {
   const targets = await page.evaluate(prepareFlashes, { limit: MAX_TARGETS, maxCycleMs: MAX_CYCLE_MS });
   const results: FlashMeasure[] = [];
   try {
@@ -196,7 +217,7 @@ export async function measureFlashes(page: Page): Promise<FlashMeasure[]> {
       results.push({ ...base, ...analyseFrames(frames, target.cycleMs, frames[0]!.width / rect.width) });
     }
   } finally {
-    await page.evaluate(resumeFlashes).catch(() => undefined);
+    await page.evaluate(resumeFlashes, holdMeasured).catch(() => undefined);
   }
   return results;
 }
@@ -266,14 +287,382 @@ async function stepFlash({ index, fraction, cycleMs }: { index: number; fraction
   await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
 }
 
-/** ブラウザ側で実行する。止めたアニメーションを、元どおり動かす。 */
-function resumeFlashes(): void {
-  for (const animation of window.__kikoriFlash?.paused ?? []) {
+/** ブラウザ側で実行する。止めたアニメーションを、元どおり動かす。holdMeasured が真なら、測った要素のものは止めたままにする。 */
+function resumeFlashes(holdMeasured: boolean): void {
+  const state = window.__kikoriFlash;
+  if (!state) return;
+  const held = new Set(holdMeasured ? state.groups.flatMap((group) => group.animations) : []);
+  for (const animation of state.paused) {
+    if (held.has(animation)) continue;
     try {
       animation.play();
     } catch {
       // 取り除かれたアニメーションは動かせない。
     }
   }
-  delete window.__kikoriFlash;
+  if (held.size > 0) window.__kikoriFlash = { groups: [], paused: [...held] };
+  else delete window.__kikoriFlash;
+}
+
+/** 描かれたコマを受け取って測った結果 */
+export interface SampledFlash {
+  /** 明滅している範囲の中の要素。範囲が閾値を下回るときは null */
+  selector: string | null;
+  /** 1 秒の間に起きた明滅の回数の、最大 */
+  flashesPerSecond: number;
+  /** 視野 10 度にあたる範囲の中で、同時に明滅している面積の最大 (CSS px の 2 乗) */
+  areaPx: number;
+  /** 明滅している部分の、相対輝度の差の平均 (0 から 1) */
+  luminanceSwing: number;
+  saturatedRed: boolean;
+  verdict: Exclude<FlashVerdict, "unmeasured">;
+  /** 視野 10 度にあたる範囲の中で、明滅している部分を囲む範囲 (CSS px) */
+  region: Rect | null;
+  /** 明滅している部分の中の 1 点 (CSS px) */
+  point: { x: number; y: number } | null;
+  /** 受け取ったコマの数 */
+  frames: number;
+}
+
+/** 描かれたコマと、それが描かれた時刻 (ミリ秒) */
+export interface FlashSample {
+  bitmap: Bitmap;
+  timeMs: number;
+}
+
+/** コマを受け取り続ける時間 (ミリ秒)。1 秒の間の回数を数えるので、1 秒より長くとる。 */
+const SAMPLE_MS = 2500;
+/** 受け取るコマの、CSS px に対する縮尺。細かい模様は、ブラウザが縮めるときに平均される。 */
+const SAMPLE_SCALE = 0.25;
+/** 1 秒の区間をずらす間隔 (ミリ秒) */
+const SLOT_STEP_MS = 50;
+/**
+ * 1 秒の間に、明るさの向きの変化がこの数あれば、閃光は 3 回を超える。閃光 1 回は、向きの違う変化 2 つからなる。
+ * @see https://www.w3.org/WAI/WCAG22/Understanding/three-flashes-or-below-threshold.html
+ */
+const OVER_TRANSITIONS = 8;
+/** 不適合と言うときに求める数。区間の端で 1 つ数え違えても、3 回を超えることが変わらない。 */
+const SURE_TRANSITIONS = 9;
+/**
+ * 組の平均の変化が、画素の変化の平均のこの割合に届けば、その組はそろって明滅しているとみなす。
+ * そろっていれば割合は 1 になり、流れる文字では 0.2 ほどにとどまる。その間をとった値で、WCAG が定める数ではない。
+ */
+const TOGETHER_SHARE = 0.5;
+/** 細かい模様かどうかを見る、ますの 1 辺 (受け取ったコマの画素の数) */
+const BLOCK = 4;
+
+/**
+ * 画素ごとに、値が上がって下がる向きの変化を数える。変化は、直前の山または谷から threshold 以上動いたときに 1 つと数える。
+ * 数えた変化は、その時刻を含む 1 秒の区間のすべてに足す。
+ */
+class Transitions {
+  private readonly extreme: Float32Array;
+  private readonly direction: Int8Array;
+  readonly counts: Uint8Array[];
+
+  constructor(size: number, slots: number, private readonly threshold: number, private readonly darkSideMax = Infinity) {
+    this.extreme = new Float32Array(size);
+    this.direction = new Int8Array(size);
+    this.counts = Array.from({ length: slots }, () => new Uint8Array(size));
+  }
+
+  start(i: number, value: number): void {
+    this.extreme[i] = value;
+  }
+
+  feed(i: number, value: number, firstSlot: number, lastSlot: number): void {
+    const from = this.extreme[i]!;
+    const direction = this.direction[i]!;
+    const diff = value - from;
+    // 同じ向きに進んでいる間は、山または谷を更新するだけ。
+    if ((direction === 1 && diff >= 0) || (direction === -1 && diff <= 0)) {
+      this.extreme[i] = value;
+      return;
+    }
+    if (Math.abs(diff) < this.threshold) return;
+    this.direction[i] = diff > 0 ? 1 : -1;
+    this.extreme[i] = value;
+    // 暗い側が十分に暗くない変化は、閃光に数えない。
+    if (Math.min(from, value) >= this.darkSideMax) return;
+    for (let k = firstSlot; k <= lastSlot; k++) {
+      const counts = this.counts[k]!;
+      if (counts[i]! < 255) counts[i]!++;
+    }
+  }
+}
+
+const LINEAR = Float32Array.from({ length: 256 }, (_, value) => {
+  const c = value / 255;
+  return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+});
+
+/**
+ * 時刻つきのコマの並びから、閃光を測る。scale は、コマの 1 辺が CSS px の何倍かを表す。
+ *
+ * WCAG の閾値に従い、次の 3 つを見る。
+ * - 回数: 1 秒のどの区間でも、閃光が 3 回以下か。区間を 50 ミリ秒ずつずらして、画素ごとに数える。
+ * - 面積: 同じ区間に明滅している画素が、視野 10 度にあたる 341 × 256 px のどの範囲でも、その 25% 以下か。
+ * - 細かい模様: 細かい市松模様のように、明暗がつりあった模様は閃光に数えない。ますの平均の明るさが変わらない画素は除く。
+ * - そろい方: 面積に数えるのは、そろって明滅している画素だけ。文字や絵が流れるときの、画素ごとにばらばらな明暗の入れ替わりは、閃光に数えない。
+ *
+ * コマとコマの間の変化は見えないので、回数は少なく数えることはあっても、多く数えることはない。
+ * @see https://www.w3.org/WAI/WCAG22/Understanding/three-flashes-or-below-threshold.html
+ */
+export function analyseSamples(samples: FlashSample[], scale = 1): Omit<SampledFlash, "selector"> {
+  const none = { flashesPerSecond: 0, areaPx: 0, luminanceSwing: 0, saturatedRed: false, verdict: "below" as const, region: null, point: null, frames: samples.length };
+  const first = samples[0];
+  if (!first || samples.length < OVER_TRANSITIONS + 1) return none;
+  const { width, height } = first.bitmap;
+  const pixels = width * height;
+  const start = first.timeMs;
+  const span = samples[samples.length - 1]!.timeMs - start;
+  const slots = Math.max(1, Math.floor((span - 1000) / SLOT_STEP_MS) + 1);
+  const blocksAcross = Math.ceil(width / BLOCK);
+  const blocks = blocksAcross * Math.ceil(height / BLOCK);
+  const blockOf = new Int32Array(pixels);
+  const blockSize = new Float32Array(blocks);
+  for (let i = 0; i < pixels; i++) {
+    blockOf[i] = Math.floor(Math.floor(i / width) / BLOCK) * blocksAcross + Math.floor((i % width) / BLOCK);
+    blockSize[blockOf[i]!]!++;
+  }
+
+  const general = new Transitions(pixels, slots, MIN_SWING, DARK_SIDE_MAX);
+  const sure = new Transitions(pixels, slots, MIN_SWING * 2, DARK_SIDE_MAX);
+  // 赤の閃光は、明るさの差が小さくても起きる。赤さの求め方は analyseFrames と同じ。
+  const red = new Transitions(pixels, slots, 20);
+  const blockLum = new Transitions(blocks, slots, MIN_SWING / 5);
+  const blockRed = new Transitions(blocks, slots, 4);
+  const low = new Float32Array(pixels).fill(1);
+  const high = new Float32Array(pixels);
+  const saturated = new Uint8Array(pixels);
+  const lumSum = new Float32Array(blocks);
+  const redSum = new Float32Array(blocks);
+
+  /** その時刻を含む 1 秒の区間の、最初と最後 */
+  const slotsAt = (time: number): [number, number] => [Math.max(0, Math.ceil((time - 1000) / SLOT_STEP_MS)), Math.min(slots - 1, Math.floor(time / SLOT_STEP_MS))];
+  for (const [index, sample] of samples.entries()) {
+    const data = sample.bitmap.data;
+    const time = sample.timeMs - start;
+    const [firstSlot, lastSlot] = slotsAt(time);
+    lumSum.fill(0);
+    redSum.fill(0);
+    for (let i = 0; i < pixels; i++) {
+      const r = data[i * 4]!;
+      const g = data[i * 4 + 1]!;
+      const b = data[i * 4 + 2]!;
+      const lum = 0.2126 * LINEAR[r]! + 0.7152 * LINEAR[g]! + 0.0722 * LINEAR[b]!;
+      const redness = (Math.max(0, r - g - b) / 255) * 320;
+      if (lum < low[i]!) low[i] = lum;
+      if (lum > high[i]!) high[i] = lum;
+      if (r + g + b > 0 && r / (r + g + b) >= 0.8) saturated[i] = 1;
+      lumSum[blockOf[i]!]! += lum;
+      redSum[blockOf[i]!]! += redness;
+      if (index === 0) {
+        general.start(i, lum);
+        sure.start(i, lum);
+        red.start(i, redness);
+      } else {
+        general.feed(i, lum, firstSlot, lastSlot);
+        sure.feed(i, lum, firstSlot, lastSlot);
+        red.feed(i, redness, firstSlot, lastSlot);
+      }
+    }
+    for (let block = 0; block < blocks; block++) {
+      const lum = lumSum[block]! / blockSize[block]!;
+      const redness = redSum[block]! / blockSize[block]!;
+      if (index === 0) {
+        blockLum.start(block, lum);
+        blockRed.start(block, redness);
+      } else {
+        blockLum.feed(block, lum, firstSlot, lastSlot);
+        blockRed.feed(block, redness, firstSlot, lastSlot);
+      }
+    }
+  }
+
+  // 視野 10 度にあたる範囲。コマの画素で数える。
+  const windowWidth = Math.max(1, Math.min(width, Math.floor(341 * scale)));
+  const windowHeight = Math.max(1, Math.min(height, Math.floor(256 * scale)));
+  const toCss = (count: number): number => Math.round(count / (scale * scale));
+  /** 印の付いた画素が最も多い範囲と、その数 */
+  const densest = (mask: Uint8Array): { count: number; x: number; y: number } => {
+    const sums = new Int32Array((width + 1) * (height + 1));
+    for (let y = 0; y < height; y++) {
+      let row = 0;
+      for (let x = 0; x < width; x++) {
+        row += mask[y * width + x]!;
+        sums[(y + 1) * (width + 1) + x + 1] = sums[y * (width + 1) + x + 1]! + row;
+      }
+    }
+    let best = { count: 0, x: 0, y: 0 };
+    for (let y = 0; y + windowHeight <= height; y++) {
+      for (let x = 0; x + windowWidth <= width; x++) {
+        const count = sums[(y + windowHeight) * (width + 1) + x + windowWidth]! - sums[y * (width + 1) + x + windowWidth]! - sums[(y + windowHeight) * (width + 1) + x]! + sums[y * (width + 1) + x]!;
+        if (count > best.count) best = { count, x, y };
+      }
+    }
+    return best;
+  };
+
+  const lumAt = (data: Bitmap["data"], i: number): number => 0.2126 * LINEAR[data[i * 4]!]! + 0.7152 * LINEAR[data[i * 4 + 1]!]! + 0.0722 * LINEAR[data[i * 4 + 2]!]!;
+  const rednessAt = (data: Bitmap["data"], i: number): number => (Math.max(0, data[i * 4]! - data[i * 4 + 1]! - data[i * 4 + 2]!) / 255) * 320;
+
+  type Candidate = { slot: number; mask: Uint8Array; x: number; y: number };
+  type Found = Candidate & { count: number; transitions: number; members: number[] };
+  /**
+   * 範囲の中の印の付いた画素のうち、そろって明滅しているものを返す。
+   *
+   * 閃光は、ある面積の明るさが変わること。文字や絵が横に流れると、画素ごとには明暗が何度も入れ替わる。
+   * しかし、入れ替わる時がそろわないので、面積としての明るさはほとんど変わらない。これは動きであって、閃光ではない。
+   * そこで、画素を、区間の最初のコマで暗い側にあるものと明るい側にあるものの 2 組に分ける。
+   * 組ごとに平均の値の変化を数え、それが閾値を超えた組の画素だけを、閃光の面積に数える。
+   * 平均の変化は、画素の変化の半分以上の大きさのものだけを数える。文字が流れるときも、字の並びの間隔に合わせて平均が小さく揺れるため。
+   * そろって明滅する画素は、同じ組に入り、平均も同じように変わる。互い違いに明滅する 2 つの面は、別の組として、どちらも数えられる。
+   */
+  const together = (candidate: Candidate, valueAt: (data: Bitmap["data"], i: number) => number, threshold: number, darkSideMax: number, least: number): Found => {
+    const members: number[] = [];
+    for (let y = candidate.y; y < candidate.y + windowHeight; y++) {
+      for (let x = candidate.x; x < candidate.x + windowWidth; x++) if (candidate.mask[y * width + x] === 1) members.push(y * width + x);
+    }
+    const from = candidate.slot * SLOT_STEP_MS;
+    const inside = samples.filter((sample) => sample.timeMs - start >= from && sample.timeMs - start <= from + 1000);
+    const nothing = { ...candidate, count: 0, transitions: 0, members: [] };
+    const reference = inside[0];
+    if (!reference) return nothing;
+    // 画素ごとに、区間の中での値の幅を求め、最初のコマでその中ほどより下にあるか上にあるかで、組に分ける。
+    const group = new Uint8Array(members.length);
+    const sizes = [0, 0];
+    const swings = [0, 0];
+    for (const [m, i] of members.entries()) {
+      let bottom = Infinity;
+      let top = -Infinity;
+      for (const sample of inside) {
+        const value = valueAt(sample.bitmap.data, i);
+        if (value < bottom) bottom = value;
+        if (value > top) top = value;
+      }
+      group[m] = valueAt(reference.bitmap.data, i) < (bottom + top) / 2 ? 0 : 1;
+      sizes[group[m]!]!++;
+      swings[group[m]!]! += top - bottom;
+    }
+    // そろって変わる画素の平均は、画素そのものと同じ幅で変わる。平均の変化が画素の変化の半分に届かない組は、そろっていない。
+    const means = [0, 1].map((g) => new Transitions(1, slots, Math.max(threshold, sizes[g]! > 0 ? (swings[g]! / sizes[g]!) * TOGETHER_SHARE : 0), darkSideMax));
+    for (const [index, sample] of samples.entries()) {
+      const sums = [0, 0];
+      for (const [m, i] of members.entries()) sums[group[m]!]! += valueAt(sample.bitmap.data, i);
+      const [firstSlot, lastSlot] = slotsAt(sample.timeMs - start);
+      for (const g of [0, 1]) {
+        if (sizes[g] === 0) continue;
+        if (index === 0) means[g]!.start(0, sums[g]! / sizes[g]!);
+        else means[g]!.feed(0, sums[g]! / sizes[g]!, firstSlot, lastSlot);
+      }
+    }
+    const flashing = [0, 1].filter((g) => sizes[g]! > 0 && means[g]!.counts[candidate.slot]![0]! >= least);
+    if (flashing.length === 0) return nothing;
+    return {
+      ...candidate,
+      count: flashing.reduce((sum, g) => sum + sizes[g]!, 0),
+      transitions: Math.max(...flashing.map((g) => means[g]!.counts[candidate.slot]![0]!)),
+      members: members.filter((_, m) => flashing.includes(group[m]!)),
+    };
+  };
+  const strongest = (of: Transitions, guard: Transitions, least: number, valueAt: (data: Bitmap["data"], i: number) => number, threshold: number, darkSideMax: number, only?: Uint8Array): Found | null => {
+    let best: Found | null = null;
+    for (let slot = 0; slot < slots; slot++) {
+      const counts = of.counts[slot]!;
+      const guards = guard.counts[slot]!;
+      const mask = new Uint8Array(pixels);
+      let any = false;
+      for (let i = 0; i < pixels; i++) {
+        if (counts[i]! >= least && guards[blockOf[i]!]! >= OVER_TRANSITIONS && (!only || only[i] === 1)) {
+          mask[i] = 1;
+          any = true;
+        }
+      }
+      if (!any) continue;
+      const candidate = densest(mask);
+      // そろって明滅する画素は、印の付いた画素より多くはならない。すでに見つけた数に届かない区間は、調べなくてよい。
+      if (best && candidate.count <= best.count) continue;
+      const found = together({ slot, mask, x: candidate.x, y: candidate.y }, valueAt, threshold, darkSideMax, least);
+      if (found.count > 0 && (!best || found.count > best.count)) best = found;
+    }
+    return best;
+  };
+
+  const over = strongest(general, blockLum, OVER_TRANSITIONS, lumAt, MIN_SWING, DARK_SIDE_MAX);
+  const certain = strongest(sure, blockLum, SURE_TRANSITIONS, lumAt, MIN_SWING * 2, DARK_SIDE_MAX);
+  const redOver = strongest(red, blockRed, OVER_TRANSITIONS, rednessAt, 20, Infinity, saturated);
+  const verdict: SampledFlash["verdict"] =
+    // 余裕をもって超えるときだけ、不適合とする。求める余裕は analyseFrames と同じで、面積は閾値の 2 倍、明るさの差は 2 倍。
+    certain && toCss(certain.count) >= SAFE_AREA_PX * 2
+      ? "fail"
+      : // 赤の閃光は、明るさの閃光ほど確かめられていないので、要確認にとどめる。
+        (over && toCss(over.count) >= SAFE_AREA_PX) || (redOver && toCss(redOver.count) >= SAFE_AREA_PX)
+        ? "review"
+        : "below";
+  const shown = verdict === "fail" ? certain : over && (!redOver || over.count >= redOver.count) ? over : redOver;
+  if (!shown) return none;
+
+  let swing = 0;
+  let left = width;
+  let top = height;
+  let right = 0;
+  let bottom = 0;
+  for (const i of shown.members) {
+    const x = i % width;
+    const y = Math.floor(i / width);
+    swing += high[i]! - low[i]!;
+    left = Math.min(left, x);
+    top = Math.min(top, y);
+    right = Math.max(right, x + 1);
+    bottom = Math.max(bottom, y + 1);
+  }
+  const middle = shown.members[Math.floor(shown.members.length / 2)]!;
+  return {
+    flashesPerSecond: Math.floor(shown.transitions / 2),
+    areaPx: toCss(shown.count),
+    luminanceSwing: Math.round((swing / shown.members.length) * 100) / 100,
+    saturatedRed: redOver !== null,
+    verdict,
+    region: { x: Math.round(left / scale), y: Math.round(top / scale), width: Math.round((right - left) / scale), height: Math.round((bottom - top) / scale) },
+    point: { x: Math.round(((middle % width) + 0.5) / scale), y: Math.round((Math.floor(middle / width) + 0.5) / scale) },
+    frames: samples.length,
+  };
+}
+
+/**
+ * ページの先頭の表示領域について、ブラウザが描いたコマを数秒ぶん受け取り、閃光を測る。
+ * コマは、表示が変わるたびに、描かれた時刻とともに届く。Chromium のデバッグ用プロトコルを使う。
+ */
+export async function sampleFlashes(page: Page): Promise<SampledFlash | null> {
+  const viewport = await page.evaluate(() => {
+    window.scrollTo(0, 0);
+    return { width: window.innerWidth, height: window.innerHeight };
+  });
+  const cdp: CDPSession = await page.context().newCDPSession(page);
+  const received: { data: string; timeMs: number }[] = [];
+  try {
+    cdp.on("Page.screencastFrame", (frame) => {
+      if (frame.metadata.timestamp !== undefined) received.push({ data: frame.data, timeMs: frame.metadata.timestamp * 1000 });
+      // 受け取ったことを知らせないと、次のコマが届かない。
+      void cdp.send("Page.screencastFrameAck", { sessionId: frame.sessionId }).catch(() => undefined);
+    });
+    await cdp.send("Page.startScreencast", { format: "png", maxWidth: Math.round(viewport.width * SAMPLE_SCALE), maxHeight: Math.round(viewport.height * SAMPLE_SCALE), everyNthFrame: 1 });
+    await page.waitForTimeout(SAMPLE_MS);
+    await cdp.send("Page.stopScreencast");
+  } finally {
+    await cdp.detach().catch(() => undefined);
+  }
+  const decoded = received.map((frame) => ({ bitmap: decodePng(Buffer.from(frame.data, "base64")), timeMs: frame.timeMs }));
+  const first = decoded[0];
+  if (!first) return null;
+  // 途中で大きさの変わったコマは、比べられないので使わない。
+  const samples = decoded.filter((sample) => sample.bitmap.width === first.bitmap.width && sample.bitmap.height === first.bitmap.height);
+  const measured = analyseSamples(samples, first.bitmap.width / viewport.width);
+  const point = measured.point;
+  const selector = measured.verdict === "below" || !point ? null : await page.evaluate(({ x, y }) => {
+    const el = document.elementFromPoint(x, y);
+    return el ? window.__kikori.selector(el) : null;
+  }, point);
+  return { ...measured, selector };
 }

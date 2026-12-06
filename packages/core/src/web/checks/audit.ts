@@ -105,7 +105,8 @@ export async function auditPage(options: AuditOptions): Promise<AuditResult> {
   const reflow = unsupported.has("check_reflow") ? null : await checkReflow(options);
   const textSpacing = await checkTextSpacing(options);
   const focus = unsupported.has("check_keyboard_focus") ? null : await checkKeyboardFocus(options);
-  const interaction = await checkInteraction(options);
+  // 操作で始まる動き (2.3.3) はレベル AAA の達成基準なので、目標がそれより低いときは調べない。
+  const interaction = await checkInteraction({ ...options, interactionMotion: level === "AAA" });
   // 実験的な検査は、起動時に有効にしたものだけを実行する。
   const formErrors = isExperimental("form-errors") ? await checkFormErrors(options) : null;
   const timeLimits = isExperimental("time-limits") ? await checkTimeLimits(options) : null;

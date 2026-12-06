@@ -1,6 +1,7 @@
 import { tr } from "../../i18n.js";
 import type { Page } from "playwright";
-import { measureFlashes, SAFE_AREA_PX } from "../flashes.js";
+import { measureAllFlashes, SAFE_AREA_PX } from "../flashes.js";
+import { findInteractionMotion, type InteractionMotion } from "../interaction-motion.js";
 import { freezeNetwork, isMainFrameRequest, isNetworkFrozen, openedWindows, reopenPage, withPage } from "../page.js";
 import { isExperimental } from "../settings.js";
 import { getWebSettings } from "../settings.js";
@@ -14,6 +15,8 @@ export interface InteractionOptions {
   height?: number;
   waitForSelector?: string;
   waitMs?: number;
+  /** false を指定すると、操作で始まる動き (2.3.3) を調べない。達成基準がレベル AAA なので、目標がそれより低い検査では省く。 */
+  interactionMotion?: boolean;
 }
 
 const POINTER_EVENTS = ["dragstart", "touchmove", "gesturestart", "gesturechange", "gestureend", "mousedown", "pointerdown", "touchstart", "devicemotion", "deviceorientation"];
@@ -50,7 +53,7 @@ const MAX_INPUT_TARGETS = 10;
 export async function checkInteraction(options: InteractionOptions): Promise<CheckResult> {
   const viewport = { width: options.width ?? 1280, height: options.height ?? 720 };
 
-  return withPage({ ...options, viewport }, async (page) => {
+  const result = await withPage({ ...options, viewport }, async (page): Promise<CheckResult> => {
     const findings: Finding[] = [];
     const notes: string[] = [];
     const checked: string[] = [];
@@ -84,7 +87,10 @@ export async function checkInteraction(options: InteractionOptions): Promise<Che
     // ここまでは、ページに何も操作していない。この時点までに開いたウィンドウは、利用者が求めずに開いたもの。
     findings.push(...newWindowFindings(openedWindows(page), report.newWindowLinks));
     // 速い明滅は、アニメーションを 1 周期ぶん刻んで撮り、回数、面積、明るさの差を測る。
-    const flashes = isExperimental("flashes") ? await measureFlashes(page).catch(() => []) : [];
+    // そのあと、描かれたコマを数秒ぶん受け取って、スクリプトによる明滅のように宣言のないものを測る。
+    const measuredFlashes = isExperimental("flashes") ? await measureAllFlashes(page).catch(() => null) : null;
+    const flashes = measuredFlashes?.declared ?? [];
+    const sampledFlash = measuredFlashes?.sampled ?? null;
     await page.emulateMedia({ reducedMotion: "reduce" });
 
     for (const control of report.lowContrastControls.slice(0, MAX_REPORTED)) {
@@ -135,6 +141,27 @@ export async function checkInteraction(options: InteractionOptions): Promise<Che
         message: tr(`色や透明度が ${Math.round(animation.periodMs)} ミリ秒の周期で繰り返し変わります。1 秒に 3 回を超える閃光にあたらないか、面積と明るさの差を確認してください。`, `Color or opacity changes repeatedly every ${Math.round(animation.periodMs)} ms. Check its area and brightness difference to make sure it is not a flash occurring more than three times a second.`),
         details: { periodMs: Math.round(animation.periodMs) },
       });
+    }
+    if (sampledFlash && sampledFlash.verdict !== "below") {
+      const failed = sampledFlash.verdict === "fail";
+      findings.push({
+        sc: SC.threeFlashes,
+        severity: failed ? "fail" : "review",
+        selector: sampledFlash.selector ?? "html",
+        message: failed
+          ? tr(
+              `画面に描かれたコマを調べたところ、1 秒の間に ${sampledFlash.flashesPerSecond} 回の明滅が、${sampledFlash.areaPx} 平方ピクセルの範囲で起きていました。1 秒に 3 回を超え、面積も閾値 (${SAFE_AREA_PX} 平方ピクセル) を大きく超えています。回数を 3 回以下にするか、範囲を小さくしてください。`,
+              `The frames drawn on screen show an area of ${sampledFlash.areaPx} square pixels flashing ${sampledFlash.flashesPerSecond} times within one second. That is more than three times a second, over an area well above the threshold (${SAFE_AREA_PX} square pixels). Reduce it to three flashes or fewer, or make the area smaller.`,
+            )
+          : tr(
+              `画面に描かれたコマを調べたところ、1 秒の間に ${sampledFlash.flashesPerSecond} 回の明滅が、${sampledFlash.areaPx} 平方ピクセルの範囲で起きていました。閾値のあたりなので、面積と明るさの差を確認してください。`,
+              `The frames drawn on screen show an area of ${sampledFlash.areaPx} square pixels flashing ${sampledFlash.flashesPerSecond} times within one second. This is near the threshold, so check the area and the difference in brightness.`,
+            ),
+        details: { method: "frames", flashesPerSecond: sampledFlash.flashesPerSecond, areaPx: sampledFlash.areaPx, safeAreaPx: SAFE_AREA_PX, luminanceSwing: sampledFlash.luminanceSwing, saturatedRed: sampledFlash.saturatedRed, region: sampledFlash.region, frames: sampledFlash.frames },
+      });
+    }
+    if (isExperimental("flashes") && sampledFlash === null) {
+      notes.push(tr("画面に描かれたコマを受け取れなかったため、スクリプトによる明滅は測っていません。", "The frames drawn on screen could not be received, so flashing made by scripts was not measured."));
     }
     if (report.hasFlashingMedia) needsJudgment.push("2.3.1");
     else checked.push("2.3.1");
@@ -326,6 +353,45 @@ export async function checkInteraction(options: InteractionOptions): Promise<Che
       ...(notes.length > 0 ? { notes } : {}),
     };
   });
+  if (!isExperimental("interaction-motion") || options.interactionMotion === false) return result;
+
+  // --- 2.3.3: 操作で始まる動きが、動きを減らす設定で止まるか ---
+  // 設定を変えてページを開き直すので、上の検査とは別に行う。
+  const { interactionMotion: _unused, ...pageOptions } = options;
+  const motions = await findInteractionMotion({ ...pageOptions, viewport }).catch(() => null);
+  if (motions === null) {
+    const note = tr("操作で始まる動きを調べる途中で失敗したため、2.3.3 は検査していません。", "Looking for motion started by interaction failed partway, so 2.3.3 was not checked.");
+    return { ...result, notes: [...(result.notes ?? []), note] };
+  }
+  // 見つけられるのは宣言された動きだけなので、何も見つからなくても、調べたとは言わない。
+  const findings = [...result.findings, ...motions.slice(0, MAX_REPORTED).map(motionFinding)];
+  return { ...result, findings, summary: summarize(findings) };
+}
+
+/** 動きを減らす設定でも止まらなかった動きを、要確認として伝える。欠かせない動きかどうかは、機械的には決められない。 */
+function motionFinding(motion: InteractionMotion): Finding {
+  const properties = motion.properties.join(", ");
+  const length = motion.durationMs === null ? tr("スクロールに連動", "tied to scrolling") : tr(`${motion.durationMs} ミリ秒`, `${motion.durationMs} ms`);
+  const advice = tr(
+    "機能や情報に欠かせない動きでなければ、この設定のときは動かさないでください。ページに動きを止める設定がある場合は、その設定で止まるか確認してください。",
+    "Unless the motion is essential to the functionality or the information, do not animate when this preference is set. If the page has its own setting that turns motion off, check that it stops this one.",
+  );
+  return {
+    sc: SC.animationFromInteractions,
+    severity: "review",
+    selector: motion.selector,
+    message:
+      motion.trigger === "scroll"
+        ? tr(
+            `スクロールすると、この要素が動きます (${properties}、${length})。動きを減らす設定 (prefers-reduced-motion: reduce) でも、同じように動きました。${advice}`,
+            `Scrolling animates this element (${properties}, ${length}). It moved the same way with the reduced motion preference (prefers-reduced-motion: reduce). ${advice}`,
+          )
+        : tr(
+            `${motion.hovered ?? motion.selector} にポインタを載せると、この要素が動きます (${properties}、${length})。動きを減らす設定 (prefers-reduced-motion: reduce) でも、同じように動きました。${advice}`,
+            `Hovering over ${motion.hovered ?? motion.selector} animates this element (${properties}, ${length}). It moved the same way with the reduced motion preference (prefers-reduced-motion: reduce). ${advice}`,
+          ),
+    details: { trigger: motion.trigger, ...(motion.hovered ? { hovered: motion.hovered } : {}), kind: motion.kind, properties: motion.properties, durationMs: motion.durationMs, durationWithoutPreferenceMs: motion.durationWithoutPreferenceMs },
+  };
 }
 
 export async function probeCharacterKeys(page: Page, navigations: unknown[], keys: readonly string[] = PROBE_KEYS): Promise<string[]> {

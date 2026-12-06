@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>タイマーで進むスライドがあるページ</title>
+<style>
+  body { font: 16px/1.6 sans-serif; margin: 0; background: #fff; color: #111; }
+  header { height: 120px; }
+  h1 { margin: 0; padding: 16px; }
+  #frame { width: 1000px; height: 700px; overflow: hidden; }
+  #track { display: flex; width: 4000px; transition: transform 0.5s; }
+  .slide { width: 1000px; height: 700px; background: #cde; }
+  footer { height: 3000px; padding: 16px; }
+</style>
+</head>
+<body>
+<header><h1>タイマーで進むスライド</h1></header>
+<main>
+<!-- スライドは、スクロールやホバーとは関係なく、700 ミリ秒ごとに進む。表示領域の下にはみ出している。 -->
+<div id="frame"><div id="track"><div class="slide">1</div><div class="slide">2</div><div class="slide">3</div><div class="slide">4</div></div></div>
+</main>
+<footer><a href="#top">先頭へ</a></footer>
+<script>
+  let shown = 0;
+  setInterval(() => {
+    shown = (shown + 1) % 4;
+    document.getElementById("track").style.transform = `translateX(-${shown * 1000}px)`;
+  }, 700);
+</script>
+</body>
+</html>
