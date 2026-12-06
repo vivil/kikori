@@ -2,7 +2,7 @@ import type { Page } from "playwright";
 import { criterion } from "../criteria.js";
 import { tr } from "../i18n.js";
 import type { Finding } from "../types.js";
-import { freezeNetwork, withPage, type PageOptions } from "./page.js";
+import { freezeNetwork, isMainFrameRequest, withPage, type PageOptions } from "./page.js";
 
 /**
  * フォームを誤った内容のまま送信してみて、エラーの示し方を記録する。
@@ -135,7 +135,7 @@ async function attemptOn(page: Page, plan: FormPlan, attempt: Attempt): Promise<
   freezeNetwork(page);
   let navigated = false;
   page.on("request", (request) => {
-    if (request.isNavigationRequest() && request.frame() === page.mainFrame()) navigated = true;
+    if (request.isNavigationRequest() && isMainFrameRequest(page, request)) navigated = true;
   });
 
   const entered: Record<string, string> = {};

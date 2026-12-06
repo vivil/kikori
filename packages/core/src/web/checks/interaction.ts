@@ -1,7 +1,7 @@
 import { tr } from "../../i18n.js";
 import type { Page } from "playwright";
 import { measureFlashes, SAFE_AREA_PX } from "../flashes.js";
-import { freezeNetwork, withPage } from "../page.js";
+import { freezeNetwork, isMainFrameRequest, openedWindows, withPage } from "../page.js";
 import { isExperimental } from "../settings.js";
 import { getWebSettings } from "../settings.js";
 import { SC, summarize, type CheckResult, type Finding } from "../../types.js";
@@ -32,6 +32,8 @@ interface StaticReport {
   passwordFields: (ElementInfo & { autocompleteOff: boolean; pasteBlocked: boolean })[];
   /** 画像の文字を読ませるなど、認知機能のテストを課していそうな要素 */
   captchas: ElementInfo[];
+  /** target="_blank" などで新しいウィンドウを開くリンク。warned は、名前や説明に新しいウィンドウで開くことが書かれているか */
+  newWindowLinks: (ElementInfo & { warned: boolean })[];
 }
 
 const MAX_REPORTED = 15;
@@ -61,7 +63,7 @@ export async function checkInteraction(options: InteractionOptions): Promise<Che
     });
     await page.route("**/*", (route) => {
       const request = route.request();
-      if (request.isNavigationRequest() && request.frame() === page.mainFrame()) {
+      if (request.isNavigationRequest() && isMainFrameRequest(page, request)) {
         navigations.push({ url: request.url(), method: request.method() });
         return route.abort();
       }
@@ -74,6 +76,8 @@ export async function checkInteraction(options: InteractionOptions): Promise<Che
     await page.emulateMedia({ reducedMotion: "no-preference" });
     await page.waitForTimeout(100);
     const report = await page.evaluate(collectStatic);
+    // ここまでは、ページに何も操作していない。この時点までに開いたウィンドウは、利用者が求めずに開いたもの。
+    findings.push(...newWindowFindings(openedWindows(page), report.newWindowLinks));
     // 速い明滅は、アニメーションを 1 周期ぶん刻んで撮り、回数、面積、明るさの差を測る。
     const flashes = isExperimental("flashes") ? await measureFlashes(page).catch(() => []) : [];
     await page.emulateMedia({ reducedMotion: "reduce" });
@@ -468,6 +472,59 @@ async function probeHover(page: Page): Promise<{ findings: Finding[]; found: num
   return { findings, found, truncated: total.all > total.picked };
 }
 
+/** 新しいウィンドウを開いたこと、開くと示していないリンクを、3.2.5 と 2.2.4 の指摘にする。 */
+export function newWindowFindings(openedOnLoad: { url: string }[], links: (ElementInfo & { warned: boolean })[]): Finding[] {
+  const findings: Finding[] = [];
+  if (openedOnLoad.length > 0) {
+    const opened = openedOnLoad.map((w) => w.url);
+    // ページを読み込んですぐに新しいウィンドウを開くことは、3.2.1 と 3.2.5 の失敗例 F52 にあたる。
+    // 利用者が求めていないウィンドウを開くことは、3.2.5 の失敗例 F22 にもあたる。
+    findings.push({
+      sc: SC.onFocus,
+      severity: "fail",
+      selector: "html",
+      message: tr(
+        `ページを読み込んですぐに、新しいウィンドウが ${opened.length} 個開きました (${opened.slice(0, 3).join("、")})。読み込んだだけで状況を変えず、利用者の操作を待ってください。`,
+        `As soon as the page loaded, ${opened.length} new window(s) opened (${opened.slice(0, 3).join(", ")}). Do not change the context on load; wait for the user to act.`,
+      ),
+      details: { opened },
+    });
+    findings.push({
+      sc: SC.changeOnRequest,
+      severity: "fail",
+      selector: "html",
+      message: tr(
+        `ページを読み込んだだけで、利用者の操作なしに新しいウィンドウが ${opened.length} 個開きました (${opened.slice(0, 3).join("、")})。ウィンドウは、利用者が求めたときだけ開いてください。`,
+        `Loading the page opened ${opened.length} new window(s) without any user action (${opened.slice(0, 3).join(", ")}). Open new windows only when the user asks for them.`,
+      ),
+      details: { opened },
+    });
+    findings.push({
+      sc: SC.interruptions,
+      severity: "review",
+      selector: "html",
+      message: tr(
+        "ページを読み込んだだけで、新しいウィンドウが開きました。利用者の作業に割り込む内容であれば、利用者が後回しにしたり止めたりできるか確認してください。",
+        "Loading the page opened a new window. If it interrupts what the user is doing, check that the user can postpone or suppress it.",
+      ),
+      details: { opened },
+    });
+  }
+  for (const link of links.filter((l) => !l.warned).slice(0, MAX_REPORTED)) {
+    findings.push({
+      sc: SC.changeOnRequest,
+      severity: "review",
+      selector: link.selector,
+      message: tr(
+        "このリンクは新しいウィンドウで開きますが、リンクの名前や説明からはそのことが分かりません。新しいウィンドウで開くことを、リンクの文言かアイコンの代替テキストで事前に伝えているか確認してください。",
+        "This link opens in a new window, but its name and description do not say so. Check that users are told beforehand, in the link text or the text alternative of an icon.",
+      ),
+      details: { text: link.text },
+    });
+  }
+  return findings;
+}
+
 async function probeInputs(page: Page, navigations: { url: string; method: string }[], popupCount: () => number): Promise<Finding[]> {
   const findings: Finding[] = [];
   const targets = await page.evaluate((max) => {
@@ -643,5 +700,28 @@ function collectStatic(): StaticReport {
       .slice(0, 10)
       .map(kikori.describe),
     formControls: document.querySelectorAll("select, input:not([type='hidden']):not([type='submit']):not([type='button']):not([type='reset']):not([type='image']):not([type='file']), textarea").length,
+    newWindowLinks: Array.from(document.querySelectorAll<HTMLAnchorElement | HTMLAreaElement>("a[href][target], area[href][target]"))
+      .filter((el) => {
+        // _self、_parent、_top と、同じ名前のフレームは、新しいウィンドウを開かない。名前つきのウィンドウは、最初の 1 回は新しく開く。
+        const target = el.target.trim().toLowerCase();
+        return target !== "" && target !== "_self" && target !== "_parent" && target !== "_top" && !document.querySelector(`iframe[name="${CSS.escape(el.target)}"], frame[name="${CSS.escape(el.target)}"]`);
+      })
+      .filter((el) => kikori.isVisible(el))
+      .slice(0, 50)
+      .map((el) => {
+        // 名前と説明に使われうる文字を、まとめて見る。アイコンの代替テキストも含める。
+        const described = (el.getAttribute("aria-describedby") ?? "")
+          .split(/\s+/)
+          .map((id) => (id ? (document.getElementById(id)?.textContent ?? "") : ""))
+          .join(" ");
+        const labelled = (el.getAttribute("aria-labelledby") ?? "")
+          .split(/\s+/)
+          .map((id) => (id ? (document.getElementById(id)?.textContent ?? "") : ""))
+          .join(" ");
+        const alts = Array.from(el.querySelectorAll("img[alt], [role='img'][aria-label], svg title")).map((img) => img.getAttribute("alt") ?? img.getAttribute("aria-label") ?? img.textContent ?? "");
+        const said = [el.textContent ?? "", el.getAttribute("aria-label") ?? "", el.getAttribute("title") ?? "", described, labelled, ...alts].join(" ");
+        const warned = /\b(new|separate)\s+(browser\s+)?(window|tab)\b|\bopens?\s+in\s+a\s+new\b|新(しい|規)\s*(ウィンドウ|ウインドウ|タブ|窓)|別(の)?\s*(ウィンドウ|ウインドウ|タブ|窓)|別窓/i.test(said);
+        return { ...kikori.describe(el), warned };
+      }),
   };
 }

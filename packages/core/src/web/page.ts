@@ -143,6 +143,28 @@ async function settle(page: Page, timeout: number): Promise<void> {
   }
 }
 
+/**
+ * 要求が、このページの最上位のフレームのものか。新しく開いたウィンドウや、できたばかりの iframe の最初の要求は、
+ * フレームができる前に届き、frame() が例外を投げる。そうした要求は、このページの最上位のものではない。
+ */
+export function isMainFrameRequest(page: Page, request: { frame(): unknown }): boolean {
+  try {
+    return request.frame() === page.mainFrame();
+  } catch {
+    return false;
+  }
+}
+
+const popupsOf = new WeakMap<Page, () => { url: string }[]>();
+
+/**
+ * このページから、これまでに開いた新しいウィンドウ。開いたウィンドウはすぐに閉じ、中身は検査しない。
+ * ウィンドウが開いたという知らせは遅れて届くので、検査を始めた直後に呼ぶと、読み込みの間に開いたものが漏れることがある。
+ */
+export function openedWindows(page: Page): { url: string }[] {
+  return popupsOf.get(page)?.() ?? [];
+}
+
 /** 検査の結果に、利用者へ伝える補足を足す。 */
 function addNote(result: unknown, note: string): void {
   if (typeof result !== "object" || result === null || Array.isArray(result)) return;
@@ -225,6 +247,16 @@ export async function withPage<T>(options: PageOptions, run: (page: Page) => Pro
     let blockedTop: URL | undefined;
     const sockets: WebSocketRoute[] = [];
     let page!: Page;
+    /** 新しく開いたウィンドウ */
+    const popups: { url: string; fromRequest: boolean }[] = [];
+    /** ウィンドウより先に届いた、新しいウィンドウの最初の読み込みの URL */
+    const earlyTargets: string[] = [];
+    /** ウィンドウの最初の読み込みは、ウィンドウが知らされる前にも後にも届く。届いた順に、URL の分からないウィンドウへ割り当てる。 */
+    const notePopupTarget = (target: string): void => {
+      const waiting = popups.find((p) => !p.fromRequest);
+      if (waiting) Object.assign(waiting, { url: target, fromRequest: true });
+      else earlyTargets.push(target);
+    };
 
     // すべての要求を、送る前に確かめる。
     const created = context;
@@ -244,7 +276,17 @@ export async function withPage<T>(options: PageOptions, run: (page: Page) => Pro
         blockedResources.add(target.protocol === "file:" ? target.pathname : target.host);
         return route.abort("blockedbyclient");
       }
-      if (request.frame().parentFrame() !== null) {
+      // 新しく開いたウィンドウの最初の読み込みは、ウィンドウのフレームができる前に届く。そのときは frame() が例外を投げる。
+      // ウィンドウそのものの移動なので、ページの移動と同じ決まりで確かめる。
+      let child = false;
+      try {
+        child = request.frame().parentFrame() !== null;
+      } catch {
+        notePopupTarget(request.url());
+        // 開いたウィンドウの中身は検査しないので、読み込ませない。
+        return route.abort("blockedbyclient");
+      }
+      if (child) {
         if (frameAllowed(target)) return route.fallback();
         blockedFrames.add(target.protocol === "file:" ? target.pathname : target.origin);
         return route.abort("blockedbyclient");
@@ -275,6 +317,14 @@ export async function withPage<T>(options: PageOptions, run: (page: Page) => Pro
     page = await created.newPage();
     page.setDefaultTimeout(timeout);
     socketsOf.set(page, sockets);
+    // 新しく開いたウィンドウは、検査しない。開いたことを記録して、すぐに閉じる。
+    created.on("page", (opened) => {
+      if (opened === page) return;
+      const early = earlyTargets.shift();
+      popups.push({ url: early ?? opened.url(), fromRequest: early !== undefined });
+      void opened.close().catch(() => undefined);
+    });
+    popupsOf.set(page, () => popups.map(({ url }) => ({ url })));
 
     // サーバー側の転送は上の仕組みを通らないので、どのフレームがどこへ着いたかを見張る。
     // 許可していない場所に一度でも着いたら、検査の結果は返さない。

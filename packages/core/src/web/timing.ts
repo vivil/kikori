@@ -2,7 +2,7 @@ import type { Page } from "playwright";
 import { criterion } from "../criteria.js";
 import { tr } from "../i18n.js";
 import type { Finding } from "../types.js";
-import { withPage, type PageOptions } from "./page.js";
+import { isMainFrameRequest, withPage, type PageOptions } from "./page.js";
 
 /**
  * ページの時計を進めて、スクリプトによる時間制限を探す。
@@ -67,7 +67,7 @@ export async function probeTimeLimits(options: Omit<PageOptions, "viewport" | "b
       // 移動は記録して止める。GET 以外の要求も止めて、サーバー側のデータを変えない。
       await page.route("**/*", (route) => {
         const request = route.request();
-        if (request.isNavigationRequest() && request.frame() === page.mainFrame()) {
+        if (request.isNavigationRequest() && isMainFrameRequest(page, request)) {
           add({ kind: "navigation", detail: request.url() });
           // 中身のない応答を返すと、ブラウザは移動をやめて、いまのページを残す。要求を捨てると、エラーの画面に置き換わる。
           return route.fulfill({ status: 204, body: "" });
