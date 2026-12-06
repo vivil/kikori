@@ -2,6 +2,7 @@ import type { Page } from "playwright";
 import { tr } from "../../i18n.js";
 import { judgeMedia, probeMedia } from "../media.js";
 import { withPage } from "../page.js";
+import { probePseudoHeadings } from "../pseudoHeadings.js";
 import { isExperimental } from "../settings.js";
 import { watchStreams } from "../streams.js";
 import { changedRegions, decodePng, type Region } from "../pixels.js";
@@ -42,6 +43,8 @@ interface StaticReport {
   autoplay: (ElementInfo & { hasControls: boolean; seconds: number | null; pageHasButtons: boolean })[];
   hasMedia: boolean;
   hasFormControls: boolean;
+  /** 利用者が値を入力または選択する、見えていて操作できる欄があるか。ボタンだけのフォームは含めない。 */
+  hasInputFields: boolean;
   /** 個人の情報を集めていそうなのに、autocomplete の指定がない入力欄 */
   missingAutocomplete: (ElementInfo & { hint: string })[];
 }
@@ -70,6 +73,9 @@ export async function checkPresentation(options: PresentationOptions): Promise<C
     const findings: Finding[] = [];
     const notes: string[] = [];
     const report = await page.evaluate(collectStatic, MIN_TARGET);
+    // 1.3.1: 見出しのように目立たせてあるのに、見出しとしてマークアップされていない文字の候補。
+    // 見出しかどうかは見た目だけでは決められないので、候補があるときだけ判断待ちにする。指摘にはしない。
+    const pseudoHeadings = await probePseudoHeadings(page);
 
     for (const target of report.smallTargets.slice(0, MAX_REPORTED)) {
       findings.push({
@@ -241,6 +247,9 @@ export async function checkPresentation(options: PresentationOptions): Promise<C
       notes.push(tr("media に false が指定されたため、動画と音声の字幕や代替は調べていません。", "media was set to false, so captions and alternatives for video and audio were not checked."));
     }
 
+    // 3.3.2: 欄に見えるラベルや説明があるか、それが何を入力するかを示しているかは、見た目と文脈で決まる。
+    // 値を入力する欄があるときは判断待ちにする。指摘にはしない。
+    const needsJudgment = [...(pseudoHeadings.total > 0 ? ["1.3.1"] : []), ...(report.hasInputFields ? ["3.3.2"] : []), ...(media?.needsJudgment ?? [])];
     return {
       check: "presentation",
       url: options.url,
@@ -251,10 +260,17 @@ export async function checkPresentation(options: PresentationOptions): Promise<C
       // 音声や映像を埋め込む要素、入力欄がなければ、それぞれに関する達成基準は該当しないと推定する。
       inapplicable: [
         ...(report.hasMedia ? (media?.inapplicable ?? []) : ["1.2.1", "1.2.2", "1.2.3", "1.2.4", "1.2.5", "1.2.6", "1.2.7", "1.2.8", "1.2.9", "1.4.2", "1.4.7"]),
-        ...(report.hasFormControls ? [] : ["1.3.5", "3.3.1", "3.3.2", "3.3.3", "3.3.4", "3.3.5", "3.3.6"]),
+        ...(report.hasFormControls ? [] : ["1.3.5", "3.3.1", "3.3.3", "3.3.4", "3.3.5", "3.3.6"]),
+        // 送信ボタンだけのように、値を入力する欄がなければ、ラベルや説明を求める欄もない。
+        ...(report.hasInputFields ? [] : ["3.3.2"]),
       ],
-      ...(media && media.needsJudgment.length > 0 ? { needsJudgment: media.needsJudgment } : {}),
-      data: { hasMedia: report.hasMedia, hasFormControls: report.hasFormControls },
+      ...(needsJudgment.length > 0 ? { needsJudgment } : {}),
+      data: {
+        hasMedia: report.hasMedia,
+        hasFormControls: report.hasFormControls,
+        hasInputFields: report.hasInputFields,
+        ...(pseudoHeadings.total > 0 ? { headingCandidates: pseudoHeadings.candidates, headingCandidatesTotal: pseudoHeadings.total, bodyText: pseudoHeadings.baseline } : {}),
+      },
       ...(notes.length > 0 ? { notes } : {}),
     };
   });
@@ -383,8 +399,9 @@ function collectStatic(minTarget: number): StaticReport {
     if (purpose) missingAutocomplete.push({ ...kikori.describe(field), text: label.trim().slice(0, 80), hint: purpose[1] });
   }
   const hasFormControls = document.querySelector("input:not([type='hidden']), select, textarea, [contenteditable]") !== null;
+  const hasInputFields = kikori.inputFields().length > 0;
 
-  return { smallTargets, crowdedTargets, textBlocks, autoplay, hasMedia, hasFormControls, missingAutocomplete };
+  return { smallTargets, crowdedTargets, textBlocks, autoplay, hasMedia, hasFormControls, hasInputFields, missingAutocomplete };
 }
 
 /**

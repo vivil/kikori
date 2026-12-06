@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Garden club sign-up</title>
+<style>
+  body { margin: 16px; font: 16px/1.5 sans-serif; max-width: 760px; }
+  .case { margin-bottom: 320px; }
+  label.stacked { display: block; }
+  td { padding: 4px 8px; }
+</style>
+</head>
+<body>
+<h1>Garden club sign-up</h1>
+<!-- A label element shown above its field. -->
+<div class="case">
+  <label class="stacked" for="mail">E-mail address</label>
+  <input id="mail" type="email" autocomplete="email">
+</div>
+<!-- A visible label in the cell to the left, not associated with the field. Association is a 1.3.1 matter. -->
+<div class="case">
+  <table><tr><td>Plot number</td><td><input id="plot" name="plot"></td></tr></table>
+</div>
+<!-- Choices whose text sits in the cell to the right, under a question. -->
+<div class="case">
+  <table>
+    <tr><th colspan="2">How should we contact you?</th></tr>
+    <tr><td><input type="radio" id="by-phone" name="contact" value="phone"></td><td>Phone</td></tr>
+    <tr><td><input type="radio" id="by-post" name="contact" value="post"></td><td>Post</td></tr>
+  </table>
+</div>
+<!-- A checkbox wrapped in its label. -->
+<div class="case">
+  <label><input type="checkbox" id="news"> Send me the monthly newsletter</label>
+</div>
+<button type="submit">Join</button>
+</body>
+</html>

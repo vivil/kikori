@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Focus moved on, not dropped</title>
+<style>
+  body { font: 16px/1.5 sans-serif; margin: 2rem; }
+  a, button { display: inline-block; margin: 0.5rem; padding: 0.5rem; }
+  a:focus, button:focus { outline: 3px solid #1d4a5c; outline-offset: 2px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Focus moved on, not dropped</h1>
+  <p><a id="plain" href="#plain-target">Plain link</a></p>
+  <p><a id="forward" href="#forward-target" onfocus="document.getElementById('landing').focus();">Sends focus onward</a></p>
+  <p><button id="landing" type="button">Receives the forwarded focus</button></p>
+  <p id="vanishing-row"><a id="vanishing" href="#gone" onfocus="this.remove();">Removed when focused</a></p>
+</main>
+</body>
+</html>

@@ -33,6 +33,11 @@ export interface KikoriHelpers {
   overlappingPairs(): string[];
   textElement(index: number): Element | undefined;
   textElements: Element[];
+  /**
+   * 利用者が値を入力または選択する、見えていて操作できる欄。ボタンの類は含めない。
+   * 欄そのものが見えなくても、結び付いたラベルが見えていれば含める (見た目を作り変えたチェックボックスなど)。
+   */
+  inputFields(): Element[];
 }
 
 declare global {
@@ -193,6 +198,25 @@ export function installHelpers(): void {
     },
     textElement(index) {
       return helpers.textElements[index];
+    },
+    inputFields() {
+      const ROLES = ["textbox", "combobox", "listbox", "spinbutton", "slider", "checkbox", "radio", "switch"];
+      const query = ["input", "select", "textarea", "[contenteditable]", ...ROLES.map((role) => `[role="${role}"]`)].join(", ");
+      const found: Element[] = [];
+      for (const el of document.body.querySelectorAll(query)) {
+        if (el instanceof HTMLInputElement && ["hidden", "submit", "reset", "button", "image"].includes(el.type)) continue;
+        const native = el instanceof HTMLInputElement || el instanceof HTMLSelectElement || el instanceof HTMLTextAreaElement;
+        // contenteditable は、編集できる範囲のいちばん外側だけを数える。
+        if (!native && !ROLES.includes(el.getAttribute("role") ?? "")) {
+          if (!(el as HTMLElement).isContentEditable || (el.parentElement as HTMLElement | null)?.isContentEditable) continue;
+        }
+        if (el.matches(":disabled") || el.getAttribute("aria-disabled") === "true" || el.closest("[inert]")) continue;
+        if ((el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement) && el.readOnly && !["checkbox", "radio"].includes(el.type)) continue;
+        const labels = native ? Array.from((el as HTMLInputElement).labels ?? []) : [];
+        if (!isVisible(el) && !labels.some((label) => isVisible(label))) continue;
+        found.push(el);
+      }
+      return found;
     },
   };
   window.__kikori = helpers;

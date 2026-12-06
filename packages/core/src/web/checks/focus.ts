@@ -264,7 +264,7 @@ export async function checkKeyboardFocus(options: FocusOptions): Promise<CheckRe
   });
 }
 
-/** フォーカスを受けた直後に外した要素について、2.1.1 と 2.4.7 の不適合を作る (WCAG の失敗例 F55)。 */
+/** フォーカスを受けた直後に外した要素について、2.1.1、2.4.7、3.2.1 の不適合を作る (WCAG の失敗例 F55)。 */
 function droppedFocusFindings(lost: ElementInfo): Finding[] {
   const details = { text: lost.text, technique: "F55" };
   return [
@@ -285,6 +285,16 @@ function droppedFocusFindings(lost: ElementInfo): Finding[] {
       message: tr(
         "フォーカスがすぐに外れるため、この要素にフォーカス表示が現れません。",
         "Focus leaves this element at once, so no focus indicator can appear on it.",
+      ),
+      details,
+    },
+    {
+      sc: SC.onFocus,
+      severity: "fail",
+      selector: lost.selector,
+      message: tr(
+        "この要素はフォーカスを受け取っただけで、フォーカスを手放します。利用者が Tab キーのほかに何も操作していないのに、フォーカスの位置が変わります。フォーカスを外す処理を取り除いてください。",
+        "Merely receiving focus makes this element give focus up, so the focus position changes with no user action beyond Tab. Remove the code that takes focus away.",
       ),
       details,
     },
