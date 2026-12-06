@@ -3,6 +3,7 @@ import { probeForms, type FormsReport } from "./forms.js";
 import { probeMedia, seekMedia, type MediaInfo } from "./media.js";
 import { JA_READINGS } from "./jaReadings.js";
 import { getPlatform, withPage } from "./page.js";
+import { probePseudoHeadings, type PseudoHeadingReport } from "./pseudoHeadings.js";
 import { probeReading } from "./reading.js";
 import { getWebSettings, isExperimental } from "./settings.js";
 import { watchStreams } from "./streams.js";
@@ -129,14 +130,28 @@ function guides(): Record<string, { question: string; failWhen: string; unsureWh
         "The frames do not show whether information is conveyed only visually. Or the audio may already describe that information in words, and you cannot hear it to decide.",
       ),
     },
+    "1.3.1": {
+      question: tr(
+        "candidates は、本文より大きい、または太い文字で目立たせてあるのに、見出しとしてマークアップされていない短い文字です。それぞれの候補は、後に続く内容の見出しとして働いていますか。",
+        "candidates lists short text that is styled to stand out from the body text, larger or bolder, and is not marked up as a heading. Does each candidate act as a heading for the content that follows it?",
+      ),
+      failWhen: tr(
+        "候補が、見た目の上では後に続く内容のまとまりの見出しになっているのに、見出しとして支援技術に伝わらない (h1 から h6 でも role=\"heading\" でもない)。標語、価格、数値、引用の抜き出しのように、後に続く内容の見出しではないことがはっきりしている候補は、不適合にしない。文の一部を太字や斜体にした強調は、ここでは不適合の理由にしない。",
+        "A candidate visually serves as the heading of a section of the content that follows, and it is not exposed as a heading to assistive technology (it is neither h1-h6 nor role=\"heading\"). A candidate that is clearly not a heading for what follows, such as a slogan, a price, a statistic or a pull quote, does not fail. Bold or italic emphasis on part of a sentence is not a reason to fail here.",
+      ),
+      unsureWhen: tr(
+        "候補が標語、価格、数値、引用の抜き出しなどかもしれず、後に続く内容の見出しかどうかを決められない。または、材料とスクリーンショットだけでは、候補が後に続く内容のまとまりを示しているかが分からない。",
+        "A candidate may be a slogan, a price, a statistic, a pull quote or similar, and you cannot tell whether it is a heading for what follows. Or the material and the screenshot are not enough to tell whether the candidate introduces a section of the content that follows.",
+      ),
+    },
     "1.3.2": {
       question: tr(
         "HTML の中の順序 (blocks の並び) で読み上げても、意味が通りますか。layoutTables があれば、セルを cellsInHtmlOrder の順に読んでも、意味が通りますか。",
         "Does the content still make sense when read in HTML order (the order of blocks)? If there are layoutTables, does it still make sense when their cells are read in the order of cellsInHtmlOrder?",
       ),
       failWhen: tr(
-        "見た目の順序と HTML の順序が食い違い、HTML の順に読むと意味が変わる、または通じなくなる。レイアウト用の表で、セルを HTML の順に読むと、見出しと本文、ラベルと値、続きの文章などが離れて、意味が変わる、または通じなくなる場合も含む。",
-        "Visual order and HTML order differ, and reading in HTML order changes or loses the meaning. This includes layout tables whose cells, read in HTML order, separate a heading from its text, a label from its value or one part of a passage from the rest, so that the meaning changes or is lost.",
+        "見た目の順序と HTML の順序が食い違い、HTML の順に読むと意味が変わる、または通じなくなる。見た目の順序とは、画面を見る人がたどる読みの順序である。列の一つ一つが、見出しとその文章のような意味のまとまりになっている段組みなら、一つの列を下まで読んでから次の列に移る。そのため、rowOrderedColumns のように、そうした列を HTML が行ごとに並べているときは、どのブロックも上下の位置を保っていても、順序が食い違うものとする。画面でも行ごとに読むカードやタグの格子では、順序は食い違わない。レイアウト用の表で、セルを HTML の順に読むと、見出しと本文、ラベルと値、続きの文章などが離れて、意味が変わる、または通じなくなる場合も含む。",
+        "Visual order and HTML order differ, and reading in HTML order changes or loses the meaning. Visual order is the reading path a sighted user follows: in a layout whose columns are each one unit of meaning, such as a heading above its own text, down one column before moving to the next. So when HTML orders such columns row by row, as in rowOrderedColumns, the orders differ even though every block keeps its top-to-bottom place. A grid of cards or tags that is read row by row on screen too does not make the orders differ. This includes layout tables whose cells, read in HTML order, separate a heading from its text, a label from its value or one part of a passage from the rest, so that the meaning changes or is lost.",
       ),
     },
     "1.3.3": {
@@ -232,8 +247,8 @@ function guides(): Record<string, { question: string; failWhen: string; unsureWh
     },
     "3.1.2": {
       question: tr(
-        "lang 属性の付いた部分は、その部分の文章の言語と合っていますか。また、textInPageLanguage の中に、lang 属性のないまま、ページの言語と違う言語で書かれた語句や文はありませんか。",
-        "Does each part with a lang attribute match the language of its text? And does textInPageLanguage contain a phrase or sentence in a language other than the page's that has no lang attribute?",
+        "lang 属性の付いた部分は、その部分の文章の言語と合っていますか。また、textInPageLanguage の中に、lang 属性のないまま、ページの言語と違う言語で書かれた語句や文はありませんか。見るのは、この項目の textInPageLanguage と lang 属性の付いた部分だけです。ほかの項目の材料 (3.1.1 の namesInPageLanguage など) は根拠にしません。",
+        "Does each part with a lang attribute match the language of its text? And does textInPageLanguage contain a phrase or sentence in a language other than the page's that has no lang attribute? Look only at this item's textInPageLanguage and the parts with a lang attribute. Material from other items, such as namesInPageLanguage for 3.1.1, is not grounds for this answer.",
       ),
       failWhen: tr(
         "lang 属性の言語と、その部分の文章の言語が違う。または、textInPageLanguage の中に、ページの言語と違う言語の語句や文が lang 属性なしで含まれている。固有名詞、専門用語、言語を決められない語、周りの言語に取り込まれた語は数えない。",
@@ -264,6 +279,20 @@ function guides(): Record<string, { question: string; failWhen: string; unsureWh
       unsureWhen: tr(
         "どの入力が誤りになったのかを、evidence から確かめられない。メッセージはあるが表示されていない (visible が false) ので、誤りがいま起きているのに伝わっていないのか、まだ誤りが起きていないだけなのかを決められない。メッセージが「値が正しくありません」のように誤りがあることだけを伝え、何が違うのかを書いていない場合も、判断を保留する。",
         "The evidence does not show which input caused the error. Or a message exists but is not shown (visible false), so you cannot tell whether an error is present and not being reported, or no error has happened yet. Also when a message only says that a value is invalid, without saying what is wrong with it.",
+      ),
+    },
+    "3.3.2": {
+      question: tr(
+        "fields は、利用者が値を入力または選択する欄です。それぞれの欄に、何を入力または選択するのかを示す、画面に見えるラベルか説明がありますか。ラベルのほか、欄のそばの文章、欄の前にある見出しや問いの文、隣のボタンの文言、選択肢の文言も手がかりになります。",
+        "fields lists the fields where the user enters or chooses a value. Does each field have a visible label or instruction that tells what to enter or choose? Besides a label, text next to the field, a heading or question before it, the text of an adjacent button and the text of the options can tell this.",
+      ),
+      failWhen: tr(
+        "画面に見える文章で、欄を特定できるものがない。画面に見えない名前は数えない。visibleLabel が空で、nameSource が aria-label か title の名前や、見えないラベルがそれにあたる。見えている文章が HTML で欄と結び付いていないことは、1.3.1 と 4.1.2 で扱うので、ここでは不適合の理由にしない。",
+        "No visible text identifies a field. A name that is not visible does not count, such as a name whose nameSource is aria-label or title while visibleLabel is empty, or a hidden label. Visible text that is not associated with the field in the markup is a matter for 1.3.1 and 4.1.2, and is not a reason to fail here.",
+      ),
+      unsureWhen: tr(
+        "欄のそばに見える文章がラベルかもしれないが、位置からはどの欄のものかが分からない。たとえば、文章が欄の下や後ろにある、欄から離れている、複数の欄に共通している。または、手がかりが、入力すると消えるプレースホルダーだけである。セレクトの手がかりが選択肢の文言だけで、それで欄の目的が分かるかを決められない。手がかりが、文字のないアイコンだけである。",
+        "Visible text near a field may be its label, but its position does not show which field it belongs to: it sits below or after the field, away from it, or is shared by several fields. Or the only cue is a placeholder that disappears once something is entered. Or the only cue for a select is the text of its options, and you cannot tell whether that shows what the field is for. Or the only cue is an icon with no text.",
       ),
     },
     "3.3.3": {
@@ -302,7 +331,7 @@ function guides(): Record<string, { question: string; failWhen: string; unsureWh
 }
 
 /** 判断材料を用意できる達成基準 */
-export const JUDGEABLE = ["1.1.1", "1.2.1", "1.2.2", "1.2.3", "1.2.5", "1.2.8", "1.3.2", "1.3.3", "1.4.2", "1.4.5", "1.4.9", "1.4.11", "2.2.1", "2.3.1", "2.4.2", "2.4.4", "2.4.6", "2.4.9", "2.5.1", "2.5.2", "3.1.1", "3.1.2", "3.1.6", "3.3.1", "3.3.3", "3.3.4", "4.1.3"];
+export const JUDGEABLE = ["1.1.1", "1.2.1", "1.2.2", "1.2.3", "1.2.5", "1.2.8", "1.3.1", "1.3.2", "1.3.3", "1.4.2", "1.4.5", "1.4.9", "1.4.11", "2.2.1", "2.3.1", "2.4.2", "2.4.4", "2.4.6", "2.4.9", "2.5.1", "2.5.2", "3.1.1", "3.1.2", "3.1.6", "3.3.1", "3.3.2", "3.3.3", "3.3.4", "4.1.3"];
 
 /** 実験的な機能を有効にしたときだけ、材料を用意する達成基準 */
 const EXPERIMENTAL_CRITERIA = {
@@ -425,9 +454,16 @@ export async function collectEvidence(options: EvidenceOptions): Promise<Evidenc
         )
       : [];
 
+    // 見出しのように目立たせてあるのに、見出しとしてマークアップされていない文字の候補。候補がなければ、求められていない限り項目を返さない。
+    const pseudoHeadings: PseudoHeadingReport | null = wanted.includes("1.3.1") ? await probePseudoHeadings(page) : null;
+    if (!explicit && (pseudoHeadings?.total ?? 0) === 0) wanted = wanted.filter((id) => id !== "1.3.1");
+
     // 読みが複数ある語の候補。日本語の文章がないページでは、求められていない限り項目を返さない。
     const reading = wanted.includes("3.1.6") ? await probeReading(page, JA_READINGS) : null;
     if (!explicit && (reading?.candidates.length ?? 0) === 0) wanted = wanted.filter((id) => id !== "3.1.6");
+
+    // 値を入力する欄がないページでは、求められていない限り、3.3.2 の項目を返さない。
+    if (!explicit && raw.fieldsTotal === 0) wanted = wanted.filter((id) => id !== "3.3.2");
 
     const namesNote = tr(
       "names と namesInPageLanguage は、画像などの名前として読み上げられる文言です。aria-labelledby でほかの要素から取った名前は、名前が付く側の要素の言語で読まれます。取ってきた元の要素の lang 属性は効きません。",
@@ -448,7 +484,40 @@ export async function collectEvidence(options: EvidenceOptions): Promise<Evidenc
       "1.2.3": mediaEvidence(["video-with-audio-track"]),
       "1.2.5": mediaEvidence(["video-with-audio-track"]),
       "1.2.8": mediaEvidence(["video-with-audio-track", "video-only"]),
-      "1.3.2": { blocks: raw.blocks, visualOrderMismatches: raw.orderMismatches, ...(raw.layoutTables.length > 0 ? { layoutTables: raw.layoutTables } : {}) },
+      "1.3.1": {
+        candidates: pseudoHeadings?.candidates ?? [],
+        candidatesTotal: pseudoHeadings?.total ?? 0,
+        bodyText: pseudoHeadings?.baseline ?? null,
+        markedUpHeadings: raw.headings.slice(0, 20).map(({ level, text, selector }) => ({ level, text, selector })),
+        note: tr(
+          "candidates は、文字の大きさと太さから機械的に拾った候補です。本文の文字 (bodyText) と比べて 1.4 倍以上大きいか、1.15 倍以上大きくて太字か斜体の、短い文字のうち、後に本文が続くものです。見出しでないものも含まれ、拾えていない見出しもあります。リンク、ボタン、ラベル、表の見出しのセル、ナビゲーションの中の文字は含めていません。markedUpHeadings は、ページの中で見出しとしてマークアップされている要素です。候補と比べるために付けています。",
+          "candidates were picked mechanically by font size and weight: short text at least 1.4 times the body text size (bodyText), or at least 1.15 times with bold or italic, that is followed by body text. Some are not headings, and some headings may be missed. Text in links, buttons, labels, table header cells and navigation is left out. markedUpHeadings lists the elements on the page that are marked up as headings, for comparison.",
+        ),
+        screenshotNote: tr(
+          "スクリーンショットで、候補の位置 (top と left、ページの先頭からの px) を探し、後に続く内容との関係を確かめてください。細部は、候補のセレクターを capture_screenshot に渡すと拡大して見られます。",
+          "Find each candidate in the screenshot by its position (top and left, in px from the top of the page) and check how it relates to the content that follows. To see detail, pass the candidate's selector to capture_screenshot.",
+        ),
+      },
+      "1.3.2": {
+        blocks: raw.blocks,
+        blocksTotal: raw.blocksTotal,
+        blocksTruncated: raw.blocksTruncated,
+        textNote: tr(
+          "blocks と cellsInHtmlOrder の長い文は、頭と末尾だけを残し、間を「…」で省いています。blocksTruncated や cellsTruncated が true のときは、一覧の途中から先を省いています。",
+          "Long text in blocks and cellsInHtmlOrder keeps only its start and end, with the middle replaced by \"…\". When blocksTruncated or cellsTruncated is true, the rest of the list was cut off.",
+        ),
+        visualOrderMismatches: raw.orderMismatches,
+        rowOrderedColumns: raw.rowOrderedColumns,
+        ...(raw.rowOrderedColumns.length > 0
+          ? {
+              rowOrderedColumnsNote: tr(
+                "rowOrderedColumns は、画面で横に並んだブロックの組のあとに、同じ左の位置に並んだ組が HTML の順で続く箇所です。HTML は、これらの列を行ごとに横へ読みます。不適合になるのは、列の一つ一つが意味のまとまりのときだけです。たとえば、各列に見出しとその見出しの文章があるときです。カードやタグを並べた格子のように、行ごとに読んでも意味が通るものは、不適合になりません。",
+                "rowOrderedColumns lists places where a group of blocks shown side by side is followed, in HTML order, by another group at the same left positions. HTML reads these columns row by row. This fails only when each column is a unit of meaning, such as a heading with its own text below it. A grid of cards or tags that reads fine row by row does not fail.",
+              ),
+            }
+          : {}),
+        ...(raw.layoutTables.length > 0 ? { layoutTables: raw.layoutTables } : {}),
+      },
       "1.4.2": { autoplayingMedia: autoplaying, controlsNearTop, note: mediaNote },
       "2.2.1": {
         events: timeReport.events,
@@ -467,6 +536,14 @@ export async function collectEvidence(options: EvidenceOptions): Promise<Evidenc
       "3.1.1": { lang: raw.pageLanguage, textInPageLanguage: raw.textInPageLanguage, namesInPageLanguage: raw.namesInPageLanguage, partsWithOwnLang: raw.languageParts.map((part) => part.lang), note: namesNote },
       "3.1.2": { pageLang: raw.pageLanguage, parts: raw.languageParts, textInPageLanguage: raw.longTextInPageLanguage, note: namesNote },
       "3.3.1": { messages: raw.errorMessages, labels: raw.labels, ...(wantsForms ? { forms: formsReport.forms, note: formsNote } : {}) },
+      "3.3.2": {
+        fields: raw.fields,
+        fieldsTotal: raw.fieldsTotal,
+        note: tr(
+          "nearbyVisibleText は、欄の上下左右で、それぞれいちばん近くに見える文章です (150px 以内、distance の単位は px)。位置だけから機械的に拾ったので、欄と関係のない文章も含まれます。inButton はボタンの文言です。placeholder は、入力すると消えます。selectedOption は、いま選ばれている選択肢で、選び直すと変わります。options は、選択肢の先頭の 5 件です。name と nameSource は、支援技術に伝わる名前の見積もりです。visibleLabel は、ラベルのうち画面に見えている文字です。headingBefore は、欄より前にある、いちばん近い見出しです。fieldsTotal が fields の件数より多いときは、先頭の 40 件だけを返しています。",
+          "nearbyVisibleText holds the nearest visible text on each side of the field (left, above, right, below), within 150px; distance is in px. It is picked by position alone, so it may include text that has nothing to do with the field. inButton marks the text of a button. placeholder disappears once something is entered. selectedOption is the option chosen now, and it changes when another is chosen. options holds the first 5 options. name and nameSource estimate the name given to assistive technology. visibleLabel is the part of the label text that is visible on screen. headingBefore is the nearest heading before the field. When fieldsTotal is larger than the number of fields, only the first 40 are returned.",
+        ),
+      },
       "3.3.3": { forms: formsReport.forms, note: formsNote },
       "3.3.4": { forms: formsReport.forms.map(({ attempts, ...form }) => ({ ...form, fields: attempts[0]?.fields.map((field) => ({ label: field.label, type: field.type })) ?? [] })), note: formsNote },
       "1.4.11": { note: tr("check_interaction が入力欄の境界のコントラストを測っています。ここではアイコンや図をスクリーンショットで確認してください。", "check_interaction measures the contrast of field boundaries. Use the screenshot here to check icons and graphics."), iconCount: raw.iconCount },
@@ -719,19 +796,61 @@ function collectRaw(language: "ja" | "en") {
     .slice(0, 20)
     .map((el) => ({ selector: kikori.selector(el), text: clean(el.innerText, 40) }));
 
-  // 文字を直接持つ要素を、HTML の順に並べる。
-  const blockList: { selector: string; text: string; top: number; left: number; bottom: number; pinned: boolean }[] = [];
-  for (const el of document.body.querySelectorAll<HTMLElement>("h1, h2, h3, h4, h5, h6, p, li, dt, dd, th, td, label, button, a, figcaption, blockquote")) {
-    if (blockList.length >= 80 || !kikori.isVisible(el)) continue;
-    const text = clean(el.innerText, 50);
-    if (!text) continue;
+  // 長い文は、頭と末尾を残して縮める。ブロックの切れ目で、文がどこで終わり、次がどこから始まるかを読めるようにする。
+  const ends = (value: string | null | undefined, head = 45, tail = 40): string => {
+    const text = (value ?? "").replace(/\s+/g, " ").trim();
+    return text.length <= head + tail + 3 ? text : `${text.slice(0, head).trimEnd()} … ${text.slice(-tail).trimStart()}`;
+  };
+  const SKIP_TEXT = ["SCRIPT", "STYLE", "NOSCRIPT", "TEMPLATE", "OPTION", "TEXTAREA"];
+  const seen = new Map<Element, boolean>();
+  const shown = (el: Element): boolean => {
+    if (!seen.has(el)) seen.set(el, kikori.isVisible(el));
+    return seen.get(el)!;
+  };
+  // いちばん近いブロック。display が inline でも contents でもない要素か、float した要素。
+  const owners = new Map<Element, Element>();
+  const nearestBlock = (el: Element): Element => {
+    const known = owners.get(el);
+    if (known) return known;
+    let cur = el;
+    while (cur !== document.body && cur.parentElement) {
+      const style = getComputedStyle(cur);
+      if (!["inline", "contents"].includes(style.display) || style.float !== "none") break;
+      cur = cur.parentElement;
+    }
+    owners.set(el, cur);
+    return cur;
+  };
+
+  // 見えている文字を、いちばん近いブロックごとにまとめ、HTML の順に並べる。
+  // 同じブロックの文字でも、間に別のブロックが挟まれば、別の項目にする。HTML の順を崩さないため。
+  const runs: { el: Element; parts: string[] }[] = [];
+  const textWalker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT);
+  for (let node = textWalker.nextNode(); node; node = textWalker.nextNode()) {
+    const last = runs[runs.length - 1];
+    if (node.nodeType === Node.ELEMENT_NODE) {
+      // 改行の前後の文字がつながらないように、空白を入れる。
+      if ((node as Element).tagName === "BR" && node.parentElement && last?.el === nearestBlock(node.parentElement)) last.parts.push(" ");
+      continue;
+    }
+    const parent = node.parentElement;
+    const value = node.textContent ?? "";
+    if (!parent || SKIP_TEXT.includes(parent.tagName) || !value.trim() || !shown(parent)) continue;
+    const owner = nearestBlock(parent);
+    if (last?.el === owner) last.parts.push(value);
+    else runs.push({ el: owner, parts: [value] });
+  }
+  const BLOCK_CAP = 80;
+  // 位置を測るのは、並びの手がかりを探す範囲まで。
+  const measured = runs.slice(0, 300).map(({ el, parts }) => {
     const rect = el.getBoundingClientRect();
     let pinned = false;
     for (let cur: Element | null = el; cur; cur = cur.parentElement) {
       if (["fixed", "sticky"].includes(getComputedStyle(cur).position)) pinned = true;
     }
-    blockList.push({ selector: kikori.selector(el), text, top: Math.round(rect.top + scrollY), left: Math.round(rect.left), bottom: Math.round(rect.bottom + scrollY), pinned });
-  }
+    return { el, selector: kikori.selector(el), text: ends(parts.join("")), top: Math.round(rect.top + scrollY), left: Math.round(rect.left), right: Math.round(rect.right), bottom: Math.round(rect.bottom + scrollY), pinned };
+  });
+  const blockList = measured.slice(0, BLOCK_CAP);
   const orderMismatches: { earlierInHtml: string; laterInHtml: string; note: string }[] = [];
   for (let i = 1; i < blockList.length && orderMismatches.length < 15; i++) {
     const prev = blockList[i - 1]!;
@@ -743,27 +862,75 @@ function collectRaw(language: "ja" | "en") {
   }
   const blocks = blockList.map(({ selector, text, top, left }) => ({ selector, text, top, left }));
 
+  // 横に並んだブロックの組 (上端がほぼ同じで、左から右へ並ぶもの) のあとに、HTML の順で、同じ左の位置に並んだ組が続く箇所。
+  // 画面では列に見える内容を、HTML が行ごとに並べている。見出しのセルか caption のある表の中は、データの表として除く。
+  const inHeaderTable = (el: Element): boolean => {
+    const table = el.closest("table");
+    return table != null && (table.caption != null || Array.from(table.rows).some((row) => Array.from(row.cells).some((cell) => cell.tagName === "TH")));
+  };
+  const sideBySide: { start: number; end: number }[] = [];
+  for (let i = 0; i < measured.length; ) {
+    let j = i + 1;
+    while (j < measured.length) {
+      const prev = measured[j - 1]!;
+      const cur = measured[j]!;
+      if (Math.abs(cur.top - prev.top) > 12 || cur.left < prev.right - 4 || prev.el.contains(cur.el) || cur.el.contains(prev.el)) break;
+      j++;
+    }
+    const items = measured.slice(i, j);
+    if (j - i >= 2 && !items.some((item) => item.pinned || inHeaderTable(item.el))) sideBySide.push({ start: i, end: j });
+    i = j;
+  }
+  const rowOrderedColumns: { rowsInHtmlOrder: { top: number; texts: string[] }[] }[] = [];
+  const rowOf = (run: { start: number; end: number }) => ({ top: measured[run.start]!.top, texts: measured.slice(run.start, run.end).map((item) => item.text) });
+  for (let k = 0; k < sideBySide.length && rowOrderedColumns.length < 10; ) {
+    let m = k;
+    while (m + 1 < sideBySide.length) {
+      const a = sideBySide[m]!;
+      const b = sideBySide[m + 1]!;
+      const aligned = b.start === a.end && b.end - b.start === a.end - a.start && measured.slice(b.start, b.end).every((item, n) => Math.abs(item.left - measured[a.start + n]!.left) <= 15);
+      if (!aligned || measured[b.start]!.top <= measured[a.start]!.top) break;
+      m++;
+    }
+    if (m > k) rowOrderedColumns.push({ rowsInHtmlOrder: sideBySide.slice(k, m + 1).map(rowOf) });
+    k = m + 1;
+  }
+
   // レイアウト用の表は、セルを HTML の順に読むと、見た目とは違う順に並ぶことがある。
-  // 見出しのセルも caption もない表をレイアウト用とみなし、いちばん外側の表ごとに、内側に表を持たないセルを HTML の順に並べる。
+  // 見出しのセルも caption もない表をレイアウト用とみなし、いちばん外側の表ごとに、セルを HTML の順に並べる。
+  // 内側に表を持つセルは、その表の外にあるセル自身の文字だけを、一つの項目にする。
   const isLayoutTable = (table: HTMLTableElement): boolean => {
     const role = table.getAttribute("role");
     if (role === "presentation" || role === "none") return true;
     if (role || table.querySelector(":scope > caption")) return false;
     return Array.from(table.rows).every((row) => Array.from(row.cells).every((cell) => cell.tagName === "TD" && !cell.hasAttribute("scope") && !cell.hasAttribute("headers")));
   };
+  const ownText = (cell: HTMLTableCellElement): string => {
+    const parts: string[] = [];
+    const walker = document.createTreeWalker(cell, NodeFilter.SHOW_TEXT);
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      const parent = node.parentElement;
+      if (!parent || SKIP_TEXT.includes(parent.tagName) || parent.closest("td, th") !== cell || !shown(parent)) continue;
+      parts.push(node.textContent ?? "");
+    }
+    return parts.join("");
+  };
+  const CELL_CAP = 40;
   const layoutTables = Array.from(document.body.querySelectorAll<HTMLTableElement>("table"))
     .filter((table) => isLayoutTable(table) && kikori.isVisible(table) && !(table.parentElement?.closest("table") && isLayoutTable(table.parentElement.closest("table")!)))
-    .map((table) => ({
-      selector: kikori.selector(table),
-      cellsInHtmlOrder: Array.from(table.querySelectorAll<HTMLTableCellElement>("td"))
-        .filter((cell) => !cell.querySelector("table") && kikori.isVisible(cell) && clean(cell.innerText))
-        .slice(0, 40)
+    .map((table) => {
+      const cells = Array.from(table.querySelectorAll<HTMLTableCellElement>("td"))
+        .filter((cell) => kikori.isVisible(cell))
         .map((cell) => {
+          const nested = cell.querySelector("table") !== null;
+          const text = ends(nested ? ownText(cell) : cell.innerText);
           const rect = cell.getBoundingClientRect();
-          return { text: clean(cell.innerText, 60), top: Math.round(rect.top + scrollY), left: Math.round(rect.left) };
-        }),
-    }))
-    .filter((table) => table.cellsInHtmlOrder.length >= 2)
+          return { text, top: Math.round(rect.top + scrollY), left: Math.round(rect.left), ...(nested ? { outsideNestedTable: true } : {}) };
+        })
+        .filter((cell) => cell.text);
+      return { selector: kikori.selector(table), cellsInHtmlOrder: cells.slice(0, CELL_CAP), cellsTotal: cells.length, cellsTruncated: cells.length > CELL_CAP };
+    })
+    .filter((table) => table.cellsTotal >= 2)
     .slice(0, 3);
 
   const SENSORY = /(右|左|上|下)(側|記|の|に(ある|表示))|(赤|青|緑|黄|オレンジ|灰|グレー)(色|い|の)|丸い|四角|三角|大きい(ボタン|文字)|音が(鳴|し)|ビープ|(on the |to the )?(left|right)\b|\b(above|below)\b|\b(red|green|blue|yellow|round|square|circular|triangle|triangular|rectangular)\s+(button|icon|link|text|menu|tab|image|box|area|section)/i;
@@ -968,12 +1135,139 @@ function collectRaw(language: "ja" | "en") {
       };
     });
 
+  // 3.3.2: 値を入力または選択する欄と、その欄を示す手がかり。
+  // 名前が画面に見えるかどうかと、欄の周りに見える文章を、位置 (上下左右) と距離で返す。
+  const allFields = kikori.inputFields();
+  const fieldElements = allFields.slice(0, 40);
+  /** 画面に見えている文字と、その位置。欄の周りの文章を探すのに使う。 */
+  const textBoxes: { text: string; rect: DOMRect; el: Element; inButton: boolean }[] = [];
+  if (fieldElements.length > 0) {
+    const range = document.createRange();
+    const texts = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    for (let node = texts.nextNode(); node && textBoxes.length < 3000; node = texts.nextNode()) {
+      const parent = node.parentElement;
+      const text = clean(node.textContent, 80);
+      if (!parent || !text || SKIP_TEXT.includes(parent.tagName) || !shown(parent) || offscreen(parent)) continue;
+      range.selectNodeContents(node);
+      const rect = range.getBoundingClientRect();
+      if (rect.width === 0 || rect.height === 0) continue;
+      textBoxes.push({ text, rect, el: parent, inButton: parent.closest("button, [role='button']") !== null });
+    }
+    // input 要素のボタンの文言は、文字のノードではなく value にある。
+    for (const button of document.body.querySelectorAll<HTMLInputElement>("input[type='submit'], input[type='button'], input[type='reset']")) {
+      const text = clean(button.value, 80);
+      if (text && kikori.isVisible(button)) textBoxes.push({ text, rect: button.getBoundingClientRect(), el: button, inButton: true });
+    }
+  }
+  const NEAR_PX = 150;
+  /** 欄の上下左右で、いちばん近くに見える文章。欄の中の文字は含めない。 */
+  const nearbyVisible = (box: DOMRect, own: Element[]): { direction: "left" | "above" | "right" | "below"; text: string; distance: number; inButton?: true }[] => {
+    const best = new Map<string, { direction: "left" | "above" | "right" | "below"; text: string; distance: number; inButton?: true }>();
+    for (const item of textBoxes) {
+      if (own.some((el) => el.contains(item.el))) continue;
+      const r = item.rect;
+      const sameRow = Math.min(r.bottom, box.bottom) - Math.max(r.top, box.top) > 0;
+      const sameColumn = Math.min(r.right, box.right) - Math.max(r.left, box.left) > 0;
+      const placed: ["left" | "above" | "right" | "below", number] | null =
+        sameRow && r.right <= box.left + 2
+          ? ["left", box.left - r.right]
+          : sameRow && r.left >= box.right - 2
+            ? ["right", r.left - box.right]
+            : sameColumn && r.bottom <= box.top + 2
+              ? ["above", box.top - r.bottom]
+              : sameColumn && r.top >= box.bottom - 2
+                ? ["below", r.top - box.bottom]
+                : null;
+      if (!placed) continue;
+      const direction = placed[0];
+      const distance = Math.max(0, Math.round(placed[1]));
+      if (distance > NEAR_PX) continue;
+      const known = best.get(direction);
+      if (!known || distance < known.distance) best.set(direction, { direction, text: item.text, distance, ...(item.inButton ? { inButton: true as const } : {}) });
+    }
+    return [...best.values()].sort((a, b) => a.distance - b.distance);
+  };
+  /** 要素の中の、画面に見えている文字。選択肢と、入力欄の中の文字は含めない。 */
+  const shownText = (root: Element): string => {
+    const parts: string[] = [];
+    const texts = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    for (let node = texts.nextNode(); node; node = texts.nextNode()) {
+      const parent = node.parentElement;
+      if (!parent || SKIP_TEXT.includes(parent.tagName) || !shown(parent) || offscreen(parent)) continue;
+      parts.push(node.textContent ?? "");
+    }
+    return clean(parts.join(" "));
+  };
+  /** 名前の見積もりに使う、要素の中の文字。見えているかは問わない。選択肢と、入力欄の中の文字は含めない。 */
+  const ownLabelText = (root: Element): string => {
+    const parts: string[] = [];
+    const texts = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    for (let node = texts.nextNode(); node; node = texts.nextNode()) {
+      if (!node.parentElement || SKIP_TEXT.includes(node.parentElement.tagName)) continue;
+      parts.push(node.textContent ?? "");
+    }
+    return clean(parts.join(" "));
+  };
+  /** 名前を中の文字から取る役割。中の文字は、そのまま画面に見えるラベルになる。 */
+  const NAME_FROM_CONTENT = ["checkbox", "radio", "switch"];
+  const fields = fieldElements.map((el) => {
+    const field = el as HTMLInputElement;
+    const native = el instanceof HTMLInputElement || el instanceof HTMLSelectElement || el instanceof HTMLTextAreaElement;
+    const role = el.getAttribute("role");
+    const kind = el instanceof HTMLInputElement ? `input[type=${field.type}]` : native ? el.tagName.toLowerCase() : role ? `role=${role}` : "contenteditable";
+    const sources = (el.getAttribute("aria-labelledby") ?? "").split(/\s+/).map((id) => (id ? document.getElementById(id) : null)).filter((node): node is HTMLElement => node !== null);
+    const labelElements = native ? Array.from(field.labels ?? []) : [];
+    const fromContent = !native && NAME_FROM_CONTENT.includes(role ?? "");
+    const candidates: [string, string][] = [
+      ["aria-labelledby", clean(sources.map((node) => ownLabelText(node)).join(" "))],
+      ["aria-label", clean(el.getAttribute("aria-label"))],
+      ["label", clean(labelElements.map((label) => ownLabelText(label)).join(" "))],
+      ["content", fromContent ? ownLabelText(el) : ""],
+      ["title", clean(el.getAttribute("title"))],
+      ["placeholder", clean(el.getAttribute("placeholder") ?? el.getAttribute("aria-placeholder"))],
+    ];
+    const [nameSource, name] = candidates.find(([, value]) => value) ?? ["none", ""];
+    // 名前のもとになった要素とは別に、欄を示す文字のうち画面に見えているもの。
+    const visibleLabel = clean([...sources, ...labelElements, ...(fromContent ? [el] : [])].map((node) => shownText(node)).join(" "));
+    // 欄そのものが見えないときは、見えているラベルの位置で周りを探す。
+    const box = kikori.isVisible(el) ? el.getBoundingClientRect() : (labelElements.find((label) => kikori.isVisible(label))?.getBoundingClientRect() ?? el.getBoundingClientRect());
+    const group = el.closest("fieldset")?.querySelector(":scope > legend") ?? null;
+    const groupBox = el.parentElement?.closest("[role='radiogroup'], [role='group']") ?? null;
+    const groupLabel =
+      clean(group?.textContent) ||
+      clean(groupBox?.getAttribute("aria-label")) ||
+      clean((groupBox?.getAttribute("aria-labelledby") ?? "").split(/\s+/).map((id) => (id ? document.getElementById(id)?.textContent ?? "" : "")).join(" "));
+    const select = el instanceof HTMLSelectElement ? el : null;
+    return {
+      selector: kikori.selector(el),
+      kind,
+      name,
+      nameSource,
+      visibleLabel,
+      placeholder: el.getAttribute("placeholder"),
+      ...(select
+        ? {
+            selectedOption: clean(select.selectedOptions[0]?.text, 60),
+            options: Array.from(select.options).slice(0, 5).map((option) => clean(option.text, 60)),
+            optionCount: select.options.length,
+            optionsShownAsList: select.multiple || select.size > 1,
+          }
+        : {}),
+      ...(groupLabel ? { groupLabel } : {}),
+      headingBefore: headingBefore(el),
+      nearbyVisibleText: nearbyVisible(box, [el]),
+    };
+  });
+
   const LIVE = "[role='status'], [role='alert'], [role='log'], [aria-live]:not([aria-live='off']), output";
   return {
     images,
     backgroundImages,
     blocks,
+    blocksTotal: runs.length,
+    blocksTruncated: runs.length > BLOCK_CAP,
     orderMismatches,
+    rowOrderedColumns,
     layoutTables,
     sensory,
     namedTargets,
@@ -984,6 +1278,8 @@ function collectRaw(language: "ja" | "en") {
     links,
     headings,
     labels,
+    fields,
+    fieldsTotal: allFields.length,
     iconCount: document.querySelectorAll("svg, i[class*='icon'], [class*='icon'] > img").length,
     media: Array.from(document.querySelectorAll("video, canvas, img[src$='.gif' i]")).slice(0, 20).map((el) => ({ selector: kikori.selector(el), tag: el.tagName.toLowerCase() })),
     draggable: Array.from(document.querySelectorAll("[draggable='true'], input[type='range'], [role='slider']")).slice(0, 20).map((el) => kikori.selector(el)),

@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Card grid</title>
+<style>
+  body { margin: 16px; font-family: sans-serif; width: 900px; }
+  .grid { display: grid; grid-template-columns: repeat(3, 260px); gap: 20px; }
+  .card h3 { margin: 0 0 8px; font-size: 1rem; }
+  .card p { margin: 0; }
+  .tags { display: grid; grid-template-columns: repeat(3, 120px); gap: 8px; margin-top: 24px; padding: 0; list-style: none; }
+</style>
+</head>
+<body>
+<!-- Each card is one unit in the HTML, so the grid reads fine row by row. -->
+<div class="grid" id="cards">
+  <div class="card"><h3>Trowel</h3><p>A small hand tool for digging.</p></div>
+  <div class="card"><h3>Rake</h3><p>Gathers leaves and levels soil.</p></div>
+  <div class="card"><h3>Hoe</h3><p>Cuts weeds at the root.</p></div>
+  <div class="card"><h3>Shears</h3><p>Trims hedges and shrubs.</p></div>
+  <div class="card"><h3>Hose</h3><p>Carries water across the garden.</p></div>
+  <div class="card"><h3>Gloves</h3><p>Keep hands clean and safe.</p></div>
+</div>
+<!-- Single-word tags in two rows. They read fine row by row, but the neutral signal still lists them. -->
+<ul class="tags" id="tags">
+  <li>Roses</li><li>Herbs</li><li>Bulbs</li>
+  <li>Ferns</li><li>Moss</li><li>Ivy</li>
+</ul>
+</body>
+</html>

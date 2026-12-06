@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Community workshop</title>
+<style>
+  body { margin: 16px; font: 16px/1.5 sans-serif; max-width: 760px; }
+  .section-title { font-size: 26px; font-weight: 700; margin: 24px 0 8px; }
+  .lead { display: block; font-size: 20px; font-weight: 700; margin-top: 20px; }
+  .note-title { font-size: 19px; font-style: italic; margin: 16px 0 4px; }
+  .card { display: block; font-size: 24px; font-weight: 700; }
+</style>
+</head>
+<body>
+<main>
+  <!-- Section titles styled to look like headings, with no heading markup. -->
+  <div class="section-title">Opening times</div>
+  <div>The workshop is open from ten until six on weekdays. On Saturdays we close at two, and on public holidays the doors stay shut all day.</div>
+
+  <span class="lead">What to bring</span>
+  Sturdy shoes, old clothes and a packed lunch. Tools and safety glasses are provided at the front desk, so there is no need to buy your own.
+
+  <!-- The size is set by an inner element, not by the block itself. -->
+  <p><span style="font-size: 25px; font-weight: bold">Booking a bench</span></p>
+  <p>Benches can be reserved for half a day at a time. Ask at the desk or leave a note in the book by the door, and we will confirm by phone.</p>
+
+  <p class="note-title">Safety rules</p>
+  <p>Long hair must be tied back near the lathes. Children under twelve need an adult with them at all times while they are in the workshop.</p>
+
+  <!-- Excluded: a link styled as a card title. -->
+  <a class="card" href="#team">Meet the volunteers</a>
+  <p>Our volunteers have run the workshop for over fifteen years and are happy to show you how each machine works.</p>
+
+  <!-- Not a candidate: bold emphasis inside a sentence at body size. -->
+  <p>Please <span style="font-weight: bold">switch off every machine</span> before you leave, even if someone else is still working nearby.</p>
+</main>
+</body>
+</html>

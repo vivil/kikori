@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Columns in row order</title>
+<style>
+  body { margin: 16px; font-family: sans-serif; width: 900px; }
+  .row { overflow: hidden; }
+  .row > div { float: left; width: 260px; margin-right: 20px; }
+  .title { font-weight: bold; }
+</style>
+</head>
+<body>
+<p>Garden club news</p>
+<!-- Shown as three columns (a title above its own text), but the HTML holds a row of titles, then a row of texts. -->
+<div class="row" id="titles">
+  <div><span class="title">Spring planting</span></div>
+  <div><span class="title">Water saving</span></div>
+  <div><span class="title">New members</span></div>
+</div>
+<div class="row" id="texts">
+  <div><span>Bring your own seeds to the shed on Saturday, and we will help you choose a sunny bed that suits the plants you want to grow this year.</span></div>
+  <div><span>Use the rain barrels behind the greenhouse first. The tap by the gate is only for filling cans when the barrels are empty.</span></div>
+  <div><span>Three families joined in March. Please say hello when you see them at the work days.</span></div>
+</div>
+</body>
+</html>

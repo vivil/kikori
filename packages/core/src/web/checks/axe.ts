@@ -9,6 +9,13 @@ import { summarize, type CheckResult, type Finding } from "../../types.js";
 /** axe のルールが対象外でも、達成基準が対象外とは言えないもの */
 const INAPPLICABLE_SAYS_NOTHING = ["3.1.2"];
 
+/**
+ * axe のルールが合格しても、達成基準を確かめたことにはならないもの。達成基準ごとに、そうしたルールを挙げる。
+ * 合格したルールがすべてここに挙がっていれば、その達成基準は確かめたことにしない。違反と要確認は、これまでどおり数える。
+ * form-field-multiple-labels は、欄に label 要素が複数付いていないことだけを見る。ラベルや説明があるかは見ない。
+ */
+const PASS_SAYS_NOTHING: Record<string, string[]> = { "3.3.2": ["form-field-multiple-labels"] };
+
 export interface AxeOptions {
   url: string;
   /** 目標とする適合レベル。既定値は AA。 */
@@ -137,7 +144,13 @@ export async function runAxe(page: Page, options: { level: Level; wcag: WcagVers
 
   const ids = (rules: AxeRuleResult[]): Set<string> =>
     new Set(rules.flatMap((r) => criteriaFromTags(r.tags)).filter(inScope).map((sc) => sc.id));
-  const checked = ids([...results.passes, ...results.violations, ...results.incomplete]);
+  const passed = results.passes.flatMap((rule) =>
+    criteriaFromTags(rule.tags)
+      .filter(inScope)
+      .filter((sc) => !PASS_SAYS_NOTHING[sc.id]?.includes(rule.id))
+      .map((sc) => sc.id),
+  );
+  const checked = new Set([...passed, ...ids([...results.violations, ...results.incomplete])]);
   // axe の 3.1.2 のルールは lang 属性の付いた部分だけを見る。そうした部分がなくても、別の言語の文章がないとは言えない。
   const inapplicable = [...ids(results.inapplicable)].filter((id) => !checked.has(id) && !INAPPLICABLE_SAYS_NOTHING.includes(id));
   return {
