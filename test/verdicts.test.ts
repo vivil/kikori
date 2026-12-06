@@ -99,3 +99,19 @@ test("file: のページでフォーカスによる移動が起きても、元�
   assert.ok(result.findings.some((f) => f.sc.id === "3.2.1" && f.severity === "fail" && f.selector === "#q"));
   assert.ok(result.checked.includes("3.2.2"));
 });
+
+test("axe のルールが対象外なだけでは、達成基準を「該当なし」にしない", async () => {
+  const result = await auditPage({ url: `${base}axe-out-of-scope.html`, level: "AAA" });
+  for (const id of ["1.4.1", "2.1.3", "2.2.1", "2.2.4", "3.2.5", "3.3.2", "1.4.2", "2.4.4", "2.5.8"]) {
+    assert.notEqual(status(result, id), "inapplicable", id);
+  }
+});
+
+test("ルールの対象と達成基準の対象が同じ場合だけ、axe の対象外を達成基準の対象外として使う", async () => {
+  const { checkAxe } = await import("../packages/core/src/web/checks/axe.js");
+  const result = await checkAxe({ url: `${base}contrast-high.html`, level: "AAA" });
+  assert.deepEqual(
+    result.inapplicable?.filter((id) => !["2.4.2", "3.1.1"].includes(id)),
+    [],
+  );
+});

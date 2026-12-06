@@ -49,9 +49,15 @@ test("2.5.7 / 3.3.8: ドラッグで操作する要素と、認証を妨げる�
   assert.ok(has(result, "3.3.8", "review", "#captcha-box"));
   assert.ok(has(result, "3.3.9", "review", "#captcha-box"));
 
+  // パスワードの欄がなくても、入力欄があれば、確認コードなどで認証する手順がありうる。該当しないとは推定しない。
   const plain = await checkInteraction({ url: fixture("good.html") });
-  assert.ok(plain.inapplicable?.includes("3.3.8"));
+  assert.ok(!plain.inapplicable?.includes("3.3.8"));
+  assert.ok(!plain.checked.includes("3.3.8"));
   assert.ok(plain.checked.includes("2.5.7"));
+  // 入力を受け付ける部品がひとつもなければ、認証の手順はないと推定する。
+  const noFields = await checkInteraction({ url: fixture("same-window-links.html") });
+  assert.ok(noFields.inapplicable?.includes("3.3.8"));
+  assert.ok(noFields.inapplicable?.includes("3.3.9"));
 });
 
 test("監査: 2.2 を対象にすると新しい達成基準が判定に入り、2.1 では入らない", async () => {

@@ -200,7 +200,7 @@ export function installHelpers(): void {
       return helpers.textElements[index];
     },
     inputFields() {
-      const ROLES = ["textbox", "combobox", "listbox", "spinbutton", "slider", "checkbox", "radio", "switch"];
+      const ROLES = ["textbox", "searchbox", "combobox", "listbox", "spinbutton", "slider", "checkbox", "radio", "switch"];
       const query = ["input", "select", "textarea", "[contenteditable]", ...ROLES.map((role) => `[role="${role}"]`)].join(", ");
       const found: Element[] = [];
       for (const el of document.body.querySelectorAll(query)) {

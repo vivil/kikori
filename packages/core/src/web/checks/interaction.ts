@@ -26,6 +26,8 @@ interface StaticReport {
   statusCandidates: ElementInfo[];
   hasScriptsOrForms: boolean;
   formControls: number;
+  /** role で作った、値を入力または選択する部品の数 (role="combobox" など) */
+  customControls: number;
   /** draggable 属性が付いた要素のセレクタ */
   draggable: string[];
   /** パスワードの入力欄と、その入力を妨げる指定 */
@@ -221,8 +223,10 @@ export async function checkInteraction(options: InteractionOptions): Promise<Che
     }
 
     // --- 3.3.8 / 3.3.9: 認証で、覚える・書き写す・解くことを強いていないか ---
+    // パスワードの欄も CAPTCHA も、入力を受け付ける部品もなければ、認証の手順はない。
+    // 部品があれば、確認コードや秘密の質問のように、パスワードを使わない認証がありうるので、該当しないとは言わない。
     if (report.passwordFields.length === 0 && report.captchas.length === 0) {
-      inapplicable.push("3.3.8", "3.3.9");
+      if (report.formControls === 0 && report.customControls === 0) inapplicable.push("3.3.8", "3.3.9");
     } else {
       for (const field of report.passwordFields) {
         if (field.pasteBlocked) {
@@ -299,7 +303,8 @@ export async function checkInteraction(options: InteractionOptions): Promise<Che
 
     // --- 3.2.2: 入力欄の値を変えただけで、画面が移動しないか ---
     if (report.formControls === 0) {
-      inapplicable.push("3.2.2");
+      // role で作った部品は値を変えて試していないので、該当しないとは言わず、確かめていないままにする。
+      if (report.customControls === 0) inapplicable.push("3.2.2");
     } else {
       const probed = await probeInputs(page, navigations, () => popups, recovery);
       findings.push(...probed.findings);
@@ -780,6 +785,7 @@ function collectStatic(): StaticReport {
       .slice(0, 10)
       .map(kikori.describe),
     formControls: document.querySelectorAll("select, input:not([type='hidden']):not([type='submit']):not([type='button']):not([type='reset']):not([type='image']):not([type='file']), textarea").length,
+    customControls: document.querySelectorAll("[role='textbox'], [role='searchbox'], [role='combobox'], [role='listbox'], [role='spinbutton'], [role='slider'], [role='checkbox'], [role='radio'], [role='switch'], [role='menuitemcheckbox'], [role='menuitemradio'], [contenteditable='true'], [contenteditable='']").length,
     newWindowLinks: Array.from(document.querySelectorAll<HTMLAnchorElement | HTMLAreaElement>("a[href][target], area[href][target]"))
       .filter((el) => {
         // _self、_parent、_top と、同じ名前のフレームは、新しいウィンドウを開かない。名前つきのウィンドウは、最初の 1 回は新しく開く。

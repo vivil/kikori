@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="ja">
+<head><meta charset="utf-8"><title>axe のルールが対象にしない問題のあるページ</title>
+<style>
+  .required { color: #c00; }
+  #notice { position: fixed; inset: 30% 20%; background: #fff; border: 2px solid #333; padding: 1em; }
+</style>
+</head>
+<body>
+<main>
+<h1>申し込み</h1>
+<!-- 1.4.1: 必須であることを、赤い文字色だけで示している。 -->
+<p><label for="name"><span class="required">お名前</span></label> <input id="name" type="text"></p>
+<!-- 2.1.3: マウスでしか書けない署名欄。 -->
+<p id="sign-label">署名</p>
+<canvas id="signature" width="300" height="100" role="img" aria-labelledby="sign-label" onmousedown="this.dataset.drawing = '1'"></canvas>
+<!-- 2.2.1: スクリプトの時間制限。延長する手段がない。 -->
+<p>この画面は 2 分で閉じます。</p>
+<!-- 3.2.5: 新しいウィンドウで開くと示していないリンク。 -->
+<p><a href="popup-target.html" target="_blank">キャンペーンの詳細</a></p>
+</main>
+<!-- 2.2.4: 読み込みの 1 秒後に、閉じられないお知らせが割り込む。 -->
+<script>
+  setTimeout(() => {
+    const notice = document.createElement("div");
+    notice.id = "notice";
+    notice.textContent = "期間限定のお知らせです。";
+    document.body.append(notice);
+  }, 1000);
+  setTimeout(() => { location.href = "popup-target.html"; }, 120000);
+</script>
+</body>
+</html>
