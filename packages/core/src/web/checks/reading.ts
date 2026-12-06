@@ -14,6 +14,7 @@ export interface JaReadingOptions {
 /**
  * 日本語の文章のうち、スクリーンリーダーが書き手の意図と違って読みそうな箇所を調べる。
  * 達成基準 1.3.2 にあたるものは要確認として返す。それ以外は、WCAG の指摘とは分けて data.readingNotes に返す。
+ * 読みが複数ある語の候補があるときは、達成基準 3.1.6 を判断待ちにする。
  */
 export async function checkJaReading(options: JaReadingOptions): Promise<CheckResult> {
   const viewport = { width: options.width ?? 1280, height: options.height ?? 720 };
@@ -28,6 +29,7 @@ export async function checkJaReading(options: JaReadingOptions): Promise<CheckRe
       findings: verdict.findings,
       // 見つからなくても、1.3.2 を調べたとは言わない。拾うのは、機械的に分かる一部の書き方だけ。
       checked: [],
+      ...(verdict.needsJudgment.length > 0 ? { needsJudgment: verdict.needsJudgment } : {}),
       data: {
         japanese: report.japanese,
         // 達成基準に収まらないものは、指摘にせず、ここに並べる。

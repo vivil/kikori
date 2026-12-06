@@ -61,12 +61,22 @@ const SAW_FEW_FRAMES = (): string =>
     "集めた材料の範囲では問題が見つかりませんでした。映像は数コマしか見ておらず、音声は聞いていないので、映像だけで伝えている内容がほかにないかは確かめていません。",
     "No problem was found in the material that was gathered. Only a few frames were looked at and the audio was not listened to, so whether anything else is conveyed only visually was not checked.",
   );
+/**
+ * 3.1.6 の材料は、短い語の一覧から探した候補だけで、件数が多いと途中で打ち切る。
+ * pass と判断されても、見ていない語が残ることを結果に残す。
+ */
+const SHORT_WORD_LIST = (): string =>
+  tr(
+    "集めた候補の範囲では問題が見つかりませんでした。候補は、短い語の一覧から探したものです。件数が多いと、途中で打ち切ります。一覧にない語と、打ち切った分の語は確かめていません。",
+    "No problem was found among the candidates that were gathered. The candidates come from a short list of words, and the list of candidates is cut short when there are many. Words that are not on the list, and candidates that were cut, were not checked.",
+  );
 const PASS_CAVEATS: Record<string, () => string> = {
   "1.2.1": SAW_FEW_FRAMES,
   "1.2.2": HEARD_NOTHING,
   "1.2.3": SAW_FEW_FRAMES,
   "1.2.5": SAW_FEW_FRAMES,
   "1.2.8": SAW_FEW_FRAMES,
+  "3.1.6": SHORT_WORD_LIST,
 };
 
 /** 検査結果の集まりを、達成基準ごとの状態にまとめる。ウェブの検査に固有の決まりを、核の処理に渡す。 */

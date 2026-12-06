@@ -31,6 +31,11 @@ test("読み上げ: 達成基準にあたるものだけを要確認にし、不
     ["1.3.2", "review", "#b"],
   ]);
   assert.deepEqual(found.notes, []);
+  assert.deepEqual(found.needsJudgment, []);
+  // 読みが複数ある語の候補は、3.1.6 の判断待ちにする。指摘にはしない。
+  const candidate: ReadingCandidate = { word: "市場", readings: ["しじょう", "いちば"], context: "昨日は市場に行った。", selector: "#e" };
+  const withCandidate = judgeReading(report([], { candidates: [candidate] }));
+  assert.deepEqual([withCandidate.findings, withCandidate.needsJudgment], [[], ["3.1.6"]]);
   // 件数が多くて打ち切ったときは、そのことを伝える。
   assert.match(judgeReading(report([], { truncated: ["notes"] })).notes.join("\n"), /途中で打ち切っています \(notes\)/);
 });
@@ -85,8 +90,10 @@ test("読み上げ: 読みが複数ある語の候補を、前後の文と一緒
   ]);
   assert.deepEqual(candidates.find((each) => each.word === "市場")?.readings, ["しじょう", "いちば"]);
   assert.match(candidates[0]!.context, /昨日は市場に行った/);
-  // 別の語の一部 (市場調査、大人気) と、ルビで読みを示している箇所は、候補にしない。
-  assert.ok(!candidates.some((each) => each.selector === "#compound" || each.selector.includes("ruby") || each.selector === "#with-ruby"));
+  // 漢字が隣り合わない語には、印を付けない。
+  assert.ok(candidates.every((each) => each.besideKanji === undefined));
+  // より長い語の一部 (大人気) と、ルビで読みを示している箇所は、候補にしない。
+  assert.ok(!candidates.some((each) => each.selector === "#longer-word" || each.selector.includes("ruby") || each.selector === "#with-ruby"));
   // 語の一覧は、差し替えられるデータとして持つ。1 文字の語は入れない。
   assert.ok(JA_READINGS.every((entry) => entry.word.length >= 2 && entry.readings.length >= 2));
 
@@ -113,4 +120,65 @@ test("読み上げ: 日本語でないページと、有効にしていないと
   } finally {
     setWebSettings({ ...original, experimental: ["ja-reading"] });
   }
+});
+
+test("読み上げ: 漢字や数字に続く語も、語の切れ目にあれば候補にする", async () => {
+  const result = await checkJaReading({ url: fixture("ja-reading-words.html") });
+  const candidates = result.data?.ambiguousReadings as ReadingCandidate[];
+  assert.deepEqual(candidates.map((each) => [each.word, each.selector, each.besideKanji ?? false]).sort(), [
+    ["1日", "#date", true],
+    ["一日", "#kanji-date", true],
+    ["人気", "#after-kanji", true],
+    ["今日", "#after-kanji", true],
+    // 複合語の一部かどうかは決められないので、候補に残して印を付ける。
+    ["市場", "#compound", true],
+    // 送り仮名で終わる語は、あとに「ら」や「り」が続いても候補にする。
+    ["行った", "#conditional", false],
+    ["通った", "#repeated", false],
+    ["開いた", "#repeated", false],
+    ["１日", "#monthly", true],
+  ]);
+});
+
+test("読み上げ: 候補があるときだけ、3.1.6 を判断待ちにする。不適合や要確認にはしない", async () => {
+  const found = await auditPage({ url: fixture("ja-reading-words.html"), level: "AAA", motion: false });
+  const row = found.criteria.find((each) => each.id === "3.1.6");
+  assert.deepEqual([row?.status, row?.fail, row?.review], ["needs_judgment", 0, 0]);
+  const reading = found.results.find((result) => result.check === "ja_reading");
+  assert.deepEqual(reading?.needsJudgment, ["3.1.6"]);
+  assert.ok(!reading?.findings.some((finding) => finding.sc.id === "3.1.6"));
+  assert.match((reading?.notes ?? []).join("\n"), /3\.1\.6.*collect_evidence/);
+
+  // より長い語の一部、別の数の一部、ルビのある語しかないページでは、候補を出さず、3.1.6 は手動のままにする。
+  const clear = await auditPage({ url: fixture("ja-reading-clear.html"), level: "AAA", motion: false });
+  const none = clear.results.find((result) => result.check === "ja_reading");
+  assert.deepEqual(none?.data?.ambiguousReadings, []);
+  assert.equal(none?.needsJudgment, undefined);
+  assert.equal(clear.criteria.find((each) => each.id === "3.1.6")?.status, "manual");
+
+  // 判断を渡すと、その判断が状態になる。
+  const judged = await auditPage({ url: fixture("ja-reading-words.html"), level: "AAA", motion: false, judgments: [{ id: "3.1.6", verdict: "pass", reason: "どの語も、前後の文から読みが決まる。" }] });
+  const passed = judged.criteria.find((each) => each.id === "3.1.6");
+  assert.equal(passed?.status, "judged_pass");
+  // 見たのは短い一覧の語だけなので、そのことを結果に残す。
+  assert.match(passed?.note ?? "", /一覧にない語/);
+
+  // 3.1.6 はレベル AAA。目標が AA のときは、結果の行に入れない。注記も、判断待ちだとは言わない。
+  const atAA = await auditPage({ url: fixture("ja-reading-words.html"), level: "AA", motion: false });
+  assert.ok(!atAA.criteria.some((each) => each.id === "3.1.6"));
+  const note = (atAA.results.find((result) => result.check === "ja_reading")?.notes ?? []).join("\n");
+  assert.match(note, /目標に 3\.1\.6 が入るとき/);
+});
+
+test("読み上げ: 複合語が多く並ぶページでも、漢字が隣り合わない候補を一覧に残す", async () => {
+  const result = await checkJaReading({ url: fixture("ja-reading-many.html") });
+  const candidates = result.data?.ambiguousReadings as ReadingCandidate[];
+  assert.equal(candidates.length, 20);
+  // 「人気商品」が上限より多く並んでいても、あとに出てくる「市場」と「行った」は一覧の先頭に入る。
+  assert.deepEqual(candidates.slice(0, 2).map((each) => [each.word, each.selector, each.besideKanji ?? false]).sort(), [
+    ["市場", "#plain", false],
+    ["行った", "#plain", false],
+  ]);
+  assert.ok(candidates.slice(2).every((each) => each.word === "人気" && each.besideKanji === true));
+  assert.match((result.notes ?? []).join("\n"), /途中で打ち切っています \(candidates\)/);
 });

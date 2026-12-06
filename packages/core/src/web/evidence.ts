@@ -475,8 +475,8 @@ export async function collectEvidence(options: EvidenceOptions): Promise<Evidenc
         candidates: reading?.candidates ?? [],
         truncated: reading?.truncated.includes("candidates") ?? false,
         note: tr(
-          "誤って読まれることが知られている語の、短い一覧から探した候補です。網羅はしていません。ルビのある箇所は外しています。",
-          "These candidates come from a short list of words known to be misread. The list is not exhaustive. Text with ruby is left out.",
+          "誤って読まれることが知られている語の、短い一覧から探した候補です。網羅はしていません。ルビのある箇所は外しています。besideKanji が true の語は、すぐ前か後ろが漢字です。複合語の一部で、読みが決まっていることがあります。一覧には、besideKanji のない語を先に入れています。",
+          "These candidates come from a short list of words known to be misread. The list is not exhaustive. Text with ruby is left out. A word whose besideKanji is true has a kanji right before or after it. It may be part of a compound whose reading is fixed. Words without besideKanji come first in the list.",
         ),
       },
       "1.2.1": mediaEvidence(["audio-only", "video-only"]),

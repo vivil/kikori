@@ -37,6 +37,8 @@ export interface ReadingCandidate {
   /** 語の前後の文 */
   context: string;
   selector: string;
+  /** 語のすぐ前か後ろが漢字のとき true。複合語の一部で、読みが決まっていることがある */
+  besideKanji?: true;
 }
 
 export interface ReadingReport {
@@ -70,12 +72,21 @@ export const READING_SOURCES = [
 
 export interface ReadingVerdict {
   findings: Finding[];
+  /** 内容を見た判断が要る達成基準の番号 */
+  needsJudgment: string[];
   notes: string[];
 }
 
 /**
  * 集めた箇所のうち、達成基準 1.3.2 にあたるものを要確認にする。
  * それ以外は WCAG の達成基準に収まらないので、指摘にはせず、一覧のまま返す。
+ *
+ * 読みが複数ある語の候補があるときは、達成基準 3.1.6 を判断待ちにする。指摘にはしない。
+ * 3.1.6 はレベル AAA なので、状態に表れるのは、目標が AAA のときだけである。
+ * 3.1.6 が求めるのは、文脈の中で、発音が分からないと意味があいまいになる語に、発音を知る手段があること。
+ * 語が一覧にあるだけでは、文脈の中であいまいかどうかは決まらない。そこは内容を見て判断する。
+ * https://www.w3.org/WAI/WCAG22/Understanding/pronunciation.html
+ * 候補がないときは、何も言わない。一覧は網羅していないので、3.1.6 を調べたことにはならない。
  */
 export function judgeReading(report: ReadingReport): ReadingVerdict {
   const findings: Finding[] = [];
@@ -113,7 +124,16 @@ export function judgeReading(report: ReadingReport): ReadingVerdict {
       ),
     );
   }
-  return { findings, notes };
+  const needsJudgment = report.candidates.length > 0 ? ["3.1.6"] : [];
+  if (needsJudgment.length > 0) {
+    notes.push(
+      tr(
+        "読みが複数ある語の候補が見つかりました。候補は data.ambiguousReadings にあります。3.1.6 はレベル AAA の達成基準です。目標に 3.1.6 が入るときは、collect_evidence で材料を集めて、文脈の中で意味があいまいになるかを判断してください。",
+        "Words with more than one reading were found. The candidates are in data.ambiguousReadings. 3.1.6 is a Level AAA criterion. When it is within the target, gather the material with collect_evidence and judge whether the meaning is ambiguous in context.",
+      ),
+    );
+  }
+  return { findings, needsJudgment, notes };
 }
 
 /** ブラウザ側で実行する。外側の変数は参照できない。 */
@@ -142,6 +162,16 @@ function collectReading({ words, maxNotes, maxPerKind, maxCandidates }: { words:
     return "body";
   };
   const clean = (value: string, max = 60): string => value.replace(/\s+/g, " ").trim().slice(0, max);
+
+  const NUMERAL = /[0-9０-９〇一二三四五六七八九十百千万億兆]/u;
+  /** 文字列の中の、語の切れ目の位置。単語分割が使えないときは null。 */
+  const segmenter = typeof Intl.Segmenter === "function" ? new Intl.Segmenter("ja", { granularity: "word" }) : null;
+  const wordCuts = (text: string): Set<number> | null => {
+    if (!segmenter) return null;
+    const cuts = new Set<number>([text.length]);
+    for (const part of segmenter.segment(text)) cuts.add(part.index);
+    return cuts;
+  };
 
   const counts: Partial<Record<ReadingKind, number>> = {};
   const notes: ReadingNote[] = [];
@@ -173,7 +203,9 @@ function collectReading({ words, maxNotes, maxPerKind, maxCandidates }: { words:
   }
   let japanese = false;
   let symbolsInBody = 0;
-  const candidates: ReadingCandidate[] = [];
+  // 候補は、漢字が隣り合わないものと、隣り合うものに分けて集める。
+  const plain: ReadingCandidate[] = [];
+  const flagged: ReadingCandidate[] = [];
   const candidateKeys = new Set<string>();
 
   for (const el of blocks) {
@@ -243,7 +275,13 @@ function collectReading({ words, maxNotes, maxPerKind, maxCandidates }: { words:
       if (symbol) add("symbol-as-word", el, own.slice(Math.max(0, symbol.index - 8), symbol.index + 9));
     }
 
-    // 読みが複数ある語。前後が漢字なら、別の語の一部なので拾わない。
+    // 読みが複数ある語。語の切れ目に合うものだけを拾う。より長い語の一部 (大人気の「人気」) は拾わない。
+    // 日本語は語の間に空白がないので、前後が漢字かどうかでは、語の切れ目は分からない。
+    // 「今日人気の店」の「人気」や「12月1日」の「1日」は、漢字に続いていても 1 つの語である。
+    // 切れ目は、ブラウザの単語分割 (Intl.Segmenter) で求める。使えないブラウザでは、前後が漢字のものを外す。
+    // 送り仮名で終わる語 (行った) は、語の始まりだけを切れ目に合わせる。
+    // 単語分割は「行ったら」を「行 / っ / たら」と分けるので、終わりは切れ目に合わない。
+    const cuts = wordCuts(own);
     for (const { word, readings } of words) {
       let from = 0;
       for (;;) {
@@ -252,17 +290,35 @@ function collectReading({ words, maxNotes, maxPerKind, maxCandidates }: { words:
         from = at + word.length;
         const before = own[at - 1] ?? "";
         const after = own[at + word.length] ?? "";
-        if (/\p{sc=Han}/u.test(before) || (/\p{sc=Han}$/u.test(word) && /\p{sc=Han}/u.test(after))) continue;
+        const kanjiBefore = /\p{sc=Han}/u.test(before);
+        const kanjiAfter = /\p{sc=Han}$/u.test(word) && /\p{sc=Han}/u.test(after);
+        const endsInKanji = /\p{sc=Han}$/u.test(word);
+        if (cuts ? !cuts.has(at) || (endsInKanji && !cuts.has(at + word.length)) : kanjiBefore || kanjiAfter) continue;
+        // 数で始まる語は、前も数なら、別の数の一部である (二十一日の「一日」)。
+        if (NUMERAL.test(word[0]!) && NUMERAL.test(before)) continue;
         const key = `${word} ${kikori.selector(el)}`;
         if (candidateKeys.has(key)) continue;
         candidateKeys.add(key);
-        if (candidates.length >= maxCandidates) {
+        // 漢字が隣り合う語は、複合語の一部かもしれない (市場調査の「市場」)。決められないので、印を付けて残す。
+        const beside = kanjiBefore || kanjiAfter;
+        const list = beside ? flagged : plain;
+        if (list.length >= maxCandidates) {
           truncated.add("candidates");
           continue;
         }
-        candidates.push({ word, readings, context: clean(own.slice(Math.max(0, at - 20), at + word.length + 20), 80), selector: kikori.selector(el) });
+        list.push({
+          word,
+          readings,
+          context: clean(own.slice(Math.max(0, at - 20), at + word.length + 20), 80),
+          selector: kikori.selector(el),
+          ...(beside ? { besideKanji: true as const } : {}),
+        });
       }
     }
   }
+  // 一覧には、漢字が隣り合わない候補を先に入れる。
+  // 印の付いた候補は「人気商品」のような複合語が多い。先に入れると、上限までの枠を使い切ることがある。
+  if (plain.length + flagged.length > maxCandidates) truncated.add("candidates");
+  const candidates = [...plain, ...flagged].slice(0, maxCandidates);
   return { japanese, notes, counts, symbolsInBody, candidates, truncated: [...truncated] };
 }
