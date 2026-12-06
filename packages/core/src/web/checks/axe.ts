@@ -20,6 +20,36 @@ const INAPPLICABLE_MEANS_NOTHING_TO_CHECK = ["2.4.2", "3.1.1"];
  */
 const PASS_SAYS_NOTHING: Record<string, string[]> = { "3.3.2": ["form-field-multiple-labels"] };
 
+/**
+ * axe のルールの違反を、ルールのタグにない達成基準にも要確認として記録するもの。
+ * meta-refresh は、0 秒より長く 20 時間以下の meta refresh を違反にする。axe のタグは 2.2.1 だけを指す。
+ * 失敗例 F40 と F41 は、時間をおいて移動や再読み込みをする meta refresh を、2.2.1、2.2.4、3.2.5 の失敗に挙げる。
+ * ACT ルール bisz58 も、待ち時間が 0 でない meta refresh を 2.2.4 と 3.2.5 の不適合に対応づける。
+ * ただし F40 と F41 は、利用者が再読み込みを止めたり遅らせたりできる場合を、失敗から除く (手順の 4)。
+ * 3.2.5 の本文も、変化を止める仕組みがあれば満たされるとする。2.2.4 の本文は、緊急の割り込みを除く。
+ * こうした手段がページにあるかは機械的に確かめられないので、不適合ではなく要確認にする。
+ * 20 時間を超える場合は、axe の meta-refresh-no-exceptions が 2.2.4 と 3.2.5 に記録する。0 秒の場合は、どのルールも違反にしない。
+ * F40 は、0 秒の移動を、状況の変化と受け取られないものとして認めている。
+ * これは達成基準どうしの含意ではない。meta refresh という 1 つの原因が、3 つの達成基準の失敗例にあたる。
+ * https://www.w3.org/WAI/WCAG22/Techniques/failures/F40
+ * https://www.w3.org/WAI/WCAG22/Techniques/failures/F41
+ * https://www.w3.org/WAI/standards-guidelines/act/rules/bisz58/
+ */
+const ALSO_REVIEW: Record<string, Record<string, () => string>> = {
+  "meta-refresh": {
+    "2.2.4": () =>
+      tr(
+        "meta refresh が、時間をおいてページを読み込み直すか、別のページへ移します。読んでいる途中の利用者への割り込みにあたります (失敗例 F40、F41)。利用者がこの動きを止めたり遅らせたりできる場合と、緊急の知らせである場合は、失敗にあたりません。どちらかにあたるかを確かめてください。",
+        "A meta refresh reloads the page or moves to another page after a delay. This interrupts a user who is still reading (failures F40 and F41). It is not a failure when the user can turn the refresh off or postpone it, or when the interruption involves an emergency. Check whether either applies.",
+      ),
+    "3.2.5": () =>
+      tr(
+        "meta refresh が、時間をおいてページを読み込み直すか、別のページへ移します。利用者が求めていない状況の変化にあたります (失敗例 F40、F41)。この変化を利用者が止める手段がページにある場合は、失敗にあたりません。その手段があるかを確かめてください。",
+        "A meta refresh reloads the page or moves to another page after a delay. This is a change of context that the user did not ask for (failures F40 and F41). It is not a failure when the page gives the user a way to turn the change off. Check whether it does.",
+      ),
+  },
+};
+
 export interface AxeOptions {
   url: string;
   /** 目標とする適合レベル。既定値は AA。 */
@@ -118,9 +148,14 @@ export async function runAxe(page: Page, options: { level: Level; wcag: WcagVers
 
   const findings: Finding[] = [];
   const notes: string[] = [];
+  const alsoReview = (rule: AxeRuleResult): SuccessCriterion[] =>
+    Object.keys(ALSO_REVIEW[rule.id] ?? {}).map(findCriterion).filter((sc): sc is SuccessCriterion => sc !== undefined).filter(inScope);
   const push = (rule: AxeRuleResult, severity: "fail" | "review"): void => {
     // 1 つのルールが複数の達成基準にまたがる場合は、範囲内のものすべてに記録する。
-    const criteria = criteriaFromTags(rule.tags).filter(inScope);
+    const tagged = criteriaFromTags(rule.tags).filter(inScope);
+    // 違反のときだけ、タグにない達成基準を要確認として加える。
+    const also = severity === "fail" ? alsoReview(rule) : [];
+    const criteria = [...tagged, ...also];
     if (criteria.length === 0) return;
     if (rule.nodes.length > MAX_NODES_PER_RULE) {
       notes.push(tr(`${rule.id} の指摘は ${rule.nodes.length} 件あり、先頭の ${MAX_NODES_PER_RULE} 件だけを報告しています。`, `${rule.id} has ${rule.nodes.length} findings; only the first ${MAX_NODES_PER_RULE} are reported.`));
@@ -129,9 +164,9 @@ export async function runAxe(page: Page, options: { level: Level; wcag: WcagVers
       for (const sc of criteria) {
         findings.push({
           sc,
-          severity,
+          severity: also.includes(sc) ? "review" : severity,
           selector: node.target.map((t) => (Array.isArray(t) ? t.join(" >>> ") : String(t))).join(" > "),
-          message: severity === "fail" ? rule.help : tr(`${rule.help} (自動では判定できなかったため、確認が必要です)`, `${rule.help} (axe could not decide automatically; needs review)`),
+          message: also.includes(sc) ? ALSO_REVIEW[rule.id]![sc.id]!() : severity === "fail" ? rule.help : tr(`${rule.help} (自動では判定できなかったため、確認が必要です)`, `${rule.help} (axe could not decide automatically; needs review)`),
           details: {
             rule: rule.id,
             impact: rule.impact ?? null,
@@ -154,7 +189,8 @@ export async function runAxe(page: Page, options: { level: Level; wcag: WcagVers
       .filter((sc) => !PASS_SAYS_NOTHING[sc.id]?.includes(rule.id))
       .map((sc) => sc.id),
   );
-  const checked = new Set([...passed, ...ids([...results.violations, ...results.incomplete])]);
+  const alsoReviewed = results.violations.flatMap(alsoReview).map((sc) => sc.id);
+  const checked = new Set([...passed, ...ids([...results.violations, ...results.incomplete]), ...alsoReviewed]);
   const inapplicable = [...ids(results.inapplicable)].filter((id) => !checked.has(id) && INAPPLICABLE_MEANS_NOTHING_TO_CHECK.includes(id));
   return {
     findings,
