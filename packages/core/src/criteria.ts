@@ -155,3 +155,20 @@ const RANK: Record<Level, number> = { A: 1, AA: 2, AAA: 3 };
 export function withinLevel(sc: SuccessCriterion, target: Level): boolean {
   return RANK[sc.level] <= RANK[target];
 }
+
+/**
+ * 下位の達成基準の不適合が、そのまま上位の達成基準の不適合にもなる組。lower で不適合なら、higher でも必ず不適合になる。
+ * 条文と例外を比べて、lower のどの不適合も higher の不適合にあたる組だけを挙げる。根拠は docs/criteria-implications.md にある。
+ */
+export const IMPLIED_FAILURES: readonly { lower: string; higher: string }[] = [
+  { lower: "1.2.3", higher: "1.2.5" },
+  { lower: "1.2.3", higher: "1.2.8" },
+  { lower: "1.4.3", higher: "1.4.6" },
+  { lower: "1.4.5", higher: "1.4.9" },
+  { lower: "2.1.1", higher: "2.1.3" },
+  { lower: "2.3.1", higher: "2.3.2" },
+  { lower: "2.4.4", higher: "2.4.9" },
+  { lower: "2.4.11", higher: "2.4.12" },
+  { lower: "3.3.4", higher: "3.3.6" },
+  { lower: "3.3.8", higher: "3.3.9" },
+];

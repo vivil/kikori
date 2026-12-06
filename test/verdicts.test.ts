@@ -115,3 +115,56 @@ test("ルールの対象と達成基準の対象が同じ場合だけ、axe の�
     [],
   );
 });
+
+test("1.4.3 の不適合は、1.4.6 にも不適合として載り、根拠に 1.4.3 を示す", async () => {
+  const result = await auditPage({ url: `${base}contrast-low.html`, level: "AAA" });
+  assert.equal(status(result, "1.4.3"), "fail");
+  const enhanced = result.criteria.find((c) => c.id === "1.4.6")!;
+  assert.equal(enhanced.status, "fail");
+  assert.deepEqual(enhanced.impliedBy, ["1.4.3"]);
+  assert.match(enhanced.note ?? "", /1\.4\.3/);
+});
+
+test("1.4.3 を満たす文字では、1.4.6 の結果は axe のとおりで、1.4.3 から載せた不適合はない", async () => {
+  const result = await auditPage({ url: `${base}contrast-aa-only.html`, level: "AAA" });
+  assert.notEqual(status(result, "1.4.3"), "fail");
+  const enhanced = result.criteria.find((c) => c.id === "1.4.6")!;
+  assert.equal(enhanced.status, "fail");
+  assert.equal(enhanced.impliedBy, undefined);
+});
+
+test("目標が AA のときは、上位の達成基準を一覧に加えない", async () => {
+  const result = await auditPage({ url: `${base}contrast-low.html`, level: "AA" });
+  assert.equal(status(result, "1.4.3"), "fail");
+  assert.equal(status(result, "1.4.6"), undefined);
+});
+
+test("下位の不適合を上位に載せる表は、条文で確かめた組だけを持ち、上位は下位よりレベルが高い", async () => {
+  const { IMPLIED_FAILURES, criterion } = await import("../packages/core/src/criteria.js");
+  const rank = { A: 1, AA: 2, AAA: 3 } as const;
+  for (const { lower, higher } of IMPLIED_FAILURES) {
+    assert.ok(rank[criterion(higher).level] > rank[criterion(lower).level], `${lower} -> ${higher}`);
+  }
+  // 条文からは決まらない、または反例がある組は含めない。
+  const pairs = IMPLIED_FAILURES.map((p) => `${p.lower}>${p.higher}`);
+  for (const excluded of ["2.4.7>2.4.13", "2.5.8>2.5.5", "1.2.5>1.2.7", "2.2.1>2.2.3", "3.2.1>3.2.5"]) assert.ok(!pairs.includes(excluded), excluded);
+});
+
+test("判断で満たすとされても、下位の不適合が上位に載ると、上位は不適合になり、判断を反映しなかったことを示す", async () => {
+  const { summarizeCriteria } = await import("../packages/core/src/web/checks/audit.js");
+  const { criterion } = await import("../packages/core/src/criteria.js");
+  const failing = {
+    check: "axe",
+    url: "https://example.com/",
+    viewport: { width: 1280, height: 720 },
+    summary: { fail: 1, review: 0 },
+    findings: [{ sc: criterion("2.1.1"), severity: "fail" as const, selector: "#x", message: "keyboard" }],
+    checked: ["2.1.1"],
+  };
+  const summary = summarizeCriteria([failing], "AAA", [{ id: "2.1.3", verdict: "pass", reason: "looks fine" }]);
+  const row = summary.criteria.find((c) => c.id === "2.1.3")!;
+  assert.equal(row.status, "fail");
+  assert.deepEqual(row.impliedBy, ["2.1.1"]);
+  assert.match(row.note ?? "", /2\.1\.1/);
+  assert.equal(summary.counts.fail, 2);
+});

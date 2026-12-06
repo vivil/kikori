@@ -1,4 +1,4 @@
-import { criteriaOf, WCAG22_ADDED, withinLevel, type Level, type SuccessCriterion, type WcagVersion } from "./criteria.js";
+import { criteriaOf, IMPLIED_FAILURES, WCAG22_ADDED, withinLevel, type Level, type SuccessCriterion, type WcagVersion } from "./criteria.js";
 import { tr } from "./i18n.js";
 import { summarize, type CheckResult } from "./types.js";
 
@@ -36,6 +36,11 @@ export interface CriterionRow {
   checkedBy: string[];
   note?: string;
   judgment?: Judgment;
+  /**
+   * 不適合が見つかった下位の達成基準のうち、その不適合が必ずこの達成基準の不適合にもなるものの番号。
+   * この達成基準に自身の不適合がなく、下位から不適合になったときは、note にその理由を書く。
+   */
+  impliedBy?: string[];
 }
 
 /**
@@ -139,12 +144,9 @@ export function summarizeCriteria(results: CheckResult[], level: Level, judgment
 
   const criteria = criteriaOf(version).filter((sc) => withinLevel(sc, level)).map(toRow);
   // 2.1 を対象にしたときは、2.2 で追加された達成基準のうち検査したものを、参考として別に返す。
-  const beyondTarget =
-    version === "2.1"
-      ? WCAG22_ADDED.filter((sc) => withinLevel(sc, level))
-          .map(toRow)
-          .filter((r) => r.status !== "manual")
-      : [];
+  const extra = version === "2.1" ? WCAG22_ADDED.filter((sc) => withinLevel(sc, level)).map(toRow) : [];
+  propagateFailures([...criteria, ...extra]);
+  const beyondTarget = extra.filter((r) => r.status !== "manual");
   const counts: Record<CriterionStatus, number> = { fail: 0, review: 0, needs_judgment: 0, no_issue_found: 0, judged_pass: 0, inapplicable: 0, manual: 0 };
   for (const row of criteria) counts[row.status]++;
 
@@ -157,4 +159,35 @@ export function summarizeCriteria(results: CheckResult[], level: Level, judgment
         ? tr(`自動検査では不適合が見つかりませんでした。ただし ${open} 件の達成基準は確認が残っています (要確認 ${counts.review} 件、判断待ち ${counts.needs_judgment} 件、手動 ${counts.manual} 件)。判断待ちの達成基準は、collect_evidence で材料を集めて判断し、judgments に渡して再実行してください。`, `No failures were found by the automated checks, but ${open} success criteria are still open (needs review ${counts.review}, awaiting judgment ${counts.needs_judgment}, manual ${counts.manual}). For those awaiting judgment, gather material with collect_evidence, decide, and run again with the decisions in judgments.`)
         : tr(`自動検査と渡された判断を合わせて、WCAG ${version} レベル ${level} のすべての達成基準で不適合が見つかりませんでした。自動検査は調べられる範囲に限りがあり、判断はモデルによるものを含みます。適合を表明する前に、支援技術を使った人による確認を行ってください。`, `Combining the automated checks and the supplied judgments, no failures were found in any WCAG ${version} Level ${level} success criterion. Automated checks cover a limited range and some judgments were made by a model. Have a person verify with assistive technology before claiming conformance.`);
   return { criteria, beyondTarget, counts, verdict, explanation };
+}
+
+/**
+ * 下位の達成基準の不適合を、それを含む上位の達成基準にも載せる。上位がほかの理由で不適合でなくても、不適合にする。
+ * 上位の基準は下位より厳しいので、下位で不適合なら上位でも必ず不適合になる。連なる組は、変わらなくなるまでたどる。
+ */
+function propagateFailures(rows: CriterionRow[]): void {
+  const byId = new Map(rows.map((r) => [r.id, r]));
+  for (let changed = true; changed; ) {
+    changed = false;
+    for (const { lower, higher } of IMPLIED_FAILURES) {
+      const from = byId.get(lower);
+      const to = byId.get(higher);
+      if (!from || !to || from.status !== "fail") continue;
+      const impliedBy = to.impliedBy ?? [];
+      if (impliedBy.includes(lower)) continue;
+      to.impliedBy = [...impliedBy, lower];
+      changed = true;
+      const ownFailure = to.status === "fail";
+      const overruled = to.judgment && to.judgment.verdict !== "fail" && to.status !== "fail";
+      to.status = "fail";
+      if (ownFailure) continue;
+      const why = tr(
+        `${lower} (${from.name}) で不適合が見つかっています。${higher} は ${lower} より厳しい基準なので、同じ箇所が ${higher} の不適合にもなります。`,
+        `A failure was found in ${lower} (${from.name}). ${higher} is stricter than ${lower}, so the same spot is also a failure of ${higher}.`,
+      );
+      const judged = overruled ? tr("渡された判断は反映していません。", "The supplied judgment was not applied.") : "";
+      // それまでの補足 (判断の留保など) は不適合と食い違うので、置き換える。
+      to.note = [why, judged].filter(Boolean).join(" ");
+    }
+  }
 }

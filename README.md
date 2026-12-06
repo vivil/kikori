@@ -70,6 +70,8 @@ The audits target WCAG 2.2 by default. Pass `wcag: "2.1"` to audit against WCAG 
 | `inapplicable` | No relevant element was found on the page, so it is presumed not to apply |
 | `manual` | No material can be gathered. A person has to check |
 
+A failure of a criterion is also reported for a stricter criterion that it always fails, such as 1.4.6 when 1.4.3 fails. The row of the stricter criterion lists the lower criterion in `impliedBy`, and when it had no failure of its own, `note` says where the failure came from. A criterion is presumed `inapplicable` only when the checks that found nothing cover everything the criterion applies to. That an axe-core rule found nothing to test is not enough. [docs/criteria-implications.md](docs/criteria-implications.md) lists these relations and the reasons for them.
+
 `conformance.verdict` is one of:
 
 - `nonconformant`: a failure was found.
