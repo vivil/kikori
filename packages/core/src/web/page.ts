@@ -110,6 +110,11 @@ const socketsOf = new WeakMap<Page, WebSocketRoute[]>();
  * このページからの通信を凍結する。以後、すべての要求が止まり、開いている WebSocket も閉じる。
  * ログイン済みの状態で操作を試すとき、本人の権限で何かが実行されるのを防ぐために使う。元には戻せない。
  */
+/** このページの通信を凍結しているか */
+export function isNetworkFrozen(page: Page): boolean {
+  return frozen.has(page);
+}
+
 export function freezeNetwork(page: Page): void {
   frozen.add(page);
   for (const socket of socketsOf.get(page) ?? []) void socket.close({ code: 1001, reason: "frozen" }).catch(() => undefined);
@@ -163,6 +168,19 @@ const popupsOf = new WeakMap<Page, () => { url: string }[]>();
  */
 export function openedWindows(page: Page): { url: string }[] {
   return popupsOf.get(page)?.() ?? [];
+}
+
+const homes = new WeakMap<Page, { url: string; timeout: number }>();
+
+/**
+ * 検査の途中でページが別の場所へ移ったときに、検査を始めたときのページを開き直す。
+ * 開き直したページには、共通の関数をもう一度登録する。ページに付けた印などは消えている。
+ */
+export async function reopenPage(page: Page): Promise<void> {
+  const home = homes.get(page);
+  if (!home) throw new Error("reopenPage() can only be used on a page opened by withPage().");
+  await page.goto(home.url, { waitUntil: "load", timeout: home.timeout });
+  await settle(page, home.timeout);
 }
 
 /** 検査の結果に、利用者へ伝える補足を足す。 */
@@ -325,6 +343,7 @@ export async function withPage<T>(options: PageOptions, run: (page: Page) => Pro
       void opened.close().catch(() => undefined);
     });
     popupsOf.set(page, () => popups.map(({ url }) => ({ url })));
+    homes.set(page, { url: url.href, timeout });
 
     // サーバー側の転送は上の仕組みを通らないので、どのフレームがどこへ着いたかを見張る。
     // 許可していない場所に一度でも着いたら、検査の結果は返さない。
@@ -390,6 +409,7 @@ export async function withPage<T>(options: PageOptions, run: (page: Page) => Pro
     }
     assertStayed();
     const startedAt = page.url();
+    homes.set(page, { url: startedAt, timeout });
     const result = await run(page);
     assertStayed();
     // 検査の間に別の画面へ移っていたら、どちらの画面の結果かを決められない。そのことを結果に残す。

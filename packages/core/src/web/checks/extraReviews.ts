@@ -61,7 +61,8 @@ export async function checkExtraReviews(options: ExtraReviewsOptions): Promise<C
       const request = route.request();
       if (request.isNavigationRequest() && isMainFrameRequest(page, request)) {
         navigations.push({ url: request.url(), method: request.method() });
-        return route.abort();
+        // 中身のない応答を返すと、ブラウザは移動をやめて、いまのページを残す。要求を捨てると、エラーの画面に置き換わる。
+        return route.fulfill({ status: 204, body: "" });
       }
       if (request.method() !== "GET" && request.method() !== "HEAD") return route.abort();
       return route.fallback();

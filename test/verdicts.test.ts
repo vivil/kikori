@@ -55,6 +55,14 @@ test("利用者の操作なしに開いたウィンドウを、3.2.5 の不適�
   assert.ok(result.findings.some((f) => f.sc.id === "2.2.4" && f.severity === "review"));
 });
 
+test("history.pushState で URL だけが変わる操作は、ページの移動として扱わず、要確認にとどめる", async () => {
+  const result = await checkInteraction({ url: `${base}select-pushstate.html` });
+  const onInput = result.findings.filter((f) => f.sc.id === "3.2.2").map((f) => `${f.severity}:${f.selector}`);
+  assert.deepEqual(onInput, ["review:#sort"]);
+  assert.equal(result.findings.filter((f) => f.sc.id === "3.2.1").length, 0);
+  assert.ok(result.checked.includes("3.2.2"));
+});
+
 test("新しいウィンドウで開くと示していない target=_blank のリンクだけを、3.2.5 の要確認にする", async () => {
   const result = await checkInteraction({ url: `${base}new-window-links.html` });
   const flagged = result.findings.filter((f) => f.sc.id === "3.2.5").map((f) => `${f.severity}:${f.selector}`);
@@ -64,4 +72,30 @@ test("新しいウィンドウで開くと示していない target=_blank の�
 test("新しいウィンドウを開かないページでは、3.2.5 の指摘を出さない", async () => {
   const result = await checkInteraction({ url: `${base}same-window-links.html` });
   assert.equal(result.findings.filter((f) => f.sc.id === "3.2.5").length, 0);
+});
+
+test("フォーカスでページが移動しても、操作の検査は続き、3.2.1 の不適合として報告する", async () => {
+  const result = await checkInteraction({ url: `${base}focus-navigates.html` });
+  assert.ok(result.findings.some((f) => f.sc.id === "3.2.1" && f.severity === "fail" && f.selector === "#q"));
+  // 移動したあとも、残りの入力欄 (select) を試している。
+  assert.ok(result.checked.includes("3.2.2"));
+  assert.ok(result.checked.includes("1.4.13"));
+});
+
+test("フォーカスでページが移動するページでも、audit_page は全基準の結果を返す", async () => {
+  const result = await auditPage({ url: `${base}focus-navigates.html`, level: "AA" });
+  assert.equal(status(result, "3.2.1"), "fail");
+  assert.equal(status(result, "1.4.3"), "no_issue_found");
+});
+
+test("フォーカスで移動しないページでは、3.2.1 の不適合を出さない", async () => {
+  const result = await checkInteraction({ url: `${base}focus-stays.html` });
+  assert.equal(result.findings.filter((f) => f.sc.id === "3.2.1").length, 0);
+});
+
+test("file: のページでフォーカスによる移動が起きても、元のページを開き直して続ける", async () => {
+  const file = new URL("focus-navigates.html", fixtures).href;
+  const result = await checkInteraction({ url: file });
+  assert.ok(result.findings.some((f) => f.sc.id === "3.2.1" && f.severity === "fail" && f.selector === "#q"));
+  assert.ok(result.checked.includes("3.2.2"));
 });
