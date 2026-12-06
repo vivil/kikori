@@ -165,3 +165,88 @@ export function changedRegions(a: Bitmap, b: Bitmap, cell = 16, tolerance = 12):
   }
   return regions;
 }
+
+/** 2 枚の画像の間で変わった画素の数え分け。数は画像の画素数で表す。 */
+export interface ChangeMeasure {
+  /** 色が少しでも変わった画素 */
+  changed: number;
+  /** 2 枚の間のコントラスト比が基準以上の画素 */
+  strong: number;
+  /** 変化が基準に届かず、基準以上の画素に隣り合う画素。輪郭をなめらかにする中間色は、ここに入る。 */
+  fringe: number;
+  /** fringe のうち、ink の色で塗れば基準以上変わるはずの画素。ink を渡さなければ 0。 */
+  inked: number;
+  /** 変わった画素の中で最も大きいコントラスト比。変化がなければ 1。 */
+  maxContrast: number;
+}
+
+// sRGB の成分 (0 から 255) を、相対輝度の計算に使う値へ直す表。WCAG の relative luminance の定義に従う。
+// https://www.w3.org/TR/WCAG22/#dfn-relative-luminance
+const LINEAR = Float64Array.from({ length: 256 }, (_, value) => {
+  const c = value / 255;
+  return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+});
+
+function luminance(data: Uint8Array, i: number): number {
+  return 0.2126 * LINEAR[data[i]!]! + 0.7152 * LINEAR[data[i + 1]!]! + 0.0722 * LINEAR[data[i + 2]!]!;
+}
+
+/**
+ * 同じ位置の画素を 2 枚の間で比べ、コントラスト比が ratio 以上変わった画素を数える。
+ * 2.4.13 は、フォーカスの有無で同じ画素が 3:1 以上変わる部分の面積を求めている。
+ * https://www.w3.org/WAI/WCAG22/Understanding/focus-appearance.html
+ * 大きさの違う画像は比べられないので null を返す。
+ *
+ * a にフォーカス中の画像、b にフォーカスのない画像を渡す。
+ * ink は、作成者が指定した表示の色。コントラストは指定された色で計算してよく、輪郭をなめらかにする画素は無視してよい (2.4.13 の注記 3)。
+ * そこで、濃い画素に隣り合う淡い画素のうち、ink で塗れば b から ratio 以上変わるものを inked に数える。
+ */
+export function measureChange(a: Bitmap, b: Bitmap, ratio = 3, ink?: readonly [number, number, number]): ChangeMeasure | null {
+  if (a.width !== b.width || a.height !== b.height) return null;
+  const { width, height } = a;
+  // 0 は変化なし、1 は基準に届かない変化、2 は基準以上の変化。
+  const kind = new Uint8Array(width * height);
+  let changed = 0;
+  let strong = 0;
+  let maxContrast = 1;
+  for (let p = 0; p < kind.length; p++) {
+    const i = p * 4;
+    if (a.data[i] === b.data[i] && a.data[i + 1] === b.data[i + 1] && a.data[i + 2] === b.data[i + 2]) continue;
+    changed++;
+    const la = luminance(a.data, i);
+    const lb = luminance(b.data, i);
+    const contrast = (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05);
+    if (contrast > maxContrast) maxContrast = contrast;
+    if (contrast >= ratio) {
+      kind[p] = 2;
+      strong++;
+    } else {
+      kind[p] = 1;
+    }
+  }
+  const inkLuminance = ink ? luminance(Uint8Array.from(ink), 0) : null;
+  let fringe = 0;
+  let inked = 0;
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      if (kind[y * width + x] !== 1) continue;
+      let touches = false;
+      for (let dy = -1; dy <= 1 && !touches; dy++) {
+        for (let dx = -1; dx <= 1; dx++) {
+          const nx = x + dx;
+          const ny = y + dy;
+          if (nx >= 0 && ny >= 0 && nx < width && ny < height && kind[ny * width + nx] === 2) {
+            touches = true;
+            break;
+          }
+        }
+      }
+      if (!touches) continue;
+      fringe++;
+      if (inkLuminance === null) continue;
+      const lb = luminance(b.data, (y * width + x) * 4);
+      if ((Math.max(inkLuminance, lb) + 0.05) / (Math.min(inkLuminance, lb) + 0.05) >= ratio) inked++;
+    }
+  }
+  return { changed, strong, fringe, inked, maxContrast };
+}

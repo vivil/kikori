@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>フォーカス表示が弱いページ</title>
+<style>
+  body { margin: 40px; font-family: sans-serif; background: #fff; color: #111; }
+  button, .region { display: block; margin-bottom: 40px; padding: 8px 16px; font-size: 16px; background: #fff; color: #111; border: 1px solid #555; }
+  #faint:focus-visible { outline: 3px solid #eee; }
+  #thin:focus-visible { outline: 1px solid #1a5fb4; outline-offset: 2px; }
+  #two-tone:focus-visible { outline: 1px solid #000; box-shadow: 0 0 0 2px #ddd; }
+  #no-ring:focus { outline: none; }
+  #region { width: 200px; }
+  #region:focus-visible { outline: 1px solid #1a5fb4; }
+  #inset-deep { display: block; width: 200px; margin-bottom: 40px; color: #111; }
+  #inset-deep span { display: block; padding: 30px; background: #cde; }
+  #inset-deep:focus-visible { outline: 2px solid #000; outline-offset: -6px; }
+  .column { width: 260px; margin: 0 0 40px; }
+  #wrapped-thin:focus-visible { outline: 1px solid #1a5fb4; }
+  .half { width: 200px; margin-bottom: 40px; padding: 10px; background: linear-gradient(90deg, #000 50%, #fff 50%); }
+  #half-dark { display: block; padding: 8px; background: #fff; color: #111; }
+  #half-dark:focus-visible { outline: 2px solid #000; }
+</style>
+</head>
+<body>
+<h1>フォーカス表示が弱いページ</h1>
+<button id="faint" type="button">淡い枠のボタン</button>
+<button id="thin" type="button">細い枠のボタン</button>
+<button id="two-tone" type="button">濃い線と淡い線のボタン</button>
+<button id="no-ring" type="button">表示のないボタン</button>
+<button id="default" type="button">ブラウザ既定のボタン</button>
+<div id="region" class="region" tabindex="0">操作する部品ではない領域</div>
+<a id="inset-deep" href="#a"><span>枠が縁から離れたカード</span></a>
+<p class="column">文の途中から始まる<a id="wrapped-thin" href="#b">長いリンクで、三行にわたって折り返しますが、枠は細い線です</a>という文。</p>
+<div class="half"><a id="half-dark" href="#c">枠の半分が黒い地に重なるリンク</a></div>
+</body>
+</html>
