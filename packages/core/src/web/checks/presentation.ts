@@ -1,5 +1,6 @@
 import type { Page } from "playwright";
 import { tr } from "../../i18n.js";
+import { judgeLanguage, probeLanguage } from "../language.js";
 import { judgeMedia, probeMedia } from "../media.js";
 import { withPage } from "../page.js";
 import { probePseudoHeadings } from "../pseudoHeadings.js";
@@ -78,6 +79,10 @@ export async function checkPresentation(options: PresentationOptions): Promise<C
     // 1.3.1: 見出しのように目立たせてあるのに、見出しとしてマークアップされていない文字の候補。
     // 見出しかどうかは見た目だけでは決められないので、候補があるときだけ判断待ちにする。指摘にはしない。
     const pseudoHeadings = await probePseudoHeadings(page);
+    // 3.1.1、3.1.2: lang 属性の言語と、文章の文字の種類が合わない箇所。決められないときは何も出さず、判断に任せる。
+    const language = judgeLanguage(await probeLanguage(page));
+    findings.push(...language.findings);
+    notes.push(...language.notes);
 
     for (const target of report.smallTargets.slice(0, MAX_REPORTED)) {
       findings.push({
