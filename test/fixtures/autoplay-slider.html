@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>スライダーで音量を変えられるページ</title>
+</head>
+<body>
+<main>
+  <h1>スライダーで音量を変えられるページ</h1>
+  <p>音声が自動で再生されます。音量は、下のスライダーで 0 まで下げられます。</p>
+  <audio id="music" autoplay loop src="media/audio.ogg"></audio>
+  <p><label>音量 <input id="volume" type="range" min="0" max="1" step="0.1" value="1" oninput="document.getElementById(&quot;music&quot;).volume = Number(this.value)"></label></p>
+</main>
+</body>
+</html>

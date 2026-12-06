@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>最後まで読むと先へ進める規約</title>
+<style>
+  #terms { height: 80px; width: 320px; overflow: auto; border: 1px solid #555; }
+  #terms p { margin: 0 0 300px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>最後まで読むと先へ進める規約</h1>
+  <p><a id="before" href="#a">手前のリンク</a></p>
+  <p id="hint">規約を最後までスクロールすると、次へ進めます。</p>
+  <!-- キー入力を受け取る処理はない。フォーカスが離れるときにスクロール位置を読み、末尾でなければ引き戻す。 -->
+  <div id="terms" tabindex="0" role="region" aria-label="利用規約" aria-describedby="hint" onblur="if (this.scrollTop + this.clientHeight < this.scrollHeight - 1) setTimeout(() => this.focus(), 10)">
+    <p>第 1 条 この規約は、サービスの利用について定めます。</p>
+    <p>第 2 条 利用者は、この規約に同意したうえで利用します。</p>
+  </div>
+  <p><a id="after" href="#b">奥のリンク</a></p>
+</main>
+</body>
+</html>

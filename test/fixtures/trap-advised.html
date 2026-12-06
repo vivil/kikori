@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>案内したキーで抜けられる領域</title>
+</head>
+<body>
+<main>
+  <h1>案内したキーで抜けられる領域</h1>
+  <p><a id="before" href="#a">手前のリンク</a></p>
+  <p id="advice">この編集欄から出るには、Ctrl キーを押しながら M キーを押してください。</p>
+  <!-- 標準のキーでは抜けられない。抜け方は上の文で案内している。 -->
+  <p><textarea id="editor" aria-label="本文" aria-describedby="advice" rows="3" cols="30"></textarea></p>
+  <p><a id="after" href="#b">奥のリンク</a></p>
+  <script>
+    const editor = document.getElementById("editor");
+    let holding = true;
+    editor.addEventListener("blur", () => {
+      if (holding) setTimeout(() => editor.focus(), 10);
+    });
+    editor.addEventListener("keydown", (event) => {
+      if (!(event.ctrlKey && event.key === "m")) return;
+      holding = false;
+      document.getElementById("after").focus();
+    });
+  </script>
+</main>
+</body>
+</html>

@@ -1,7 +1,7 @@
 import type { Page } from "playwright";
 import { tr } from "../../i18n.js";
 import { judgeLanguage, probeLanguage } from "../language.js";
-import { judgeMedia, probeMedia } from "../media.js";
+import { judgeMedia, probeMedia, type MediaInfo } from "../media.js";
 import { withPage } from "../page.js";
 import { probePseudoHeadings } from "../pseudoHeadings.js";
 import { isExperimental } from "../settings.js";
@@ -41,7 +41,7 @@ interface StaticReport {
   /** 24 × 24px に届かず、周りとの間隔も足りないターゲット */
   crowdedTargets: SmallTarget[];
   textBlocks: TextBlock[];
-  autoplay: (ElementInfo & { hasControls: boolean; seconds: number | null; pageHasButtons: boolean })[];
+  autoplay: AutoplayMedia[];
   hasMedia: boolean;
   hasFormControls: boolean;
   /** input、select、textarea か、contenteditable の要素があるか。autocomplete を調べられるのは、これらだけ。 */
@@ -50,6 +50,61 @@ interface StaticReport {
   hasInputFields: boolean;
   /** 個人の情報を集めていそうなのに、autocomplete の指定がない入力欄 */
   missingAutocomplete: (ElementInfo & { hint: string })[];
+}
+
+/** autoplay 属性があり、ミュートされていない動画と音声 */
+interface AutoplayMedia extends ElementInfo {
+  hasControls: boolean;
+  /** 再生が続く長さ (秒)。繰り返し再生は Infinity。読めないときは null。 */
+  seconds: number | null;
+  /** リンク、フォームの部品、埋め込みなど、音を止める手段になりうる要素がページにあるか */
+  pageHasButtons: boolean;
+  /** ページにスクリプトがあるか。on で始まる属性の処理も含む。 */
+  pageHasScripts: boolean;
+}
+
+/**
+ * 自動で再生され、controls 属性のないメディアについて、1.4.2 の指摘を作る。
+ *
+ * 1.4.2 は、3 秒を超えて自動で鳴る音に、止める手段か音量を変える手段を求める。
+ * 失敗例 F93 (https://www.w3.org/WAI/WCAG22/Techniques/failures/F93) は、次のすべてにあたるものを不適合とする。
+ * 音声トラックがある。3 秒を超える。autoplay 属性がある。muted 属性がない。止める操作部品も命令もない。
+ * このすべてを機械的に確かめられたときだけ、不適合にする。1 つでも確かめられなければ、その理由を添えて確認を求める。
+ * 3 秒以内に終わる音は、達成方法 G60 にあたるので指摘しない。
+ */
+function audioControlFindings(autoplay: AutoplayMedia[], probed: MediaInfo[]): Finding[] {
+  const findings: Finding[] = [];
+  for (const media of autoplay) {
+    const track = probed.find((item) => item.selector === media.selector);
+    // 音声トラックがない動画と、無音と確かめられた動画からは、音が出ない。
+    if (media.tag === "video" && (track?.hasAudioTrack === false || track?.audioSilent === true)) continue;
+    // スクリプトがなければ、終わった音がもう一度鳴ることはない。
+    if (media.seconds !== null && media.seconds <= 3 && !media.pageHasScripts) continue;
+
+    const doubts: string[] = [];
+    if (media.tag === "video" && !(track?.hasAudioTrack === true && track.audioSilent === false)) doubts.push(tr("動画に聞こえる音が入っているかを、確かめられませんでした。", "Whether the video has audible sound could not be confirmed."));
+    if (media.seconds === null) doubts.push(tr("再生が続く長さを読み取れませんでした。", "How long it plays could not be read."));
+    else if (media.seconds <= 3) doubts.push(tr(`メディアの長さは ${media.seconds.toFixed(1)} 秒ですが、スクリプトが繰り返し再生するかもしれません。`, `The media lasts ${media.seconds.toFixed(1)} seconds, but a script may play it again.`));
+    if (media.pageHasButtons) doubts.push(tr("ページにリンクや操作部品があり、その中に音を止める手段があるかもしれません。", "The page has links or controls, and one of them may be a way to stop the sound."));
+    if (media.pageHasScripts) doubts.push(tr("ページにスクリプトがあり、音を 3 秒以内に止めたり、止める手段を用意したりしているかもしれません。", "The page has scripts, which may stop the sound within 3 seconds or provide a way to stop it."));
+    const certain = doubts.length === 0;
+    findings.push({
+      sc: SC.audioControl,
+      severity: certain ? "fail" : "review",
+      selector: media.selector,
+      message: certain
+        ? tr(
+            "音が自動で再生され、3 秒を超えて続きます。controls 属性がなく、ページには止めるための操作部品もスクリプトもありません。停止や音量調整の手段を用意してください。",
+            "Sound plays automatically for more than 3 seconds. There is no controls attribute, and the page has neither a control nor a script that could stop it. Provide a way to stop it or adjust its volume.",
+          )
+        : tr(
+            `音声つきのメディアが自動で再生され、controls 属性もありません。${doubts.join("")}3 秒を超えて鳴り、止める手段も音量を変える手段もなければ、不適合です。`,
+            `Media with sound plays automatically and has no controls attribute. ${doubts.join(" ")} If it sounds for more than 3 seconds with no way to stop it or change its volume, this fails.`,
+          ),
+      details: { seconds: media.seconds !== null && Number.isFinite(media.seconds) ? Math.round(media.seconds) : null, pageHasButtons: media.pageHasButtons, pageHasScripts: media.pageHasScripts },
+    });
+  }
+  return findings;
 }
 
 interface MovingElement extends ElementInfo {
@@ -159,29 +214,6 @@ export async function checkPresentation(options: PresentationOptions): Promise<C
       }
     }
 
-    for (const media of report.autoplay) {
-      // controls 属性があれば、利用者は止められる。指摘しない。
-      if (media.hasControls) continue;
-      // 音声の要素が 3 秒を超えて鳴り、止めるためのボタンもページにないときは、不適合と判断する。
-      // 動画は音声を含まないことがあり、長さが分からないものもあるので、確認を求めるにとどめる。
-      const certain = media.tag === "audio" && !media.pageHasButtons && media.seconds !== null && media.seconds > 3;
-      findings.push({
-        sc: SC.audioControl,
-        severity: certain ? "fail" : "review",
-        selector: media.selector,
-        message: certain
-          ? tr(
-              `音声が自動で再生され、3 秒を超えて続きます。controls 属性も、止めるためのボタンもありません。停止や音量調整の手段を用意してください。`,
-              `Audio plays automatically for more than 3 seconds, and there is neither a controls attribute nor a button to stop it. Provide a way to stop it or adjust its volume.`,
-            )
-          : tr(
-              "音声つきのメディアが自動で再生され、controls 属性もありません。3 秒を超えて続く場合は、停止や音量調整の手段が必要です。",
-              "Media with sound plays automatically and has no controls attribute. If it lasts more than 3 seconds, a way to stop it or adjust its volume is required.",
-            ),
-        details: { seconds: media.seconds !== null && Number.isFinite(media.seconds) ? Math.round(media.seconds) : null, pageHasButtons: media.pageHasButtons },
-      });
-    }
-
     for (const input of report.missingAutocomplete.slice(0, MAX_REPORTED)) {
       findings.push({
         sc: SC.inputPurpose,
@@ -245,8 +277,15 @@ export async function checkPresentation(options: PresentationOptions): Promise<C
     }
 
     // 動画と音声は、動きを撮り比べたあとで調べる。位置を動かすので、先に行うと動きとして写る。
-    // 起動時に有効にしていなければ、調べない。その場合の結果は、この機能を足す前と同じになる。
-    const media = looksAtMedia ? judgeMedia(await probeMedia(page)) : null;
+    // 1.4.2: 自動で再生される音。controls 属性があれば、利用者は止められるので指摘しない。
+    const unstoppable = report.autoplay.filter((item) => !item.hasControls);
+    // 動画は音を含まないことがある。音声トラックの有無と、無音かどうかを確かめる。
+    // メディアの検査を有効にしていなければ、自動で再生される動画だけを調べる。ほかの動画と音声には触れない。
+    const loud = unstoppable.filter((item) => item.tag === "video").map((item) => item.selector);
+    const mediaReport = looksAtMedia ? await probeMedia(page) : loud.length > 0 ? await probeMedia(page, loud) : null;
+    findings.push(...audioControlFindings(unstoppable, mediaReport?.media ?? []));
+
+    const media = looksAtMedia && mediaReport ? judgeMedia(mediaReport) : null;
     if (media) {
       findings.push(...media.findings);
       notes.push(...media.notes);
@@ -372,15 +411,26 @@ function collectStatic(minTarget: number): StaticReport {
     });
   }
 
+  /** 再生が続く長さ (秒)。繰り返し再生は、終わらないものとして扱う。読めないときは null を返す。 */
+  const playSeconds = (m: HTMLMediaElement): number | null => {
+    if (!Number.isFinite(m.duration)) return m.loop ? Infinity : null;
+    // URL の末尾に #t=開始,終了 があると、その範囲だけが再生される (Media Fragments URI)。
+    const fragment = m.currentSrc.split("#")[1] ?? "";
+    if (!/(^|&)t=/.test(fragment)) return m.loop ? Infinity : m.duration;
+    // 繰り返しと範囲の指定が重なる場合と、秒数でない書き方 (時:分:秒など) は、長さを決めない。
+    const range = /(?:^|&)t=(?:npt:)?(\d*\.?\d*)(?:,(\d+\.?\d*))?(?:&|$)/.exec(fragment);
+    if (m.loop || !range) return null;
+    const start = range[1] ? Number(range[1]) : 0;
+    const end = range[2] ? Math.min(Number(range[2]), m.duration) : m.duration;
+    return Math.max(0, end - start);
+  };
+  // 音を止める手段になりうる要素。リンクやフォームは、スクリプトがなくても、音のないページへ移す手段になりうる。
+  const CONTROLS = "a[href], area[href], button, input:not([type='hidden']), select, textarea, summary, form, iframe, frame, object, embed, [role='button'], [tabindex]";
+  const pageHasButtons = document.querySelector(CONTROLS) !== null;
+  const pageHasScripts = document.querySelector("script") !== null || Array.from(document.querySelectorAll("*")).some((el) => el.getAttributeNames().some((name) => name.startsWith("on")));
   const autoplay = Array.from(document.querySelectorAll<HTMLMediaElement>("video[autoplay], audio[autoplay]"))
     .filter((m) => !m.muted)
-    .map((m) => ({
-      ...kikori.describe(m),
-      hasControls: m.controls,
-      // 繰り返し再生は、終わらないものとして扱う。長さが読めないときは null にする。
-      seconds: m.loop ? Infinity : Number.isFinite(m.duration) ? m.duration : null,
-      pageHasButtons: document.querySelector("button, [role='button'], input[type='button'], a[href]") !== null,
-    }));
+    .map((m) => ({ ...kikori.describe(m), hasControls: m.controls, seconds: playSeconds(m), pageHasButtons, pageHasScripts }));
 
   const hasMedia = document.querySelector("video, audio, iframe, object, embed") !== null;
 

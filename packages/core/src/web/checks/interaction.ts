@@ -8,6 +8,7 @@ import { getWebSettings } from "../settings.js";
 import { SC, summarize, type CheckResult, type Finding } from "../../types.js";
 import type { ElementInfo } from "../helpers.js";
 import { collectListeners } from "../listeners.js";
+import { decodePng } from "../pixels.js";
 
 export interface InteractionOptions {
   url: string;
@@ -37,8 +38,20 @@ interface CognitiveTest extends ElementInfo {
   authContext: boolean;
 }
 
+/**
+ * 境界のコントラストが足りなくても、不適合と言い切れない事情。
+ * - inactive: 操作できない状態かもしれない
+ * - content: 欄の中に値やプレースホルダーなどの表示がある
+ * - label: 見えるラベルがある
+ * - wrapper: 欄だけを囲む要素が、枠線や影を持っている
+ * - ua-default: 作成者が欄の見た目を変えていない
+ * - nearby: 欄と同じ行か、そのすぐ上か下に、はっきり見える表示がある
+ * - unmeasured: 欄の周りを測れなかった
+ */
+type BoundaryDoubt = "inactive" | "content" | "label" | "wrapper" | "ua-default" | "nearby" | "unmeasured";
+
 interface StaticReport {
-  lowContrastControls: (ElementInfo & { ratio: number; boundary: string; background: string })[];
+  lowContrastControls: (ElementInfo & { ratio: number; boundary: string; background: string; doubts: BoundaryDoubt[] })[];
   fastAnimations: (ElementInfo & { periodMs: number })[];
   hasFlashingMedia: boolean;
   liveRegions: number;
@@ -109,13 +122,19 @@ export async function checkInteraction(options: InteractionOptions): Promise<Che
     const sampledFlash = measuredFlashes?.sampled ?? null;
     await page.emulateMedia({ reducedMotion: "reduce" });
 
-    for (const control of report.lowContrastControls.slice(0, MAX_REPORTED)) {
+    const lowContrast = report.lowContrastControls.slice(0, MAX_REPORTED);
+    await confirmBoundaries(page, lowContrast);
+    for (const control of lowContrast) {
+      const measured = tr(`入力欄の境界 (${control.boundary}) と周りの背景 (${control.background}) のコントラスト比が ${control.ratio.toFixed(2)}:1 で、3:1 に届きません。`, `The contrast between the field boundary (${control.boundary}) and the surrounding background (${control.background}) is ${control.ratio.toFixed(2)}:1, below 3:1.`);
+      const certain = control.doubts.length === 0;
       findings.push({
         sc: SC.nonTextContrast,
-        severity: "review",
+        severity: certain ? "fail" : "review",
         selector: control.selector,
-        message: tr(`入力欄の境界 (${control.boundary}) と周りの背景 (${control.background}) のコントラスト比が ${control.ratio.toFixed(2)}:1 で、3:1 に届きません。枠線や背景の色を濃くしてください。`, `The contrast between the field boundary (${control.boundary}) and the surrounding background (${control.background}) is ${control.ratio.toFixed(2)}:1, below 3:1. Darken the border or the background.`),
-        details: { ratio: Number(control.ratio.toFixed(2)), boundary: control.boundary, background: control.background },
+        message: certain
+          ? `${measured}${tr("欄は空です。同じ行にも、そのすぐ上と下にも、3:1 以上の差がある表示がありません。ラベルにあたるものが見えず、境界だけが欄の位置を示しているので、枠線や背景の色を濃くしてください。", " The field is empty, and nothing in the same row or just above or below it differs by 3:1 or more. No label is visible there and the boundary alone shows where the field is, so darken the border or the background.")}`
+          : `${measured}${control.doubts.map(boundaryDoubt).join(tr("", " "))}${tr("境界のほかに欄を見分ける手がかりがなければ、枠線や背景の色を濃くしてください。", " If nothing but the boundary identifies the field, darken the border or the background.")}`,
+        details: { ratio: Number(control.ratio.toFixed(2)), boundary: control.boundary, background: control.background, ...(certain ? {} : { doubts: control.doubts }) },
       });
     }
     checked.push("1.4.11");
@@ -808,6 +827,127 @@ async function probeInputs(
   return { findings, notes, complete };
 }
 
+function boundaryDoubt(doubt: BoundaryDoubt): string {
+  switch (doubt) {
+    case "inactive":
+      return tr("この欄は、aria-disabled や readonly によって操作できない状態かもしれません。操作できない部品は、1.4.11 の対象外です。", " The field may be inactive through aria-disabled or readonly. Inactive components are exempt from 1.4.11.");
+    case "content":
+      return tr("欄の中に、値、プレースホルダー、選択肢などの表示があります。それが欄の存在を示していれば、境界は必須ではありません。", " The field shows a value, a placeholder or options. If that content shows that the field is there, the boundary is not required.");
+    case "label":
+      return tr("欄には見えるラベルがあります。ラベルが欄の存在を示していれば、境界は必須ではありません。", " The field has a visible label. If the label shows that the field is there, the boundary is not required.");
+    case "wrapper":
+      return tr("欄を囲む要素が、枠線や影を持っています。それが欄の範囲を示しているかもしれません。", " An element enclosing the field has a border or a shadow, which may show the extent of the field.");
+    case "ua-default":
+      return tr("枠線と背景は、ブラウザの既定の見た目のままです。作成者が見た目を変えていない部品は、1.4.11 の対象外です。", " The border and background are the browser's default appearance. Components whose appearance the author has not modified are exempt from 1.4.11.");
+    case "nearby":
+      return tr("欄の近く (同じ行と、そのすぐ上と下) に、3:1 以上の差がある表示があります。ラベルなど、欄の位置を示すものかもしれません。", " Something near the field (in the same row, or just above or below it) differs by 3:1 or more. It may be a label or something else that shows where the field is.");
+    case "unmeasured":
+      return tr("欄の周りの画面を測れなかったため、近くに手がかりがないかを確かめられませんでした。", " The area around the field could not be measured, so whether something near it identifies it is unknown.");
+  }
+}
+
+/**
+ * 境界のコントラストが足りない入力欄について、不適合と言い切れない事情が残っていないかを確かめ、doubts に足す。
+ *
+ * 1.4.11 が求めるのは、部品を見分けるのに欠かせない視覚的な情報のコントラスト。
+ * 操作できない部品と、作成者が見た目を変えていない部品は対象外になる。
+ * https://www.w3.org/WAI/WCAG22/Understanding/non-text-contrast.html の図 45 は、不適合の例として次の欄を挙げる。
+ * ラベルなどの手がかりがなく、薄い枠線だけが存在を示す欄である。
+ * 同じ文書の「Boundaries」は、見える内容が部品の存在を示していれば、境界は必須ではないとする。
+ * そこで、図 45 と同じ状況だと確かめられたときだけ、不適合にする。
+ */
+async function confirmBoundaries(page: Page, controls: StaticReport["lowContrastControls"]): Promise<void> {
+  const candidates = controls.filter((control) => control.doubts.length === 0);
+  if (candidates.length === 0) return;
+  const authored = await authorStyledBoundaries(page, candidates.map((control) => control.selector)).catch(() => null);
+  const scroll = await page.evaluate(() => ({ x: window.scrollX, y: window.scrollY }));
+  for (const [index, control] of candidates.entries()) {
+    // 作成者の指定が見つからなければ、例外にあたるかもしれない。読み取れなかった場合も同じに扱う。
+    if (authored?.[index] !== true) {
+      control.doubts.push("ua-default");
+      continue;
+    }
+    const spread = await contrastAround(page, control.selector).catch(() => null);
+    if (spread === null) control.doubts.push("unmeasured");
+    else if (spread >= 3) control.doubts.push("nearby");
+  }
+  await page.evaluate(({ x, y }) => window.scrollTo({ left: x, top: y, behavior: "instant" }), scroll).catch(() => undefined);
+}
+
+/**
+ * 作成者のスタイルが、要素の枠線、背景、appearance のどれかを指定しているかを、要素ごとに返す。
+ * 算出された値は既定のスタイルと作成者のスタイルを区別しないので、適用された規則の出どころを読む。
+ */
+async function authorStyledBoundaries(page: Page, selectors: string[]): Promise<(boolean | null)[]> {
+  const BOUNDARY = /^(border|background|appearance$|-webkit-appearance$|all$)/;
+  const cdp = await page.context().newCDPSession(page);
+  try {
+    await cdp.send("DOM.enable");
+    await cdp.send("CSS.enable");
+    const { root } = await cdp.send("DOM.getDocument", { depth: 0 });
+    const results: (boolean | null)[] = [];
+    for (const selector of selectors) {
+      const { nodeId } = await cdp.send("DOM.querySelector", { nodeId: root.nodeId, selector }).catch(() => ({ nodeId: 0 }));
+      if (!nodeId) {
+        results.push(null);
+        continue;
+      }
+      const matched = await cdp.send("CSS.getMatchedStylesForNode", { nodeId });
+      const authorStyles = [matched.inlineStyle, ...(matched.matchedCSSRules ?? []).filter((match) => match.rule.origin === "regular").map((match) => match.rule.style)];
+      results.push(authorStyles.some((style) => style?.cssProperties.some((property) => BOUNDARY.test(property.name)) ?? false));
+    }
+    return results;
+  } finally {
+    await cdp.detach().catch(() => undefined);
+  }
+}
+
+/**
+ * 入力欄とその周りの画面で、いちばん明るい色といちばん暗い色のコントラスト比を返す。測れなければ null を返す。
+ * 3:1 に届かなければ、欄の境界も、ラベルやアイコンにあたるものも、はっきりとは見えていない。
+ * ラベルは、欄に関連付けられていなくても、見えていれば欄の存在を示す。そこで、ラベルが置かれる場所を広く測る。
+ * 横は、画面の幅いっぱい。同じ行の離れた位置にある項目名や説明が入る。
+ * 上は、欄の高さの 3 倍 (72px を下限にする)。欄の上に置く項目名や見出しが入る。
+ * 下は、欄の高さと同じ (24px を下限にする)。欄の下に置く説明が入る。
+ * これらの広さは WCAG の値ではない。広げるほど、不適合と言う場面が減る。
+ */
+async function contrastAround(page: Page, selector: string): Promise<number | null> {
+  const clip = await page.evaluate((target) => {
+    const el = document.querySelector(target);
+    if (!el) return null;
+    el.scrollIntoView({ block: "center", inline: "center", behavior: "instant" });
+    const rect = el.getBoundingClientRect();
+    const vw = document.documentElement.clientWidth;
+    const vh = document.documentElement.clientHeight;
+    // 欄の全体が画面に入っていなければ、測らない。
+    if (rect.width <= 0 || rect.height <= 0 || rect.left < 0 || rect.top < 0 || rect.right > vw || rect.bottom > vh) return null;
+    // 欄が別の要素に覆われていれば、写るのは欄ではない。
+    const hit = document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2);
+    if (hit !== el) return null;
+    const top = rect.top - Math.max(72, rect.height * 3);
+    const bottom = rect.bottom + Math.max(24, rect.height);
+    // 測りたい範囲が画面からはみ出し、その先にもページが続いていれば、測らない。横にスクロールするページも同じ。
+    const root = document.documentElement;
+    if ((top < 0 && window.scrollY > 0) || (bottom > vh && window.scrollY + vh < root.scrollHeight - 1) || root.scrollWidth > vw + 1) return null;
+    const y = Math.max(0, Math.floor(top));
+    return { x: 0, y, width: vw, height: Math.min(vh, Math.ceil(bottom)) - y };
+  }, selector);
+  if (!clip) return null;
+  const bitmap = decodePng(await page.screenshot({ clip, animations: "disabled", caret: "hide" }));
+  const channel = (value: number): number => {
+    const s = value / 255;
+    return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+  };
+  let darkest = 1;
+  let lightest = 0;
+  for (let i = 0; i < bitmap.data.length; i += 4) {
+    const luminance = 0.2126 * channel(bitmap.data[i]!) + 0.7152 * channel(bitmap.data[i + 1]!) + 0.0722 * channel(bitmap.data[i + 2]!);
+    if (luminance < darkest) darkest = luminance;
+    if (luminance > lightest) lightest = luminance;
+  }
+  return (lightest + 0.05) / (darkest + 0.05);
+}
+
 /** ブラウザ側で実行する。外側の変数は参照できない。 */
 function collectStatic(): StaticReport {
   const kikori = window.__kikori;
@@ -860,7 +1000,24 @@ function collectStatic(): StaticReport {
     }
     const best = candidates.map((c) => ({ ...c, ratio: ratio(c.color, around) })).sort((a, b) => b.ratio - a.ratio)[0]!;
     if (best.ratio < 3) {
-      lowContrastControls.push({ ...kikori.describe(el), ratio: best.ratio, boundary: best.label, background: `rgb(${around.slice(0, 3).join(", ")})` });
+      const doubts: StaticReport["lowContrastControls"][number]["doubts"] = [];
+      if (el.matches(":disabled, [aria-disabled='true'], [inert] *") || el.readOnly) doubts.push("inactive");
+      // select と日付の欄は、空でも選択肢や書式を表示する。
+      if (el.value !== "" || (el.placeholder ?? "").trim() !== "" || el.matches("select, input[type='date']")) doubts.push("content");
+      const labelledBy = (el.getAttribute("aria-labelledby") ?? "").split(/\s+/).map((id) => (id ? document.getElementById(id) : null));
+      const labels = [...Array.from(el.labels ?? []), ...labelledBy].filter((label): label is HTMLElement => label !== null);
+      if (labels.some((label) => kikori.isVisible(label) && (label.textContent ?? "").trim() !== "")) doubts.push("label");
+      // ほかの操作部品を含まない祖先は、この欄のための入れ物。その枠線や影は、欄の境界の役をしていることがある。
+      const CONTROLS = "a[href], button, input:not([type='hidden']), select, textarea, summary, [role='button'], [tabindex]";
+      for (let box = el.parentElement; box && box !== document.body && box.querySelectorAll(CONTROLS).length === 1; box = box.parentElement) {
+        const boxStyle = getComputedStyle(box);
+        const bordered = (["Top", "Right", "Bottom", "Left"] as const).some((side) => boxStyle[`border${side}Style`] !== "none" && parseFloat(boxStyle[`border${side}Width`]) > 0);
+        if (bordered || boxStyle.boxShadow !== "none" || boxStyle.outlineStyle !== "none") {
+          doubts.push("wrapper");
+          break;
+        }
+      }
+      lowContrastControls.push({ ...kikori.describe(el), ratio: best.ratio, boundary: best.label, background: `rgb(${around.slice(0, 3).join(", ")})`, doubts });
     }
   }
 

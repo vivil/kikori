@@ -215,8 +215,12 @@ function embedNote(embeds: EmbeddedPlayer[]): string {
 /** 1 ページで調べるメディアの数の上限 */
 const MAX_MEDIA = 10;
 
-export async function probeMedia(page: Page): Promise<MediaReport> {
-  return { ...(await page.evaluate(collectMedia, MAX_MEDIA)), streams: await streamsOf(page) };
+/**
+ * ページの動画と音声を調べる。
+ * only にセレクターを渡すと、その要素だけを調べる。ほかの要素は読み込まず、位置も動かさない。配信の一覧も取りにいかない。
+ */
+export async function probeMedia(page: Page, only?: string[]): Promise<MediaReport> {
+  return { ...(await page.evaluate(collectMedia, { limit: MAX_MEDIA, only: only ?? null })), streams: only ? [] : await streamsOf(page) };
 }
 
 /** メディアを、長さに対する割合の位置に動かす。動かせたら true を返す。 */
@@ -241,7 +245,7 @@ export async function seekMedia(page: Page, selector: string, fraction: number):
 }
 
 /** ブラウザ側で実行する。外側の変数は参照できない。 */
-async function collectMedia(limit: number): Promise<Omit<MediaReport, "streams">> {
+async function collectMedia({ limit, only }: { limit: number; only: string[] | null }): Promise<Omit<MediaReport, "streams">> {
   const kikori = window.__kikori;
   const clean = (value: string | null | undefined, max: number): string => (value ?? "").replace(/\s+/g, " ").trim().slice(0, max);
   const wait = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
@@ -392,7 +396,9 @@ async function collectMedia(limit: number): Promise<Omit<MediaReport, "streams">
   };
 
   const media: MediaInfo[] = [];
-  for (const el of Array.from(document.querySelectorAll<HTMLMediaElement>("video, audio")).slice(0, limit)) {
+  const wanted = only?.map((selector) => document.querySelector(selector)) ?? null;
+  const targets = Array.from(document.querySelectorAll<HTMLMediaElement>("video, audio")).filter((el) => wanted === null || wanted.includes(el));
+  for (const el of targets.slice(0, limit)) {
     const tag = el.tagName.toLowerCase() as "video" | "audio";
     const base = {
       selector: kikori.selector(el),

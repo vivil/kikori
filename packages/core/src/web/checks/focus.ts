@@ -4,7 +4,7 @@ import { assertSupported, withPage } from "../page.js";
 import { changedOutsideMotion, decodePng, measureChange, type Bitmap, type ChangeMeasure } from "../pixels.js";
 import { SC, summarize, type CheckResult, type Finding } from "../../types.js";
 import type { ElementInfo } from "../helpers.js";
-import { collectListeners } from "../listeners.js";
+import { collectListeners, collectListenerTypes } from "../listeners.js";
 
 export interface FocusOptions {
   url: string;
@@ -32,6 +32,8 @@ type FocusState =
       revisit: boolean;
       info: ElementInfo;
       isFrame: boolean;
+      /** 日付の欄や、操作部品を表示した動画のように、ブラウザが中に複数の Tab の停止位置を作る要素か */
+      innerStops: boolean;
       /** 文字入力ができる要素か。キャレットがフォーカスの手がかりになりうる。 */
       editable: boolean;
       /** 要素自体が極小または透明で、見た目は別の要素が担っている */
@@ -79,6 +81,8 @@ interface SequenceEntry {
 
 const MAX_REPORTED = 20;
 const MAX_FRAME_STEPS = 50;
+/** ブラウザが中に Tab の停止位置を作る要素 (日付の欄など) で、同じ要素にとどまることを許す回数 */
+const MAX_INNER_STEPS = 12;
 
 export async function checkKeyboardFocus(options: FocusOptions): Promise<CheckResult> {
   assertSupported("check_keyboard_focus");
@@ -89,8 +93,11 @@ export async function checkKeyboardFocus(options: FocusOptions): Promise<CheckRe
     const findings: Finding[] = [];
     const notes: string[] = [];
     const sequence: SequenceEntry[] = [];
+    /** sequence の各要素の、ページ内で記憶している番号 */
+    const indexes: number[] = [];
     let previous: Extract<FocusState, { kind: "element" }> | undefined;
     let frameSteps = 0;
+    let innerSteps = 0;
     // スクリプト、動画、GIF などで動き続ける部分があると、フォーカスの有無と関係なく画面が変わる。
     // そうしたページかどうかを、先に 2 枚撮り比べて確かめておく。
     const still = { animations: "disabled", caret: "hide" } as const;
@@ -151,19 +158,13 @@ export async function checkKeyboardFocus(options: FocusOptions): Promise<CheckRe
         continue;
       }
       frameSteps = 0;
+      // 日付の欄などは、中の部品を Tab で移る間、外側からは同じ要素に見える。中を通り抜けるまで押し続ける。
+      if (state.innerStops && previous?.index === state.index && ++innerSteps <= MAX_INNER_STEPS) continue;
+      innerSteps = 0;
 
       if (previous && previous.index === state.index) {
         // Tab を押しても、同じ要素にフォーカスが戻ってくる。
-        findings.push({
-          sc: SC.noKeyboardTrap,
-          severity: "review",
-          selector: state.info.selector,
-          message: tr(
-            "Tab キーを押しても、フォーカスがこの要素から動きません。別のキーで抜けられるか、その方法が利用者に伝わっているか確認してください。",
-            "Pressing Tab does not move focus away from this element. Check that another key lets users leave, and that they are told how.",
-          ),
-          details: { loop: [state.info.selector] },
-        });
+        findings.push(await trapFinding(page, state.info.selector, [state.index], [state.info.selector]));
         break;
       }
 
@@ -172,18 +173,12 @@ export async function checkKeyboardFocus(options: FocusOptions): Promise<CheckRe
           completed = true;
         } else {
           const loopStart = sequence.findIndex((s) => s.selector === state.info.selector);
-          const loop = sequence.slice(loopStart).map((s) => s.selector);
-          findings.push({
-            sc: SC.noKeyboardTrap,
-            severity: "review",
-            selector: state.info.selector,
-            message: tr(`Tab キーでフォーカスが ${loop.length} 個の要素の間を巡り、ページの残りへ進めません。モーダルダイアログのように意図した挙動であれば、Esc キーなどで抜けられるか確認してください。`, `Tab cycles focus among ${loop.length} elements and cannot reach the rest of the page. If this is intended, as in a modal dialog, check that Esc or another key leaves it.`),
-            details: { loop },
-          });
+          findings.push(await trapFinding(page, state.info.selector, indexes.slice(loopStart), sequence.slice(loopStart).map((s) => s.selector)));
         }
         break;
       }
 
+      indexes.push(state.index);
       sequence.push({ step: sequence.length + 1, selector: state.info.selector, tag: state.info.tag, role: state.info.role, text: state.info.text });
 
       if (state.isFrame) {
@@ -318,10 +313,181 @@ function droppedFocusFindings(lost: ElementInfo): Finding[] {
   ];
 }
 
+/** 抜け出す方法を試す領域の、要素の数の上限。これより大きい領域では試さない。 */
+const MAX_TRAP_SIZE = 10;
+/** キーを押してから、フォーカスの位置を読むまでに待つ時間 (ミリ秒)。スクリプトがフォーカスを引き戻すのを待つ。 */
+const EXIT_WAIT_MS = 100;
+/** End キーを押してから、スクロールが終わるのを待つ時間 (ミリ秒)。なめらかに動くページでも足りる長さにする。 */
+const SCROLL_WAIT_MS = 600;
+/**
+ * キーボードの操作では発生しないイベントと、フォーカスの移動そのもののイベント。
+ * ページにある処理がこれらだけなら、スクリプトは押されたキーを知ることができない。
+ */
+const NOT_FROM_KEYS = /^(focus|blur|focusin|focusout|load|DOMContentLoaded|readystatechange|pageshow|error|resize|wheel|message)$|^(mouse|pointer|touch|animation|transition|device)/;
+
+/**
+ * Tab キーで出られない領域について、2.1.2 の指摘を作る。
+ *
+ * 2.1.2 は、矢印キー、Tab キー、そのほかの標準的な方法で抜けられれば満たされる。
+ * それ以外の方法が要るときは、その方法が利用者に知らされていなければならない。
+ * https://www.w3.org/WAI/WCAG22/Understanding/no-keyboard-trap.html は、標準的な方法の例に Esc キーを挙げている。
+ * そこで、Shift+Tab、Esc、矢印キー、End キーを実際に押して確かめる。
+ * どれでも抜けられず、ほかの抜け方が存在しえないときだけ、不適合にする。その場合、知らせるべき方法がそもそもない。
+ * ほかの抜け方が存在しえないと言えるのは、次のすべてにあたるとき。
+ * ページに、キー入力やクリックを受け取る処理がない。
+ * 領域の要素が、キーで変わる値を持たない。値があれば、処理がなくても、スクリプトはフォーカスが離れるときに値を読める。
+ * 領域の要素が、押すと別の動きをする要素 (リンクなど) でない。
+ */
+async function trapFinding(page: Page, selector: string, loop: number[], selectors: string[]): Promise<Finding> {
+  const single = loop.length === 1;
+  const subject = single
+    ? tr("Tab キーを押しても、フォーカスがこの要素から動きません。", "Pressing Tab does not move focus away from this element.")
+    : tr(`Tab キーでフォーカスが ${loop.length} 個の要素の間を巡り、ページの残りへ進めません。`, `Tab cycles focus among ${loop.length} elements and cannot reach the rest of the page.`);
+  if (loop.length > MAX_TRAP_SIZE) {
+    return {
+      sc: SC.noKeyboardTrap,
+      severity: "review",
+      selector,
+      message: `${subject}${tr("モーダルダイアログのように意図した挙動であれば、Esc キーなどで抜けられるか確認してください。", " If this is intended, as in a modal dialog, check that Esc or another key leaves it.")}`,
+      details: { loop: selectors },
+    };
+  }
+
+  const probe = await tryStandardExits(page, loop).catch(() => ({ exit: "unknown", tried: [] as string[] }));
+  const details = { loop: selectors, exit: probe.exit, tried: probe.tried };
+  if (probe.exit !== null) {
+    return {
+      sc: SC.noKeyboardTrap,
+      severity: "review",
+      selector,
+      message:
+        probe.exit === "unknown"
+          ? `${subject}${tr("抜け出す方法を試している間にページが変わったため、確かめられませんでした。別のキーで抜けられるか、その方法が利用者に伝わっているか確認してください。", " The page changed while ways out were being tried, so this could not be confirmed. Check that another key lets users leave, and that they are told how.")}`
+          : `${subject}${tr(`${probe.exit} を押すと、フォーカスは外へ移りました。この方法で利用者がページの残りへ進めるか確認してください。`, ` Pressing ${probe.exit} moved focus out. Check that this lets users reach the rest of the page.`)}`,
+      details,
+    };
+  }
+
+  const tried = probe.tried.join(tr("、", ", "));
+  const doubts: string[] = [];
+  const nature = await page.evaluate(describeTrap, loop).catch(() => null);
+  const listeners = await collectListenerTypes(page).catch(() => null);
+  if (!nature || !listeners) {
+    doubts.push(tr("ページにあるイベントの処理を読み取れませんでした。", "The event handlers on the page could not be read."));
+  } else {
+    if (listeners.delegated || listeners.types.some((type) => !NOT_FROM_KEYS.test(type))) doubts.push(tr("ページは、キー入力やクリックを受け取る処理を持っています。", "The page has handlers that receive key presses or clicks."));
+    if (nature.stateful) doubts.push(tr("この中には、入力欄、チェックボックス、スクロールする領域のように、キーで値や位置が変わる要素があります。値や位置によってフォーカスを放す作りかもしれません。", "Some of these elements, such as fields, checkboxes or scrolling areas, hold a value or a position that keys change. Focus may be released depending on it."));
+    if (nature.activatable) doubts.push(tr("この中には、リンクやフォームの部品のように、押すと別の動きをする要素があります。", "Some of these elements, such as links or form controls, do something else when activated."));
+    if (nature.accesskey) doubts.push(tr("ページには accesskey 属性があります。", "The page uses the accesskey attribute."));
+  }
+  if (doubts.length > 0) {
+    return {
+      sc: SC.noKeyboardTrap,
+      severity: "review",
+      selector,
+      message: `${subject}${tr(
+        `${tried} を試しても、フォーカスは外へ出ませんでした。${doubts.join("")}このため、ほかの操作で抜けられる可能性が残ります。その方法があり、利用者に知らされているかを確認してください。どちらかが欠けていれば不適合です。`,
+        ` Trying ${tried} did not move focus out. ${doubts.join(" ")} So another way out may exist. Check that there is one and that users are told about it; if either is missing, this fails.`,
+      )}`,
+      details,
+    };
+  }
+  return {
+    sc: SC.noKeyboardTrap,
+    severity: "fail",
+    selector,
+    message: `${subject}${tr(
+      `${tried} を試しても、フォーカスは外へ出ませんでした。ページにはキー入力やクリックを受け取る処理がなく、${single ? "この要素" : "これらの要素"}はキーで変わる値も持ちません。このため、ほかのキーで抜ける方法もありません。フォーカスを引き戻す処理を取り除いてください。時間がたつと引き戻しが止まるかどうかは、確かめていません。`,
+      ` Trying ${tried} did not move focus out. The page has no handler that receives key presses or clicks, and ${single ? "this element holds" : "these elements hold"} no value that a key changes, so no other key can free focus either. Remove the code that pulls focus back. Whether the pulling back stops by itself after a while was not checked.`,
+    )}`,
+    details,
+  };
+}
+
+/**
+ * 標準的な方法で領域から抜けられるかを、実際にキーを押して確かめる。抜けられたら、そのキーを返す。
+ * フォーカスがブラウザの側 (アドレスバーなど) へ出た場合も、抜けられたとみなす。ページはそこからフォーカスを引き戻せない。
+ */
+async function tryStandardExits(page: Page, loop: number[]): Promise<{ exit: string | null; tried: string[] }> {
+  const tried: string[] = [];
+  const press = async (key: string, label = key): Promise<boolean> => {
+    if (!tried.includes(label)) tried.push(label);
+    await page.keyboard.press(key);
+    await page.waitForTimeout(EXIT_WAIT_MS);
+    return page.evaluate(leftTrap, loop);
+  };
+  await page.evaluate(() => window.__kikoriBlurOut?.splice(0));
+  // 領域のどの要素から押しても出られないことを確かめるため、要素の数より 1 回多く押す。
+  const rounds = loop.length + 1;
+  for (let i = 0; i < rounds; i++) if (await press("Tab")) return { exit: "Tab", tried };
+  for (let i = 0; i < rounds; i++) if (await press("Shift+Tab")) return { exit: "Shift+Tab", tried };
+  if (await press("Escape")) return { exit: "Escape", tried };
+  // Esc を押したあとの Tab でだけ抜けられる作りもある (コードエディターなど)。
+  for (let i = 0; i < rounds; i++) if (await press("Tab", "Escape → Tab")) return { exit: "Escape → Tab", tried };
+  await page.keyboard.press("Escape");
+  for (let i = 0; i < rounds; i++) if (await press("Shift+Tab", "Escape → Shift+Tab")) return { exit: "Escape → Shift+Tab", tried };
+  for (let i = 0; i < loop.length; i++) {
+    for (const arrow of ["ArrowDown", "ArrowRight", "ArrowUp", "ArrowLeft"]) if (await press(arrow)) return { exit: arrow, tried };
+    // 領域の次の要素へ移って、そこでも矢印キーを試す。
+    if (loop.length > 1 && (await press("Tab"))) return { exit: "Tab", tried };
+  }
+  // スクリプトは、キーの処理がなくても、フォーカスが離れるときにページのスクロール位置を読める。
+  // 末尾まで読むと放す作りを見落とさないよう、End キーで末尾へ送ってから、もう一度試す。
+  if (await page.evaluate(() => (document.scrollingElement?.scrollHeight ?? 0) > (document.scrollingElement?.clientHeight ?? 0) + 1)) {
+    await page.keyboard.press("End");
+    await page.waitForTimeout(SCROLL_WAIT_MS);
+    for (let i = 0; i < rounds; i++) if (await press("Tab", "End → Tab")) return { exit: "End → Tab", tried };
+    for (let i = 0; i < rounds; i++) if (await press("Shift+Tab", "End → Shift+Tab")) return { exit: "End → Shift+Tab", tried };
+  }
+  return { exit: null, tried };
+}
+
+/** ブラウザ側で実行する。直前のキーで、フォーカスが領域の外へ出たかを返す。 */
+function leftTrap(loop: number[]): boolean {
+  const seen = window.__kikoriFocus?.seen ?? [];
+  const members = loop.map((index) => seen[index]);
+  // 移る先の要素がないままフォーカスを失ったのなら、フォーカスは文書の外へ出ている。
+  const out = window.__kikoriBlurOut?.splice(0) ?? [];
+  if (out.some((el) => members.includes(el))) return true;
+  let active: Element | null = document.activeElement;
+  while (active?.shadowRoot?.activeElement) active = active.shadowRoot.activeElement;
+  return !active || !members.includes(active);
+}
+
+/** ブラウザ側で実行する。領域の要素と、ページの作りのうち、キーの処理がなくても抜け道になりうるものを調べる。 */
+function describeTrap(loop: number[]): { activatable: boolean; stateful: boolean; accesskey: boolean } {
+  const seen = window.__kikoriFocus?.seen ?? [];
+  // 押すとページを移る要素、中に別の文書や部品を持つ要素、フォームを送信しうる要素。
+  const ACTIVE = "a[href], area[href], summary, iframe, frame, object, embed, audio, video, input[type='file'], [popovertarget], [commandfor]";
+  const activatable = loop.some((index) => {
+    const el = seen[index];
+    if (!el) return true;
+    return el.matches(ACTIVE) || el.shadowRoot !== null || el.tagName.includes("-") || (el as HTMLInputElement).form != null;
+  });
+  // キーで値が変わる要素と、キーでスクロールする領域。フォーカスが離れるときの処理は、キーの処理がなくても、その値や位置を読める。
+  const scrolls = (box: Element): boolean => {
+    const style = getComputedStyle(box);
+    const can = (overflow: string): boolean => overflow === "auto" || overflow === "scroll";
+    return (can(style.overflowY) && box.scrollHeight > box.clientHeight) || (can(style.overflowX) && box.scrollWidth > box.clientWidth);
+  };
+  const stateful = loop.some((index) => {
+    const el = seen[index];
+    if (!el) return true;
+    if (el instanceof HTMLInputElement) return !["button", "submit", "reset", "image"].includes(el.type);
+    if (el instanceof HTMLTextAreaElement || el instanceof HTMLSelectElement || (el as HTMLElement).isContentEditable) return true;
+    // ページ全体のスクロールは、End キーを押して確かめている。ここでは、その内側の領域を見る。
+    for (let box: Element | null = el; box && box !== document.documentElement; box = box.parentElement) if (scrolls(box)) return true;
+    return false;
+  });
+  return { activatable, stateful, accesskey: document.querySelector("[accesskey]") !== null };
+}
+
 declare global {
   interface Window {
     /** Tab を押してからフォーカスを受けた要素 */
     __kikoriFocusin?: Element[];
+    /** 移る先の要素がないままフォーカスを失った要素。フォーカスが文書の外へ出たときに増える。 */
+    __kikoriBlurOut?: Element[];
   }
 }
 
@@ -333,6 +499,15 @@ function recordFocusin(): void {
   // focusin は、要素が focus の処理の中でフォーカスを外すと発生しないことがある。
   // focus を捕捉の段階で聞けば、要素自身の処理より先に記録できる。
   document.addEventListener("focus", (event) => log.push(event.target as Element), true);
+  const out: Element[] = [];
+  window.__kikoriBlurOut = out;
+  document.addEventListener(
+    "blur",
+    (event) => {
+      if (!event.relatedTarget) out.push(event.target as Element);
+    },
+    true,
+  );
 }
 
 /** ブラウザ側で実行する。直前の Tab でフォーカスを受け、もう手放している要素があれば、その情報を返す。 */
@@ -823,6 +998,7 @@ function inspectFocus(): FocusState {
     revisit,
     info: kikori.describe(el),
     isFrame: el.tagName === "IFRAME" || el.tagName === "FRAME",
+    innerStops: el.matches("input[type='date'], input[type='time'], input[type='datetime-local'], input[type='month'], input[type='week'], video[controls], audio[controls]"),
     editable,
     visuallyHidden,
     pinned,

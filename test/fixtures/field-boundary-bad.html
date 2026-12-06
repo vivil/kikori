@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>境界だけが頼りの入力欄</title>
+<style>
+  body { background: #fff; color: #222; }
+  .gap { margin: 120px 0; }
+  /* 白地に #ddd は約 1.36:1。 */
+  #faint { border: 1px solid #ddd; background: #fff; }
+  /* 枠線がなく、背景の色だけで示す欄。白地に #f4f4f4 は約 1.1:1。 */
+  #tinted { border: 0; background: #f4f4f4; }
+</style>
+</head>
+<body>
+<main>
+  <h1>境界だけが頼りの入力欄</h1>
+  <!-- どちらの欄も空で、見えるラベルもプレースホルダーもない。欄の位置を示すものは境界だけ。 -->
+  <div class="gap"><input id="faint" type="text" aria-label="検索する語"></div>
+  <div class="gap"><input id="tinted" type="text" aria-label="絞り込む語"></div>
+</main>
+</body>
+</html>

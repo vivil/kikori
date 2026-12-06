@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>入力するまで先へ進めない欄</title>
+</head>
+<body>
+<main>
+  <h1>入力するまで先へ進めない欄</h1>
+  <p><a id="before" href="#a">手前のリンク</a></p>
+  <p id="hint">この欄は必須です。文字を入力すると、次へ進めます。</p>
+  <!-- キー入力を受け取る処理はない。フォーカスが離れるときに欄の値を読み、空なら引き戻す。抜け方は上の文で案内している。 -->
+  <p><label for="name">お名前</label> <input id="name" type="text" aria-describedby="hint" onblur="if (this.value === '') setTimeout(() => this.focus(), 10)"></p>
+  <p><a id="after" href="#b">奥のリンク</a></p>
+</main>
+</body>
+</html>

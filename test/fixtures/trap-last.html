@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>最後の要素がフォーカスを引き戻すページ</title>
+</head>
+<body>
+<main>
+  <h1>最後の要素がフォーカスを引き戻すページ</h1>
+  <p><a id="before" href="#a">手前のリンク</a></p>
+  <!-- 文書の最後の要素。Tab を押すとフォーカスはブラウザの側へ出るので、ページは引き戻せない。 -->
+  <p><button id="last" type="button" onblur="setTimeout(() => this.focus(), 10)">最後のボタン</button></p>
+</main>
+</body>
+</html>
