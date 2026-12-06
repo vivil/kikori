@@ -21,6 +21,22 @@ export interface InteractionOptions {
 
 const POINTER_EVENTS = ["dragstart", "touchmove", "gesturestart", "gesturechange", "gestureend", "mousedown", "pointerdown", "touchstart", "devicemotion", "deviceorientation"];
 
+/**
+ * 認知機能のテストの候補。kind は見つけた手がかりの種類を表す。
+ * - captcha-markup: CAPTCHA のサービスや、captcha を含む class、id
+ * - captcha-wording: 「画像認証」「ロボットではありません」などの文言
+ * - arithmetic: 計算の問い
+ * - partial-secret: パスワードなどの一部の文字だけを入れさせる問い
+ * - image-beside-field: パスワードなどの欄があるフォームで、入力欄の隣にある、説明のない画像
+ */
+interface CognitiveTest extends ElementInfo {
+  kind: "captcha-markup" | "captcha-wording" | "arithmetic" | "partial-secret" | "image-beside-field";
+  /** 手がかりになった文言。文言によらない候補では空 */
+  matched: string;
+  /** 同じフォームに、パスワードなどの欄やログインの文言があるか */
+  authContext: boolean;
+}
+
 interface StaticReport {
   lowContrastControls: (ElementInfo & { ratio: number; boundary: string; background: string })[];
   fastAnimations: (ElementInfo & { periodMs: number })[];
@@ -36,7 +52,7 @@ interface StaticReport {
   /** パスワードの入力欄と、その入力を妨げる指定 */
   passwordFields: (ElementInfo & { autocompleteOff: boolean; pasteBlocked: boolean })[];
   /** 画像の文字を読ませるなど、認知機能のテストを課していそうな要素 */
-  captchas: ElementInfo[];
+  cognitiveTests: CognitiveTest[];
   /** target="_blank" などで新しいウィンドウを開くリンク。warned は、名前や説明に新しいウィンドウで開くことが書かれているか */
   newWindowLinks: (ElementInfo & { warned: boolean })[];
 }
@@ -252,7 +268,7 @@ export async function checkInteraction(options: InteractionOptions): Promise<Che
     // --- 3.3.8 / 3.3.9: 認証で、覚える・書き写す・解くことを強いていないか ---
     // パスワードの欄も CAPTCHA も、入力を受け付ける部品もなければ、認証の手順はない。
     // 部品があれば、確認コードや秘密の質問のように、パスワードを使わない認証がありうるので、該当しないとは言わない。
-    if (report.passwordFields.length === 0 && report.captchas.length === 0) {
+    if (report.passwordFields.length === 0 && report.cognitiveTests.length === 0) {
       if (report.formControls === 0 && report.customControls === 0) inapplicable.push("3.3.8", "3.3.9");
     } else {
       for (const field of report.passwordFields) {
@@ -280,18 +296,14 @@ export async function checkInteraction(options: InteractionOptions): Promise<Che
           });
         }
       }
-      for (const captcha of report.captchas.slice(0, MAX_REPORTED)) {
-        // 物体の認識による認証は、最低限の基準 (AA) では例外として認められるが、高度な基準 (AAA) では認められない。
+      for (const candidate of report.cognitiveTests.slice(0, MAX_REPORTED)) {
         for (const sc of [SC.accessibleAuthentication, SC.accessibleAuthenticationEnhanced]) {
           findings.push({
             sc,
             severity: "review",
-            selector: captcha.selector,
-            message: tr(
-              "CAPTCHA のような、認知機能のテストに見える要素があります。文字の読み取りやパズルを課す場合は、それに頼らない認証の手段があるか確認してください。",
-              "This looks like a cognitive function test, such as a CAPTCHA. If it asks users to read characters or solve a puzzle, check that there is a way to authenticate that does not depend on it.",
-            ),
-            details: { text: captcha.text },
+            selector: candidate.selector,
+            message: cognitiveTestMessage(candidate, sc.id === "3.3.9"),
+            details: { text: candidate.text, kind: candidate.kind, matched: candidate.matched, authContext: candidate.authContext },
           });
         }
       }
@@ -366,6 +378,50 @@ export async function checkInteraction(options: InteractionOptions): Promise<Che
   // 見つけられるのは宣言された動きだけなので、何も見つからなくても、調べたとは言わない。
   const findings = [...result.findings, ...motions.slice(0, MAX_REPORTED).map(motionFinding)];
   return { ...result, findings, summary: summarize(findings) };
+}
+
+/**
+ * 認知機能のテストの候補に付けるメッセージ。
+ * 候補は不適合にしない。達成基準は、別の認証の手段か、入力を助ける仕組みがあれば満たせる。
+ * 物体の認識と、本人が登録した非テキストコンテンツの例外は 3.3.8 だけにあり、3.3.9 にはない。
+ * https://www.w3.org/WAI/WCAG22/Understanding/accessible-authentication-minimum.html
+ * https://www.w3.org/WAI/WCAG22/Understanding/accessible-authentication-enhanced.html
+ */
+function cognitiveTestMessage(candidate: CognitiveTest, enhanced: boolean): string {
+  const clueJa = candidate.matched === "" ? "" : `手がかりは「${candidate.matched}」です。`;
+  const clueEn = candidate.matched === "" ? "" : ` The clue is "${candidate.matched}".`;
+  const scopeJa = candidate.authContext ? "" : "認証の手順でなければ、この達成基準の対象ではありません。";
+  const scopeEn = candidate.authContext ? "" : " If this is not a step of authentication, the criterion does not apply.";
+  if (candidate.kind === "arithmetic") {
+    return tr(
+      `計算の問いに見える入力欄があります。${clueJa}計算は認知機能のテストです。認証の手順の一部なら、計算に頼らない認証の手段があるか確認してください。${scopeJa}`,
+      `This field looks like an arithmetic question.${clueEn} A calculation is a cognitive function test. If it is a step of authentication, check that there is a way to authenticate that does not depend on it.${scopeEn}`,
+    );
+  }
+  if (candidate.kind === "partial-secret") {
+    // F109: パスワードやコードを、作ったときと違う形で入れさせると、別の手段がないかぎり不適合になる。
+    // https://www.w3.org/WAI/WCAG22/Techniques/failures/F109
+    return tr(
+      `パスワードなどの一部の文字だけを入力させているように見えます。${clueJa}この形では、パスワード管理ツールや貼り付けを使えません。これに頼らない認証の手段がなければ不適合です (F109)。別の手段があるか確認してください。${scopeJa}`,
+      `This looks like a request for selected characters of a password or code.${clueEn} A password manager or paste cannot fill it in this form. It is a failure unless there is another way to authenticate (F109). Check whether there is one.${scopeEn}`,
+    );
+  }
+  const exceptionJa = enhanced
+    ? "3.3.9 には、物体の認識と、本人が登録した画像の例外がありません。"
+    : "物体を見分けるだけのテストと、本人が登録した画像を選ぶテストは、3.3.8 の例外です。";
+  const exceptionEn = enhanced
+    ? " 3.3.9 has no exception for object recognition or for images the user provided."
+    : " A test that only asks users to recognise objects, or to pick an image they provided, is an exception in 3.3.8.";
+  if (candidate.kind === "image-beside-field") {
+    return tr(
+      `パスワードなどの欄があるフォームで、入力欄の隣に、説明のない画像があります。画像の文字を書き写させる入力欄かもしれません。そうであれば、それに頼らない認証の手段があるか確認してください。${exceptionJa}`,
+      `In a form that has a password or one-time-code field, there is an image with no description next to this field. The field may ask users to transcribe characters from the image. If so, check that there is a way to authenticate that does not depend on it.${exceptionEn}`,
+    );
+  }
+  return tr(
+    `CAPTCHA のような、認知機能のテストに見える要素があります。${clueJa}文字の読み取りやパズルを課す場合は、それに頼らない認証の手段があるか確認してください。${exceptionJa}${scopeJa}`,
+    `This looks like a cognitive function test, such as a CAPTCHA.${clueEn} If it asks users to read characters or solve a puzzle, check that there is a way to authenticate that does not depend on it.${exceptionEn}${scopeEn}`,
+  );
 }
 
 /** 動きを減らす設定でも止まらなかった動きを、要確認として伝える。欠かせない動きかどうかは、機械的には決められない。 */
@@ -823,6 +879,210 @@ function collectStatic(): StaticReport {
     if (box.width > 0 && box.height > 0 && getComputedStyle(effect.target).display !== "none") fastAnimations.push({ ...kikori.describe(effect.target), periodMs: period });
   }
 
+  // --- 3.3.8 / 3.3.9: 認知機能のテストの候補 ---
+  // 認知機能のテストは、覚える、書き写す、計算する、パズルを解くといった作業を指す。
+  // 氏名、メールアドレス、電話番号を入れることは、認知機能のテストに数えない。
+  // https://www.w3.org/WAI/WCAG22/Understanding/accessible-authentication-minimum.html
+  const collectCognitiveTests = (): CognitiveTest[] => {
+    const CAPTCHA_MARKUP =
+      "iframe[src*='recaptcha'], iframe[src*='hcaptcha'], iframe[src*='turnstile'], .g-recaptcha, .h-captcha, .cf-turnstile, [class*='captcha' i], [id*='captcha' i], img[alt*='captcha' i]";
+    // 「キャプチャ」だけでは、画面の写し (スクリーンキャプチャ) と区別できないので、数えない。
+    const CAPTCHA_NAME = [/画像認証|認証画像|キャプチャ認証/, /\bcaptcha\b/i];
+    const CAPTCHA_WORDING = [
+      ...CAPTCHA_NAME,
+      /ロボットではありません|ロボットではない/,
+      /画像(の中|内|の|に表示|に書かれ|に見え|で表示)[^。]{0,12}(文字|数字|英数字)/,
+      /\bnot a robot\b|\b(prove|verify|confirm) (that )?you(['’]re| are) (a )?human\b|\bare you (a )?human\b/i,
+      /\b(type|enter|input|write|copy|retype)\b[^.]{0,30}\b(characters?|letters?|text|numbers?|digits?|code|words?)\b[^.]{0,30}\b(in|from) the (image|picture)\b|\b(image|picture) verification\b|\b(security|verification) image\b/i,
+    ];
+    // 計算の問い。引き算と割り算の記号は、日付や番号の区切りにも使われるので、等号か疑問符が続くときだけ数える。
+    const ARITHMETIC = [
+      /\d+\s*[+＋×✕*＊÷]\s*\d+\s*(=|＝|は|の(答|こた)え|[?？])/,
+      /\d+\s*[-−－/／xX]\s*\d+\s*(=|＝|[?？])/,
+      /\d+\s*(足す|たす|引く|ひく|掛ける|かける|割る|わる)\s*\d+/,
+      /\b(\d+|zero|one|two|three|four|five|six|seven|eight|nine|ten)\s+(plus|minus|times|multiplied by|divided by)\s+(\d+|zero|one|two|three|four|five|six|seven|eight|nine|ten)\b/i,
+    ];
+    // パスワードなどの一部の文字を入れさせる問い (F109)。
+    // 「1 文字目は英字」「the first character must be a letter」のような入力の決まりは、問いではないので除く。
+    // 英語の first、second、last は氏名や電話番号の欄にも出るので、文字の単位に直接かかるときだけ数える。
+    const ORDINAL_EN = "(?:\\d+(?:st|nd|rd|th)|first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|last)";
+    const PARTIAL_JA = [/([0-9０-９]+|[一二三四五六七八九十]+)\s*(文字目|桁目|番目の(文字|数字|桁))(?!\s*(は(?!何|なん)|が|から|まで|以降))/];
+    const PARTIAL_EN = [
+      new RegExp(`\\b${ORDINAL_EN}(?:(?:\\s*,\\s*(?:and\\s+)?|\\s+and\\s+|\\s+or\\s+|\\s*&\\s*)${ORDINAL_EN})*\\s+(?:characters?|letters?|digits?)\\b(?!\\s+(?:must|should|has|have|needs?|cannot|can['’]?t|may|is|are)\\b)`, "i"),
+      /\b(characters?|letters?|digits?)\s+\d+(\s*(,\s*(and\s+)?|\s+and\s+|\s*&\s*)\d+)+/i,
+    ];
+    const SECRET = /パスワード|暗証|合言葉|合い言葉|あいことば|秘密|パスフレーズ|\b(pin|password|passcode|passphrase|passnumber|secret|memorable|security (word|code|number|phrase))\b/i;
+    // 「認証」だけでは、製品の認証や規格の認証の話と区別できないので、数えない。
+    const AUTH_WORDING = /ログイン|ログオン|サインイン|本人確認|[2２二]\s*(段階|要素)認証|多要素認証|\b(log ?in|log ?on|sign ?in|authenticat\w*|two[- ]factor|2fa|verify your identity)\b/i;
+    // 利用者を見分ける項目や、認証と関係のない項目。認知機能のテストに数えない。
+    const IDENTIFIER = /user|login|mail|account|name|phone|tel|address|zip|postal|search|keyword|ユーザー|メール|アカウント|会員|番号|店番|名|電話|住所|郵便|検索|キーワード|\bid\b/i;
+    // 画像の代替テキストが、コードや文字を表すと述べている。
+    const CODE_ALT = /コード|文字|数字|\b(code|characters?|letters?|digits?|verif\w*)\b/i;
+
+    const clean = (value: string | null | undefined): string => (value ?? "").replace(/\s+/g, " ").trim();
+    const byIds = (ids: string | null): string =>
+      (ids ?? "")
+        .split(/\s+/)
+        .map((id) => (id ? clean(document.getElementById(id)?.textContent) : ""))
+        .join(" ");
+    const match = (patterns: RegExp[], value: string): string => {
+      for (const pattern of patterns) {
+        const m = pattern.exec(value);
+        if (m) return m[0].slice(0, 60);
+      }
+      return "";
+    };
+
+    const FIELDS = "input:not([type='hidden']):not([type='submit']):not([type='button']):not([type='reset']):not([type='image']):not([type='file']):not([type='radio']), select";
+    type Field = HTMLInputElement | HTMLSelectElement;
+    const fieldsIn = (root: ParentNode): Field[] => Array.from(root.querySelectorAll<Field>(FIELDS)).filter((el) => !el.disabled && kikori.isVisible(el));
+
+    // 認証の文脈。同じフォームにパスワードなどの欄があれば "field"、ログインの文言だけがあれば "wording" を返す。
+    // form 要素などで囲まれていない入力欄は、どこまでが同じフォームか分からないので、文脈なしとする。
+    // フォームの外の見出しとタイトルは、フォームが 1 つだけのページで見る。
+    type Context = "field" | "wording" | "";
+    const pageWording = document.forms.length === 1 ? `${document.title} ${Array.from(document.querySelectorAll("h1")).map((el) => el.textContent).join(" ")}` : "";
+    const contextCache = new Map<Element, Context>();
+    const authContext = (el: Element): Context => {
+      const scope = el.closest("form, [role='form'], dialog, [role='dialog']");
+      if (scope === null) return "";
+      const cached = contextCache.get(scope);
+      if (cached !== undefined) return cached;
+      const said = [
+        scope.getAttribute("aria-label"),
+        byIds(scope.getAttribute("aria-labelledby")),
+        ...Array.from(scope.querySelectorAll("button, input[type='submit'], input[type='button'], legend, h1, h2, h3, h4, h5, h6, [role='heading']")).map(
+          (item) => `${item.textContent ?? ""} ${item.getAttribute("value") ?? ""} ${item.getAttribute("aria-label") ?? ""}`,
+        ),
+        scope instanceof HTMLFormElement ? pageWording : "",
+      ].join(" ");
+      const hasField = Array.from(scope.querySelectorAll("input[type='password'], [autocomplete~='current-password'], [autocomplete~='one-time-code'], [autocomplete~='webauthn']")).some((item) =>
+        kikori.isVisible(item),
+      );
+      const found: Context = hasField ? "field" : AUTH_WORDING.test(said) ? "wording" : "";
+      contextCache.set(scope, found);
+      return found;
+    };
+
+    // 入力欄と同じ行にあたる祖先。ほかの入力欄を含まない範囲で、いちばん外側のものを選ぶ。
+    const rowOf = (field: Field): Element | null => {
+      let row: Element | null = null;
+      for (let cur = field.parentElement, depth = 0; cur && depth < 3; cur = cur.parentElement, depth++) {
+        if (["FORM", "BODY", "MAIN", "FIELDSET", "SECTION", "ARTICLE", "TABLE", "TBODY"].includes(cur.tagName)) break;
+        if (fieldsIn(cur).length !== 1 || cur.querySelector("textarea") !== null) break;
+        if (clean((cur as HTMLElement).innerText).length > 300) break;
+        row = cur;
+      }
+      return row;
+    };
+    const altsIn = (root: Element): string =>
+      Array.from(root.querySelectorAll("img[alt], [role='img'][aria-label], iframe[title]"))
+        .map((img) => img.getAttribute("alt") ?? img.getAttribute("aria-label") ?? img.getAttribute("title") ?? "")
+        .join(" ");
+    // 入力欄の説明にあたる文言。ラベルが行に含まれるときのように、同じ文言が重なるものは 1 つにまとめる。
+    const wordingOf = (field: Field, row: Element | null): string => {
+      const parts = [
+        ...Array.from(field.labels ?? []).map((label) => `${label.innerText} ${altsIn(label)}`),
+        field.getAttribute("aria-label"),
+        byIds(field.getAttribute("aria-labelledby")),
+        byIds(field.getAttribute("aria-describedby")),
+        field.getAttribute("placeholder"),
+        field.getAttribute("title"),
+        row ? `${(row as HTMLElement).innerText} ${altsIn(row)}` : "",
+      ]
+        .map(clean)
+        .filter((part) => part !== "");
+      return parts.filter((part, index) => !parts.some((other, at) => at !== index && (other.length > part.length || (other.length === part.length && at < index)) && other.includes(part))).join(" ");
+    };
+    // 文字を読ませる画像でありうる画像。小さなアイコンと、リンクやボタンの中の画像は除く。
+    // 代替テキストが別の内容を説明している画像も除く。大きさのしきい値は目安で、WCAG の数値ではない。
+    const pictureIn = (root: Element): Element | null =>
+      Array.from(root.querySelectorAll("img, canvas")).find((img) => {
+        const box = img.getBoundingClientRect();
+        if (box.width < 48 || box.height < 16 || !kikori.isVisible(img) || img.closest("a, button") !== null) return false;
+        const alt = clean(img.getAttribute("alt") ?? img.getAttribute("aria-label") ?? (img instanceof HTMLCanvasElement ? img.textContent : ""));
+        return alt === "" || CODE_ALT.test(alt);
+      }) ?? null;
+    // autocomplete で目的が示された入力欄。section-* などの修飾は除いて見る。
+    const purposeOf = (field: Field): string =>
+      (field.getAttribute("autocomplete") ?? "")
+        .toLowerCase()
+        .split(/\s+/)
+        .filter((token) => token !== "" && token !== "on" && token !== "off" && !/^(section-.*|shipping|billing|home|work|mobile|fax|pager|webauthn)$/.test(token))
+        .join(" ");
+
+    // 一部の文字を求める文言。日本語は、秘密の語か認証の文脈があれば数える。英語は、秘密の語があるときだけ数える。
+    const partialIn = (wording: string, context: Context): string => {
+      const secret = SECRET.test(wording);
+      return (secret || context !== "" ? match(PARTIAL_JA, wording) : "") || (secret ? match(PARTIAL_EN, wording) : "");
+    };
+
+    const LIMIT = 20;
+    const found: CognitiveTest[] = [];
+    const covered: Element[] = [];
+    const isCovered = (el: Element): boolean => covered.some((item) => item === el || item.contains(el));
+    const add = (el: Element, kind: CognitiveTest["kind"], matched: string, cover: Element | null = null): void => {
+      found.push({ ...kikori.describe(el), kind, matched, authContext: authContext(el) !== "" });
+      covered.push(el);
+      if (cover) covered.push(cover);
+    };
+
+    for (const el of document.querySelectorAll(CAPTCHA_MARKUP)) {
+      if (found.length >= LIMIT) break;
+      if (!isCovered(el)) add(el, "captcha-markup", "");
+    }
+    // F109 の例のように、枠の説明で一部の文字を求め、文字ごとに入力欄を分けた形。枠をまとめて 1 件にする。
+    for (const group of document.querySelectorAll("fieldset")) {
+      if (found.length >= LIMIT) break;
+      if (isCovered(group) || fieldsIn(group).length === 0) continue;
+      const legend = clean(group.querySelector(":scope > legend")?.textContent);
+      const matched = partialIn(legend, authContext(group));
+      if (matched !== "") add(group, "partial-secret", matched);
+    }
+    for (const field of fieldsIn(document)) {
+      if (found.length >= LIMIT) break;
+      if (isCovered(field)) continue;
+      const row = rowOf(field);
+      if (row && covered.some((item) => row.contains(item))) continue;
+      const wording = wordingOf(field, row);
+      const context = authContext(field);
+      const purpose = purposeOf(field);
+
+      // 新しいパスワードや氏名のように、目的が示された欄の説明は、入力の決まりを述べたものとみなす。
+      if (purpose === "" || purpose === "current-password" || purpose === "one-time-code") {
+        const partial = partialIn(wording, context);
+        if (partial !== "") {
+          add(field, "partial-secret", partial, row);
+          continue;
+        }
+      }
+      const captcha = match(CAPTCHA_WORDING, wording);
+      if (captcha !== "") {
+        add(field, "captcha-wording", captcha, row);
+        continue;
+      }
+      // 計算の問いは、認証の文脈があるフォームでだけ数える。計算の練習のようなページを候補にしないため。
+      const sum = match(ARITHMETIC, wording);
+      if (sum !== "" && context !== "") {
+        add(field, "arithmetic", sum, row);
+        continue;
+      }
+      // パスワードなどの欄があるフォームで、目的の分からない文字の入力欄の隣に、説明のない画像がある形。
+      const plain = field instanceof HTMLInputElement && field.type === "text" && purpose === "";
+      if (plain && context === "field" && row && !IDENTIFIER.test(`${field.id} ${field.getAttribute("name") ?? ""} ${wording}`) && pictureIn(row)) {
+        add(field, "image-beside-field", "", row);
+      }
+    }
+    // 入力欄と離れた場所にあり、代替テキストなどが CAPTCHA を名乗る画像。
+    for (const img of document.querySelectorAll("img[alt], [role='img'][aria-label], iframe[title]")) {
+      if (found.length >= LIMIT) break;
+      if (isCovered(img) || !kikori.isVisible(img)) continue;
+      const matched = match(CAPTCHA_NAME, clean(img.getAttribute("alt") ?? img.getAttribute("aria-label") ?? img.getAttribute("title")));
+      if (matched !== "") add(img, "captcha-wording", matched);
+    }
+    return found;
+  };
+
   const LIVE = "[role='status'], [role='alert'], [role='log'], [aria-live]:not([aria-live='off']), output";
   const STATUS_NAME = /(^|[-_\s])(toast|snackbar|alert|error|notification|notice|status|flash)([-_\s]|$)/i;
   const statusCandidates = Array.from(document.body.querySelectorAll("*"))
@@ -847,9 +1107,7 @@ function collectStatic(): StaticReport {
         const pasteBlocked = !el.dispatchEvent(probe);
         return { ...kikori.describe(el), text: (el.labels?.[0]?.innerText ?? el.getAttribute("aria-label") ?? "").trim().slice(0, 80), autocompleteOff: el.getAttribute("autocomplete") === "off", pasteBlocked };
       }),
-    captchas: Array.from(document.querySelectorAll("iframe[src*='recaptcha'], iframe[src*='hcaptcha'], iframe[src*='turnstile'], .g-recaptcha, .h-captcha, .cf-turnstile, [class*='captcha' i], [id*='captcha' i], img[alt*='captcha' i]"))
-      .slice(0, 10)
-      .map(kikori.describe),
+    cognitiveTests: collectCognitiveTests(),
     formControls: document.querySelectorAll("select, input:not([type='hidden']):not([type='submit']):not([type='button']):not([type='reset']):not([type='image']):not([type='file']), textarea").length,
     customControls: document.querySelectorAll("[role='textbox'], [role='searchbox'], [role='combobox'], [role='listbox'], [role='spinbutton'], [role='slider'], [role='checkbox'], [role='radio'], [role='switch'], [role='menuitemcheckbox'], [role='menuitemradio'], [contenteditable='true'], [contenteditable='']").length,
     newWindowLinks: Array.from(document.querySelectorAll<HTMLAnchorElement | HTMLAreaElement>("a[href][target], area[href][target]"))
