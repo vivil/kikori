@@ -247,8 +247,8 @@ function guides(): Record<string, { question: string; failWhen: string; unsureWh
     },
     "3.1.2": {
       question: tr(
-        "lang 属性の付いた部分は、その部分の文章の言語と合っていますか。また、textInPageLanguage の中に、lang 属性のないまま、ページの言語と違う言語で書かれた語句や文はありませんか。",
-        "Does each part with a lang attribute match the language of its text? And does textInPageLanguage contain a phrase or sentence in a language other than the page's that has no lang attribute?",
+        "lang 属性の付いた部分は、その部分の文章の言語と合っていますか。また、textInPageLanguage の中に、lang 属性のないまま、ページの言語と違う言語で書かれた語句や文はありませんか。見るのは、この項目の textInPageLanguage と lang 属性の付いた部分だけです。ほかの項目の材料 (3.1.1 の namesInPageLanguage など) は根拠にしません。",
+        "Does each part with a lang attribute match the language of its text? And does textInPageLanguage contain a phrase or sentence in a language other than the page's that has no lang attribute? Look only at this item's textInPageLanguage and the parts with a lang attribute. Material from other items, such as namesInPageLanguage for 3.1.1, is not grounds for this answer.",
       ),
       failWhen: tr(
         "lang 属性の言語と、その部分の文章の言語が違う。または、textInPageLanguage の中に、ページの言語と違う言語の語句や文が lang 属性なしで含まれている。固有名詞、専門用語、言語を決められない語、周りの言語に取り込まれた語は数えない。",
