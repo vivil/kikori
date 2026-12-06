@@ -6,8 +6,12 @@ import { withPage } from "../page.js";
 import { findCriterion, inVersion, withinLevel, type Level, type SuccessCriterion, type WcagVersion } from "../../criteria.js";
 import { summarize, type CheckResult, type Finding } from "../../types.js";
 
-/** axe のルールが対象外でも、達成基準が対象外とは言えないもの */
-const INAPPLICABLE_SAYS_NOTHING = ["3.1.2"];
+/**
+ * axe のルールが対象外だったときに、達成基準も対象外と言えるもの。ルールの対象の範囲が、達成基準の対象の範囲と同じ場合に限る。
+ * ほかの達成基準では、ルールが対象にする要素がなくても、達成基準の対象がないとは言えない。たとえば meta-refresh が対象外でも、
+ * スクリプトによる時間制限 (2.2.1) はありうる。どの達成基準をどう扱うかと、その根拠は docs/criteria-implications.md にある。
+ */
+const INAPPLICABLE_MEANS_NOTHING_TO_CHECK = ["2.4.2", "3.1.1"];
 
 /**
  * axe のルールが合格しても、達成基準を確かめたことにはならないもの。達成基準ごとに、そうしたルールを挙げる。
@@ -151,8 +155,7 @@ export async function runAxe(page: Page, options: { level: Level; wcag: WcagVers
       .map((sc) => sc.id),
   );
   const checked = new Set([...passed, ...ids([...results.violations, ...results.incomplete])]);
-  // axe の 3.1.2 のルールは lang 属性の付いた部分だけを見る。そうした部分がなくても、別の言語の文章がないとは言えない。
-  const inapplicable = [...ids(results.inapplicable)].filter((id) => !checked.has(id) && !INAPPLICABLE_SAYS_NOTHING.includes(id));
+  const inapplicable = [...ids(results.inapplicable)].filter((id) => !checked.has(id) && INAPPLICABLE_MEANS_NOTHING_TO_CHECK.includes(id));
   return {
     findings,
     notes,

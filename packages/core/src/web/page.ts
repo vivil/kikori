@@ -110,6 +110,11 @@ const socketsOf = new WeakMap<Page, WebSocketRoute[]>();
  * このページからの通信を凍結する。以後、すべての要求が止まり、開いている WebSocket も閉じる。
  * ログイン済みの状態で操作を試すとき、本人の権限で何かが実行されるのを防ぐために使う。元には戻せない。
  */
+/** このページの通信を凍結しているか */
+export function isNetworkFrozen(page: Page): boolean {
+  return frozen.has(page);
+}
+
 export function freezeNetwork(page: Page): void {
   frozen.add(page);
   for (const socket of socketsOf.get(page) ?? []) void socket.close({ code: 1001, reason: "frozen" }).catch(() => undefined);
@@ -141,6 +146,41 @@ async function settle(page: Page, timeout: number): Promise<void> {
       if (!moving || attempt >= 4) throw error;
     }
   }
+}
+
+/**
+ * 要求が、このページの最上位のフレームのものか。新しく開いたウィンドウや、できたばかりの iframe の最初の要求は、
+ * フレームができる前に届き、frame() が例外を投げる。そうした要求は、このページの最上位のものではない。
+ */
+export function isMainFrameRequest(page: Page, request: { frame(): unknown }): boolean {
+  try {
+    return request.frame() === page.mainFrame();
+  } catch {
+    return false;
+  }
+}
+
+const popupsOf = new WeakMap<Page, () => { url: string }[]>();
+
+/**
+ * このページから、これまでに開いた新しいウィンドウ。開いたウィンドウはすぐに閉じ、中身は検査しない。
+ * ウィンドウが開いたという知らせは遅れて届くので、検査を始めた直後に呼ぶと、読み込みの間に開いたものが漏れることがある。
+ */
+export function openedWindows(page: Page): { url: string }[] {
+  return popupsOf.get(page)?.() ?? [];
+}
+
+const homes = new WeakMap<Page, { url: string; timeout: number }>();
+
+/**
+ * 検査の途中でページが別の場所へ移ったときに、検査を始めたときのページを開き直す。
+ * 開き直したページには、共通の関数をもう一度登録する。ページに付けた印などは消えている。
+ */
+export async function reopenPage(page: Page): Promise<void> {
+  const home = homes.get(page);
+  if (!home) throw new Error("reopenPage() can only be used on a page opened by withPage().");
+  await page.goto(home.url, { waitUntil: "load", timeout: home.timeout });
+  await settle(page, home.timeout);
 }
 
 /** 検査の結果に、利用者へ伝える補足を足す。 */
@@ -225,6 +265,16 @@ export async function withPage<T>(options: PageOptions, run: (page: Page) => Pro
     let blockedTop: URL | undefined;
     const sockets: WebSocketRoute[] = [];
     let page!: Page;
+    /** 新しく開いたウィンドウ */
+    const popups: { url: string; fromRequest: boolean }[] = [];
+    /** ウィンドウより先に届いた、新しいウィンドウの最初の読み込みの URL */
+    const earlyTargets: string[] = [];
+    /** ウィンドウの最初の読み込みは、ウィンドウが知らされる前にも後にも届く。届いた順に、URL の分からないウィンドウへ割り当てる。 */
+    const notePopupTarget = (target: string): void => {
+      const waiting = popups.find((p) => !p.fromRequest);
+      if (waiting) Object.assign(waiting, { url: target, fromRequest: true });
+      else earlyTargets.push(target);
+    };
 
     // すべての要求を、送る前に確かめる。
     const created = context;
@@ -244,7 +294,17 @@ export async function withPage<T>(options: PageOptions, run: (page: Page) => Pro
         blockedResources.add(target.protocol === "file:" ? target.pathname : target.host);
         return route.abort("blockedbyclient");
       }
-      if (request.frame().parentFrame() !== null) {
+      // 新しく開いたウィンドウの最初の読み込みは、ウィンドウのフレームができる前に届く。そのときは frame() が例外を投げる。
+      // ウィンドウそのものの移動なので、ページの移動と同じ決まりで確かめる。
+      let child = false;
+      try {
+        child = request.frame().parentFrame() !== null;
+      } catch {
+        notePopupTarget(request.url());
+        // 開いたウィンドウの中身は検査しないので、読み込ませない。
+        return route.abort("blockedbyclient");
+      }
+      if (child) {
         if (frameAllowed(target)) return route.fallback();
         blockedFrames.add(target.protocol === "file:" ? target.pathname : target.origin);
         return route.abort("blockedbyclient");
@@ -275,6 +335,15 @@ export async function withPage<T>(options: PageOptions, run: (page: Page) => Pro
     page = await created.newPage();
     page.setDefaultTimeout(timeout);
     socketsOf.set(page, sockets);
+    // 新しく開いたウィンドウは、検査しない。開いたことを記録して、すぐに閉じる。
+    created.on("page", (opened) => {
+      if (opened === page) return;
+      const early = earlyTargets.shift();
+      popups.push({ url: early ?? opened.url(), fromRequest: early !== undefined });
+      void opened.close().catch(() => undefined);
+    });
+    popupsOf.set(page, () => popups.map(({ url }) => ({ url })));
+    homes.set(page, { url: url.href, timeout });
 
     // サーバー側の転送は上の仕組みを通らないので、どのフレームがどこへ着いたかを見張る。
     // 許可していない場所に一度でも着いたら、検査の結果は返さない。
@@ -340,6 +409,7 @@ export async function withPage<T>(options: PageOptions, run: (page: Page) => Pro
     }
     assertStayed();
     const startedAt = page.url();
+    homes.set(page, { url: startedAt, timeout });
     const result = await run(page);
     assertStayed();
     // 検査の間に別の画面へ移っていたら、どちらの画面の結果かを決められない。そのことを結果に残す。

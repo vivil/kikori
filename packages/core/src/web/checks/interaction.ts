@@ -1,7 +1,7 @@
 import { tr } from "../../i18n.js";
 import type { Page } from "playwright";
 import { measureFlashes, SAFE_AREA_PX } from "../flashes.js";
-import { freezeNetwork, withPage } from "../page.js";
+import { freezeNetwork, isMainFrameRequest, isNetworkFrozen, openedWindows, reopenPage, withPage } from "../page.js";
 import { isExperimental } from "../settings.js";
 import { getWebSettings } from "../settings.js";
 import { SC, summarize, type CheckResult, type Finding } from "../../types.js";
@@ -26,12 +26,16 @@ interface StaticReport {
   statusCandidates: ElementInfo[];
   hasScriptsOrForms: boolean;
   formControls: number;
+  /** role で作った、値を入力または選択する部品の数 (role="combobox" など) */
+  customControls: number;
   /** draggable 属性が付いた要素のセレクタ */
   draggable: string[];
   /** パスワードの入力欄と、その入力を妨げる指定 */
   passwordFields: (ElementInfo & { autocompleteOff: boolean; pasteBlocked: boolean })[];
   /** 画像の文字を読ませるなど、認知機能のテストを課していそうな要素 */
   captchas: ElementInfo[];
+  /** target="_blank" などで新しいウィンドウを開くリンク。warned は、名前や説明に新しいウィンドウで開くことが書かれているか */
+  newWindowLinks: (ElementInfo & { warned: boolean })[];
 }
 
 const MAX_REPORTED = 15;
@@ -59,11 +63,14 @@ export async function checkInteraction(options: InteractionOptions): Promise<Che
       popups++;
       void popup.close().catch(() => undefined);
     });
+    // 検査の途中で別の場所へ移ったページを開き直す間は、その移動を止めない。
+    const recovery = { reopening: false };
     await page.route("**/*", (route) => {
       const request = route.request();
-      if (request.isNavigationRequest() && request.frame() === page.mainFrame()) {
+      if (request.isNavigationRequest() && isMainFrameRequest(page, request) && !recovery.reopening) {
         navigations.push({ url: request.url(), method: request.method() });
-        return route.abort();
+        // 中身のない応答を返すと、ブラウザは移動をやめて、いまのページを残す。要求を捨てると、エラーの画面に置き換わる。
+        return route.fulfill({ status: 204, body: "" });
       }
       if (request.method() !== "GET" && request.method() !== "HEAD") return route.abort();
       // 起動時に決めた宛先の制限へ処理を引き継ぐ。
@@ -74,6 +81,8 @@ export async function checkInteraction(options: InteractionOptions): Promise<Che
     await page.emulateMedia({ reducedMotion: "no-preference" });
     await page.waitForTimeout(100);
     const report = await page.evaluate(collectStatic);
+    // ここまでは、ページに何も操作していない。この時点までに開いたウィンドウは、利用者が求めずに開いたもの。
+    findings.push(...newWindowFindings(openedWindows(page), report.newWindowLinks));
     // 速い明滅は、アニメーションを 1 周期ぶん刻んで撮り、回数、面積、明るさの差を測る。
     const flashes = isExperimental("flashes") ? await measureFlashes(page).catch(() => []) : [];
     await page.emulateMedia({ reducedMotion: "reduce" });
@@ -214,8 +223,10 @@ export async function checkInteraction(options: InteractionOptions): Promise<Che
     }
 
     // --- 3.3.8 / 3.3.9: 認証で、覚える・書き写す・解くことを強いていないか ---
+    // パスワードの欄も CAPTCHA も、入力を受け付ける部品もなければ、認証の手順はない。
+    // 部品があれば、確認コードや秘密の質問のように、パスワードを使わない認証がありうるので、該当しないとは言わない。
     if (report.passwordFields.length === 0 && report.captchas.length === 0) {
-      inapplicable.push("3.3.8", "3.3.9");
+      if (report.formControls === 0 && report.customControls === 0) inapplicable.push("3.3.8", "3.3.9");
     } else {
       for (const field of report.passwordFields) {
         if (field.pasteBlocked) {
@@ -292,10 +303,14 @@ export async function checkInteraction(options: InteractionOptions): Promise<Che
 
     // --- 3.2.2: 入力欄の値を変えただけで、画面が移動しないか ---
     if (report.formControls === 0) {
-      inapplicable.push("3.2.2");
+      // role で作った部品は値を変えて試していないので、該当しないとは言わず、確かめていないままにする。
+      if (report.customControls === 0) inapplicable.push("3.2.2");
     } else {
-      findings.push(...(await probeInputs(page, navigations, () => popups)));
-      checked.push("3.2.2");
+      const probed = await probeInputs(page, navigations, () => popups, recovery);
+      findings.push(...probed.findings);
+      notes.push(...probed.notes);
+      // 途中で打ち切ったときは、試していない欄が残るので、確かめたことにしない。
+      if (probed.complete) checked.push("3.2.2");
     }
 
     return {
@@ -468,68 +483,187 @@ async function probeHover(page: Page): Promise<{ findings: Finding[]; found: num
   return { findings, found, truncated: total.all > total.picked };
 }
 
-async function probeInputs(page: Page, navigations: { url: string; method: string }[], popupCount: () => number): Promise<Finding[]> {
+/** 新しいウィンドウを開いたこと、開くと示していないリンクを、3.2.5 と 2.2.4 の指摘にする。 */
+export function newWindowFindings(openedOnLoad: { url: string }[], links: (ElementInfo & { warned: boolean })[]): Finding[] {
   const findings: Finding[] = [];
-  const targets = await page.evaluate((max) => {
-    const kikori = window.__kikori;
-    const pick = (selector: string, kind: string): { kind: string; info: ElementInfo; mark: string }[] =>
-      Array.from(document.querySelectorAll<HTMLInputElement>(selector))
-        .filter((el) => !el.disabled && (kikori.isVisible(el) || (el.labels?.length ?? 0) > 0))
-        .slice(0, max)
-        .map((el, i) => {
-          const mark = `${kind}-${i}`;
-          el.setAttribute("data-kikori-probe", mark);
-          return { kind, info: kikori.describe(el), mark };
-        });
-    return [
-      ...pick("select", "select"),
-      ...pick("input[type='checkbox'], input[type='radio']", "toggle"),
-      ...pick("input:not([type]), input[type='text'], input[type='search'], input[type='email'], input[type='tel'], input[type='url'], input[type='number'], textarea", "text"),
-    ];
-  }, MAX_INPUT_TARGETS);
+  if (openedOnLoad.length > 0) {
+    const opened = openedOnLoad.map((w) => w.url);
+    // ページを読み込んですぐに新しいウィンドウを開くことは、3.2.1 と 3.2.5 の失敗例 F52 にあたる。
+    // 利用者が求めていないウィンドウを開くことは、3.2.5 の失敗例 F22 にもあたる。
+    findings.push({
+      sc: SC.onFocus,
+      severity: "fail",
+      selector: "html",
+      message: tr(
+        `ページを読み込んですぐに、新しいウィンドウが ${opened.length} 個開きました (${opened.slice(0, 3).join("、")})。読み込んだだけで状況を変えず、利用者の操作を待ってください。`,
+        `As soon as the page loaded, ${opened.length} new window(s) opened (${opened.slice(0, 3).join(", ")}). Do not change the context on load; wait for the user to act.`,
+      ),
+      details: { opened },
+    });
+    findings.push({
+      sc: SC.changeOnRequest,
+      severity: "fail",
+      selector: "html",
+      message: tr(
+        `ページを読み込んだだけで、利用者の操作なしに新しいウィンドウが ${opened.length} 個開きました (${opened.slice(0, 3).join("、")})。ウィンドウは、利用者が求めたときだけ開いてください。`,
+        `Loading the page opened ${opened.length} new window(s) without any user action (${opened.slice(0, 3).join(", ")}). Open new windows only when the user asks for them.`,
+      ),
+      details: { opened },
+    });
+    findings.push({
+      sc: SC.interruptions,
+      severity: "review",
+      selector: "html",
+      message: tr(
+        "ページを読み込んだだけで、新しいウィンドウが開きました。利用者の作業に割り込む内容であれば、利用者が後回しにしたり止めたりできるか確認してください。",
+        "Loading the page opened a new window. If it interrupts what the user is doing, check that the user can postpone or suppress it.",
+      ),
+      details: { opened },
+    });
+  }
+  for (const link of links.filter((l) => !l.warned).slice(0, MAX_REPORTED)) {
+    findings.push({
+      sc: SC.changeOnRequest,
+      severity: "review",
+      selector: link.selector,
+      message: tr(
+        "このリンクは新しいウィンドウで開きますが、リンクの名前や説明からはそのことが分かりません。新しいウィンドウで開くことを、リンクの文言かアイコンの代替テキストで事前に伝えているか確認してください。",
+        "This link opens in a new window, but its name and description do not say so. Check that users are told beforehand, in the link text or the text alternative of an icon.",
+      ),
+      details: { text: link.text },
+    });
+  }
+  return findings;
+}
+
+const isNavigationError = (error: unknown): boolean => error instanceof Error && /Execution context was destroyed|navigat|Cannot find context|Target closed/i.test(error.message);
+
+async function probeInputs(
+  page: Page,
+  navigations: { url: string; method: string }[],
+  popupCount: () => number,
+  recovery: { reopening: boolean },
+): Promise<{ findings: Finding[]; notes: string[]; complete: boolean }> {
+  const findings: Finding[] = [];
+  const notes: string[] = [];
+  const mark = (): Promise<{ kind: string; info: ElementInfo; mark: string }[]> =>
+    page.evaluate((max) => {
+      const kikori = window.__kikori;
+      const pick = (selector: string, kind: string): { kind: string; info: ElementInfo; mark: string }[] =>
+        Array.from(document.querySelectorAll<HTMLInputElement>(selector))
+          .filter((el) => !el.disabled && (kikori.isVisible(el) || (el.labels?.length ?? 0) > 0))
+          .slice(0, max)
+          .map((el, i) => {
+            const mark = `${kind}-${i}`;
+            el.setAttribute("data-kikori-probe", mark);
+            return { kind, info: kikori.describe(el), mark };
+          });
+      return [
+        ...pick("select", "select"),
+        ...pick("input[type='checkbox'], input[type='radio']", "toggle"),
+        ...pick("input:not([type]), input[type='text'], input[type='search'], input[type='email'], input[type='tel'], input[type='url'], input[type='number'], textarea", "text"),
+      ];
+    }, MAX_INPUT_TARGETS);
+  const targets = await mark();
+  // 新しい文書を読み込んだ回数。history.pushState で URL だけが変わった場合は数えない。
+  let documents = 0;
+  page.on("domcontentloaded", () => documents++);
+  /**
+   * ページが別の文書へ移っていたら、元のページを開き直して印を付け直す。止められない移動 (file: のページなど) で使う。
+   * 開き直せなかったときは false を返す。通信を凍結しているときは、読み込めないので開き直さない。
+   */
+  const recover = async (): Promise<boolean> => {
+    if (isNetworkFrozen(page)) return false;
+    recovery.reopening = true;
+    try {
+      await reopenPage(page);
+      await mark();
+      // 開き直したページが読み込みの間にウィンドウを開くと、その知らせは遅れて届く。次の欄の結果に混ざらないよう待つ。
+      await page.waitForTimeout(300);
+      return true;
+    } catch {
+      return false;
+    } finally {
+      recovery.reopening = false;
+    }
+  };
+  /** 操作の結果、ページが移動を始めたか、新しいウィンドウが開いたか、別の文書に移ってしまったか */
+  const moved = (navBefore: number, popupBefore: number, documentsBefore: number): { navigated: boolean; opened: boolean; left: boolean } => ({
+    navigated: navigations.length > navBefore,
+    opened: popupCount() > popupBefore,
+    left: documents > documentsBefore,
+  });
+  let complete = true;
 
   for (const target of targets) {
     const navBefore = navigations.length;
     const popupBefore = popupCount();
+    const documentsBefore = documents;
     const urlBefore = page.url();
-    // Playwright の操作は、始まったページ移動の完了を待つ。移動は止めているので、待たずに済むようページ内で値を変える。
-    const acted = await page.evaluate(
-      ({ mark, kind }) => {
-        const el = document.querySelector<HTMLInputElement | HTMLSelectElement>(`[data-kikori-probe="${mark}"]`);
-        if (!el) return false;
-        if (kind === "select") {
-          const select = el as HTMLSelectElement;
-          const index = Array.from(select.options).findIndex((o, i) => i !== select.selectedIndex && !o.disabled);
-          if (index < 0) return false;
-          select.selectedIndex = index;
-          select.dispatchEvent(new Event("input", { bubbles: true }));
-          select.dispatchEvent(new Event("change", { bubbles: true }));
-        } else if (kind === "toggle") {
-          el.click();
-        } else {
-          el.focus();
+    let destroyed = false;
+    let acted = false;
+    let focusMoved = { navigated: false, opened: false, left: false };
+    try {
+      // Playwright の操作は、始まったページ移動の完了を待つ。移動は止めているので、待たずに済むようページ内で値を変える。
+      acted = await page.evaluate(
+        ({ mark, kind }) => {
+          const el = document.querySelector<HTMLInputElement | HTMLSelectElement>(`[data-kikori-probe="${mark}"]`);
+          if (!el) return false;
+          if (kind === "select") {
+            const select = el as HTMLSelectElement;
+            const index = Array.from(select.options).findIndex((o, i) => i !== select.selectedIndex && !o.disabled);
+            if (index < 0) return false;
+            select.selectedIndex = index;
+            select.dispatchEvent(new Event("input", { bubbles: true }));
+            select.dispatchEvent(new Event("change", { bubbles: true }));
+          } else if (kind === "toggle") {
+            el.click();
+          } else {
+            el.focus();
+          }
+          return true;
+        },
+        { mark: target.mark, kind: target.kind },
+      );
+      if (acted && target.kind === "text") {
+        // フォーカスを移しただけで状況が変わるなら、値を変える前に分かる。
+        await page.waitForTimeout(150);
+        focusMoved = moved(navBefore, popupBefore, documentsBefore);
+        if (!focusMoved.navigated && !focusMoved.opened && !focusMoved.left) {
+          await page.keyboard.type("a");
+          // 多くの入力欄は、フォーカスが外れた時点で change イベントを出す。
+          await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
         }
-        return true;
-      },
-      { mark: target.mark, kind: target.kind },
-    );
-    if (!acted) continue;
-    if (target.kind === "text") {
-      await page.keyboard.type("a");
-      // 多くの入力欄は、フォーカスが外れた時点で change イベントを出す。
-      await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+      }
+    } catch (error) {
+      if (!isNavigationError(error)) throw error;
+      destroyed = true;
+      acted = true;
     }
-    await page.waitForTimeout(150);
+    if (!acted) continue;
+    await page.waitForTimeout(150).catch(() => undefined);
 
-    const navigated = navigations.length > navBefore;
-    const opened = popupCount() > popupBefore;
-    if (navigated || opened) {
+    const after = moved(navBefore, popupBefore, documentsBefore);
+    const changedOnFocus = focusMoved.navigated || focusMoved.opened || focusMoved.left;
+    const navigated = after.navigated || after.left || destroyed;
+    if (changedOnFocus) {
+      findings.push({
+        sc: SC.onFocus,
+        severity: "fail",
+        selector: target.info.selector,
+        message: tr(
+          `入力欄にフォーカスを移しただけで、${focusMoved.opened ? "新しいウィンドウが開きました" : `ページが ${navigations.at(-1)?.url ?? page.url()} へ移動しようとしました`}。フォーカスだけでは状況を変えず、利用者の操作を待ってください。`,
+          `Merely moving focus to the field ${focusMoved.opened ? "opened a new window" : `tried to move the page to ${navigations.at(-1)?.url ?? page.url()}`}. Focus alone must not change the context; wait for the user to act.`,
+        ),
+        details: { text: target.info.text },
+      });
+    } else if (navigated || after.opened) {
       findings.push({
         sc: SC.onInput,
         severity: "fail",
         selector: target.info.selector,
-        message: tr(`値を変えただけで、${opened ? "新しいウィンドウが開きました" : `ページが ${navigations.at(-1)?.url} へ移動しようとしました`}。送信ボタンを押したときに実行するか、変化が起きることを事前に知らせてください。`, `Merely changing the value ${opened ? "opened a new window" : `tried to move the page to ${navigations.at(-1)?.url}`}. Run this when a submit button is pressed, or tell users beforehand that the change will happen.`),
-        details: { text: target.info.text, ...(navigated ? { movedTo: navigations.at(-1) } : {}) },
+        message: tr(`値を変えただけで、${after.opened ? "新しいウィンドウが開きました" : `ページが ${navigations.at(-1)?.url ?? page.url()} へ移動しようとしました`}。送信ボタンを押したときに実行するか、変化が起きることを事前に知らせてください。`, `Merely changing the value ${after.opened ? "opened a new window" : `tried to move the page to ${navigations.at(-1)?.url ?? page.url()}`}. Run this when a submit button is pressed, or tell users beforehand that the change will happen.`),
+        details: { text: target.info.text, ...(after.navigated ? { movedTo: navigations.at(-1) } : {}) },
       });
     } else if (page.url().split("#")[0] !== urlBefore.split("#")[0]) {
       findings.push({
@@ -540,8 +674,16 @@ async function probeInputs(page: Page, navigations: { url: string; method: strin
         details: { text: target.info.text, url: page.url() },
       });
     }
+    // 止められずに別のページへ移ってしまったら、元のページを開き直して、残りの欄を続ける。
+    if (destroyed || after.left) {
+      if (!(await recover())) {
+        notes.push(tr("入力欄を試している間にページが移動し、元のページを開き直せなかったため、残りの欄は試していません。", "The page moved away while fields were being tried and could not be reopened, so the remaining fields were not tried."));
+        complete = targets.indexOf(target) === targets.length - 1;
+        break;
+      }
+    }
   }
-  return findings;
+  return { findings, notes, complete };
 }
 
 /** ブラウザ側で実行する。外側の変数は参照できない。 */
@@ -643,5 +785,29 @@ function collectStatic(): StaticReport {
       .slice(0, 10)
       .map(kikori.describe),
     formControls: document.querySelectorAll("select, input:not([type='hidden']):not([type='submit']):not([type='button']):not([type='reset']):not([type='image']):not([type='file']), textarea").length,
+    customControls: document.querySelectorAll("[role='textbox'], [role='searchbox'], [role='combobox'], [role='listbox'], [role='spinbutton'], [role='slider'], [role='checkbox'], [role='radio'], [role='switch'], [role='menuitemcheckbox'], [role='menuitemradio'], [contenteditable='true'], [contenteditable='']").length,
+    newWindowLinks: Array.from(document.querySelectorAll<HTMLAnchorElement | HTMLAreaElement>("a[href][target], area[href][target]"))
+      .filter((el) => {
+        // _self、_parent、_top と、同じ名前のフレームは、新しいウィンドウを開かない。名前つきのウィンドウは、最初の 1 回は新しく開く。
+        const target = el.target.trim().toLowerCase();
+        return target !== "" && target !== "_self" && target !== "_parent" && target !== "_top" && !document.querySelector(`iframe[name="${CSS.escape(el.target)}"], frame[name="${CSS.escape(el.target)}"]`);
+      })
+      .filter((el) => kikori.isVisible(el))
+      .slice(0, 50)
+      .map((el) => {
+        // 名前と説明に使われうる文字を、まとめて見る。アイコンの代替テキストも含める。
+        const described = (el.getAttribute("aria-describedby") ?? "")
+          .split(/\s+/)
+          .map((id) => (id ? (document.getElementById(id)?.textContent ?? "") : ""))
+          .join(" ");
+        const labelled = (el.getAttribute("aria-labelledby") ?? "")
+          .split(/\s+/)
+          .map((id) => (id ? (document.getElementById(id)?.textContent ?? "") : ""))
+          .join(" ");
+        const alts = Array.from(el.querySelectorAll("img[alt], [role='img'][aria-label], svg title")).map((img) => img.getAttribute("alt") ?? img.getAttribute("aria-label") ?? img.textContent ?? "");
+        const said = [el.textContent ?? "", el.getAttribute("aria-label") ?? "", el.getAttribute("title") ?? "", described, labelled, ...alts].join(" ");
+        const warned = /\b(new|separate)\s+(browser\s+)?(window|tab)\b|\bopens?\s+in\s+a\s+new\b|新(しい|規)\s*(ウィンドウ|ウインドウ|タブ|窓)|別(の)?\s*(ウィンドウ|ウインドウ|タブ|窓)|別窓/i.test(said);
+        return { ...kikori.describe(el), warned };
+      }),
   };
 }

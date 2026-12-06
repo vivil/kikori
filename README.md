@@ -70,6 +70,8 @@ The audits target WCAG 2.2 by default. Pass `wcag: "2.1"` to audit against WCAG 
 | `inapplicable` | No relevant element was found on the page, so it is presumed not to apply |
 | `manual` | No material can be gathered. A person has to check |
 
+A failure of a criterion is also reported for a stricter criterion that it always fails, such as 1.4.6 when 1.4.3 fails. The row of the stricter criterion lists the lower criterion in `impliedBy`, and when it had no failure of its own, `note` says where the failure came from. A criterion is presumed `inapplicable` only when the checks that found nothing cover everything the criterion applies to. That an axe-core rule found nothing to test is not enough. [docs/criteria-implications.md](docs/criteria-implications.md) lists these relations and the reasons for them.
+
 `conformance.verdict` is one of:
 
 - `nonconformant`: a failure was found.
@@ -395,6 +397,8 @@ There are two severities.
 - Reflow compares 320px wide against a 1280px baseline. Text that is already clipped at the baseline is not reported.
 - Text spacing compares before and after the style override. Text that already overlaps is not reported.
 - An element that gives up focus as soon as Tab moves it there, for example with `onfocus="blur()"`, is reported as a failure of 2.1.1, 2.4.7 and 3.2.1 (WCAG failure F55), and the Tab sequence goes on past it. Such elements are listed in `droppedFocus`, not in the sequence. An element that moves focus to another element, or is removed when it receives focus, is not reported this way.
+- A window that the page opens is closed at once and not audited. A window that opens as soon as the page loads, before any user action, is a failure of 3.2.1 and 3.2.5 (WCAG failures F52 and F22) and a review item for 2.2.4. A link with `target="_blank"` whose name and description do not say that it opens a new window is a review item for 3.2.5.
+- When focusing a field makes the page move to another URL, that is a failure of 3.2.1. If the move could not be stopped, as on a `file` page, kikori reopens the page and goes on with the remaining fields.
 - Focus indicators are detected by comparing a screenshot taken while focused with one taken right after blurring. Because focus is removed once along the way, results can be off on pages that show a validation error on `blur`. On a page where something keeps moving (scripts, videos, GIFs), kikori takes one more screenshot without focus and leaves the moving part out of the comparison. When the whole element keeps moving, it cannot tell and reports the element for review. A change that happens to fall between the screenshots can still be missed.
 - Iframe loads are blocked by default. Even when allowed with `--allow-frame-host`, elements inside iframes are outside the axe and focus checks.
 - Line length is an estimate that counts a CJK character as 1em and a Latin character as 0.5em.

@@ -43,6 +43,8 @@ interface StaticReport {
   autoplay: (ElementInfo & { hasControls: boolean; seconds: number | null; pageHasButtons: boolean })[];
   hasMedia: boolean;
   hasFormControls: boolean;
+  /** input、select、textarea か、contenteditable の要素があるか。autocomplete を調べられるのは、これらだけ。 */
+  hasNativeFields: boolean;
   /** 利用者が値を入力または選択する、見えていて操作できる欄があるか。ボタンだけのフォームは含めない。 */
   hasInputFields: boolean;
   /** 個人の情報を集めていそうなのに、autocomplete の指定がない入力欄 */
@@ -256,10 +258,11 @@ export async function checkPresentation(options: PresentationOptions): Promise<C
       viewport,
       summary: summarize(findings),
       findings,
-      checked: ["1.4.8", "2.2.2", "2.5.5", "2.5.8", ...(report.hasMedia ? ["1.4.2"] : []), ...(report.hasFormControls ? ["1.3.5"] : [])],
+      checked: ["1.4.8", "2.2.2", "2.5.5", "2.5.8", ...(report.hasMedia ? ["1.4.2"] : []), ...(report.hasNativeFields ? ["1.3.5"] : [])],
       // 音声や映像を埋め込む要素、入力欄がなければ、それぞれに関する達成基準は該当しないと推定する。
+      // 1.4.2 は除く。スクリプトは、要素を置かずに音を鳴らせる (new Audio() や Web Audio API)。
       inapplicable: [
-        ...(report.hasMedia ? (media?.inapplicable ?? []) : ["1.2.1", "1.2.2", "1.2.3", "1.2.4", "1.2.5", "1.2.6", "1.2.7", "1.2.8", "1.2.9", "1.4.2", "1.4.7"]),
+        ...(report.hasMedia ? (media?.inapplicable ?? []) : ["1.2.1", "1.2.2", "1.2.3", "1.2.4", "1.2.5", "1.2.6", "1.2.7", "1.2.8", "1.2.9", "1.4.7"]),
         ...(report.hasFormControls ? [] : ["1.3.5", "3.3.1", "3.3.3", "3.3.4", "3.3.5", "3.3.6"]),
         // 送信ボタンだけのように、値を入力する欄がなければ、ラベルや説明を求める欄もない。
         ...(report.hasInputFields ? [] : ["3.3.2"]),
@@ -398,10 +401,12 @@ function collectStatic(minTarget: number): StaticReport {
     const purpose = PURPOSES.find(([pattern]) => pattern.test(clue));
     if (purpose) missingAutocomplete.push({ ...kikori.describe(field), text: label.trim().slice(0, 80), hint: purpose[1] });
   }
-  const hasFormControls = document.querySelector("input:not([type='hidden']), select, textarea, [contenteditable]") !== null;
   const hasInputFields = kikori.inputFields().length > 0;
+  const hasNativeFields = document.querySelector("input:not([type='hidden']), select, textarea, [contenteditable]") !== null;
+  // role で作った欄 (role="textbox" など) も、入力を受け付ける部品として数える。
+  const hasFormControls = hasNativeFields || hasInputFields;
 
-  return { smallTargets, crowdedTargets, textBlocks, autoplay, hasMedia, hasFormControls, hasInputFields, missingAutocomplete };
+  return { smallTargets, crowdedTargets, textBlocks, autoplay, hasMedia, hasFormControls, hasNativeFields, hasInputFields, missingAutocomplete };
 }
 
 /**

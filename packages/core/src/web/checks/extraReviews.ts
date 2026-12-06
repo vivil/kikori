@@ -2,7 +2,7 @@ import type { Frame, Page } from "playwright";
 import { criterion } from "../../criteria.js";
 import { tr } from "../../i18n.js";
 import { SC, summarize, type CheckResult, type Finding } from "../../types.js";
-import { freezeNetwork, withPage } from "../page.js";
+import { freezeNetwork, isMainFrameRequest, withPage } from "../page.js";
 import { getWebSettings } from "../settings.js";
 import { probeCharacterKeys } from "./interaction.js";
 
@@ -59,9 +59,10 @@ export async function checkExtraReviews(options: ExtraReviewsOptions): Promise<C
     page.on("popup", (popup) => void popup.close().catch(() => undefined));
     await page.route("**/*", (route) => {
       const request = route.request();
-      if (request.isNavigationRequest() && request.frame() === page.mainFrame()) {
+      if (request.isNavigationRequest() && isMainFrameRequest(page, request)) {
         navigations.push({ url: request.url(), method: request.method() });
-        return route.abort();
+        // 中身のない応答を返すと、ブラウザは移動をやめて、いまのページを残す。要求を捨てると、エラーの画面に置き換わる。
+        return route.fulfill({ status: 204, body: "" });
       }
       if (request.method() !== "GET" && request.method() !== "HEAD") return route.abort();
       return route.fallback();
