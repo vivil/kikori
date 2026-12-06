@@ -130,6 +130,20 @@ export function expectedScripts(tag: string): readonly ScriptCode[] | null {
 }
 
 const LETTER = /\p{L}/u;
+
+/**
+ * Strips what is not a letter from both ends of a token. Written as two scans
+ * because the page chooses the text, and a regular expression that looks for
+ * a trailing run retries from every position of a long token without letters.
+ */
+function trimToLetters(token: string): string {
+  const chars = Array.from(token);
+  let start = 0;
+  let end = chars.length;
+  while (start < end && !LETTER.test(chars[start]!)) start++;
+  while (end > start && !LETTER.test(chars[end - 1]!)) end--;
+  return chars.slice(start, end).join("");
+}
 const CASED = /[\p{Lu}\p{Ll}\p{Lt}]/u;
 const NO_SCRIPT = /[\p{Script=Common}\p{Script=Inherited}]/u;
 const TESTS = SCRIPTS.map((script) => ({ code: script.code, test: new RegExp(`\\p{scx=${script.property}}`, "u") }));
@@ -216,7 +230,7 @@ function foreignPassage(text: string, expected: readonly ScriptCode[]): Passage 
     let enough: boolean;
     if (cased * 2 >= counts.letters) {
       const words = run.split(LIST_SEPARATOR).flatMap((piece) => {
-        const tokens = piece.split(/\s+/).map((token) => token.replace(/^\P{L}+|\P{L}+$/gu, ""));
+        const tokens = piece.split(/\s+/).map(trimToLetters);
         const found = tokens.filter((token) => /^\p{L}+(?:['’-]\p{L}+)*$/u.test(token));
         return found.length > LIST_ITEM_WORDS ? found : [];
       });
