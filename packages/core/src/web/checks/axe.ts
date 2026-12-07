@@ -5,6 +5,8 @@ import type { Page } from "playwright";
 import { withPage } from "../page.js";
 import { findCriterion, inVersion, withinLevel, type Level, type SuccessCriterion, type WcagVersion } from "../../criteria.js";
 import { summarize, type CheckResult, type Finding } from "../../types.js";
+import { isExperimental } from "../settings.js";
+import { unexamined } from "../unexamined.js";
 
 /**
  * axe のルールが対象外だったときに、達成基準も対象外と言えるもの。ルールの対象の範囲が、達成基準の対象の範囲と同じ場合に限る。
@@ -207,6 +209,31 @@ export async function checkAxe(options: AxeOptions): Promise<CheckResult> {
   const viewport = { width: options.width ?? 1280, height: options.height ?? 720 };
   return withPage({ ...options, viewport }, async (page) => {
     const { findings, notes, checked, inapplicable, rulesRun } = await runAxe(page, { level, wcag: version });
+    // 有効にしていない実験的な検査だけが調べる範囲のうち、このページにあるもの。達成基準の一覧で、補足になる。
+    // 数えている間にページが移動しても、axe の結果は捨てない。数えられなかったときは、補足を付けない。
+    const facts = await page.evaluate(collectFacts).catch(() => ({ openers: 0, framesSharingName: 0, framesOutOfTabOrder: 0, ariaHeaders: 0 }));
+    const gaps = [
+      // states は、開閉の状態の伝わり方 (4.1.2) と、ダイアログでのフォーカスの動き (2.4.3) を調べる。
+      ...(facts.openers > 0 ? unexamined("states", ["2.4.3", "4.1.2"], "押すと現れる内容は、調べていません。", "Content that appears when a control is pressed was not looked at.") : []),
+      ...(facts.framesSharingName > 0
+        ? unexamined("extra-reviews", ["4.1.2"], "同じ名前を持つ iframe の中身の違いは、調べていません。", "Whether iframes that share a name differ in content was not looked at.")
+        : []),
+      ...(facts.framesOutOfTabOrder > 0
+        ? unexamined("extra-reviews", ["2.1.1"], "tabindex が負の iframe の中にある操作できる要素は、調べていません。", "Operable elements inside an iframe with a negative tabindex were not looked at.")
+        : []),
+      ...(facts.ariaHeaders > 0
+        ? unexamined("extra-reviews", ["1.3.1"], "ARIA で作った表の、見出しセルとセルの結び付きは、調べていません。", "Whether header cells have cells assigned to them, in tables built with ARIA, was not looked at.")
+        : []),
+    ];
+    // states は、現れた内容に axe もかけ直す。どの達成基準に関わるかは内容によるので、達成基準ごとの補足にはせず、ここに書く。
+    if (facts.openers > 0 && !isExperimental("states")) {
+      notes.push(
+        tr(
+          `開閉を宣言している部品が ${facts.openers} 個あります。押すと現れる内容には、axe をかけていません。実験的な検査 states を有効にすると、部品を押して調べます (--experimental states)。`,
+          `${facts.openers} control(s) declare that they open something. axe was not run on the content they reveal. The experimental check states presses them and looks at it (--experimental states).`,
+        ),
+      );
+    }
     return {
       check: "axe",
       url: options.url,
@@ -215,8 +242,37 @@ export async function checkAxe(options: AxeOptions): Promise<CheckResult> {
       findings,
       checked,
       inapplicable,
+      ...(gaps.length > 0 ? { unexamined: gaps } : {}),
       data: { level, wcag: version, rulesRun },
       ...(notes.length > 0 ? { notes } : {}),
     };
   });
+}
+
+/**
+ * ブラウザ側で実行する。外側の変数は参照できない。
+ * 実験的な検査 states と extra-reviews が調べる対象が、ページにいくつあるかを数える。
+ */
+function collectFacts(): { openers: number; framesSharingName: number; framesOutOfTabOrder: number; ariaHeaders: number } {
+  // states が押すのは、開閉を宣言している部品。その条件は states.ts の候補の集め方に合わせる。
+  const OPENERS =
+    'details:not([open]) > summary, [role="tab"]:not([aria-selected="true"]), button[popovertarget], input[popovertarget], button[commandfor], [aria-expanded="false"], [aria-haspopup]:not([aria-haspopup="false"])';
+  const frames = Array.from(document.querySelectorAll("iframe"));
+  // extra-reviews が比べるのは、同じ名前を持つ iframe どうしだけ。名前の決め方は extraReviews.ts に合わせる。
+  const squeeze = (value: string | null | undefined): string => (value ?? "").replace(/\s+/g, " ").trim();
+  const names = frames
+    .map((frame) => {
+      const labelledBy = (frame.getAttribute("aria-labelledby") ?? "")
+        .split(/\s+/)
+        .map((id) => (id ? (document.getElementById(id)?.textContent ?? "") : ""))
+        .join(" ");
+      return (squeeze(labelledBy) || squeeze(frame.getAttribute("aria-label")) || squeeze(frame.getAttribute("title"))).toLowerCase();
+    })
+    .filter((name) => name !== "");
+  return {
+    openers: document.querySelectorAll(OPENERS).length,
+    framesSharingName: names.filter((name, index) => names.indexOf(name) !== index).length,
+    framesOutOfTabOrder: frames.filter((frame) => Number(frame.getAttribute("tabindex")) < 0).length,
+    ariaHeaders: document.querySelectorAll('[role="columnheader"], [role="rowheader"]').length,
+  };
 }

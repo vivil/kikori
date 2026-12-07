@@ -62,6 +62,16 @@ export interface Finding {
   details?: Record<string, unknown>;
 }
 
+/** 検査が見ていない範囲と、それを調べる実験的な検査の名前。 */
+export interface Unexamined {
+  /** 達成基準の番号 */
+  id: string;
+  /** 有効にすると、その範囲を調べる実験的な検査の名前 */
+  feature: string;
+  /** 何を見ていないかと、どうすれば調べられるかの説明 */
+  what: string;
+}
+
 export interface CheckResult {
   check: string;
   url: string;
@@ -74,6 +84,11 @@ export interface CheckResult {
   inapplicable?: string[];
   /** 機械的には結論を出せず、呼び出し側のモデルか人の判断が要る達成基準の番号 */
   needsJudgment?: string[];
+  /**
+   * ページにあるのに、この検査が見ていない範囲。有効にしていない実験的な検査が調べるものを挙げる。
+   * 達成基準の一覧では、その達成基準の補足になる。挙げた達成基準は、ほかのページの結果からも、該当しないとは推定しない。
+   */
+  unexamined?: Unexamined[];
   /** 判断材料として返す補足データ (フォーカス順の一覧など) */
   data?: Record<string, unknown>;
   notes?: string[];

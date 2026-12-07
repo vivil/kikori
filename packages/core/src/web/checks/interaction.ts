@@ -4,8 +4,9 @@ import { measureAllFlashes, SAFE_AREA_PX } from "../flashes.js";
 import { findInteractionMotion, type InteractionMotion } from "../interaction-motion.js";
 import { freezeNetwork, isMainFrameRequest, isNetworkFrozen, openedWindows, reopenPage, withPage } from "../page.js";
 import { isExperimental } from "../settings.js";
+import { unexamined } from "../unexamined.js";
 import { getWebSettings } from "../settings.js";
-import { SC, summarize, type CheckResult, type Finding } from "../../types.js";
+import { SC, summarize, type CheckResult, type Finding, type Unexamined } from "../../types.js";
 import type { ElementInfo } from "../helpers.js";
 import { collectListeners } from "../listeners.js";
 import { decodePng } from "../pixels.js";
@@ -57,6 +58,8 @@ interface StaticReport {
   liveRegions: number;
   statusCandidates: ElementInfo[];
   hasScriptsOrForms: boolean;
+  /** script 要素か、on で始まる属性があるか */
+  hasScripts: boolean;
   formControls: number;
   /** role で作った、値を入力または選択する部品の数 (role="combobox" など) */
   customControls: number;
@@ -88,6 +91,8 @@ export async function checkInteraction(options: InteractionOptions): Promise<Che
     const checked: string[] = [];
     const inapplicable: string[] = [];
     const needsJudgment: string[] = [];
+    /** 有効にしていない実験的な検査だけが調べる範囲。達成基準の一覧で、補足になる。 */
+    const gaps: Unexamined[] = [];
 
     const navigations: { url: string; method: string }[] = [];
     let popups = 0;
@@ -198,8 +203,14 @@ export async function checkInteraction(options: InteractionOptions): Promise<Che
     if (isExperimental("flashes") && sampledFlash === null) {
       notes.push(tr("画面に描かれたコマを受け取れなかったため、スクリプトによる明滅は測っていません。", "The frames drawn on screen could not be received, so flashing made by scripts was not measured."));
     }
+    // 既定で見るのは、宣言されたアニメーションだけ。スクリプトが画面を書き換えて起こす明滅は、描かれたコマを測らないと分からない。
+    // 2.3.1 は、ウェブページにある明滅するものすべてを対象にする。スクリプトのあるページでは、見ていない範囲が残るので、調べたとは言わない。
+    // https://www.w3.org/WAI/WCAG22/Understanding/three-flashes-or-below-threshold.html
+    // flashes を有効にしていても、コマを受け取れなかったときは、同じく測っていない。
+    const scriptsUnmeasured = report.hasScripts && sampledFlash === null;
+    if (scriptsUnmeasured) gaps.push(...unexamined("flashes", ["2.3.1"], "スクリプトが画面を書き換えて起こす明滅は、測っていません。", "Flashing made by scripts that rewrite the screen was not measured."));
     if (report.hasFlashingMedia) needsJudgment.push("2.3.1");
-    else checked.push("2.3.1");
+    else if (!scriptsUnmeasured) checked.push("2.3.1");
 
     if (!report.hasScriptsOrForms) {
       inapplicable.push("4.1.3");
@@ -352,6 +363,10 @@ export async function checkInteraction(options: InteractionOptions): Promise<Che
       });
     }
     checked.push("2.1.4");
+    // 試すのは、英字、数字、? と / だけ。ショートカットはスクリプトが作るので、スクリプトのないページには補足を付けない。
+    if (report.hasScripts) gaps.push(...unexamined("extra-reviews", ["2.1.4"], "記号のキーだけで動くショートカットは、試していません。", "Shortcuts on symbol keys alone were not tried."));
+    // 操作で始まる動きは CSS だけでも作れるので、ページの作りでは絞らない。
+    gaps.push(...unexamined("interaction-motion", ["2.3.3"], "操作で始まる動きは、調べていません。", "Motion started by interaction was not looked at."));
 
     // --- 1.4.13: ホバーで現れる内容が、消せて、ポインタを載せられるか ---
     const hover = await probeHover(page);
@@ -380,6 +395,7 @@ export async function checkInteraction(options: InteractionOptions): Promise<Che
       checked,
       inapplicable,
       needsJudgment,
+      ...(gaps.length > 0 ? { unexamined: gaps } : {}),
       data: { hoverContentFound: hover.found, formControls: report.formControls, liveRegions: report.liveRegions },
       ...(notes.length > 0 ? { notes } : {}),
     };
@@ -1255,6 +1271,7 @@ function collectStatic(): StaticReport {
     liveRegions: document.querySelectorAll(LIVE).length,
     statusCandidates,
     hasScriptsOrForms: document.scripts.length > 0 || document.querySelector("form, input, select, textarea") !== null,
+    hasScripts: document.scripts.length > 0 || Array.from(document.querySelectorAll("*")).some((el) => el.getAttributeNames().some((name) => name.startsWith("on"))),
     draggable: Array.from(document.querySelectorAll("[draggable='true']")).filter((el) => kikori.isVisible(el)).slice(0, 30).map((el) => kikori.selector(el)),
     passwordFields: Array.from(document.querySelectorAll<HTMLInputElement>("input[type='password']"))
       .filter((el) => !el.disabled)

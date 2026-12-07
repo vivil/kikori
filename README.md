@@ -65,7 +65,7 @@ The audits target WCAG 2.2 by default. Pass `wcag: "2.1"` to audit against WCAG 
 | `fail` | A failure was found |
 | `review` | Automation found spots it could not fully decide. Look at the findings and decide |
 | `needs_judgment` | The content has to be looked at. `collect_evidence` gathers the material |
-| `no_issue_found` | Nothing was found within what automation covers. This is not a guarantee of conformance |
+| `no_issue_found` | Nothing was found within what automation covers. This is not a guarantee of conformance. When an [experimental check](#experimental-checks) that is turned off would look further, `note` says so |
 | `judged_pass` | A supplied judgment says it is satisfied |
 | `inapplicable` | No relevant element was found on the page, so it is presumed not to apply |
 | `manual` | No material can be gathered. A person has to check |
@@ -322,7 +322,7 @@ npx -y kikori --experimental media,form-errors,time-limits,flashes,interaction-m
 | `media` | 1.2.1 / 1.2.2 / 1.2.3 / 1.2.5 / 1.2.8 / 1.4.2 | `collect_evidence` describes each video and audio: its tracks and their cues, whether it has sound, transcripts and alternatives near it, and a few frames. `audit_page` marks these criteria as needing a judgment instead of `manual`, and flags captions that are empty or stop early for review |
 | `form-errors` | 3.3.1 / 3.3.3 / 3.3.4 / 4.1.3 | The tool `check_form_errors`, which `audit_page` then also runs |
 | `time-limits` | 2.2.1 | The tool `check_time_limits`, which `audit_page` then also runs |
-| `flashes` | 2.3.1 | `check_interaction` measures fast animations frame by frame, and then measures flashing in the frames the browser draws, which also covers changes made by scripts. Without it, a fast animation is only flagged for review, and flashing made by a script is not noticed |
+| `flashes` | 2.3.1 | `check_interaction` measures fast animations frame by frame, and then measures flashing in the frames the browser draws, which also covers changes made by scripts. Without it, a fast animation is only flagged for review, and flashing made by a script is not noticed, so 2.3.1 is not reported as `no_issue_found` on a page with scripts |
 | `interaction-motion` | 2.3.3 | `check_interaction` scrolls and hovers with and without the reduced motion preference, and flags for review the motion that runs either way. It returns review items only, never failures. In `audit_page` and `audit_site` it runs only when the target is Level AAA |
 | `ja-reading` | 1.3.2 / 3.1.6 | The tool `check_ja_reading`, which `audit_page` then also runs. `collect_evidence` returns words with more than one reading for 3.1.6, and when the target is Level AAA, `audit_page` marks 3.1.6 as `needs_judgment` when it finds such words |
 | `states` | 4.1.2 / 2.4.3 and what axe covers | The tool `check_states`, which `audit_page` then also runs. Findings say which control was pressed |
@@ -330,6 +330,12 @@ npx -y kikori --experimental media,form-errors,time-limits,flashes,interaction-m
 | `site-scope` | - | The tools `list_site_urls` and `audit_urls`, for auditing a set of URLs that a person decided on. `audit_page` and `audit_site` do not change |
 
 A check that is not turned on does nothing: its tool is not listed, `audit_page` does not run it, and `collect_evidence` returns no material for its criteria. With `media` turned on, a single call can still skip it with `media: false`.
+
+The result says what was left out for that reason. When a page has something that only a check that is turned off looks at, the `note` of the criterion says what was not looked at and names the check, and the result of the default check lists the same in `unexamined`, as criterion, check and explanation. A page with a `video` or `audio` element gets this note on the criteria about captions and audio description, a page with a form that has a field and a submit button on 3.3.1, 3.3.3, 3.3.4 and 4.1.3, and a page with scripts on 2.2.1, 2.2.2, 2.1.4 and 2.3.1. Text marked as Japanese, controls that declare that they open something, iframes that share a name and tables built with ARIA are handled the same way. When `media` is on and a call passes `media: false`, the note says that instead. A page without such content gets no note. The exception is 2.3.3, which is noted on every page, because motion started by an interaction can be made with CSS alone. A criterion with such a note is not presumed `inapplicable`, even when another page of the same audit has nothing it applies to.
+
+The note does not change a status, with one exception. By default, 2.3.1 is checked only for animations declared with CSS or the Web Animations API. On a page with scripts, flashing made by a script cannot be ruled out that way, so 2.3.1 is not reported as `no_issue_found` there. It stays `manual`, or `needs_judgment` when the page has a video, a canvas or a GIF. A fast animation that was found is a review item as before.
+
+No experimental check runs by default yet, because none of them meets the conditions below. `form-errors`, `time-limits` and `states` also act on the page: they submit forms, advance the clock and press controls. They stay opt-in for that reason as well, since kikori may run on pages behind a login.
 
 These checks may change. A check starts to run by default when all of the following hold:
 

@@ -5,6 +5,7 @@ import { judgeMedia, probeMedia, type MediaInfo } from "../media.js";
 import { withPage } from "../page.js";
 import { probePseudoHeadings } from "../pseudoHeadings.js";
 import { isExperimental } from "../settings.js";
+import { unexamined } from "../unexamined.js";
 import { watchStreams } from "../streams.js";
 import { changedRegions, decodePng, type Region } from "../pixels.js";
 import { SC, summarize, type CheckResult, type Finding } from "../../types.js";
@@ -48,6 +49,14 @@ interface StaticReport {
   hasNativeFields: boolean;
   /** 利用者が値を入力または選択する、見えていて操作できる欄があるか。ボタンだけのフォームは含めない。 */
   hasInputFields: boolean;
+  /** 見えていて操作できる欄と、見えている送信ボタンのある form 要素があるか。実験的な検査 form-errors が送信してみるのは、そのフォームだけ。 */
+  hasSubmittableForms: boolean;
+  /** video 要素か audio 要素があるか。実験的な検査 media が調べるのは、この 2 つだけ。iframe の中は調べない。 */
+  hasMediaElements: boolean;
+  /** script 要素か、on で始まる属性があるか */
+  hasScripts: boolean;
+  /** lang が ja の部分に、文章があるか。実験的な検査 ja-reading が調べるのは、その部分だけ。 */
+  hasJapanese: boolean;
   /** 個人の情報を集めていそうなのに、autocomplete の指定がない入力欄 */
   missingAutocomplete: (ElementInfo & { hint: string })[];
 }
@@ -295,6 +304,40 @@ export async function checkPresentation(options: PresentationOptions): Promise<C
 
     // 3.3.2: 欄に見えるラベルや説明があるか、それが何を入力するかを示しているかは、見た目と文脈で決まる。
     // 値を入力する欄があるときは判断待ちにする。指摘にはしない。
+    // 有効にしていない実験的な検査だけが調べる範囲のうち、このページにあるもの。達成基準の一覧で、補足になる。
+    const gaps = [
+      // media は、収録済みの動画と音声では字幕などを調べ、生配信かどうかも確かめる。1.2.4 と 1.2.9 は、生配信だけが対象になる。
+      ...(report.hasMediaElements
+        ? [
+            ...unexamined("media", ["1.2.1", "1.2.2", "1.2.3", "1.2.5", "1.2.8"], "動画と音声の字幕、音声解説、代替は、調べていません。", "Captions, audio description and alternatives for video and audio were not looked at."),
+            ...unexamined("media", ["1.2.4", "1.2.9"], "動画と音声が生配信かどうかは、調べていません。", "Whether video and audio are live streams was not looked at."),
+          ]
+        : []),
+      // media を有効にしていても、この呼び出しで media に false が渡されたときは、調べていない。そのことを補足に残す。
+      ...(report.hasMediaElements && isExperimental("media") && !looksAtMedia
+        ? ["1.2.1", "1.2.2", "1.2.3", "1.2.4", "1.2.5", "1.2.8", "1.2.9"].map((id) => ({
+            id,
+            feature: "media",
+            what: tr("media に false が指定されたため、動画と音声は調べていません。", "media was set to false, so video and audio were not looked at."),
+          }))
+        : []),
+      ...(report.hasSubmittableForms
+        ? unexamined("form-errors", ["3.3.1", "3.3.3", "3.3.4", "4.1.3"], "フォームを送信したときのエラーの示し方は、調べていません。", "How errors are shown when a form is submitted was not looked at.")
+        : []),
+      ...(report.hasScripts
+        ? [
+            ...unexamined("time-limits", ["2.2.1"], "スクリプトによる時間制限は、探していません。", "Time limits set by scripts were not looked for."),
+            // 画面の撮り比べは、間隔の長い書き換わりを見逃すことがある。
+            ...unexamined("extra-reviews", ["2.2.2"], "5 秒を過ぎても続く文字の書き換わりは、数えていません。", "Text that is still being rewritten after 5 seconds was not counted."),
+          ]
+        : []),
+      ...(report.hasJapanese
+        ? [
+            ...unexamined("ja-reading", ["1.3.2"], "日本語の文章の、読み上げで崩れやすい書き方は、探していません。", "Ways of writing Japanese text that break when read aloud were not looked for."),
+            ...unexamined("ja-reading", ["3.1.6"], "読みが複数ある日本語の語は、探していません。", "Japanese words with more than one reading were not looked for."),
+          ]
+        : []),
+    ];
     const needsJudgment = [...(pseudoHeadings.total > 0 ? ["1.3.1"] : []), ...(report.hasInputFields ? ["3.3.2"] : []), ...(media?.needsJudgment ?? [])];
     return {
       check: "presentation",
@@ -312,6 +355,7 @@ export async function checkPresentation(options: PresentationOptions): Promise<C
         ...(report.hasInputFields ? [] : ["3.3.2"]),
       ],
       ...(needsJudgment.length > 0 ? { needsJudgment } : {}),
+      ...(gaps.length > 0 ? { unexamined: gaps } : {}),
       data: {
         hasMedia: report.hasMedia,
         hasFormControls: report.hasFormControls,
@@ -461,7 +505,18 @@ function collectStatic(minTarget: number): StaticReport {
   // role で作った欄 (role="textbox" など) も、入力を受け付ける部品として数える。
   const hasFormControls = hasNativeFields || hasInputFields;
 
-  return { smallTargets, crowdedTargets, textBlocks, autoplay, hasMedia, hasFormControls, hasNativeFields, hasInputFields, missingAutocomplete };
+  // form-errors が試すフォームの条件に合わせる (forms.ts の planForms)。欄のないフォームと、送信ボタンのないフォームは、試さない。
+  const FORM_FIELD = 'input:not([type="hidden"]):not([type="submit"]):not([type="button"]):not([type="reset"]):not([type="image"]), select, textarea';
+  const FORM_SUBMIT = 'button:not([type="button"]):not([type="reset"]), input[type="submit"], input[type="image"]';
+  const hasSubmittableForms = Array.from(document.querySelectorAll("form")).some(
+    (form) =>
+      Array.from(form.querySelectorAll<HTMLInputElement>(FORM_FIELD)).some((el) => kikori.isVisible(el) && !el.disabled) &&
+      Array.from(form.querySelectorAll<HTMLElement>(FORM_SUBMIT)).some((el) => kikori.isVisible(el)),
+  );
+  const hasMediaElements = document.querySelector("video, audio") !== null;
+  const hasJapanese = Array.from(document.querySelectorAll<HTMLElement>("[lang]")).some((el) => /^ja\b/i.test(el.lang) && (el.innerText ?? "").trim() !== "");
+
+  return { smallTargets, crowdedTargets, textBlocks, autoplay, hasMedia, hasFormControls, hasNativeFields, hasInputFields, hasSubmittableForms, hasMediaElements, hasScripts: pageHasScripts, hasJapanese, missingAutocomplete };
 }
 
 /**
