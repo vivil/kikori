@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Mixer</title>
+<style>
+  /* Smooth scrolling is the default of some CSS frameworks. The slider is far down the page. */
+  html { scroll-behavior: smooth; }
+  body { margin: 16px; font: 16px/1.5 sans-serif; }
+  #intro { height: 3000px; }
+  section { margin-bottom: 80px; }
+  #track { position: relative; width: 300px; height: 12px; background: #999; margin: 24px 0; }
+  #thumb { position: absolute; top: -10px; left: 100px; width: 32px; height: 32px; background: #1a5fb4; touch-action: none; }
+  #panel { position: absolute; left: 400px; top: 300px; width: 240px; border: 1px solid #555; background: #fff; }
+  #handle { height: 32px; background: #ddd; cursor: move; }
+</style>
+</head>
+<body>
+<h1>Mixer</h1>
+<div id="intro">How to use the mixer.</div>
+<!-- A slider made with pointer events only. Dragging the thumb is the only way to change the value. -->
+<section>
+  <p id="volume-label">Volume</p>
+  <div id="track"><div id="thumb" role="slider" tabindex="0" aria-labelledby="volume-label" aria-valuemin="0" aria-valuemax="100" aria-valuenow="37"></div></div>
+</section>
+<!-- A panel moved by its title bar with mouse events. The move listener is on the document. -->
+<div id="panel"><div id="handle"></div><p>Notes about this mix.</p></div>
+<script>
+  const thumb = document.getElementById("thumb");
+  let grab = null;
+  thumb.addEventListener("pointerdown", (e) => {
+    grab = e.clientX - thumb.offsetLeft;
+    thumb.setPointerCapture(e.pointerId);
+  });
+  thumb.addEventListener("pointermove", (e) => {
+    if (grab === null) return;
+    const left = Math.max(0, Math.min(268, e.clientX - grab));
+    thumb.style.left = left + "px";
+    thumb.setAttribute("aria-valuenow", String(Math.round((left / 268) * 100)));
+  });
+  thumb.addEventListener("pointerup", () => { grab = null; });
+
+  const panel = document.getElementById("panel");
+  let from = null;
+  document.getElementById("handle").addEventListener("mousedown", (e) => {
+    from = { x: e.clientX - panel.offsetLeft, y: e.clientY - panel.offsetTop };
+    e.preventDefault();
+  });
+  document.addEventListener("mousemove", (e) => {
+    if (!from) return;
+    panel.style.left = e.clientX - from.x + "px";
+    panel.style.top = e.clientY - from.y + "px";
+  });
+  document.addEventListener("mouseup", () => { from = null; });
+</script>
+</body>
+</html>

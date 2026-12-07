@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Join the choir</title>
+<style>
+  body { margin: 16px; font: 16px/1.5 sans-serif; max-width: 480px; }
+  input, textarea { display: block; width: 100%; margin-top: 12px; box-sizing: border-box; font: inherit; padding: 8px; }
+  button { margin-top: 12px; min-height: 44px; }
+</style>
+</head>
+<body>
+<h1>Join the choir</h1>
+<form>
+  <!-- Nothing on screen but the placeholder says what each field is for. -->
+  <input id="full-name" type="text" name="n" placeholder="Full name">
+  <!-- The aria-label gives a name to assistive technology. It is not visible. -->
+  <input id="mail" type="email" name="m" aria-label="E-mail address" placeholder="E-mail address">
+  <textarea id="voice" name="v" aria-label="Your voice part" placeholder="Your voice part"></textarea>
+  <button type="submit">Send</button>
+</form>
+<!-- A layout table whose cells hold only fields. No cell has text. -->
+<form style="margin-top: 240px">
+  <table><tr><td><input id="first" name="f" placeholder="First name"></td><td><input id="last" name="l" placeholder="Last name"></td></tr></table>
+</form>
+<!-- A table used for page layout. One cell holds the whole form, so the text of the other cell labels no field. -->
+<table style="margin-top: 240px"><tr>
+  <td style="width: 400px">Choir news</td>
+  <td><form><input id="city" name="c" placeholder="City"><input id="country" name="o" placeholder="Country"></form></td>
+</tr></table>
+</body>
+</html>

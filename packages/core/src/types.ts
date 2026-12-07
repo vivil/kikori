@@ -47,6 +47,7 @@ export const SC = {
   consistentIdentification: criterion("3.2.4"),
   changeOnRequest: criterion("3.2.5"),
   consistentHelp: criterion("3.2.6"),
+  labelsOrInstructions: criterion("3.3.2"),
   redundantEntry: criterion("3.3.7"),
   accessibleAuthentication: criterion("3.3.8"),
   accessibleAuthenticationEnhanced: criterion("3.3.9"),

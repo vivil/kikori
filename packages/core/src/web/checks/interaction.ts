@@ -73,7 +73,30 @@ interface StaticReport {
   newWindowLinks: (ElementInfo & { warned: boolean })[];
 }
 
+/** ドラッグで操作する要素 */
+interface DragTarget {
+  selector: string;
+  /** 手がかりになったイベントの種類。draggable 属性だけのときは draggable。 */
+  events: string[];
+  /** 押したまま動かしたときに、ポインタに付いて動いた要素。試していないときは null。 */
+  moved: string | null;
+}
+
+/**
+ * ドラッグの代わりになりそうな部品。
+ * - aria-controls: aria-controls でドラッグする要素を指している
+ * - nearby: ドラッグする要素の中か、すぐ隣にある
+ */
+interface DragAlternative {
+  selector: string;
+  text: string;
+  relation: "aria-controls" | "nearby";
+}
+
 const MAX_REPORTED = 15;
+const MAX_DRAG_TARGETS = 8;
+/** 押したままポインタを動かす距離 (px) */
+const DRAG_PX = 40;
 const PROBE_KEYS = [..."abcdefghijklmnopqrstuvwxyz0123456789", "?", "/"];
 const MAX_HOVER_TARGETS = 40;
 const MAX_INPUT_TARGETS = 10;
@@ -93,6 +116,12 @@ export async function checkInteraction(options: InteractionOptions): Promise<Che
     const needsJudgment: string[] = [];
     /** 有効にしていない実験的な検査だけが調べる範囲。達成基準の一覧で、補足になる。 */
     const gaps: Unexamined[] = [];
+    /** ドラッグで操作する要素。moved は、押したまま動かしたときにポインタに付いて動いた要素。 */
+    const dragTargets: DragTarget[] = [];
+    /** 押したときの処理を持つ要素と、そのイベントの種類 */
+    const dragCandidates = new Map<string, string[]>();
+    /** 2.5.7 を調べ終えたか。リスナーを読めなかったときと、押したまま動かす操作を試せなかったときは false。 */
+    let draggingExamined = false;
 
     const navigations: { url: string; method: string }[] = [];
     let popups = 0;
@@ -262,19 +291,12 @@ export async function checkInteraction(options: InteractionOptions): Promise<Che
       }
       const draggable = new Map([...group(["dragstart"])]);
       for (const selector of report.draggable) if (!draggable.has(selector)) draggable.set(selector, ["draggable"]);
-      for (const [selector, types] of [...draggable].slice(0, MAX_REPORTED)) {
-        findings.push({
-          sc: SC.dragging,
-          severity: "review",
-          selector,
-          message: tr(
-            `ドラッグで操作する要素です (${types.join("、")})。ドラッグせずに、1 回のクリックやボタンでも同じ操作ができるか確認してください。`,
-            `This element is operated by dragging (${types.join(", ")}). Check that the same thing can be done without dragging, with a single click or a button.`,
-          ),
-          details: { events: types },
-        });
+      for (const [selector, types] of [...draggable].slice(0, MAX_REPORTED)) dragTargets.push({ selector, events: types, moved: null });
+      // 押したときの処理を持つ要素は、あとで実際に押したまま動かして、ポインタに付いて動くかを確かめる。
+      for (const [selector, types] of group(["mousedown", "pointerdown"])) {
+        if (selector !== "document" && selector !== "window" && !draggable.has(selector)) dragCandidates.set(selector, types);
       }
-      checked.push("2.5.7");
+      draggingExamined = true;
       const report254 = group(["devicemotion", "deviceorientation"]);
       for (const [selector, types] of report254) {
         findings.push({
@@ -385,6 +407,38 @@ export async function checkInteraction(options: InteractionOptions): Promise<Che
       // 途中で打ち切ったときは、試していない欄が残るので、確かめたことにしない。
       if (probed.complete) checked.push("3.2.2");
     }
+
+    // --- 2.5.7: 押したまま動かすと、ポインタに付いて動く要素がないか ---
+    // ページの状態を変えるので、ほかの検査が済んでから試す。
+    if (dragCandidates.size > 0) {
+      try {
+        const probed = await probeDragging(page, dragCandidates);
+        dragTargets.push(...probed.found);
+        if (probed.truncated) notes.push(tr(`押したまま動かして試したのは、先頭の ${MAX_DRAG_TARGETS} 個の要素だけです。`, `Pressing and moving was tried on the first ${MAX_DRAG_TARGETS} elements only.`));
+        if (probed.controls > 0) {
+          notes.push(
+            tr(
+              `押したときの処理を持つボタンやリンクなど ${probed.controls} 個は、押すと機能を実行するおそれがあるので、押したまま動かす操作を試していません。カーソルの形か touch-action の指定がドラッグを示すものは試しています。`,
+              `${probed.controls} buttons, links or similar controls that listen for the down event were not pressed and moved, because pressing them may run their function. Those whose cursor or touch-action points to dragging were tried.`,
+            ),
+          );
+        }
+        if (probed.unexamined > 0) {
+          notes.push(
+            tr(
+              `押したときの処理を持つ要素のうち ${probed.unexamined} 個は、別の要素に隠れているなどで押せなかったので、ドラッグで操作するかを確かめていません。`,
+              `${probed.unexamined} elements that listen for the down event could not be pressed, for example because another element covers them, so whether they are operated by dragging was not checked.`,
+            ),
+          );
+        }
+      } catch {
+        // 途中で止まったので、2.5.7 を確かめたことにしない。
+        draggingExamined = false;
+        notes.push(tr("押したまま動かす操作を試せなかったため、ポインタのイベントで作ったドラッグ操作は探していません。", "Pressing and moving could not be tried, so dragging built on pointer events was not looked for."));
+      }
+    }
+    findings.push(...(await draggingFindings(page, dragTargets.slice(0, MAX_REPORTED))));
+    if (draggingExamined) checked.push("2.5.7");
 
     return {
       check: "interaction",
@@ -638,6 +692,250 @@ async function probeHover(page: Page): Promise<{ findings: Finding[]; found: num
   }
   await page.mouse.move(0, 0);
   return { findings, found, truncated: total.all > total.picked };
+}
+
+/**
+ * 押したときの処理を持つ要素を、実際に押したまま動かして、ポインタに付いて動くものを返す。
+ * WCAG は、ドラッグ動作を次のように定義する。ポインタを押した時点で要素をつかみ、離すまで、要素かその位置を表すものがポインタに付いて動く操作。
+ * この定義のとおりに動いたものだけを数える。まず斜めに動かし、何かが動いたときだけ 4 方向を試して、ポインタを戻すと要素も戻ることを確かめる。
+ * ボタンを押さなくてもポインタに付いて動くものは、ドラッグではないので数えない。
+ * 押すと、ページの mousedown や pointerdown の処理が動く。そのため、ボタンやリンクなど、押して実行する部品は試さない。
+ * ただし、カーソルの形か touch-action の指定がドラッグを示していれば試す。
+ * 何も動かなかったときは、要素の外でポインタを離す。離した時点で実行する処理を動かさないため。
+ * 動いたときは、元の位置で離す。離した場所へ要素を置いてしまわないため。
+ * 離したあとに起きるクリックは、ページに届く前に止める。
+ * https://www.w3.org/WAI/WCAG22/Understanding/dragging-movements.html
+ */
+async function probeDragging(page: Page, candidates: Map<string, string[]>): Promise<{ found: DragTarget[]; truncated: boolean; controls: number; unexamined: number }> {
+  const found: DragTarget[] = [];
+  let tried = 0;
+  let truncated = false;
+  /** 押して実行する部品なので、押さなかった数 */
+  let controls = 0;
+  /** 別の要素に隠れているなどで、押せなかった数 */
+  let unexamined = 0;
+  /** 見張っている要素の中心の位置。描画を待ってから測る。 */
+  const measure = (): Promise<[number, number][]> =>
+    page.evaluate(async () => {
+      await new Promise<void>((resolve) => {
+        const timer = setTimeout(resolve, 100);
+        requestAnimationFrame(() =>
+          requestAnimationFrame(() => {
+            clearTimeout(timer);
+            resolve();
+          }),
+        );
+      });
+      const tracked = (window as unknown as { __kikoriDrag?: Element[] }).__kikoriDrag ?? [];
+      return tracked.map((el): [number, number] => {
+        const rect = el.getBoundingClientRect();
+        return [rect.left + rect.width / 2, rect.top + rect.height / 2];
+      });
+    });
+  const shifted = (from: [number, number][], to: [number, number][]): boolean => from.some(([fx, fy], i) => Math.abs((to[i]?.[0] ?? fx) - fx) > 3 || Math.abs((to[i]?.[1] ?? fy) - fy) > 3);
+  const DIRECTIONS: [number, number][] = [
+    [1, 0],
+    [-1, 0],
+    [0, 1],
+    [0, -1],
+  ];
+  try {
+    for (const [selector, events] of candidates) {
+      if (tried >= MAX_DRAG_TARGETS) {
+        truncated = true;
+        break;
+      }
+      const state = await page.evaluate((sel) => {
+        const kikori = window.__kikori;
+        const el = document.querySelector(sel);
+        // ブラウザが用意する部品の動きは、ブラウザが決めている。作成者が変えていない限り、達成基準の対象にならない。
+        if (!el || el.matches("html, body, input, select, textarea, option, video, audio, iframe, object, embed") || !kikori.isVisible(el)) return "skip";
+        // 押して実行する部品は、ドラッグを示す指定がなければ押さない。
+        const ACTIVATED =
+          "a[href], button, summary, label, [role='button'], [role='link'], [role='menuitem'], [role='menuitemcheckbox'], [role='menuitemradio'], [role='tab'], [role='option'], [role='checkbox'], [role='radio'], [role='switch'], [role='treeitem']";
+        if (el.closest(ACTIVATED)) {
+          const style = getComputedStyle(el);
+          if (!/^(grab|grabbing|move|all-scroll)$|-resize$/.test(style.cursor) && style.touchAction !== "none") return "control";
+        }
+        // なめらかにスクロールする指定があっても、すぐに動かす。位置は、次の描画のあとで測る。
+        el.scrollIntoView({ block: "center", inline: "center", behavior: "instant" });
+        // 要素そのもの、中の要素、隣の要素を見張る。つまみの隣にある目盛りのように、位置を表すものが別の要素のこともある。
+        const siblings = Array.from(el.parentElement?.children ?? []).filter((other) => other !== el);
+        (window as unknown as { __kikoriDrag?: Element[] }).__kikoriDrag = [el, ...Array.from(el.querySelectorAll("*")).slice(0, 40), ...siblings.slice(0, 10)];
+        return "ready";
+      }, selector);
+      if (state === "control") controls++;
+      if (state !== "ready") continue;
+      const start = await page.evaluate(async () => {
+        await new Promise<void>((resolve) => {
+          const timer = setTimeout(resolve, 100);
+          requestAnimationFrame(() => {
+            clearTimeout(timer);
+            resolve();
+          });
+        });
+        const el = (window as unknown as { __kikoriDrag?: Element[] }).__kikoriDrag?.[0];
+        if (!el) return null;
+        const rect = el.getBoundingClientRect();
+        const x = rect.left + rect.width / 2;
+        const y = rect.top + rect.height / 2;
+        const hit = document.elementFromPoint(x, y);
+        if (!hit || !(hit === el || el.contains(hit))) return null;
+        // 要素の外で、ポインタを離せる場所を探す。
+        const spots: [number, number][] = [
+          [rect.left - 8, y],
+          [rect.right + 8, y],
+          [x, rect.top - 8],
+          [x, rect.bottom + 8],
+        ];
+        const outside = spots.find(([sx, sy]) => {
+          if (sx < 1 || sy < 1 || sx > innerWidth - 1 || sy > innerHeight - 1) return false;
+          const under = document.elementFromPoint(sx, sy);
+          return under !== null && !el.contains(under);
+        });
+        return { x, y, outside: outside ?? null };
+      });
+      if (!start) {
+        unexamined++;
+        continue;
+      }
+      tried++;
+      const { x, y } = start;
+      await page.mouse.move(x, y);
+      const rest = await measure();
+      // ボタンを押さずに動かす。ここで動くものは、ポインタの位置を示す飾りなどで、ドラッグではない。
+      await page.mouse.move(x + DRAG_PX, y + DRAG_PX, { steps: 2 });
+      const hovered = await measure();
+      await page.mouse.move(x, y, { steps: 2 });
+      if (shifted(rest, hovered)) continue;
+
+      let moved = -1;
+      let stirred = false;
+      await page.mouse.down();
+      try {
+        let home = await measure();
+        await page.mouse.move(x + DRAG_PX, y + DRAG_PX, { steps: 4 });
+        stirred = shifted(home, await measure());
+        if (stirred) {
+          await page.mouse.move(x, y, { steps: 4 });
+          home = await measure();
+          for (const [dx, dy] of DIRECTIONS) {
+            await page.mouse.move(x + dx * DRAG_PX, y + dy * DRAG_PX, { steps: 4 });
+            const away = await measure();
+            await page.mouse.move(x, y, { steps: 4 });
+            const back = await measure();
+            moved = home.findIndex(([hx, hy], i) => {
+              const a = away[i];
+              const b = back[i];
+              if (!a || !b) return false;
+              const along = (a[0] - hx) * dx + (a[1] - hy) * dy;
+              return along >= DRAG_PX / 2 && Math.abs(b[0] - hx) <= 8 && Math.abs(b[1] - hy) <= 8;
+            });
+            if (moved >= 0) break;
+            home = back;
+          }
+        }
+      } finally {
+        // 離すとクリックになることがある。ページの処理に届く前に止める。
+        await page.evaluate(() => {
+          const stop = (event: Event): void => {
+            event.stopImmediatePropagation();
+            event.preventDefault();
+          };
+          window.addEventListener("click", stop, { capture: true, once: true });
+          setTimeout(() => window.removeEventListener("click", stop, { capture: true }), 300);
+        });
+        if (!stirred && start.outside) await page.mouse.move(start.outside[0], start.outside[1]);
+        await page.mouse.up();
+      }
+      if (moved < 0) continue;
+      const movedSelector = await page.evaluate((index) => {
+        const el = (window as unknown as { __kikoriDrag?: Element[] }).__kikoriDrag?.[index];
+        return el ? window.__kikori.selector(el) : null;
+      }, moved);
+      found.push({ selector, events, moved: movedSelector ?? selector });
+    }
+  } finally {
+    await page.mouse.move(0, 0).catch(() => undefined);
+    await page.evaluate(() => delete (window as unknown as { __kikoriDrag?: Element[] }).__kikoriDrag).catch(() => undefined);
+  }
+  return { found, truncated, controls, unexamined };
+}
+
+/**
+ * ドラッグで操作する要素を、2.5.7 の要確認にする。
+ * 失敗例 F108 は、ドラッグでしか操作できない機能を、1 回のクリックやタップで操作する手段がないときに失敗とする。
+ * その手段は、別の部品でもよい (達成方法 G219 の、並べ替えの矢印や、値を入れる入力欄)。クリックした位置へ動く作りのこともある。
+ * ドラッグが不可欠な操作は、達成基準の例外にあたる。どれも機械的には確かめられないので、不適合にはしない。
+ * そばにボタンや入力欄があれば、代わりの手段の候補として伝える。同じ操作になるかは、押して確かめていない。
+ * そばのボタンが何をするかは分からず、押すと関係のない操作を実行するおそれがあるため。
+ * https://www.w3.org/WAI/WCAG22/Techniques/failures/F108
+ * https://www.w3.org/WAI/WCAG22/Techniques/general/G219
+ */
+async function draggingFindings(page: Page, targets: DragTarget[]): Promise<Finding[]> {
+  if (targets.length === 0) return [];
+  const alternatives = await page
+    .evaluate(
+      (list) => {
+        const kikori = window.__kikori;
+        const CONTROL = "button, [role='button'], input:not([type='hidden']), select, textarea, [role='spinbutton'], [role='textbox']";
+        const clean = (value: string | null | undefined): string => (value ?? "").replace(/\s+/g, " ").trim().slice(0, 60);
+        return list.map(({ selector, moved }) => {
+          const el = document.querySelector(selector);
+          if (!el) return [];
+          const own = [el, moved ? document.querySelector(moved) : null].filter((node): node is Element => node !== null);
+          const usable = (control: Element): boolean => !own.some((node) => node === control || control.contains(node)) && !control.matches(":disabled") && kikori.isVisible(control);
+          const ids = new Set(own.map((node) => node.id).filter(Boolean));
+          const controlling = Array.from(document.querySelectorAll("[aria-controls]")).filter((control) => (control.getAttribute("aria-controls") ?? "").split(/\s+/).some((id) => ids.has(id)));
+          const siblingsOf = (node: Element | null): Element[] => (node?.parentElement && node.parentElement !== document.body ? Array.from(node.parentElement.children) : []);
+          const nearby = [...el.querySelectorAll(CONTROL), ...[...siblingsOf(el), ...siblingsOf(el.parentElement)].filter((node) => node.matches(CONTROL))];
+          const picked = new Map<Element, "aria-controls" | "nearby">();
+          for (const control of controlling) if (usable(control)) picked.set(control, "aria-controls");
+          for (const control of nearby) if (usable(control) && !picked.has(control)) picked.set(control, "nearby");
+          return [...picked]
+            .sort(([a], [b]) => (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1))
+            .slice(0, 6)
+            .map(([control, relation]) => ({
+              selector: kikori.selector(control),
+              text: clean(control.getAttribute("aria-label") ?? (control as HTMLElement).innerText ?? (control as HTMLInputElement).value),
+              relation,
+            }));
+        });
+      },
+      targets.map(({ selector, moved }) => ({ selector, moved })),
+    )
+    .catch((): DragAlternative[][] => targets.map(() => []));
+  return targets.map((target, index): Finding => {
+    const types = target.events;
+    const found: DragAlternative[] = alternatives[index] ?? [];
+    const names = found.map((a) => a.selector);
+    const what =
+      target.moved === null
+        ? tr(`ドラッグで操作する要素です (${types.join("、")})。`, `This element is operated by dragging (${types.join(", ")}).`)
+        : tr(
+            `押したままポインタを動かすと、${target.moved === target.selector ? "この要素" : target.moved} がポインタに付いて動きました (${types.join("、")})。ドラッグで操作する部品です。`,
+            `While the pointer was held down and moved, ${target.moved === target.selector ? "this element" : target.moved} followed it (${types.join(", ")}). It is operated by dragging.`,
+          );
+    const ask = tr("ドラッグせずに、1 回のクリックやタップでも同じ操作ができるか確認してください。", "Check that the same thing can be done without dragging, with a single click or tap.");
+    const alternative =
+      found.length > 0
+        ? tr(
+            `そばに、代わりになりそうな部品があります (${names.join("、")})。同じ操作がこれらでできれば、ドラッグの代わりになります (達成方法 G219)。同じ操作になるかは、確かめていません。`,
+            `There are controls beside it that may be the alternative (${names.join(", ")}). If they do the same thing, they replace dragging (technique G219). Whether they do was not tested.`,
+          )
+        : tr(
+            "そばに、代わりになりそうなボタンや入力欄は見つかりませんでした。クリックした位置へ動く作りや、離れた場所の部品が代わりになることもあります。",
+            "No button or field that may be the alternative was found beside it. Moving to the clicked position, or a control elsewhere on the page, can also be the alternative.",
+          );
+    const exception = tr("ドラッグが不可欠な操作は、例外です。", "Dragging that is essential is an exception.");
+    return {
+      sc: SC.dragging,
+      severity: "review",
+      selector: target.selector,
+      message: [what, ask, alternative, exception].join(tr("", " ")),
+      details: { events: types, ...(target.moved ? { moved: target.moved } : {}), alternatives: found },
+    };
+  });
 }
 
 /** 新しいウィンドウを開いたこと、開くと示していないリンクを、3.2.5 と 2.2.4 の指摘にする。 */

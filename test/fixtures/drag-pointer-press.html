@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Playlist</title>
+<style>
+  body { margin: 16px; font: 16px/1.5 sans-serif; }
+  section { margin-bottom: 60px; }
+  button { min-width: 44px; min-height: 44px; }
+  #card { width: 300px; padding: 16px; border: 1px solid #555; }
+  ul { position: relative; height: 120px; padding: 0; }
+  #song { position: absolute; left: 0; top: 0; width: 320px; padding: 8px; border: 1px solid #555; list-style: none; background: #fff; }
+  #grip { cursor: grab; touch-action: none; }
+  #stack { position: relative; width: 300px; height: 60px; }
+  #under, #cover { position: absolute; inset: 0; }
+  #cover { background: #eee; }
+</style>
+</head>
+<body>
+<h1>Playlist</h1>
+<!-- Controls that act when pressed or released. Each one reports to the server when it runs. -->
+<section>
+  <button id="menu" type="button" aria-expanded="false">Menu</button>
+  <button id="delete" type="button">Delete playlist</button>
+</section>
+<!-- An element that is not a control, and acts when the pointer is released on it. -->
+<section>
+  <div id="card">Greatest hits</div>
+</section>
+<!-- A button used as a drag handle. Its cursor and touch-action say so. -->
+<section>
+  <ul><li id="song"><button id="grip" type="button" aria-label="Move Drums">::</button> Drums</li></ul>
+</section>
+<!-- An element with a press listener that another element covers. -->
+<section>
+  <div id="stack"><div id="under"></div><div id="cover">Loading</div></div>
+</section>
+<script>
+  const report = (what) => { new Image().src = "/beacon?" + what; };
+  const menu = document.getElementById("menu");
+  menu.addEventListener("mousedown", () => { menu.setAttribute("aria-expanded", "true"); report("menu"); });
+  const del = document.getElementById("delete");
+  del.addEventListener("pointerdown", () => {});
+  del.addEventListener("pointerup", () => report("delete"));
+  const card = document.getElementById("card");
+  card.addEventListener("pointerdown", () => {});
+  card.addEventListener("pointerup", () => report("card-up"));
+  card.addEventListener("click", () => report("card-click"));
+  const song = document.getElementById("song");
+  const grip = document.getElementById("grip");
+  let from = null;
+  grip.addEventListener("pointerdown", (e) => {
+    from = { x: e.clientX - song.offsetLeft, y: e.clientY - song.offsetTop };
+    grip.setPointerCapture(e.pointerId);
+  });
+  grip.addEventListener("pointermove", (e) => {
+    if (!from) return;
+    song.style.left = e.clientX - from.x + "px";
+    song.style.top = e.clientY - from.y + "px";
+  });
+  grip.addEventListener("pointerup", () => { from = null; });
+  document.getElementById("under").addEventListener("pointerdown", () => {});
+</script>
+</body>
+</html>

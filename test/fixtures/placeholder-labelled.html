@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Choir office</title>
+<style>
+  body { margin: 16px; font: 16px/1.5 sans-serif; max-width: 760px; }
+  .case { margin-bottom: 320px; }
+  label.stacked { display: block; }
+  td { padding: 4px 8px; }
+  input { font: inherit; padding: 8px; }
+  button { min-height: 44px; min-width: 44px; }
+</style>
+</head>
+<body>
+<h1>Choir office</h1>
+<!-- A visible label, with a placeholder that only gives an example. -->
+<div class="case">
+  <label class="stacked" for="mail">E-mail address</label>
+  <input id="mail" type="email" placeholder="name@example.com">
+</div>
+<!-- Visible text in the cell to the left. It is not associated, which is a 1.3.1 matter. -->
+<div class="case">
+  <table><tr><td>Seat number</td><td><input id="seat" name="seat" placeholder="A12"></td></tr></table>
+</div>
+<!-- A field labelled by the button right after it (technique G167). -->
+<div class="case">
+  <input id="q" type="search" aria-label="Search the song list" placeholder="Song title"><button id="go" type="submit">Search</button>
+</div>
+<!-- A message field followed by a button that shows only an icon, as in the chat example of Understanding 3.3.2. -->
+<div class="case">
+  <input id="chat" type="text" aria-label="Message" placeholder="Write a message"><button id="send" type="button" aria-label="Send"><svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><path d="M2 10 18 2 12 18 10 11z"/></svg></button>
+</div>
+<!-- An instruction shown under the field stays visible while the user types. -->
+<div class="case">
+  <input id="phone" type="tel" aria-label="Telephone" placeholder="020 7946 0000">
+  <p>Telephone number where we can reach you in the evening</p>
+</div>
+</body>
+</html>

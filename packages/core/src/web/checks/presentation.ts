@@ -61,6 +61,12 @@ interface StaticReport {
   hasJapanese: boolean;
   /** 個人の情報を集めていそうなのに、autocomplete の指定がない入力欄 */
   missingAutocomplete: (ElementInfo & { hint: string })[];
+  /** autocomplete の値が、type の表す目的と合わない入力欄 (type が email か url の欄) */
+  mismatchedAutocomplete: (ElementInfo & { type: string; autocomplete: string })[];
+  /** 欄を示す、画面に見える手がかりが、プレースホルダーだけの入力欄 */
+  placeholderOnly: (ElementInfo & { placeholder: string })[];
+  /** プレースホルダーのある欄のうち、周りを調べきれなかった数 */
+  placeholderUnexamined: number;
 }
 
 /** autoplay 属性があり、ミュートされていない動画と音声 */
@@ -236,6 +242,55 @@ export async function checkPresentation(options: PresentationOptions): Promise<C
         message: tr(`利用者自身の情報 (${input.hint}) を入力する欄に見えますが、autocomplete 属性がありません。該当する場合は、対応する値を指定してください。`, `Looks like a field for the user's own information (${input.hint}) but has no autocomplete attribute. If so, set the matching value.`),
         details: { hint: input.hint, text: input.text },
       });
+    }
+
+    // 1.3.5: type と合わない autocomplete の値。
+    // HTML は、autocomplete の値ごとに、使える欄の種類を決めている (HTML 5.2 の 4.10.18.7.1、表の Control group の列)。
+    // たとえば tel は、type が text、search、tel の欄にだけ使える。type が email の欄に tel を指定すると、どちらかが欄の目的と合っていない。
+    // 比べるのは、type そのものが目的を表す email と url の欄だけ。number や date の欄では、合わなくても値の形式の問題にとどまり、目的は伝わる。
+    // 失敗例 F107 は、利用者自身の情報を入力する欄で、autocomplete の値が欄の目的と合わないことを、1.3.5 の失敗に挙げる。
+    // ただし、不適合とは言い切れない。達成基準の対象は利用者自身の情報を入力する欄だけで、対象かどうかは機械的に分からない。
+    // ACT ルール 73f2c2 も、値が欄の種類に合わなくても、ブラウザは自動入力をするとして、不適合にしない。そのため要確認にする。
+    // https://www.w3.org/TR/2017/REC-html52-20171214/sec-forms.html#autofilling-form-controls-the-autocomplete-attribute
+    // https://www.w3.org/WAI/WCAG22/Techniques/failures/F107
+    // https://www.w3.org/WAI/standards-guidelines/act/rules/73f2c2/
+    for (const input of report.mismatchedAutocomplete.slice(0, MAX_REPORTED)) {
+      findings.push({
+        sc: SC.inputPurpose,
+        severity: "review",
+        selector: input.selector,
+        message: tr(
+          `type="${input.type}" の欄に、autocomplete="${input.autocomplete}" が指定されています。HTML の仕様では、${input.autocomplete} はこの種類の欄に使えません。type と autocomplete のどちらかが、欄の目的と合っていないようです。利用者自身の情報を入力する欄であれば、目的に合う値に直してください (失敗例 F107)。ほかの人の情報を入力する欄は、1.3.5 の対象になりません。`,
+          `A field with type="${input.type}" has autocomplete="${input.autocomplete}". The HTML specification does not allow ${input.autocomplete} on this kind of control, so either the type or the autocomplete value does not seem to match what the field is for. If the field collects information about the user, set the value that matches its purpose (failure F107). A field for information about someone else is outside 1.3.5.`,
+        ),
+        details: { type: input.type, autocomplete: input.autocomplete, text: input.text },
+      });
+    }
+
+    // 3.3.2: 欄を示す、画面に見える手がかりが、プレースホルダーだけの欄。
+    // 3.3.2 の解説は、ラベルや説明を、利用者がいつでも見られるようにすることを求める (persistently available)。
+    // プレースホルダーは、入力を始めると消える。axe が欄の名前を合格にしていても、それは支援技術に伝わる名前の話で、画面に見えるラベルとは別である。
+    // ただし、不適合とは言い切れない。解説は、求めに応じて示すラベルや説明も認めている。離れた場所の文章が欄を示していることもある。そのため要確認にする。
+    // https://www.w3.org/WAI/WCAG22/Understanding/labels-or-instructions.html
+    for (const input of report.placeholderOnly.slice(0, MAX_REPORTED)) {
+      findings.push({
+        sc: SC.labelsOrInstructions,
+        severity: "review",
+        selector: input.selector,
+        message: tr(
+          `この欄を示す、画面に見える手がかりは、プレースホルダー (${input.placeholder}) だけのようです。プレースホルダーは、入力を始めると消えます。入力の途中でも見えるラベルか説明があるか、確認してください。axe が欄の名前を合格にしていても、それは支援技術に伝わる名前のことで、画面に見えるラベルがあることは示しません。`,
+          `The only visible cue for this field seems to be its placeholder (${input.placeholder}). A placeholder disappears once the user starts typing. Check that a label or instruction stays visible while the field is being filled in. A pass from axe for the field's name is about the name given to assistive technology and does not show that a visible label exists.`,
+        ),
+        details: { placeholder: input.placeholder },
+      });
+    }
+    if (report.placeholderUnexamined > 0) {
+      notes.push(
+        tr(
+          `プレースホルダーのある欄のうち ${report.placeholderUnexamined} 個は、周りの文章を調べきれなかったので、見える手がかりがあるかを確かめていません。`,
+          `For ${report.placeholderUnexamined} fields with a placeholder, the surrounding text could not be examined in full, so whether they have another visible cue was not checked.`,
+        ),
+      );
     }
 
     // 動きの検査では、利用者が動きを減らす設定にしていない状態を基準にする。
@@ -506,7 +561,233 @@ function collectStatic(minTarget: number): StaticReport {
     const purpose = PURPOSES.find(([pattern]) => pattern.test(clue));
     if (purpose) missingAutocomplete.push({ ...kikori.describe(field), text: label.trim().slice(0, 80), hint: purpose[1] });
   }
-  const hasInputFields = kikori.inputFields().length > 0;
+  // autocomplete の値と、その値を使える欄の種類の組 (HTML 5.2 の表の Control group の列)。ここにない値は、すべて Text の組に入る。
+  const GROUP_OF_TOKEN: Record<string, string> = {
+    "cc-exp-month": "Numeric",
+    "cc-exp-year": "Numeric",
+    "transaction-amount": "Numeric",
+    "bday-day": "Numeric",
+    "bday-month": "Numeric",
+    "bday-year": "Numeric",
+    "cc-exp": "Month",
+    bday: "Date",
+    url: "URL",
+    photo: "URL",
+    impp: "URL",
+    email: "E-mail",
+    tel: "Tel",
+    "new-password": "Password",
+    "current-password": "Password",
+    "street-address": "Multiline",
+  };
+  const TEXT_TOKENS =
+    "name honorific-prefix given-name additional-name family-name honorific-suffix nickname organization-title username organization address-line1 address-line2 address-line3 address-level4 address-level3 address-level2 address-level1 country country-name postal-code cc-name cc-given-name cc-additional-name cc-family-name cc-number cc-csc cc-type transaction-currency language sex tel-country-code tel-national tel-area-code tel-local tel-local-prefix tel-local-suffix tel-extension";
+  for (const token of TEXT_TOKENS.split(" ")) GROUP_OF_TOKEN[token] = "Text";
+  // 比べるのは、type そのものが欄の目的を表す email と url だけにする。type が text や search の欄は、どの組にも入る。
+  // number、date、month の欄は比べない。type は値の形式を決めるだけで、autocomplete の値が目的を正しく示していることがある。
+  // たとえば type が number の欄の postal-code は、HTML の書き方としては合わないが、欄の目的は伝わる。
+  // tel と password の欄は、どんな文字も受け付ける。数字のキーボードを出すために tel を使う例もあるので、比べない。
+  const GROUP_OF_TYPE: Record<string, string> = { email: "E-mail", url: "URL" };
+  const mismatchedAutocomplete: (ElementInfo & { type: string; autocomplete: string })[] = [];
+  for (const field of document.querySelectorAll<HTMLInputElement>("input[autocomplete]")) {
+    const group = GROUP_OF_TYPE[field.type];
+    if (!group || field.disabled || !kikori.isVisible(field)) continue;
+    const tokens = (field.getAttribute("autocomplete") ?? "").toLowerCase().trim().split(/\s+/);
+    // 最後の webauthn は、欄の名前ではない。
+    if (tokens.length > 1 && tokens[tokens.length - 1] === "webauthn") tokens.pop();
+    const token = tokens[tokens.length - 1] ?? "";
+    const wanted = GROUP_OF_TOKEN[token];
+    // 一覧にない値は、axe の autocomplete-valid が調べる。
+    if (!wanted || wanted === group) continue;
+    // メールアドレスを利用者名に使うフォームは多い。type が email の欄の username は、目的と食い違わない。
+    if (field.type === "email" && token === "username") continue;
+    const label = field.labels?.[0]?.innerText ?? field.getAttribute("aria-label") ?? "";
+    mismatchedAutocomplete.push({ ...kikori.describe(field), text: label.trim().slice(0, 80), type: field.type, autocomplete: token });
+  }
+
+  const inputFields = kikori.inputFields();
+  // 3.3.2: 欄を示す、画面に見える手がかりが、プレースホルダーだけの欄を探す。
+  // 次のどれかがあれば、ほかの手がかりがあるとみなす。
+  // - 欄に結び付いた見えるラベル。
+  // - 表の同じ行にある見出しのセルと、欄より前にある文字だけのセル。同じ列の上にある見出しのセル。セルの中の欄が、その欄と並びだけのときに限る。
+  // - 欄を含む dd の前にある dt。
+  // - fieldset の legend など、グループの見える名前。グループの欄がすべて 1 行に並ぶときだけ数える。分けて入力する電話番号がその例になる。
+  // - 欄の上下左右に見える文章。同じ行で隣り合う欄は、ひとまとまりとして扱い、まとまりの端から測る。
+  // - 同じ行で隣にあるボタンとアイコン。文字がなくても数える (達成方法 G167 と、3.3.2 の解説にあるチャットの例)。
+  // - 見出し。フォームの欄がひとつだけのときに数える (3.3.2 の解説の例)。欄がいくつもあると、見出しはどの欄のことかを示さない。
+  // 文章と欄の間に別の欄があれば、その文章は別の欄のものとして数えない。
+  // https://www.w3.org/WAI/WCAG22/Understanding/labels-or-instructions.html
+  // https://www.w3.org/WAI/WCAG22/Techniques/general/G167
+  const placeholderOnly: (ElementInfo & { placeholder: string })[] = [];
+  const PLACEHOLDER_TYPES = ["text", "search", "url", "tel", "email", "password", "number"];
+  const MAX_HINTED = 100;
+  const allHinted = inputFields.filter((el) => {
+    if (!kikori.isVisible(el)) return false;
+    if (el instanceof HTMLInputElement) return PLACEHOLDER_TYPES.includes(el.type) && el.placeholder.trim() !== "";
+    if (el instanceof HTMLTextAreaElement) return el.placeholder.trim() !== "";
+    return (el.getAttribute("aria-placeholder") ?? "").trim() !== "";
+  });
+  const hinted = allHinted.slice(0, MAX_HINTED);
+  /** プレースホルダーのある欄のうち、周りを調べきれなかった数 */
+  let placeholderUnexamined = allHinted.length - hinted.length;
+  if (hinted.length > 0) {
+    const NEAR_PX = 150;
+    /** 同じ行で、これより近くに並ぶ欄は、ひとまとまりとして扱う (px) */
+    const RUN_GAP_PX = 32;
+    /** アイコンとみなす大きさの上限と、欄からの距離の上限 (px)。大きさは 1.3.6 の材料と同じ。 */
+    const ICON_PX = 48;
+    const MAX_BOXES = 5000;
+    const SKIP = ["SCRIPT", "STYLE", "NOSCRIPT", "TEMPLATE", "OPTION", "TEXTAREA"];
+    const BUTTON = "button, [role='button'], input[type='submit'], input[type='button'], input[type='reset'], input[type='image']";
+    const HEADING = "h1, h2, h3, h4, h5, h6, [role='heading']";
+    const ICON_CLASS = /(^|[\s_-])(icon|icons|fa|fas|far|fab|glyphicon|material-icons|bi)([\s_-]|$)/i;
+    const CELL = "td, th, [role='cell'], [role='gridcell'], [role='columnheader'], [role='rowheader']";
+    const ROW = "tr, [role='row']";
+    const TABLE = "table, [role='table'], [role='grid'], [role='treegrid']";
+    /** 1px の箱に切り詰めて隠した文字 (sr-only など) か、画面の外へ出した文字か */
+    const tuckedAway = (el: Element): boolean => {
+      for (let cur: Element | null = el, depth = 0; cur && depth < 4; cur = cur.parentElement, depth++) {
+        const rect = cur.getBoundingClientRect();
+        if (rect.width <= 1 || rect.height <= 1 || rect.right + scrollX < 0 || rect.bottom + scrollY < 0) return true;
+      }
+      return false;
+    };
+    const shownText = (el: Element | null): boolean => el instanceof HTMLElement && kikori.isVisible(el) && !tuckedAway(el) && (el.innerText ?? "").trim() !== "";
+    const overlap = (a1: number, a2: number, b1: number, b2: number): number => Math.min(a2, b2) - Math.max(a1, b1);
+    const byIds = (value: string | null): (Element | null)[] => (value ?? "").split(/\s+/).map((id) => (id ? document.getElementById(id) : null));
+    const fieldBoxes = inputFields.filter((el) => kikori.isVisible(el)).map((el) => ({ el, rect: el.getBoundingClientRect() }));
+    const holdsField = (el: Element): boolean => fieldBoxes.some((other) => el.contains(other.el));
+
+    // 同じ行で隣り合う欄のまとまり。分けて入力する電話番号のように、ひとつのラベルが並んだ欄の全部を示すことがある。
+    const entries = hinted.map((field) => {
+      const box = field.getBoundingClientRect();
+      const members = new Set<Element>([field]);
+      let left = box.left;
+      let right = box.right;
+      for (let grew = true; grew; ) {
+        grew = false;
+        for (const other of fieldBoxes) {
+          const o = other.rect;
+          if (members.has(other.el) || overlap(o.top, o.bottom, box.top, box.bottom) <= Math.min(o.height, box.height) / 2) continue;
+          const before = o.right <= left + 2 && left - o.right <= RUN_GAP_PX;
+          const after = o.left >= right - 2 && o.left - right <= RUN_GAP_PX;
+          if (!before && !after) continue;
+          members.add(other.el);
+          left = Math.min(left, o.left);
+          right = Math.max(right, o.right);
+          grew = true;
+        }
+      }
+      return { field, box, left, right, members };
+    });
+
+    // 文字、ボタン、アイコンの箱を集める。長いページでも欄のそばを見落とさないように、どれかの欄に近いものだけを残す。
+    const near = (r: DOMRect): boolean => entries.some(({ box, left, right }) => r.left < right + NEAR_PX && r.right > left - NEAR_PX && r.top < box.bottom + NEAR_PX && r.bottom > box.top - NEAR_PX);
+    const boxes: { rect: DOMRect; el: Element; kind: "text" | "button" | "icon"; heading: boolean }[] = [];
+    const range = document.createRange();
+    const texts = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    let cut = false;
+    for (let node = texts.nextNode(); node; node = texts.nextNode()) {
+      const parent = node.parentElement;
+      if (!parent || (node.textContent ?? "").trim() === "" || SKIP.includes(parent.tagName)) continue;
+      range.selectNodeContents(node);
+      const rect = range.getBoundingClientRect();
+      if (rect.width === 0 || rect.height === 0 || !near(rect) || !kikori.isVisible(parent) || tuckedAway(parent)) continue;
+      if (boxes.length >= MAX_BOXES) {
+        cut = true;
+        break;
+      }
+      boxes.push({ rect, el: parent, kind: parent.closest(BUTTON) ? "button" : "text", heading: parent.closest(HEADING) !== null });
+    }
+    // 文字のないボタンも、隣にあれば手がかりになる。
+    for (const button of document.body.querySelectorAll(BUTTON)) {
+      const rect = button.getBoundingClientRect();
+      if (near(rect) && kikori.isVisible(button)) boxes.push({ rect, el: button, kind: "button", heading: false });
+    }
+    // ボタンでないアイコンも、欄のすぐ隣にあれば、見える手がかりになる。虫眼鏡の付いた検索の欄がその例になる。
+    for (const icon of document.body.querySelectorAll<HTMLElement | SVGElement>("svg, img, [role='img'], i[class], span[class]")) {
+      const rect = icon.getBoundingClientRect();
+      if (rect.width === 0 || rect.height === 0 || rect.width > ICON_PX || rect.height > ICON_PX || !near(rect)) continue;
+      const graphic = icon.matches("svg, img, [role='img']") || (ICON_CLASS.test(icon.getAttribute("class") ?? "") && (icon.textContent ?? "").trim().length <= 1);
+      if (graphic && !icon.closest(BUTTON) && kikori.isVisible(icon)) boxes.push({ rect, el: icon, kind: "icon", heading: false });
+    }
+
+    /** 表、定義リスト、グループの作りから分かる手がかりがあるか */
+    const structuralCue = (field: Element, box: DOMRect, members: Set<Element>): boolean => {
+      const cell = field.closest(CELL);
+      const row = cell?.closest(ROW);
+      // セルの中の欄が、この欄とその並びだけのときに限る。レイアウト用の表では、ひとつのセルにフォームの全体が入り、行の文章はどの欄も示さない。
+      if (cell && row && fieldBoxes.every((other) => !cell.contains(other.el) || members.has(other.el))) {
+        const cells = Array.from(row.querySelectorAll(CELL)).filter((other) => other.closest(ROW) === row);
+        const index = cells.indexOf(cell);
+        // 同じ行の見出しのセルと、欄より前にある文字だけのセル。セルの幅が広くても、同じ行の文章は欄を示す。
+        if (cells.some((other, i) => other !== cell && (i < index || other.matches("th, [role='rowheader']")) && !holdsField(other) && shownText(other))) return true;
+        // 同じ列の上にある見出しのセル。数量の欄が縦に並ぶ表では、列の見出しがすべての行の欄を示す。
+        const table = row.closest(TABLE);
+        const column = cell.getBoundingClientRect();
+        for (const head of table?.querySelectorAll("th, [role='columnheader']") ?? []) {
+          if (head.closest(TABLE) !== table || head.closest(ROW) === row || /^row/.test(head.getAttribute("scope") ?? "") || holdsField(head)) continue;
+          const h = head.getBoundingClientRect();
+          if (h.bottom <= box.top + 2 && overlap(h.left, h.right, column.left, column.right) > 0 && shownText(head)) return true;
+        }
+      }
+      const dd = field.closest("dd");
+      for (let prev = dd?.previousElementSibling ?? null; prev; prev = prev.previousElementSibling) {
+        if (prev.tagName !== "DT") continue;
+        if (shownText(prev)) return true;
+        break;
+      }
+      const group = field.closest("fieldset, [role='group'], [role='radiogroup']");
+      if (group) {
+        const names = [group.matches("fieldset") ? group.querySelector(":scope > legend") : null, ...byIds(group.getAttribute("aria-labelledby"))];
+        const inside = fieldBoxes.filter((other) => group.contains(other.el));
+        if (names.some(shownText) && inside.every(({ rect: o }) => overlap(o.top, o.bottom, box.top, box.bottom) > 0)) return true;
+      }
+      return false;
+    };
+
+    for (const { field, box, left: runLeft, right: runRight, members } of cut ? [] : entries) {
+      const input = field as HTMLInputElement;
+      const labels = [...Array.from(input.labels ?? []), ...byIds(field.getAttribute("aria-labelledby"))];
+      if (labels.some(shownText) || structuralCue(field, box, members)) continue;
+      const scope = field.closest("form") ?? document.body;
+      const alone = fieldBoxes.filter((other) => scope.contains(other.el)).length === 1;
+      const others = fieldBoxes.filter((other) => !members.has(other.el));
+      const cued = boxes.some((item) => {
+        if (field.contains(item.el)) return false;
+        // 見出しは、フォームの欄がひとつだけのときに数える。
+        if (item.heading && !alone) return false;
+        const r = item.rect;
+        const sameRow = overlap(r.top, r.bottom, box.top, box.bottom) > 0;
+        // アイコンは、同じ行で、欄に重なるか、すぐ隣にあるものだけを数える。
+        if (item.kind === "icon") return sameRow && r.left < box.right + ICON_PX && r.right > box.left - ICON_PX;
+        const sameColumn = overlap(r.left, r.right, box.left, box.right) > 0;
+        const horizontal = sameRow && (r.right <= box.left + 2 || r.left >= box.right - 2);
+        const vertical = !horizontal && sameColumn && (r.bottom <= box.top + 2 || r.top >= box.bottom - 2);
+        if (!horizontal && !vertical) return false;
+        // ボタンは、同じ行で隣にあるものだけを数える。フォームの下の送信ボタンは、どの欄のことかを示さない。
+        if (item.kind === "button" && !horizontal) return false;
+        // 横の距離は、隣り合う欄のまとまりの端から測る。
+        const gap = horizontal ? Math.max(r.left - runRight, runLeft - r.right, 0) : Math.max(r.top - box.bottom, box.top - r.bottom);
+        if (gap > NEAR_PX) return false;
+        // 文章と欄を合わせた範囲。この中に、まとまりの外の欄があれば、文章はその欄のものとみなす。
+        const left = Math.min(r.left, box.left);
+        const top = Math.min(r.top, box.top);
+        const right = Math.max(r.right, box.right);
+        const bottom = Math.max(r.bottom, box.bottom);
+        return !others.some(({ rect: o }) => {
+          if (horizontal) return o.left >= Math.min(r.right, box.right) - 2 && o.right <= Math.max(r.left, box.left) + 2 && overlap(o.top, o.bottom, top, bottom) > 0;
+          return o.top >= Math.min(r.bottom, box.bottom) - 2 && o.bottom <= Math.max(r.top, box.top) + 2 && overlap(o.left, o.right, left, right) > 0;
+        });
+      });
+      if (cued) continue;
+      const placeholder = (input.placeholder || field.getAttribute("aria-placeholder") || "").replace(/\s+/g, " ").trim().slice(0, 80);
+      placeholderOnly.push({ ...kikori.describe(field), placeholder });
+    }
+    // 箱が多すぎて集めきれなかったときは、そばの文章を見落としているおそれがあるので、どの欄も指摘にしない。
+    if (cut) placeholderUnexamined = allHinted.length;
+  }
+  const hasInputFields = inputFields.length > 0;
   const hasNativeFields = document.querySelector("input:not([type='hidden']), select, textarea, [contenteditable]") !== null;
   // role で作った欄 (role="textbox" など) も、入力を受け付ける部品として数える。
   const hasFormControls = hasNativeFields || hasInputFields;
@@ -522,7 +803,7 @@ function collectStatic(minTarget: number): StaticReport {
   const hasMediaElements = document.querySelector("video, audio") !== null;
   const hasJapanese = Array.from(document.querySelectorAll<HTMLElement>("[lang]")).some((el) => /^ja\b/i.test(el.lang) && (el.innerText ?? "").trim() !== "");
 
-  return { smallTargets, crowdedTargets, textBlocks, autoplay, hasMedia, hasFormControls, hasNativeFields, hasInputFields, hasSubmittableForms, hasMediaElements, hasScripts: pageHasScripts, hasJapanese, missingAutocomplete };
+  return { smallTargets, crowdedTargets, textBlocks, autoplay, hasMedia, hasFormControls, hasNativeFields, hasInputFields, hasSubmittableForms, hasMediaElements, hasScripts: pageHasScripts, hasJapanese, missingAutocomplete, mismatchedAutocomplete, placeholderOnly, placeholderUnexamined };
 }
 
 /**

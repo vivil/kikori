@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Your details</title>
+<style>
+  body { margin: 16px; font: 16px/1.5 sans-serif; }
+  label { display: block; margin-top: 24px; }
+</style>
+</head>
+<body>
+<h1>Your details</h1>
+<form>
+  <!-- An e-mail control marked as a telephone number. One of the two is wrong. -->
+  <label for="mail">E-mail address</label>
+  <input id="mail" type="email" autocomplete="tel">
+  <!-- A URL control marked as a name. -->
+  <label for="site">Your website</label>
+  <input id="site" type="url" autocomplete="shipping name">
+  <!-- An e-mail control marked as a year. -->
+  <label for="second-mail">Second e-mail address</label>
+  <input id="second-mail" type="email" autocomplete="bday-year">
+  <button type="submit">Save</button>
+</form>
+</body>
+</html>

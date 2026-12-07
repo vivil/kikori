@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Choir news</title>
+<style>
+  body { margin: 16px; font: 16px/1.5 sans-serif; max-width: 600px; }
+  header { margin-bottom: 320px; }
+  input, textarea { display: block; font: inherit; padding: 8px; margin: 0 0 320px; }
+  button { min-height: 44px; }
+</style>
+</head>
+<body>
+<!-- A site search in the header, with its own label. -->
+<header>
+  <form role="search"><label for="q">Search</label> <input id="q" type="search" name="q" style="display: inline; margin: 0"> <button type="submit">Go</button></form>
+</header>
+<!-- A form with a single field under a heading that says what to enter, as in the example of Understanding 3.3.2. The page has other fields. -->
+<main>
+  <h1>E-mail address for the reset link</h1>
+  <form><input id="reset" type="email" name="r" aria-label="E-mail address" placeholder="name@example.com"><button type="submit">Send</button></form>
+  <!-- A long page: a few thousand paragraphs before the form at the end. -->
+  <div id="news"></div>
+  <p>Your e-mail address:</p>
+  <input id="mail" type="email" name="m" aria-label="Your e-mail address" placeholder="name@example.com">
+  <p>Feedback:</p>
+  <textarea id="feedback" name="f" aria-label="Feedback" placeholder="What did you think of the concert?"></textarea>
+</main>
+<script>
+  const news = document.getElementById("news");
+  for (let i = 0; i < 3500; i++) {
+    const p = document.createElement("p");
+    p.textContent = "News item " + i;
+    news.append(p);
+  }
+</script>
+</body>
+</html>
