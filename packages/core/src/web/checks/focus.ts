@@ -1,10 +1,10 @@
 import { tr } from "../../i18n.js";
 import type { Page } from "playwright";
 import { assertSupported, withPage } from "../page.js";
-import { changedOutsideMotion, decodePng } from "../pixels.js";
+import { changedOutsideMotion, decodePng, measureChange, type Bitmap, type ChangeMeasure } from "../pixels.js";
 import { SC, summarize, type CheckResult, type Finding } from "../../types.js";
 import type { ElementInfo } from "../helpers.js";
-import { collectListeners } from "../listeners.js";
+import { collectListeners, collectListenerTypes } from "../listeners.js";
 
 export interface FocusOptions {
   url: string;
@@ -32,6 +32,8 @@ type FocusState =
       revisit: boolean;
       info: ElementInfo;
       isFrame: boolean;
+      /** 日付の欄や、操作部品を表示した動画のように、ブラウザが中に複数の Tab の停止位置を作る要素か */
+      innerStops: boolean;
       /** 文字入力ができる要素か。キャレットがフォーカスの手がかりになりうる。 */
       editable: boolean;
       /** 要素自体が極小または透明で、見た目は別の要素が担っている */
@@ -46,7 +48,22 @@ type FocusState =
       obscured: "none" | "partial" | "full";
       obscuredBy: string | null;
       outline: string;
+      /** outline-offset の値 (px)。負なら、枠が要素の内側に入る。 */
+      outlineOffset: number;
+      appearance: Appearance;
     };
+
+/** 2.4.13 の判定に使う、フォーカスのない状態の部品の大きさ。面積の単位は CSS ピクセルの 2 乗。 */
+interface Appearance {
+  /** 太さ 2px の外周の面積。要素のボーダーの外側までを部品の形とみなし、その縁のすぐ内側に引いた線の面積を使う。 */
+  required: number;
+  /** 部品の見た目が要素の箱より小さい場合の、外周の面積。中身 (文字や画像) の範囲などから求める。required を超えない。 */
+  minimum: number;
+  /** 面積が足りなくても不適合と言い切れない事情。なければ null。 */
+  doubt: "shape" | "not-component" | "sub-component" | "edge" | null;
+}
+
+type AppearanceDoubt = NonNullable<Appearance["doubt"]> | "ua-default" | "proxy" | "obscured" | "unconfirmed" | "fringe" | "extent" | "overlap";
 
 interface StaticReport {
   positiveTabindex: ElementInfo[];
@@ -64,6 +81,8 @@ interface SequenceEntry {
 
 const MAX_REPORTED = 20;
 const MAX_FRAME_STEPS = 50;
+/** ブラウザが中に Tab の停止位置を作る要素 (日付の欄など) で、同じ要素にとどまることを許す回数 */
+const MAX_INNER_STEPS = 12;
 
 export async function checkKeyboardFocus(options: FocusOptions): Promise<CheckResult> {
   assertSupported("check_keyboard_focus");
@@ -74,14 +93,19 @@ export async function checkKeyboardFocus(options: FocusOptions): Promise<CheckRe
     const findings: Finding[] = [];
     const notes: string[] = [];
     const sequence: SequenceEntry[] = [];
+    /** sequence の各要素の、ページ内で記憶している番号 */
+    const indexes: number[] = [];
     let previous: Extract<FocusState, { kind: "element" }> | undefined;
     let frameSteps = 0;
+    let innerSteps = 0;
     // スクリプト、動画、GIF などで動き続ける部分があると、フォーカスの有無と関係なく画面が変わる。
     // そうしたページかどうかを、先に 2 枚撮り比べて確かめておく。
     const still = { animations: "disabled", caret: "hide" } as const;
     const before = await page.screenshot(still);
     await page.waitForTimeout(250);
     const ambientMotion = !before.equals(await page.screenshot(still));
+    // フォーカスのない画面全体の画像。2.4.13 で撮り直すときに使い回す。
+    const wideCache: WideCache = { blurred: null };
     let completed = false;
     let backwardJumps = 0;
     let contextChanged = false;
@@ -134,19 +158,13 @@ export async function checkKeyboardFocus(options: FocusOptions): Promise<CheckRe
         continue;
       }
       frameSteps = 0;
+      // 日付の欄などは、中の部品を Tab で移る間、外側からは同じ要素に見える。中を通り抜けるまで押し続ける。
+      if (state.innerStops && previous?.index === state.index && ++innerSteps <= MAX_INNER_STEPS) continue;
+      innerSteps = 0;
 
       if (previous && previous.index === state.index) {
         // Tab を押しても、同じ要素にフォーカスが戻ってくる。
-        findings.push({
-          sc: SC.noKeyboardTrap,
-          severity: "review",
-          selector: state.info.selector,
-          message: tr(
-            "Tab キーを押しても、フォーカスがこの要素から動きません。別のキーで抜けられるか、その方法が利用者に伝わっているか確認してください。",
-            "Pressing Tab does not move focus away from this element. Check that another key lets users leave, and that they are told how.",
-          ),
-          details: { loop: [state.info.selector] },
-        });
+        findings.push(await trapFinding(page, state.info.selector, [state.index], [state.info.selector]));
         break;
       }
 
@@ -155,24 +173,18 @@ export async function checkKeyboardFocus(options: FocusOptions): Promise<CheckRe
           completed = true;
         } else {
           const loopStart = sequence.findIndex((s) => s.selector === state.info.selector);
-          const loop = sequence.slice(loopStart).map((s) => s.selector);
-          findings.push({
-            sc: SC.noKeyboardTrap,
-            severity: "review",
-            selector: state.info.selector,
-            message: tr(`Tab キーでフォーカスが ${loop.length} 個の要素の間を巡り、ページの残りへ進めません。モーダルダイアログのように意図した挙動であれば、Esc キーなどで抜けられるか確認してください。`, `Tab cycles focus among ${loop.length} elements and cannot reach the rest of the page. If this is intended, as in a modal dialog, check that Esc or another key leaves it.`),
-            details: { loop },
-          });
+          findings.push(await trapFinding(page, state.info.selector, indexes.slice(loopStart), sequence.slice(loopStart).map((s) => s.selector)));
         }
         break;
       }
 
+      indexes.push(state.index);
       sequence.push({ step: sequence.length + 1, selector: state.info.selector, tag: state.info.tag, role: state.info.role, text: state.info.text });
 
       if (state.isFrame) {
         notes.push(tr(`${state.info.selector} は iframe です。中の要素は順序の一覧に含めておらず、フォーカス表示も検査していません。`, `${state.info.selector} is an iframe. Elements inside it are not listed in the sequence and their focus indicators were not checked.`));
       } else {
-        findings.push(...(await inspectIndicator(page, state, ambientMotion)));
+        findings.push(...(await inspectIndicator(page, state, ambientMotion, wideCache)));
       }
 
       if (previous && !previous.pinned && !state.pinned && !previous.visuallyHidden && !state.visuallyHidden) {
@@ -301,10 +313,181 @@ function droppedFocusFindings(lost: ElementInfo): Finding[] {
   ];
 }
 
+/** 抜け出す方法を試す領域の、要素の数の上限。これより大きい領域では試さない。 */
+const MAX_TRAP_SIZE = 10;
+/** キーを押してから、フォーカスの位置を読むまでに待つ時間 (ミリ秒)。スクリプトがフォーカスを引き戻すのを待つ。 */
+const EXIT_WAIT_MS = 100;
+/** End キーを押してから、スクロールが終わるのを待つ時間 (ミリ秒)。なめらかに動くページでも足りる長さにする。 */
+const SCROLL_WAIT_MS = 600;
+/**
+ * キーボードの操作では発生しないイベントと、フォーカスの移動そのもののイベント。
+ * ページにある処理がこれらだけなら、スクリプトは押されたキーを知ることができない。
+ */
+const NOT_FROM_KEYS = /^(focus|blur|focusin|focusout|load|DOMContentLoaded|readystatechange|pageshow|error|resize|wheel|message)$|^(mouse|pointer|touch|animation|transition|device)/;
+
+/**
+ * Tab キーで出られない領域について、2.1.2 の指摘を作る。
+ *
+ * 2.1.2 は、矢印キー、Tab キー、そのほかの標準的な方法で抜けられれば満たされる。
+ * それ以外の方法が要るときは、その方法が利用者に知らされていなければならない。
+ * https://www.w3.org/WAI/WCAG22/Understanding/no-keyboard-trap.html は、標準的な方法の例に Esc キーを挙げている。
+ * そこで、Shift+Tab、Esc、矢印キー、End キーを実際に押して確かめる。
+ * どれでも抜けられず、ほかの抜け方が存在しえないときだけ、不適合にする。その場合、知らせるべき方法がそもそもない。
+ * ほかの抜け方が存在しえないと言えるのは、次のすべてにあたるとき。
+ * ページに、キー入力やクリックを受け取る処理がない。
+ * 領域の要素が、キーで変わる値を持たない。値があれば、処理がなくても、スクリプトはフォーカスが離れるときに値を読める。
+ * 領域の要素が、押すと別の動きをする要素 (リンクなど) でない。
+ */
+async function trapFinding(page: Page, selector: string, loop: number[], selectors: string[]): Promise<Finding> {
+  const single = loop.length === 1;
+  const subject = single
+    ? tr("Tab キーを押しても、フォーカスがこの要素から動きません。", "Pressing Tab does not move focus away from this element.")
+    : tr(`Tab キーでフォーカスが ${loop.length} 個の要素の間を巡り、ページの残りへ進めません。`, `Tab cycles focus among ${loop.length} elements and cannot reach the rest of the page.`);
+  if (loop.length > MAX_TRAP_SIZE) {
+    return {
+      sc: SC.noKeyboardTrap,
+      severity: "review",
+      selector,
+      message: `${subject}${tr("モーダルダイアログのように意図した挙動であれば、Esc キーなどで抜けられるか確認してください。", " If this is intended, as in a modal dialog, check that Esc or another key leaves it.")}`,
+      details: { loop: selectors },
+    };
+  }
+
+  const probe = await tryStandardExits(page, loop).catch(() => ({ exit: "unknown", tried: [] as string[] }));
+  const details = { loop: selectors, exit: probe.exit, tried: probe.tried };
+  if (probe.exit !== null) {
+    return {
+      sc: SC.noKeyboardTrap,
+      severity: "review",
+      selector,
+      message:
+        probe.exit === "unknown"
+          ? `${subject}${tr("抜け出す方法を試している間にページが変わったため、確かめられませんでした。別のキーで抜けられるか、その方法が利用者に伝わっているか確認してください。", " The page changed while ways out were being tried, so this could not be confirmed. Check that another key lets users leave, and that they are told how.")}`
+          : `${subject}${tr(`${probe.exit} を押すと、フォーカスは外へ移りました。この方法で利用者がページの残りへ進めるか確認してください。`, ` Pressing ${probe.exit} moved focus out. Check that this lets users reach the rest of the page.`)}`,
+      details,
+    };
+  }
+
+  const tried = probe.tried.join(tr("、", ", "));
+  const doubts: string[] = [];
+  const nature = await page.evaluate(describeTrap, loop).catch(() => null);
+  const listeners = await collectListenerTypes(page).catch(() => null);
+  if (!nature || !listeners) {
+    doubts.push(tr("ページにあるイベントの処理を読み取れませんでした。", "The event handlers on the page could not be read."));
+  } else {
+    if (listeners.delegated || listeners.types.some((type) => !NOT_FROM_KEYS.test(type))) doubts.push(tr("ページは、キー入力やクリックを受け取る処理を持っています。", "The page has handlers that receive key presses or clicks."));
+    if (nature.stateful) doubts.push(tr("この中には、入力欄、チェックボックス、スクロールする領域のように、キーで値や位置が変わる要素があります。値や位置によってフォーカスを放す作りかもしれません。", "Some of these elements, such as fields, checkboxes or scrolling areas, hold a value or a position that keys change. Focus may be released depending on it."));
+    if (nature.activatable) doubts.push(tr("この中には、リンクやフォームの部品のように、押すと別の動きをする要素があります。", "Some of these elements, such as links or form controls, do something else when activated."));
+    if (nature.accesskey) doubts.push(tr("ページには accesskey 属性があります。", "The page uses the accesskey attribute."));
+  }
+  if (doubts.length > 0) {
+    return {
+      sc: SC.noKeyboardTrap,
+      severity: "review",
+      selector,
+      message: `${subject}${tr(
+        `${tried} を試しても、フォーカスは外へ出ませんでした。${doubts.join("")}このため、ほかの操作で抜けられる可能性が残ります。その方法があり、利用者に知らされているかを確認してください。どちらかが欠けていれば不適合です。`,
+        ` Trying ${tried} did not move focus out. ${doubts.join(" ")} So another way out may exist. Check that there is one and that users are told about it; if either is missing, this fails.`,
+      )}`,
+      details,
+    };
+  }
+  return {
+    sc: SC.noKeyboardTrap,
+    severity: "fail",
+    selector,
+    message: `${subject}${tr(
+      `${tried} を試しても、フォーカスは外へ出ませんでした。ページにはキー入力やクリックを受け取る処理がなく、${single ? "この要素" : "これらの要素"}はキーで変わる値も持ちません。このため、ほかのキーで抜ける方法もありません。フォーカスを引き戻す処理を取り除いてください。時間がたつと引き戻しが止まるかどうかは、確かめていません。`,
+      ` Trying ${tried} did not move focus out. The page has no handler that receives key presses or clicks, and ${single ? "this element holds" : "these elements hold"} no value that a key changes, so no other key can free focus either. Remove the code that pulls focus back. Whether the pulling back stops by itself after a while was not checked.`,
+    )}`,
+    details,
+  };
+}
+
+/**
+ * 標準的な方法で領域から抜けられるかを、実際にキーを押して確かめる。抜けられたら、そのキーを返す。
+ * フォーカスがブラウザの側 (アドレスバーなど) へ出た場合も、抜けられたとみなす。ページはそこからフォーカスを引き戻せない。
+ */
+async function tryStandardExits(page: Page, loop: number[]): Promise<{ exit: string | null; tried: string[] }> {
+  const tried: string[] = [];
+  const press = async (key: string, label = key): Promise<boolean> => {
+    if (!tried.includes(label)) tried.push(label);
+    await page.keyboard.press(key);
+    await page.waitForTimeout(EXIT_WAIT_MS);
+    return page.evaluate(leftTrap, loop);
+  };
+  await page.evaluate(() => window.__kikoriBlurOut?.splice(0));
+  // 領域のどの要素から押しても出られないことを確かめるため、要素の数より 1 回多く押す。
+  const rounds = loop.length + 1;
+  for (let i = 0; i < rounds; i++) if (await press("Tab")) return { exit: "Tab", tried };
+  for (let i = 0; i < rounds; i++) if (await press("Shift+Tab")) return { exit: "Shift+Tab", tried };
+  if (await press("Escape")) return { exit: "Escape", tried };
+  // Esc を押したあとの Tab でだけ抜けられる作りもある (コードエディターなど)。
+  for (let i = 0; i < rounds; i++) if (await press("Tab", "Escape → Tab")) return { exit: "Escape → Tab", tried };
+  await page.keyboard.press("Escape");
+  for (let i = 0; i < rounds; i++) if (await press("Shift+Tab", "Escape → Shift+Tab")) return { exit: "Escape → Shift+Tab", tried };
+  for (let i = 0; i < loop.length; i++) {
+    for (const arrow of ["ArrowDown", "ArrowRight", "ArrowUp", "ArrowLeft"]) if (await press(arrow)) return { exit: arrow, tried };
+    // 領域の次の要素へ移って、そこでも矢印キーを試す。
+    if (loop.length > 1 && (await press("Tab"))) return { exit: "Tab", tried };
+  }
+  // スクリプトは、キーの処理がなくても、フォーカスが離れるときにページのスクロール位置を読める。
+  // 末尾まで読むと放す作りを見落とさないよう、End キーで末尾へ送ってから、もう一度試す。
+  if (await page.evaluate(() => (document.scrollingElement?.scrollHeight ?? 0) > (document.scrollingElement?.clientHeight ?? 0) + 1)) {
+    await page.keyboard.press("End");
+    await page.waitForTimeout(SCROLL_WAIT_MS);
+    for (let i = 0; i < rounds; i++) if (await press("Tab", "End → Tab")) return { exit: "End → Tab", tried };
+    for (let i = 0; i < rounds; i++) if (await press("Shift+Tab", "End → Shift+Tab")) return { exit: "End → Shift+Tab", tried };
+  }
+  return { exit: null, tried };
+}
+
+/** ブラウザ側で実行する。直前のキーで、フォーカスが領域の外へ出たかを返す。 */
+function leftTrap(loop: number[]): boolean {
+  const seen = window.__kikoriFocus?.seen ?? [];
+  const members = loop.map((index) => seen[index]);
+  // 移る先の要素がないままフォーカスを失ったのなら、フォーカスは文書の外へ出ている。
+  const out = window.__kikoriBlurOut?.splice(0) ?? [];
+  if (out.some((el) => members.includes(el))) return true;
+  let active: Element | null = document.activeElement;
+  while (active?.shadowRoot?.activeElement) active = active.shadowRoot.activeElement;
+  return !active || !members.includes(active);
+}
+
+/** ブラウザ側で実行する。領域の要素と、ページの作りのうち、キーの処理がなくても抜け道になりうるものを調べる。 */
+function describeTrap(loop: number[]): { activatable: boolean; stateful: boolean; accesskey: boolean } {
+  const seen = window.__kikoriFocus?.seen ?? [];
+  // 押すとページを移る要素、中に別の文書や部品を持つ要素、フォームを送信しうる要素。
+  const ACTIVE = "a[href], area[href], summary, iframe, frame, object, embed, audio, video, input[type='file'], [popovertarget], [commandfor]";
+  const activatable = loop.some((index) => {
+    const el = seen[index];
+    if (!el) return true;
+    return el.matches(ACTIVE) || el.shadowRoot !== null || el.tagName.includes("-") || (el as HTMLInputElement).form != null;
+  });
+  // キーで値が変わる要素と、キーでスクロールする領域。フォーカスが離れるときの処理は、キーの処理がなくても、その値や位置を読める。
+  const scrolls = (box: Element): boolean => {
+    const style = getComputedStyle(box);
+    const can = (overflow: string): boolean => overflow === "auto" || overflow === "scroll";
+    return (can(style.overflowY) && box.scrollHeight > box.clientHeight) || (can(style.overflowX) && box.scrollWidth > box.clientWidth);
+  };
+  const stateful = loop.some((index) => {
+    const el = seen[index];
+    if (!el) return true;
+    if (el instanceof HTMLInputElement) return !["button", "submit", "reset", "image"].includes(el.type);
+    if (el instanceof HTMLTextAreaElement || el instanceof HTMLSelectElement || (el as HTMLElement).isContentEditable) return true;
+    // ページ全体のスクロールは、End キーを押して確かめている。ここでは、その内側の領域を見る。
+    for (let box: Element | null = el; box && box !== document.documentElement; box = box.parentElement) if (scrolls(box)) return true;
+    return false;
+  });
+  return { activatable, stateful, accesskey: document.querySelector("[accesskey]") !== null };
+}
+
 declare global {
   interface Window {
     /** Tab を押してからフォーカスを受けた要素 */
     __kikoriFocusin?: Element[];
+    /** 移る先の要素がないままフォーカスを失った要素。フォーカスが文書の外へ出たときに増える。 */
+    __kikoriBlurOut?: Element[];
   }
 }
 
@@ -316,6 +499,15 @@ function recordFocusin(): void {
   // focusin は、要素が focus の処理の中でフォーカスを外すと発生しないことがある。
   // focus を捕捉の段階で聞けば、要素自身の処理より先に記録できる。
   document.addEventListener("focus", (event) => log.push(event.target as Element), true);
+  const out: Element[] = [];
+  window.__kikoriBlurOut = out;
+  document.addEventListener(
+    "blur",
+    (event) => {
+      if (!event.relatedTarget) out.push(event.target as Element);
+    },
+    true,
+  );
 }
 
 /** ブラウザ側で実行する。直前の Tab でフォーカスを受け、もう手放している要素があれば、その情報を返す。 */
@@ -333,8 +525,36 @@ function withoutHash(url: string): string {
   return hash === -1 ? url : url.slice(0, hash);
 }
 
+interface WideCache {
+  blurred: Bitmap | null;
+}
+
+/** 大きい画像の一部が、小さい画像と画素まで同じかを返す。left と top は、大きい画像の中での位置。 */
+function sameRegion(whole: Bitmap, part: Bitmap, left: number, top: number): boolean {
+  if (left < 0 || top < 0 || left + part.width > whole.width || top + part.height > whole.height) return false;
+  for (let y = 0; y < part.height; y++) {
+    const from = ((top + y) * whole.width + left) * 4;
+    const row = whole.data.subarray(from, from + part.width * 4);
+    const other = part.data.subarray(y * part.width * 4, (y + 1) * part.width * 4);
+    for (let i = 0; i < row.length; i++) if (row[i] !== other[i]) return false;
+  }
+  return true;
+}
+
+/**
+ * outline の色を返す。実線で太さが 2px 以上あり、要素の縁より内側に離れていない場合に限る。
+ * この枠は、それだけで太さ 2px の外周の面積を持つ。色が透けている場合は、画面の色が指定と違うので使わない。
+ */
+function outlineInk(state: Extract<FocusState, { kind: "element" }>): [number, number, number] | undefined {
+  const [, style, width, color] = /^(\S+) (\S+) (.*)$/.exec(state.outline) ?? [];
+  const thickness = parseFloat(width ?? "0");
+  if (style !== "solid" || thickness < 2 || state.outlineOffset < -thickness) return undefined;
+  const rgb = /^rgb\((\d+), (\d+), (\d+)\)$/.exec(color ?? "");
+  return rgb ? [Number(rgb[1]), Number(rgb[2]), Number(rgb[3])] : undefined;
+}
+
 /** フォーカス中の要素について、表示の有無と隠れ具合を調べる。 */
-async function inspectIndicator(page: Page, state: Extract<FocusState, { kind: "element" }>, ambientMotion: boolean): Promise<Finding[]> {
+async function inspectIndicator(page: Page, state: Extract<FocusState, { kind: "element" }>, ambientMotion: boolean, wideCache: WideCache): Promise<Finding[]> {
   const findings: Finding[] = [];
   const { info } = state;
 
@@ -356,14 +576,56 @@ async function inspectIndicator(page: Page, state: Extract<FocusState, { kind: "
   // 動き続ける部分があるページでは、フォーカスを外したままもう 1 枚撮り、その動きを差し引いて比べる。
   let indicatorShown = !focused.equals(blurred);
   let unsettled = false;
+  let moving = false;
   if (indicatorShown && ambientMotion) {
     const again = await page.screenshot(shot);
     if (!again.equals(blurred)) {
+      moving = true;
       indicatorShown = changedOutsideMotion(decodePng(focused), decodePng(blurred), [decodePng(blurred), decodePng(again)]);
       unsettled = !indicatorShown;
     }
   }
   await page.evaluate((index) => window.__kikoriFocus.refocus(index), state.index);
+
+  // フォーカスの有無で変わった画素を数える。要素の中が動き続けているときは、動きと表示を分けられないので測らない。
+  let measure: ChangeMeasure | null = null;
+  let scale = 1;
+  // 要素の周りだけでなく、画面全体でも測れたか。
+  let confirmed = false;
+  const ink = outlineInk(state);
+  // 面積に数える画素の数。指定された色が 3:1 以上の差を持つ枠では、その輪郭をなめらかにする画素も数える。
+  const solid = (m: ChangeMeasure): number => (m.strong + m.inked) / scale ** 2;
+  if (indicatorShown && !moving && state.obscured !== "full") {
+    const focusedBitmap = decodePng(focused);
+    const blurredBitmap = decodePng(blurred);
+    scale = focusedBitmap.width / state.clip.width;
+    measure = measureChange(focusedBitmap, blurredBitmap, 3, ink);
+    // 要素の周りで面積が足りないときは、離れた場所に出る表示を見落とさないよう、画面全体を撮って測る。
+    // ページのどこかが動き続けているときは、その動きまで数えてしまうので撮らない。
+    // 撮っても不適合とは言い切れない要素でも撮らない。既定の表示のままのページで、要素ごとに撮ることになるからである。
+    const settled = state.outline.startsWith("auto ") || state.visuallyHidden || state.appearance.doubt !== null || state.obscured === "partial";
+    if (measure && solid(measure) < state.appearance.required && !ambientMotion && !settled) {
+      const view = { animations: "disabled", caret: "hide" } as const;
+      const wideFocused = decodePng(await page.screenshot(view));
+      // フォーカスのない画面は、前に撮ったものが今の要素の周りと同じなら使い回す。
+      // ほかの場所が前と変わっていても、変わった画素が増えるだけなので、足りないという結果は変わらない。
+      // 足りるという結果になったときは、撮り直して確かめる。
+      const left = Math.round(state.clip.x * scale);
+      const top = Math.round(state.clip.y * scale);
+      let wide = wideCache.blurred && sameRegion(wideCache.blurred, blurredBitmap, left, top) ? measureChange(wideFocused, wideCache.blurred, 3, ink) : null;
+      if (!wide || solid(wide) >= state.appearance.required) {
+        await page.evaluate((index) => window.__kikoriFocus.blur(index), state.index);
+        wideCache.blurred = decodePng(await page.screenshot(view));
+        await page.evaluate((index) => window.__kikoriFocus.refocus(index), state.index);
+        wide = measureChange(wideFocused, wideCache.blurred, 3, ink);
+      }
+      // フォーカスを戻したときに同じ表示が出ていなければ、画面全体の結果は使わない。
+      if (wide && wide.strong >= measure.strong && wide.changed >= measure.changed) {
+        measure = wide;
+        confirmed = true;
+      }
+    }
+  }
 
   if (unsettled && state.obscured !== "full") {
     findings.push({
@@ -421,24 +683,146 @@ async function inspectIndicator(page: Page, state: Extract<FocusState, { kind: "
     });
   }
 
-  // 2.4.13 (AAA): フォーカス表示は、太さ 2px の外周に相当する面積と、3:1 以上の変化が要る。
-  // 画像からは測っていないので、outline の指定が基準に届かないときだけ、確認を求める。
+  // 2.4.7 は、フォーカス表示の濃さや大きさを定めていない。見た目が変わっていれば、淡くても不適合にはしない。
+  // ただし、どの画素も 3:1 に届かない変化は見落とされやすいので、見分けられるかの確認を求める。
+  // 3:1 は 2.4.13 が同じ画素の変化に求める値で、2.4.7 の基準ではない。
+  // https://www.w3.org/WAI/WCAG22/Understanding/focus-visible.html
+  if (measure && measure.strong === 0) {
+    const max = Math.floor(measure.maxContrast * 10) / 10;
+    findings.push({
+      sc: SC.focusVisible,
+      severity: "review",
+      selector: info.selector,
+      message: tr(
+        `フォーカスすると見た目は変わりますが、変化が淡く、同じ画素の色の差は最大でも ${max}:1 です。フォーカスの位置を見分けられるか確認してください。`,
+        `The appearance changes on focus, but the change is faint: the same pixels differ by ${max}:1 at most. Check that users can tell where focus is.`,
+      ),
+      details: { text: info.text, outline: state.outline, maxContrast: max },
+    });
+  }
+
+  // 2.4.13 (AAA): フォーカス表示が見えるとき、その一部が次の 2 つを満たすことを求める。
+  // 面積が、フォーカスのない部品の太さ 2px の外周以上であること。同じ画素がフォーカスの有無で 3:1 以上変わること。
+  // 面積には、3:1 以上変わる部分だけを数える。
+  // https://www.w3.org/WAI/WCAG22/Understanding/focus-appearance.html
   if (indicatorShown && state.obscured !== "full") {
     const [style, width] = state.outline.split(" ");
-    if (style === "none" || parseFloat(width ?? "0") < 2) {
-      findings.push({
-        sc: SC.focusAppearance,
-        severity: "review",
-        selector: info.selector,
-        message: tr(
-          `フォーカス表示はありますが、outline は ${style === "none" ? "指定されていません" : `${width} です`}。太さ 2px の外周に相当する面積があり、フォーカスの有無で 3:1 以上の差が出ているか確認してください。`,
-          `There is a focus indicator, but the outline is ${style === "none" ? "not set" : width}. Check that the indicator is at least as large as a 2px perimeter and changes contrast by at least 3:1 between the focused and unfocused states.`,
-        ),
-        details: { text: info.text, outline: state.outline },
-      });
+    if (!measure) {
+      // 要素の中が動き続けていて画素を測れない。outline の指定が基準に届かないときだけ、確認を求める。
+      if (style === "none" || parseFloat(width ?? "0") < 2) {
+        findings.push({
+          sc: SC.focusAppearance,
+          severity: "review",
+          selector: info.selector,
+          message: tr(
+            `フォーカス表示はありますが、outline は ${style === "none" ? "指定されていません" : `${width} です`}。太さ 2px の外周に相当する面積があり、フォーカスの有無で 3:1 以上の差が出ているか確認してください。`,
+            `There is a focus indicator, but the outline is ${style === "none" ? "not set" : width}. Check that the indicator is at least as large as a 2px perimeter and changes contrast by at least 3:1 between the focused and unfocused states.`,
+          ),
+          details: { text: info.text, outline: state.outline },
+        });
+      }
+    } else {
+      const { required, minimum } = state.appearance;
+      const area = measure.strong / scale ** 2;
+      // 輪郭をなめらかにする画素は無視してよい (2.4.13 の注記 3)。
+      // 指定された色から輪郭の画素と分かるものは、solid が数に入れている。
+      // 淡い線と見分けられない画素は、数に入れた場合の上限を出しておき、それで足りるなら確認を求める。
+      const upper = (measure.strong + measure.fringe) / scale ** 2;
+      // 一部が隠れた要素と画面の端にある要素では、表示の全体が写らない。
+      // 隠れは 2.4.11 と 2.4.12 で報告するので、outline の指定が太さ 2px 以上なら、ここでは報告しない。
+      const truncated = state.obscured === "partial" || state.appearance.doubt === "edge";
+      const outlined = style !== "none" && style !== "auto" && parseFloat(width ?? "0") >= 2;
+      if (solid(measure) < required && !(truncated && outlined)) {
+        // 不適合と言い切れるのは、例外にあたらず、部品の形と表示の全体を測れた場合に限る。
+        const doubt: AppearanceDoubt | null =
+          style === "auto"
+            ? "ua-default"
+            : state.visuallyHidden
+              ? "proxy"
+              : (state.appearance.doubt ??
+                (state.obscured === "partial"
+                  ? "obscured"
+                  : !confirmed
+                    ? "unconfirmed"
+                    : upper >= required
+                      ? "fringe"
+                      : upper >= minimum
+                        ? "extent"
+                        : // 枠の指定だけで面積が足りるのに、濃く変わる画素が一部にとどまる。枠が隣の行の文字などに重なっているか、切れている。
+                          ink && measure.strong > 0
+                          ? "overlap"
+                          : null));
+        const max = Math.floor(measure.maxContrast * 10) / 10;
+        const lead = tr(
+          `フォーカスの有無で 3:1 以上変わる部分は約 ${Math.round(area)} 平方ピクセルで、太さ 2px の外周に相当する ${Math.round(required)} 平方ピクセルに届きません (変化は最大で ${max}:1)。`,
+          `The part that changes by at least 3:1 between the focused and unfocused states covers about ${Math.round(area)} CSS px², less than the ${Math.round(required)} CSS px² of a 2px thick perimeter (the largest change is ${max}:1).`,
+        );
+        findings.push({
+          sc: SC.focusAppearance,
+          severity: doubt ? "review" : "fail",
+          selector: info.selector,
+          message: doubt
+            ? `${lead}${tr("", " ")}${appearanceDoubt(doubt, minimum)}${tr("基準を満たすか確認してください。", " Check whether the indicator meets the criterion.")}`
+            : `${lead}${tr("変化の大きい部分を広げるか、色の差を大きくしてください。", " Make the strongly changing part larger, or increase the colour difference.")}`,
+          details: {
+            text: info.text,
+            outline: state.outline,
+            indicatorArea: Math.round(area),
+            requiredArea: Math.round(required),
+            maxContrast: max,
+            ...(doubt ? { doubt } : {}),
+          },
+        });
+      }
     }
   }
   return findings;
+}
+
+/** 2.4.13 で面積が足りなくても、不適合と言い切れない理由を文にする。 */
+function appearanceDoubt(doubt: AppearanceDoubt, minimum: number): string {
+  switch (doubt) {
+    case "ua-default":
+      return tr(
+        "outline はブラウザ既定の auto です。作成者が表示とその背景色を変えていなければ、2.4.13 の例外にあたります。",
+        "The outline is the browser's default style (auto). The exception of 2.4.13 applies if the author changed neither the indicator nor its background colour.",
+      );
+    case "proxy":
+      return tr("要素そのものは見えないので、近くの要素の範囲で測りました。", "The element itself is not visible, so a nearby element was measured in its place.");
+    case "shape":
+      return tr("要素の形が長方形ではないか、回転しているので、外周の面積を正確には求められません。", "The element is not a plain rectangle or is rotated, so the perimeter area could not be worked out exactly.");
+    case "not-component":
+      return tr(
+        "この要素が操作する部品かどうかを判別できません。操作できない要素と広い編集領域は、この基準の対象外です。",
+        "kikori cannot tell whether this element is an operable component. Elements that cannot be operated and large editing regions are outside this criterion.",
+      );
+    case "sub-component":
+      return tr(
+        "aria-activedescendant があるので、中の項目に表示が出ているかもしれません。その場合は項目の外周と比べます。",
+        "It has aria-activedescendant, so the indicator may be on an item inside it. In that case the perimeter of the item is what counts.",
+      );
+    case "edge":
+      return tr("要素が画面の端にあり、表示の一部が画面の外に出ているかもしれません。", "The element is at the edge of the viewport, so part of the indicator may be outside it.");
+    case "obscured":
+      return tr("要素の一部が別の要素に隠れていて、表示の全体を測れません。", "Part of the element is hidden behind another element, so the whole indicator could not be measured.");
+    case "unconfirmed":
+      return tr("要素から離れた場所に表示が出ていないかを、確かめられませんでした。", "kikori could not confirm that no part of the indicator appears away from the element.");
+    case "fringe":
+      return tr(
+        "足りない分は、濃い部分に隣り合う、変化の小さい画素です。輪郭をなめらかにする画素なら数に入れられますが、淡い線なら入れられません。",
+        "The shortfall is made up of weakly changing pixels next to the strong part. They count if they come from anti-aliasing, but not if they are a faint line.",
+      );
+    case "overlap":
+      return tr(
+        "outline の指定は太さ 2px の外周を満たしますが、その一部で画素が 3:1 以上変わっていません。枠が文字や濃い色に重なっているか、途中で切れている可能性があります。",
+        "The declared outline is enough for a 2px thick perimeter, but part of it does not change the pixels by 3:1. It may overlap text or a dark colour, or be cut off.",
+      );
+    case "extent":
+      return tr(
+        `部品の見た目が要素の箱より小さいなら、必要な面積は約 ${Math.round(minimum)} 平方ピクセルまで減り、表示はそれに届きます。`,
+        `If the component looks smaller than the element's box, the required area goes down to about ${Math.round(minimum)} CSS px², which the indicator reaches.`,
+      );
+  }
 }
 
 declare global {
@@ -484,12 +868,13 @@ function inspectFocus(): FocusState {
   }
 
   let pinned = false;
+  let rotated = false;
   for (let cur: Element | null = el; cur; cur = cur.parentElement) {
-    const position = getComputedStyle(cur).position;
-    if (position === "fixed" || position === "sticky") {
-      pinned = true;
-      break;
-    }
+    const cs = getComputedStyle(cur);
+    if (cs.position === "fixed" || cs.position === "sticky") pinned = true;
+    // 回転や傾きがあると、getBoundingClientRect は要素より大きい長方形を返す。
+    const matrix = /^matrix\(([^)]+)\)/.exec(cs.transform)?.[1]?.split(",").map(Number);
+    if (cs.rotate !== "none" || cs.transform.startsWith("matrix3d") || (matrix && (matrix[1] !== 0 || matrix[2] !== 0))) rotated = true;
   }
 
   const vw = document.documentElement.clientWidth;
@@ -528,6 +913,80 @@ function inspectFocus(): FocusState {
     else if (covered > 0 && obscuredBy) obscured = "partial";
   }
 
+  // 2.4.13: フォーカスのない部品の、太さ 2px の外周の面積を求める。
+  // Understanding は、長方形を 4h + 4w、角の丸い長方形を 4h + 4w - (16 - 4π)r としている。
+  // 一方で、外周と呼べる最も小さい表示は、部品の縁のすぐ内側に引いた太さ 2px の実線だとも述べている。
+  // その線の面積は、長方形なら 4h + 4w - 16 で、上の式より小さい。この線を不足と報告しないよう、こちらを基準にする。
+  // 縁からさらに内側へ離れた太さ 2px の線は、これに届かない (Understanding の Figure 4)。
+  // https://www.w3.org/WAI/WCAG22/Understanding/focus-appearance.html
+  const band = (w: number, h: number, radii: number[]): number => {
+    if (w <= 4 || h <= 4) return w * h;
+    // 角 1 つにつき、外側の丸みで欠ける面積から、内側の丸みで欠ける面積を引く。
+    return 4 * w + 4 * h - 16 - (1 - Math.PI / 4) * radii.reduce((sum, r) => sum + r ** 2 - Math.max(r - 2, 0) ** 2, 0);
+  };
+  // ブラウザは要素の縁を画素の境目に合わせて描くので、描かれた幅と高さは端数の分だけ小さくなることがある。
+  // 不足と報告しないよう、幅と高さは切り捨てて使う。
+  let boxWidth = Math.floor(rect.width);
+  let boxHeight = Math.floor(rect.height);
+  const fragments = Array.from(el.getClientRects()).filter((r) => r.width > 0 && r.height > 0);
+  const wrapped = style.display === "inline" && fragments.length > 1;
+  if (wrapped) {
+    // 行をまたいで折り返すリンクは、1 行に並べた形で測ってよい (minimum bounding box の定義)。
+    boxWidth = fragments.reduce((sum, r) => sum + Math.floor(r.width), 0);
+    boxHeight = Math.floor(Math.max(...fragments.map((r) => r.height)));
+  }
+  const radius = (value: string): number => {
+    const [first = "0", second = first] = value.split(" ");
+    const px = (part: string, base: number): number => (part.endsWith("%") ? (parseFloat(part) / 100) * base : parseFloat(part)) || 0;
+    // 楕円の角は、大きいほうの半径で丸い角とみなす。必要な面積を小さめに見積もることになる。
+    return Math.min(Math.max(px(first, boxWidth), px(second, boxHeight)), Math.min(boxWidth, boxHeight) / 2);
+  };
+  let required = band(boxWidth, boxHeight, [style.borderTopLeftRadius, style.borderTopRightRadius, style.borderBottomRightRadius, style.borderBottomLeftRadius].map(radius));
+  if (wrapped) {
+    // 外周 (perimeter) の定義は、形の境界線と、1 行に並べた形を囲む長方形のうち、短いほうである。
+    // 境界線には、行と行が接して共有する部分を含めない。そこで、各行の長方形を合わせた形の境界線の長さも求める。
+    // https://www.w3.org/TR/WCAG22/#dfn-perimeter
+    // 何を部品の形と見るかは、見た目による (2.4.13 の注記 1)。行の間に隙間があっても、続く行はひとまとまりの形に見える。
+    // ブラウザも、行ごとの枠が触れ合うと、まとめて外側の輪郭だけを描く。そこで、各行を次の行の上端まで伸ばして合わせる。
+    const tops = [...new Set(fragments.map((r) => r.top))].sort((a, b) => a - b);
+    const lines = fragments.map((r) => ({ left: r.left, right: r.right, top: r.top, bottom: Math.max(r.bottom, tops.find((t) => t > r.top) ?? r.bottom) }));
+    const xs = [...new Set(lines.flatMap((r) => [r.left, r.right]))].sort((a, b) => a - b);
+    const ys = [...new Set(lines.flatMap((r) => [r.top, r.bottom]))].sort((a, b) => a - b);
+    const filled = (i: number, j: number): boolean =>
+      i >= 0 && j >= 0 && i < xs.length - 1 && j < ys.length - 1 && lines.some((r) => r.left <= xs[i]! && r.right >= xs[i + 1]! && r.top <= ys[j]! && r.bottom >= ys[j + 1]!);
+    let boundary = 0;
+    for (let i = 0; i < xs.length - 1; i++) {
+      for (let j = 0; j < ys.length - 1; j++) {
+        if (!filled(i, j)) continue;
+        if (!filled(i - 1, j)) boundary += ys[j + 1]! - ys[j]!;
+        if (!filled(i + 1, j)) boundary += ys[j + 1]! - ys[j]!;
+        if (!filled(i, j - 1)) boundary += xs[i + 1]! - xs[i]!;
+        if (!filled(i, j + 1)) boundary += xs[i + 1]! - xs[i]!;
+      }
+    }
+    // 境界線のすぐ内側に引いた太さ 2px の線の面積は、つながった形 1 つにつき、長さの 2 倍より 16 小さい。
+    // 形の数は行の数を超えないので、行の数で引いておく。画素の境目に合わせる端数の分として、1 行につき長さ 2px も引く。
+    required = Math.min(required, Math.max(0, 2 * (boundary - 2 * lines.length) - 16 * lines.length));
+  }
+  // 枠も背景もない要素では、文字や画像の範囲だけが部品に見えることがある。その場合の面積も出しておく。
+  let minimum = required;
+  if (!wrapped) {
+    const range = document.createRange();
+    range.selectNodeContents(el);
+    const content = range.getBoundingClientRect();
+    if (content.width > 0 && content.height > 0) minimum = Math.min(required, band(Math.floor(content.width), Math.floor(content.height), []));
+  }
+  // ブラウザが自前で描くフォーム部品は、角の丸みが border-radius に現れない。最も丸い形の面積も下限に入れる。
+  if (style.appearance !== "none") {
+    const round = Math.min(boxWidth, boxHeight) / 2;
+    minimum = Math.min(minimum, band(boxWidth, boxHeight, [round, round, round, round]));
+  }
+  const WIDGET_ROLES = ["button", "link", "checkbox", "radio", "switch", "tab", "menuitem", "menuitemcheckbox", "menuitemradio", "option", "slider", "spinbutton", "textbox", "searchbox", "combobox", "treeitem", "gridcell"];
+  const operable = el.matches("a[href], button, input, select, textarea, summary") || WIDGET_ROLES.includes(el.getAttribute("role") ?? "");
+  const irregular = rotated || el instanceof SVGElement || el.tagName === "AREA" || style.clipPath !== "none" || (style.maskImage || "none") !== "none";
+  const nearEdge = rect.left < margin || rect.top < margin || rect.right > vw - margin || rect.bottom > vh - margin;
+  const doubt = irregular ? "shape" : !operable ? "not-component" : el.hasAttribute("aria-activedescendant") ? "sub-component" : nearEdge ? "edge" : null;
+
   const editable =
     el.isContentEditable ||
     el.tagName === "TEXTAREA" ||
@@ -539,6 +998,7 @@ function inspectFocus(): FocusState {
     revisit,
     info: kikori.describe(el),
     isFrame: el.tagName === "IFRAME" || el.tagName === "FRAME",
+    innerStops: el.matches("input[type='date'], input[type='time'], input[type='datetime-local'], input[type='month'], input[type='week'], video[controls], audio[controls]"),
     editable,
     visuallyHidden,
     pinned,
@@ -549,6 +1009,8 @@ function inspectFocus(): FocusState {
     obscured,
     obscuredBy,
     outline: `${style.outlineStyle} ${style.outlineWidth} ${style.outlineColor}`,
+    outlineOffset: parseFloat(style.outlineOffset) || 0,
+    appearance: { required, minimum, doubt },
   };
 }
 

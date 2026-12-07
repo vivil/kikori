@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>A page with a sign-out button and two frames</title>
+<style>
+  body { font: 16px/1.6 sans-serif; margin: 2rem; background: #fff; color: #111; max-width: 40rem; }
+  button { font: inherit; padding: 0.6rem 1rem; min-height: 44px; }
+  iframe { display: block; width: 300px; height: 80px; border: 1px solid #555; margin-top: 1rem; }
+</style>
+</head>
+<body>
+<main>
+<h1>A page with a sign-out button and two frames</h1>
+<p>The form below has a button and a hidden value only. It has no field to fill in. The two frames have different names and hold no video or audio.</p>
+
+<form action="good.html" method="get">
+  <input type="hidden" name="token" value="1">
+  <button type="submit">Sign out</button>
+</form>
+
+<iframe title="Map of the office" srcdoc="<p>A map of the office.</p>"></iframe>
+<iframe title="Opening hours" srcdoc="<p>Open from 9 to 17.</p>"></iframe>
+</main>
+</body>
+</html>

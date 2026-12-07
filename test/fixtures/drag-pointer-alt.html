@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Mixer with buttons</title>
+<style>
+  body { margin: 16px; font: 16px/1.5 sans-serif; }
+  section { margin-bottom: 80px; }
+  .slider { display: flex; align-items: center; gap: 16px; }
+  #track { position: relative; width: 300px; height: 12px; background: #999; margin: 24px 0; }
+  #thumb { position: absolute; top: -10px; left: 100px; width: 32px; height: 32px; background: #1a5fb4; touch-action: none; }
+  button { min-width: 44px; min-height: 44px; }
+  li { width: 320px; padding: 8px; border: 1px solid #555; list-style: none; margin-bottom: 8px; }
+</style>
+</head>
+<body>
+<h1>Mixer with buttons</h1>
+<!-- The same slider, with buttons beside it that change the same value by a single click. -->
+<section>
+  <p id="volume-label">Volume</p>
+  <div class="slider">
+    <button id="down" type="button" aria-controls="thumb">Lower</button>
+    <div id="track"><div id="thumb" role="slider" tabindex="0" aria-labelledby="volume-label" aria-valuemin="0" aria-valuemax="100" aria-valuenow="37"></div></div>
+    <button id="up" type="button" aria-controls="thumb">Higher</button>
+  </div>
+</section>
+<!-- A list reordered by drag and drop, with buttons that move an item. -->
+<section>
+  <ul>
+    <li id="item" draggable="true">Drums <button id="item-up" type="button">Move up</button> <button id="item-down" type="button">Move down</button></li>
+    <li>Bass</li>
+  </ul>
+</section>
+<script>
+  const thumb = document.getElementById("thumb");
+  const set = (left) => {
+    const clamped = Math.max(0, Math.min(268, left));
+    thumb.style.left = clamped + "px";
+    thumb.setAttribute("aria-valuenow", String(Math.round((clamped / 268) * 100)));
+  };
+  let grab = null;
+  thumb.addEventListener("pointerdown", (e) => {
+    grab = e.clientX - thumb.offsetLeft;
+    thumb.setPointerCapture(e.pointerId);
+  });
+  thumb.addEventListener("pointermove", (e) => {
+    if (grab !== null) set(e.clientX - grab);
+  });
+  thumb.addEventListener("pointerup", () => { grab = null; });
+  document.getElementById("down").addEventListener("click", () => set(thumb.offsetLeft - 27));
+  document.getElementById("up").addEventListener("click", () => set(thumb.offsetLeft + 27));
+  const item = document.getElementById("item");
+  document.getElementById("item-up").addEventListener("click", () => item.parentElement.prepend(item));
+  document.getElementById("item-down").addEventListener("click", () => item.parentElement.append(item));
+</script>
+</body>
+</html>

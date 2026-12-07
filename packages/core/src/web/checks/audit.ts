@@ -61,17 +61,80 @@ const SAW_FEW_FRAMES = (): string =>
     "集めた材料の範囲では問題が見つかりませんでした。映像は数コマしか見ておらず、音声は聞いていないので、映像だけで伝えている内容がほかにないかは確かめていません。",
     "No problem was found in the material that was gathered. Only a few frames were looked at and the audio was not listened to, so whether anything else is conveyed only visually was not checked.",
   );
+/**
+ * 3.1.6 の材料は、短い語の一覧から探した候補だけで、件数が多いと途中で打ち切る。
+ * pass と判断されても、見ていない語が残ることを結果に残す。
+ */
+const SHORT_WORD_LIST = (): string =>
+  tr(
+    "集めた候補の範囲では問題が見つかりませんでした。候補は、短い語の一覧から探したものです。件数が多いと、途中で打ち切ります。一覧にない語と、打ち切った分の語は確かめていません。",
+    "No problem was found among the candidates that were gathered. The candidates come from a short list of words, and the list of candidates is cut short when there are many. Words that are not on the list, and candidates that were cut, were not checked.",
+  );
+/**
+ * 文章の達成基準の材料は、長い文章を途中で打ち切り、段落の書き出しも数を絞る。
+ * pass と判断されても、見ていない文章が残りうることを結果に残す。
+ */
+const PART_OF_WRITING = (): string =>
+  tr(
+    "集めた材料の範囲では問題が見つかりませんでした。長いページでは、文章と段落の書き出しを途中で打ち切ります。打ち切った分は確かめていません。",
+    "No problem was found in the material that was gathered. On a long page the writing and the paragraph openings are cut short, and what was cut was not checked.",
+  );
 const PASS_CAVEATS: Record<string, () => string> = {
   "1.2.1": SAW_FEW_FRAMES,
   "1.2.2": HEARD_NOTHING,
   "1.2.3": SAW_FEW_FRAMES,
   "1.2.5": SAW_FEW_FRAMES,
   "1.2.8": SAW_FEW_FRAMES,
+  "3.1.6": SHORT_WORD_LIST,
+  "1.3.6": () =>
+    tr(
+      "集めた材料の範囲では問題が見つかりませんでした。見たのは、ランドマーク、アイコンの名前、autocomplete の範囲です。部品やアイコンの目的を示すメタデータは、確かめていません。件数が多いと、ランドマークとアイコンの一覧を途中で打ち切ります。打ち切った分も確かめていません。",
+      "No problem was found in the material that was gathered. It covers landmarks, the names of icons and autocomplete. Metadata that states the purpose of components and icons was not checked. The lists of landmarks and icons are cut short when there are many, and what was cut was not checked either.",
+    ),
+  "2.4.10": PART_OF_WRITING,
+  "3.1.3": PART_OF_WRITING,
+  "3.1.4": () =>
+    tr(
+      "集めた候補の範囲では問題が見つかりませんでした。候補は、大文字が 2 つ以上ある語と、1 文字ごとにピリオドを打った語だけです。ほかの形の略語と、日本語の略語は確かめていません。候補が 30 件を超えると、途中で打ち切ります。打ち切った分も確かめていません。",
+      "No problem was found among the candidates that were gathered. The candidates are only words with two or more capital letters and words with a full stop after each letter. Abbreviations of other shapes, and abbreviations in Japanese, were not checked. The list is cut short when there are more than 30 candidates, and those that were cut were not checked either.",
+    ),
+  "3.1.5": PART_OF_WRITING,
+};
+
+/**
+ * 材料を集める手段がない達成基準と、その理由。音を聞く、映像を通して見る、サーバー側の動きを知る、実際の入力装置で操作する、のいずれかが要る。
+ * 状態は manual のままにし、理由を補足に書く。
+ */
+const MANUAL_REASONS: Record<string, () => string> = {
+  "1.2.6": () =>
+    tr("手話通訳があるかどうかは、映像を通して見ないと分かりません。数コマの画像からは決められないので、人が確認してください。", "Whether sign language interpretation is provided can only be told by watching the video. A few frames are not enough, so a person needs to check."),
+  "1.2.7": () =>
+    tr(
+      "拡張音声解説が要るかどうかは、音声の合間に解説を入れる余地があるかで決まります。音声を聞かないと分からないので、人が確認してください。",
+      "Whether extended audio description is needed depends on whether the pauses in the audio leave room for description. That takes listening to the audio, so a person needs to check.",
+    ),
+  "1.4.7": () =>
+    tr("背景音の大きさは、音声を聞かないと分かりません。人が確認してください。", "How loud the background sounds are can only be told by listening to the audio. A person needs to check."),
+  "2.2.5": () =>
+    tr(
+      "再認証のあとに入力が残るかどうかは、サーバー側でセッションが切れたあとの動きで決まります。ページを 1 回読み込むだけでは確かめられないので、人が確認してください。",
+      "Whether data survives re-authenticating depends on what happens after the session expires on the server. Loading the page once cannot show that, so a person needs to check.",
+    ),
+  "2.2.6": () =>
+    tr(
+      "操作がないときにデータが失われるまでの時間は、サーバー側の設定で決まります。ページからは読み取れないので、人が確認してください。",
+      "How long inactivity lasts before data is lost is set on the server side. It cannot be read from the page, so a person needs to check.",
+    ),
+  "2.5.6": () =>
+    tr(
+      "タッチ、マウス、キーボードなどの入力装置を切り替えながら使えるかどうかは、実際の装置で操作しないと分かりません。人が確認してください。",
+      "Whether touch, mouse, keyboard and other input devices can be used interchangeably can only be told by operating real devices. A person needs to check.",
+    ),
 };
 
 /** 検査結果の集まりを、達成基準ごとの状態にまとめる。ウェブの検査に固有の決まりを、核の処理に渡す。 */
 export function summarizeCriteria(results: CheckResult[], level: Level, judgments: Judgment[] = [], version: WcagVersion = "2.2"): CriteriaSummary {
-  return summarize(results, level, judgments, version, { alwaysJudged: ALWAYS_JUDGED, alwaysSatisfied: ALWAYS_SATISFIED, passCaveats: PASS_CAVEATS });
+  return summarize(results, level, judgments, version, { alwaysJudged: ALWAYS_JUDGED, alwaysSatisfied: ALWAYS_SATISFIED, passCaveats: PASS_CAVEATS, manualReasons: MANUAL_REASONS });
 }
 
 export interface AuditResult {
@@ -105,7 +168,8 @@ export async function auditPage(options: AuditOptions): Promise<AuditResult> {
   const reflow = unsupported.has("check_reflow") ? null : await checkReflow(options);
   const textSpacing = await checkTextSpacing(options);
   const focus = unsupported.has("check_keyboard_focus") ? null : await checkKeyboardFocus(options);
-  const interaction = await checkInteraction(options);
+  // 操作で始まる動き (2.3.3) はレベル AAA の達成基準なので、目標がそれより低いときは調べない。
+  const interaction = await checkInteraction({ ...options, interactionMotion: level === "AAA" });
   // 実験的な検査は、起動時に有効にしたものだけを実行する。
   const formErrors = isExperimental("form-errors") ? await checkFormErrors(options) : null;
   const timeLimits = isExperimental("time-limits") ? await checkTimeLimits(options) : null;

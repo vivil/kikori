@@ -34,7 +34,7 @@ test("フォーム: 機械的に言うのは要確認までで、送信が止ま
   const sent = judgeForms({ forms: [form(attempt({ outcome: "sent", fields: [] }))], skipped: 0 });
   assert.deepEqual(sent.findings, []);
   assert.deepEqual(sent.checked, []);
-  assert.deepEqual(sent.needsJudgment, ["3.3.4"]);
+  assert.deepEqual(sent.needsJudgment, ["3.3.4", "3.3.6"]);
   assert.match(sent.notes.join("\n"), /サーバー側の検証によるエラーの表示は確かめられませんでした/);
   const quiet = judgeForms({ forms: [form(attempt({ outcome: "nothing-happened" }))], skipped: 0 });
   assert.deepEqual(quiet.findings, []);
@@ -49,7 +49,7 @@ test("フォーム: 機械的に言うのは要確認までで、送信が止ま
   const native = judgeForms({ forms: [form(attempt({ outcome: "native-validation", fields: [field({ invalid: true, validationMessage: "このフィールドを入力してください。" })] }))], skipped: 0 });
   assert.deepEqual(native.findings, []);
   assert.deepEqual(native.checked, ["3.3.1"]);
-  assert.deepEqual(native.needsJudgment, ["3.3.3", "3.3.4"]);
+  assert.deepEqual(native.needsJudgment, ["3.3.3", "3.3.4", "3.3.6"]);
 });
 
 test("フォーム: 欄と結びつかないエラーと、通知されないエラーを要確認にする", () => {
@@ -68,14 +68,14 @@ test("フォーム: 欄と結びつかないエラーと、通知されないエ
   const good = judgeForms({ forms: [form(tied)], skipped: 0 });
   assert.deepEqual(good.findings, []);
   assert.deepEqual(good.checked, ["3.3.1", "4.1.3"]);
-  assert.deepEqual(good.needsJudgment, ["3.3.1", "3.3.3", "3.3.4"]);
+  assert.deepEqual(good.needsJudgment, ["3.3.1", "3.3.3", "3.3.4", "3.3.6"]);
 });
 
 test("フォーム: 空のままと、形式の合わない値で送信して、エラーの示し方を記録する", async () => {
   const result = await checkFormErrors({ url: fixture("form-good.html") });
   assert.deepEqual(result.findings, []);
   assert.deepEqual(result.checked, ["3.3.1", "4.1.3"]);
-  assert.deepEqual(result.needsJudgment, ["3.3.1", "3.3.3", "3.3.4"]);
+  assert.deepEqual(result.needsJudgment, ["3.3.1", "3.3.3", "3.3.4", "3.3.6"]);
   const forms = result.data?.forms as FormReport[];
   const signup = forms.find((each) => each.selector === "#signup")!;
   assert.equal(signup.name, "会員登録");

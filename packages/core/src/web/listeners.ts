@@ -88,3 +88,33 @@ export async function collectListeners(page: Page, types: string[]): Promise<Lis
 
   return { listeners: [...listeners, ...react.found], delegated, resolved: react.sawProps };
 }
+
+export interface ListenerTypes {
+  /** window、document、要素のどれかに登録されているイベントの種類 */
+  types: string[];
+  /** フレームワークが 1 か所でまとめてイベントを受けているか。true なら、types に現れない種類も受けている。 */
+  delegated: boolean;
+}
+
+/**
+ * ページに登録されたイベントの種類を、すべて集める。on で始まる属性の処理も含む。
+ * 「この種類の処理はページのどこにもない」と言い切るために使う。
+ */
+export async function collectListenerTypes(page: Page): Promise<ListenerTypes> {
+  const types = new Set<string>();
+  const cdp: CDPSession = await page.context().newCDPSession(page);
+  try {
+    await cdp.send("DOM.enable");
+    await cdp.send("DOM.getDocument", { depth: 0 });
+    for (const [expression, depth] of [["window", 0], ["document", -1]] as const) {
+      const { result } = await cdp.send("Runtime.evaluate", { expression });
+      if (!result.objectId) throw new Error(`Could not resolve ${expression}.`);
+      const found = await cdp.send("DOMDebugger.getEventListeners", { objectId: result.objectId, depth, pierce: true });
+      for (const listener of found.listeners) types.add(listener.type);
+    }
+  } finally {
+    await cdp.detach().catch(() => undefined);
+  }
+  const delegated = await page.evaluate(() => Array.from(document.querySelectorAll("*")).some((el) => "_reactRootContainer" in el || Object.keys(el).some((k) => k.startsWith("__reactContainer$") || k.startsWith("__reactProps$"))));
+  return { types: [...types].sort(), delegated };
+}

@@ -2,7 +2,7 @@ import type { Page } from "playwright";
 import { criterion } from "../criteria.js";
 import { tr } from "../i18n.js";
 import type { Finding } from "../types.js";
-import { streamsOf, type StreamManifest } from "./streams.js";
+import { mediaResponseEnded, streamsOf, type StreamManifest } from "./streams.js";
 
 /**
  * ページの中の動画と音声について、機械的に分かることを集める。
@@ -45,9 +45,22 @@ export interface MediaInfo {
   selector: string;
   tag: "video" | "audio";
   kind: MediaKind;
-  /** 長さ (秒)。読めないときは null。終わりのない配信は live が true になる */
+  /** 長さ (秒)。読めないときは null */
   durationSeconds: number | null;
+  /**
+   * ライブ配信らしいか。liveSignal の手がかりがあるときだけ true になる。
+   * 長さに終わりがない (duration が Infinity) だけでは true にしない。
+   * 範囲の指定に応えないサーバーが配る短いファイルでも、長さは Infinity になる。
+   */
   live: boolean;
+  /** live を true にした手がかり */
+  liveSignal?: LiveSignal;
+  /**
+   * 長さを読み取れなかった (duration が Infinity) が、ライブ配信の手がかりもないときに持つ。
+   * - finite: データが最後まで届いている。終わりのあるファイルなので、ライブ配信ではない。
+   * - undetermined: 終わりのあるファイルかどうかも、確かめられなかった。
+   */
+  lengthUnreadable?: "finite" | "undetermined";
   /** 音声トラックがあるか。確かめられなかったときは null。無音のトラックでも true になる */
   hasAudioTrack: boolean | null;
   /** 音声トラックが無音か。音声を取り出して確かめられたときだけ true か false になり、確かめられなければ null */
@@ -68,6 +81,15 @@ export interface MediaInfo {
   /** 読み込めなかった理由 */
   problem?: string;
 }
+
+/**
+ * ライブ配信の手がかり。
+ * - media-stream: 要素が MediaStream (カメラ、マイク、通話、画面の取り込みなど) を再生していて、音声のトラックがある
+ * - manifest: 要素が配信の一覧ファイルをそのまま再生していて、ページが読み込んだ一覧ファイルが終わりを宣言していない
+ * - page-manifest: ページが読み込んだ一覧ファイルが終わりを宣言していて、要素はスクリプトが渡すデータを再生している。
+ *   その要素がその配信を再生しているかは、確かめられていない
+ */
+export type LiveSignal = "media-stream" | "manifest" | "page-manifest";
 
 export interface EmbeddedPlayer {
   selector: string;
@@ -132,11 +154,23 @@ export function judgeMedia(report: MediaReport): MediaVerdict {
         sc: criterion(id),
         severity: "review",
         selector: item.selector,
-        message: tr(
-          "長さに終わりがなく、ライブ配信のようです。ライブの音声に字幕や代替があるかは、この検査では確かめられません。人が確認してください。",
-          "The media has no end, so it looks like a live stream. Whether live audio has captions or an alternative cannot be checked here. A person needs to check.",
-        ),
+        message: liveMessage(item.liveSignal),
+        ...(item.liveSignal ? { details: { signal: item.liveSignal } } : {}),
       });
+    } else if (item.lengthUnreadable === "finite") {
+      notes.push(
+        tr(
+          `${item.selector} は、長さを読み取れませんでした。データは最後まで届いているので、ライブ配信とはみなしていません。`,
+          `The length of ${item.selector} could not be read. All of its data has arrived, so it is not treated as a live stream.`,
+        ),
+      );
+    } else if (item.lengthUnreadable === "undetermined") {
+      notes.push(
+        tr(
+          `${item.selector} は、長さを読み取れず、ライブ配信かどうかを決められませんでした。ライブ配信であれば、1.2.4 か 1.2.9 の対象になります。`,
+          `The length of ${item.selector} could not be read, and whether it is a live stream could not be decided. If it is live, 1.2.4 or 1.2.9 applies.`,
+        ),
+      );
     }
 
     if (item.kind !== "video-with-audio-track" || item.durationSeconds === null) continue;
@@ -199,9 +233,46 @@ export function judgeMedia(report: MediaReport): MediaVerdict {
 
   // 埋め込みやほかのフレームがあるページでは、その中にメディアがあるかもしれないので、該当しないとは言わない。
   const onlyElements = embeds.length === 0 && report.otherFrames === 0;
-  const live = media.some((item) => item.live);
+  // ライブ配信かどうかを決められなかったメディアがあるページでも、1.2.4 と 1.2.9 を該当しないとは言わない。
+  const live = media.some((item) => item.live || item.lengthUnreadable === "undetermined");
   const inapplicable = onlyElements ? [...["1.2.1", "1.2.2", "1.2.3", "1.2.5", "1.2.8"].filter((id) => !needs.has(id)), ...(live ? [] : ["1.2.4", "1.2.9"])] : [];
   return { findings, needsJudgment: [...needs].sort(), inapplicable, notes };
+}
+
+/**
+ * ライブ配信らしいメディアに付ける文面。手がかりごとに、対象にならない場合も伝える。
+ *
+ * WCAG の「ライブ」は、現実の出来事から取り込み、放送の遅延を超えずに届ける情報のこと。
+ * すべて計算機が作った情報は、ライブではない (用語集 live の注記 2)。収録済みの内容は、配信の形で流しても、ライブではない。
+ * https://www.w3.org/TR/WCAG22/#dfn-live
+ * 1.2.4 は放送のような配信に向けたもので、利用者どうしの通話に字幕を付けることまでは求めていない。
+ * https://www.w3.org/WAI/WCAG22/Understanding/captions-live.html
+ * どれに当たるかは機械的に決められないので、要確認にとどめる。
+ */
+function liveMessage(signal: LiveSignal | undefined): string {
+  const ask = tr(
+    "現実の出来事をそのまま届けるライブ配信であれば、音声に字幕や代替が要ります。あるかどうかは、この検査では確かめられません。人が確認してください。収録済みの内容を流している場合は、ライブに当たりません。",
+    "If it is a live stream of a real-world event, its audio needs captions or an alternative. Whether it has them cannot be checked here. A person needs to check. If it plays prerecorded content, it is not live.",
+  );
+  if (signal === "media-stream") {
+    return tr(
+      `カメラ、マイク、通話などの流れ (MediaStream) を再生していて、音声のトラックがあります。${ask}利用者どうしの通話や、すべて計算機が作った内容も、対象になりません。`,
+      `The element plays a MediaStream (camera, microphone, call and the like) that has an audio track. ${ask} A two-way call between users, or content that is completely computer generated, is not covered either.`,
+    );
+  }
+  if (signal === "manifest") {
+    return tr(
+      `ページが読み込んだ配信の一覧ファイルが、終わりを宣言していません (HLS で EXT-X-ENDLIST がない、または DASH で type が dynamic)。ライブ配信のようです。${ask}`,
+      `A streaming manifest that the page loaded declares no end (HLS without EXT-X-ENDLIST, or DASH with type "dynamic"), so this looks like a live stream. ${ask}`,
+    );
+  }
+  if (signal === "page-manifest") {
+    return tr(
+      `ページが読み込んだ配信の一覧ファイルが、終わりを宣言していません (HLS で EXT-X-ENDLIST がない、または DASH で type が dynamic)。この要素は、スクリプトが渡すデータを再生しています。この要素がその配信を再生しているかは、確かめられません。再生していれば、ライブ配信のようです。${ask}`,
+      `A streaming manifest that the page loaded declares no end (HLS without EXT-X-ENDLIST, or DASH with type "dynamic"). This element plays data that a script feeds to it. Whether it plays that stream cannot be checked. If it does, this looks like a live stream. ${ask}`,
+    );
+  }
+  return tr(`ライブ配信のようです。${ask}`, `This looks like a live stream. ${ask}`);
 }
 
 function embedNote(embeds: EmbeddedPlayer[]): string {
@@ -215,8 +286,69 @@ function embedNote(embeds: EmbeddedPlayer[]): string {
 /** 1 ページで調べるメディアの数の上限 */
 const MAX_MEDIA = 10;
 
-export async function probeMedia(page: Page): Promise<MediaReport> {
-  return { ...(await page.evaluate(collectMedia, MAX_MEDIA)), streams: await streamsOf(page) };
+/**
+ * ページの動画と音声を調べる。
+ * only にセレクターを渡すと、その要素だけを調べる。ほかの要素は読み込まず、位置も動かさない。配信の一覧も取りにいかない。
+ */
+export async function probeMedia(page: Page, only?: string[]): Promise<MediaReport> {
+  const collected = await page.evaluate(collectMedia, { limit: MAX_MEDIA, only: only ?? null });
+  const streams = only ? [] : await streamsOf(page);
+  const media = collected.media.map(({ feed, ...item }) => ({ ...item, ...liveness(feed, streams, (url) => mediaResponseEnded(page, url)) }));
+  return { ...collected, media, streams };
+}
+
+/** ブラウザ側で集める、メディアの出どころ。ライブ配信かどうかを決めるのに使う。 */
+export interface MediaFeed {
+  /**
+   * - media-stream: srcObject が MediaStream
+   * - media-source: スクリプトがデータを足していく再生 (MediaSource)。中身を取り出せなかった blob: の場所も、ここに入れる。
+   *   場所を取り消した Blob や、ページの決まり (CSP) で取り出せない Blob も入るので、MediaSource とは言い切れない
+   * - blob: blob: の場所で、中身を取り出せたもの。そろったデータ (Blob) なので、あとから増えない
+   * - url: ファイルや一覧ファイルの場所
+   * - none: 読み込めていない
+   */
+  from: "media-stream" | "media-source" | "blob" | "url" | "none";
+  /** 再生しているものの場所 (currentSrc) */
+  url: string;
+  /** MediaStream の音声のトラックの数 */
+  streamAudioTracks: number;
+  /** 長さに終わりがない (duration が Infinity) */
+  endless: boolean;
+}
+
+/**
+ * ライブ配信かどうかを決める。
+ *
+ * duration が Infinity になるのは、ライブ配信に限らない。
+ * 範囲の指定に応えないサーバーが配る ogg のように、ブラウザが長さを読み取れないだけのファイルでも Infinity になる。
+ * seekable の範囲も、そのときは 0 から Infinity になり、区別に使えない (同梱の Chromium で確かめた)。
+ * メディアの応答が続いていることも、手がかりにしない。
+ * 長さを知らせない応答では、ブラウザが先読みを途中で止めるので、収録済みの大きなファイルでも応答が終わらない。
+ * そこで、次のどれかがあるときに限って、ライブ配信らしいとする。
+ * - MediaStream を再生していて、音声のトラックがある。
+ * - 終わりを宣言していない配信の一覧ファイルを、ページが読み込んでいる。
+ *
+ * responseEnded は、その場所の応答が最後まで届いたかを返す。
+ */
+export function liveness(feed: MediaFeed, streams: StreamManifest[], responseEnded: (url: string) => boolean): Pick<MediaInfo, "live" | "liveSignal" | "lengthUnreadable"> {
+  if (feed.from === "media-stream") {
+    // 音声のトラックがなければ、ライブの音声はない。
+    return feed.streamAudioTracks > 0 ? { live: true, liveSignal: "media-stream" } : { live: false };
+  }
+  // Blob は、あとから増えない。長さを読み取れなくても、終わりのあるデータ。
+  if (feed.from === "blob") return feed.endless ? { live: false, lengthUnreadable: "finite" } : { live: false };
+  const path = feed.url.replace(/[?#].*$/, "");
+  const manifest = /\.(m3u8|mpd)$/i.test(path) || streams.some((stream) => stream.url === path);
+  if (streams.some((stream) => stream.live)) {
+    // スクリプトが再生する配信は、どの要素がどの一覧ファイルを使うかを、機械的に結びつけられない。
+    if (feed.from === "media-source") return { live: true, liveSignal: "page-manifest" };
+    // ブラウザが一覧ファイルをそのまま再生するときは、ライブ配信なら長さに終わりがない。
+    if (feed.from === "url" && manifest && feed.endless) return { live: true, liveSignal: "manifest" };
+  }
+  if (!feed.endless) return { live: false };
+  // 一覧ファイルの応答は、ライブ配信でもすぐに終わる。応答が終わったことを、終わりのあるファイルの印にしない。
+  if (feed.from !== "url" || manifest) return { live: false, lengthUnreadable: "undetermined" };
+  return { live: false, lengthUnreadable: responseEnded(feed.url) ? "finite" : "undetermined" };
 }
 
 /** メディアを、長さに対する割合の位置に動かす。動かせたら true を返す。 */
@@ -241,10 +373,25 @@ export async function seekMedia(page: Page, selector: string, fraction: number):
 }
 
 /** ブラウザ側で実行する。外側の変数は参照できない。 */
-async function collectMedia(limit: number): Promise<Omit<MediaReport, "streams">> {
+async function collectMedia({ limit, only }: { limit: number; only: string[] | null }): Promise<{ media: (Omit<MediaInfo, "live" | "liveSignal" | "lengthUnreadable"> & { feed: MediaFeed })[]; embeds: EmbeddedPlayer[]; otherFrames: number }> {
   const kikori = window.__kikori;
   const clean = (value: string | null | undefined, max: number): string => (value ?? "").replace(/\s+/g, " ").trim().slice(0, max);
   const wait = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
+  /**
+   * blob: の場所が、そろったデータ (Blob) を指すかを返す。
+   * Blob を指す場所は fetch で取り出せる。MediaSource を指す場所は取り出せない (同梱の Chromium で確かめた)。
+   * 中身は読まない。応答が返ったところでやめる。
+   */
+  const isWholeBlob = async (url: string): Promise<boolean> => {
+    try {
+      const response = await Promise.race([fetch(url), wait(1500).then(() => null)]);
+      if (response === null) return false;
+      void response.body?.cancel().catch(() => undefined);
+      return response.ok;
+    } catch {
+      return false;
+    }
+  };
   const once = (target: EventTarget, names: string[], ms: number): Promise<string> =>
     new Promise((resolve) => {
       const timer = setTimeout(() => resolve("timeout"), ms);
@@ -391,8 +538,10 @@ async function collectMedia(limit: number): Promise<Omit<MediaReport, "streams">
     }
   };
 
-  const media: MediaInfo[] = [];
-  for (const el of Array.from(document.querySelectorAll<HTMLMediaElement>("video, audio")).slice(0, limit)) {
+  const media: (Omit<MediaInfo, "live" | "liveSignal" | "lengthUnreadable"> & { feed: MediaFeed })[] = [];
+  const wanted = only?.map((selector) => document.querySelector(selector)) ?? null;
+  const targets = Array.from(document.querySelectorAll<HTMLMediaElement>("video, audio")).filter((el) => wanted === null || wanted.includes(el));
+  for (const el of targets.slice(0, limit)) {
     const tag = el.tagName.toLowerCase() as "video" | "audio";
     const base = {
       selector: kikori.selector(el),
@@ -421,7 +570,7 @@ async function collectMedia(limit: number): Promise<Omit<MediaReport, "streams">
         ...base,
         kind: "unknown",
         durationSeconds: null,
-        live: false,
+        feed: { from: "none", url: "", streamAudioTracks: 0, endless: false },
         hasAudioTrack: null,
         audioSilent: null,
         tracks: await readTracks(el),
@@ -430,7 +579,14 @@ async function collectMedia(limit: number): Promise<Omit<MediaReport, "streams">
       continue;
     }
 
-    const live = el.duration === Infinity;
+    const provided = el.srcObject;
+    const stream = typeof MediaStream !== "undefined" && provided instanceof MediaStream ? provided : null;
+    const feed: MediaFeed = {
+      from: stream ? "media-stream" : provided !== null ? "media-source" : !el.currentSrc.startsWith("blob:") ? "url" : (await isWholeBlob(el.currentSrc)) ? "blob" : "media-source",
+      url: el.currentSrc,
+      streamAudioTracks: stream ? stream.getAudioTracks().length : 0,
+      endless: el.duration === Infinity,
+    };
     const duration = Number.isFinite(el.duration) ? el.duration : null;
     // デコードした音声の量は、再生しなくても、位置を動かせば増える。0 のままなら音声トラックがない。
     const counter = el as HTMLMediaElement & { webkitAudioDecodedByteCount?: number };
@@ -466,7 +622,7 @@ async function collectMedia(limit: number): Promise<Omit<MediaReport, "streams">
           : (hasAudioTrack === false || audioSilent === true) && hasVideo
             ? "video-only"
             : "unknown";
-    media.push({ ...base, kind, durationSeconds: duration === null ? null : Math.round(duration * 10) / 10, live, hasAudioTrack, audioSilent, tracks: await readTracks(el) });
+    media.push({ ...base, kind, durationSeconds: duration === null ? null : Math.round(duration * 10) / 10, feed, hasAudioTrack, audioSilent, tracks: await readTracks(el) });
   }
 
   const SERVICES: [RegExp, string][] = [

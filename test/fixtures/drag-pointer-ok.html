@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Mixer without dragging</title>
+<style>
+  body { margin: 16px; font: 16px/1.5 sans-serif; }
+  section { margin-bottom: 60px; }
+  #press { min-width: 120px; min-height: 44px; }
+  #pad { position: relative; width: 300px; height: 120px; border: 1px solid #555; }
+  #dot { position: absolute; left: 0; top: 0; width: 12px; height: 12px; background: #c01c28; pointer-events: none; }
+</style>
+</head>
+<body>
+<h1>Mixer without dragging</h1>
+<!-- A native range control. Its dragging is the browser's own. -->
+<section>
+  <label for="volume">Volume</label>
+  <input id="volume" type="range" min="0" max="100" value="37">
+</section>
+<!-- A button that listens for pointer events to draw a pressed look. Nothing follows the pointer. -->
+<section>
+  <button id="press" type="button">Mute</button>
+</section>
+<!-- A pad that shows where the pointer is. The dot follows the pointer without any button held down, so it is not dragging. -->
+<section>
+  <div id="pad"><div id="dot"></div></div>
+</section>
+<script>
+  const press = document.getElementById("press");
+  press.addEventListener("pointerdown", () => { press.style.background = "#bbb"; });
+  press.addEventListener("pointermove", () => { press.style.outline = "1px solid #555"; });
+  press.addEventListener("pointerup", () => { press.style.background = ""; });
+  const pad = document.getElementById("pad");
+  const dot = document.getElementById("dot");
+  pad.addEventListener("pointerdown", () => { pad.style.background = "#eee"; });
+  pad.addEventListener("pointermove", (e) => {
+    const box = pad.getBoundingClientRect();
+    dot.style.left = e.clientX - box.left - 6 + "px";
+    dot.style.top = e.clientY - box.top - 6 + "px";
+  });
+</script>
+</body>
+</html>

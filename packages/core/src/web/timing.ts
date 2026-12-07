@@ -141,7 +141,9 @@ export function judgeTimeLimits(report: TimeReport): TimeVerdict {
           ),
         ]
       : [];
-  return { findings, needsJudgment: report.events.length > 0 ? ["2.2.1"] : [], notes };
+  // 2.2.3 は、同じ記録を材料にして判断させる。延長や調整の手段があっても満たせないので、2.2.1 とは別に問う。
+  // https://www.w3.org/WAI/WCAG22/Understanding/no-timing.html
+  return { findings, needsJudgment: report.events.length > 0 ? ["2.2.1", "2.2.3"] : [], notes };
 }
 
 /** ブラウザ側で実行する。現れたダイアログと、時間切れを知らせる文章を記録しはじめる。 */

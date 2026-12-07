@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>境界のほかに手がかりがある入力欄</title>
+<style>
+  body { background: #fff; color: #222; }
+  .gap { margin: 120px 0; }
+  .faint { border: 1px solid #ddd; background: #fff; }
+  #clear { border: 1px solid #555; background: #fff; }
+  .grey { background: #999; padding: 60px; }
+  .line { width: 180px; height: 2px; background: #555; }
+  .far { display: inline-block; border: 1px solid #555; padding: 60px; }
+  #underlined, #wrapped-far { border: 0; background: #fff; }
+</style>
+</head>
+<body>
+<main>
+  <h1>境界のほかに手がかりがある入力欄</h1>
+  <!-- 見えるラベルがある。 -->
+  <div class="gap"><label for="labelled">お名前</label> <input id="labelled" class="faint" type="text"></div>
+  <!-- プレースホルダーがある。 -->
+  <div class="gap"><input id="hinted" class="faint" type="text" aria-label="検索する語" placeholder="検索する語を入力"></div>
+  <!-- 作成者は欄の見た目を変えていない。ブラウザの既定の枠線が、灰色の背景の上で薄く見える。 -->
+  <div class="gap grey"><input id="default" type="text" aria-label="メモ"></div>
+  <!-- 欄そのものに枠線はなく、すぐ下の濃い線が欄の位置を示している。 -->
+  <div class="gap"><input id="underlined" type="text" aria-label="郵便番号"><div class="line"></div></div>
+  <!-- 欄そのものに枠線はなく、外側の箱が濃い枠線で欄を囲んでいる。 -->
+  <div class="gap"><span class="far"><input id="wrapped-far" type="text" aria-label="市区町村"></span></div>
+  <!-- 操作できない状態の欄。 -->
+  <div class="gap"><input id="aria-off" class="faint" type="text" aria-label="会員番号" aria-disabled="true"></div>
+  <div class="gap"><input id="off" class="faint" type="text" aria-label="紹介コード" disabled></div>
+  <!-- 枠線が濃い欄。 -->
+  <div class="gap"><input id="clear" type="text" aria-label="電話番号"></div>
+</main>
+</body>
+</html>

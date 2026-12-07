@@ -32,13 +32,14 @@ export interface WebSettings {
  * - media: 動画と音声の字幕、音声解説、代替の判断材料 (1.2.1、1.2.2、1.2.3、1.2.5、1.4.2)
  * - form-errors: フォームを誤った内容で送信して、エラーの示し方を調べる (3.3.1、3.3.3、3.3.4、4.1.3)
  * - time-limits: 時計を進めて、スクリプトによる時間制限を探す (2.2.1)
- * - flashes: 宣言されたアニメーションの明滅を測る (2.3.1)
+ * - flashes: 宣言されたアニメーションと、画面に描かれたコマから、明滅を測る (2.3.1)
+ * - interaction-motion: スクロールとホバーで始まる動きが、動きを減らす設定で止まるかを調べる (2.3.3)
  * - ja-reading: 日本語の文章で、スクリーンリーダーが誤って読みそうな箇所を探す (1.3.2、3.1.6)
  * - states: 開閉を宣言している部品を押して、現れた内容を調べる (4.1.2、2.4.3 と、axe が調べる達成基準)
  * - extra-reviews: 既定の検査が見ていない形を調べて、要確認として返す (4.1.2、2.1.1、1.3.1、2.2.2、2.1.4)
  * - site-scope: 検査する URL の候補を集め、決まった URL だけを 1 つずつ検査して、URL ごとの結果を返す
  */
-export const EXPERIMENTAL = ["media", "form-errors", "time-limits", "flashes", "ja-reading", "states", "site-scope", "extra-reviews"] as const;
+export const EXPERIMENTAL = ["media", "form-errors", "time-limits", "flashes", "interaction-motion", "ja-reading", "states", "site-scope", "extra-reviews"] as const;
 export type Experimental = (typeof EXPERIMENTAL)[number];
 
 /** 既定で開いてよいホスト。開発サーバーの検査は、設定なしでできるようにする。 */

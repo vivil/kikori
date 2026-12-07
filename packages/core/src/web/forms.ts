@@ -221,6 +221,9 @@ export function judgeForms(report: FormsReport): FormsVerdict {
   for (const form of report.forms) {
     // 何のフォームかは、内容を見ないと決められない。法的、金融、データの変更にあたるかを判断させる。
     needs.add("3.3.4");
+    // 3.3.6 は、情報を送信するすべてのフォームに、取り消し、確認と訂正、見直しのいずれかを求める。
+    // https://www.w3.org/WAI/WCAG22/Understanding/error-prevention-all.html
+    needs.add("3.3.6");
     let sawError = false;
     for (const attempt of form.attempts) {
       const how = attempt.attempt === "empty" ? tr("空のまま送信したとき", "when submitted empty") : tr("形式の合わない値で送信したとき", "when submitted with wrongly formatted values");

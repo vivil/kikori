@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Choir membership</title>
+<style>
+  body { margin: 16px; font: 16px/1.5 sans-serif; }
+  .case { margin-bottom: 320px; }
+  input { font: inherit; padding: 8px; width: 220px; }
+  .contact { width: 1000px; border-collapse: collapse; }
+  .contact th { width: 320px; text-align: left; padding: 8px; background: #eee; }
+  .contact td, .order td, .order th { padding: 8px; }
+  .order th, .order td { width: 200px; text-align: left; }
+  .part { width: 60px; }
+  dt { float: left; width: 400px; }
+  dd { margin-left: 420px; }
+  .row { display: flex; align-items: center; }
+  .row > span { width: 220px; }
+  .search { display: inline-flex; align-items: center; border: 1px solid #666; padding: 4px; margin-left: 500px; }
+  .search input { border: 0; }
+  .icon-search { display: inline-block; width: 20px; height: 20px; background: #555; }
+</style>
+</head>
+<body>
+<h1>Choir membership</h1>
+<!-- A form laid out as a table. The header cell is wide, so its text is far from the field, but it sits in the same row. -->
+<div class="case">
+  <table class="contact">
+    <tr><th>Name</th><td><input id="t-name" name="n" placeholder="Hanako Yamada"></td></tr>
+    <tr><th>E-mail address</th><td><input id="t-mail" type="email" name="e" placeholder="hanako@example.com"></td></tr>
+    <!-- A telephone number entered in three parts. The row label covers all three. -->
+    <tr><th>Telephone</th><td><input id="t-tel1" class="part" type="tel" name="t1" placeholder="03"><input id="t-tel2" class="part" type="tel" name="t2" placeholder="1234"><input id="t-tel3" class="part" type="tel" name="t3" placeholder="5678"></td></tr>
+  </table>
+</div>
+<!-- A table with one field per row under a column header. The header stays visible for every row. -->
+<div class="case">
+  <table class="order">
+    <tr><td></td><th>Tickets</th></tr>
+    <tr><td><img src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" alt="" width="50" height="20"></td><td><input id="g-1" type="number" name="q1" placeholder="0"></td></tr>
+    <tr><td><img src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" alt="" width="50" height="20"></td><td><input id="g-2" type="number" name="q2" placeholder="0"></td></tr>
+    <tr><td><img src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" alt="" width="50" height="20"></td><td><input id="g-3" type="number" name="q3" placeholder="0"></td></tr>
+  </table>
+</div>
+<!-- A definition list, with the term far to the left of the field. -->
+<div class="case">
+  <dl><dt>Voice part</dt><dd><input id="d-voice" name="v" placeholder="Alto"></dd></dl>
+</div>
+<!-- A group with a visible legend whose fields sit in one row. -->
+<div class="case">
+  <fieldset style="padding: 160px 16px 16px 420px; position: relative">
+    <legend style="position: absolute; left: 0; top: 0">Date of the audition</legend>
+    <input id="f-day" class="part" name="dd" placeholder="DD"><input id="f-month" class="part" name="mm" placeholder="MM"><input id="f-year" class="part" name="yy" placeholder="YYYY">
+  </fieldset>
+</div>
+<!-- Text on the same row, followed by three fields next to each other. -->
+<div class="case row">
+  <span>Membership number</span><input id="r-1" class="part" name="m1" placeholder="000"><input id="r-2" class="part" name="m2" placeholder="000"><input id="r-3" class="part" name="m3" placeholder="000">
+</div>
+<!-- A search field with a visible magnifier that is not a button. -->
+<div class="case">
+  <div class="search" role="search"><svg role="img" aria-label="Search" width="20" height="20" viewBox="0 0 20 20"><circle cx="8" cy="8" r="6" fill="none" stroke="#000"/><path d="M12 12l6 6" stroke="#000"/></svg><input id="s-svg" type="search" aria-label="Search" placeholder="Search songs"></div>
+</div>
+<!-- The same with an icon drawn by a class, as icon fonts do. -->
+<div class="case">
+  <div class="search" role="search"><span class="icon-search"></span><input id="s-class" type="search" aria-label="Search" placeholder="Search members"></div>
+</div>
+</body>
+</html>

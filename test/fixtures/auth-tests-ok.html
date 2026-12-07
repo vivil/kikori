@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>会員のページ</title>
+<style>
+  body { font-family: sans-serif; line-height: 1.7; }
+  input, select, button { font-size: 1rem; }
+</style>
+</head>
+<body>
+<main>
+  <h1>会員のページ</h1>
+  <p>CAPTCHA は、画像認証とも呼ばれます。たとえば 3 + 4 = 7 のような計算を課すものもあります。</p>
+
+  <form id="login" aria-label="ログイン">
+    <div><img id="logo" src="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%22160%22 height=%2250%22%3E%3Crect width=%22160%22 height=%2250%22 fill=%22%23ddd%22/%3E%3C/svg%3E" alt="サンプル商店" width="160" height="50"></div>
+    <div class="row"><img id="user-icon" src="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%22160%22 height=%2250%22%3E%3Crect width=%22160%22 height=%2250%22 fill=%22%23ddd%22/%3E%3C/svg%3E" alt="" width="16" height="16"> <label>メールアドレス <input id="mail" type="email" autocomplete="username"></label></div>
+    <div class="row"><img id="banner" src="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%22160%22 height=%2250%22%3E%3Crect width=%22160%22 height=%2250%22 fill=%22%23ddd%22/%3E%3C/svg%3E" alt="" width="160" height="50"> <label>会員番号 <input id="member" type="text" autocomplete="username"></label></div>
+    <p><label>パスワード (8 文字以上) <input id="pass" type="password" autocomplete="current-password"></label></p>
+    <p><label>認証コード (6 桁) <input id="otp" type="text" inputmode="numeric" autocomplete="one-time-code"></label></p>
+    <p><label><input id="keep" type="checkbox"> ログインしたままにする</label></p>
+    <p><button type="submit">ログイン</button></p>
+  </form>
+
+  <form id="quiz">
+    <h2>計算の練習</h2>
+    <p><label>3 + 4 = ? <input id="q1" type="text" inputmode="numeric"></label></p>
+    <p><label>12 - 5 = ? <input id="q2" type="text" inputmode="numeric"></label></p>
+    <p><button type="submit">答え合わせ</button></p>
+  </form>
+
+  <form id="order">
+    <p><label>数量 (1 個 × 300 円) <input id="amount" type="number" min="1"></label></p>
+    <p><label>配達の希望日 (12/25 は休みです) <input id="date" type="text"></label></p>
+    <p><label>ご意見 <textarea id="comment"></textarea></label></p>
+    <p><button type="submit">注文する</button></p>
+  </form>
+
+  <p><img id="shot" src="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%22160%22 height=%2250%22%3E%3Crect width=%22160%22 height=%2250%22 fill=%22%23ddd%22/%3E%3C/svg%3E" alt="管理画面のスクリーンキャプチャ" width="160" height="50"></p>
+
+  <form id="bank" aria-label="ログイン">
+    <div class="row"><label for="customer">お客様番号</label> <input id="customer" type="text"> <img id="card-help" src="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%22160%22 height=%2250%22%3E%3Crect width=%22160%22 height=%2250%22 fill=%22%23ddd%22/%3E%3C/svg%3E" alt="お客様番号は、カードの表の右下に書いてあります" width="160" height="50"></div>
+    <div class="row"><img id="deco" src="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%22160%22 height=%2250%22%3E%3Crect width=%22160%22 height=%2250%22 fill=%22%23ddd%22/%3E%3C/svg%3E" alt="" width="160" height="50"> <label>口座番号 <input id="kouza" type="text"></label></div>
+    <div class="row"><img id="guide" src="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%22160%22 height=%2250%22%3E%3Crect width=%22160%22 height=%2250%22 fill=%22%23ddd%22/%3E%3C/svg%3E" alt="支店の一覧の見方" width="160" height="50"> <label>メモ <input id="memo" type="text"></label></div>
+    <p><label>パスワード <input id="bank-pass" type="password" autocomplete="current-password"></label></p>
+    <p><button type="submit">ログイン</button></p>
+  </form>
+
+  <form id="second-step" aria-label="本人確認">
+    <p><label>認証アプリに表示された数字を入力してください <input id="totp" type="text" inputmode="numeric" autocomplete="one-time-code"></label></p>
+    <p><label>メールに書かれた数字を入力してください <input id="mail-code" type="text" inputmode="numeric"></label></p>
+    <p><button type="submit">確認する</button></p>
+  </form>
+
+  <form id="register" aria-label="会員登録">
+    <p><label>新しいパスワード (1 文字目は英字にしてください) <input id="new-pass" type="password"></label></p>
+    <p><label>パスワードの確認 <input id="new-pass2" type="password"></label></p>
+    <p><button type="submit">登録する</button></p>
+  </form>
+
+  <form id="signup" lang="en">
+    <p><label for="first-name">First name</label> <input id="first-name" type="text" aria-describedby="first-hint"> <span id="first-hint">Use letters only</span></p>
+    <p><label>Last name (numbers are not allowed) <input id="last-name" type="text"></label></p>
+    <p><label>Second phone number <input id="phone2" type="tel"></label></p>
+    <p><label>Last 4 digits of your phone number <input id="phone-last" type="text"></label></p>
+    <p><label for="signup-pass">Password</label> <input id="signup-pass" type="password" aria-describedby="pass-hint"> <span id="pass-hint">At least 8 characters; the first character must be a letter</span></p>
+    <p><label>Alternative text (describe the text in the image) <input id="alt-text" type="text"></label></p>
+    <p><button type="submit">Sign up</button></p>
+  </form>
+</main>
+</body>
+</html>

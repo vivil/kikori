@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>ページの末尾まで進むと放すボタン</title>
+<style>
+  .long { height: 3000px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>ページの末尾まで進むと放すボタン</h1>
+  <p><a id="before" href="#a">手前のリンク</a></p>
+  <!-- キー入力を受け取る処理はない。フォーカスが離れるときにページのスクロール位置を読み、末尾でなければ引き戻す。 -->
+  <p><button id="held" type="button" onblur="if (window.scrollY + window.innerHeight < document.documentElement.scrollHeight - 1) setTimeout(() => this.focus(), 10)">末尾まで進むと放すボタン</button></p>
+  <p><a id="after" href="#b">奥のリンク</a></p>
+  <div class="long"></div>
+  <p>ページの末尾です。</p>
+</main>
+</body>
+</html>

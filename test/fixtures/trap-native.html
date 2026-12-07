@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>日付と日時の欄があるページ</title>
+</head>
+<body>
+<main>
+  <h1>日付と日時の欄があるページ</h1>
+  <p><a id="before" href="#a">手前のリンク</a></p>
+  <!-- スクリプトはない。ブラウザは、欄の中の年、月、日などを Tab で順に移る。その間、フォーカスのある要素は変わらない。 -->
+  <p><label for="day">予約する日</label> <input id="day" type="date"></p>
+  <p><label for="moment">来店する日時</label> <input id="moment" type="datetime-local"></p>
+  <p><a id="after" href="#b">奥のリンク</a></p>
+</main>
+</body>
+</html>

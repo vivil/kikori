@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>実験的な検査だけが見る内容のあるページ</title>
+<style>
+  body { font: 16px/1.6 sans-serif; margin: 2rem; background: #fff; color: #111; }
+  input, button { font: inherit; padding: 0.6rem 1rem; min-height: 44px; }
+  iframe { display: block; width: 300px; height: 80px; border: 1px solid #555; }
+</style>
+</head>
+<body>
+<main>
+<h1>実験的な検査だけが見る内容のあるページ</h1>
+<p>このページには、動画、フォーム、スクリプト、開閉する部品、iframe があります。</p>
+
+<video id="clip" controls width="320" height="180"></video>
+
+<form id="contact" action="good.html" method="get">
+  <label for="mail">メールアドレス</label>
+  <input id="mail" name="mail" type="email" autocomplete="email" required>
+  <button type="submit">送信する</button>
+</form>
+
+<button type="button" id="opener" aria-expanded="false" aria-controls="panel">くわしい説明</button>
+<div id="panel" hidden><p>くわしい説明の本文です。</p></div>
+
+<iframe title="お知らせ" srcdoc="<p>お知らせ 1</p>"></iframe>
+<iframe title="お知らせ" srcdoc="<p>お知らせ 2</p>"></iframe>
+</main>
+<script>
+  // 画面を変えないスクリプト。スクリプトがあること自体が、既定の検査の見ていない範囲を生む。
+  document.getElementById("opener").addEventListener("click", (event) => {
+    const open = event.currentTarget.getAttribute("aria-expanded") === "true";
+    event.currentTarget.setAttribute("aria-expanded", String(!open));
+    document.getElementById("panel").hidden = open;
+  });
+</script>
+</body>
+</html>

@@ -33,12 +33,14 @@ test("2.5.8: 24px に届かず間隔も足りないターゲットだけを不�
   assert.ok(has(result, "2.5.5", "fail", "#lonely"));
 });
 
-test("2.4.12 / 2.4.13: 一部が隠れるフォーカスと、細いフォーカス表示を報告する", async () => {
+test("2.4.12 / 2.4.13: 一部が隠れるフォーカスと、細いフォーカス表示を不適合にする", async () => {
   const result = await checkKeyboardFocus({ url });
   assert.ok(has(result, "2.4.12", "fail", "#half-covered"));
   assert.ok(!result.findings.some((f) => f.sc.id === "2.4.11"));
-  assert.ok(has(result, "2.4.13", "review", "#thin"));
-  assert.ok(!result.findings.some((f) => f.sc.id === "2.4.13" && f.selector === "#close-a"));
+  // 太さ 1px の枠は、画素を測ると面積が足りない。
+  assert.ok(has(result, "2.4.13", "fail", "#thin"));
+  // 太さ 3px の枠は、ヘッダーに一部が隠れていても 2.4.13 では報告しない。隠れは 2.4.12 で報告している。
+  assert.deepEqual(result.findings.filter((f) => f.sc.id === "2.4.13").map((f) => f.selector), ["#thin"]);
 });
 
 test("2.5.7 / 3.3.8: ドラッグで操作する要素と、認証を妨げる指定を報告する", async () => {

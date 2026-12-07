@@ -82,8 +82,35 @@ kikori's own checks also presume that some criteria do not apply when the page h
 |---|---|---|
 | 1.2.1 to 1.2.9, 1.4.7 | The page has no `video`, `audio`, `iframe`, `object` or `embed` | Unchanged |
 | 1.4.2 | The same | No longer presumed: a script can play sound without an element |
+| 1.2.4, 1.2.9 | With the experimental check `media`: the page has `video` or `audio` elements, none of them shows a signal of a live stream, and no `iframe`, `object` or `embed` is on the page | A length that cannot be read is no longer taken as a live stream on its own. Not presumed when the length of some media cannot be read and its data was not seen to arrive to the end |
 | 1.3.5, 3.3.1, 3.3.3 to 3.3.6 | The page has no field that takes input | Fields made with ARIA roles now count as fields |
 | 3.2.2 | The page has no native field | No longer presumed when the page has controls made with ARIA roles, which are not tried |
-| 3.3.8, 3.3.9 | The page has no password field and no CAPTCHA | Now presumed only when the page also has no field at all: an authentication step can ask for a code or an answer instead of a password |
+| 3.3.8, 3.3.9 | The page has no password field and no candidate for a cognitive function test (CAPTCHA, arithmetic question, selected characters of a password) | Now presumed only when the page also has no field at all: an authentication step can ask for a code or an answer instead of a password |
 | 4.1.3 | The page has no script and no form | Unchanged |
-| 3.2.6, 3.3.7 | No page of the site has help links or fields (`audit_site`) | Unchanged |
+| 3.2.6 | No page of the site has help links (`audit_site`) | Unchanged |
+| 3.3.7 | No page of the site has fields (`audit_site`) | Search fields now count as fields: a search and its results page can be one process, so a site with a search field is no longer presumed inapplicable |
+
+### Content that only an experimental check looks at
+
+A check that is turned off looks at nothing, so the default result must not read as if it had. Each default check lists, in `unexamined`, the criteria for which the page has something that only a check that is turned off would look at. In the list of criteria this has two effects:
+
+- The `note` of the criterion says what was not looked at and names the check that looks at it.
+- The criterion is not presumed inapplicable. This matters when several pages are summarised together: one page without fields makes 3.3.1 inapplicable for that page, but another page with a form that was never submitted leaves it `manual`.
+
+| Check that is off | Criteria | Noted when the page has |
+|---|---|---|
+| `media` | 1.2.1, 1.2.2, 1.2.3, 1.2.4, 1.2.5, 1.2.8, 1.2.9 | A `video` or `audio` element. The inside of an `iframe` is not noted, because `media` does not look there either |
+| `form-errors` | 3.3.1, 3.3.3, 3.3.4, 4.1.3 | A `form` element with a visible, enabled field and a visible submit button, which is what `form-errors` submits |
+| `time-limits` | 2.2.1 | A script |
+| `flashes` | 2.3.1 | A script. With `flashes` on, the criterion is still not reported as checked when the drawn frames could not be received |
+| `extra-reviews` | 2.2.2, 2.1.4 | A script |
+| `extra-reviews` | 4.1.2 | Two or more iframes with the same accessible name |
+| `extra-reviews` | 2.1.1 | An iframe with a negative `tabindex` |
+| `extra-reviews` | 1.3.1 | A header cell made with an ARIA role |
+| `ja-reading` | 1.3.2, 3.1.6 | Text in a part whose `lang` is `ja` |
+| `states` | 4.1.2, 2.4.3 | A control that declares that it opens something |
+| `interaction-motion` | 2.3.3 | Any page: such motion can be made with CSS alone |
+
+With `media` turned on, a call that passes `media: false` gets a note on the same criteria that names the argument instead of the switch.
+
+The note leaves the status as it is, except for 2.3.1. By default that criterion is checked only for animations declared with CSS or the Web Animations API, while the criterion covers anything on the page that flashes. On a page with scripts where the drawn frames were not measured (`flashes` is off, or the frames could not be received), 2.3.1 is therefore not reported as checked, and stays `manual` when nothing else was found. For the other criteria the default check does look at the same kind of content, only less of it (frames compared over a shorter time for 2.2.2, fewer keys for 2.1.4), so `no_issue_found` stays and the note says what is left.

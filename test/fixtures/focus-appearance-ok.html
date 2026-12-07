@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>フォーカス表示が十分なページ</title>
+<style>
+  body { margin: 40px; font-family: sans-serif; background: #fff; color: #111; }
+  button { display: block; margin-bottom: 40px; padding: 8px 16px; font-size: 16px; background: #fff; color: #111; border: 1px solid #555; }
+  p { margin: 0 0 40px; }
+  #shadow-ring:focus-visible { outline: none; box-shadow: 0 0 0 4px #1a3a6b; }
+  #outline:focus-visible { outline: 2px solid #1a3a6b; outline-offset: 2px; }
+  #rounded { border-radius: 12px; }
+  #rounded:focus-visible { outline: 2px solid #000; }
+  #inset { border-radius: 12px; }
+  #inset:focus-visible { outline: none; box-shadow: inset 0 0 0 3px #000; }
+  #circle { width: 44px; height: 44px; padding: 0; border-radius: 50%; }
+  #circle:focus-visible { outline: 2px solid #000; }
+  #fill:focus-visible { outline: none; background: #222; color: #fff; }
+  a:focus-visible { outline: 2px solid #1a3a6b; }
+  #narrow { width: 120px; }
+  #check:focus-visible { outline: 2px solid #000; outline-offset: 2px; }
+  #mid-ring { border-radius: 999px; }
+  #mid-ring:focus-visible { outline: 2px solid #0d6efd; outline-offset: 2px; }
+  #inner { display: block; width: 120px; margin-bottom: 40px; padding: 10px; background: #eee; }
+  #inner:focus-visible { outline: 2px solid #000; outline-offset: -2px; }
+  #border-swap { background: #ddd; border: 2px solid transparent; }
+  #border-swap:focus-visible { outline: none; border-color: #000; }
+  #inset-shadow { background: #ddd; border: 0; }
+  #inset-shadow:focus-visible { outline: none; box-shadow: inset 0 0 0 2px #000; }
+  .column { width: 260px; }
+  #edge { position: absolute; left: 0; top: 0; margin: 0; padding: 4px 16px; }
+  #edge:focus-visible { outline: 2px solid #000; }
+</style>
+</head>
+<body>
+<button id="edge" type="button">画面の端のボタン</button>
+<h1>フォーカス表示が十分なページ</h1>
+<button id="shadow-ring" type="button">影で囲むボタン</button>
+<button id="outline" type="button">太さ 2px の枠のボタン</button>
+<button id="rounded" type="button">角の丸いボタン</button>
+<button id="inset" type="button">内側に枠が出るボタン</button>
+<button id="circle" type="button" aria-label="丸いボタン"></button>
+<button id="fill" type="button">色が反転するボタン</button>
+<p><a id="link" href="#a">文中のリンク</a></p>
+<p id="narrow"><a id="wrapped" href="#b">幅が狭いので途中で折り返す長いリンク</a></p>
+<button id="mid-ring" type="button">角が丸く枠が青いボタン</button>
+<div id="inner" role="tab" tabindex="0" aria-selected="true">縁の内側に枠が出るタブ</div>
+<button id="border-swap" type="button">枠の色が変わるボタン</button>
+<button id="inset-shadow" type="button">内側の影が太さ 2px のボタン</button>
+<p class="column">文の途中から始まる<a id="mid-wrapped" href="#c">長いリンクで、三行にわたって折り返すので、行ごとの枠がつながります</a>という文。</p>
+<p class="column">Some leading words, then <a id="mid-wrapped-latin" href="#d">a link whose text is long enough to wrap over three lines of this column</a> and the rest.</p>
+<p><label><input id="check" type="checkbox"> 同意する</label></p>
+</body>
+</html>

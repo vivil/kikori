@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Book a plot inspection</title>
+<style>
+  body { margin: 16px; font: 16px/1.5 sans-serif; max-width: 760px; }
+  label { display: block; margin-top: 16px; }
+</style>
+</head>
+<body>
+<h1>Book a plot inspection</h1>
+<!-- Fields that expect a format, with nothing that says what the format is. -->
+<form id="booking" action="/book" method="post">
+  <label for="ref">Reference</label>
+  <input id="ref" name="ref" required pattern="[A-Z]{2}-[0-9]{4}">
+  <label for="when">Date</label>
+  <input id="when" name="when" required pattern="[0-9]{2}/[0-9]{2}/[0-9]{4}">
+  <p><button type="submit">Book</button></p>
+</form>
+</body>
+</html>

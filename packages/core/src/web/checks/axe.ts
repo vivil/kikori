@@ -5,6 +5,8 @@ import type { Page } from "playwright";
 import { withPage } from "../page.js";
 import { findCriterion, inVersion, withinLevel, type Level, type SuccessCriterion, type WcagVersion } from "../../criteria.js";
 import { summarize, type CheckResult, type Finding } from "../../types.js";
+import { isExperimental } from "../settings.js";
+import { unexamined } from "../unexamined.js";
 
 /**
  * axe のルールが対象外だったときに、達成基準も対象外と言えるもの。ルールの対象の範囲が、達成基準の対象の範囲と同じ場合に限る。
@@ -19,6 +21,36 @@ const INAPPLICABLE_MEANS_NOTHING_TO_CHECK = ["2.4.2", "3.1.1"];
  * form-field-multiple-labels は、欄に label 要素が複数付いていないことだけを見る。ラベルや説明があるかは見ない。
  */
 const PASS_SAYS_NOTHING: Record<string, string[]> = { "3.3.2": ["form-field-multiple-labels"] };
+
+/**
+ * axe のルールの違反を、ルールのタグにない達成基準にも要確認として記録するもの。
+ * meta-refresh は、0 秒より長く 20 時間以下の meta refresh を違反にする。axe のタグは 2.2.1 だけを指す。
+ * 失敗例 F40 と F41 は、時間をおいて移動や再読み込みをする meta refresh を、2.2.1、2.2.4、3.2.5 の失敗に挙げる。
+ * ACT ルール bisz58 も、待ち時間が 0 でない meta refresh を 2.2.4 と 3.2.5 の不適合に対応づける。
+ * ただし F40 と F41 は、利用者が再読み込みを止めたり遅らせたりできる場合を、失敗から除く (手順の 4)。
+ * 3.2.5 の本文も、変化を止める仕組みがあれば満たされるとする。2.2.4 の本文は、緊急の割り込みを除く。
+ * こうした手段がページにあるかは機械的に確かめられないので、不適合ではなく要確認にする。
+ * 20 時間を超える場合は、axe の meta-refresh-no-exceptions が 2.2.4 と 3.2.5 に記録する。0 秒の場合は、どのルールも違反にしない。
+ * F40 は、0 秒の移動を、状況の変化と受け取られないものとして認めている。
+ * これは達成基準どうしの含意ではない。meta refresh という 1 つの原因が、3 つの達成基準の失敗例にあたる。
+ * https://www.w3.org/WAI/WCAG22/Techniques/failures/F40
+ * https://www.w3.org/WAI/WCAG22/Techniques/failures/F41
+ * https://www.w3.org/WAI/standards-guidelines/act/rules/bisz58/
+ */
+const ALSO_REVIEW: Record<string, Record<string, () => string>> = {
+  "meta-refresh": {
+    "2.2.4": () =>
+      tr(
+        "meta refresh が、時間をおいてページを読み込み直すか、別のページへ移します。読んでいる途中の利用者への割り込みにあたります (失敗例 F40、F41)。利用者がこの動きを止めたり遅らせたりできる場合と、緊急の知らせである場合は、失敗にあたりません。どちらかにあたるかを確かめてください。",
+        "A meta refresh reloads the page or moves to another page after a delay. This interrupts a user who is still reading (failures F40 and F41). It is not a failure when the user can turn the refresh off or postpone it, or when the interruption involves an emergency. Check whether either applies.",
+      ),
+    "3.2.5": () =>
+      tr(
+        "meta refresh が、時間をおいてページを読み込み直すか、別のページへ移します。利用者が求めていない状況の変化にあたります (失敗例 F40、F41)。この変化を利用者が止める手段がページにある場合は、失敗にあたりません。その手段があるかを確かめてください。",
+        "A meta refresh reloads the page or moves to another page after a delay. This is a change of context that the user did not ask for (failures F40 and F41). It is not a failure when the page gives the user a way to turn the change off. Check whether it does.",
+      ),
+  },
+};
 
 export interface AxeOptions {
   url: string;
@@ -118,9 +150,14 @@ export async function runAxe(page: Page, options: { level: Level; wcag: WcagVers
 
   const findings: Finding[] = [];
   const notes: string[] = [];
+  const alsoReview = (rule: AxeRuleResult): SuccessCriterion[] =>
+    Object.keys(ALSO_REVIEW[rule.id] ?? {}).map(findCriterion).filter((sc): sc is SuccessCriterion => sc !== undefined).filter(inScope);
   const push = (rule: AxeRuleResult, severity: "fail" | "review"): void => {
     // 1 つのルールが複数の達成基準にまたがる場合は、範囲内のものすべてに記録する。
-    const criteria = criteriaFromTags(rule.tags).filter(inScope);
+    const tagged = criteriaFromTags(rule.tags).filter(inScope);
+    // 違反のときだけ、タグにない達成基準を要確認として加える。
+    const also = severity === "fail" ? alsoReview(rule) : [];
+    const criteria = [...tagged, ...also];
     if (criteria.length === 0) return;
     if (rule.nodes.length > MAX_NODES_PER_RULE) {
       notes.push(tr(`${rule.id} の指摘は ${rule.nodes.length} 件あり、先頭の ${MAX_NODES_PER_RULE} 件だけを報告しています。`, `${rule.id} has ${rule.nodes.length} findings; only the first ${MAX_NODES_PER_RULE} are reported.`));
@@ -129,9 +166,9 @@ export async function runAxe(page: Page, options: { level: Level; wcag: WcagVers
       for (const sc of criteria) {
         findings.push({
           sc,
-          severity,
+          severity: also.includes(sc) ? "review" : severity,
           selector: node.target.map((t) => (Array.isArray(t) ? t.join(" >>> ") : String(t))).join(" > "),
-          message: severity === "fail" ? rule.help : tr(`${rule.help} (自動では判定できなかったため、確認が必要です)`, `${rule.help} (axe could not decide automatically; needs review)`),
+          message: also.includes(sc) ? ALSO_REVIEW[rule.id]![sc.id]!() : severity === "fail" ? rule.help : tr(`${rule.help} (自動では判定できなかったため、確認が必要です)`, `${rule.help} (axe could not decide automatically; needs review)`),
           details: {
             rule: rule.id,
             impact: rule.impact ?? null,
@@ -154,7 +191,8 @@ export async function runAxe(page: Page, options: { level: Level; wcag: WcagVers
       .filter((sc) => !PASS_SAYS_NOTHING[sc.id]?.includes(rule.id))
       .map((sc) => sc.id),
   );
-  const checked = new Set([...passed, ...ids([...results.violations, ...results.incomplete])]);
+  const alsoReviewed = results.violations.flatMap(alsoReview).map((sc) => sc.id);
+  const checked = new Set([...passed, ...ids([...results.violations, ...results.incomplete]), ...alsoReviewed]);
   const inapplicable = [...ids(results.inapplicable)].filter((id) => !checked.has(id) && INAPPLICABLE_MEANS_NOTHING_TO_CHECK.includes(id));
   return {
     findings,
@@ -171,6 +209,31 @@ export async function checkAxe(options: AxeOptions): Promise<CheckResult> {
   const viewport = { width: options.width ?? 1280, height: options.height ?? 720 };
   return withPage({ ...options, viewport }, async (page) => {
     const { findings, notes, checked, inapplicable, rulesRun } = await runAxe(page, { level, wcag: version });
+    // 有効にしていない実験的な検査だけが調べる範囲のうち、このページにあるもの。達成基準の一覧で、補足になる。
+    // 数えている間にページが移動しても、axe の結果は捨てない。数えられなかったときは、補足を付けない。
+    const facts = await page.evaluate(collectFacts).catch(() => ({ openers: 0, framesSharingName: 0, framesOutOfTabOrder: 0, ariaHeaders: 0 }));
+    const gaps = [
+      // states は、開閉の状態の伝わり方 (4.1.2) と、ダイアログでのフォーカスの動き (2.4.3) を調べる。
+      ...(facts.openers > 0 ? unexamined("states", ["2.4.3", "4.1.2"], "押すと現れる内容は、調べていません。", "Content that appears when a control is pressed was not looked at.") : []),
+      ...(facts.framesSharingName > 0
+        ? unexamined("extra-reviews", ["4.1.2"], "同じ名前を持つ iframe の中身の違いは、調べていません。", "Whether iframes that share a name differ in content was not looked at.")
+        : []),
+      ...(facts.framesOutOfTabOrder > 0
+        ? unexamined("extra-reviews", ["2.1.1"], "tabindex が負の iframe の中にある操作できる要素は、調べていません。", "Operable elements inside an iframe with a negative tabindex were not looked at.")
+        : []),
+      ...(facts.ariaHeaders > 0
+        ? unexamined("extra-reviews", ["1.3.1"], "ARIA で作った表の、見出しセルとセルの結び付きは、調べていません。", "Whether header cells have cells assigned to them, in tables built with ARIA, was not looked at.")
+        : []),
+    ];
+    // states は、現れた内容に axe もかけ直す。どの達成基準に関わるかは内容によるので、達成基準ごとの補足にはせず、ここに書く。
+    if (facts.openers > 0 && !isExperimental("states")) {
+      notes.push(
+        tr(
+          `開閉を宣言している部品が ${facts.openers} 個あります。押すと現れる内容には、axe をかけていません。実験的な検査 states を有効にすると、部品を押して調べます (--experimental states)。`,
+          `${facts.openers} control(s) declare that they open something. axe was not run on the content they reveal. The experimental check states presses them and looks at it (--experimental states).`,
+        ),
+      );
+    }
     return {
       check: "axe",
       url: options.url,
@@ -179,8 +242,37 @@ export async function checkAxe(options: AxeOptions): Promise<CheckResult> {
       findings,
       checked,
       inapplicable,
+      ...(gaps.length > 0 ? { unexamined: gaps } : {}),
       data: { level, wcag: version, rulesRun },
       ...(notes.length > 0 ? { notes } : {}),
     };
   });
+}
+
+/**
+ * ブラウザ側で実行する。外側の変数は参照できない。
+ * 実験的な検査 states と extra-reviews が調べる対象が、ページにいくつあるかを数える。
+ */
+function collectFacts(): { openers: number; framesSharingName: number; framesOutOfTabOrder: number; ariaHeaders: number } {
+  // states が押すのは、開閉を宣言している部品。その条件は states.ts の候補の集め方に合わせる。
+  const OPENERS =
+    'details:not([open]) > summary, [role="tab"]:not([aria-selected="true"]), button[popovertarget], input[popovertarget], button[commandfor], [aria-expanded="false"], [aria-haspopup]:not([aria-haspopup="false"])';
+  const frames = Array.from(document.querySelectorAll("iframe"));
+  // extra-reviews が比べるのは、同じ名前を持つ iframe どうしだけ。名前の決め方は extraReviews.ts に合わせる。
+  const squeeze = (value: string | null | undefined): string => (value ?? "").replace(/\s+/g, " ").trim();
+  const names = frames
+    .map((frame) => {
+      const labelledBy = (frame.getAttribute("aria-labelledby") ?? "")
+        .split(/\s+/)
+        .map((id) => (id ? (document.getElementById(id)?.textContent ?? "") : ""))
+        .join(" ");
+      return (squeeze(labelledBy) || squeeze(frame.getAttribute("aria-label")) || squeeze(frame.getAttribute("title"))).toLowerCase();
+    })
+    .filter((name) => name !== "");
+  return {
+    openers: document.querySelectorAll(OPENERS).length,
+    framesSharingName: names.filter((name, index) => names.indexOf(name) !== index).length,
+    framesOutOfTabOrder: frames.filter((frame) => Number(frame.getAttribute("tabindex")) < 0).length,
+    ariaHeaders: document.querySelectorAll('[role="columnheader"], [role="rowheader"]').length,
+  };
 }

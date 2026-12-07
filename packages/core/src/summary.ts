@@ -54,6 +54,8 @@ export interface PlatformRules {
   alwaysSatisfied?: Record<string, () => string>;
   /** 判断が pass でも、確かめられていない範囲が残る達成基準と、その説明。結果に必ず添える。 */
   passCaveats?: Record<string, () => string>;
+  /** 判断材料を集める手段がない達成基準と、その理由。状態が manual で、ほかに補足がないときに添える。 */
+  manualReasons?: Record<string, () => string>;
 }
 
 export interface CriteriaSummary {
@@ -88,13 +90,18 @@ export function summarizeCriteria(results: CheckResult[], level: Level, judgment
     let review = 0;
     const checkedBy = new Set<string>();
     let inapplicable = false;
+    /** 有効にしていない実験的な検査だけが調べる範囲の説明。同じ説明は 1 回だけ書く。 */
+    const unexamined = new Set<string>();
     for (const result of results) {
       const own = result.findings.filter((f) => f.sc.id === sc.id);
       fail += own.filter((f) => f.severity === "fail").length;
       review += own.filter((f) => f.severity === "review").length;
       if (result.checked.includes(sc.id) || own.length > 0) checkedBy.add(result.check);
       if (result.inapplicable?.includes(sc.id)) inapplicable = true;
+      for (const gap of result.unexamined ?? []) if (gap.id === sc.id) unexamined.add(gap.what);
     }
+    // 見ていない範囲がどこかのページにあれば、ほかのページに対象の要素がなくても、該当しないとは言わない。
+    if (unexamined.size > 0) inapplicable = false;
     const errata = rules.alwaysSatisfied?.[sc.id]?.();
     if (errata) checkedBy.add("wcag21_errata");
     const wantsJudgment = !errata && (alwaysJudged.includes(sc.id) || results.some((r) => r.needsJudgment?.includes(sc.id)));
@@ -129,6 +136,10 @@ export function summarizeCriteria(results: CheckResult[], level: Level, judgment
         if (judgment.verdict === "pass") note = rules.passCaveats?.[sc.id]?.() ?? note;
       }
     }
+    // 手動のままにする理由。材料を集められないのがなぜかを、人に引き継ぐ。
+    if (status === "manual" && !note) note = rules.manualReasons?.[sc.id]?.();
+    // 見ていない範囲は、状態が何であっても補足に残す。判断で満たしているとされても、その範囲は確かめていない。
+    if (unexamined.size > 0) note = [note, ...unexamined].filter(Boolean).join(tr("", " "));
     return {
       id: sc.id,
       name: sc.name,

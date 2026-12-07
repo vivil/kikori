@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>関連付けのないラベルが見える入力欄</title>
+<style>
+  body { background: #fff; color: #222; }
+  .gap { margin: 240px 0; }
+  .row { display: flex; align-items: center; }
+  .name { width: 240px; }
+  input { border: 1px solid #ddd; background: #fff; }
+  h2 { margin: 0 0 60px; }
+  .note { margin-left: 60px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>関連付けのないラベルが見える入力欄</h1>
+  <!-- どの欄も、label 要素では関連付けていない。それでも、見える文字が欄の存在を示している。 -->
+  <!-- 項目名が、同じ行の離れた位置にある。 -->
+  <div class="gap row"><div class="name">お名前</div><div><input id="row-name" type="text" title="お名前"></div></div>
+  <!-- 見出しが、欄の少し上にある。 -->
+  <div class="gap"><h2>検索する語を入力してください</h2><div><input id="below-heading" type="search" title="検索する語"></div></div>
+  <!-- 説明が、欄の右に離れてある。 -->
+  <div class="gap"><input id="side-note" type="text" title="メモ"> <span class="note">← ここにメモを書けます</span></div>
+</main>
+</body>
+</html>

@@ -2,7 +2,7 @@
 
 How axe-core on its own and kikori compare with the expected outcomes of the [W3C ACT Rules test cases](https://www.w3.org/WAI/standards-guidelines/act/rules/).
 
-- Generated: 2026-12-04, with kikori 0.5.0 and axe-core 4.14.1
+- Generated: 2026-12-07, with kikori 0.6.0 and axe-core 4.14.1
 - Source: https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases.json (1211 test cases)
 - Reproduce: `npm run benchmark:act`. The raw numbers are in [act-results.json](act-results.json).
 
@@ -13,12 +13,12 @@ How axe-core on its own and kikori compare with the expected outcomes of the [W3
 | | axe-core alone | kikori, automatic checks | kikori with a model's judgment | kikori with `--experimental`, automatic checks | kikori with `--experimental` and a model's judgment |
 |---|---|---|---|---|---|
 | Rules covered | 38 | 44 | 57 | 45 | 63 |
-| Expected failures reported as failures | 166 | 183 | 239 | 183 | 246 |
-| Expected failures only flagged for review | 15 | 32 | 38 | 40 | 56 |
+| Expected failures reported as failures | 166 | 186 | 242 | 186 | 249 |
+| Expected failures only flagged for review | 15 | 29 | 35 | 37 | 53 |
 | Expected failures missed | 122 | 88 | 26 | 80 | 1 |
 | False alarms | 0 | 1 | 7 | 1 | 9 |
 | Precision | 100.0% | 99.5% | 97.2% | 99.5% | 96.5% |
-| Recall | 54.8% | 60.4% | 78.9% | 60.4% | 81.2% |
+| Recall | 54.8% | 61.4% | 79.9% | 61.4% | 82.2% |
 | Recall counting review flags | 59.7% | 71.0% | 91.4% | 73.6% | 99.7% |
 | Test cases that could not be run | 4 | 0 | 0 | 0 | 0 |
 
@@ -78,7 +78,7 @@ Each cell gives failures found / flagged for review / false alarms. A dash means
 | [Content has alternative for visual reference](https://www.w3.org/WAI/standards-guidelines/act/rules/9bd38c/) | 1.3.3 | 4 | - | - | 2 / 1 / 0 | - | 2 / 1 / 0 |
 | [Orientation of the page is not restricted using CSS transforms](https://www.w3.org/WAI/standards-guidelines/act/rules/b33eff/) | 1.3.4 | 4 | 0 / 0 / 0 | 4 / 0 / 0 | 4 / 0 / 0 | 4 / 0 / 0 | 4 / 0 / 0 |
 | [`autocomplete` attribute has valid value](https://www.w3.org/WAI/standards-guidelines/act/rules/73f2c2/) | 1.3.5 | 10 | 10 / 0 / 0 | 10 / 0 / 0 | 10 / 0 / 0 | 10 / 0 / 0 | 10 / 0 / 0 |
-| [Audio or video element avoids automatically playing audio](https://www.w3.org/WAI/standards-guidelines/act/rules/80f0bf/) | 1.4.2 | 2 | 0 / 2 / 0 | 1 / 1 / 0 | 1 / 1 / 0 | 1 / 1 / 0 | 1 / 1 / 0 |
+| [Audio or video element avoids automatically playing audio](https://www.w3.org/WAI/standards-guidelines/act/rules/80f0bf/) | 1.4.2 | 2 | 0 / 2 / 0 | 2 / 0 / 0 | 2 / 0 / 0 | 2 / 0 / 0 | 2 / 0 / 0 |
 | [Text has minimum contrast](https://www.w3.org/WAI/standards-guidelines/act/rules/afw4f7/) | 1.4.3 | 11 | 8 / 3 / 0 | 8 / 3 / 0 | 8 / 3 / 0 | 8 / 3 / 0 | 8 / 3 / 0 |
 | [Zoomed text node is not clipped with CSS overflow](https://www.w3.org/WAI/standards-guidelines/act/rules/59br37/) | 1.4.4 | 5 | - | 0 / 5 / 0 | 0 / 5 / 0 | 0 / 5 / 0 | 0 / 5 / 0 |
 | [Meta viewport allows for zoom](https://www.w3.org/WAI/standards-guidelines/act/rules/b4f0c3/) | 1.4.4 | 7 | 7 / 0 / 0 | 7 / 0 / 0 | 7 / 0 / 0 | 7 / 0 / 0 | 7 / 0 / 0 |
@@ -89,7 +89,7 @@ Each cell gives failures found / flagged for review / false alarms. A dash means
 | [Important word spacing in style attributes is wide enough](https://www.w3.org/WAI/standards-guidelines/act/rules/9e45ec/) | 1.4.12 | 4 | 4 / 0 / 0 | 4 / 0 / 0 | 4 / 0 / 0 | 4 / 0 / 0 | 4 / 0 / 0 |
 | [Scrollable content can be reached with sequential focus navigation](https://www.w3.org/WAI/standards-guidelines/act/rules/0ssw9k/) | 2.1.1, 2.1.3 | 2 | 2 / 0 / 0 | 2 / 0 / 0 | 2 / 0 / 0 | 2 / 0 / 0 | 2 / 0 / 0 |
 | [Iframe with interactive elements is not excluded from tab-order](https://www.w3.org/WAI/standards-guidelines/act/rules/akn7bn/) | 2.1.1 | 1 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 1 / 0 | 0 / 1 / 0 |
-| [Focusable element has no keyboard trap](https://www.w3.org/WAI/standards-guidelines/act/rules/80af7b/) | 2.1.2 | 5 | - | 0 / 5 / 0 | 0 / 5 / 0 | 0 / 5 / 0 | 0 / 5 / 0 |
+| [Focusable element has no keyboard trap](https://www.w3.org/WAI/standards-guidelines/act/rules/80af7b/) | 2.1.2 | 5 | - | 2 / 3 / 0 | 2 / 3 / 0 | 2 / 3 / 0 | 2 / 3 / 0 |
 | [No keyboard shortcut uses only printable characters](https://www.w3.org/WAI/standards-guidelines/act/rules/ffbc54/) | 2.1.4 | 2 | - | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 2 / 0 | 0 / 2 / 0 |
 | [Meta element has no refresh delay](https://www.w3.org/WAI/standards-guidelines/act/rules/bc659a/) | 2.2.1 | 4 | 4 / 0 / 0 | 4 / 0 / 0 | 4 / 0 / 0 | 4 / 0 / 0 | 4 / 0 / 0 |
 | [Text content that changes automatically can be paused, stopped or hidden](https://www.w3.org/WAI/standards-guidelines/act/rules/efbfc7/) | 2.2.2 | 1 | - | - | - | 0 / 1 / 0 | 0 / 1 / 0 |

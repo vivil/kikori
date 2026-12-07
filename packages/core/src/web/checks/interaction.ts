@@ -1,12 +1,15 @@
 import { tr } from "../../i18n.js";
 import type { Page } from "playwright";
-import { measureFlashes, SAFE_AREA_PX } from "../flashes.js";
+import { measureAllFlashes, SAFE_AREA_PX } from "../flashes.js";
+import { findInteractionMotion, type InteractionMotion } from "../interaction-motion.js";
 import { freezeNetwork, isMainFrameRequest, isNetworkFrozen, openedWindows, reopenPage, withPage } from "../page.js";
 import { isExperimental } from "../settings.js";
+import { unexamined } from "../unexamined.js";
 import { getWebSettings } from "../settings.js";
-import { SC, summarize, type CheckResult, type Finding } from "../../types.js";
+import { SC, summarize, type CheckResult, type Finding, type Unexamined } from "../../types.js";
 import type { ElementInfo } from "../helpers.js";
 import { collectListeners } from "../listeners.js";
+import { decodePng } from "../pixels.js";
 
 export interface InteractionOptions {
   url: string;
@@ -14,17 +17,49 @@ export interface InteractionOptions {
   height?: number;
   waitForSelector?: string;
   waitMs?: number;
+  /** false を指定すると、操作で始まる動き (2.3.3) を調べない。達成基準がレベル AAA なので、目標がそれより低い検査では省く。 */
+  interactionMotion?: boolean;
 }
 
 const POINTER_EVENTS = ["dragstart", "touchmove", "gesturestart", "gesturechange", "gestureend", "mousedown", "pointerdown", "touchstart", "devicemotion", "deviceorientation"];
 
+/**
+ * 認知機能のテストの候補。kind は見つけた手がかりの種類を表す。
+ * - captcha-markup: CAPTCHA のサービスや、captcha を含む class、id
+ * - captcha-wording: 「画像認証」「ロボットではありません」などの文言
+ * - arithmetic: 計算の問い
+ * - partial-secret: パスワードなどの一部の文字だけを入れさせる問い
+ * - image-beside-field: パスワードなどの欄があるフォームで、入力欄の隣にある、説明のない画像
+ */
+interface CognitiveTest extends ElementInfo {
+  kind: "captcha-markup" | "captcha-wording" | "arithmetic" | "partial-secret" | "image-beside-field";
+  /** 手がかりになった文言。文言によらない候補では空 */
+  matched: string;
+  /** 同じフォームに、パスワードなどの欄やログインの文言があるか */
+  authContext: boolean;
+}
+
+/**
+ * 境界のコントラストが足りなくても、不適合と言い切れない事情。
+ * - inactive: 操作できない状態かもしれない
+ * - content: 欄の中に値やプレースホルダーなどの表示がある
+ * - label: 見えるラベルがある
+ * - wrapper: 欄だけを囲む要素が、枠線や影を持っている
+ * - ua-default: 作成者が欄の見た目を変えていない
+ * - nearby: 欄と同じ行か、そのすぐ上か下に、はっきり見える表示がある
+ * - unmeasured: 欄の周りを測れなかった
+ */
+type BoundaryDoubt = "inactive" | "content" | "label" | "wrapper" | "ua-default" | "nearby" | "unmeasured";
+
 interface StaticReport {
-  lowContrastControls: (ElementInfo & { ratio: number; boundary: string; background: string })[];
+  lowContrastControls: (ElementInfo & { ratio: number; boundary: string; background: string; doubts: BoundaryDoubt[] })[];
   fastAnimations: (ElementInfo & { periodMs: number })[];
   hasFlashingMedia: boolean;
   liveRegions: number;
   statusCandidates: ElementInfo[];
   hasScriptsOrForms: boolean;
+  /** script 要素か、on で始まる属性があるか */
+  hasScripts: boolean;
   formControls: number;
   /** role で作った、値を入力または選択する部品の数 (role="combobox" など) */
   customControls: number;
@@ -33,12 +68,35 @@ interface StaticReport {
   /** パスワードの入力欄と、その入力を妨げる指定 */
   passwordFields: (ElementInfo & { autocompleteOff: boolean; pasteBlocked: boolean })[];
   /** 画像の文字を読ませるなど、認知機能のテストを課していそうな要素 */
-  captchas: ElementInfo[];
+  cognitiveTests: CognitiveTest[];
   /** target="_blank" などで新しいウィンドウを開くリンク。warned は、名前や説明に新しいウィンドウで開くことが書かれているか */
   newWindowLinks: (ElementInfo & { warned: boolean })[];
 }
 
+/** ドラッグで操作する要素 */
+interface DragTarget {
+  selector: string;
+  /** 手がかりになったイベントの種類。draggable 属性だけのときは draggable。 */
+  events: string[];
+  /** 押したまま動かしたときに、ポインタに付いて動いた要素。試していないときは null。 */
+  moved: string | null;
+}
+
+/**
+ * ドラッグの代わりになりそうな部品。
+ * - aria-controls: aria-controls でドラッグする要素を指している
+ * - nearby: ドラッグする要素の中か、すぐ隣にある
+ */
+interface DragAlternative {
+  selector: string;
+  text: string;
+  relation: "aria-controls" | "nearby";
+}
+
 const MAX_REPORTED = 15;
+const MAX_DRAG_TARGETS = 8;
+/** 押したままポインタを動かす距離 (px) */
+const DRAG_PX = 40;
 const PROBE_KEYS = [..."abcdefghijklmnopqrstuvwxyz0123456789", "?", "/"];
 const MAX_HOVER_TARGETS = 40;
 const MAX_INPUT_TARGETS = 10;
@@ -50,12 +108,20 @@ const MAX_INPUT_TARGETS = 10;
 export async function checkInteraction(options: InteractionOptions): Promise<CheckResult> {
   const viewport = { width: options.width ?? 1280, height: options.height ?? 720 };
 
-  return withPage({ ...options, viewport }, async (page) => {
+  const result = await withPage({ ...options, viewport }, async (page): Promise<CheckResult> => {
     const findings: Finding[] = [];
     const notes: string[] = [];
     const checked: string[] = [];
     const inapplicable: string[] = [];
     const needsJudgment: string[] = [];
+    /** 有効にしていない実験的な検査だけが調べる範囲。達成基準の一覧で、補足になる。 */
+    const gaps: Unexamined[] = [];
+    /** ドラッグで操作する要素。moved は、押したまま動かしたときにポインタに付いて動いた要素。 */
+    const dragTargets: DragTarget[] = [];
+    /** 押したときの処理を持つ要素と、そのイベントの種類 */
+    const dragCandidates = new Map<string, string[]>();
+    /** 2.5.7 を調べ終えたか。リスナーを読めなかったときと、押したまま動かす操作を試せなかったときは false。 */
+    let draggingExamined = false;
 
     const navigations: { url: string; method: string }[] = [];
     let popups = 0;
@@ -84,16 +150,25 @@ export async function checkInteraction(options: InteractionOptions): Promise<Che
     // ここまでは、ページに何も操作していない。この時点までに開いたウィンドウは、利用者が求めずに開いたもの。
     findings.push(...newWindowFindings(openedWindows(page), report.newWindowLinks));
     // 速い明滅は、アニメーションを 1 周期ぶん刻んで撮り、回数、面積、明るさの差を測る。
-    const flashes = isExperimental("flashes") ? await measureFlashes(page).catch(() => []) : [];
+    // そのあと、描かれたコマを数秒ぶん受け取って、スクリプトによる明滅のように宣言のないものを測る。
+    const measuredFlashes = isExperimental("flashes") ? await measureAllFlashes(page).catch(() => null) : null;
+    const flashes = measuredFlashes?.declared ?? [];
+    const sampledFlash = measuredFlashes?.sampled ?? null;
     await page.emulateMedia({ reducedMotion: "reduce" });
 
-    for (const control of report.lowContrastControls.slice(0, MAX_REPORTED)) {
+    const lowContrast = report.lowContrastControls.slice(0, MAX_REPORTED);
+    await confirmBoundaries(page, lowContrast);
+    for (const control of lowContrast) {
+      const measured = tr(`入力欄の境界 (${control.boundary}) と周りの背景 (${control.background}) のコントラスト比が ${control.ratio.toFixed(2)}:1 で、3:1 に届きません。`, `The contrast between the field boundary (${control.boundary}) and the surrounding background (${control.background}) is ${control.ratio.toFixed(2)}:1, below 3:1.`);
+      const certain = control.doubts.length === 0;
       findings.push({
         sc: SC.nonTextContrast,
-        severity: "review",
+        severity: certain ? "fail" : "review",
         selector: control.selector,
-        message: tr(`入力欄の境界 (${control.boundary}) と周りの背景 (${control.background}) のコントラスト比が ${control.ratio.toFixed(2)}:1 で、3:1 に届きません。枠線や背景の色を濃くしてください。`, `The contrast between the field boundary (${control.boundary}) and the surrounding background (${control.background}) is ${control.ratio.toFixed(2)}:1, below 3:1. Darken the border or the background.`),
-        details: { ratio: Number(control.ratio.toFixed(2)), boundary: control.boundary, background: control.background },
+        message: certain
+          ? `${measured}${tr("欄は空です。同じ行にも、そのすぐ上と下にも、3:1 以上の差がある表示がありません。ラベルにあたるものが見えず、境界だけが欄の位置を示しているので、枠線や背景の色を濃くしてください。", " The field is empty, and nothing in the same row or just above or below it differs by 3:1 or more. No label is visible there and the boundary alone shows where the field is, so darken the border or the background.")}`
+          : `${measured}${control.doubts.map(boundaryDoubt).join(tr("", " "))}${tr("境界のほかに欄を見分ける手がかりがなければ、枠線や背景の色を濃くしてください。", " If nothing but the boundary identifies the field, darken the border or the background.")}`,
+        details: { ratio: Number(control.ratio.toFixed(2)), boundary: control.boundary, background: control.background, ...(certain ? {} : { doubts: control.doubts }) },
       });
     }
     checked.push("1.4.11");
@@ -136,8 +211,35 @@ export async function checkInteraction(options: InteractionOptions): Promise<Che
         details: { periodMs: Math.round(animation.periodMs) },
       });
     }
+    if (sampledFlash && sampledFlash.verdict !== "below") {
+      const failed = sampledFlash.verdict === "fail";
+      findings.push({
+        sc: SC.threeFlashes,
+        severity: failed ? "fail" : "review",
+        selector: sampledFlash.selector ?? "html",
+        message: failed
+          ? tr(
+              `画面に描かれたコマを調べたところ、1 秒の間に ${sampledFlash.flashesPerSecond} 回の明滅が、${sampledFlash.areaPx} 平方ピクセルの範囲で起きていました。1 秒に 3 回を超え、面積も閾値 (${SAFE_AREA_PX} 平方ピクセル) を大きく超えています。回数を 3 回以下にするか、範囲を小さくしてください。`,
+              `The frames drawn on screen show an area of ${sampledFlash.areaPx} square pixels flashing ${sampledFlash.flashesPerSecond} times within one second. That is more than three times a second, over an area well above the threshold (${SAFE_AREA_PX} square pixels). Reduce it to three flashes or fewer, or make the area smaller.`,
+            )
+          : tr(
+              `画面に描かれたコマを調べたところ、1 秒の間に ${sampledFlash.flashesPerSecond} 回の明滅が、${sampledFlash.areaPx} 平方ピクセルの範囲で起きていました。閾値のあたりなので、面積と明るさの差を確認してください。`,
+              `The frames drawn on screen show an area of ${sampledFlash.areaPx} square pixels flashing ${sampledFlash.flashesPerSecond} times within one second. This is near the threshold, so check the area and the difference in brightness.`,
+            ),
+        details: { method: "frames", flashesPerSecond: sampledFlash.flashesPerSecond, areaPx: sampledFlash.areaPx, safeAreaPx: SAFE_AREA_PX, luminanceSwing: sampledFlash.luminanceSwing, saturatedRed: sampledFlash.saturatedRed, region: sampledFlash.region, frames: sampledFlash.frames },
+      });
+    }
+    if (isExperimental("flashes") && sampledFlash === null) {
+      notes.push(tr("画面に描かれたコマを受け取れなかったため、スクリプトによる明滅は測っていません。", "The frames drawn on screen could not be received, so flashing made by scripts was not measured."));
+    }
+    // 既定で見るのは、宣言されたアニメーションだけ。スクリプトが画面を書き換えて起こす明滅は、描かれたコマを測らないと分からない。
+    // 2.3.1 は、ウェブページにある明滅するものすべてを対象にする。スクリプトのあるページでは、見ていない範囲が残るので、調べたとは言わない。
+    // https://www.w3.org/WAI/WCAG22/Understanding/three-flashes-or-below-threshold.html
+    // flashes を有効にしていても、コマを受け取れなかったときは、同じく測っていない。
+    const scriptsUnmeasured = report.hasScripts && sampledFlash === null;
+    if (scriptsUnmeasured) gaps.push(...unexamined("flashes", ["2.3.1"], "スクリプトが画面を書き換えて起こす明滅は、測っていません。", "Flashing made by scripts that rewrite the screen was not measured."));
     if (report.hasFlashingMedia) needsJudgment.push("2.3.1");
-    else checked.push("2.3.1");
+    else if (!scriptsUnmeasured) checked.push("2.3.1");
 
     if (!report.hasScriptsOrForms) {
       inapplicable.push("4.1.3");
@@ -189,19 +291,12 @@ export async function checkInteraction(options: InteractionOptions): Promise<Che
       }
       const draggable = new Map([...group(["dragstart"])]);
       for (const selector of report.draggable) if (!draggable.has(selector)) draggable.set(selector, ["draggable"]);
-      for (const [selector, types] of [...draggable].slice(0, MAX_REPORTED)) {
-        findings.push({
-          sc: SC.dragging,
-          severity: "review",
-          selector,
-          message: tr(
-            `ドラッグで操作する要素です (${types.join("、")})。ドラッグせずに、1 回のクリックやボタンでも同じ操作ができるか確認してください。`,
-            `This element is operated by dragging (${types.join(", ")}). Check that the same thing can be done without dragging, with a single click or a button.`,
-          ),
-          details: { events: types },
-        });
+      for (const [selector, types] of [...draggable].slice(0, MAX_REPORTED)) dragTargets.push({ selector, events: types, moved: null });
+      // 押したときの処理を持つ要素は、あとで実際に押したまま動かして、ポインタに付いて動くかを確かめる。
+      for (const [selector, types] of group(["mousedown", "pointerdown"])) {
+        if (selector !== "document" && selector !== "window" && !draggable.has(selector)) dragCandidates.set(selector, types);
       }
-      checked.push("2.5.7");
+      draggingExamined = true;
       const report254 = group(["devicemotion", "deviceorientation"]);
       for (const [selector, types] of report254) {
         findings.push({
@@ -225,7 +320,7 @@ export async function checkInteraction(options: InteractionOptions): Promise<Che
     // --- 3.3.8 / 3.3.9: 認証で、覚える・書き写す・解くことを強いていないか ---
     // パスワードの欄も CAPTCHA も、入力を受け付ける部品もなければ、認証の手順はない。
     // 部品があれば、確認コードや秘密の質問のように、パスワードを使わない認証がありうるので、該当しないとは言わない。
-    if (report.passwordFields.length === 0 && report.captchas.length === 0) {
+    if (report.passwordFields.length === 0 && report.cognitiveTests.length === 0) {
       if (report.formControls === 0 && report.customControls === 0) inapplicable.push("3.3.8", "3.3.9");
     } else {
       for (const field of report.passwordFields) {
@@ -253,18 +348,14 @@ export async function checkInteraction(options: InteractionOptions): Promise<Che
           });
         }
       }
-      for (const captcha of report.captchas.slice(0, MAX_REPORTED)) {
-        // 物体の認識による認証は、最低限の基準 (AA) では例外として認められるが、高度な基準 (AAA) では認められない。
+      for (const candidate of report.cognitiveTests.slice(0, MAX_REPORTED)) {
         for (const sc of [SC.accessibleAuthentication, SC.accessibleAuthenticationEnhanced]) {
           findings.push({
             sc,
             severity: "review",
-            selector: captcha.selector,
-            message: tr(
-              "CAPTCHA のような、認知機能のテストに見える要素があります。文字の読み取りやパズルを課す場合は、それに頼らない認証の手段があるか確認してください。",
-              "This looks like a cognitive function test, such as a CAPTCHA. If it asks users to read characters or solve a puzzle, check that there is a way to authenticate that does not depend on it.",
-            ),
-            details: { text: captcha.text },
+            selector: candidate.selector,
+            message: cognitiveTestMessage(candidate, sc.id === "3.3.9"),
+            details: { text: candidate.text, kind: candidate.kind, matched: candidate.matched, authContext: candidate.authContext },
           });
         }
       }
@@ -294,6 +385,10 @@ export async function checkInteraction(options: InteractionOptions): Promise<Che
       });
     }
     checked.push("2.1.4");
+    // 試すのは、英字、数字、? と / だけ。ショートカットはスクリプトが作るので、スクリプトのないページには補足を付けない。
+    if (report.hasScripts) gaps.push(...unexamined("extra-reviews", ["2.1.4"], "記号のキーだけで動くショートカットは、試していません。", "Shortcuts on symbol keys alone were not tried."));
+    // 操作で始まる動きは CSS だけでも作れるので、ページの作りでは絞らない。
+    gaps.push(...unexamined("interaction-motion", ["2.3.3"], "操作で始まる動きは、調べていません。", "Motion started by interaction was not looked at."));
 
     // --- 1.4.13: ホバーで現れる内容が、消せて、ポインタを載せられるか ---
     const hover = await probeHover(page);
@@ -313,6 +408,38 @@ export async function checkInteraction(options: InteractionOptions): Promise<Che
       if (probed.complete) checked.push("3.2.2");
     }
 
+    // --- 2.5.7: 押したまま動かすと、ポインタに付いて動く要素がないか ---
+    // ページの状態を変えるので、ほかの検査が済んでから試す。
+    if (dragCandidates.size > 0) {
+      try {
+        const probed = await probeDragging(page, dragCandidates);
+        dragTargets.push(...probed.found);
+        if (probed.truncated) notes.push(tr(`押したまま動かして試したのは、先頭の ${MAX_DRAG_TARGETS} 個の要素だけです。`, `Pressing and moving was tried on the first ${MAX_DRAG_TARGETS} elements only.`));
+        if (probed.controls > 0) {
+          notes.push(
+            tr(
+              `押したときの処理を持つボタンやリンクなど ${probed.controls} 個は、押すと機能を実行するおそれがあるので、押したまま動かす操作を試していません。カーソルの形か touch-action の指定がドラッグを示すものは試しています。`,
+              `${probed.controls} buttons, links or similar controls that listen for the down event were not pressed and moved, because pressing them may run their function. Those whose cursor or touch-action points to dragging were tried.`,
+            ),
+          );
+        }
+        if (probed.unexamined > 0) {
+          notes.push(
+            tr(
+              `押したときの処理を持つ要素のうち ${probed.unexamined} 個は、別の要素に隠れているなどで押せなかったので、ドラッグで操作するかを確かめていません。`,
+              `${probed.unexamined} elements that listen for the down event could not be pressed, for example because another element covers them, so whether they are operated by dragging was not checked.`,
+            ),
+          );
+        }
+      } catch {
+        // 途中で止まったので、2.5.7 を確かめたことにしない。
+        draggingExamined = false;
+        notes.push(tr("押したまま動かす操作を試せなかったため、ポインタのイベントで作ったドラッグ操作は探していません。", "Pressing and moving could not be tried, so dragging built on pointer events was not looked for."));
+      }
+    }
+    findings.push(...(await draggingFindings(page, dragTargets.slice(0, MAX_REPORTED))));
+    if (draggingExamined) checked.push("2.5.7");
+
     return {
       check: "interaction",
       url: options.url,
@@ -322,10 +449,94 @@ export async function checkInteraction(options: InteractionOptions): Promise<Che
       checked,
       inapplicable,
       needsJudgment,
+      ...(gaps.length > 0 ? { unexamined: gaps } : {}),
       data: { hoverContentFound: hover.found, formControls: report.formControls, liveRegions: report.liveRegions },
       ...(notes.length > 0 ? { notes } : {}),
     };
   });
+  if (!isExperimental("interaction-motion") || options.interactionMotion === false) return result;
+
+  // --- 2.3.3: 操作で始まる動きが、動きを減らす設定で止まるか ---
+  // 設定を変えてページを開き直すので、上の検査とは別に行う。
+  const { interactionMotion: _unused, ...pageOptions } = options;
+  const motions = await findInteractionMotion({ ...pageOptions, viewport }).catch(() => null);
+  if (motions === null) {
+    const note = tr("操作で始まる動きを調べる途中で失敗したため、2.3.3 は検査していません。", "Looking for motion started by interaction failed partway, so 2.3.3 was not checked.");
+    return { ...result, notes: [...(result.notes ?? []), note] };
+  }
+  // 見つけられるのは宣言された動きだけなので、何も見つからなくても、調べたとは言わない。
+  const findings = [...result.findings, ...motions.slice(0, MAX_REPORTED).map(motionFinding)];
+  return { ...result, findings, summary: summarize(findings) };
+}
+
+/**
+ * 認知機能のテストの候補に付けるメッセージ。
+ * 候補は不適合にしない。達成基準は、別の認証の手段か、入力を助ける仕組みがあれば満たせる。
+ * 物体の認識と、本人が登録した非テキストコンテンツの例外は 3.3.8 だけにあり、3.3.9 にはない。
+ * https://www.w3.org/WAI/WCAG22/Understanding/accessible-authentication-minimum.html
+ * https://www.w3.org/WAI/WCAG22/Understanding/accessible-authentication-enhanced.html
+ */
+function cognitiveTestMessage(candidate: CognitiveTest, enhanced: boolean): string {
+  const clueJa = candidate.matched === "" ? "" : `手がかりは「${candidate.matched}」です。`;
+  const clueEn = candidate.matched === "" ? "" : ` The clue is "${candidate.matched}".`;
+  const scopeJa = candidate.authContext ? "" : "認証の手順でなければ、この達成基準の対象ではありません。";
+  const scopeEn = candidate.authContext ? "" : " If this is not a step of authentication, the criterion does not apply.";
+  if (candidate.kind === "arithmetic") {
+    return tr(
+      `計算の問いに見える入力欄があります。${clueJa}計算は認知機能のテストです。認証の手順の一部なら、計算に頼らない認証の手段があるか確認してください。${scopeJa}`,
+      `This field looks like an arithmetic question.${clueEn} A calculation is a cognitive function test. If it is a step of authentication, check that there is a way to authenticate that does not depend on it.${scopeEn}`,
+    );
+  }
+  if (candidate.kind === "partial-secret") {
+    // F109: パスワードやコードを、作ったときと違う形で入れさせると、別の手段がないかぎり不適合になる。
+    // https://www.w3.org/WAI/WCAG22/Techniques/failures/F109
+    return tr(
+      `パスワードなどの一部の文字だけを入力させているように見えます。${clueJa}この形では、パスワード管理ツールや貼り付けを使えません。これに頼らない認証の手段がなければ不適合です (F109)。別の手段があるか確認してください。${scopeJa}`,
+      `This looks like a request for selected characters of a password or code.${clueEn} A password manager or paste cannot fill it in this form. It is a failure unless there is another way to authenticate (F109). Check whether there is one.${scopeEn}`,
+    );
+  }
+  const exceptionJa = enhanced
+    ? "3.3.9 には、物体の認識と、本人が登録した画像の例外がありません。"
+    : "物体を見分けるだけのテストと、本人が登録した画像を選ぶテストは、3.3.8 の例外です。";
+  const exceptionEn = enhanced
+    ? " 3.3.9 has no exception for object recognition or for images the user provided."
+    : " A test that only asks users to recognise objects, or to pick an image they provided, is an exception in 3.3.8.";
+  if (candidate.kind === "image-beside-field") {
+    return tr(
+      `パスワードなどの欄があるフォームで、入力欄の隣に、説明のない画像があります。画像の文字を書き写させる入力欄かもしれません。そうであれば、それに頼らない認証の手段があるか確認してください。${exceptionJa}`,
+      `In a form that has a password or one-time-code field, there is an image with no description next to this field. The field may ask users to transcribe characters from the image. If so, check that there is a way to authenticate that does not depend on it.${exceptionEn}`,
+    );
+  }
+  return tr(
+    `CAPTCHA のような、認知機能のテストに見える要素があります。${clueJa}文字の読み取りやパズルを課す場合は、それに頼らない認証の手段があるか確認してください。${exceptionJa}${scopeJa}`,
+    `This looks like a cognitive function test, such as a CAPTCHA.${clueEn} If it asks users to read characters or solve a puzzle, check that there is a way to authenticate that does not depend on it.${exceptionEn}${scopeEn}`,
+  );
+}
+
+/** 動きを減らす設定でも止まらなかった動きを、要確認として伝える。欠かせない動きかどうかは、機械的には決められない。 */
+function motionFinding(motion: InteractionMotion): Finding {
+  const properties = motion.properties.join(", ");
+  const length = motion.durationMs === null ? tr("スクロールに連動", "tied to scrolling") : tr(`${motion.durationMs} ミリ秒`, `${motion.durationMs} ms`);
+  const advice = tr(
+    "機能や情報に欠かせない動きでなければ、この設定のときは動かさないでください。ページに動きを止める設定がある場合は、その設定で止まるか確認してください。",
+    "Unless the motion is essential to the functionality or the information, do not animate when this preference is set. If the page has its own setting that turns motion off, check that it stops this one.",
+  );
+  return {
+    sc: SC.animationFromInteractions,
+    severity: "review",
+    selector: motion.selector,
+    message:
+      motion.trigger === "scroll"
+        ? tr(
+            `スクロールすると、この要素が動きます (${properties}、${length})。動きを減らす設定 (prefers-reduced-motion: reduce) でも、同じように動きました。${advice}`,
+            `Scrolling animates this element (${properties}, ${length}). It moved the same way with the reduced motion preference (prefers-reduced-motion: reduce). ${advice}`,
+          )
+        : tr(
+            `${motion.hovered ?? motion.selector} にポインタを載せると、この要素が動きます (${properties}、${length})。動きを減らす設定 (prefers-reduced-motion: reduce) でも、同じように動きました。${advice}`,
+            `Hovering over ${motion.hovered ?? motion.selector} animates this element (${properties}, ${length}). It moved the same way with the reduced motion preference (prefers-reduced-motion: reduce). ${advice}`,
+          ),
+    details: { trigger: motion.trigger, ...(motion.hovered ? { hovered: motion.hovered } : {}), kind: motion.kind, properties: motion.properties, durationMs: motion.durationMs, durationWithoutPreferenceMs: motion.durationWithoutPreferenceMs },
+  };
 }
 
 export async function probeCharacterKeys(page: Page, navigations: unknown[], keys: readonly string[] = PROBE_KEYS): Promise<string[]> {
@@ -481,6 +692,250 @@ async function probeHover(page: Page): Promise<{ findings: Finding[]; found: num
   }
   await page.mouse.move(0, 0);
   return { findings, found, truncated: total.all > total.picked };
+}
+
+/**
+ * 押したときの処理を持つ要素を、実際に押したまま動かして、ポインタに付いて動くものを返す。
+ * WCAG は、ドラッグ動作を次のように定義する。ポインタを押した時点で要素をつかみ、離すまで、要素かその位置を表すものがポインタに付いて動く操作。
+ * この定義のとおりに動いたものだけを数える。まず斜めに動かし、何かが動いたときだけ 4 方向を試して、ポインタを戻すと要素も戻ることを確かめる。
+ * ボタンを押さなくてもポインタに付いて動くものは、ドラッグではないので数えない。
+ * 押すと、ページの mousedown や pointerdown の処理が動く。そのため、ボタンやリンクなど、押して実行する部品は試さない。
+ * ただし、カーソルの形か touch-action の指定がドラッグを示していれば試す。
+ * 何も動かなかったときは、要素の外でポインタを離す。離した時点で実行する処理を動かさないため。
+ * 動いたときは、元の位置で離す。離した場所へ要素を置いてしまわないため。
+ * 離したあとに起きるクリックは、ページに届く前に止める。
+ * https://www.w3.org/WAI/WCAG22/Understanding/dragging-movements.html
+ */
+async function probeDragging(page: Page, candidates: Map<string, string[]>): Promise<{ found: DragTarget[]; truncated: boolean; controls: number; unexamined: number }> {
+  const found: DragTarget[] = [];
+  let tried = 0;
+  let truncated = false;
+  /** 押して実行する部品なので、押さなかった数 */
+  let controls = 0;
+  /** 別の要素に隠れているなどで、押せなかった数 */
+  let unexamined = 0;
+  /** 見張っている要素の中心の位置。描画を待ってから測る。 */
+  const measure = (): Promise<[number, number][]> =>
+    page.evaluate(async () => {
+      await new Promise<void>((resolve) => {
+        const timer = setTimeout(resolve, 100);
+        requestAnimationFrame(() =>
+          requestAnimationFrame(() => {
+            clearTimeout(timer);
+            resolve();
+          }),
+        );
+      });
+      const tracked = (window as unknown as { __kikoriDrag?: Element[] }).__kikoriDrag ?? [];
+      return tracked.map((el): [number, number] => {
+        const rect = el.getBoundingClientRect();
+        return [rect.left + rect.width / 2, rect.top + rect.height / 2];
+      });
+    });
+  const shifted = (from: [number, number][], to: [number, number][]): boolean => from.some(([fx, fy], i) => Math.abs((to[i]?.[0] ?? fx) - fx) > 3 || Math.abs((to[i]?.[1] ?? fy) - fy) > 3);
+  const DIRECTIONS: [number, number][] = [
+    [1, 0],
+    [-1, 0],
+    [0, 1],
+    [0, -1],
+  ];
+  try {
+    for (const [selector, events] of candidates) {
+      if (tried >= MAX_DRAG_TARGETS) {
+        truncated = true;
+        break;
+      }
+      const state = await page.evaluate((sel) => {
+        const kikori = window.__kikori;
+        const el = document.querySelector(sel);
+        // ブラウザが用意する部品の動きは、ブラウザが決めている。作成者が変えていない限り、達成基準の対象にならない。
+        if (!el || el.matches("html, body, input, select, textarea, option, video, audio, iframe, object, embed") || !kikori.isVisible(el)) return "skip";
+        // 押して実行する部品は、ドラッグを示す指定がなければ押さない。
+        const ACTIVATED =
+          "a[href], button, summary, label, [role='button'], [role='link'], [role='menuitem'], [role='menuitemcheckbox'], [role='menuitemradio'], [role='tab'], [role='option'], [role='checkbox'], [role='radio'], [role='switch'], [role='treeitem']";
+        if (el.closest(ACTIVATED)) {
+          const style = getComputedStyle(el);
+          if (!/^(grab|grabbing|move|all-scroll)$|-resize$/.test(style.cursor) && style.touchAction !== "none") return "control";
+        }
+        // なめらかにスクロールする指定があっても、すぐに動かす。位置は、次の描画のあとで測る。
+        el.scrollIntoView({ block: "center", inline: "center", behavior: "instant" });
+        // 要素そのもの、中の要素、隣の要素を見張る。つまみの隣にある目盛りのように、位置を表すものが別の要素のこともある。
+        const siblings = Array.from(el.parentElement?.children ?? []).filter((other) => other !== el);
+        (window as unknown as { __kikoriDrag?: Element[] }).__kikoriDrag = [el, ...Array.from(el.querySelectorAll("*")).slice(0, 40), ...siblings.slice(0, 10)];
+        return "ready";
+      }, selector);
+      if (state === "control") controls++;
+      if (state !== "ready") continue;
+      const start = await page.evaluate(async () => {
+        await new Promise<void>((resolve) => {
+          const timer = setTimeout(resolve, 100);
+          requestAnimationFrame(() => {
+            clearTimeout(timer);
+            resolve();
+          });
+        });
+        const el = (window as unknown as { __kikoriDrag?: Element[] }).__kikoriDrag?.[0];
+        if (!el) return null;
+        const rect = el.getBoundingClientRect();
+        const x = rect.left + rect.width / 2;
+        const y = rect.top + rect.height / 2;
+        const hit = document.elementFromPoint(x, y);
+        if (!hit || !(hit === el || el.contains(hit))) return null;
+        // 要素の外で、ポインタを離せる場所を探す。
+        const spots: [number, number][] = [
+          [rect.left - 8, y],
+          [rect.right + 8, y],
+          [x, rect.top - 8],
+          [x, rect.bottom + 8],
+        ];
+        const outside = spots.find(([sx, sy]) => {
+          if (sx < 1 || sy < 1 || sx > innerWidth - 1 || sy > innerHeight - 1) return false;
+          const under = document.elementFromPoint(sx, sy);
+          return under !== null && !el.contains(under);
+        });
+        return { x, y, outside: outside ?? null };
+      });
+      if (!start) {
+        unexamined++;
+        continue;
+      }
+      tried++;
+      const { x, y } = start;
+      await page.mouse.move(x, y);
+      const rest = await measure();
+      // ボタンを押さずに動かす。ここで動くものは、ポインタの位置を示す飾りなどで、ドラッグではない。
+      await page.mouse.move(x + DRAG_PX, y + DRAG_PX, { steps: 2 });
+      const hovered = await measure();
+      await page.mouse.move(x, y, { steps: 2 });
+      if (shifted(rest, hovered)) continue;
+
+      let moved = -1;
+      let stirred = false;
+      await page.mouse.down();
+      try {
+        let home = await measure();
+        await page.mouse.move(x + DRAG_PX, y + DRAG_PX, { steps: 4 });
+        stirred = shifted(home, await measure());
+        if (stirred) {
+          await page.mouse.move(x, y, { steps: 4 });
+          home = await measure();
+          for (const [dx, dy] of DIRECTIONS) {
+            await page.mouse.move(x + dx * DRAG_PX, y + dy * DRAG_PX, { steps: 4 });
+            const away = await measure();
+            await page.mouse.move(x, y, { steps: 4 });
+            const back = await measure();
+            moved = home.findIndex(([hx, hy], i) => {
+              const a = away[i];
+              const b = back[i];
+              if (!a || !b) return false;
+              const along = (a[0] - hx) * dx + (a[1] - hy) * dy;
+              return along >= DRAG_PX / 2 && Math.abs(b[0] - hx) <= 8 && Math.abs(b[1] - hy) <= 8;
+            });
+            if (moved >= 0) break;
+            home = back;
+          }
+        }
+      } finally {
+        // 離すとクリックになることがある。ページの処理に届く前に止める。
+        await page.evaluate(() => {
+          const stop = (event: Event): void => {
+            event.stopImmediatePropagation();
+            event.preventDefault();
+          };
+          window.addEventListener("click", stop, { capture: true, once: true });
+          setTimeout(() => window.removeEventListener("click", stop, { capture: true }), 300);
+        });
+        if (!stirred && start.outside) await page.mouse.move(start.outside[0], start.outside[1]);
+        await page.mouse.up();
+      }
+      if (moved < 0) continue;
+      const movedSelector = await page.evaluate((index) => {
+        const el = (window as unknown as { __kikoriDrag?: Element[] }).__kikoriDrag?.[index];
+        return el ? window.__kikori.selector(el) : null;
+      }, moved);
+      found.push({ selector, events, moved: movedSelector ?? selector });
+    }
+  } finally {
+    await page.mouse.move(0, 0).catch(() => undefined);
+    await page.evaluate(() => delete (window as unknown as { __kikoriDrag?: Element[] }).__kikoriDrag).catch(() => undefined);
+  }
+  return { found, truncated, controls, unexamined };
+}
+
+/**
+ * ドラッグで操作する要素を、2.5.7 の要確認にする。
+ * 失敗例 F108 は、ドラッグでしか操作できない機能を、1 回のクリックやタップで操作する手段がないときに失敗とする。
+ * その手段は、別の部品でもよい (達成方法 G219 の、並べ替えの矢印や、値を入れる入力欄)。クリックした位置へ動く作りのこともある。
+ * ドラッグが不可欠な操作は、達成基準の例外にあたる。どれも機械的には確かめられないので、不適合にはしない。
+ * そばにボタンや入力欄があれば、代わりの手段の候補として伝える。同じ操作になるかは、押して確かめていない。
+ * そばのボタンが何をするかは分からず、押すと関係のない操作を実行するおそれがあるため。
+ * https://www.w3.org/WAI/WCAG22/Techniques/failures/F108
+ * https://www.w3.org/WAI/WCAG22/Techniques/general/G219
+ */
+async function draggingFindings(page: Page, targets: DragTarget[]): Promise<Finding[]> {
+  if (targets.length === 0) return [];
+  const alternatives = await page
+    .evaluate(
+      (list) => {
+        const kikori = window.__kikori;
+        const CONTROL = "button, [role='button'], input:not([type='hidden']), select, textarea, [role='spinbutton'], [role='textbox']";
+        const clean = (value: string | null | undefined): string => (value ?? "").replace(/\s+/g, " ").trim().slice(0, 60);
+        return list.map(({ selector, moved }) => {
+          const el = document.querySelector(selector);
+          if (!el) return [];
+          const own = [el, moved ? document.querySelector(moved) : null].filter((node): node is Element => node !== null);
+          const usable = (control: Element): boolean => !own.some((node) => node === control || control.contains(node)) && !control.matches(":disabled") && kikori.isVisible(control);
+          const ids = new Set(own.map((node) => node.id).filter(Boolean));
+          const controlling = Array.from(document.querySelectorAll("[aria-controls]")).filter((control) => (control.getAttribute("aria-controls") ?? "").split(/\s+/).some((id) => ids.has(id)));
+          const siblingsOf = (node: Element | null): Element[] => (node?.parentElement && node.parentElement !== document.body ? Array.from(node.parentElement.children) : []);
+          const nearby = [...el.querySelectorAll(CONTROL), ...[...siblingsOf(el), ...siblingsOf(el.parentElement)].filter((node) => node.matches(CONTROL))];
+          const picked = new Map<Element, "aria-controls" | "nearby">();
+          for (const control of controlling) if (usable(control)) picked.set(control, "aria-controls");
+          for (const control of nearby) if (usable(control) && !picked.has(control)) picked.set(control, "nearby");
+          return [...picked]
+            .sort(([a], [b]) => (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1))
+            .slice(0, 6)
+            .map(([control, relation]) => ({
+              selector: kikori.selector(control),
+              text: clean(control.getAttribute("aria-label") ?? (control as HTMLElement).innerText ?? (control as HTMLInputElement).value),
+              relation,
+            }));
+        });
+      },
+      targets.map(({ selector, moved }) => ({ selector, moved })),
+    )
+    .catch((): DragAlternative[][] => targets.map(() => []));
+  return targets.map((target, index): Finding => {
+    const types = target.events;
+    const found: DragAlternative[] = alternatives[index] ?? [];
+    const names = found.map((a) => a.selector);
+    const what =
+      target.moved === null
+        ? tr(`ドラッグで操作する要素です (${types.join("、")})。`, `This element is operated by dragging (${types.join(", ")}).`)
+        : tr(
+            `押したままポインタを動かすと、${target.moved === target.selector ? "この要素" : target.moved} がポインタに付いて動きました (${types.join("、")})。ドラッグで操作する部品です。`,
+            `While the pointer was held down and moved, ${target.moved === target.selector ? "this element" : target.moved} followed it (${types.join(", ")}). It is operated by dragging.`,
+          );
+    const ask = tr("ドラッグせずに、1 回のクリックやタップでも同じ操作ができるか確認してください。", "Check that the same thing can be done without dragging, with a single click or tap.");
+    const alternative =
+      found.length > 0
+        ? tr(
+            `そばに、代わりになりそうな部品があります (${names.join("、")})。同じ操作がこれらでできれば、ドラッグの代わりになります (達成方法 G219)。同じ操作になるかは、確かめていません。`,
+            `There are controls beside it that may be the alternative (${names.join(", ")}). If they do the same thing, they replace dragging (technique G219). Whether they do was not tested.`,
+          )
+        : tr(
+            "そばに、代わりになりそうなボタンや入力欄は見つかりませんでした。クリックした位置へ動く作りや、離れた場所の部品が代わりになることもあります。",
+            "No button or field that may be the alternative was found beside it. Moving to the clicked position, or a control elsewhere on the page, can also be the alternative.",
+          );
+    const exception = tr("ドラッグが不可欠な操作は、例外です。", "Dragging that is essential is an exception.");
+    return {
+      sc: SC.dragging,
+      severity: "review",
+      selector: target.selector,
+      message: [what, ask, alternative, exception].join(tr("", " ")),
+      details: { events: types, ...(target.moved ? { moved: target.moved } : {}), alternatives: found },
+    };
+  });
 }
 
 /** 新しいウィンドウを開いたこと、開くと示していないリンクを、3.2.5 と 2.2.4 の指摘にする。 */
@@ -686,6 +1141,127 @@ async function probeInputs(
   return { findings, notes, complete };
 }
 
+function boundaryDoubt(doubt: BoundaryDoubt): string {
+  switch (doubt) {
+    case "inactive":
+      return tr("この欄は、aria-disabled や readonly によって操作できない状態かもしれません。操作できない部品は、1.4.11 の対象外です。", " The field may be inactive through aria-disabled or readonly. Inactive components are exempt from 1.4.11.");
+    case "content":
+      return tr("欄の中に、値、プレースホルダー、選択肢などの表示があります。それが欄の存在を示していれば、境界は必須ではありません。", " The field shows a value, a placeholder or options. If that content shows that the field is there, the boundary is not required.");
+    case "label":
+      return tr("欄には見えるラベルがあります。ラベルが欄の存在を示していれば、境界は必須ではありません。", " The field has a visible label. If the label shows that the field is there, the boundary is not required.");
+    case "wrapper":
+      return tr("欄を囲む要素が、枠線や影を持っています。それが欄の範囲を示しているかもしれません。", " An element enclosing the field has a border or a shadow, which may show the extent of the field.");
+    case "ua-default":
+      return tr("枠線と背景は、ブラウザの既定の見た目のままです。作成者が見た目を変えていない部品は、1.4.11 の対象外です。", " The border and background are the browser's default appearance. Components whose appearance the author has not modified are exempt from 1.4.11.");
+    case "nearby":
+      return tr("欄の近く (同じ行と、そのすぐ上と下) に、3:1 以上の差がある表示があります。ラベルなど、欄の位置を示すものかもしれません。", " Something near the field (in the same row, or just above or below it) differs by 3:1 or more. It may be a label or something else that shows where the field is.");
+    case "unmeasured":
+      return tr("欄の周りの画面を測れなかったため、近くに手がかりがないかを確かめられませんでした。", " The area around the field could not be measured, so whether something near it identifies it is unknown.");
+  }
+}
+
+/**
+ * 境界のコントラストが足りない入力欄について、不適合と言い切れない事情が残っていないかを確かめ、doubts に足す。
+ *
+ * 1.4.11 が求めるのは、部品を見分けるのに欠かせない視覚的な情報のコントラスト。
+ * 操作できない部品と、作成者が見た目を変えていない部品は対象外になる。
+ * https://www.w3.org/WAI/WCAG22/Understanding/non-text-contrast.html の図 45 は、不適合の例として次の欄を挙げる。
+ * ラベルなどの手がかりがなく、薄い枠線だけが存在を示す欄である。
+ * 同じ文書の「Boundaries」は、見える内容が部品の存在を示していれば、境界は必須ではないとする。
+ * そこで、図 45 と同じ状況だと確かめられたときだけ、不適合にする。
+ */
+async function confirmBoundaries(page: Page, controls: StaticReport["lowContrastControls"]): Promise<void> {
+  const candidates = controls.filter((control) => control.doubts.length === 0);
+  if (candidates.length === 0) return;
+  const authored = await authorStyledBoundaries(page, candidates.map((control) => control.selector)).catch(() => null);
+  const scroll = await page.evaluate(() => ({ x: window.scrollX, y: window.scrollY }));
+  for (const [index, control] of candidates.entries()) {
+    // 作成者の指定が見つからなければ、例外にあたるかもしれない。読み取れなかった場合も同じに扱う。
+    if (authored?.[index] !== true) {
+      control.doubts.push("ua-default");
+      continue;
+    }
+    const spread = await contrastAround(page, control.selector).catch(() => null);
+    if (spread === null) control.doubts.push("unmeasured");
+    else if (spread >= 3) control.doubts.push("nearby");
+  }
+  await page.evaluate(({ x, y }) => window.scrollTo({ left: x, top: y, behavior: "instant" }), scroll).catch(() => undefined);
+}
+
+/**
+ * 作成者のスタイルが、要素の枠線、背景、appearance のどれかを指定しているかを、要素ごとに返す。
+ * 算出された値は既定のスタイルと作成者のスタイルを区別しないので、適用された規則の出どころを読む。
+ */
+async function authorStyledBoundaries(page: Page, selectors: string[]): Promise<(boolean | null)[]> {
+  const BOUNDARY = /^(border|background|appearance$|-webkit-appearance$|all$)/;
+  const cdp = await page.context().newCDPSession(page);
+  try {
+    await cdp.send("DOM.enable");
+    await cdp.send("CSS.enable");
+    const { root } = await cdp.send("DOM.getDocument", { depth: 0 });
+    const results: (boolean | null)[] = [];
+    for (const selector of selectors) {
+      const { nodeId } = await cdp.send("DOM.querySelector", { nodeId: root.nodeId, selector }).catch(() => ({ nodeId: 0 }));
+      if (!nodeId) {
+        results.push(null);
+        continue;
+      }
+      const matched = await cdp.send("CSS.getMatchedStylesForNode", { nodeId });
+      const authorStyles = [matched.inlineStyle, ...(matched.matchedCSSRules ?? []).filter((match) => match.rule.origin === "regular").map((match) => match.rule.style)];
+      results.push(authorStyles.some((style) => style?.cssProperties.some((property) => BOUNDARY.test(property.name)) ?? false));
+    }
+    return results;
+  } finally {
+    await cdp.detach().catch(() => undefined);
+  }
+}
+
+/**
+ * 入力欄とその周りの画面で、いちばん明るい色といちばん暗い色のコントラスト比を返す。測れなければ null を返す。
+ * 3:1 に届かなければ、欄の境界も、ラベルやアイコンにあたるものも、はっきりとは見えていない。
+ * ラベルは、欄に関連付けられていなくても、見えていれば欄の存在を示す。そこで、ラベルが置かれる場所を広く測る。
+ * 横は、画面の幅いっぱい。同じ行の離れた位置にある項目名や説明が入る。
+ * 上は、欄の高さの 3 倍 (72px を下限にする)。欄の上に置く項目名や見出しが入る。
+ * 下は、欄の高さと同じ (24px を下限にする)。欄の下に置く説明が入る。
+ * これらの広さは WCAG の値ではない。広げるほど、不適合と言う場面が減る。
+ */
+async function contrastAround(page: Page, selector: string): Promise<number | null> {
+  const clip = await page.evaluate((target) => {
+    const el = document.querySelector(target);
+    if (!el) return null;
+    el.scrollIntoView({ block: "center", inline: "center", behavior: "instant" });
+    const rect = el.getBoundingClientRect();
+    const vw = document.documentElement.clientWidth;
+    const vh = document.documentElement.clientHeight;
+    // 欄の全体が画面に入っていなければ、測らない。
+    if (rect.width <= 0 || rect.height <= 0 || rect.left < 0 || rect.top < 0 || rect.right > vw || rect.bottom > vh) return null;
+    // 欄が別の要素に覆われていれば、写るのは欄ではない。
+    const hit = document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2);
+    if (hit !== el) return null;
+    const top = rect.top - Math.max(72, rect.height * 3);
+    const bottom = rect.bottom + Math.max(24, rect.height);
+    // 測りたい範囲が画面からはみ出し、その先にもページが続いていれば、測らない。横にスクロールするページも同じ。
+    const root = document.documentElement;
+    if ((top < 0 && window.scrollY > 0) || (bottom > vh && window.scrollY + vh < root.scrollHeight - 1) || root.scrollWidth > vw + 1) return null;
+    const y = Math.max(0, Math.floor(top));
+    return { x: 0, y, width: vw, height: Math.min(vh, Math.ceil(bottom)) - y };
+  }, selector);
+  if (!clip) return null;
+  const bitmap = decodePng(await page.screenshot({ clip, animations: "disabled", caret: "hide" }));
+  const channel = (value: number): number => {
+    const s = value / 255;
+    return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+  };
+  let darkest = 1;
+  let lightest = 0;
+  for (let i = 0; i < bitmap.data.length; i += 4) {
+    const luminance = 0.2126 * channel(bitmap.data[i]!) + 0.7152 * channel(bitmap.data[i + 1]!) + 0.0722 * channel(bitmap.data[i + 2]!);
+    if (luminance < darkest) darkest = luminance;
+    if (luminance > lightest) lightest = luminance;
+  }
+  return (lightest + 0.05) / (darkest + 0.05);
+}
+
 /** ブラウザ側で実行する。外側の変数は参照できない。 */
 function collectStatic(): StaticReport {
   const kikori = window.__kikori;
@@ -738,7 +1314,24 @@ function collectStatic(): StaticReport {
     }
     const best = candidates.map((c) => ({ ...c, ratio: ratio(c.color, around) })).sort((a, b) => b.ratio - a.ratio)[0]!;
     if (best.ratio < 3) {
-      lowContrastControls.push({ ...kikori.describe(el), ratio: best.ratio, boundary: best.label, background: `rgb(${around.slice(0, 3).join(", ")})` });
+      const doubts: StaticReport["lowContrastControls"][number]["doubts"] = [];
+      if (el.matches(":disabled, [aria-disabled='true'], [inert] *") || el.readOnly) doubts.push("inactive");
+      // select と日付の欄は、空でも選択肢や書式を表示する。
+      if (el.value !== "" || (el.placeholder ?? "").trim() !== "" || el.matches("select, input[type='date']")) doubts.push("content");
+      const labelledBy = (el.getAttribute("aria-labelledby") ?? "").split(/\s+/).map((id) => (id ? document.getElementById(id) : null));
+      const labels = [...Array.from(el.labels ?? []), ...labelledBy].filter((label): label is HTMLElement => label !== null);
+      if (labels.some((label) => kikori.isVisible(label) && (label.textContent ?? "").trim() !== "")) doubts.push("label");
+      // ほかの操作部品を含まない祖先は、この欄のための入れ物。その枠線や影は、欄の境界の役をしていることがある。
+      const CONTROLS = "a[href], button, input:not([type='hidden']), select, textarea, summary, [role='button'], [tabindex]";
+      for (let box = el.parentElement; box && box !== document.body && box.querySelectorAll(CONTROLS).length === 1; box = box.parentElement) {
+        const boxStyle = getComputedStyle(box);
+        const bordered = (["Top", "Right", "Bottom", "Left"] as const).some((side) => boxStyle[`border${side}Style`] !== "none" && parseFloat(boxStyle[`border${side}Width`]) > 0);
+        if (bordered || boxStyle.boxShadow !== "none" || boxStyle.outlineStyle !== "none") {
+          doubts.push("wrapper");
+          break;
+        }
+      }
+      lowContrastControls.push({ ...kikori.describe(el), ratio: best.ratio, boundary: best.label, background: `rgb(${around.slice(0, 3).join(", ")})`, doubts });
     }
   }
 
@@ -757,6 +1350,210 @@ function collectStatic(): StaticReport {
     if (box.width > 0 && box.height > 0 && getComputedStyle(effect.target).display !== "none") fastAnimations.push({ ...kikori.describe(effect.target), periodMs: period });
   }
 
+  // --- 3.3.8 / 3.3.9: 認知機能のテストの候補 ---
+  // 認知機能のテストは、覚える、書き写す、計算する、パズルを解くといった作業を指す。
+  // 氏名、メールアドレス、電話番号を入れることは、認知機能のテストに数えない。
+  // https://www.w3.org/WAI/WCAG22/Understanding/accessible-authentication-minimum.html
+  const collectCognitiveTests = (): CognitiveTest[] => {
+    const CAPTCHA_MARKUP =
+      "iframe[src*='recaptcha'], iframe[src*='hcaptcha'], iframe[src*='turnstile'], .g-recaptcha, .h-captcha, .cf-turnstile, [class*='captcha' i], [id*='captcha' i], img[alt*='captcha' i]";
+    // 「キャプチャ」だけでは、画面の写し (スクリーンキャプチャ) と区別できないので、数えない。
+    const CAPTCHA_NAME = [/画像認証|認証画像|キャプチャ認証/, /\bcaptcha\b/i];
+    const CAPTCHA_WORDING = [
+      ...CAPTCHA_NAME,
+      /ロボットではありません|ロボットではない/,
+      /画像(の中|内|の|に表示|に書かれ|に見え|で表示)[^。]{0,12}(文字|数字|英数字)/,
+      /\bnot a robot\b|\b(prove|verify|confirm) (that )?you(['’]re| are) (a )?human\b|\bare you (a )?human\b/i,
+      /\b(type|enter|input|write|copy|retype)\b[^.]{0,30}\b(characters?|letters?|text|numbers?|digits?|code|words?)\b[^.]{0,30}\b(in|from) the (image|picture)\b|\b(image|picture) verification\b|\b(security|verification) image\b/i,
+    ];
+    // 計算の問い。引き算と割り算の記号は、日付や番号の区切りにも使われるので、等号か疑問符が続くときだけ数える。
+    const ARITHMETIC = [
+      /\d+\s*[+＋×✕*＊÷]\s*\d+\s*(=|＝|は|の(答|こた)え|[?？])/,
+      /\d+\s*[-−－/／xX]\s*\d+\s*(=|＝|[?？])/,
+      /\d+\s*(足す|たす|引く|ひく|掛ける|かける|割る|わる)\s*\d+/,
+      /\b(\d+|zero|one|two|three|four|five|six|seven|eight|nine|ten)\s+(plus|minus|times|multiplied by|divided by)\s+(\d+|zero|one|two|three|four|five|six|seven|eight|nine|ten)\b/i,
+    ];
+    // パスワードなどの一部の文字を入れさせる問い (F109)。
+    // 「1 文字目は英字」「the first character must be a letter」のような入力の決まりは、問いではないので除く。
+    // 英語の first、second、last は氏名や電話番号の欄にも出るので、文字の単位に直接かかるときだけ数える。
+    const ORDINAL_EN = "(?:\\d+(?:st|nd|rd|th)|first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|last)";
+    const PARTIAL_JA = [/([0-9０-９]+|[一二三四五六七八九十]+)\s*(文字目|桁目|番目の(文字|数字|桁))(?!\s*(は(?!何|なん)|が|から|まで|以降))/];
+    const PARTIAL_EN = [
+      new RegExp(`\\b${ORDINAL_EN}(?:(?:\\s*,\\s*(?:and\\s+)?|\\s+and\\s+|\\s+or\\s+|\\s*&\\s*)${ORDINAL_EN})*\\s+(?:characters?|letters?|digits?)\\b(?!\\s+(?:must|should|has|have|needs?|cannot|can['’]?t|may|is|are)\\b)`, "i"),
+      /\b(characters?|letters?|digits?)\s+\d+(\s*(,\s*(and\s+)?|\s+and\s+|\s*&\s*)\d+)+/i,
+    ];
+    const SECRET = /パスワード|暗証|合言葉|合い言葉|あいことば|秘密|パスフレーズ|\b(pin|password|passcode|passphrase|passnumber|secret|memorable|security (word|code|number|phrase))\b/i;
+    // 「認証」だけでは、製品の認証や規格の認証の話と区別できないので、数えない。
+    const AUTH_WORDING = /ログイン|ログオン|サインイン|本人確認|[2２二]\s*(段階|要素)認証|多要素認証|\b(log ?in|log ?on|sign ?in|authenticat\w*|two[- ]factor|2fa|verify your identity)\b/i;
+    // 利用者を見分ける項目や、認証と関係のない項目。認知機能のテストに数えない。
+    const IDENTIFIER = /user|login|mail|account|name|phone|tel|address|zip|postal|search|keyword|ユーザー|メール|アカウント|会員|番号|店番|名|電話|住所|郵便|検索|キーワード|\bid\b/i;
+    // 画像の代替テキストが、コードや文字を表すと述べている。
+    const CODE_ALT = /コード|文字|数字|\b(code|characters?|letters?|digits?|verif\w*)\b/i;
+
+    const clean = (value: string | null | undefined): string => (value ?? "").replace(/\s+/g, " ").trim();
+    const byIds = (ids: string | null): string =>
+      (ids ?? "")
+        .split(/\s+/)
+        .map((id) => (id ? clean(document.getElementById(id)?.textContent) : ""))
+        .join(" ");
+    const match = (patterns: RegExp[], value: string): string => {
+      for (const pattern of patterns) {
+        const m = pattern.exec(value);
+        if (m) return m[0].slice(0, 60);
+      }
+      return "";
+    };
+
+    const FIELDS = "input:not([type='hidden']):not([type='submit']):not([type='button']):not([type='reset']):not([type='image']):not([type='file']):not([type='radio']), select";
+    type Field = HTMLInputElement | HTMLSelectElement;
+    const fieldsIn = (root: ParentNode): Field[] => Array.from(root.querySelectorAll<Field>(FIELDS)).filter((el) => !el.disabled && kikori.isVisible(el));
+
+    // 認証の文脈。同じフォームにパスワードなどの欄があれば "field"、ログインの文言だけがあれば "wording" を返す。
+    // form 要素などで囲まれていない入力欄は、どこまでが同じフォームか分からないので、文脈なしとする。
+    // フォームの外の見出しとタイトルは、フォームが 1 つだけのページで見る。
+    type Context = "field" | "wording" | "";
+    const pageWording = document.forms.length === 1 ? `${document.title} ${Array.from(document.querySelectorAll("h1")).map((el) => el.textContent).join(" ")}` : "";
+    const contextCache = new Map<Element, Context>();
+    const authContext = (el: Element): Context => {
+      const scope = el.closest("form, [role='form'], dialog, [role='dialog']");
+      if (scope === null) return "";
+      const cached = contextCache.get(scope);
+      if (cached !== undefined) return cached;
+      const said = [
+        scope.getAttribute("aria-label"),
+        byIds(scope.getAttribute("aria-labelledby")),
+        ...Array.from(scope.querySelectorAll("button, input[type='submit'], input[type='button'], legend, h1, h2, h3, h4, h5, h6, [role='heading']")).map(
+          (item) => `${item.textContent ?? ""} ${item.getAttribute("value") ?? ""} ${item.getAttribute("aria-label") ?? ""}`,
+        ),
+        scope instanceof HTMLFormElement ? pageWording : "",
+      ].join(" ");
+      const hasField = Array.from(scope.querySelectorAll("input[type='password'], [autocomplete~='current-password'], [autocomplete~='one-time-code'], [autocomplete~='webauthn']")).some((item) =>
+        kikori.isVisible(item),
+      );
+      const found: Context = hasField ? "field" : AUTH_WORDING.test(said) ? "wording" : "";
+      contextCache.set(scope, found);
+      return found;
+    };
+
+    // 入力欄と同じ行にあたる祖先。ほかの入力欄を含まない範囲で、いちばん外側のものを選ぶ。
+    const rowOf = (field: Field): Element | null => {
+      let row: Element | null = null;
+      for (let cur = field.parentElement, depth = 0; cur && depth < 3; cur = cur.parentElement, depth++) {
+        if (["FORM", "BODY", "MAIN", "FIELDSET", "SECTION", "ARTICLE", "TABLE", "TBODY"].includes(cur.tagName)) break;
+        if (fieldsIn(cur).length !== 1 || cur.querySelector("textarea") !== null) break;
+        if (clean((cur as HTMLElement).innerText).length > 300) break;
+        row = cur;
+      }
+      return row;
+    };
+    const altsIn = (root: Element): string =>
+      Array.from(root.querySelectorAll("img[alt], [role='img'][aria-label], iframe[title]"))
+        .map((img) => img.getAttribute("alt") ?? img.getAttribute("aria-label") ?? img.getAttribute("title") ?? "")
+        .join(" ");
+    // 入力欄の説明にあたる文言。ラベルが行に含まれるときのように、同じ文言が重なるものは 1 つにまとめる。
+    const wordingOf = (field: Field, row: Element | null): string => {
+      const parts = [
+        ...Array.from(field.labels ?? []).map((label) => `${label.innerText} ${altsIn(label)}`),
+        field.getAttribute("aria-label"),
+        byIds(field.getAttribute("aria-labelledby")),
+        byIds(field.getAttribute("aria-describedby")),
+        field.getAttribute("placeholder"),
+        field.getAttribute("title"),
+        row ? `${(row as HTMLElement).innerText} ${altsIn(row)}` : "",
+      ]
+        .map(clean)
+        .filter((part) => part !== "");
+      return parts.filter((part, index) => !parts.some((other, at) => at !== index && (other.length > part.length || (other.length === part.length && at < index)) && other.includes(part))).join(" ");
+    };
+    // 文字を読ませる画像でありうる画像。小さなアイコンと、リンクやボタンの中の画像は除く。
+    // 代替テキストが別の内容を説明している画像も除く。大きさのしきい値は目安で、WCAG の数値ではない。
+    const pictureIn = (root: Element): Element | null =>
+      Array.from(root.querySelectorAll("img, canvas")).find((img) => {
+        const box = img.getBoundingClientRect();
+        if (box.width < 48 || box.height < 16 || !kikori.isVisible(img) || img.closest("a, button") !== null) return false;
+        const alt = clean(img.getAttribute("alt") ?? img.getAttribute("aria-label") ?? (img instanceof HTMLCanvasElement ? img.textContent : ""));
+        return alt === "" || CODE_ALT.test(alt);
+      }) ?? null;
+    // autocomplete で目的が示された入力欄。section-* などの修飾は除いて見る。
+    const purposeOf = (field: Field): string =>
+      (field.getAttribute("autocomplete") ?? "")
+        .toLowerCase()
+        .split(/\s+/)
+        .filter((token) => token !== "" && token !== "on" && token !== "off" && !/^(section-.*|shipping|billing|home|work|mobile|fax|pager|webauthn)$/.test(token))
+        .join(" ");
+
+    // 一部の文字を求める文言。日本語は、秘密の語か認証の文脈があれば数える。英語は、秘密の語があるときだけ数える。
+    const partialIn = (wording: string, context: Context): string => {
+      const secret = SECRET.test(wording);
+      return (secret || context !== "" ? match(PARTIAL_JA, wording) : "") || (secret ? match(PARTIAL_EN, wording) : "");
+    };
+
+    const LIMIT = 20;
+    const found: CognitiveTest[] = [];
+    const covered: Element[] = [];
+    const isCovered = (el: Element): boolean => covered.some((item) => item === el || item.contains(el));
+    const add = (el: Element, kind: CognitiveTest["kind"], matched: string, cover: Element | null = null): void => {
+      found.push({ ...kikori.describe(el), kind, matched, authContext: authContext(el) !== "" });
+      covered.push(el);
+      if (cover) covered.push(cover);
+    };
+
+    for (const el of document.querySelectorAll(CAPTCHA_MARKUP)) {
+      if (found.length >= LIMIT) break;
+      if (!isCovered(el)) add(el, "captcha-markup", "");
+    }
+    // F109 の例のように、枠の説明で一部の文字を求め、文字ごとに入力欄を分けた形。枠をまとめて 1 件にする。
+    for (const group of document.querySelectorAll("fieldset")) {
+      if (found.length >= LIMIT) break;
+      if (isCovered(group) || fieldsIn(group).length === 0) continue;
+      const legend = clean(group.querySelector(":scope > legend")?.textContent);
+      const matched = partialIn(legend, authContext(group));
+      if (matched !== "") add(group, "partial-secret", matched);
+    }
+    for (const field of fieldsIn(document)) {
+      if (found.length >= LIMIT) break;
+      if (isCovered(field)) continue;
+      const row = rowOf(field);
+      if (row && covered.some((item) => row.contains(item))) continue;
+      const wording = wordingOf(field, row);
+      const context = authContext(field);
+      const purpose = purposeOf(field);
+
+      // 新しいパスワードや氏名のように、目的が示された欄の説明は、入力の決まりを述べたものとみなす。
+      if (purpose === "" || purpose === "current-password" || purpose === "one-time-code") {
+        const partial = partialIn(wording, context);
+        if (partial !== "") {
+          add(field, "partial-secret", partial, row);
+          continue;
+        }
+      }
+      const captcha = match(CAPTCHA_WORDING, wording);
+      if (captcha !== "") {
+        add(field, "captcha-wording", captcha, row);
+        continue;
+      }
+      // 計算の問いは、認証の文脈があるフォームでだけ数える。計算の練習のようなページを候補にしないため。
+      const sum = match(ARITHMETIC, wording);
+      if (sum !== "" && context !== "") {
+        add(field, "arithmetic", sum, row);
+        continue;
+      }
+      // パスワードなどの欄があるフォームで、目的の分からない文字の入力欄の隣に、説明のない画像がある形。
+      const plain = field instanceof HTMLInputElement && field.type === "text" && purpose === "";
+      if (plain && context === "field" && row && !IDENTIFIER.test(`${field.id} ${field.getAttribute("name") ?? ""} ${wording}`) && pictureIn(row)) {
+        add(field, "image-beside-field", "", row);
+      }
+    }
+    // 入力欄と離れた場所にあり、代替テキストなどが CAPTCHA を名乗る画像。
+    for (const img of document.querySelectorAll("img[alt], [role='img'][aria-label], iframe[title]")) {
+      if (found.length >= LIMIT) break;
+      if (isCovered(img) || !kikori.isVisible(img)) continue;
+      const matched = match(CAPTCHA_NAME, clean(img.getAttribute("alt") ?? img.getAttribute("aria-label") ?? img.getAttribute("title")));
+      if (matched !== "") add(img, "captcha-wording", matched);
+    }
+    return found;
+  };
+
   const LIVE = "[role='status'], [role='alert'], [role='log'], [aria-live]:not([aria-live='off']), output";
   const STATUS_NAME = /(^|[-_\s])(toast|snackbar|alert|error|notification|notice|status|flash)([-_\s]|$)/i;
   const statusCandidates = Array.from(document.body.querySelectorAll("*"))
@@ -772,6 +1569,7 @@ function collectStatic(): StaticReport {
     liveRegions: document.querySelectorAll(LIVE).length,
     statusCandidates,
     hasScriptsOrForms: document.scripts.length > 0 || document.querySelector("form, input, select, textarea") !== null,
+    hasScripts: document.scripts.length > 0 || Array.from(document.querySelectorAll("*")).some((el) => el.getAttributeNames().some((name) => name.startsWith("on"))),
     draggable: Array.from(document.querySelectorAll("[draggable='true']")).filter((el) => kikori.isVisible(el)).slice(0, 30).map((el) => kikori.selector(el)),
     passwordFields: Array.from(document.querySelectorAll<HTMLInputElement>("input[type='password']"))
       .filter((el) => !el.disabled)
@@ -781,9 +1579,7 @@ function collectStatic(): StaticReport {
         const pasteBlocked = !el.dispatchEvent(probe);
         return { ...kikori.describe(el), text: (el.labels?.[0]?.innerText ?? el.getAttribute("aria-label") ?? "").trim().slice(0, 80), autocompleteOff: el.getAttribute("autocomplete") === "off", pasteBlocked };
       }),
-    captchas: Array.from(document.querySelectorAll("iframe[src*='recaptcha'], iframe[src*='hcaptcha'], iframe[src*='turnstile'], .g-recaptcha, .h-captcha, .cf-turnstile, [class*='captcha' i], [id*='captcha' i], img[alt*='captcha' i]"))
-      .slice(0, 10)
-      .map(kikori.describe),
+    cognitiveTests: collectCognitiveTests(),
     formControls: document.querySelectorAll("select, input:not([type='hidden']):not([type='submit']):not([type='button']):not([type='reset']):not([type='image']):not([type='file']), textarea").length,
     customControls: document.querySelectorAll("[role='textbox'], [role='searchbox'], [role='combobox'], [role='listbox'], [role='spinbutton'], [role='slider'], [role='checkbox'], [role='radio'], [role='switch'], [role='menuitemcheckbox'], [role='menuitemradio'], [contenteditable='true'], [contenteditable='']").length,
     newWindowLinks: Array.from(document.querySelectorAll<HTMLAnchorElement | HTMLAreaElement>("a[href][target], area[href][target]"))

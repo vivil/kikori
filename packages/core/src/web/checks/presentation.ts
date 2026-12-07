@@ -1,10 +1,14 @@
 import type { Page } from "playwright";
 import { tr } from "../../i18n.js";
-import { judgeMedia, probeMedia } from "../media.js";
+import { judgeLanguage, probeLanguage } from "../language.js";
+import { judgeMedia, probeMedia, type MediaInfo } from "../media.js";
 import { withPage } from "../page.js";
 import { probePseudoHeadings } from "../pseudoHeadings.js";
+import { hasPurposeTargets, probePurpose } from "../purpose.js";
 import { isExperimental } from "../settings.js";
+import { unexamined } from "../unexamined.js";
 import { watchStreams } from "../streams.js";
+import { probeWriting, writingCriteria } from "../writing.js";
 import { changedRegions, decodePng, type Region } from "../pixels.js";
 import { SC, summarize, type CheckResult, type Finding } from "../../types.js";
 import type { ElementInfo } from "../helpers.js";
@@ -40,15 +44,84 @@ interface StaticReport {
   /** 24 × 24px に届かず、周りとの間隔も足りないターゲット */
   crowdedTargets: SmallTarget[];
   textBlocks: TextBlock[];
-  autoplay: (ElementInfo & { hasControls: boolean; seconds: number | null; pageHasButtons: boolean })[];
+  autoplay: AutoplayMedia[];
   hasMedia: boolean;
   hasFormControls: boolean;
   /** input、select、textarea か、contenteditable の要素があるか。autocomplete を調べられるのは、これらだけ。 */
   hasNativeFields: boolean;
   /** 利用者が値を入力または選択する、見えていて操作できる欄があるか。ボタンだけのフォームは含めない。 */
   hasInputFields: boolean;
+  /** 見えていて操作できる欄と、見えている送信ボタンのある form 要素があるか。実験的な検査 form-errors が送信してみるのは、そのフォームだけ。 */
+  hasSubmittableForms: boolean;
+  /** video 要素か audio 要素があるか。実験的な検査 media が調べるのは、この 2 つだけ。iframe の中は調べない。 */
+  hasMediaElements: boolean;
+  /** script 要素か、on で始まる属性があるか */
+  hasScripts: boolean;
+  /** lang が ja の部分に、文章があるか。実験的な検査 ja-reading が調べるのは、その部分だけ。 */
+  hasJapanese: boolean;
   /** 個人の情報を集めていそうなのに、autocomplete の指定がない入力欄 */
   missingAutocomplete: (ElementInfo & { hint: string })[];
+  /** autocomplete の値が、type の表す目的と合わない入力欄 (type が email か url の欄) */
+  mismatchedAutocomplete: (ElementInfo & { type: string; autocomplete: string })[];
+  /** 欄を示す、画面に見える手がかりが、プレースホルダーだけの入力欄 */
+  placeholderOnly: (ElementInfo & { placeholder: string })[];
+  /** プレースホルダーのある欄のうち、周りを調べきれなかった数 */
+  placeholderUnexamined: number;
+}
+
+/** autoplay 属性があり、ミュートされていない動画と音声 */
+interface AutoplayMedia extends ElementInfo {
+  hasControls: boolean;
+  /** 再生が続く長さ (秒)。繰り返し再生は Infinity。読めないときは null。 */
+  seconds: number | null;
+  /** リンク、フォームの部品、埋め込みなど、音を止める手段になりうる要素がページにあるか */
+  pageHasButtons: boolean;
+  /** ページにスクリプトがあるか。on で始まる属性の処理も含む。 */
+  pageHasScripts: boolean;
+}
+
+/**
+ * 自動で再生され、controls 属性のないメディアについて、1.4.2 の指摘を作る。
+ *
+ * 1.4.2 は、3 秒を超えて自動で鳴る音に、止める手段か音量を変える手段を求める。
+ * 失敗例 F93 (https://www.w3.org/WAI/WCAG22/Techniques/failures/F93) は、次のすべてにあたるものを不適合とする。
+ * 音声トラックがある。3 秒を超える。autoplay 属性がある。muted 属性がない。止める操作部品も命令もない。
+ * このすべてを機械的に確かめられたときだけ、不適合にする。1 つでも確かめられなければ、その理由を添えて確認を求める。
+ * 3 秒以内に終わる音は、達成方法 G60 にあたるので指摘しない。
+ */
+function audioControlFindings(autoplay: AutoplayMedia[], probed: MediaInfo[]): Finding[] {
+  const findings: Finding[] = [];
+  for (const media of autoplay) {
+    const track = probed.find((item) => item.selector === media.selector);
+    // 音声トラックがない動画と、無音と確かめられた動画からは、音が出ない。
+    if (media.tag === "video" && (track?.hasAudioTrack === false || track?.audioSilent === true)) continue;
+    // スクリプトがなければ、終わった音がもう一度鳴ることはない。
+    if (media.seconds !== null && media.seconds <= 3 && !media.pageHasScripts) continue;
+
+    const doubts: string[] = [];
+    if (media.tag === "video" && !(track?.hasAudioTrack === true && track.audioSilent === false)) doubts.push(tr("動画に聞こえる音が入っているかを、確かめられませんでした。", "Whether the video has audible sound could not be confirmed."));
+    if (media.seconds === null) doubts.push(tr("再生が続く長さを読み取れませんでした。", "How long it plays could not be read."));
+    else if (media.seconds <= 3) doubts.push(tr(`メディアの長さは ${media.seconds.toFixed(1)} 秒ですが、スクリプトが繰り返し再生するかもしれません。`, `The media lasts ${media.seconds.toFixed(1)} seconds, but a script may play it again.`));
+    if (media.pageHasButtons) doubts.push(tr("ページにリンクや操作部品があり、その中に音を止める手段があるかもしれません。", "The page has links or controls, and one of them may be a way to stop the sound."));
+    if (media.pageHasScripts) doubts.push(tr("ページにスクリプトがあり、音を 3 秒以内に止めたり、止める手段を用意したりしているかもしれません。", "The page has scripts, which may stop the sound within 3 seconds or provide a way to stop it."));
+    const certain = doubts.length === 0;
+    findings.push({
+      sc: SC.audioControl,
+      severity: certain ? "fail" : "review",
+      selector: media.selector,
+      message: certain
+        ? tr(
+            "音が自動で再生され、3 秒を超えて続きます。controls 属性がなく、ページには止めるための操作部品もスクリプトもありません。停止や音量調整の手段を用意してください。",
+            "Sound plays automatically for more than 3 seconds. There is no controls attribute, and the page has neither a control nor a script that could stop it. Provide a way to stop it or adjust its volume.",
+          )
+        : tr(
+            `音声つきのメディアが自動で再生され、controls 属性もありません。${doubts.join("")}3 秒を超えて鳴り、止める手段も音量を変える手段もなければ、不適合です。`,
+            `Media with sound plays automatically and has no controls attribute. ${doubts.join(" ")} If it sounds for more than 3 seconds with no way to stop it or change its volume, this fails.`,
+          ),
+      details: { seconds: media.seconds !== null && Number.isFinite(media.seconds) ? Math.round(media.seconds) : null, pageHasButtons: media.pageHasButtons, pageHasScripts: media.pageHasScripts },
+    });
+  }
+  return findings;
 }
 
 interface MovingElement extends ElementInfo {
@@ -78,6 +151,13 @@ export async function checkPresentation(options: PresentationOptions): Promise<C
     // 1.3.1: 見出しのように目立たせてあるのに、見出しとしてマークアップされていない文字の候補。
     // 見出しかどうかは見た目だけでは決められないので、候補があるときだけ判断待ちにする。指摘にはしない。
     const pseudoHeadings = await probePseudoHeadings(page);
+    // レベル AAA の達成基準のうち、内容を読まないと決められないもの。対象になる内容があるときだけ判断待ちにする。指摘にはしない。
+    // 文章の段落があれば 3.1.3 と 3.1.5、段落が続けば 2.4.10、略語の候補があれば 3.1.4、領域やアイコンや操作部品があれば 1.3.6。
+    const fromContent = [...writingCriteria(await probeWriting(page)), ...(hasPurposeTargets(await probePurpose(page)) ? ["1.3.6"] : [])];
+    // 3.1.1、3.1.2: lang 属性の言語と、文章の文字の種類が合わない箇所。決められないときは何も出さず、判断に任せる。
+    const language = judgeLanguage(await probeLanguage(page));
+    findings.push(...language.findings);
+    notes.push(...language.notes);
 
     for (const target of report.smallTargets.slice(0, MAX_REPORTED)) {
       findings.push({
@@ -154,29 +234,6 @@ export async function checkPresentation(options: PresentationOptions): Promise<C
       }
     }
 
-    for (const media of report.autoplay) {
-      // controls 属性があれば、利用者は止められる。指摘しない。
-      if (media.hasControls) continue;
-      // 音声の要素が 3 秒を超えて鳴り、止めるためのボタンもページにないときは、不適合と判断する。
-      // 動画は音声を含まないことがあり、長さが分からないものもあるので、確認を求めるにとどめる。
-      const certain = media.tag === "audio" && !media.pageHasButtons && media.seconds !== null && media.seconds > 3;
-      findings.push({
-        sc: SC.audioControl,
-        severity: certain ? "fail" : "review",
-        selector: media.selector,
-        message: certain
-          ? tr(
-              `音声が自動で再生され、3 秒を超えて続きます。controls 属性も、止めるためのボタンもありません。停止や音量調整の手段を用意してください。`,
-              `Audio plays automatically for more than 3 seconds, and there is neither a controls attribute nor a button to stop it. Provide a way to stop it or adjust its volume.`,
-            )
-          : tr(
-              "音声つきのメディアが自動で再生され、controls 属性もありません。3 秒を超えて続く場合は、停止や音量調整の手段が必要です。",
-              "Media with sound plays automatically and has no controls attribute. If it lasts more than 3 seconds, a way to stop it or adjust its volume is required.",
-            ),
-        details: { seconds: media.seconds !== null && Number.isFinite(media.seconds) ? Math.round(media.seconds) : null, pageHasButtons: media.pageHasButtons },
-      });
-    }
-
     for (const input of report.missingAutocomplete.slice(0, MAX_REPORTED)) {
       findings.push({
         sc: SC.inputPurpose,
@@ -185,6 +242,55 @@ export async function checkPresentation(options: PresentationOptions): Promise<C
         message: tr(`利用者自身の情報 (${input.hint}) を入力する欄に見えますが、autocomplete 属性がありません。該当する場合は、対応する値を指定してください。`, `Looks like a field for the user's own information (${input.hint}) but has no autocomplete attribute. If so, set the matching value.`),
         details: { hint: input.hint, text: input.text },
       });
+    }
+
+    // 1.3.5: type と合わない autocomplete の値。
+    // HTML は、autocomplete の値ごとに、使える欄の種類を決めている (HTML 5.2 の 4.10.18.7.1、表の Control group の列)。
+    // たとえば tel は、type が text、search、tel の欄にだけ使える。type が email の欄に tel を指定すると、どちらかが欄の目的と合っていない。
+    // 比べるのは、type そのものが目的を表す email と url の欄だけ。number や date の欄では、合わなくても値の形式の問題にとどまり、目的は伝わる。
+    // 失敗例 F107 は、利用者自身の情報を入力する欄で、autocomplete の値が欄の目的と合わないことを、1.3.5 の失敗に挙げる。
+    // ただし、不適合とは言い切れない。達成基準の対象は利用者自身の情報を入力する欄だけで、対象かどうかは機械的に分からない。
+    // ACT ルール 73f2c2 も、値が欄の種類に合わなくても、ブラウザは自動入力をするとして、不適合にしない。そのため要確認にする。
+    // https://www.w3.org/TR/2017/REC-html52-20171214/sec-forms.html#autofilling-form-controls-the-autocomplete-attribute
+    // https://www.w3.org/WAI/WCAG22/Techniques/failures/F107
+    // https://www.w3.org/WAI/standards-guidelines/act/rules/73f2c2/
+    for (const input of report.mismatchedAutocomplete.slice(0, MAX_REPORTED)) {
+      findings.push({
+        sc: SC.inputPurpose,
+        severity: "review",
+        selector: input.selector,
+        message: tr(
+          `type="${input.type}" の欄に、autocomplete="${input.autocomplete}" が指定されています。HTML の仕様では、${input.autocomplete} はこの種類の欄に使えません。type と autocomplete のどちらかが、欄の目的と合っていないようです。利用者自身の情報を入力する欄であれば、目的に合う値に直してください (失敗例 F107)。ほかの人の情報を入力する欄は、1.3.5 の対象になりません。`,
+          `A field with type="${input.type}" has autocomplete="${input.autocomplete}". The HTML specification does not allow ${input.autocomplete} on this kind of control, so either the type or the autocomplete value does not seem to match what the field is for. If the field collects information about the user, set the value that matches its purpose (failure F107). A field for information about someone else is outside 1.3.5.`,
+        ),
+        details: { type: input.type, autocomplete: input.autocomplete, text: input.text },
+      });
+    }
+
+    // 3.3.2: 欄を示す、画面に見える手がかりが、プレースホルダーだけの欄。
+    // 3.3.2 の解説は、ラベルや説明を、利用者がいつでも見られるようにすることを求める (persistently available)。
+    // プレースホルダーは、入力を始めると消える。axe が欄の名前を合格にしていても、それは支援技術に伝わる名前の話で、画面に見えるラベルとは別である。
+    // ただし、不適合とは言い切れない。解説は、求めに応じて示すラベルや説明も認めている。離れた場所の文章が欄を示していることもある。そのため要確認にする。
+    // https://www.w3.org/WAI/WCAG22/Understanding/labels-or-instructions.html
+    for (const input of report.placeholderOnly.slice(0, MAX_REPORTED)) {
+      findings.push({
+        sc: SC.labelsOrInstructions,
+        severity: "review",
+        selector: input.selector,
+        message: tr(
+          `この欄を示す、画面に見える手がかりは、プレースホルダー (${input.placeholder}) だけのようです。プレースホルダーは、入力を始めると消えます。入力の途中でも見えるラベルか説明があるか、確認してください。axe が欄の名前を合格にしていても、それは支援技術に伝わる名前のことで、画面に見えるラベルがあることは示しません。`,
+          `The only visible cue for this field seems to be its placeholder (${input.placeholder}). A placeholder disappears once the user starts typing. Check that a label or instruction stays visible while the field is being filled in. A pass from axe for the field's name is about the name given to assistive technology and does not show that a visible label exists.`,
+        ),
+        details: { placeholder: input.placeholder },
+      });
+    }
+    if (report.placeholderUnexamined > 0) {
+      notes.push(
+        tr(
+          `プレースホルダーのある欄のうち ${report.placeholderUnexamined} 個は、周りの文章を調べきれなかったので、見える手がかりがあるかを確かめていません。`,
+          `For ${report.placeholderUnexamined} fields with a placeholder, the surrounding text could not be examined in full, so whether they have another visible cue was not checked.`,
+        ),
+      );
     }
 
     // 動きの検査では、利用者が動きを減らす設定にしていない状態を基準にする。
@@ -240,8 +346,15 @@ export async function checkPresentation(options: PresentationOptions): Promise<C
     }
 
     // 動画と音声は、動きを撮り比べたあとで調べる。位置を動かすので、先に行うと動きとして写る。
-    // 起動時に有効にしていなければ、調べない。その場合の結果は、この機能を足す前と同じになる。
-    const media = looksAtMedia ? judgeMedia(await probeMedia(page)) : null;
+    // 1.4.2: 自動で再生される音。controls 属性があれば、利用者は止められるので指摘しない。
+    const unstoppable = report.autoplay.filter((item) => !item.hasControls);
+    // 動画は音を含まないことがある。音声トラックの有無と、無音かどうかを確かめる。
+    // メディアの検査を有効にしていなければ、自動で再生される動画だけを調べる。ほかの動画と音声には触れない。
+    const loud = unstoppable.filter((item) => item.tag === "video").map((item) => item.selector);
+    const mediaReport = looksAtMedia ? await probeMedia(page) : loud.length > 0 ? await probeMedia(page, loud) : null;
+    findings.push(...audioControlFindings(unstoppable, mediaReport?.media ?? []));
+
+    const media = looksAtMedia && mediaReport ? judgeMedia(mediaReport) : null;
     if (media) {
       findings.push(...media.findings);
       notes.push(...media.notes);
@@ -251,7 +364,42 @@ export async function checkPresentation(options: PresentationOptions): Promise<C
 
     // 3.3.2: 欄に見えるラベルや説明があるか、それが何を入力するかを示しているかは、見た目と文脈で決まる。
     // 値を入力する欄があるときは判断待ちにする。指摘にはしない。
-    const needsJudgment = [...(pseudoHeadings.total > 0 ? ["1.3.1"] : []), ...(report.hasInputFields ? ["3.3.2"] : []), ...(media?.needsJudgment ?? [])];
+    // 有効にしていない実験的な検査だけが調べる範囲のうち、このページにあるもの。達成基準の一覧で、補足になる。
+    const gaps = [
+      // media は、収録済みの動画と音声では字幕などを調べ、生配信かどうかも確かめる。1.2.4 と 1.2.9 は、生配信だけが対象になる。
+      ...(report.hasMediaElements
+        ? [
+            ...unexamined("media", ["1.2.1", "1.2.2", "1.2.3", "1.2.5", "1.2.8"], "動画と音声の字幕、音声解説、代替は、調べていません。", "Captions, audio description and alternatives for video and audio were not looked at."),
+            ...unexamined("media", ["1.2.4", "1.2.9"], "動画と音声が生配信かどうかは、調べていません。", "Whether video and audio are live streams was not looked at."),
+          ]
+        : []),
+      // media を有効にしていても、この呼び出しで media に false が渡されたときは、調べていない。そのことを補足に残す。
+      ...(report.hasMediaElements && isExperimental("media") && !looksAtMedia
+        ? ["1.2.1", "1.2.2", "1.2.3", "1.2.4", "1.2.5", "1.2.8", "1.2.9"].map((id) => ({
+            id,
+            feature: "media",
+            what: tr("media に false が指定されたため、動画と音声は調べていません。", "media was set to false, so video and audio were not looked at."),
+          }))
+        : []),
+      ...(report.hasSubmittableForms
+        ? unexamined("form-errors", ["3.3.1", "3.3.3", "3.3.4", "3.3.6", "4.1.3"], "フォームを送信したときのエラーの示し方は、調べていません。", "How errors are shown when a form is submitted was not looked at.")
+        : []),
+      ...(report.hasScripts
+        ? [
+            ...unexamined("time-limits", ["2.2.1", "2.2.3"], "スクリプトによる時間制限は、探していません。", "Time limits set by scripts were not looked for."),
+            // 画面の撮り比べは、間隔の長い書き換わりを見逃すことがある。
+            ...unexamined("extra-reviews", ["2.2.2"], "5 秒を過ぎても続く文字の書き換わりは、数えていません。", "Text that is still being rewritten after 5 seconds was not counted."),
+          ]
+        : []),
+      ...(report.hasJapanese
+        ? [
+            ...unexamined("ja-reading", ["1.3.2"], "日本語の文章の、読み上げで崩れやすい書き方は、探していません。", "Ways of writing Japanese text that break when read aloud were not looked for."),
+            ...unexamined("ja-reading", ["3.1.6"], "読みが複数ある日本語の語は、探していません。", "Japanese words with more than one reading were not looked for."),
+          ]
+        : []),
+    ];
+    // 3.3.5: ラベルだけで入力のしかたが分かるか、ヘルプが足りているかも、内容を見て決める。値を入力する欄があるときに判断待ちにする。
+    const needsJudgment = [...(pseudoHeadings.total > 0 ? ["1.3.1"] : []), ...(report.hasInputFields ? ["3.3.2", "3.3.5"] : []), ...(media?.needsJudgment ?? []), ...fromContent];
     return {
       check: "presentation",
       url: options.url,
@@ -268,6 +416,7 @@ export async function checkPresentation(options: PresentationOptions): Promise<C
         ...(report.hasInputFields ? [] : ["3.3.2"]),
       ],
       ...(needsJudgment.length > 0 ? { needsJudgment } : {}),
+      ...(gaps.length > 0 ? { unexamined: gaps } : {}),
       data: {
         hasMedia: report.hasMedia,
         hasFormControls: report.hasFormControls,
@@ -367,15 +516,26 @@ function collectStatic(minTarget: number): StaticReport {
     });
   }
 
+  /** 再生が続く長さ (秒)。繰り返し再生は、終わらないものとして扱う。読めないときは null を返す。 */
+  const playSeconds = (m: HTMLMediaElement): number | null => {
+    if (!Number.isFinite(m.duration)) return m.loop ? Infinity : null;
+    // URL の末尾に #t=開始,終了 があると、その範囲だけが再生される (Media Fragments URI)。
+    const fragment = m.currentSrc.split("#")[1] ?? "";
+    if (!/(^|&)t=/.test(fragment)) return m.loop ? Infinity : m.duration;
+    // 繰り返しと範囲の指定が重なる場合と、秒数でない書き方 (時:分:秒など) は、長さを決めない。
+    const range = /(?:^|&)t=(?:npt:)?(\d*\.?\d*)(?:,(\d+\.?\d*))?(?:&|$)/.exec(fragment);
+    if (m.loop || !range) return null;
+    const start = range[1] ? Number(range[1]) : 0;
+    const end = range[2] ? Math.min(Number(range[2]), m.duration) : m.duration;
+    return Math.max(0, end - start);
+  };
+  // 音を止める手段になりうる要素。リンクやフォームは、スクリプトがなくても、音のないページへ移す手段になりうる。
+  const CONTROLS = "a[href], area[href], button, input:not([type='hidden']), select, textarea, summary, form, iframe, frame, object, embed, [role='button'], [tabindex]";
+  const pageHasButtons = document.querySelector(CONTROLS) !== null;
+  const pageHasScripts = document.querySelector("script") !== null || Array.from(document.querySelectorAll("*")).some((el) => el.getAttributeNames().some((name) => name.startsWith("on")));
   const autoplay = Array.from(document.querySelectorAll<HTMLMediaElement>("video[autoplay], audio[autoplay]"))
     .filter((m) => !m.muted)
-    .map((m) => ({
-      ...kikori.describe(m),
-      hasControls: m.controls,
-      // 繰り返し再生は、終わらないものとして扱う。長さが読めないときは null にする。
-      seconds: m.loop ? Infinity : Number.isFinite(m.duration) ? m.duration : null,
-      pageHasButtons: document.querySelector("button, [role='button'], input[type='button'], a[href]") !== null,
-    }));
+    .map((m) => ({ ...kikori.describe(m), hasControls: m.controls, seconds: playSeconds(m), pageHasButtons, pageHasScripts }));
 
   const hasMedia = document.querySelector("video, audio, iframe, object, embed") !== null;
 
@@ -401,12 +561,249 @@ function collectStatic(minTarget: number): StaticReport {
     const purpose = PURPOSES.find(([pattern]) => pattern.test(clue));
     if (purpose) missingAutocomplete.push({ ...kikori.describe(field), text: label.trim().slice(0, 80), hint: purpose[1] });
   }
-  const hasInputFields = kikori.inputFields().length > 0;
+  // autocomplete の値と、その値を使える欄の種類の組 (HTML 5.2 の表の Control group の列)。ここにない値は、すべて Text の組に入る。
+  const GROUP_OF_TOKEN: Record<string, string> = {
+    "cc-exp-month": "Numeric",
+    "cc-exp-year": "Numeric",
+    "transaction-amount": "Numeric",
+    "bday-day": "Numeric",
+    "bday-month": "Numeric",
+    "bday-year": "Numeric",
+    "cc-exp": "Month",
+    bday: "Date",
+    url: "URL",
+    photo: "URL",
+    impp: "URL",
+    email: "E-mail",
+    tel: "Tel",
+    "new-password": "Password",
+    "current-password": "Password",
+    "street-address": "Multiline",
+  };
+  const TEXT_TOKENS =
+    "name honorific-prefix given-name additional-name family-name honorific-suffix nickname organization-title username organization address-line1 address-line2 address-line3 address-level4 address-level3 address-level2 address-level1 country country-name postal-code cc-name cc-given-name cc-additional-name cc-family-name cc-number cc-csc cc-type transaction-currency language sex tel-country-code tel-national tel-area-code tel-local tel-local-prefix tel-local-suffix tel-extension";
+  for (const token of TEXT_TOKENS.split(" ")) GROUP_OF_TOKEN[token] = "Text";
+  // 比べるのは、type そのものが欄の目的を表す email と url だけにする。type が text や search の欄は、どの組にも入る。
+  // number、date、month の欄は比べない。type は値の形式を決めるだけで、autocomplete の値が目的を正しく示していることがある。
+  // たとえば type が number の欄の postal-code は、HTML の書き方としては合わないが、欄の目的は伝わる。
+  // tel と password の欄は、どんな文字も受け付ける。数字のキーボードを出すために tel を使う例もあるので、比べない。
+  const GROUP_OF_TYPE: Record<string, string> = { email: "E-mail", url: "URL" };
+  const mismatchedAutocomplete: (ElementInfo & { type: string; autocomplete: string })[] = [];
+  for (const field of document.querySelectorAll<HTMLInputElement>("input[autocomplete]")) {
+    const group = GROUP_OF_TYPE[field.type];
+    if (!group || field.disabled || !kikori.isVisible(field)) continue;
+    const tokens = (field.getAttribute("autocomplete") ?? "").toLowerCase().trim().split(/\s+/);
+    // 最後の webauthn は、欄の名前ではない。
+    if (tokens.length > 1 && tokens[tokens.length - 1] === "webauthn") tokens.pop();
+    const token = tokens[tokens.length - 1] ?? "";
+    const wanted = GROUP_OF_TOKEN[token];
+    // 一覧にない値は、axe の autocomplete-valid が調べる。
+    if (!wanted || wanted === group) continue;
+    // メールアドレスを利用者名に使うフォームは多い。type が email の欄の username は、目的と食い違わない。
+    if (field.type === "email" && token === "username") continue;
+    const label = field.labels?.[0]?.innerText ?? field.getAttribute("aria-label") ?? "";
+    mismatchedAutocomplete.push({ ...kikori.describe(field), text: label.trim().slice(0, 80), type: field.type, autocomplete: token });
+  }
+
+  const inputFields = kikori.inputFields();
+  // 3.3.2: 欄を示す、画面に見える手がかりが、プレースホルダーだけの欄を探す。
+  // 次のどれかがあれば、ほかの手がかりがあるとみなす。
+  // - 欄に結び付いた見えるラベル。
+  // - 表の同じ行にある見出しのセルと、欄より前にある文字だけのセル。同じ列の上にある見出しのセル。セルの中の欄が、その欄と並びだけのときに限る。
+  // - 欄を含む dd の前にある dt。
+  // - fieldset の legend など、グループの見える名前。グループの欄がすべて 1 行に並ぶときだけ数える。分けて入力する電話番号がその例になる。
+  // - 欄の上下左右に見える文章。同じ行で隣り合う欄は、ひとまとまりとして扱い、まとまりの端から測る。
+  // - 同じ行で隣にあるボタンとアイコン。文字がなくても数える (達成方法 G167 と、3.3.2 の解説にあるチャットの例)。
+  // - 見出し。フォームの欄がひとつだけのときに数える (3.3.2 の解説の例)。欄がいくつもあると、見出しはどの欄のことかを示さない。
+  // 文章と欄の間に別の欄があれば、その文章は別の欄のものとして数えない。
+  // https://www.w3.org/WAI/WCAG22/Understanding/labels-or-instructions.html
+  // https://www.w3.org/WAI/WCAG22/Techniques/general/G167
+  const placeholderOnly: (ElementInfo & { placeholder: string })[] = [];
+  const PLACEHOLDER_TYPES = ["text", "search", "url", "tel", "email", "password", "number"];
+  const MAX_HINTED = 100;
+  const allHinted = inputFields.filter((el) => {
+    if (!kikori.isVisible(el)) return false;
+    if (el instanceof HTMLInputElement) return PLACEHOLDER_TYPES.includes(el.type) && el.placeholder.trim() !== "";
+    if (el instanceof HTMLTextAreaElement) return el.placeholder.trim() !== "";
+    return (el.getAttribute("aria-placeholder") ?? "").trim() !== "";
+  });
+  const hinted = allHinted.slice(0, MAX_HINTED);
+  /** プレースホルダーのある欄のうち、周りを調べきれなかった数 */
+  let placeholderUnexamined = allHinted.length - hinted.length;
+  if (hinted.length > 0) {
+    const NEAR_PX = 150;
+    /** 同じ行で、これより近くに並ぶ欄は、ひとまとまりとして扱う (px) */
+    const RUN_GAP_PX = 32;
+    /** アイコンとみなす大きさの上限と、欄からの距離の上限 (px)。大きさは 1.3.6 の材料と同じ。 */
+    const ICON_PX = 48;
+    const MAX_BOXES = 5000;
+    const SKIP = ["SCRIPT", "STYLE", "NOSCRIPT", "TEMPLATE", "OPTION", "TEXTAREA"];
+    const BUTTON = "button, [role='button'], input[type='submit'], input[type='button'], input[type='reset'], input[type='image']";
+    const HEADING = "h1, h2, h3, h4, h5, h6, [role='heading']";
+    const ICON_CLASS = /(^|[\s_-])(icon|icons|fa|fas|far|fab|glyphicon|material-icons|bi)([\s_-]|$)/i;
+    const CELL = "td, th, [role='cell'], [role='gridcell'], [role='columnheader'], [role='rowheader']";
+    const ROW = "tr, [role='row']";
+    const TABLE = "table, [role='table'], [role='grid'], [role='treegrid']";
+    /** 1px の箱に切り詰めて隠した文字 (sr-only など) か、画面の外へ出した文字か */
+    const tuckedAway = (el: Element): boolean => {
+      for (let cur: Element | null = el, depth = 0; cur && depth < 4; cur = cur.parentElement, depth++) {
+        const rect = cur.getBoundingClientRect();
+        if (rect.width <= 1 || rect.height <= 1 || rect.right + scrollX < 0 || rect.bottom + scrollY < 0) return true;
+      }
+      return false;
+    };
+    const shownText = (el: Element | null): boolean => el instanceof HTMLElement && kikori.isVisible(el) && !tuckedAway(el) && (el.innerText ?? "").trim() !== "";
+    const overlap = (a1: number, a2: number, b1: number, b2: number): number => Math.min(a2, b2) - Math.max(a1, b1);
+    const byIds = (value: string | null): (Element | null)[] => (value ?? "").split(/\s+/).map((id) => (id ? document.getElementById(id) : null));
+    const fieldBoxes = inputFields.filter((el) => kikori.isVisible(el)).map((el) => ({ el, rect: el.getBoundingClientRect() }));
+    const holdsField = (el: Element): boolean => fieldBoxes.some((other) => el.contains(other.el));
+
+    // 同じ行で隣り合う欄のまとまり。分けて入力する電話番号のように、ひとつのラベルが並んだ欄の全部を示すことがある。
+    const entries = hinted.map((field) => {
+      const box = field.getBoundingClientRect();
+      const members = new Set<Element>([field]);
+      let left = box.left;
+      let right = box.right;
+      for (let grew = true; grew; ) {
+        grew = false;
+        for (const other of fieldBoxes) {
+          const o = other.rect;
+          if (members.has(other.el) || overlap(o.top, o.bottom, box.top, box.bottom) <= Math.min(o.height, box.height) / 2) continue;
+          const before = o.right <= left + 2 && left - o.right <= RUN_GAP_PX;
+          const after = o.left >= right - 2 && o.left - right <= RUN_GAP_PX;
+          if (!before && !after) continue;
+          members.add(other.el);
+          left = Math.min(left, o.left);
+          right = Math.max(right, o.right);
+          grew = true;
+        }
+      }
+      return { field, box, left, right, members };
+    });
+
+    // 文字、ボタン、アイコンの箱を集める。長いページでも欄のそばを見落とさないように、どれかの欄に近いものだけを残す。
+    const near = (r: DOMRect): boolean => entries.some(({ box, left, right }) => r.left < right + NEAR_PX && r.right > left - NEAR_PX && r.top < box.bottom + NEAR_PX && r.bottom > box.top - NEAR_PX);
+    const boxes: { rect: DOMRect; el: Element; kind: "text" | "button" | "icon"; heading: boolean }[] = [];
+    const range = document.createRange();
+    const texts = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    let cut = false;
+    for (let node = texts.nextNode(); node; node = texts.nextNode()) {
+      const parent = node.parentElement;
+      if (!parent || (node.textContent ?? "").trim() === "" || SKIP.includes(parent.tagName)) continue;
+      range.selectNodeContents(node);
+      const rect = range.getBoundingClientRect();
+      if (rect.width === 0 || rect.height === 0 || !near(rect) || !kikori.isVisible(parent) || tuckedAway(parent)) continue;
+      if (boxes.length >= MAX_BOXES) {
+        cut = true;
+        break;
+      }
+      boxes.push({ rect, el: parent, kind: parent.closest(BUTTON) ? "button" : "text", heading: parent.closest(HEADING) !== null });
+    }
+    // 文字のないボタンも、隣にあれば手がかりになる。
+    for (const button of document.body.querySelectorAll(BUTTON)) {
+      const rect = button.getBoundingClientRect();
+      if (near(rect) && kikori.isVisible(button)) boxes.push({ rect, el: button, kind: "button", heading: false });
+    }
+    // ボタンでないアイコンも、欄のすぐ隣にあれば、見える手がかりになる。虫眼鏡の付いた検索の欄がその例になる。
+    for (const icon of document.body.querySelectorAll<HTMLElement | SVGElement>("svg, img, [role='img'], i[class], span[class]")) {
+      const rect = icon.getBoundingClientRect();
+      if (rect.width === 0 || rect.height === 0 || rect.width > ICON_PX || rect.height > ICON_PX || !near(rect)) continue;
+      const graphic = icon.matches("svg, img, [role='img']") || (ICON_CLASS.test(icon.getAttribute("class") ?? "") && (icon.textContent ?? "").trim().length <= 1);
+      if (graphic && !icon.closest(BUTTON) && kikori.isVisible(icon)) boxes.push({ rect, el: icon, kind: "icon", heading: false });
+    }
+
+    /** 表、定義リスト、グループの作りから分かる手がかりがあるか */
+    const structuralCue = (field: Element, box: DOMRect, members: Set<Element>): boolean => {
+      const cell = field.closest(CELL);
+      const row = cell?.closest(ROW);
+      // セルの中の欄が、この欄とその並びだけのときに限る。レイアウト用の表では、ひとつのセルにフォームの全体が入り、行の文章はどの欄も示さない。
+      if (cell && row && fieldBoxes.every((other) => !cell.contains(other.el) || members.has(other.el))) {
+        const cells = Array.from(row.querySelectorAll(CELL)).filter((other) => other.closest(ROW) === row);
+        const index = cells.indexOf(cell);
+        // 同じ行の見出しのセルと、欄より前にある文字だけのセル。セルの幅が広くても、同じ行の文章は欄を示す。
+        if (cells.some((other, i) => other !== cell && (i < index || other.matches("th, [role='rowheader']")) && !holdsField(other) && shownText(other))) return true;
+        // 同じ列の上にある見出しのセル。数量の欄が縦に並ぶ表では、列の見出しがすべての行の欄を示す。
+        const table = row.closest(TABLE);
+        const column = cell.getBoundingClientRect();
+        for (const head of table?.querySelectorAll("th, [role='columnheader']") ?? []) {
+          if (head.closest(TABLE) !== table || head.closest(ROW) === row || /^row/.test(head.getAttribute("scope") ?? "") || holdsField(head)) continue;
+          const h = head.getBoundingClientRect();
+          if (h.bottom <= box.top + 2 && overlap(h.left, h.right, column.left, column.right) > 0 && shownText(head)) return true;
+        }
+      }
+      const dd = field.closest("dd");
+      for (let prev = dd?.previousElementSibling ?? null; prev; prev = prev.previousElementSibling) {
+        if (prev.tagName !== "DT") continue;
+        if (shownText(prev)) return true;
+        break;
+      }
+      const group = field.closest("fieldset, [role='group'], [role='radiogroup']");
+      if (group) {
+        const names = [group.matches("fieldset") ? group.querySelector(":scope > legend") : null, ...byIds(group.getAttribute("aria-labelledby"))];
+        const inside = fieldBoxes.filter((other) => group.contains(other.el));
+        if (names.some(shownText) && inside.every(({ rect: o }) => overlap(o.top, o.bottom, box.top, box.bottom) > 0)) return true;
+      }
+      return false;
+    };
+
+    for (const { field, box, left: runLeft, right: runRight, members } of cut ? [] : entries) {
+      const input = field as HTMLInputElement;
+      const labels = [...Array.from(input.labels ?? []), ...byIds(field.getAttribute("aria-labelledby"))];
+      if (labels.some(shownText) || structuralCue(field, box, members)) continue;
+      const scope = field.closest("form") ?? document.body;
+      const alone = fieldBoxes.filter((other) => scope.contains(other.el)).length === 1;
+      const others = fieldBoxes.filter((other) => !members.has(other.el));
+      const cued = boxes.some((item) => {
+        if (field.contains(item.el)) return false;
+        // 見出しは、フォームの欄がひとつだけのときに数える。
+        if (item.heading && !alone) return false;
+        const r = item.rect;
+        const sameRow = overlap(r.top, r.bottom, box.top, box.bottom) > 0;
+        // アイコンは、同じ行で、欄に重なるか、すぐ隣にあるものだけを数える。
+        if (item.kind === "icon") return sameRow && r.left < box.right + ICON_PX && r.right > box.left - ICON_PX;
+        const sameColumn = overlap(r.left, r.right, box.left, box.right) > 0;
+        const horizontal = sameRow && (r.right <= box.left + 2 || r.left >= box.right - 2);
+        const vertical = !horizontal && sameColumn && (r.bottom <= box.top + 2 || r.top >= box.bottom - 2);
+        if (!horizontal && !vertical) return false;
+        // ボタンは、同じ行で隣にあるものだけを数える。フォームの下の送信ボタンは、どの欄のことかを示さない。
+        if (item.kind === "button" && !horizontal) return false;
+        // 横の距離は、隣り合う欄のまとまりの端から測る。
+        const gap = horizontal ? Math.max(r.left - runRight, runLeft - r.right, 0) : Math.max(r.top - box.bottom, box.top - r.bottom);
+        if (gap > NEAR_PX) return false;
+        // 文章と欄を合わせた範囲。この中に、まとまりの外の欄があれば、文章はその欄のものとみなす。
+        const left = Math.min(r.left, box.left);
+        const top = Math.min(r.top, box.top);
+        const right = Math.max(r.right, box.right);
+        const bottom = Math.max(r.bottom, box.bottom);
+        return !others.some(({ rect: o }) => {
+          if (horizontal) return o.left >= Math.min(r.right, box.right) - 2 && o.right <= Math.max(r.left, box.left) + 2 && overlap(o.top, o.bottom, top, bottom) > 0;
+          return o.top >= Math.min(r.bottom, box.bottom) - 2 && o.bottom <= Math.max(r.top, box.top) + 2 && overlap(o.left, o.right, left, right) > 0;
+        });
+      });
+      if (cued) continue;
+      const placeholder = (input.placeholder || field.getAttribute("aria-placeholder") || "").replace(/\s+/g, " ").trim().slice(0, 80);
+      placeholderOnly.push({ ...kikori.describe(field), placeholder });
+    }
+    // 箱が多すぎて集めきれなかったときは、そばの文章を見落としているおそれがあるので、どの欄も指摘にしない。
+    if (cut) placeholderUnexamined = allHinted.length;
+  }
+  const hasInputFields = inputFields.length > 0;
   const hasNativeFields = document.querySelector("input:not([type='hidden']), select, textarea, [contenteditable]") !== null;
   // role で作った欄 (role="textbox" など) も、入力を受け付ける部品として数える。
   const hasFormControls = hasNativeFields || hasInputFields;
 
-  return { smallTargets, crowdedTargets, textBlocks, autoplay, hasMedia, hasFormControls, hasNativeFields, hasInputFields, missingAutocomplete };
+  // form-errors が試すフォームの条件に合わせる (forms.ts の planForms)。欄のないフォームと、送信ボタンのないフォームは、試さない。
+  const FORM_FIELD = 'input:not([type="hidden"]):not([type="submit"]):not([type="button"]):not([type="reset"]):not([type="image"]), select, textarea';
+  const FORM_SUBMIT = 'button:not([type="button"]):not([type="reset"]), input[type="submit"], input[type="image"]';
+  const hasSubmittableForms = Array.from(document.querySelectorAll("form")).some(
+    (form) =>
+      Array.from(form.querySelectorAll<HTMLInputElement>(FORM_FIELD)).some((el) => kikori.isVisible(el) && !el.disabled) &&
+      Array.from(form.querySelectorAll<HTMLElement>(FORM_SUBMIT)).some((el) => kikori.isVisible(el)),
+  );
+  const hasMediaElements = document.querySelector("video, audio") !== null;
+  const hasJapanese = Array.from(document.querySelectorAll<HTMLElement>("[lang]")).some((el) => /^ja\b/i.test(el.lang) && (el.innerText ?? "").trim() !== "");
+
+  return { smallTargets, crowdedTargets, textBlocks, autoplay, hasMedia, hasFormControls, hasNativeFields, hasInputFields, hasSubmittableForms, hasMediaElements, hasScripts: pageHasScripts, hasJapanese, missingAutocomplete, mismatchedAutocomplete, placeholderOnly, placeholderUnexamined };
 }
 
 /**

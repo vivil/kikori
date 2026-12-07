@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ライブ配信のあるページ</title>
+</head>
+<body>
+<main>
+<h1>ライブ配信のあるページ</h1>
+<!-- 一覧ファイルに EXT-X-ENDLIST がない、HLS の配信。 -->
+<p>中継の映像です。</p>
+<video id="relay" controls muted width="160" height="90" src="live/master.m3u8"></video>
+<!-- スクリプトがデータを渡して再生する配信 (MediaSource)。ページは、上の終わりのない一覧ファイルを読み込んでいる。 -->
+<p>スクリプトで再生する中継です。</p>
+<video id="player" controls muted width="160" height="90"></video>
+<!-- 音声のトラックがある MediaStream。 -->
+<p>会場の様子です。</p>
+<canvas id="scene" width="160" height="90"></canvas>
+<video id="venue" controls muted width="160" height="90"></video>
+</main>
+<script>
+const canvas = document.getElementById("scene");
+const context = canvas.getContext("2d");
+let step = 0;
+setInterval(() => {
+  context.fillStyle = step++ % 2 ? "#225" : "#252";
+  context.fillRect(0, 0, 160, 90);
+}, 100);
+const stream = canvas.captureStream(10);
+const sound = new AudioContext().createMediaStreamDestination();
+stream.addTrack(sound.stream.getAudioTracks()[0]);
+document.getElementById("venue").srcObject = stream;
+
+const source = new MediaSource();
+document.getElementById("player").src = URL.createObjectURL(source);
+source.addEventListener("sourceopen", async () => {
+  const buffer = source.addSourceBuffer('video/mp4; codecs="avc1.64000a,mp4a.40.2"');
+  for (const url of ["media/hls/init.mp4", "media/hls/out_00.m4s"]) {
+    buffer.appendBuffer(await (await fetch(url)).arrayBuffer());
+    await new Promise((resolve) => buffer.addEventListener("updateend", resolve, { once: true }));
+  }
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Your details</title>
+<style>
+  body { margin: 16px; font: 16px/1.5 sans-serif; }
+  label { display: block; margin-top: 24px; }
+</style>
+</head>
+<body>
+<h1>Your details</h1>
+<form>
+  <label for="mail">E-mail address</label>
+  <input id="mail" type="email" autocomplete="email">
+  <label for="work-mail">Work e-mail address</label>
+  <input id="work-mail" type="email" autocomplete="section-job billing work email">
+  <!-- Many forms use the e-mail address as the user name. -->
+  <label for="login">E-mail address used to sign in</label>
+  <input id="login" type="email" autocomplete="username">
+  <label for="site">Your website</label>
+  <input id="site" type="url" autocomplete="url">
+  <label for="born">Date of birth</label>
+  <input id="born" type="date" autocomplete="bday">
+  <label for="expiry">Card expiry</label>
+  <input id="expiry" type="month" autocomplete="cc-exp">
+  <label for="year">Year of birth</label>
+  <input id="year" type="number" autocomplete="bday-year">
+  <!-- A number or date control only sets the format of the value. The token still states the purpose, so these are not compared. -->
+  <label for="zip">Postal code</label>
+  <input id="zip" type="number" autocomplete="postal-code">
+  <label for="card">Card number</label>
+  <input id="card" type="number" autocomplete="cc-number">
+  <label for="valid">Card valid until</label>
+  <input id="valid" type="date" autocomplete="cc-exp">
+  <!-- A telephone control accepts any text, so its token is not compared. -->
+  <label for="day">Day of birth</label>
+  <input id="day" type="tel" autocomplete="bday-day">
+  <!-- A text control fits every token. -->
+  <label for="phone">Telephone</label>
+  <input id="phone" type="text" autocomplete="tel">
+  <label for="pass">Password</label>
+  <input id="pass" type="password" autocomplete="current-password webauthn">
+  <!-- Values that name no field are not compared: turned off, or not a known token. -->
+  <label for="friend">A friend's e-mail address</label>
+  <input id="friend" type="email" autocomplete="off">
+  <label for="code">Code from the letter</label>
+  <input id="code" type="number" autocomplete="one-time-code">
+  <button type="submit">Save</button>
+</form>
+</body>
+</html>

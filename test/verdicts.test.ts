@@ -4,6 +4,7 @@ import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { after, before, test } from "node:test";
 import { auditPage, type AuditResult } from "../packages/core/src/web/checks/audit.js";
+import { checkAxe } from "../packages/core/src/web/checks/axe.js";
 import { checkInteraction } from "../packages/core/src/web/checks/interaction.js";
 import { configure, getSettings } from "../src/config.js";
 
@@ -167,4 +168,51 @@ test("判断で満たすとされても、下位の不適合が上位に載る�
   assert.deepEqual(row.impliedBy, ["2.1.1"]);
   assert.match(row.note ?? "", /2\.1\.1/);
   assert.equal(summary.counts.fail, 2);
+});
+
+// 失敗例 F40 と F41 は、時間をおいた meta refresh を 2.2.1、2.2.4、3.2.5 の失敗に挙げる。
+// 2.2.4 と 3.2.5 は、止める手段があれば失敗にあたらないので、要確認にする。
+const refreshFindings = async (name: string, level: "AA" | "AAA" = "AAA"): Promise<string[]> => {
+  const result = await checkAxe({ url: `${base}${name}`, level });
+  return result.findings.filter((f) => ["2.2.1", "2.2.4", "3.2.5"].includes(f.sc.id)).map((f) => `${f.sc.id} ${f.severity}`).sort();
+};
+
+test("時間をおいて読み込み直す meta refresh は、2.2.1 の不適合に加えて、2.2.4 と 3.2.5 の要確認として報告する", async () => {
+  assert.deepEqual(await refreshFindings("meta-refresh-reload.html"), ["2.2.1 fail", "2.2.4 review", "3.2.5 review"]);
+  const result = await auditPage({ url: `${base}meta-refresh-reload.html`, level: "AAA" });
+  assert.equal(status(result, "2.2.1"), "fail");
+  for (const id of ["2.2.4", "3.2.5"]) assert.equal(status(result, id), "review", id);
+});
+
+test("時間をおいて別のページへ移る meta refresh も、2.2.4 と 3.2.5 の要確認として報告する", async () => {
+  assert.deepEqual(await refreshFindings("meta-refresh-redirect.html"), ["2.2.1 fail", "2.2.4 review", "3.2.5 review"]);
+});
+
+test("再読み込みを止めるリンクがあるページでは、meta refresh を 2.2.4 と 3.2.5 の不適合にしない", async () => {
+  const result = await auditPage({ url: `${base}meta-refresh-with-off-link.html`, level: "AAA" });
+  for (const id of ["2.2.4", "3.2.5"]) assert.equal(status(result, id), "review", id);
+});
+
+test("meta refresh の 2.2.4 と 3.2.5 の指摘は、あてはまりうる例外を文面で伝え、レベル AA の検査には出さない", async () => {
+  const result = await checkAxe({ url: `${base}meta-refresh-reload.html`, level: "AAA" });
+  const added = result.findings.filter((f) => ["2.2.4", "3.2.5"].includes(f.sc.id));
+  assert.equal(added.length, 2);
+  for (const f of added) {
+    assert.match(f.message, /F40、F41/);
+    assert.match(f.message, /止め/);
+    assert.match(f.message, /確かめてください/);
+    assert.equal(f.details?.["rule"], "meta-refresh");
+  }
+  assert.match(added.find((f) => f.sc.id === "2.2.4")?.message ?? "", /緊急/);
+  assert.deepEqual(await refreshFindings("meta-refresh-reload.html", "AA"), ["2.2.1 fail"]);
+});
+
+test("20 時間を超える meta refresh は、2.2.1 の不適合にせず、2.2.4 と 3.2.5 に 1 件ずつ報告する", async () => {
+  assert.deepEqual(await refreshFindings("meta-refresh-over-20-hours.html"), ["2.2.4 fail", "3.2.5 fail"]);
+});
+
+test("0 秒の meta refresh と、meta refresh のないページには、2.2.1、2.2.4、3.2.5 の指摘を出さない", async () => {
+  for (const name of ["meta-refresh-instant.html", "good.html"]) assert.deepEqual(await refreshFindings(name), [], name);
+  const result = await auditPage({ url: `${base}meta-refresh-instant.html`, level: "AAA" });
+  for (const id of ["2.2.1", "2.2.4", "3.2.5"]) assert.ok(!["fail", "review"].includes(status(result, id) ?? ""), `${id}: ${status(result, id)}`);
 });

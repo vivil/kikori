@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>大きな文字のスライドが横に流れるページ</title>
+<style>
+  body { font: 16px/1.6 sans-serif; margin: 0; background: #fff; color: #111; }
+  h1 { margin: 0; padding: 8px 16px; font-size: 24px; }
+  #frame { width: 1280px; height: 520px; overflow: hidden; }
+  #track { display: flex; width: 5120px; transition: transform 0.6s ease; }
+  .slide { box-sizing: border-box; width: 1280px; height: 520px; padding: 10px; overflow: hidden; font: bold 44px/1.25 sans-serif; background: #fff; color: #000; }
+  /* 明るいスライドと暗いスライドが交互に並ぶ。 */
+  .slide:nth-child(even) { background: #111; color: #fff; }
+  .slide p { margin: 0; white-space: nowrap; }
+</style>
+</head>
+<body>
+<main>
+<h1>お知らせ</h1>
+<!-- 文字は横に速く動くので、画素ごとには明暗が何度も入れ替わる。しかし、面積としての明るさは明滅しない。 -->
+<div id="frame"><div id="track"></div></div>
+</main>
+<script>
+  const line = "年末大感謝セール開催中 全品最大50%オフ 送料無料キャンペーン実施中 新規会員登録で1000ポイント進呈 本日限り 数量限定 お早めに ";
+  const track = document.getElementById("track");
+  for (let s = 0; s < 4; s++) {
+    const slide = document.createElement("div");
+    slide.className = "slide";
+    for (let row = 0; row < 9; row++) {
+      const p = document.createElement("p");
+      p.textContent = line.slice(row * 3) + line + line;
+      slide.append(p);
+    }
+    track.append(slide);
+  }
+  // 1 秒ごとに次のスライドへ進む。
+  let shown = 0;
+  setInterval(() => {
+    shown = (shown + 1) % 4;
+    track.style.transform = `translateX(-${shown * 1280}px)`;
+  }, 1000);
+</script>
+</body>
+</html>

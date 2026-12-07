@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>Esc キーで抜けられる領域</title>
+</head>
+<body>
+<main>
+  <h1>Esc キーで抜けられる領域</h1>
+  <p><a id="before" href="#a">手前のリンク</a></p>
+  <!-- Tab ではフォーカスが戻るが、Esc キーを押すと解放して、次のリンクへ移す。 -->
+  <p><button id="held" type="button">Esc キーで抜けられるボタン</button></p>
+  <p><a id="after" href="#b">奥のリンク</a></p>
+  <script>
+    const held = document.getElementById("held");
+    let holding = true;
+    held.addEventListener("blur", () => {
+      if (holding) setTimeout(() => held.focus(), 10);
+    });
+    held.addEventListener("keydown", (event) => {
+      if (event.key !== "Escape") return;
+      holding = false;
+      document.getElementById("after").focus();
+    });
+  </script>
+</main>
+</body>
+</html>
