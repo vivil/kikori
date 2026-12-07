@@ -57,6 +57,36 @@ export interface PageSnapshot {
   helpLinks: string[];
   /** 入力欄を見分ける手がかり (autocomplete の値か name)。パスワードと検索は含めない。 */
   formFields: string[];
+  /** 検索の欄。key は formFields と同じ手がかり。value は読み取った時点の値。 */
+  searchFields: SearchField[];
+  /** ページにあるフォームの数。kikori は送信しない。 */
+  formCount: number;
+}
+
+export interface SearchField {
+  name: string;
+  key: string;
+  value: string;
+  visible: boolean;
+}
+
+export interface UnvisitedLink {
+  url: string;
+  /** max_pages は上限で外したページ。not_on_start_page は起点のページにないリンク。 */
+  reason: "max_pages" | "not_on_start_page";
+}
+
+export interface CrawlReport {
+  /** 検査するページ数の上限 */
+  maxPages: number;
+  /** 上限に達して、検査しなかったページがあるか */
+  stoppedAtMaxPages: boolean;
+  /** 見つけたが検査しなかった、同じサイト内のページの数 */
+  unvisitedCount: number;
+  /** その一覧。多いときは先頭の一部だけを持つ。 */
+  unvisited: UnvisitedLink[];
+  /** 検査したページにあったフォームの数。kikori は送信しない。 */
+  formsNotSubmitted: number;
 }
 
 export interface SiteResult {
@@ -70,11 +100,17 @@ export interface SiteResult {
   beyondTarget: CriterionRow[];
   /** ページどうしを比べて見つけた指摘。selector の前に、対象のページの URL が details.page に入る。 */
   crossPage: CheckResult;
+  /** どこまでたどったか。検査しなかったページは、ここと notes に出す。 */
+  crawl: CrawlReport;
   notes?: string[];
 }
 
 const MAX_PAGES = 20;
 const MAX_REPORTED = 20;
+const MAX_UNVISITED = 50;
+/** 検索の欄が空のとき、スクリプトが値を入れるのを待つ間隔と回数。合わせて 2 秒待つ。 */
+const SEARCH_SETTLE_MS = 500;
+const SEARCH_SETTLE_TRIES = 4;
 
 export async function auditSite(options: SiteOptions): Promise<SiteResult> {
   assertSupported("audit_site");
@@ -89,6 +125,8 @@ export async function auditSite(options: SiteOptions): Promise<SiteResult> {
   snapshots.push(first);
 
   let targets: string[];
+  let dropped: string[] = [];
+  const followsLinks = !(options.urls && options.urls.length > 0) && !getWebSettings().storageState;
   if (options.urls && options.urls.length > 0) {
     targets = unique(options.urls.map((u) => normalize(assertAllowedUrl(u).href))).filter((u) => u !== first.url);
   } else if (getWebSettings().storageState) {
@@ -99,7 +137,13 @@ export async function auditSite(options: SiteOptions): Promise<SiteResult> {
     targets = unique(first.internalLinks).filter((u) => u !== first.url);
   }
   if (targets.length > maxPages - 1) {
-    notes.push(tr(`検査の候補は ${targets.length + 1} ページあり、上限の ${maxPages} ページだけを検査しました。maxPages か urls で対象を変えられます。`, `${targets.length + 1} candidate pages were found; only ${maxPages} were audited. Change the selection with maxPages or urls.`));
+    dropped = targets.slice(maxPages - 1);
+    notes.push(
+      tr(
+        `検査の候補は ${targets.length + 1} ページあり、上限の ${maxPages} ページだけを検査しました。残りの ${dropped.length} ページは検査していません。一覧は crawl.unvisited にあります。maxPages か urls で対象を変えられます。`,
+        `${targets.length + 1} candidate pages were found; only ${maxPages} were audited. The other ${dropped.length} were not audited and are listed in crawl.unvisited. Change the selection with maxPages or urls.`,
+      ),
+    );
     targets = targets.slice(0, maxPages - 1);
   }
   for (const url of targets) {
@@ -108,6 +152,25 @@ export async function auditSite(options: SiteOptions): Promise<SiteResult> {
     } catch (error) {
       notes.push(tr(`${url} を開けなかったため、検査から外しました: ${error instanceof Error ? error.message.split("\n")[0] : String(error)}`, `${url} could not be opened and was left out: ${error instanceof Error ? error.message.split("\n")[0] : String(error)}`));
     }
+  }
+
+  const crawl = reportCrawl({ snapshots, requested: [first.url, ...targets], dropped, maxPages, followsLinks });
+  const deeper = crawl.unvisitedCount - dropped.length;
+  if (deeper > 0) {
+    notes.push(
+      tr(
+        `起点のページにないリンクを ${deeper} 件見つけましたが、たどっていません。audit_site がたどるのは、起点のページのリンクだけです。一覧は crawl.unvisited にあります。検査するには urls で指定してください。`,
+        `${deeper} links that are not on the start page were found and not followed. audit_site follows only the links on the start page. They are listed in crawl.unvisited. List them in urls to audit them.`,
+      ),
+    );
+  }
+  if (crawl.formsNotSubmitted > 0) {
+    notes.push(
+      tr(
+        `検査したページにフォームが ${crawl.formsNotSubmitted} 個ありました。kikori はフォームを送信しません。送信のあとに現れるページは検査していません。URL で直接開けるページは urls で指定してください。`,
+        `The audited pages have ${crawl.formsNotSubmitted} forms. kikori does not submit forms, so pages that appear only after a form is submitted were not audited. List those that can be opened by URL in urls.`,
+      ),
+    );
   }
 
   const crossPage = limitToLevel(comparePages(snapshots), level);
@@ -132,12 +195,64 @@ export async function auditSite(options: SiteOptions): Promise<SiteResult> {
     criteria,
     beyondTarget,
     crossPage,
+    crawl,
     ...(notes.length > 0 ? { notes } : {}),
+  };
+}
+
+/** 見つけたのに検査しなかったページと、送信しなかったフォームをまとめる。 */
+function reportCrawl(input: { snapshots: PageSnapshot[]; requested: string[]; dropped: string[]; maxPages: number; followsLinks: boolean }): CrawlReport {
+  const known = new Set([...input.requested, ...input.snapshots.map((s) => s.url), ...input.dropped]);
+  const unvisited: UnvisitedLink[] = input.dropped.map((url) => ({ url, reason: "max_pages" }));
+  // urls で対象を決めたときと、ログイン状態のときは、リンクをたどらないと決めている。残りのリンクは挙げない。
+  if (input.followsLinks) {
+    for (const url of unique(input.snapshots.slice(1).flatMap((s) => s.internalLinks))) {
+      if (known.has(url)) continue;
+      known.add(url);
+      unvisited.push({ url, reason: "not_on_start_page" });
+    }
+  }
+  return {
+    maxPages: input.maxPages,
+    stoppedAtMaxPages: input.dropped.length > 0,
+    unvisitedCount: unvisited.length,
+    unvisited: unvisited.slice(0, MAX_UNVISITED),
+    formsNotSubmitted: input.snapshots.reduce((sum, s) => sum + s.formCount, 0),
   };
 }
 
 function unique<T>(values: T[]): T[] {
   return [...new Set(values)];
+}
+
+function queryOf(href: string): URLSearchParams {
+  try {
+    return new URL(href).searchParams;
+  } catch {
+    return new URLSearchParams();
+  }
+}
+
+/** 属性セレクターの引用符の中に入れられる形にする。 */
+function quoted(value: string): string {
+  return value.replace(/[\\"]/g, "\\$&").replace(/\n/g, "\\a ");
+}
+
+/**
+ * URL に値が付いている検索の欄を、name ごとにまとめる。
+ * 同じ name の欄が複数あるときは、見えている欄のどれかに値があれば、入っているとみなす。
+ * 見えている欄が 1 つもないときは、隠れた欄で見る。
+ */
+function searchedTerms(href: string, fields: SearchField[]): { name: string; term: string; filled: boolean }[] {
+  const query = queryOf(href);
+  return unique(fields.map((field) => field.name)).flatMap((name) => {
+    const term = name ? (query.get(name) ?? "").trim() : "";
+    if (!term) return [];
+    const same = fields.filter((field) => field.name === name);
+    const visible = same.filter((field) => field.visible);
+    const shown = visible.length > 0 ? visible : same;
+    return [{ name, term, filled: shown.some((field) => field.value.trim() !== "") }];
+  });
 }
 
 /** フラグメントと末尾のスラッシュの違いを無視して、同じページを同じ文字列にそろえる。 */
@@ -157,7 +272,12 @@ export async function takeSnapshot(options: { url: string; waitForSelector?: str
       ...(options.waitMs ? { waitMs: options.waitMs } : {}),
     },
     async (page) => {
-      const raw = await page.evaluate(collectSnapshot);
+      let raw = await page.evaluate(collectSnapshot);
+      // 検索した語を、読み込みのあとにスクリプトで欄へ入れるページがある。空のときだけ、少し待って読み直す。
+      for (let i = 0; i < SEARCH_SETTLE_TRIES && searchedTerms(page.url(), raw.searchFields).some((each) => !each.filled); i++) {
+        await page.waitForTimeout(SEARCH_SETTLE_MS);
+        raw = { ...raw, searchFields: (await page.evaluate(collectSnapshot)).searchFields };
+      }
       const status = await page.evaluate(() => (performance.getEntriesByType("navigation")[0] as (PerformanceNavigationTiming & { responseStatus?: number }) | undefined)?.responseStatus ?? 0).catch(() => 0);
       const fix = (links: LinkInfo[]): LinkInfo[] => links.map((l) => ({ ...l, href: normalize(l.href) }));
       const helpLinks = unique(raw.helpLinks.map((href) => (/^(tel|mailto):/i.test(href) ? href : normalize(href))));
@@ -206,6 +326,18 @@ function collectSnapshot(): Omit<PageSnapshot, "url"> {
     .filter((a) => /^(https?|file):$/.test(a.protocol) && sameSite(a) && !SKIP_EXTENSIONS.test(a.pathname) && !a.hasAttribute("download"))
     .map((a) => a.href);
 
+  // 検索の欄は、type、ロール、検索のランドマークで見分ける。name の文字列では決めない。
+  const isSearchField = (el: Element): boolean =>
+    (el as HTMLInputElement).type === "search" || el.getAttribute("role") === "searchbox" || el.closest("[role='search'], search") !== null;
+  const fields = Array.from(document.querySelectorAll<HTMLInputElement>("input, select, textarea")).filter(
+    (el) => !["hidden", "submit", "button", "reset", "image", "file", "password", "checkbox", "radio"].includes(el.type),
+  );
+
+  const keyOf = (el: HTMLInputElement): string => {
+    const key = (el.getAttribute("autocomplete") ?? "").trim() || el.name;
+    return key === "off" || key === "on" ? "" : key;
+  };
+
   const HELP = /ヘルプ|お問い?合わ?せ|サポート|よくある(ご)?質問|help|support|contact|faq|^tel:|^mailto:/i;
   const breadcrumb = navElements.some((nav) => /パンくず|breadcrumb/i.test(`${nav.getAttribute("aria-label") ?? ""} ${nav.className}`));
   return {
@@ -218,10 +350,13 @@ function collectSnapshot(): Omit<PageSnapshot, "url"> {
     hasBreadcrumb: breadcrumb,
     hasCurrentMarker: document.querySelector("[aria-current='page']") !== null,
     helpLinks: repeatedLinks.filter((link) => HELP.test(`${link.name} ${link.href}`)).map((link) => link.href),
-    formFields: Array.from(document.querySelectorAll<HTMLInputElement>("input, select, textarea"))
-      .filter((el) => !["hidden", "submit", "button", "reset", "image", "file", "password", "search", "checkbox", "radio"].includes(el.type))
-      .map((el) => (el.getAttribute("autocomplete") ?? "").trim() || el.name)
-      .filter((key) => key !== "" && key !== "off" && key !== "on"),
+    formFields: fields
+      .filter((el) => !isSearchField(el))
+      .map(keyOf)
+      .filter((key) => key !== ""),
+    searchFields: fields.filter(isSearchField).map((el) => ({ name: el.name, key: keyOf(el), value: el.value ?? "", visible: kikori.isVisible(el) })),
+    // form.method は、method という name の部品があると、その部品を返す。属性から読む。
+    formCount: Array.from(document.querySelectorAll("form")).filter((form) => (form.getAttribute("method") ?? "").trim().toLowerCase() !== "dialog").length,
   };
 }
 
@@ -359,26 +494,63 @@ export function comparePages(pages: PageSnapshot[]): CheckResult {
   }
 
   // 3.3.7: 同じ情報を、複数のページでもう一度入力させていないか。
+  // 対象は「同じ手続きの中で」もう一度入力させる情報に限られる (WCAG 2.2 達成基準 3.3.7)。
+  // https://www.w3.org/TR/WCAG22/#redundant-entry
+  // 検索の欄がどのページにもあるだけでは、それらのページは 1 つの手続きの手順にならない。そこで、検索の欄どうしの繰り返しは候補から外す。
+  // 検索の欄と同じ手がかりを持つふつうの入力欄がほかのページにあるときは、候補に残す。検索、選択、申し込みと進む手続きで、検索した条件をもう一度入力させることがあるためである。
+  // 一方、Understanding 3.3.7 は、達成している例に、検索結果のページが検索した語を検索の欄に入れておくことを挙げている。
+  // https://www.w3.org/WAI/WCAG22/Understanding/redundant-entry.html
+  // このため、検索結果のページでは、検索の欄が空のときだけ確認を求める。語がページのどこかに出ていれば選べるので、不適合とは決めない。
   const pagesByField = new Map<string, string[]>();
   for (const page of pages) {
     for (const key of unique(page.formFields)) pagesByField.set(key, [...(pagesByField.get(key) ?? []), page.url]);
   }
-  if (pages.every((page) => page.formFields.length === 0)) {
+  for (const page of pages) {
+    for (const key of unique(page.searchFields.map((field) => field.key))) {
+      const urls = pagesByField.get(key);
+      if (urls && !urls.includes(page.url)) urls.push(page.url);
+    }
+  }
+  const searched = pages.flatMap((page) => searchedTerms(page.landedAt ?? page.url, page.searchFields).map((each) => ({ page, ...each })));
+  const hasFields = pages.some((page) => page.formFields.length > 0);
+  const hasSearch = pages.some((page) => page.searchFields.length > 0);
+  if (!hasFields && !hasSearch) {
     inapplicable.push("3.3.7");
   } else {
-    checked.push("3.3.7");
+    if (hasFields || searched.length > 0) checked.push("3.3.7");
+    if (hasSearch && searched.length === 0) {
+      notes.push(
+        tr(
+          "検索の欄どうしは、複数のページにあっても 3.3.7 の指摘にしていません。検索結果のページは検査していないので、検索した語が検索の欄に残るかどうかは調べていません。",
+          "Search fields that repeat on several pages are not reported under 3.3.7. No search results page was audited, so whether the search term stays in the search field was not checked.",
+        ),
+      );
+    }
     let repeated = 0;
     for (const [field, urls] of pagesByField) {
       if (urls.length < 2 || repeated++ >= MAX_REPORTED) continue;
       findings.push({
         sc: SC.redundantEntry,
         severity: "review",
-        selector: `[name="${field}"], [autocomplete="${field}"]`,
+        selector: `[name="${quoted(field)}"], [autocomplete="${quoted(field)}"]`,
         message: tr(
           `入力欄「${field}」が ${urls.length} ページにあります。同じ手続きの中のページであれば、先に入力した内容が自動で入るか、選べるようになっているか確認してください。`,
           `The field "${field}" appears on ${urls.length} pages. If they belong to the same process, check that what was entered earlier is filled in automatically or can be selected.`,
         ),
         details: { field, pages: urls },
+      });
+    }
+    for (const { page, name, term, filled } of searched) {
+      if (filled || repeated++ >= MAX_REPORTED) continue;
+      findings.push({
+        sc: SC.redundantEntry,
+        severity: "review",
+        selector: `[name="${quoted(name)}"]`,
+        message: tr(
+          `検索結果のページで、検索の欄「${name}」は、読み込みから 2 秒たっても空でした。URL にある検索した語「${term}」は入っていません。このままなら、検索をやり直すときに同じ語を入れ直すことになります。あとから語が入るか、語がページのどこかに出ていて選べるか、入れ直しが欠かせない場合にあたるかを確認してください。`,
+          `On this search results page the search field "${name}" was still empty two seconds after the page loaded. The search term "${term}" from the URL is not filled in, so refining the search would mean entering it again. Check whether the term is filled in later, whether it is shown on the page and can be selected, or whether entering it again is essential.`,
+        ),
+        details: { page: page.url, field: name, term },
       });
     }
   }

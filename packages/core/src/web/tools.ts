@@ -380,8 +380,8 @@ export function registerTools(server: McpServer): void {
     {
       title: tr("複数ページにまたがる WCAG の監査", "WCAG audit across several pages"),
       description: tr(
-        "複数のページを監査し、サイト全体としての達成基準ごとの状態を返す。各ページに audit_page と同じ検査を行ったうえで、ページどうしを比べて、ナビゲーションの並び順の一貫性 (3.2.3)、同じ行き先のリンク名の一貫性 (3.2.4)、タイトルの重複 (2.4.2)、ページにたどり着く手段の数 (2.4.5)、現在位置の手がかり (2.4.8)、ヘルプの位置の一貫性 (3.2.6)、同じ内容の再入力 (3.3.7) を調べる。urls を省くと、url のページにある同じサイト内のリンクを maxPages までたどる。ページ数に比例して時間がかかる。",
-        "Audits several pages and returns the status of each success criterion for the site as a whole. Runs the same checks as audit_page on every page, then compares pages for consistent navigation order (3.2.3), consistent names for links to the same destination (3.2.4), duplicate titles (2.4.2), the number of ways to reach a page (2.4.5), cues for the current location (2.4.8), a consistent position for help (3.2.6) and fields that ask for the same information again (3.3.7). When urls is omitted, same-site links on the url page are followed up to maxPages. Time grows with the number of pages.",
+        "複数のページを監査し、サイト全体としての達成基準ごとの状態を返す。各ページに audit_page と同じ検査を行ったうえで、ページどうしを比べて、ナビゲーションの並び順の一貫性 (3.2.3)、同じ行き先のリンク名の一貫性 (3.2.4)、タイトルの重複 (2.4.2)、ページにたどり着く手段の数 (2.4.5)、現在位置の手がかり (2.4.8)、ヘルプの位置の一貫性 (3.2.6)、同じ内容の再入力 (3.3.7) を調べる。urls を省くと、url のページにある同じサイト内のリンクを maxPages までたどる。見つけたのに検査しなかったページは、結果の crawl と notes に出す。フォームは送信しない。ページ数に比例して時間がかかる。",
+        "Audits several pages and returns the status of each success criterion for the site as a whole. Runs the same checks as audit_page on every page, then compares pages for consistent navigation order (3.2.3), consistent names for links to the same destination (3.2.4), duplicate titles (2.4.2), the number of ways to reach a page (2.4.5), cues for the current location (2.4.8), a consistent position for help (3.2.6) and fields that ask for the same information again (3.3.7). When urls is omitted, same-site links on the url page are followed up to maxPages. Pages that were found and not audited are listed in crawl and notes of the result. Forms are never submitted. Time grows with the number of pages.",
       ),
       inputSchema: {
         ...common,

@@ -86,7 +86,8 @@ kikori's own checks also presume that some criteria do not apply when the page h
 | 3.2.2 | The page has no native field | No longer presumed when the page has controls made with ARIA roles, which are not tried |
 | 3.3.8, 3.3.9 | The page has no password field and no candidate for a cognitive function test (CAPTCHA, arithmetic question, selected characters of a password) | Now presumed only when the page also has no field at all: an authentication step can ask for a code or an answer instead of a password |
 | 4.1.3 | The page has no script and no form | Unchanged |
-| 3.2.6, 3.3.7 | No page of the site has help links or fields (`audit_site`) | Unchanged |
+| 3.2.6 | No page of the site has help links (`audit_site`) | Unchanged |
+| 3.3.7 | No page of the site has fields (`audit_site`) | Search fields now count as fields: a search and its results page can be one process, so a site with a search field is no longer presumed inapplicable |
 
 ### Content that only an experimental check looks at
 

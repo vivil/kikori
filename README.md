@@ -50,7 +50,7 @@ The audits target WCAG 2.2 by default. Pass `wcag: "2.1"` to audit against WCAG 
 | 2.5.7 Dragging Movements | AA | Asks for review of elements operated by dragging |
 | 2.5.8 Target Size (Minimum) | AA | Fails for targets below 24 × 24px that are also too close to a neighbour |
 | 3.2.6 Consistent Help | A | `audit_site` fails when help or contact links change position between pages |
-| 3.3.7 Redundant Entry | A | `audit_site` asks for review when the same field appears on several pages |
+| 3.3.7 Redundant Entry | A | `audit_site` asks for review when the same field appears on several pages, or when a search results page leaves the search field empty. A search field that is merely on every page is not reported |
 | 3.3.8 Accessible Authentication (Minimum) | AA | Fails for password fields that reject paste; asks for review of `autocomplete="off"` and of candidates for a cognitive function test (CAPTCHAs, arithmetic questions, selected characters of a password) |
 | 3.3.9 Accessible Authentication (Enhanced) | AAA | Asks for review of the same candidates for a cognitive function test |
 
@@ -155,12 +155,14 @@ These criteria stay `manual` because no material can be gathered, and `note` say
 | 2.4.5 Multiple Ways | Whether at least two of navigation, site search and a sitemap exist |
 | 2.4.8 Location (AAA) | Whether there is a breadcrumb trail or `aria-current="page"` |
 | 3.2.6 Consistent Help | Whether help or contact links keep the same position relative to the other repeated links |
-| 3.3.7 Redundant Entry | Whether the same field appears on several pages |
+| 3.3.7 Redundant Entry | Whether the same field appears on several pages, and whether a search results page keeps the search term in the search field |
 
 There are two ways to choose the pages.
 
 - Pass only `url` to follow same-site links on that page, up to `maxPages` (default 5, maximum 20).
 - Pass a list in `urls` to audit only `url` and that list, without following links.
+
+`crawl` in the result says how far the audit went. `stoppedAtMaxPages` is `true` when pages were left out because of `maxPages`. `unvisited` lists the same-site pages that were found and not audited, up to 50, and `unvisitedCount` is their number. With `urls` or a loaded login state, links are not followed by choice, so the remaining links are not listed there. The `reason` of each is `max_pages` for a page left out by the limit, or `not_on_start_page` for a link found on a page other than the start page. `formsNotSubmitted` is the number of forms on the audited pages. `notes` says the same in words. None of this is a finding.
 
 `criteria` in the result is the status across all pages: one failing page makes the criterion `fail`. Findings from comparing pages are in `crossPage`, and per-page findings are in `pages`.
 
@@ -429,7 +431,8 @@ There are two severities.
 - Iframe loads are blocked by default. Even when allowed with `--allow-frame-host`, elements inside iframes are outside the axe and focus checks.
 - Line length is an estimate that counts a CJK character as 1em and a Latin character as 0.5em.
 - `audit_page` works on one page. Criteria that compare pages, such as 3.2.3 and 3.2.4, come back as `manual`; use `audit_site` for those.
-- `audit_site` follows only the links on the start page. Screens that appear after an action cannot be audited. Pages behind a login need `--storage-state`, and then the pages have to be listed in `urls`.
+- `audit_site` follows only the links on the start page. Screens that appear after an action cannot be audited. It never submits a form, not even one sent with GET: kikori cannot tell whether sending a form changes something on the server, and a step of a process usually needs valid input that kikori would have to make up. Pages that appear only after a form is submitted are audited only when they can be opened by URL and are listed in `urls`. Pages behind a login need `--storage-state`, and then the pages have to be listed in `urls`.
+- For 3.3.7, a search field is recognised by `type="search"`, the role `searchbox`, or a place inside a `search` element or an element with the role `search`. A search field that repeats on several pages is not reported, because the criterion covers information asked for again in the same process. When an ordinary field with the same name or `autocomplete` value is on another page, kikori still asks for review: a search, a choice and an order can be one process. On a page whose URL carries a value for the search field, kikori asks for review when the field is still empty two seconds after the page loaded. When several search fields share the name, a visible one that holds a value is enough. The Understanding document gives a results page that keeps the search term as an example of meeting the criterion. When no such page was audited, a note says so, and a site whose only fields are search fields is `manual` for 3.3.7. A search field marked up as a plain text field outside a search landmark is treated like any other field.
 - When auditing against WCAG 2.1, 4.1.1 is treated as always satisfied for HTML content, per the WCAG 2.1 errata.
 - The checks for the criteria added in WCAG 2.2 are heuristics. 3.3.8 and 3.3.9 look for password fields and for candidates for a cognitive function test, and do not follow a login flow. A candidate is one of these: common CAPTCHA markup; Japanese or English wording such as "画像認証", "I'm not a robot" or "characters in the image" in the label of a field or the text alternative of an image; a field that asks for selected characters of a password or code (WCAG failure F109); an arithmetic question, counted only in a form that has a password or one-time-code field or login wording; a text field of unknown purpose with an image beside it that has no text alternative, counted only in a form that has a password or one-time-code field. A field that is not inside a `form` element, or an element with the role `form` or `dialog`, has no such context, so the last two are not looked for there. A rule for input, such as "the first character must be a letter", is not a candidate. Candidates are review items, never failures: the criteria are met when there is another way to authenticate or a mechanism that helps, 3.3.8 also excepts object recognition and images the user provided, and kikori cannot tell whether the form is a step of authentication. A test worded in another way, drawn only inside an image or a canvas, or loaded in an iframe that is blocked is missed. A plain field for a verification code is not reported, and whether it takes paste is not checked.
 - When a page has no media or no form fields, the related criteria are presumed not to apply. Elements loaded later may be missed.

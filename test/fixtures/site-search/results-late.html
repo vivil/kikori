@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>検索結果 (あとから入る) | 検索のある店</title>
+<style>
+  body { margin: 0; font-family: sans-serif; line-height: 1.7; }
+  header, main, footer { max-width: 40rem; margin: 0 auto; padding: 1rem; }
+  nav ul { display: flex; flex-wrap: wrap; gap: 1rem; list-style: none; padding: 0; }
+  a:focus-visible, input:focus-visible, button:focus-visible { outline: 3px solid #1a5fb4; outline-offset: 2px; }
+</style>
+</head>
+<body>
+<header>
+  <nav aria-label="メイン">
+    <ul>
+      <li><a href="index.html">ホーム</a></li>
+      <li><a href="guide.html">ご利用案内</a></li>
+    </ul>
+  </nav>
+  <form role="search" action="results-late.html" method="get">
+    <label>サイト内検索 <input id="q" type="text" name="q"></label>
+    <button type="submit">検索</button>
+  </form>
+</header>
+<main>
+  <h1>検索結果</h1>
+  <p>検索した語は、読み込みのあとで検索の欄に入ります。</p>
+</main>
+<script>
+  // 読み込みのあとに、スクリプトで語を入れる。
+  setTimeout(() => {
+    document.getElementById("q").value = new URLSearchParams(location.search).get("q") ?? "";
+  }, 400);
+</script>
+</body>
+</html>

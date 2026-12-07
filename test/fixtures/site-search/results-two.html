@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>検索結果 (検索の欄が 2 つ) | 検索のある店</title>
+<style>
+  body { margin: 0; font-family: sans-serif; line-height: 1.7; }
+  header, main, footer { max-width: 40rem; margin: 0 auto; padding: 1rem; }
+  nav ul { display: flex; flex-wrap: wrap; gap: 1rem; list-style: none; padding: 0; }
+  a:focus-visible, input:focus-visible, button:focus-visible { outline: 3px solid #1a5fb4; outline-offset: 2px; }
+</style>
+</head>
+<body>
+<header>
+  <nav aria-label="メイン">
+    <ul>
+      <li><a href="index.html">ホーム</a></li>
+      <li><a href="guide.html">ご利用案内</a></li>
+    </ul>
+  </nav>
+  <form role="search" action="results-two.html" method="get">
+    <label>サイト内検索 <input id="q" type="text" name="q"></label>
+    <button type="submit">検索</button>
+  </form>
+  <div hidden>
+    <form role="search" action="results-two.html" method="get">
+      <label>サイト内検索 <input type="text" name="q"></label>
+      <button type="submit">検索</button>
+    </form>
+  </div>
+</header>
+<main>
+  <h1>検索結果</h1>
+  <p>見えている検索の欄には、検索した語が入っています。隠れた検索の欄は空です。</p>
+</main>
+<script>
+  document.getElementById("q").value = new URLSearchParams(location.search).get("q") ?? "";
+</script>
+</body>
+</html>
