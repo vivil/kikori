@@ -470,12 +470,12 @@ kikori is compared with axe-core on its own against the [W3C ACT Rules test case
 | | axe-core alone | kikori, automatic checks | kikori with a model's judgment | With `--experimental` and a model's judgment |
 |---|---|---|---|---|
 | Rules covered | 38 | 44 | 57 | 63 |
-| Expected failures reported | 166 (54.8%) | 183 (60.4%) | 239 (78.9%) | 246 (81.2%) |
+| Expected failures reported | 166 (54.8%) | 186 (61.4%) | 242 (79.9%) | 249 (82.2%) |
 | Reported or flagged for review | 181 (59.7%) | 215 (71.0%) | 277 (91.4%) | 302 (99.7%) |
 | False alarms | 0 | 1 | 7 | 9 |
 | Precision | 100% | 99.5% | 97.2% | 96.5% |
 
-The first three columns are what kikori does by default. The last one is measured with the [experimental checks](#experimental-checks) turned on. Of those, only `media` and `extra-reviews` have ACT rules to be measured against, so the column says nothing about form errors, time limits, flashes and motion from interactions. On their own the experimental checks report at most a review item: with `--experimental` the automatic checks report the same 183 failures and flag 8 more for review.
+The first three columns are what kikori does by default. The last one is measured with the [experimental checks](#experimental-checks) turned on. Of those, only `media` and `extra-reviews` have ACT rules to be measured against, so the column says nothing about form errors, time limits, flashes and motion from interactions. On their own the experimental checks report at most a review item: with `--experimental` the automatic checks report the same 186 failures and flag 8 more for review.
 
 With the model's judgment, the expected failures that go unreported drop from 122 with axe-core alone to 26, and to 1 with the experimental checks. Most of the gain is in rules that need a judgment about meaning: text alternatives, link text, headings and labels, images of text, and language. axe-core can tell whether such text is present, not whether it fits.
 
