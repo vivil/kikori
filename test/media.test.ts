@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { createReadStream, existsSync, statSync } from "node:fs";
+import { createReadStream, existsSync, readFileSync, statSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { extname } from "node:path";
@@ -8,7 +8,7 @@ import { after, before, test } from "node:test";
 import { auditPage } from "../packages/core/src/web/checks/audit.js";
 import { checkPresentation } from "../packages/core/src/web/checks/presentation.js";
 import { collectEvidence } from "../packages/core/src/web/evidence.js";
-import { judgeMedia, type MediaInfo, type MediaReport } from "../packages/core/src/web/media.js";
+import { judgeMedia, liveness, type MediaFeed, type MediaInfo, type MediaReport } from "../packages/core/src/web/media.js";
 import { parseDash, parseHls, type StreamManifest } from "../packages/core/src/web/streams.js";
 import { getWebSettings, setWebSettings } from "../packages/core/src/web/settings.js";
 
@@ -73,6 +73,38 @@ before(async () => {
     if (path === "/plain") {
       res.writeHead(200, { "content-type": TYPES[".html"] });
       res.end(html("<p>文章だけのページです。</p>"));
+      return;
+    }
+    // 範囲の指定に応えないサーバー。長さは知らせる。ブラウザは、ogg の長さを読み取れない。
+    const whole = /^\/(norange|chunked|chunked-long)\/(media\/[a-z-]+\.ogg)$/.exec(path);
+    if (whole) {
+      // chunked-long は、同じ音声を 40 回つないだ、約 390 KB の収録済みのファイル。
+      // 長さを知らせない大きな応答では、ブラウザが先読みを途中で止めるので、応答が終わらない。
+      const once = readFileSync(root + whole[2]!);
+      const bytes = whole[1] === "chunked-long" ? Buffer.concat(Array.from({ length: 40 }, () => once)) : once;
+      // chunked のほうは、長さも知らせない。
+      res.writeHead(200, { "content-type": TYPES[".ogg"], ...(whole[1] === "norange" ? { "content-length": bytes.length } : {}) });
+      res.end(bytes);
+      return;
+    }
+    if (path === "/radio.ogg") {
+      // 終わりのない音声の配信。長さを知らせず、送りつづける。
+      const bytes = readFileSync(`${root}media/audio.ogg`);
+      res.writeHead(200, { "content-type": TYPES[".ogg"] });
+      res.write(bytes);
+      const timer = setInterval(() => res.write(bytes), 200);
+      res.on("close", () => clearInterval(timer));
+      return;
+    }
+    if (path === "/live/master.m3u8") {
+      res.writeHead(200, { "content-type": TYPES[".m3u8"] });
+      res.end('#EXTM3U\n#EXT-X-VERSION:7\n#EXT-X-STREAM-INF:BANDWIDTH=61600,RESOLUTION=160x90,CODECS="avc1.64000a,mp4a.40.2"\nlive.m3u8\n');
+      return;
+    }
+    if (path === "/live/live.m3u8") {
+      // 区間の一覧に EXT-X-ENDLIST がない。配信が続いていることを示す。
+      res.writeHead(200, { "content-type": TYPES[".m3u8"] });
+      res.end('#EXTM3U\n#EXT-X-VERSION:7\n#EXT-X-TARGETDURATION:4\n#EXT-X-MEDIA-SEQUENCE:0\n#EXT-X-MAP:URI="/media/hls/init.mp4"\n#EXTINF:4.000000,\n/media/hls/out_00.m4s\n#EXTINF:2.000000,\n/media/hls/out_01.m4s\n');
       return;
     }
     const file = root + path.replace(/^\/+/, "");
@@ -170,10 +202,31 @@ test("メディア: 種類に応じて、判断が要る達成基準と該当し
   assert.deepEqual(unknown.needsJudgment, ["1.2.1", "1.2.2", "1.2.3", "1.2.5", "1.2.8"]);
   assert.match(unknown.notes.join("\n"), /音声トラックの有無を確かめられなかった/);
 
-  // 終わりのない配信は、ライブとして人の確認に回す。
-  const live = judgeMedia(report([item({ live: true, durationSeconds: null })]));
+  // ライブ配信の手がかりがあるメディアは、人の確認に回す。不適合にはしない。
+  const live = judgeMedia(report([item({ live: true, liveSignal: "manifest", durationSeconds: null })]));
   assert.deepEqual(live.findings.map((f) => [f.sc.id, f.severity]), [["1.2.4", "review"]]);
+  assert.match(live.findings[0]!.message, /EXT-X-ENDLIST/);
   assert.ok(!live.inapplicable.includes("1.2.4"));
+  // スクリプトが再生する要素は、一覧ファイルと結びつけられない。そのことを文面で伝える。
+  const scripted = judgeMedia(report([item({ tag: "audio", kind: "audio-only", live: true, liveSignal: "page-manifest", durationSeconds: null })]));
+  assert.deepEqual(scripted.findings.map((f) => [f.sc.id, f.severity]), [["1.2.9", "review"]]);
+  assert.match(scripted.findings[0]!.message, /この要素がその配信を再生しているかは、確かめられません/);
+  // MediaStream は、通話や、計算機が作った内容のこともある。その場合は対象にならないことを伝える。
+  const call = judgeMedia(report([item({ live: true, liveSignal: "media-stream", durationSeconds: null })]));
+  assert.deepEqual(call.findings.map((f) => [f.sc.id, f.severity]), [["1.2.4", "review"]]);
+  assert.match(call.findings[0]!.message, /通話/);
+
+  // 長さを読み取れないだけのメディアは、ライブ配信として指摘しない。
+  // 応答が最後まで届いていれば、終わりのあるファイル。1.2.4 と 1.2.9 は、該当しないと推定する。
+  const finite = judgeMedia(report([item({ tag: "audio", kind: "audio-only", durationSeconds: null, lengthUnreadable: "finite" })]));
+  assert.deepEqual(finite.findings, []);
+  assert.ok(finite.inapplicable.includes("1.2.4") && finite.inapplicable.includes("1.2.9"));
+  assert.match(finite.notes.join("\n"), /#v は、長さを読み取れませんでした。データは最後まで届いているので、ライブ配信とはみなしていません/);
+  // 終わりのあるファイルかどうかも分からないときは、指摘せず、該当しないとも言わない。
+  const undetermined = judgeMedia(report([item({ tag: "audio", kind: "audio-only", durationSeconds: null, lengthUnreadable: "undetermined" })]));
+  assert.deepEqual(undetermined.findings, []);
+  assert.ok(!undetermined.inapplicable.includes("1.2.4") && !undetermined.inapplicable.includes("1.2.9"));
+  assert.match(undetermined.notes.join("\n"), /ライブ配信かどうかを決められませんでした/);
 
   // 埋め込みやほかのフレームがあるページでは、該当しないとは言わない。
   const mixed = judgeMedia(report([item({ tag: "audio", kind: "audio-only" })], { otherFrames: 1 }));
@@ -353,12 +406,18 @@ v.m3u8`);
       { kind: "captions", lang: "en", name: "CC1" },
     ],
     audioTracks: 2,
+    live: false,
   });
   // 区間の一覧には宣言がないので、何も言えない。一覧ファイルでないものも読まない。
-  assert.equal(parseHls("#EXTM3U\n#EXT-X-TARGETDURATION:4\n#EXTINF:4,\nseg0.m4s"), null);
+  assert.equal(parseHls("#EXTM3U\n#EXT-X-TARGETDURATION:4\n#EXTINF:4,\nseg0.m4s\n#EXT-X-ENDLIST\n"), null);
   assert.equal(parseHls("<html>"), null);
   // 字幕の宣言のない配信は、宣言がないことが分かる。
-  assert.deepEqual(parseHls("#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1\nv.m3u8"), { tracks: [], audioTracks: null });
+  assert.deepEqual(parseHls("#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1\nv.m3u8"), { tracks: [], audioTracks: null, live: false });
+  // 区間の一覧に EXT-X-ENDLIST がなければ、配信が続いている。VOD と宣言された一覧は、続いていない。
+  assert.deepEqual(parseHls("#EXTM3U\n#EXT-X-TARGETDURATION:4\n#EXTINF:4,\nseg0.m4s"), { tracks: [], audioTracks: null, live: true });
+  assert.equal(parseHls("#EXTM3U\n#EXT-X-TARGETDURATION:4\n#EXT-X-PLAYLIST-TYPE:VOD\n#EXTINF:4,\nseg0.m4s"), null);
+  // 長い一覧でも、末尾の EXT-X-ENDLIST を見落とさない。
+  assert.equal(parseHls(`#EXTM3U\n#EXT-X-TARGETDURATION:4\n${"#EXTINF:4,\nseg.m4s\n".repeat(4000)}#EXT-X-ENDLIST\n`), null);
 
   const dash = parseDash(`<?xml version="1.0"?><MPD xmlns="urn:mpeg:dash:schema:mpd:2011"><Period>
 <AdaptationSet contentType="video" mimeType="video/mp4"><Representation id="v"/></AdaptationSet>
@@ -374,8 +433,12 @@ v.m3u8`);
       { kind: "subtitles", lang: "en", name: null },
     ],
     audioTracks: 2,
+    live: false,
   });
   assert.equal(parseDash("#EXTM3U"), null);
+  // MPD の type が dynamic なら、配信が続いている。static と、指定のないものは、続いていない。
+  assert.equal(parseDash('<MPD xmlns="urn:mpeg:dash:schema:mpd:2011" type="dynamic"><Period/></MPD>')?.live, true);
+  assert.equal(parseDash('<MPD xmlns="urn:mpeg:dash:schema:mpd:2011" type="static"><Period/></MPD>')?.live, false);
 
   // 一覧ファイルの中身は、検査しているページのもの。壊れたものや、宣言を大量に並べたものでも、すぐに読み終える。
   const started = Date.now();
@@ -389,7 +452,7 @@ v.m3u8`);
   const again = Date.now();
   assert.deepEqual(parseDash(`<MPD><AdaptationSet contentType="text">${"<Role ".repeat(40000)}`)?.tracks, []);
   assert.deepEqual(parseDash(`<MPD><AdaptationSet contentType="text" ${"x".repeat(5000)}></AdaptationSet><AdaptationSet mimeType="text/vtt"/>`)?.tracks, [{ kind: "subtitles", lang: null, name: null }]);
-  assert.deepEqual(parseHls(`#EXTM3U\n#EXT-X-MEDIA:${"A".repeat(200000)}\n#EXT-X-MEDIA:TYPE=SUBTITLES,NAME="字幕",LANGUAGE="ja"`), { tracks: [{ kind: "subtitles", lang: "ja", name: "字幕" }], audioTracks: null });
+  assert.deepEqual(parseHls(`#EXTM3U\n#EXT-X-MEDIA:${"A".repeat(200000)}\n#EXT-X-MEDIA:TYPE=SUBTITLES,NAME="字幕",LANGUAGE="ja"`), { tracks: [{ kind: "subtitles", lang: "ja", name: "字幕" }], audioTracks: null, live: false });
   assert.ok(Date.now() - again < 1000);
 });
 
@@ -417,4 +480,75 @@ test("メディア: 終わらない一覧ファイルの応答を、待ちつづ
   const result = await collectEvidence({ url: `${base}/endless`, criteria: ["1.2.2"], screenshot: false });
   assert.ok(Date.now() - started < 20000);
   assert.deepEqual(result.items[0]!.evidence.streams, []);
+});
+
+test("メディア: 長さを読み取れないだけの収録済みのファイルを、ライブ配信として指摘しない", async () => {
+  // サーバーが範囲の指定に応えないと、ブラウザは ogg の長さを読み取れず、duration が Infinity になる。
+  // このページは、ライブ配信の一覧ファイルも読み込むが、再生はしない。再生するのは、収録済みの音声だけ。
+  const check = await checkPresentation({ url: `${base}/media-unseekable.html`, motion: false, waitMs: 1000 });
+  assert.deepEqual(check.findings.filter((f) => f.sc.id === "1.2.4" || f.sc.id === "1.2.9"), []);
+  // 応答が最後まで届いているので、終わりのあるファイルと分かる。ライブだけが対象の達成基準は、該当しないと推定する。
+  assert.ok(check.inapplicable?.includes("1.2.4") && check.inapplicable.includes("1.2.9"));
+  assert.match(check.notes?.join("\n") ?? "", /#clip は、長さを読み取れませんでした。データは最後まで届いているので、ライブ配信とはみなしていません/);
+
+  const evidence = await collectEvidence({ url: `${base}/media-unseekable.html`, criteria: ["1.2.1"], screenshot: false, waitMs: 1000 });
+  const media = Object.fromEntries((evidence.items[0]!.evidence.media as MediaInfo[]).map((m) => [m.selector, [m.live, m.lengthUnreadable, m.durationSeconds]]));
+  assert.deepEqual(media["#clip"], [false, "finite", null]);
+  assert.deepEqual(media["#chunked"], [false, "finite", null]);
+  // 音声のトラックがない MediaStream は、ライブの音声を含まない。
+  assert.equal(media["#drawn"]?.[0], false);
+  // Blob から作った場所の音声は、そろったデータ。ページがライブ配信の一覧ファイルを読み込んでいても、ライブ配信としない。
+  assert.deepEqual(media["#memo"], [false, undefined, 6]);
+});
+
+test("メディア: 応答が終わらないだけでは、ライブ配信として指摘しない", async () => {
+  // #long は収録済みの大きなファイル、#radio は終わりのない配信。どちらも、長さを知らせない応答が終わらない。
+  // ブラウザからは区別できないので、どちらも指摘せず、注記で伝える。1.2.4 と 1.2.9 を、該当しないとも言わない。
+  const check = await checkPresentation({ url: `${base}/media-length-unknown.html`, motion: false, waitMs: 1500 });
+  assert.deepEqual(check.findings.filter((f) => f.sc.id === "1.2.4" || f.sc.id === "1.2.9"), []);
+  assert.ok(!check.inapplicable?.includes("1.2.4") && !check.inapplicable?.includes("1.2.9"));
+  assert.match(check.notes?.join("\n") ?? "", /#long は、長さを読み取れず、ライブ配信かどうかを決められませんでした/);
+  assert.match(check.notes?.join("\n") ?? "", /#radio は、長さを読み取れず、ライブ配信かどうかを決められませんでした/);
+
+  const evidence = await collectEvidence({ url: `${base}/media-length-unknown.html`, criteria: ["1.2.1"], screenshot: false, waitMs: 1500 });
+  const media = Object.fromEntries((evidence.items[0]!.evidence.media as MediaInfo[]).map((m) => [m.selector, [m.live, m.lengthUnreadable]]));
+  assert.deepEqual(media["#long"], [false, "undetermined"]);
+  assert.deepEqual(media["#radio"], [false, "undetermined"]);
+});
+
+test("メディア: ライブ配信かどうかを、出どころと一覧ファイルから決める", () => {
+  const feed = (over: Partial<MediaFeed>): MediaFeed => ({ from: "url", url: "https://example.com/a.ogg", streamAudioTracks: 0, endless: true, ...over });
+  const liveList: StreamManifest = { url: "https://example.com/live.m3u8", format: "hls", tracks: [], audioTracks: null, live: true };
+  const never = (): boolean => false;
+  const always = (): boolean => true;
+  // 長さに終わりがないだけでは、ライブ配信としない。応答が最後まで届いていれば、終わりのあるファイル。
+  assert.deepEqual(liveness(feed({}), [], always), { live: false, lengthUnreadable: "finite" });
+  assert.deepEqual(liveness(feed({}), [], never), { live: false, lengthUnreadable: "undetermined" });
+  assert.deepEqual(liveness(feed({ endless: false }), [liveList], never), { live: false });
+  // 一覧ファイルの応答は、ライブ配信でもすぐに終わる。終わりのあるファイルとは言わない。
+  assert.deepEqual(liveness(feed({ url: "https://example.com/other.m3u8?token=1" }), [], always), { live: false, lengthUnreadable: "undetermined" });
+  // ブラウザが一覧ファイルをそのまま再生していて、終わりを宣言していない一覧ファイルがある。
+  assert.deepEqual(liveness(feed({ url: "https://example.com/master.m3u8" }), [liveList], always), { live: true, liveSignal: "manifest" });
+  // ほかのファイルを再生する要素は、ページがライブ配信の一覧ファイルを読み込んでいても、ライブ配信としない。
+  assert.deepEqual(liveness(feed({}), [liveList], always), { live: false, lengthUnreadable: "finite" });
+  // スクリプトがデータを渡す要素は、一覧ファイルと結びつけられないので、別の手がかりにする。
+  assert.deepEqual(liveness(feed({ from: "media-source", url: "blob:https://example.com/1" }), [liveList], never), { live: true, liveSignal: "page-manifest" });
+  assert.deepEqual(liveness(feed({ from: "media-source", url: "blob:https://example.com/1" }), [], never), { live: false, lengthUnreadable: "undetermined" });
+  // Blob は、あとから増えない。録音したデータのように長さを読み取れなくても、ライブ配信ではない。
+  assert.deepEqual(liveness(feed({ from: "blob", url: "blob:https://example.com/2" }), [liveList], never), { live: false, lengthUnreadable: "finite" });
+  assert.deepEqual(liveness(feed({ from: "blob", url: "blob:https://example.com/2", endless: false }), [liveList], never), { live: false });
+  // MediaStream は、音声のトラックがあるときだけ。
+  assert.deepEqual(liveness(feed({ from: "media-stream", url: "", streamAudioTracks: 1 }), [], never), { live: true, liveSignal: "media-stream" });
+  assert.deepEqual(liveness(feed({ from: "media-stream", url: "", streamAudioTracks: 0 }), [], never), { live: false });
+});
+
+test("メディア: 手がかりのあるライブ配信は、手がかりを添えて要確認にする", async () => {
+  const check = await checkPresentation({ url: `${base}/media-live.html`, motion: false, waitMs: 1500 });
+  const live = check.findings.filter((f) => f.sc.id === "1.2.4" || f.sc.id === "1.2.9");
+  assert.deepEqual(live.map((f) => [f.sc.id, f.severity, f.selector, f.details?.signal]).sort(), [
+    ["1.2.4", "review", "#player", "page-manifest"],
+    ["1.2.4", "review", "#relay", "manifest"],
+    ["1.2.4", "review", "#venue", "media-stream"],
+  ]);
+  assert.ok(!check.inapplicable?.includes("1.2.4") && !check.inapplicable?.includes("1.2.9"));
 });

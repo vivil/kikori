@@ -82,6 +82,7 @@ kikori's own checks also presume that some criteria do not apply when the page h
 |---|---|---|
 | 1.2.1 to 1.2.9, 1.4.7 | The page has no `video`, `audio`, `iframe`, `object` or `embed` | Unchanged |
 | 1.4.2 | The same | No longer presumed: a script can play sound without an element |
+| 1.2.4, 1.2.9 | With the experimental check `media`: the page has `video` or `audio` elements, none of them shows a signal of a live stream, and no `iframe`, `object` or `embed` is on the page | A length that cannot be read is no longer taken as a live stream on its own. Not presumed when the length of some media cannot be read and its data was not seen to arrive to the end |
 | 1.3.5, 3.3.1, 3.3.3 to 3.3.6 | The page has no field that takes input | Fields made with ARIA roles now count as fields |
 | 3.2.2 | The page has no native field | No longer presumed when the page has controls made with ARIA roles, which are not tried |
 | 3.3.8, 3.3.9 | The page has no password field and no candidate for a cognitive function test (CAPTCHA, arithmetic question, selected characters of a password) | Now presumed only when the page also has no field at all: an authentication step can ask for a code or an answer instead of a password |

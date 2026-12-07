@@ -23,6 +23,11 @@ export interface StreamManifest {
   tracks: StreamTrack[];
   /** 音声のトラックの数。宣言がなく、映像と一緒になっているときは null */
   audioTracks: number | null;
+  /**
+   * 一覧ファイルが、配信の終わりを宣言していないか。ライブ配信の手がかりになる。
+   * HLS では、区間の一覧に EXT-X-ENDLIST がないとき。DASH では、MPD の type が dynamic のとき。
+   */
+  live: boolean;
 }
 
 /**
@@ -46,7 +51,7 @@ const attributes = (line: string): Record<string, string> => {
 };
 
 /** HLS の一覧ファイル (.m3u8) を読む。字幕や音声の宣言は、全体の一覧 (マスタープレイリスト) にある。 */
-export function parseHls(text: string): Pick<StreamManifest, "tracks" | "audioTracks"> | null {
+export function parseHls(text: string): Pick<StreamManifest, "tracks" | "audioTracks" | "live"> | null {
   if (!text.trimStart().startsWith("#EXTM3U")) return null;
   const tracks: StreamTrack[] = [];
   let audio = 0;
@@ -70,16 +75,24 @@ export function parseHls(text: string): Pick<StreamManifest, "tracks" | "audioTr
       if (/describes-video/.test(a.CHARACTERISTICS ?? "")) tracks.push({ kind: "descriptions", lang, name });
     }
   }
-  // 区間の一覧 (メディアプレイリスト) には、字幕や音声の宣言がない。何も言えないので、読まなかったことにする。
-  if (!declares) return null;
-  return { tracks, audioTracks: audio > 0 ? audio : null };
+  // 区間の一覧 (メディアプレイリスト) には、字幕や音声の宣言がない。分かるのは、配信が続いているかどうかだけ。
+  // EXT-X-ENDLIST は、区間がこれ以上増えないことを示す (RFC 8216)。これがない一覧は、配信が続いている。
+  // EXT-X-PLAYLIST-TYPE が VOD の一覧は、変わらない (同じ文書)。
+  // EXT-X-ENDLIST は末尾にあるので、行数の上限にかからないよう、全体から探す。
+  if (!declares) {
+    const segments = /^#(EXT-X-TARGETDURATION|EXTINF):/m.test(text);
+    const ended = /^#EXT-X-ENDLIST\s*$/m.test(text) || /^#EXT-X-PLAYLIST-TYPE:VOD\s*$/m.test(text);
+    return segments && !ended ? { tracks: [], audioTracks: null, live: true } : null;
+  }
+  return { tracks, audioTracks: audio > 0 ? audio : null, live: false };
 }
 
 /** DASH の一覧ファイル (.mpd) を読む。 */
-export function parseDash(text: string): Pick<StreamManifest, "tracks" | "audioTracks"> | null {
+export function parseDash(text: string): Pick<StreamManifest, "tracks" | "audioTracks" | "live"> | null {
   if (!/<MPD[\s>]/.test(text)) return null;
   const tracks: StreamTrack[] = [];
   let audio = 0;
+  let live = false;
   // タグを前から順に 1 つずつ切り出す。属性は、長さを限った 1 つのタグの中だけで探す。
   // 全体や、開始から終了までの中身に正規表現をかけると、壊れた入力で処理が極端に遅くなる。
   const attributeOf = (tag: string, name: string): string | null => new RegExp(`\\s${name}="([^"]*)"`).exec(tag)?.[1] ?? null;
@@ -115,7 +128,10 @@ export function parseDash(text: string): Pick<StreamManifest, "tracks" | "audioT
     if (end - start > MAX_TAG_LENGTH) continue;
     const tag = text.slice(start + 1, end);
     const name = /^\/?[A-Za-z:]+/.exec(tag)?.[0] ?? "";
-    if (name === "AdaptationSet") {
+    // MPD の type は static か dynamic。dynamic は、配信が続いていて一覧が更新されることを示す (ISO/IEC 23009-1)。
+    if (name === "MPD") {
+      live = attributeOf(tag, "type") === "dynamic";
+    } else if (name === "AdaptationSet") {
       if (++sets > MAX_ADAPTATION_SETS) break;
       const set: Open = { contentType: attributeOf(tag, "contentType") ?? "", mimeType: attributeOf(tag, "mimeType") ?? "", codecs: attributeOf(tag, "codecs") ?? "", lang: attributeOf(tag, "lang"), roles: [], label: null, described: false };
       if (tag.endsWith("/")) close(set);
@@ -138,7 +154,24 @@ export function parseDash(text: string): Pick<StreamManifest, "tracks" | "audioT
       }
     }
   }
-  return { tracks, audioTracks: audio > 0 ? audio : null };
+  return { tracks, audioTracks: audio > 0 ? audio : null, live };
+}
+
+/** 覚えておくメディアの応答の数の上限 */
+const MAX_MEDIA_RESPONSES = 200;
+
+/** 最後まで届いたメディアの応答の場所 */
+const ended = new WeakMap<Page, Set<string>>();
+
+const withoutHash = (url: string): string => url.replace(/#.*$/, "");
+
+/**
+ * メディアの応答が、最後まで届いたかを返す。届いていれば、終わりのあるファイル。watchStreams を呼んでいたページでだけ分かる。
+ * 届いていないことは、ライブ配信の手がかりにならない。
+ * 長さを知らせない応答では、ブラウザが先読みを途中で止めるので、収録済みのファイルでも応答が終わらない。
+ */
+export function mediaResponseEnded(page: Page, url: string): boolean {
+  return ended.get(page)?.has(withoutHash(url)) ?? false;
 }
 
 const collected = new WeakMap<Page, Promise<StreamManifest | null>[]>();
@@ -150,7 +183,31 @@ const collected = new WeakMap<Page, Promise<StreamManifest | null>[]>();
 export function watchStreams(page: Page): void {
   const pending: Promise<StreamManifest | null>[] = [];
   collected.set(page, pending);
+  const finished = new Set<string>();
+  ended.set(page, finished);
+  let remembered = 0;
   page.on("response", (response) => {
+    const type = (response.headers()["content-type"] ?? "").toLowerCase();
+    const status = response.status();
+    // 一覧ファイルの応答は、ライブ配信でもすぐに終わるので、覚えない。
+    const listing = /\.(m3u8|mpd)([?#]|$)/i.test(response.url()) || /mpegurl|dash\+xml/.test(type);
+    if (!listing && remembered < MAX_MEDIA_RESPONSES && status >= 200 && status < 300 && (response.request().resourceType() === "media" || /^(audio|video)\/|application\/ogg/.test(type))) {
+      remembered++;
+      // 転送されたときは、最初に求めた場所で覚える。要素の currentSrc は、転送の前の場所を指す。
+      let first = response.request();
+      for (let hops = 0; hops < 20; hops++) {
+        const previous = first.redirectedFrom();
+        if (!previous) break;
+        first = previous;
+      }
+      const key = withoutHash(first.url());
+      void response
+        .finished()
+        .then((error) => {
+          if (error === null) finished.add(key);
+        })
+        .catch(() => undefined);
+    }
     if (pending.length >= MAX_MANIFESTS) return;
     let url: URL;
     try {
@@ -158,7 +215,6 @@ export function watchStreams(page: Page): void {
     } catch {
       return;
     }
-    const type = (response.headers()["content-type"] ?? "").toLowerCase();
     const hls = /\.m3u8$/i.test(url.pathname) || /mpegurl/.test(type);
     const dash = /\.mpd$/i.test(url.pathname) || /dash\+xml/.test(type);
     if ((!hls && !dash) || !response.ok()) return;

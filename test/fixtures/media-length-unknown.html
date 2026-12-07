@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ライブ配信かどうかを決められない音声があるページ</title>
+</head>
+<body>
+<main>
+<h1>ライブ配信かどうかを決められない音声があるページ</h1>
+<!-- 収録済みの大きなファイル。サーバーは範囲の指定に応えず、長さも知らせない。ブラウザが先読みを途中で止めるので、応答は終わらない。 -->
+<p>先月の講演の録音です。</p>
+<audio id="long" controls src="chunked-long/media/audio.ogg"></audio>
+<!-- 終わりのない音声の配信。応答は長さを知らせず、続く。ブラウザからは、上のファイルと区別できない。 -->
+<p>放送中のラジオです。</p>
+<audio id="radio" controls src="radio.ogg"></audio>
+</main>
+</body>
+</html>

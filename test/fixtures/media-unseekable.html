@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>長さを読み取れない、収録済みの音声があるページ</title>
+</head>
+<body>
+<main>
+<h1>長さを読み取れない、収録済みの音声があるページ</h1>
+<!-- どちらも 6 秒の収録済みのファイル。サーバーが範囲の指定に応えないので、ブラウザは長さを読み取れない。 -->
+<p>お知らせの音声です。</p>
+<audio id="clip" controls src="norange/media/audio.ogg"></audio>
+<p>長さを知らせずに配られる、同じ音声です。</p>
+<audio id="chunked" controls src="chunked/media/audio.ogg"></audio>
+<!-- 取り出したデータ (Blob) から作った場所を再生する音声。そろったデータなので、ライブ配信ではない。 -->
+<p>録音の確認です。</p>
+<audio id="memo" controls></audio>
+<!-- 画面に描いた絵を流すだけの動画。音声のトラックがない。 -->
+<p>描画の様子です。</p>
+<canvas id="drawing" width="160" height="90"></canvas>
+<video id="drawn" controls muted width="160" height="90"></video>
+</main>
+<script>
+const canvas = document.getElementById("drawing");
+const context = canvas.getContext("2d");
+let step = 0;
+setInterval(() => {
+  context.fillStyle = step++ % 2 ? "#225" : "#252";
+  context.fillRect(0, 0, 160, 90);
+}, 100);
+document.getElementById("drawn").srcObject = canvas.captureStream(10);
+
+// ライブ配信の一覧ファイルを先に読み込むだけで、再生はしない。
+fetch("live/live.m3u8");
+fetch("media/audio.ogg")
+  .then((response) => response.blob())
+  .then((blob) => {
+    document.getElementById("memo").src = URL.createObjectURL(blob);
+  });
+</script>
+</body>
+</html>
