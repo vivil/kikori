@@ -216,7 +216,7 @@ test("時間制限: 機械的に言うのは要確認までで、何も起きな
     ["2.2.1", "review", "html"],
   ]);
   assert.match(found.findings[1]!.message, /読み込みから 15 分以内に、スクリプトがページを https:\/\/example\.com\/login へ移動させます/);
-  assert.deepEqual(found.needsJudgment, ["2.2.1"]);
+  assert.deepEqual(found.needsJudgment, ["2.2.1", "2.2.3"]);
   assert.match(found.notes.join("\n"), /サーバー側で切れるセッションは、この方法では見つかりません/);
 
   const quiet = judgeTimeLimits({ events: [], advancedSeconds: 7200 });
@@ -230,7 +230,7 @@ test("時間制限: 時計を進めて、スクリプトによる移動と時間
     { kind: "navigation", detail: fixture("good.html?expired=1"), withinSeconds: 900 },
   ]);
   assert.deepEqual(result.findings.map((f) => f.severity), ["review", "review"]);
-  assert.deepEqual(result.needsJudgment, ["2.2.1"]);
+  assert.deepEqual(result.needsJudgment, ["2.2.1", "2.2.3"]);
   // 調べた、とは言わない。サーバー側の時間制限は見えないため。
   assert.deepEqual(result.checked, []);
 

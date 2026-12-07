@@ -54,6 +54,8 @@ export interface PlatformRules {
   alwaysSatisfied?: Record<string, () => string>;
   /** 判断が pass でも、確かめられていない範囲が残る達成基準と、その説明。結果に必ず添える。 */
   passCaveats?: Record<string, () => string>;
+  /** 判断材料を集める手段がない達成基準と、その理由。状態が manual で、ほかに補足がないときに添える。 */
+  manualReasons?: Record<string, () => string>;
 }
 
 export interface CriteriaSummary {
@@ -134,6 +136,8 @@ export function summarizeCriteria(results: CheckResult[], level: Level, judgment
         if (judgment.verdict === "pass") note = rules.passCaveats?.[sc.id]?.() ?? note;
       }
     }
+    // 手動のままにする理由。材料を集められないのがなぜかを、人に引き継ぐ。
+    if (status === "manual" && !note) note = rules.manualReasons?.[sc.id]?.();
     // 見ていない範囲は、状態が何であっても補足に残す。判断で満たしているとされても、その範囲は確かめていない。
     if (unexamined.size > 0) note = [note, ...unexamined].filter(Boolean).join(tr("", " "));
     return {

@@ -4,9 +4,11 @@ import { judgeLanguage, probeLanguage } from "../language.js";
 import { judgeMedia, probeMedia, type MediaInfo } from "../media.js";
 import { withPage } from "../page.js";
 import { probePseudoHeadings } from "../pseudoHeadings.js";
+import { hasPurposeTargets, probePurpose } from "../purpose.js";
 import { isExperimental } from "../settings.js";
 import { unexamined } from "../unexamined.js";
 import { watchStreams } from "../streams.js";
+import { probeWriting, writingCriteria } from "../writing.js";
 import { changedRegions, decodePng, type Region } from "../pixels.js";
 import { SC, summarize, type CheckResult, type Finding } from "../../types.js";
 import type { ElementInfo } from "../helpers.js";
@@ -143,6 +145,9 @@ export async function checkPresentation(options: PresentationOptions): Promise<C
     // 1.3.1: 見出しのように目立たせてあるのに、見出しとしてマークアップされていない文字の候補。
     // 見出しかどうかは見た目だけでは決められないので、候補があるときだけ判断待ちにする。指摘にはしない。
     const pseudoHeadings = await probePseudoHeadings(page);
+    // レベル AAA の達成基準のうち、内容を読まないと決められないもの。対象になる内容があるときだけ判断待ちにする。指摘にはしない。
+    // 文章の段落があれば 3.1.3 と 3.1.5、段落が続けば 2.4.10、略語の候補があれば 3.1.4、領域やアイコンや操作部品があれば 1.3.6。
+    const fromContent = [...writingCriteria(await probeWriting(page)), ...(hasPurposeTargets(await probePurpose(page)) ? ["1.3.6"] : [])];
     // 3.1.1、3.1.2: lang 属性の言語と、文章の文字の種類が合わない箇所。決められないときは何も出さず、判断に任せる。
     const language = judgeLanguage(await probeLanguage(page));
     findings.push(...language.findings);
@@ -322,11 +327,11 @@ export async function checkPresentation(options: PresentationOptions): Promise<C
           }))
         : []),
       ...(report.hasSubmittableForms
-        ? unexamined("form-errors", ["3.3.1", "3.3.3", "3.3.4", "4.1.3"], "フォームを送信したときのエラーの示し方は、調べていません。", "How errors are shown when a form is submitted was not looked at.")
+        ? unexamined("form-errors", ["3.3.1", "3.3.3", "3.3.4", "3.3.6", "4.1.3"], "フォームを送信したときのエラーの示し方は、調べていません。", "How errors are shown when a form is submitted was not looked at.")
         : []),
       ...(report.hasScripts
         ? [
-            ...unexamined("time-limits", ["2.2.1"], "スクリプトによる時間制限は、探していません。", "Time limits set by scripts were not looked for."),
+            ...unexamined("time-limits", ["2.2.1", "2.2.3"], "スクリプトによる時間制限は、探していません。", "Time limits set by scripts were not looked for."),
             // 画面の撮り比べは、間隔の長い書き換わりを見逃すことがある。
             ...unexamined("extra-reviews", ["2.2.2"], "5 秒を過ぎても続く文字の書き換わりは、数えていません。", "Text that is still being rewritten after 5 seconds was not counted."),
           ]
@@ -338,7 +343,8 @@ export async function checkPresentation(options: PresentationOptions): Promise<C
           ]
         : []),
     ];
-    const needsJudgment = [...(pseudoHeadings.total > 0 ? ["1.3.1"] : []), ...(report.hasInputFields ? ["3.3.2"] : []), ...(media?.needsJudgment ?? [])];
+    // 3.3.5: ラベルだけで入力のしかたが分かるか、ヘルプが足りているかも、内容を見て決める。値を入力する欄があるときに判断待ちにする。
+    const needsJudgment = [...(pseudoHeadings.total > 0 ? ["1.3.1"] : []), ...(report.hasInputFields ? ["3.3.2", "3.3.5"] : []), ...(media?.needsJudgment ?? []), ...fromContent];
     return {
       check: "presentation",
       url: options.url,

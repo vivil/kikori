@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Plot office</title>
+<style>
+  body { margin: 80px 16px 16px; font: 16px/1.5 sans-serif; max-width: 760px; }
+  #bar { position: fixed; top: 0; left: 0; right: 0; display: flex; gap: 16px; padding: 8px; background: #eee; }
+  main { display: contents; }
+  footer { margin-top: 32px; border-top: 1px solid #999; }
+  ul { list-style: none; padding: 0; }
+</style>
+</head>
+<body>
+<!-- Conforming: the header holds only a fixed bar, so its own box is empty, and main has display: contents. Both are still landmarks. -->
+<!-- The telephone icon is hidden from assistive technology and stands beside its text, outside any link or button. -->
+<header id="top"><div id="bar"><a href="index.html">Plot office</a><nav id="menu" aria-label="Main"><a href="rent.html">Rent</a> <a href="water.html">Water</a></nav></div></header>
+<main id="content">
+  <h1>Plot office</h1>
+  <p>The office is open on weekday mornings for questions about rent and keys.</p>
+  <ul>
+    <li id="phone"><svg id="phone-icon" aria-hidden="true" width="20" height="20" viewBox="0 0 20 20"><path d="M4 2h4l1 5-2 1a9 9 0 0 0 5 5l1-2 5 1v4a2 2 0 0 1-2 2A15 15 0 0 1 2 4a2 2 0 0 1 2-2z" fill="none" stroke="#000"/></svg> Telephone 01632 960123</li>
+  </ul>
+</main>
+<footer id="foot">Hill Lane allotments</footer>
+</body>
+</html>

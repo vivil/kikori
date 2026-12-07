@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Book a plot inspection</title>
+<style>
+  body { margin: 16px; font: 16px/1.5 sans-serif; max-width: 760px; }
+  label { display: block; margin-top: 16px; }
+</style>
+</head>
+<body>
+<h1>Book a plot inspection</h1>
+<!-- The same fields with instructions at the start of the form, a format and example tied to each field, a title, and a help link. -->
+<form id="booking" action="/book" method="post">
+  <p id="intro">Both fields are required. Your reference is printed on your tenancy letter.</p>
+  <label for="ref">Reference</label>
+  <input id="ref" name="ref" required pattern="[A-Z]{2}-[0-9]{4}" aria-describedby="ref-help" title="Two letters, a hyphen and four digits">
+  <span id="ref-help">Two capital letters, a hyphen and four digits, for example AB-1234.</span>
+  <label for="when">Date</label>
+  <input id="when" name="when" required pattern="[0-9]{2}/[0-9]{2}/[0-9]{4}" aria-describedby="when-help">
+  <span id="when-help">Day, month and year as DD/MM/YYYY, for example 05/03/2026.</span>
+  <p><button type="submit">Book</button> <a id="help" href="help.html">Help with this form</a></p>
+</form>
+</body>
+</html>

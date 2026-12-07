@@ -4,11 +4,13 @@ import { probeMedia, seekMedia, type MediaInfo } from "./media.js";
 import { JA_READINGS } from "./jaReadings.js";
 import { getPlatform, withPage } from "./page.js";
 import { probePseudoHeadings, type PseudoHeadingReport } from "./pseudoHeadings.js";
+import { hasPurposeTargets, probePurpose } from "./purpose.js";
 import { probeReading } from "./reading.js";
 import { getWebSettings, isExperimental } from "./settings.js";
 import { watchStreams } from "./streams.js";
 import { sharedTitles } from "./titles.js";
 import { probeTimeLimits, type TimeReport } from "./timing.js";
+import { probeWriting, writingCriteria } from "./writing.js";
 import { lang, tr } from "../i18n.js";
 import { criterion, type SuccessCriterion } from "../criteria.js";
 
@@ -159,6 +161,20 @@ function guides(): Record<string, { question: string; failWhen: string; unsureWh
       failWhen: tr("「右のボタン」「赤い項目」のように、感覚的な特徴だけで対象を示している。かつ、文章の中の名前などから namedTargets のどれを指すのかを特定できない。", "The target is identified only by a sensory characteristic, such as \"the button on the right\" or \"the red item\", and nothing in the sentence, such as a name, lets you pick the target out of namedTargets."),
       unsureWhen: tr("namedTargets やスクリーンショットを見ても、文章が指している対象を特定できない。または、文章が別のページにある対象を指していて、この材料ではそのページを確かめられない。", "You cannot tell which element the sentence refers to, even with namedTargets and the screenshot. Or the sentence points to something on another page, which this material does not show."),
     },
+    "1.3.6": {
+      question: tr(
+        "領域、アイコン、操作部品の目的は、プログラムが読み取れる形で示されていますか。領域は landmarks と outsideLandmarks、アイコンは icons、入力欄は fields、名前のない部品は controlsWithoutName を見てください。",
+        "Can the purpose of regions, icons and user interface components be programmatically determined? Look at landmarks and outsideLandmarks for regions, icons for icons, fields for input fields, and controlsWithoutName for components that have no name.",
+      ),
+      failWhen: tr(
+        "ナビゲーション、ヘッダー、フッター、検索、主な内容のように、スクリーンショットで見分けられる領域が、ランドマークになっていない。landmarks になく、outsideLandmarks にその内容がある場合である。または、リンクやボタンの中のアイコン (inControl がある) に名前がなく、同じ部品の中に文字もない (name も controlText も null)。または、リンクやボタンの外で意味を伝えるアイコン (inControl が null) に名前がなく、そばに文字もない (name も nearbyText も null)。装飾のアイコンは、不適合にしない。支援技術から隠してあり、同じ部品の中やそばに同じ意味の文字があるアイコンも、不適合にしない。",
+        "A region that can be told apart in the screenshot, such as navigation, a header, a footer, search or the main content, is not a landmark: it is missing from landmarks and its content appears in outsideLandmarks. Or an icon inside a link or a button (inControl is set) has no name, and the same component has no text either (name and controlText are both null). Or an icon that conveys meaning outside any link or button (inControl is null) has no name and no text beside it (name and nearbyText are both null). A decorative icon does not fail. Nor does an icon that is hidden from assistive technology while the same component, or the text beside it, has text of the same meaning.",
+      ),
+      unsureWhen: tr(
+        "名前のないアイコンが装飾かどうかを、材料とスクリーンショットから決められない。リンクやボタンの外のアイコンに名前がなく、そばの文字 (nearbyText) が同じ意味を伝えているかを決められない。landmarksTotal や iconsTotal が一覧の件数より多く、見ていないものがある。ランドマークの外にある内容が、独立した領域かどうかが分からない。autocomplete のない入力欄が、利用者自身の情報を入れる欄かどうかを決められない。部品やアイコンの目的を示す書き方は、W3C の達成方法でもまだ定まっていない。そのため、ランドマークと名前だけを見て pass と言い切れないときも、unsure と答える。",
+        "You cannot tell from the material and the screenshot whether an icon without a name is decoration. An icon outside any link or button has no name, and you cannot tell whether the text beside it (nearbyText) conveys the same meaning. landmarksTotal or iconsTotal is larger than the list, so some were not seen. You cannot tell whether content outside the landmarks is a region of its own. You cannot tell whether a field without autocomplete collects information about the user. How to mark up the purpose of components and icons is not yet settled in the W3C techniques either, so also answer unsure when landmarks and names alone do not let you say pass with confidence.",
+      ),
+    },
     "1.4.2": {
       question: tr(
         "自動で再生される音声 (autoplayingMedia) が 3 秒を超えて続く場合、それを止める、一時停止する、または音量を変える手段がありますか。メディアの controls と、controlsNearTop の部品を見てください。",
@@ -199,6 +215,20 @@ function guides(): Record<string, { question: string; failWhen: string; unsureWh
         "The text in events does not tell whether a move or a notice comes from a time limit. It may only refresh the content at intervals, for example. Or it is unclear whether the notice offers a way to extend.",
       ),
     },
+    "2.2.3": {
+      question: tr(
+        "events は、ページの時計を進めたときに起きたことです。そのうち、利用者の作業に時間制限を課すものはありますか。例外になるのは、リアルタイムの催しと、操作を伴わない同期したメディアだけです。",
+        "events lists what happened when the page's clock was advanced. Does any of it put a time limit on what the user is doing? The only exceptions are real-time events and non-interactive synchronized media.",
+      ),
+      failWhen: tr(
+        "時間が来ると、別のページへ移動する、または入力が失われる。そして、その制限を解除する手段がない。2.2.1 と違い、20 時間を超える制限と、作業に欠かせない時間制限は、例外にならない。リアルタイムの催しと、操作を伴わない同期したメディアは該当しない。",
+        "When the time comes, the page moves elsewhere or input is lost, and there is no way to turn the limit off. Unlike 2.2.1, a limit longer than 20 hours and a limit that is essential to the activity are not exceptions. Real-time events and non-interactive synchronized media do not count.",
+      ),
+      unsureWhen: tr(
+        "移動や通知が時間制限によるものかどうかを、events の文面からは決められない。たとえば、一定時間ごとに内容を更新するだけの移動かもしれない。制限を延長または調整できるが、解除はできない。その場合、時間制限なしで作業を終えられるかどうかは、この材料からは決められない。リアルタイムの催しかどうかが分からない。",
+        "The text in events does not tell whether a move or a notice comes from a time limit. It may only refresh the content at intervals, for example. Or the limit can be extended or adjusted but not turned off, and this material does not show whether the user can finish without any time limit. Or you cannot tell whether this is a real-time event.",
+      ),
+    },
     "2.3.1": {
       question: tr("動画、GIF、canvas の中に、1 秒に 3 回を超えて明滅する内容はありませんか。", "Does any video, GIF or canvas flash more than three times in one second?"),
       failWhen: tr("広い範囲が 1 秒に 3 回を超えて明滅する。", "A large area flashes more than three times in one second."),
@@ -232,6 +262,20 @@ function guides(): Record<string, { question: string; failWhen: string; unsureWh
       failWhen: tr("リンクの文言だけでは行き先が分からない。または、同じ文言のリンクが、destination を見ると別の内容に行き着く。前後の文脈は考慮しない。支援技術から隠されたリンクは対象にしない。", "The destination cannot be determined from the link text alone. Or links with the same text lead to different content according to their destination entries. Surrounding context does not count. Links hidden from assistive technology do not count."),
       unsureWhen: tr("同じ文言のリンクの行き先が違うが、destination がなく、行き先の内容が同じかどうかを確かめられない。", "Links with the same text have different destinations, but there is no destination entry, so you cannot tell whether they lead to the same content."),
     },
+    "2.4.10": {
+      question: tr(
+        "sections は、ページの文章を、見出しごとに HTML の順で区切ったものです。文章が複数の節に分かれているとき、それぞれの節に、その内容を示す見出しがありますか。",
+        "sections lists the writing on the page, divided at each heading, in HTML order. Where the writing is organized into sections, does each section have a heading that introduces it?",
+      ),
+      failWhen: tr(
+        "見出しのない文章 (heading が null の項目) や、1 つの見出しの下の文章が、段落の書き出し (paragraphStarts) を読むと、話題の違う複数の節に分かれている。そして、その節に見出しがない。visualHeadingCandidates の文字が節の見出しになっているときは、見出しがあるものとする。マークアップされていないことは 1.3.1 で扱う。節に分かれていない文章と、フォームやメニューなどの操作部品は該当しない。",
+        "Writing without a heading (an entry whose heading is null), or the writing under one heading, turns out from the paragraph openings (paragraphStarts) to be divided into several sections on different topics, and those sections have no heading. When text in visualHeadingCandidates serves as the heading of a section, count the section as having a heading: missing markup is a matter for 1.3.1. Writing that is not divided into sections, and user interface components such as forms and menus, do not count.",
+      ),
+      unsureWhen: tr(
+        "段落の書き出しだけでは、話題が変わっているかを決められない。startsTruncated か sectionsTruncated が true で、見ていない段落がある。手紙や、すでにある文書をそのまま載せたもののように、見出しを足せない種類の文章かもしれない。",
+        "The paragraph openings are not enough to tell whether the topic changes. startsTruncated or sectionsTruncated is true, so some paragraphs were not seen. Or the writing may be of a kind to which headings cannot be added, such as a letter or an existing document posted as it is.",
+      ),
+    },
     "2.5.1": {
       question: tr("スワイプやピンチのように、軌跡や複数の指を使う操作はありますか。ある場合、1 回のタップなどでも同じ操作ができますか。", "Is there any path-based or multipoint gesture, such as swipe or pinch? If so, can the same thing be done with a single tap or similar?"),
       failWhen: tr("軌跡や複数の指による操作でしか使えない機能がある。", "A function can only be operated with a path-based or multipoint gesture."),
@@ -255,6 +299,48 @@ function guides(): Record<string, { question: string; failWhen: string; unsureWh
         "The language in the lang attribute differs from the language of that part's text. Or textInPageLanguage contains a phrase or sentence in a language other than the page's, without a lang attribute. Proper names, technical terms, words of indeterminate language and words that have become part of the surrounding language do not count.",
       ),
       unsureWhen: tr("その部分の文章が短く、複数の言語で通じる語で、言語を決められない。", "The text of the part is short or reads the same in several languages, so its language cannot be determined."),
+    },
+    "3.1.3": {
+      question: tr(
+        "text は、ページの文章です。その中に、慣用句や専門用語のように、ふつうとは違う意味や限られた意味で使われている語句はありますか。ある場合、その定義を知る手段がありますか。definitions と links を見てください。",
+        "text is the writing on the page. Does it contain words or phrases used in an unusual or restricted way, such as idioms and jargon? If so, is there a mechanism for finding their definitions? Look at definitions and links.",
+      ),
+      failWhen: tr(
+        "慣用句、専門用語、または特別な意味で使われている語句があり、その定義を知る手段が見当たらない。手段とは、文中の定義、定義リスト、定義へのリンク、用語集、辞書を引く機能である。前後の文から意味が決まる語は該当しない。ページが想定する読み手にとって意味が明らかな語も該当しない。",
+        "There is an idiom, jargon or a phrase used with a special meaning, and no mechanism for finding its definition is found: an inline definition, a definition list, a link to a definition, a glossary or a dictionary search. A word whose meaning is settled by its context does not count. Nor does a word whose meaning is clear to the audience the page is written for.",
+      ),
+      unsureWhen: tr(
+        "ページが想定する読み手を決められず、語が専門用語にあたるかどうかが分からない。用語集や辞書らしいリンクはあるが、その先は読んでいないので、その語の定義があるかを確かめられない。textTruncated が true で、見ていない文章がある。",
+        "You cannot tell who the page is written for, so you cannot tell whether a word is jargon. There is a link that looks like a glossary or a dictionary, but the page it leads to was not read, so you cannot confirm that it defines the word. Or textTruncated is true, so some of the writing was not seen.",
+      ),
+    },
+    "3.1.4": {
+      question: tr(
+        "candidates は、略語の候補です。それぞれ、略語にあたりますか。あたる場合、元の語句や意味を知る手段がありますか。",
+        "candidates lists possible abbreviations. Is each one an abbreviation? If so, is there a mechanism for finding its expanded form or meaning?",
+      ),
+      failWhen: tr(
+        "略語にあたる候補があり、元の語句や意味を知る手段がどこにもない。手段とは、最初に出てくる箇所の前後に書かれた元の語句 (firstContext、nearParentheses)、定義へのリンク (linkedTo)、定義リスト (definition)、用語集 (glossaryLinks) である。辞書に語として載っているものは、略語に数えない。IBM や NASA のように名前として通っているものは、略語に数えない。型番や記号も数えない。",
+        "A candidate is an abbreviation, and nothing gives its expanded form or meaning: the expanded form written next to its first occurrence (firstContext, nearParentheses), a link to a definition (linkedTo), a definition list (definition) or a glossary (glossaryLinks). Something listed in a dictionary as a word is not an abbreviation. Nor is something used as a name in its own right, such as IBM or NASA, nor a model number or a symbol.",
+      ),
+      unsureWhen: tr(
+        "候補が略語なのか、名前、型番、すでに言語の一部になった語なのかを決められない。candidatesTotal が candidates の件数より多く、見ていない候補がある。手段が abbr 要素の title 属性 (abbrTitle) だけである。title は、すべての利用者に示されるとは限らない。W3C も、この方法 (H28) を参考の達成方法にとどめている。用語集らしいリンクはあるが、その先は読んでいないので、その略語が載っているかを確かめられない。同じ略語が、ページの中で別の意味に使われているかもしれない。",
+        "You cannot tell whether a candidate is an abbreviation, or a name, a model number or a word that has become part of the language. candidatesTotal is larger than the number of candidates, so some candidates were not seen. The only mechanism is the title attribute of an abbr element (abbrTitle): a title is not shown to every user, and W3C lists this technique (H28) only as advisory. There is a link that looks like a glossary, but the page it leads to was not read, so you cannot confirm that it lists the abbreviation. Or the same abbreviation may be used with different meanings on the page.",
+      ),
+    },
+    "3.1.5": {
+      question: tr(
+        "text は、ページの文章です。固有名詞と題名を除いて、前期中等教育 (学校教育の 7 年目から 9 年目) を終えた程度の読む力で読めますか。読めない場合、補足の内容か、やさしく書いた版がありますか。",
+        "text is the writing on the page. Leaving out proper names and titles, can it be read with the reading ability of someone who has completed lower secondary education (the seventh to ninth years of school)? If not, is there supplemental content or an easier version?",
+      ),
+      failWhen: tr(
+        "文章が、その水準を明らかに超える読む力を求めている。たとえば、専門的な語が多い、長く込み入った文が続く (statistics、longestSentences)。そして、要約、内容を説明する図や絵、読み上げの音声、やさしく書いた版のどれも見当たらない (supplements、links)。",
+        "The writing clearly needs more reading ability than that level: many specialist words, or long and involved sentences one after another (statistics, longestSentences). And none of a summary, illustrations that explain the content, a spoken version or an easier version is found (supplements, links).",
+      ),
+      unsureWhen: tr(
+        "文章の難しさがその水準の境目にあり、決められない。statistics は語や文の長さの目安で、読解の水準そのものではない。図や動画はあるが、それが文章の内容を説明しているかを確かめられない。要約ややさしい版らしいリンクはあるが、その先は読んでいない。textTruncated が true で、見ていない文章がある。",
+        "The difficulty of the writing is near that level and you cannot decide. statistics only gives the length of words and sentences as a guide; it is not the reading level itself. There are images or videos, but you cannot confirm that they explain the writing. There is a link that looks like a summary or an easier version, but the page it leads to was not read. Or textTruncated is true, so some of the writing was not seen.",
+      ),
     },
     "3.1.6": {
       question: tr(
@@ -323,6 +409,34 @@ function guides(): Record<string, { question: string; failWhen: string; unsureWh
         "You cannot tell what the form is for from name, submitLabel and the fields. Or the material does not show whether a confirmation screen follows submission (the network is blocked, so the screen after submission was not seen).",
       ),
     },
+    "3.3.5": {
+      question: tr(
+        "fields は、利用者が値を入力または選択する欄です。ラベルだけでは入力のしかたが分からない欄に、その場で使えるヘルプがありますか。ヘルプとは、フォームの先頭の説明 (formInstructions)、欄のそばや欄に結び付いた形式や例の説明 (nearbyVisibleText、describedBy)、title 属性、ヘルプへのリンク (helpLinks) です。分かりやすいラベルは、それ自体がヘルプになります。",
+        "fields lists the fields where the user enters or chooses a value. Where the label alone does not tell how to fill a field in, is context-sensitive help available? Help means instructions at the start of the form (formInstructions), a format or an example next to the field or tied to it (nearbyVisibleText, describedBy), a title attribute, or a link to help (helpLinks). A clear label is itself context-sensitive help.",
+      ),
+      failWhen: tr(
+        "決まった形式や制限のある欄 (constraints) か、ラベルだけでは何をどう入力するのかが分からない欄がある。そして、上のどのヘルプも見当たらない。ラベルだけで入力のしかたが分かる欄は該当しない。",
+        "A field expects a set format or has a limit (constraints), or its label alone does not tell what to enter or how, and none of the kinds of help above is found. A field whose label alone tells how to fill it in does not count.",
+      ),
+      unsureWhen: tr(
+        "ラベルだけで足りるかどうかを決められない。形式の手がかりが、入力すると消えるプレースホルダーだけである。ヘルプらしいリンクはあるが、その先は読んでいないので、その欄の説明があるかを確かめられない。スクリプトによる入力の制限は、この材料には現れない。",
+        "You cannot tell whether the label alone is enough. The only hint at the format is a placeholder that disappears once something is entered. There is a link that looks like help, but the page it leads to was not read, so you cannot confirm that it explains the field. Or limits on input that a script enforces do not show in this material.",
+      ),
+    },
+    "3.3.6": {
+      question: tr(
+        "それぞれのフォーム (forms) は、利用者に情報の送信を求めますか。求める場合、送信を取り消せる、入力の誤りを調べて直す機会がある、送信の前に見直して確定できる、のいずれかにあたりますか。3.3.4 と違い、法的な義務や金銭の取引に限らず、情報を送信するすべてのフォームが対象です。",
+        "Does each form (forms) require the user to submit information? If so, is submission reversible, is input checked for errors with a chance to correct them, or can the user review and confirm before submitting? Unlike 3.3.4, this covers every form that submits information, not only legal commitments and financial transactions.",
+      ),
+      failWhen: tr(
+        "情報を送信するフォームなのに、取り消し、誤りの確認と訂正、送信前の見直しのどれも用意されていない。attempts にエラーが現れていれば (appeared)、入力の誤りを調べて直す機会があるものとする。",
+        "The form submits information, and none of reversal, checking with correction, or review before submission is provided. When errors appeared in attempts (appeared), count the input as checked with a chance to correct it.",
+      ),
+      unsureWhen: tr(
+        "エラーが 1 つも現れていない (outcome が sent か nothing-happened)。通信を止めているので、送信のあとの画面は見ていない。サーバー側で誤りを調べるか、確認の画面が出るか、あとで取り消せるかは、この材料からは分からない。",
+        "No error appeared at all (outcome is sent or nothing-happened). The network is blocked, so the screen after submission was not seen. The material does not show whether the server checks the input, whether a confirmation screen follows, or whether the submission can be undone later.",
+      ),
+    },
     "4.1.3": {
       question: tr("操作の結果を知らせるメッセージ (送信の完了、検索結果の件数、エラーなど) は、フォーカスを移さなくても支援技術に伝わりますか。", "Are messages about the result of an action (submission complete, number of results, errors) conveyed to assistive technology without moving focus?"),
       failWhen: tr("メッセージを表示する領域に role=\"status\"、role=\"alert\"、aria-live のいずれもない。", "The region that shows the message has none of role=\"status\", role=\"alert\" or aria-live."),
@@ -331,13 +445,13 @@ function guides(): Record<string, { question: string; failWhen: string; unsureWh
 }
 
 /** 判断材料を用意できる達成基準 */
-export const JUDGEABLE = ["1.1.1", "1.2.1", "1.2.2", "1.2.3", "1.2.5", "1.2.8", "1.3.1", "1.3.2", "1.3.3", "1.4.2", "1.4.5", "1.4.9", "1.4.11", "2.2.1", "2.3.1", "2.4.2", "2.4.4", "2.4.6", "2.4.9", "2.5.1", "2.5.2", "3.1.1", "3.1.2", "3.1.6", "3.3.1", "3.3.2", "3.3.3", "3.3.4", "4.1.3"];
+export const JUDGEABLE = ["1.1.1", "1.2.1", "1.2.2", "1.2.3", "1.2.5", "1.2.8", "1.3.1", "1.3.2", "1.3.3", "1.3.6", "1.4.2", "1.4.5", "1.4.9", "1.4.11", "2.2.1", "2.2.3", "2.3.1", "2.4.2", "2.4.4", "2.4.6", "2.4.9", "2.4.10", "2.5.1", "2.5.2", "3.1.1", "3.1.2", "3.1.3", "3.1.4", "3.1.5", "3.1.6", "3.3.1", "3.3.2", "3.3.3", "3.3.4", "3.3.5", "3.3.6", "4.1.3"];
 
 /** 実験的な機能を有効にしたときだけ、材料を用意する達成基準 */
 const EXPERIMENTAL_CRITERIA = {
   media: ["1.2.1", "1.2.2", "1.2.3", "1.2.5", "1.2.8", "1.4.2"],
-  "form-errors": ["3.3.3", "3.3.4"],
-  "time-limits": ["2.2.1"],
+  "form-errors": ["3.3.3", "3.3.4", "3.3.6"],
+  "time-limits": ["2.2.1", "2.2.3"],
   "ja-reading": ["3.1.6"],
 } as const;
 
@@ -357,7 +471,9 @@ export const ALWAYS_JUDGED = ["1.1.1", "1.3.2", "1.3.3", "1.4.5", "1.4.9", "2.4.
 
 const MAX_SCREENSHOT_HEIGHT = 6000;
 /** フォームを送信してみた記録を材料にする達成基準 */
-const FORM_CRITERIA = ["3.3.1", "3.3.3", "3.3.4", "4.1.3"];
+const FORM_CRITERIA = ["3.3.1", "3.3.3", "3.3.4", "3.3.6", "4.1.3"];
+/** 文章の段落や略語の候補を材料にする達成基準。対象になる内容がないページでは、材料を返さない。 */
+const WRITING_CRITERIA = ["2.4.10", "3.1.3", "3.1.4", "3.1.5"];
 /** 動画と音声の達成基準。メディアのないページでは、材料を返さない。 */
 const MEDIA_CRITERIA = ["1.2.1", "1.2.2", "1.2.3", "1.2.5", "1.2.8"];
 /** コマを撮る動画の本数の上限と、撮る位置 (長さに対する割合) */
@@ -374,15 +490,23 @@ export async function collectEvidence(options: EvidenceOptions): Promise<Evidenc
   const wantsForms = isExperimental("form-errors") && wanted.some((id) => FORM_CRITERIA.includes(id));
   const formsReport: FormsReport = wantsForms ? await probeForms(options) : { forms: [], skipped: 0 };
   // フォームのないページでは、求められていない限り、フォームだけに関わる項目を返さない。
-  if (!explicit && formsReport.forms.length === 0) wanted = wanted.filter((id) => !["3.3.3", "3.3.4"].includes(id));
+  if (!explicit && formsReport.forms.length === 0) wanted = wanted.filter((id) => !["3.3.3", "3.3.4", "3.3.6"].includes(id));
   const formsNote = tr(
     "attempts は、フォームを空のまま (empty) と、形式の合わない値 (invalid) で送信してみた記録です。通信を止めて試したので、outcome が sent のときは、サーバー側の検証によるエラーは見えていません。",
     "attempts records what happened when the form was submitted empty and with wrongly formatted values (invalid). The network was blocked, so when outcome is sent, errors from validation on the server were not seen.",
   );
 
   // 時間制限は、時計を進めたときに起きたことを材料にする。これも専用のページで調べる。
-  const timeReport: TimeReport = wanted.includes("2.2.1") ? await probeTimeLimits(options) : { events: [], advancedSeconds: 0 };
-  if (!explicit && timeReport.events.length === 0) wanted = wanted.filter((id) => id !== "2.2.1");
+  const timeReport: TimeReport = wanted.includes("2.2.1") || wanted.includes("2.2.3") ? await probeTimeLimits(options) : { events: [], advancedSeconds: 0 };
+  if (!explicit && timeReport.events.length === 0) wanted = wanted.filter((id) => id !== "2.2.1" && id !== "2.2.3");
+  const timeEvidence = {
+    events: timeReport.events,
+    advancedSeconds: timeReport.advancedSeconds,
+    note: tr(
+      "ページの時計を進めて調べました。サーバー側で切れるセッションは、この方法では見つかりません。events が空でも、時間制限がないことの証明にはなりません。",
+      "Found by advancing the page's clock. A session that expires on the server cannot be found this way. An empty events list is not proof that there is no time limit.",
+    ),
+  };
 
   // ストリーミング配信の一覧ファイルは、読み込みの途中で流れてくる。動画と音声を調べるなら、ページを読み込む前から見ておく。
   const beforeLoad = wanted.some((id) => (EXPERIMENTAL_CRITERIA.media as readonly string[]).includes(id)) ? async (page: Page): Promise<void> => watchStreams(page) : undefined;
@@ -455,15 +579,29 @@ export async function collectEvidence(options: EvidenceOptions): Promise<Evidenc
       : [];
 
     // 見出しのように目立たせてあるのに、見出しとしてマークアップされていない文字の候補。候補がなければ、求められていない限り項目を返さない。
-    const pseudoHeadings: PseudoHeadingReport | null = wanted.includes("1.3.1") ? await probePseudoHeadings(page) : null;
+    const pseudoHeadings: PseudoHeadingReport | null = wanted.includes("1.3.1") || wanted.includes("2.4.10") ? await probePseudoHeadings(page) : null;
     if (!explicit && (pseudoHeadings?.total ?? 0) === 0) wanted = wanted.filter((id) => id !== "1.3.1");
 
     // 読みが複数ある語の候補。日本語の文章がないページでは、求められていない限り項目を返さない。
     const reading = wanted.includes("3.1.6") ? await probeReading(page, JA_READINGS) : null;
     if (!explicit && (reading?.candidates.length ?? 0) === 0) wanted = wanted.filter((id) => id !== "3.1.6");
 
-    // 値を入力する欄がないページでは、求められていない限り、3.3.2 の項目を返さない。
-    if (!explicit && raw.fieldsTotal === 0) wanted = wanted.filter((id) => id !== "3.3.2");
+    // 値を入力する欄がないページでは、求められていない限り、3.3.2 と 3.3.5 の項目を返さない。
+    if (!explicit && raw.fieldsTotal === 0) wanted = wanted.filter((id) => id !== "3.3.2" && id !== "3.3.5");
+
+    // 文章、略語の候補、領域やアイコン。対象になる内容がないページでは、求められていない限り項目を返さない。
+    const writing = wanted.some((id) => WRITING_CRITERIA.includes(id)) ? await probeWriting(page) : null;
+    if (!explicit && writing) {
+      const applies = writingCriteria(writing);
+      wanted = wanted.filter((id) => !WRITING_CRITERIA.includes(id) || applies.includes(id));
+    }
+    const purpose = wanted.includes("1.3.6") ? await probePurpose(page) : null;
+    if (!explicit && purpose && !hasPurposeTargets(purpose)) wanted = wanted.filter((id) => id !== "1.3.6");
+    const pageLinks = raw.links.filter((link) => link.name).map(({ name, href }) => ({ name, href }));
+    const sampleNote = tr(
+      "text は、見えている文章の段落を HTML の順につないだものです。3000 字を超える分は省いています (textTruncated)。ナビゲーション、ボタン、ラベル、見出し、コードの中の文字は含めていません。",
+      "text joins the visible paragraphs of writing in HTML order. Anything past 3000 characters is left out (textTruncated). Text in navigation, buttons, labels, headings and code is not included.",
+    );
 
     const namesNote = tr(
       "names と namesInPageLanguage は、画像などの名前として読み上げられる文言です。aria-labelledby でほかの要素から取った名前は、名前が付く側の要素の言語で読まれます。取ってきた元の要素の lang 属性は効きません。",
@@ -519,13 +657,75 @@ export async function collectEvidence(options: EvidenceOptions): Promise<Evidenc
         ...(raw.layoutTables.length > 0 ? { layoutTables: raw.layoutTables } : {}),
       },
       "1.4.2": { autoplayingMedia: autoplaying, controlsNearTop, note: mediaNote },
-      "2.2.1": {
-        events: timeReport.events,
-        advancedSeconds: timeReport.advancedSeconds,
+      "2.2.1": timeEvidence,
+      "2.2.3": timeEvidence,
+      "1.3.6": {
+        ...(purpose ?? {}),
         note: tr(
-          "ページの時計を進めて調べました。サーバー側で切れるセッションは、この方法では見つかりません。events が空でも、時間制限がないことの証明にはなりません。",
-          "Found by advancing the page's clock. A session that expires on the server cannot be found this way. An empty events list is not proof that there is no time limit.",
+          "landmarks は、ランドマークになっている要素です。outsideLandmarks は、どのランドマークにも入っていない内容の最初のいくつかで、charactersOutsideLandmarks はその文字数です。icons は、幅も高さも 48px 以下の画像と、アイコン用のクラスが付いた要素です。機械的に拾ったので、装飾も含まれます。controlText は、アイコンを含むリンクやボタンの中にある、アイコンのほかの文字や名前です。nearbyText は、リンクやボタンの外にあるアイコンの、そばにある文字です。landmarks は、見えている内容を持つものだけです。landmarks と icons は 30 件まで、outsideLandmarks は 6 件までを返します。fields の name は、欄の名前の見積もりです。controlsWithoutName は、名前も文字もないリンクとボタンです。",
+          "landmarks lists the elements that are landmarks. outsideLandmarks holds the first few pieces of content that are in no landmark, and charactersOutsideLandmarks counts their characters. icons lists images no wider or taller than 48px and elements with an icon class. They were picked mechanically, so decoration is included. controlText is the other text or name inside the link or button that contains the icon. nearbyText is the text beside an icon that is outside any link or button. landmarks lists only those with visible content. At most 30 landmarks, 30 icons and 6 entries of outsideLandmarks are returned. name in fields estimates the name of the field. controlsWithoutName lists links and buttons with neither a name nor text.",
         ),
+      },
+      "2.4.10": {
+        sections: writing?.sections ?? [],
+        sectionsTruncated: writing?.sectionsTruncated ?? false,
+        paragraphs: writing?.paragraphs ?? 0,
+        visualHeadingCandidates: (pseudoHeadings?.candidates ?? []).map(({ text, selector, followedBy }) => ({ text, selector, followedBy })),
+        note: tr(
+          "sections は、見えている見出しごとに文章を区切ったものです。段落に数えるのは、1 文ほどの長さがある文章のまとまりだけです。paragraphStarts は、段落ごとの書き出しで、1 つの区切りにつき 8 つまでです。見出しは 40 までで打ち切ります (sectionsTruncated)。その先の文章は、どの区切りにも入れていません。visualHeadingCandidates は、大きさや太さで目立たせてあるのに、見出しとしてマークアップされていない短い文字の候補です。",
+          "sections divides the writing at each visible heading. Only a run of text about as long as a sentence counts as a paragraph. paragraphStarts holds the opening of each paragraph, up to 8 per entry. The list stops after 40 headings (sectionsTruncated), and the writing after that point is in no entry. visualHeadingCandidates lists short text that is styled larger or bolder to stand out and is not marked up as a heading.",
+        ),
+      },
+      "3.1.3": {
+        text: writing?.text ?? "",
+        textTruncated: writing?.textTruncated ?? false,
+        definitions: writing?.definitions ?? { inlineDefinitions: [], definitionLists: [], inPageLinks: [], glossaryLinks: [] },
+        links: pageLinks,
+        note: sampleNote,
+        definitionsNote: tr(
+          "inlineDefinitions は dfn 要素とその前後の文章、definitionLists は定義リストの用語と説明です。inPageLinks は、文章の中から同じページの別の箇所へ張ったリンクと、その先の文章です。定義へのリンクとは限りません。glossaryLinks は、文言か行き先が用語集や辞書らしいリンクです。その先のページは読んでいません。",
+          "inlineDefinitions lists dfn elements with the text around them, and definitionLists lists the terms and descriptions of definition lists. inPageLinks lists links from the writing to another place on the same page, with the text found there. They are not necessarily links to definitions. glossaryLinks lists links whose text or destination looks like a glossary or a dictionary. The pages they lead to were not read.",
+        ),
+      },
+      "3.1.4": {
+        candidates: writing?.abbreviations ?? [],
+        candidatesTotal: writing?.abbreviationsTotal ?? 0,
+        glossaryLinks: writing?.definitions.glossaryLinks ?? [],
+        note: tr(
+          "candidates は、文字の並びから機械的に拾った候補です。大文字が 2 つ以上ある語 (WCAG、W3C など) と、1 文字ごとにピリオドを打った語 (e.g. など) だけを拾います。略語でないものも含まれ、拾えていない略語もあります。日本語の略語は拾えません。大文字だけで書いた文、39 までのローマ数字、コードの中の文字は外しています。nearParentheses は、候補のすぐ後ろの括弧の中身か、候補が括弧の中にあるときは括弧の前の語句です。occurrence は、何番目に出てきた箇所かを表します。definition は、候補を用語にした定義リストの説明です。glossaryLinks の先のページは読んでいません。firstContext は、候補の前後の 70 字ずつです。candidatesTotal が candidates の件数より多いときは、30 件だけを返しています。そのときは、文章の中に出てくる候補を先に残します。ナビゲーションやボタンにだけ出てくる候補は、後に回します。",
+          "candidates were picked mechanically from the letters: only words with two or more capital letters, such as WCAG or W3C, and words with a full stop after each letter, such as e.g. Some are not abbreviations, and some abbreviations are missed. Abbreviations in Japanese cannot be picked up. Sentences written in capitals, Roman numerals up to 39 and text in code are left out. nearParentheses holds what is in the parentheses right after the candidate or, when the candidate itself is in parentheses, the words before them. occurrence tells which occurrence that was. definition is the description from a definition list whose term is the candidate. The pages behind glossaryLinks were not read. firstContext holds 70 characters on each side of the candidate. When candidatesTotal is larger than the number of candidates, only 30 are returned: candidates that occur in the running text are kept first, and those that occur only in navigation or buttons come after them.",
+        ),
+      },
+      "3.1.5": {
+        text: writing?.text ?? "",
+        textTruncated: writing?.textTruncated ?? false,
+        statistics: writing?.statistics ?? null,
+        longestSentences: writing?.longestSentences ?? [],
+        supplements: writing?.supplements ?? { summaryLinks: [], illustrations: [], illustrationsTotal: 0, mediaElements: 0 },
+        links: pageLinks,
+        note: sampleNote,
+        statisticsNote: tr(
+          "statistics は、文と語の長さを数えただけの目安です。固有名詞と題名は除いていません。略語のピリオドで文を区切ってしまうことがあります。supplements の summaryLinks は、文言か行き先が要約ややさしい版らしいリンクです。illustrations は、幅も高さも 100px 以上の画像で、mediaElements は video 要素と audio 要素の数です。リンクの先と、画像や動画の中身は見ていません。",
+          "statistics only counts the length of sentences and words, as a rough guide. Proper names and titles are not removed. A full stop in an abbreviation may be counted as the end of a sentence. summaryLinks in supplements lists links whose text or destination looks like a summary or an easier version. illustrations lists images at least 100px wide and high, and mediaElements counts video and audio elements. The linked pages and the content of the images and videos were not looked at.",
+        ),
+      },
+      "3.3.5": {
+        fields: raw.fields.map((field, index) => ({ ...field, ...raw.fieldHelp[index] })),
+        fieldsTotal: raw.fieldsTotal,
+        formInstructions: raw.formInstructions,
+        helpLinks: raw.helpLinks,
+        note: tr(
+          "describedBy は、aria-describedby で欄に結び付いた文章です。constraints は、欄に指定された形式や制限です (type、required、pattern、minlength、maxlength、min、max、step、inputmode)。formInstructions は、フォームの中で最初の欄より前に見える文章です。ラベルとボタンの文字は含めていません。helpLinks は、文言か行き先がヘルプや問い合わせらしいリンクとボタンです。その先のページは読んでいません。nearbyVisibleText は、欄の上下左右で、それぞれいちばん近くに見える文章です (150px 以内)。placeholder は、入力すると消えます。fieldsTotal が fields の件数より多いときは、先頭の 40 件だけを返しています。",
+          "describedBy is the text tied to the field with aria-describedby. constraints holds the format and limits set on the field (type, required, pattern, minlength, maxlength, min, max, step, inputmode). formInstructions holds the visible text in a form before its first field. Label and button text is not included. helpLinks lists links and buttons whose text or destination looks like help or contact. The pages they lead to were not read. nearbyVisibleText holds the nearest visible text on each side of the field, within 150px. placeholder disappears once something is entered. When fieldsTotal is larger than the number of fields, only the first 40 are returned.",
+        ),
+      },
+      "3.3.6": {
+        forms: formsReport.forms.map(({ attempts, ...form }) => ({
+          ...form,
+          fields: attempts[0]?.fields.map((field) => ({ label: field.label, type: field.type })) ?? [],
+          attempts: attempts.map(({ attempt, outcome, appeared }) => ({ attempt, outcome, appeared: appeared.map((text) => text.text) })),
+        })),
+        note: formsNote,
       },
       "1.3.3": { candidates: raw.sensory, namedTargets: raw.namedTargets },
       "1.4.5": { images: raw.images, backgroundImages: raw.backgroundImages },
@@ -1259,8 +1459,52 @@ function collectRaw(language: "ja" | "en") {
     };
   });
 
+  // 3.3.5: 欄ごとのヘルプの手がかり。欄に結び付いた説明、title 属性、指定された形式や制限。
+  const CONSTRAINTS = ["required", "pattern", "minlength", "maxlength", "min", "max", "step", "inputmode"];
+  const fieldHelp = fieldElements.map((el) => {
+    const constraints: Record<string, string | true> = {};
+    // 形式の決まっている type だけを挙げる。
+    if (el instanceof HTMLInputElement && ["email", "url", "tel", "number", "date", "time", "datetime-local", "month", "week"].includes(el.type)) constraints.type = el.type;
+    for (const name of CONSTRAINTS) {
+      const value = el.getAttribute(name);
+      if (value !== null) constraints[name] = value === "" || value === name ? true : value;
+    }
+    if (el.getAttribute("aria-required") === "true") constraints.required = true;
+    return {
+      describedBy: clean((el.getAttribute("aria-describedby") ?? "").split(/\s+/).map((id) => (id ? document.getElementById(id)?.textContent ?? "" : "")).join(" "), 200) || null,
+      title: el.getAttribute("title"),
+      constraints,
+    };
+  });
+  // フォームの中で、最初の欄より前に見える文章。ラベルとボタンの文字は、説明に数えない。
+  const formInstructions: { form: string; textBeforeFirstField: string }[] = [];
+  for (const form of new Set(fieldElements.map((el) => el.closest("form, [role='form']")).filter((el): el is Element => el !== null))) {
+    const first = fieldElements.find((el) => form.contains(el))!;
+    const parts: string[] = [];
+    const texts = document.createTreeWalker(form, NodeFilter.SHOW_TEXT);
+    for (let node = texts.nextNode(); node; node = texts.nextNode()) {
+      if (!(node.compareDocumentPosition(first) & Node.DOCUMENT_POSITION_FOLLOWING)) break;
+      const parent = node.parentElement;
+      if (!parent || SKIP_TEXT.includes(parent.tagName) || parent.closest("label, legend, button, [role='button']") || !shown(parent) || offscreen(parent)) continue;
+      parts.push(node.textContent ?? "");
+    }
+    const text = clean(parts.join(" "), 300);
+    if (text) formInstructions.push({ form: kikori.selector(form), textBeforeFirstField: text });
+  }
+  const HELP = /help|faq|support|how to|guide|contact|ヘルプ|使い方|ガイド|よくある質問|問い合わせ|問合せ|入力例|記入例/i;
+  const helpLinks =
+    fieldElements.length === 0
+      ? []
+      : visible<HTMLElement>("a[href], button, [role='button'], summary", 400)
+          .map((el) => ({ selector: kikori.selector(el), name: clean(el.getAttribute("aria-label") ?? el.innerText), href: el.getAttribute("href") }))
+          .filter((item) => HELP.test(item.name) || HELP.test(item.href ?? ""))
+          .slice(0, 10);
+
   const LIVE = "[role='status'], [role='alert'], [role='log'], [aria-live]:not([aria-live='off']), output";
   return {
+    fieldHelp,
+    formInstructions,
+    helpLinks,
     images,
     backgroundImages,
     blocks,

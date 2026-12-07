@@ -235,14 +235,15 @@ test("メディア: 見た目の検査が、字幕の不足を要確認にし、
     ["1.2.2", "review", "#empty-captions"],
     ["1.2.2", "review", "#short-captions"],
   ]);
-  assert.deepEqual(result.needsJudgment, ["1.2.1", "1.2.2", "1.2.3", "1.2.5", "1.2.8"]);
+  // 動画と音声のほかの達成基準 (ページの部品から判断待ちになる 1.3.6 など) は、ここでは見ない。
+  assert.deepEqual(result.needsJudgment?.filter((id) => id.startsWith("1.2.")), ["1.2.1", "1.2.2", "1.2.3", "1.2.5", "1.2.8"]);
   assert.ok(result.inapplicable?.includes("1.2.4"));
   assert.ok(!result.checked.some((id) => id.startsWith("1.2.")));
 
   // 動画も音声もないページでは、これまでどおり該当しないと推定する。
   const plain = await checkPresentation({ url: `${base}/plain`, motion: false });
   assert.ok(plain.inapplicable?.includes("1.2.2"));
-  assert.equal(plain.needsJudgment, undefined);
+  assert.ok(!plain.needsJudgment?.some((id) => id.startsWith("1.2.")));
   const nothing = await collectEvidence({ url: `${base}/plain`, screenshot: false });
   assert.ok(!nothing.items.some((i) => i.id.startsWith("1.2.")));
   // 求められたときは、メディアがなくても項目を返す。
@@ -286,7 +287,7 @@ test("メディア: 有効にしていなければ調べず、結果は機能を
   try {
     const result = await checkPresentation({ url: `${base}/media-bad.html`, motion: false });
     assert.ok(!result.findings.some((f) => f.sc.id.startsWith("1.2.")));
-    assert.equal(result.needsJudgment, undefined);
+    assert.ok(!result.needsJudgment?.some((id) => id.startsWith("1.2.")));
     assert.ok(!result.inapplicable?.some((id) => id.startsWith("1.2.")));
     const evidence = await collectEvidence({ url: `${base}/media-bad.html`, criteria: ["1.2.2", "1.4.2", "2.4.2"], screenshot: false });
     assert.deepEqual(evidence.items.map((i) => i.id), ["2.4.2"]);
@@ -298,7 +299,7 @@ test("メディア: 有効にしていなければ調べず、結果は機能を
 
   // 有効にしていても、呼び出しごとに止められる。そのときは、調べていないことを伝える。
   const skipped = await checkPresentation({ url: `${base}/media-bad.html`, motion: false, media: false });
-  assert.equal(skipped.needsJudgment, undefined);
+  assert.ok(!skipped.needsJudgment?.some((id) => id.startsWith("1.2.")));
   assert.match(skipped.notes?.join("\n") ?? "", /media に false が指定されたため、動画と音声の字幕や代替は調べていません/);
   const none = await collectEvidence({ url: `${base}/media-bad.html`, criteria: ["1.2.2"], screenshot: false, media: false });
   assert.deepEqual(none.items, []);
