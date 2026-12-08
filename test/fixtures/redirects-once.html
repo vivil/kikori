@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>読み込んだあとに 1 回だけ移動するページ</title>
+<script>
+  // 言語を選ぶサイトのように、読み込んでから少しあとに、自分の URL へ 1 回だけ移り直す。待つ長さは after で渡す。
+  const query = new URLSearchParams(location.search);
+  if (!query.has("lang")) {
+    setTimeout(() => {
+      query.set("lang", "ja");
+      location.replace(`?${query}`);
+    }, Number(query.get("after") ?? 50));
+  }
+</script>
+</head>
+<body>
+<main>
+<h1>お知らせ</h1>
+<p style="color:#ccc;background:#fff">この文は、背景との差が小さくて読みにくい。</p>
+<p><label for="q">キーワード</label> <input id="q" type="text"></p>
+</main>
+</body>
+</html>

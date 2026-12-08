@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>文書を替えずに画面を切り替えるページ</title>
+<script>
+  // 移動をページのスクリプトが引き受けて、同じ文書のまま表示を書き換える。
+  navigation.addEventListener("navigate", (event) => {
+    if (!event.canIntercept || event.hashChange) return;
+    event.intercept({
+      handler() {
+        document.querySelector("#state").textContent = new URL(event.destination.url).search;
+      },
+    });
+  });
+</script>
+</head>
+<body>
+<main>
+<h1>商品の一覧</h1>
+<p><label><input id="stock" type="checkbox" onchange="location.href='?stock=' + this.checked"> 在庫のあるものだけ</label></p>
+<p id="state"></p>
+</main>
+</body>
+</html>

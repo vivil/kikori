@@ -143,7 +143,7 @@ export async function checkPresentation(options: PresentationOptions): Promise<C
   // ストリーミング配信の一覧ファイルは、読み込みの途中で流れてくる。ページを読み込む前から見ておく。
   const beforeLoad = looksAtMedia ? async (page: Page): Promise<void> => watchStreams(page) : undefined;
 
-  return withPage({ ...options, viewport, ...(beforeLoad ? { beforeLoad } : {}) }, async (page) => {
+  return withPage({ ...options, viewport, mustStay: true, holdMoves: "note", ...(beforeLoad ? { beforeLoad } : {}) }, async (page) => {
     const loadedAt = Date.now();
     const findings: Finding[] = [];
     const notes: string[] = [];

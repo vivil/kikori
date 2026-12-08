@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>タイマーで何度も移動しようとするページ</title>
+<script>
+  // 欄の処理とは関係なく、短い間隔で移動を始める。読み込みが済んでから始めるので、利用者も読み込んだページを操作できる。
+  setTimeout(() => {
+    setInterval(() => {
+      location.href = "popup-target.html";
+    }, 15);
+  }, Number(new URLSearchParams(location.search).get("after") ?? 400));
+</script>
+</head>
+<body>
+<main>
+<h1>検索</h1>
+<p><label for="q">キーワード</label> <input id="q" type="text"></p>
+<p><label for="area">地域</label> <input id="area" type="text"></p>
+<p><button id="send" type="button">送信</button></p>
+</main>
+</body>
+</html>

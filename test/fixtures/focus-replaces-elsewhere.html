@@ -1,0 +1,14 @@
+<!doctype html>
+<html lang="ja">
+<head><meta charset="utf-8"><title>フォーカスで別のサイトへ移るページ</title></head>
+<body>
+<main>
+<h1>検索</h1>
+<p><a id="top-link" href="#top">先頭へ</a></p>
+<!-- 行き先は、URL の to で渡す。テストが、別のオリジンで動かしたサーバーを指定する。 -->
+<p><label for="q">キーワード</label> <input id="q" type="text" onfocus="location.replace(new URLSearchParams(location.search).get('to') ?? 'popup-target.html')"></p>
+<p><label for="area">地域</label> <select id="area"><option>東京</option><option>大阪</option></select></p>
+<p><button id="send" type="button">送信</button></p>
+</main>
+</body>
+</html>

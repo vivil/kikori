@@ -1,4 +1,5 @@
 import type { CDPSession, Page } from "playwright";
+import { OWN_LISTENER } from "./page.js";
 
 export interface ListenerSummary {
   /** イベントの種類 (click、pointerdown など) */
@@ -107,10 +108,14 @@ export async function collectListenerTypes(page: Page): Promise<ListenerTypes> {
     await cdp.send("DOM.enable");
     await cdp.send("DOM.getDocument", { depth: 0 });
     for (const [expression, depth] of [["window", 0], ["document", -1]] as const) {
-      const { result } = await cdp.send("Runtime.evaluate", { expression });
+      // グループの名前を渡すと、Chromium は処理の関数も返す。検査が自分で置いた処理を見分けるのに使う。
+      const { result } = await cdp.send("Runtime.evaluate", { expression, objectGroup: "kikori-listeners" });
       if (!result.objectId) throw new Error(`Could not resolve ${expression}.`);
       const found = await cdp.send("DOMDebugger.getEventListeners", { objectId: result.objectId, depth, pierce: true });
-      for (const listener of found.listeners) types.add(listener.type);
+      for (const listener of found.listeners) {
+        // 検査が自分で置いた処理は、ページのものではない。
+        if (!OWN_LISTENER.test(listener.handler?.description ?? "")) types.add(listener.type);
+      }
     }
   } finally {
     await cdp.detach().catch(() => undefined);

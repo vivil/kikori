@@ -1,5 +1,5 @@
 import type { Page } from "playwright";
-import { freezeNetwork, isMainFrameRequest, withPage, type PageOptions } from "./page.js";
+import { freezeNetwork, holdNavigations, withPage, type PageOptions } from "./page.js";
 import { getWebSettings } from "./settings.js";
 
 /**
@@ -109,7 +109,7 @@ export async function findInteractionMotion(options: PageOptions): Promise<Inter
 /** ページを開き、何も操作しないで、スクロールを試すのと同じ時間だけ待つ。その間に動きのあるアニメーションが始まった要素を返す。 */
 async function observeUnprompted(options: PageOptions): Promise<Set<string>> {
   const beforeLoad = (page: Page): Promise<void> => page.emulateMedia({ reducedMotion: "reduce" });
-  return withPage({ ...options, beforeLoad }, async (page) => {
+  return withPage({ ...options, beforeLoad, mustStay: true, holdMoves: "note" }, async (page) => {
     await page.evaluate(watchMotion, { properties: MOTION_PROPERTIES, minDurationMs: MIN_DURATION_MS, phase: "control" as Phase });
     await page.waitForTimeout(IDLE_MS + MAX_SCROLL_STEPS * SCROLL_WAIT_MS + CONTROL_MARGIN_MS);
     return new Set(await page.evaluate(() => window.__kikoriMotion?.seen.map((each) => each.selector) ?? []));
@@ -120,14 +120,9 @@ async function observeUnprompted(options: PageOptions): Promise<Set<string>> {
 async function observe(options: PageOptions, reducedMotion: "reduce" | "no-preference"): Promise<Seen[]> {
   // ページのスクリプトは、読み込みの時点で設定を読むことがある。読み込む前に設定を決めておく。
   const beforeLoad = (page: Page): Promise<void> => page.emulateMedia({ reducedMotion });
-  return withPage({ ...options, beforeLoad }, async (page) => {
+  return withPage({ ...options, beforeLoad, mustStay: true, holdMoves: "quiet" }, async (page) => {
     // ページを移動する要求と、GET 以外の要求は止める。ホバーで何かを送信させないため。
-    await page.route("**/*", (route) => {
-      const request = route.request();
-      if (request.isNavigationRequest() && isMainFrameRequest(page, request)) return route.fulfill({ status: 204, body: "" });
-      if (request.method() !== "GET" && request.method() !== "HEAD") return route.abort();
-      return route.fallback();
-    });
+    await holdNavigations(page, { blockWrites: true });
     if (getWebSettings().storageState !== null) freezeNetwork(page);
 
     const seen: Seen[] = [];

@@ -1,10 +1,11 @@
 import { tr } from "../../i18n.js";
 import type { Page } from "playwright";
-import { assertSupported, withPage } from "../page.js";
+import { assertSupported, documentReplaced, holdNavigations, isNavigationError, withPage } from "../page.js";
 import { changedOutsideMotion, decodePng, measureChange, type Bitmap, type ChangeMeasure } from "../pixels.js";
 import { SC, summarize, type CheckResult, type Finding } from "../../types.js";
 import type { ElementInfo } from "../helpers.js";
 import { collectListeners, collectListenerTypes } from "../listeners.js";
+import { movedOnBlur, movedOnFocus, pageAttemptedMove } from "./focusMoves.js";
 
 export interface FocusOptions {
   url: string;
@@ -89,190 +90,306 @@ export async function checkKeyboardFocus(options: FocusOptions): Promise<CheckRe
   const viewport = { width: options.width ?? 1280, height: options.height ?? 720 };
   const maxSteps = options.maxSteps ?? 150;
 
-  return withPage({ ...options, viewport }, async (page) => {
+  return withPage({ ...options, viewport, holdMoves: "quiet" }, async (page) => {
     const findings: Finding[] = [];
     const notes: string[] = [];
     const sequence: SequenceEntry[] = [];
     /** sequence の各要素の、ページ内で記憶している番号 */
     const indexes: number[] = [];
-    let previous: Extract<FocusState, { kind: "element" }> | undefined;
-    let frameSteps = 0;
-    let innerSteps = 0;
-    // スクリプト、動画、GIF などで動き続ける部分があると、フォーカスの有無と関係なく画面が変わる。
-    // そうしたページかどうかを、先に 2 枚撮り比べて確かめておく。
-    const still = { animations: "disabled", caret: "hide" } as const;
-    const before = await page.screenshot(still);
-    await page.waitForTimeout(250);
-    const ambientMotion = !before.equals(await page.screenshot(still));
-    // フォーカスのない画面全体の画像。2.4.13 で撮り直すときに使い回す。
-    const wideCache: WideCache = { blurred: null };
-    let completed = false;
-    let backwardJumps = 0;
-    let contextChanged = false;
-    let popups = 0;
-    page.on("popup", () => popups++);
-    const startUrl = withoutHash(page.url());
-    // フォーカスを受けた直後に自ら外す要素 (onfocus="blur()" など) は、Tab を押した後に調べてもフォーカスが残っていない。
-    // その要素を見落とさないよう、フォーカスを受けた要素を記録し、Tab を押すたびに見る。
-    await page.evaluate(recordFocusin);
     const dropped = new Set<string>();
-
-    for (let step = 1; step <= maxSteps; step++) {
-      await page.evaluate(() => window.__kikoriFocusin?.splice(0));
-      await page.keyboard.press("Tab");
-      // フォーカスを受け取っただけでページが移動したり、新しいウィンドウが開いたりしないかを見る。
-      await page.waitForTimeout(30);
-      if (withoutHash(page.url()) !== startUrl || popups > 0) {
-        contextChanged = true;
-        findings.push({
-          sc: SC.onFocus,
-          severity: "fail",
-          selector: previous?.info.selector ?? "html",
-          message: tr(`${previous ? `${previous.info.selector} の次の要素` : "最初の要素"}にフォーカスを移しただけで、${popups > 0 ? "新しいウィンドウが開きました" : `ページが ${page.url()} へ移動しました`}。フォーカスだけでは状況を変えず、利用者の操作を待ってください。`, `Merely moving focus to ${previous ? `the element after ${previous.info.selector}` : "the first element"} ${popups > 0 ? "opened a new window" : `moved the page to ${page.url()}`}. Focus alone must not change the context; wait for the user to act.`),
-          details: { tabCount: step, movedTo: page.url() },
-        });
-        break;
-      }
-      const state = await page.evaluate(inspectFocus);
-
-      if (state.kind === "none") {
-        const lost = await page.evaluate(describeDroppedFocus);
-        if (!lost) {
-          // どの要素もフォーカスを受けなかった。最後の要素を過ぎて、文書の外に出たとみなす。
-          completed = true;
-          break;
-        }
-        // 要素がフォーカスを受けた直後に外した。ブラウザは外れた位置から次の Tab を続けるので、走査は止めない。
-        if (!dropped.has(lost.selector)) {
-          dropped.add(lost.selector);
-          if (dropped.size <= MAX_REPORTED) findings.push(...droppedFocusFindings(lost));
-        }
-        continue;
-      }
-      if (state.isFrame && previous?.index === state.index) {
-        // iframe の中を移動している間は、外側からは同じ要素に見える。
-        if (++frameSteps > MAX_FRAME_STEPS) {
-          notes.push(tr(`${state.info.selector} の中で ${MAX_FRAME_STEPS} 回 Tab を押しても外に出なかったため、検査を打ち切りました。`, `Pressing Tab ${MAX_FRAME_STEPS} times inside ${state.info.selector} did not leave it, so the check was stopped.`));
-          break;
-        }
-        continue;
-      }
-      frameSteps = 0;
-      // 日付の欄などは、中の部品を Tab で移る間、外側からは同じ要素に見える。中を通り抜けるまで押し続ける。
-      if (state.innerStops && previous?.index === state.index && ++innerSteps <= MAX_INNER_STEPS) continue;
-      innerSteps = 0;
-
-      if (previous && previous.index === state.index) {
-        // Tab を押しても、同じ要素にフォーカスが戻ってくる。
-        findings.push(await trapFinding(page, state.info.selector, [state.index], [state.info.selector]));
-        break;
-      }
-
-      if (state.revisit) {
-        if (sequence[0]?.selector === state.info.selector) {
-          completed = true;
+    const startUrl = withoutHash(page.url());
+    // フォーカスの処理でページが別の文書へ移ると、移った先では検査を続けられない。移動は止めて、あとで指摘にする。
+    const hold = await holdNavigations(page);
+    const reportedMoves = new Set<string>();
+    /** 止めた移動を指摘にする。同じ要素の同じ処理による移動は、何度起きても 1 回だけ報告する。 */
+    const reportMoves = (): void => {
+      for (const attempt of hold.attempts) {
+        const key = `${attempt.trigger}|${attempt.target?.selector ?? ""}`;
+        if (reportedMoves.has(key) || reportedMoves.size >= MAX_REPORTED) continue;
+        reportedMoves.add(key);
+        if (attempt.trigger === "focus" && attempt.target) {
+          findings.push(movedOnFocus(attempt.target, attempt.url, startUrl));
+        } else if (attempt.trigger === "blur" && attempt.target) {
+          findings.push(...movedOnBlur(attempt.target, attempt.url, startUrl));
         } else {
-          const loopStart = sequence.findIndex((s) => s.selector === state.info.selector);
-          findings.push(await trapFinding(page, state.info.selector, indexes.slice(loopStart), sequence.slice(loopStart).map((s) => s.selector)));
-        }
-        break;
-      }
-
-      indexes.push(state.index);
-      sequence.push({ step: sequence.length + 1, selector: state.info.selector, tag: state.info.tag, role: state.info.role, text: state.info.text });
-
-      if (state.isFrame) {
-        notes.push(tr(`${state.info.selector} は iframe です。中の要素は順序の一覧に含めておらず、フォーカス表示も検査していません。`, `${state.info.selector} is an iframe. Elements inside it are not listed in the sequence and their focus indicators were not checked.`));
-      } else {
-        findings.push(...(await inspectIndicator(page, state, ambientMotion, wideCache)));
-      }
-
-      if (previous && !previous.pinned && !state.pinned && !previous.visuallyHidden && !state.visuallyHidden) {
-        if (state.docBottom <= previous.docTop - 8 && backwardJumps++ < MAX_REPORTED) {
+          // フォーカスの処理の外で始まった移動。読み込みのときのタイマーによる移動や、キーの処理による移動がこれにあたる。
           findings.push({
-            sc: SC.focusOrder,
+            sc: SC.onFocus,
             severity: "review",
-            selector: state.info.selector,
-            message: tr(`フォーカスが見た目の上で前の要素 (${previous.info.selector}) より上に戻ります。意味の通る順序になっているか確認してください。`, `Focus jumps visually back above the previous element (${previous.info.selector}). Check that the order makes sense.`),
-            details: { previous: previous.info.selector, text: state.info.text },
+            selector: "html",
+            message: tr(
+              `キーボードでフォーカスを移している間に、${pageAttemptedMove(attempt.url, startUrl)}。フォーカスの処理の中で始まった移動とは確かめられなかったので、フォーカスが原因かどうかは分かりません。タイマーで始まる移動かもしれません。フォーカスを移しただけで状況が変わらないか、確認してください。`,
+              `While focus was being moved with the keyboard, ${pageAttemptedMove(attempt.url, startUrl)}. kikori could not confirm that the move started inside a focus handler, so it cannot tell whether focus caused it. It may be a move started by a timer. Check that moving focus alone does not change the context.`,
+            ),
+            details: { movedTo: attempt.url, trigger: "unknown" },
           });
         }
       }
-      previous = state;
-    }
-
-    if (!completed && sequence.length >= maxSteps) {
-      notes.push(tr(`Tab キーを ${maxSteps} 回押してもフォーカスが一巡しなかったため、途中で打ち切りました。maxSteps を増やすと続きを検査できます。`, `Focus did not complete a cycle within ${maxSteps} Tab presses, so the check was cut short. Raise maxSteps to continue.`));
-    }
-    if (sequence.length === 0 && dropped.size === 0) {
-      notes.push(tr("Tab キーでフォーカスできる要素が見つかりませんでした。", "No element could be focused with the Tab key."));
-    }
-    if (dropped.size > 0) {
-      notes.push(
-        tr(
-          `${dropped.size} 個の要素が、フォーカスを受けた直後にそれを外しました。これらは順序の一覧に含めていません。${dropped.size > MAX_REPORTED ? `指摘は最初の ${MAX_REPORTED} 個だけです。` : ""}`,
-          `${dropped.size} elements gave up focus as soon as they received it. They are not listed in the sequence.${dropped.size > MAX_REPORTED ? ` Only the first ${MAX_REPORTED} are reported.` : ""}`,
-        ),
-      );
-    }
-
-    if (contextChanged) {
-      // 移動した先のページでは検査を続けられない。
-      notes.push(tr("フォーカスによってページの状況が変わったため、以降の検査を打ち切りました。", "Focus changed the context of the page, so the rest of the check was skipped."));
+    };
+    /** 止められずに別の文書へ移ったあとの結果。移る前に集めた指摘は残す。 */
+    const cutShort = (checked: string[]): CheckResult => {
+      reportMoves();
       return {
         check: "keyboard_focus",
         url: options.url,
         viewport,
         summary: summarize(findings),
         findings,
-        checked: ["3.2.1"],
+        checked,
         data: { completedCycle: false, focusableCount: sequence.length, sequence, droppedFocus: [...dropped] },
         notes,
       };
-    }
-
-    // addEventListener やフレームワーク経由で付けたクリックの処理も、onclick 属性と同じように扱う。
-    const clicks = await collectListeners(page, ["click"]).catch(() => null);
-    if (!clicks) notes.push(tr("イベントリスナーを取得できなかったため、クリックの処理は onclick 属性だけを調べました。", "Event listeners could not be read, so click handlers were checked through the onclick attribute only."));
-    const report = await page.evaluate(collectStatic, [...new Set((clicks?.listeners ?? []).map((l) => l.selector))]);
-    for (const info of report.positiveTabindex.slice(0, MAX_REPORTED)) {
-      findings.push({
-        sc: SC.focusOrder,
-        severity: "review",
-        selector: info.selector,
-        message: tr("tabindex に 1 以上の値が指定されています。文書の順序より先にフォーカスが移るため、意図した順序か確認してください。", "tabindex has a value of 1 or more. Focus reaches it before document order; check that this order is intended."),
-        details: { text: info.text },
-      });
-    }
-    for (const info of report.unreachableRoles.slice(0, MAX_REPORTED)) {
-      findings.push({
-        sc: SC.keyboard,
-        severity: "fail",
-        selector: info.selector,
-        message: tr(`role="${info.role}" が付いていますが、Tab キーでフォーカスできません。ネイティブの要素に置き換えるか、tabindex="0" とキー操作を追加してください。`, `Has role="${info.role}" but cannot be focused with the Tab key. Use a native element, or add tabindex="0" and key handling.`),
-        details: { text: info.text },
-      });
-    }
-    for (const info of report.clickOnly.slice(0, MAX_REPORTED)) {
-      findings.push({
-        sc: SC.keyboard,
-        severity: "review",
-        selector: info.selector,
-        message: tr("クリックの処理が付いていますが、キーボードでフォーカスできない要素です。同じ操作をキーボードでも行えるか確認してください。", "Has a click handler but cannot be focused with the keyboard. Check that the same action is available from the keyboard."),
-        details: { text: info.text },
-      });
-    }
-
-    return {
-      check: "keyboard_focus",
-      url: options.url,
-      viewport,
-      summary: summarize(findings),
-      findings,
-      checked: ["2.1.1", "2.1.2", "2.4.3", "2.4.7", "2.4.11", "2.4.12", "2.4.13", "3.2.1"],
-      data: { completedCycle: completed, focusableCount: sequence.length, sequence, droppedFocus: [...dropped] },
-      ...(notes.length > 0 ? { notes } : {}),
     };
+    /** 失敗の原因が、ページが別の文書へ移ったことか。そうでない失敗は、そのまま投げ直す。 */
+    const becauseMoved = async (error: unknown): Promise<void> => {
+      if (!(await documentReplaced(page)) && !isNavigationError(error)) throw error;
+    };
+
+    const scan = async (): Promise<CheckResult> => {
+      let previous: Extract<FocusState, { kind: "element" }> | undefined;
+      let frameSteps = 0;
+      let innerSteps = 0;
+      // スクリプト、動画、GIF などで動き続ける部分があると、フォーカスの有無と関係なく画面が変わる。
+      // そうしたページかどうかを、先に 2 枚撮り比べて確かめておく。
+      const still = { animations: "disabled", caret: "hide" } as const;
+      const before = await page.screenshot(still);
+      await page.waitForTimeout(250);
+      const ambientMotion = !before.equals(await page.screenshot(still));
+      // フォーカスのない画面全体の画像。2.4.13 で撮り直すときに使い回す。
+      const wideCache: WideCache = { blurred: null };
+      let completed = false;
+      let backwardJumps = 0;
+      let contextChanged = false;
+      let popups = 0;
+      page.on("popup", () => popups++);
+      let lastUrl = startUrl;
+      let urlChanges = 0;
+      /** 調べている間に、止められずに別の文書へ移った。原因を確かめられないので、要確認にする。 */
+      const movedAway = (): Finding => ({
+        sc: SC.onFocus,
+        severity: "review",
+        selector: previous?.info.selector ?? "html",
+        message: tr(
+          `${previous ? `${previous.info.selector} の次の要素` : "最初の要素"}を調べている間に、ページが別の文書へ移りました (いまの URL は ${page.url()})。フォーカスを移したことか、外したことが原因かもしれません。フォーカスだけで状況が変わらないか、確認してください。`,
+          `While ${previous ? `the element after ${previous.info.selector}` : "the first element"} was being examined, the page moved to another document (the URL is now ${page.url()}). Moving focus to it or away from it may have caused this. Check that focus alone does not change the context.`,
+        ),
+        details: { movedTo: page.url(), trigger: "unknown" },
+      });
+      /** いまの手順で始まった移動のうち、フォーカスの処理が原因と分かっているものがあるか。あれば、その要素を名指しで報告できる。 */
+      let attemptsBefore = hold.attempts.length;
+      const attributed = (): boolean => hold.attempts.slice(attemptsBefore).some((attempt) => (attempt.trigger === "focus" || attempt.trigger === "blur") && attempt.target !== null);
+      // フォーカスを受けた直後に自ら外す要素 (onfocus="blur()" など) は、Tab を押した後に調べてもフォーカスが残っていない。
+      // その要素を見落とさないよう、フォーカスを受けた要素を記録し、Tab を押すたびに見る。
+      await page.evaluate(recordFocusin);
+
+      try {
+        for (let step = 1; step <= maxSteps; step++) {
+          await page.evaluate(() => window.__kikoriFocusin?.splice(0));
+          await page.keyboard.press("Tab");
+          // フォーカスを受け取っただけでページが移動したり、新しいウィンドウが開いたりしないかを見る。
+          await page.waitForTimeout(30);
+          // 移動は止めているので、ここで文書が替わっているのは、止められなかったとき。
+          if (popups > 0 || (await documentReplaced(page))) {
+            contextChanged = true;
+            if (popups > 0) {
+              findings.push({
+                sc: SC.onFocus,
+                severity: "fail",
+                selector: previous?.info.selector ?? "html",
+                message: tr(
+                  `${previous ? `${previous.info.selector} の次の要素` : "最初の要素"}にフォーカスを移しただけで、新しいウィンドウが開きました。フォーカスだけでは状況を変えず、利用者の操作を待ってください。`,
+                  `Merely moving focus to ${previous ? `the element after ${previous.info.selector}` : "the first element"} opened a new window. Focus alone must not change the context; wait for the user to act.`,
+                ),
+                details: { tabCount: step, movedTo: page.url() },
+              });
+            } else if (!attributed()) {
+              findings.push(movedAway());
+            }
+            break;
+          }
+          attemptsBefore = hold.attempts.length;
+          // 文書は替わらずに、URL だけが変わることがある (history.pushState など)。内容が入れ替わったかは分からないので、走査を続ける。
+          const urlNow = withoutHash(page.url());
+          const urlChanged = urlNow !== lastUrl;
+          lastUrl = urlNow;
+          const state = await page.evaluate(inspectFocus);
+          if (urlChanged && urlChanges++ < MAX_REPORTED) {
+            findings.push({
+              sc: SC.onFocus,
+              severity: "review",
+              selector: state.kind === "element" ? state.info.selector : "html",
+              message: tr(
+                `Tab キーでここへ進んだときに、文書は替わらないまま、URL が ${page.url()} に変わりました。画面の内容が大きく入れ替わるなら、状況の変化にあたります。フォーカスを移しただけで内容が入れ替わっていないか、確認してください。`,
+                `When Tab moved focus here, the URL changed to ${page.url()} while the document stayed the same. If the content of the page changes substantially, that is a change of context. Check that moving focus alone does not replace the content.`,
+              ),
+              details: { tabCount: step, trigger: "focus-url", url: page.url() },
+            });
+          }
+
+          if (state.kind === "none") {
+            const lost = await page.evaluate(describeDroppedFocus);
+            if (!lost) {
+              // どの要素もフォーカスを受けなかった。最後の要素を過ぎて、文書の外に出たとみなす。
+              completed = true;
+              break;
+            }
+            // 要素がフォーカスを受けた直後に外した。ブラウザは外れた位置から次の Tab を続けるので、走査は止めない。
+            if (!dropped.has(lost.selector)) {
+              dropped.add(lost.selector);
+              if (dropped.size <= MAX_REPORTED) findings.push(...droppedFocusFindings(lost));
+            }
+            continue;
+          }
+          if (state.isFrame && previous?.index === state.index) {
+            // iframe の中を移動している間は、外側からは同じ要素に見える。
+            if (++frameSteps > MAX_FRAME_STEPS) {
+              notes.push(tr(`${state.info.selector} の中で ${MAX_FRAME_STEPS} 回 Tab を押しても外に出なかったため、検査を打ち切りました。`, `Pressing Tab ${MAX_FRAME_STEPS} times inside ${state.info.selector} did not leave it, so the check was stopped.`));
+              break;
+            }
+            continue;
+          }
+          frameSteps = 0;
+          // 日付の欄などは、中の部品を Tab で移る間、外側からは同じ要素に見える。中を通り抜けるまで押し続ける。
+          if (state.innerStops && previous?.index === state.index && ++innerSteps <= MAX_INNER_STEPS) continue;
+          innerSteps = 0;
+
+          if (previous && previous.index === state.index) {
+            // Tab を押しても、同じ要素にフォーカスが戻ってくる。
+            findings.push(await trapFinding(page, state.info.selector, [state.index], [state.info.selector]));
+            break;
+          }
+
+          if (state.revisit) {
+            if (sequence[0]?.selector === state.info.selector) {
+              completed = true;
+            } else {
+              const loopStart = sequence.findIndex((s) => s.selector === state.info.selector);
+              findings.push(await trapFinding(page, state.info.selector, indexes.slice(loopStart), sequence.slice(loopStart).map((s) => s.selector)));
+            }
+            break;
+          }
+
+          indexes.push(state.index);
+          sequence.push({ step: sequence.length + 1, selector: state.info.selector, tag: state.info.tag, role: state.info.role, text: state.info.text });
+
+          if (state.isFrame) {
+            notes.push(tr(`${state.info.selector} は iframe です。中の要素は順序の一覧に含めておらず、フォーカス表示も検査していません。`, `${state.info.selector} is an iframe. Elements inside it are not listed in the sequence and their focus indicators were not checked.`));
+          } else {
+            findings.push(...(await inspectIndicator(page, state, ambientMotion, wideCache)));
+          }
+
+          if (previous && !previous.pinned && !state.pinned && !previous.visuallyHidden && !state.visuallyHidden) {
+            if (state.docBottom <= previous.docTop - 8 && backwardJumps++ < MAX_REPORTED) {
+              findings.push({
+                sc: SC.focusOrder,
+                severity: "review",
+                selector: state.info.selector,
+                message: tr(`フォーカスが見た目の上で前の要素 (${previous.info.selector}) より上に戻ります。意味の通る順序になっているか確認してください。`, `Focus jumps visually back above the previous element (${previous.info.selector}). Check that the order makes sense.`),
+                details: { previous: previous.info.selector, text: state.info.text },
+              });
+            }
+          }
+          previous = state;
+        }
+
+      } catch (error) {
+        // フォーカスの表示を調べるために、フォーカスを外したり戻したりする。その間に文書が替わると、問い合わせが失敗する。
+        await becauseMoved(error);
+        contextChanged = true;
+        if (!attributed()) findings.push(movedAway());
+      }
+
+      if (!completed && sequence.length >= maxSteps) {
+        notes.push(tr(`Tab キーを ${maxSteps} 回押してもフォーカスが一巡しなかったため、途中で打ち切りました。maxSteps を増やすと続きを検査できます。`, `Focus did not complete a cycle within ${maxSteps} Tab presses, so the check was cut short. Raise maxSteps to continue.`));
+      }
+      if (sequence.length === 0 && dropped.size === 0) {
+        notes.push(tr("Tab キーでフォーカスできる要素が見つかりませんでした。", "No element could be focused with the Tab key."));
+      }
+      if (dropped.size > 0) {
+        notes.push(
+          tr(
+            `${dropped.size} 個の要素が、フォーカスを受けた直後にそれを外しました。これらは順序の一覧に含めていません。${dropped.size > MAX_REPORTED ? `指摘は最初の ${MAX_REPORTED} 個だけです。` : ""}`,
+            `${dropped.size} elements gave up focus as soon as they received it. They are not listed in the sequence.${dropped.size > MAX_REPORTED ? ` Only the first ${MAX_REPORTED} are reported.` : ""}`,
+          ),
+        );
+      }
+
+      if (contextChanged) {
+        // 移動した先のページでは検査を続けられない。
+        notes.push(tr("フォーカスによってページの状況が変わったため、以降の検査を打ち切りました。", "Focus changed the context of the page, so the rest of the check was skipped."));
+        return cutShort(["3.2.1"]);
+      }
+
+      // addEventListener やフレームワーク経由で付けたクリックの処理も、onclick 属性と同じように扱う。
+      const clicks = await collectListeners(page, ["click"]).catch(() => null);
+      if (!clicks) notes.push(tr("イベントリスナーを取得できなかったため、クリックの処理は onclick 属性だけを調べました。", "Event listeners could not be read, so click handlers were checked through the onclick attribute only."));
+      let report: StaticReport;
+      try {
+        report = await page.evaluate(collectStatic, [...new Set((clicks?.listeners ?? []).map((l) => l.selector))]);
+      } catch (error) {
+        await becauseMoved(error);
+        notes.push(
+          tr(
+            "Tab キーでの一巡を終えたあとに、ページが自分から別の文書へ移りました。キーボードで届かない操作部品と、1 以上の tabindex は調べていません。",
+            "After the Tab cycle was finished, the page moved to another document by itself. Controls that the keyboard cannot reach and positive tabindex values were not checked.",
+          ),
+        );
+        return cutShort(["2.1.2", "2.4.3", "2.4.7", "2.4.11", "2.4.12", "2.4.13", "3.2.1"]);
+      }
+      for (const info of report.positiveTabindex.slice(0, MAX_REPORTED)) {
+        findings.push({
+          sc: SC.focusOrder,
+          severity: "review",
+          selector: info.selector,
+          message: tr("tabindex に 1 以上の値が指定されています。文書の順序より先にフォーカスが移るため、意図した順序か確認してください。", "tabindex has a value of 1 or more. Focus reaches it before document order; check that this order is intended."),
+          details: { text: info.text },
+        });
+      }
+      for (const info of report.unreachableRoles.slice(0, MAX_REPORTED)) {
+        findings.push({
+          sc: SC.keyboard,
+          severity: "fail",
+          selector: info.selector,
+          message: tr(`role="${info.role}" が付いていますが、Tab キーでフォーカスできません。ネイティブの要素に置き換えるか、tabindex="0" とキー操作を追加してください。`, `Has role="${info.role}" but cannot be focused with the Tab key. Use a native element, or add tabindex="0" and key handling.`),
+          details: { text: info.text },
+        });
+      }
+      for (const info of report.clickOnly.slice(0, MAX_REPORTED)) {
+        findings.push({
+          sc: SC.keyboard,
+          severity: "review",
+          selector: info.selector,
+          message: tr("クリックの処理が付いていますが、キーボードでフォーカスできない要素です。同じ操作をキーボードでも行えるか確認してください。", "Has a click handler but cannot be focused with the keyboard. Check that the same action is available from the keyboard."),
+          details: { text: info.text },
+        });
+      }
+
+      reportMoves();
+      return {
+        check: "keyboard_focus",
+        url: options.url,
+        viewport,
+        summary: summarize(findings),
+        findings,
+        checked: ["2.1.1", "2.1.2", "2.4.3", "2.4.7", "2.4.11", "2.4.12", "2.4.13", "3.2.1"],
+        data: { completedCycle: completed, focusableCount: sequence.length, sequence, droppedFocus: [...dropped] },
+        ...(notes.length > 0 ? { notes } : {}),
+      };
+    };
+
+    try {
+      return await scan();
+    } catch (error) {
+      // ここまでで受け止めていない失敗。Tab キーを押す前に、タイマーなどでページが移った場合がこれにあたる。
+      await becauseMoved(error);
+      notes.push(
+        tr(
+          "検査の途中で、ページが自分から別の文書へ移りました。移る前に集めた指摘だけを返します。この検査が調べる達成基準は、確かめていません。",
+          "The page moved to another document by itself during the check. Only the findings gathered before the move are returned, and the criteria this check covers were not checked.",
+        ),
+      );
+      return cutShort([]);
+    }
   });
 }
 

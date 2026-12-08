@@ -2,7 +2,7 @@ import type { Page } from "playwright";
 import { criterion } from "../criteria.js";
 import { tr } from "../i18n.js";
 import type { Finding } from "../types.js";
-import { isMainFrameRequest, withPage, type PageOptions } from "./page.js";
+import { holdNavigations, withPage, type PageOptions } from "./page.js";
 
 /**
  * ページの時計を進めて、スクリプトによる時間制限を探す。
@@ -51,33 +51,30 @@ export async function probeTimeLimits(options: Omit<PageOptions, "viewport" | "b
     {
       ...options,
       viewport,
+      mustStay: true,
+      holdMoves: "quiet",
       // ページのスクリプトが動く前に、時計を差し替える。差し替えたあとも、時間はふつうに流れる。
       beforeLoad: (page) => page.clock.install(),
     },
     async (page) => {
       const events: TimeEvent[] = [];
       let now = 0;
-      const add = (event: Omit<TimeEvent, "withinSeconds">): void => {
-        if (events.length < MAX_EVENTS && !events.some((each) => each.kind === event.kind && each.detail === event.detail)) events.push({ ...event, withinSeconds: now });
+      /** 時計を進めている途中なら、進める先の時刻。進め終えたあとは now と同じ。 */
+      let reaching = 0;
+      const add = (event: Omit<TimeEvent, "withinSeconds">, withinSeconds = now): void => {
+        if (events.length < MAX_EVENTS && !events.some((each) => each.kind === event.kind && each.detail === event.detail)) events.push({ ...event, withinSeconds });
       };
       page.on("dialog", (dialog) => {
         add({ kind: "dialog", detail: dialog.message().slice(0, 200) });
         void dialog.dismiss().catch(() => undefined);
       });
       // 移動は記録して止める。GET 以外の要求も止めて、サーバー側のデータを変えない。
-      await page.route("**/*", (route) => {
-        const request = route.request();
-        if (request.isNavigationRequest() && isMainFrameRequest(page, request)) {
-          add({ kind: "navigation", detail: request.url() });
-          // 中身のない応答を返すと、ブラウザは移動をやめて、いまのページを残す。要求を捨てると、エラーの画面に置き換わる。
-          return route.fulfill({ status: 204, body: "" });
-        }
-        if (request.method() !== "GET" && request.method() !== "HEAD") return route.abort();
-        return route.fallback();
-      });
+      // ページの中で取り消した移動は、時計を進めている間に届く。進める先の時刻までに起きたものとして記録する。
+      await holdNavigations(page, { blockWrites: true, onAttempt: (attempt) => add({ kind: "navigation", detail: attempt.url }, reaching) });
       await page.evaluate(watchNotices);
 
       for (const jump of JUMPS) {
+        reaching = jump;
         await page.clock.fastForward((jump - now) * 1000);
         now = jump;
         await page.waitForTimeout(SETTLE_MS);

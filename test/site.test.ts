@@ -77,7 +77,9 @@ test("フォーカス: フォーカスしただけでページが移動する欄
   const focus = await checkKeyboardFocus({ url: `${origin}/focus-jump.html` });
   const finding = focus.findings.find((f) => f.sc.id === "3.2.1");
   assert.equal(finding?.severity, "fail");
-  assert.equal(finding?.selector, "#safe");
+  // 移動は止めているので、移動を始めた欄そのものを指せる。
+  assert.equal(finding?.selector, "#jumper");
+  assert.equal(focus.data?.completedCycle, true);
 });
 
 test("提示: autocomplete のない個人情報の欄を要確認にし、入力欄がなければ該当なしにする", async () => {

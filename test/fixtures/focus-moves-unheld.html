@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>止められない移動をフォーカスで起こすページ</title>
+<style>#plain:focus { outline: none; }</style>
+<script>
+  // 検査がページの中で移動を取り消せないようにする。行き先の about:blank は、読み込みの要求も出さない。
+  navigation.addEventListener("navigate", (event) => event.stopImmediatePropagation());
+</script>
+</head>
+<body>
+<main>
+<h1>検索</h1>
+<p><a id="plain" href="#top">先頭へ</a></p>
+<p><label for="q">キーワード</label> <input id="q" type="text" onfocus="location.href='about:blank'"></p>
+<p><label for="area">地域</label> <select id="area"><option>東京</option><option>大阪</option></select></p>
+</main>
+</body>
+</html>

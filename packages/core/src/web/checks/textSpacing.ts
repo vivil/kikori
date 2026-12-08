@@ -28,7 +28,7 @@ const MAX_REPORTED = 20;
 export async function checkTextSpacing(options: TextSpacingOptions): Promise<CheckResult> {
   const viewport = { width: options.width ?? 1280, height: options.height ?? 720 };
 
-  return withPage({ ...options, viewport }, async (page) => {
+  return withPage({ ...options, viewport, mustStay: true, holdMoves: "note" }, async (page) => {
     const count = await page.evaluate((limit) => window.__kikori.collectText(limit), TEXT_LIMIT);
     const before = await page.evaluate(() => window.__kikori.measureText());
     const overlapsBefore = new Set(await page.evaluate(() => window.__kikori.overlappingPairs()));

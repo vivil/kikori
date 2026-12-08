@@ -2,13 +2,14 @@ import { tr } from "../../i18n.js";
 import type { Page } from "playwright";
 import { measureAllFlashes, SAFE_AREA_PX } from "../flashes.js";
 import { findInteractionMotion, type InteractionMotion } from "../interaction-motion.js";
-import { freezeNetwork, isMainFrameRequest, isNetworkFrozen, openedWindows, reopenPage, withPage } from "../page.js";
+import { acceptMove, documentReplaced, freezeNetwork, holdNavigations, isNavigationError, openedWindows, withPage, type NavigationAttempt, type NavigationHold } from "../page.js";
 import { isExperimental } from "../settings.js";
 import { unexamined } from "../unexamined.js";
 import { getWebSettings } from "../settings.js";
 import { SC, summarize, type CheckResult, type Finding, type Unexamined } from "../../types.js";
 import type { ElementInfo } from "../helpers.js";
 import { collectListeners } from "../listeners.js";
+import { movedOnBlur, pageAttemptedMove } from "./focusMoves.js";
 import { decodePng } from "../pixels.js";
 
 export interface InteractionOptions {
@@ -108,7 +109,7 @@ const MAX_INPUT_TARGETS = 10;
 export async function checkInteraction(options: InteractionOptions): Promise<CheckResult> {
   const viewport = { width: options.width ?? 1280, height: options.height ?? 720 };
 
-  const result = await withPage({ ...options, viewport }, async (page): Promise<CheckResult> => {
+  const result = await withPage({ ...options, viewport, mustStay: true, holdMoves: "quiet" }, async (page): Promise<CheckResult> => {
     const findings: Finding[] = [];
     const notes: string[] = [];
     const checked: string[] = [];
@@ -123,25 +124,46 @@ export async function checkInteraction(options: InteractionOptions): Promise<Che
     /** 2.5.7 を調べ終えたか。リスナーを読めなかったときと、押したまま動かす操作を試せなかったときは false。 */
     let draggingExamined = false;
 
-    const navigations: { url: string; method: string }[] = [];
     let popups = 0;
     page.on("popup", (popup) => {
       popups++;
       void popup.close().catch(() => undefined);
     });
-    // 検査の途中で別の場所へ移ったページを開き直す間は、その移動を止めない。
-    const recovery = { reopening: false };
-    await page.route("**/*", (route) => {
-      const request = route.request();
-      if (request.isNavigationRequest() && isMainFrameRequest(page, request) && !recovery.reopening) {
-        navigations.push({ url: request.url(), method: request.method() });
-        // 中身のない応答を返すと、ブラウザは移動をやめて、いまのページを残す。要求を捨てると、エラーの画面に置き換わる。
-        return route.fulfill({ status: 204, body: "" });
+    // ページが自分から始める移動は、止めて記録する。GET 以外の要求も止める。
+    const hold = await holdNavigations(page, { blockWrites: true });
+    const navigations = hold.attempts;
+    /** 止められない移動のあと、元のページを開き直せなかった。残りの操作は試せない。 */
+    let gone = false;
+    /**
+     * 操作をひとつ試す。その間に、止められない移動でページが別の文書へ移ったら、その操作の結果は使わず、元のページを開き直す。
+     * それまでに集めた指摘は残す。試せなかったときは null を返す。
+     */
+    const tryOut = async <T>(ja: string, en: string, run: () => Promise<T>): Promise<T | null> => {
+      if (gone) return null;
+      let value: T | null = null;
+      let moved: boolean;
+      try {
+        value = await run();
+        moved = await documentReplaced(page);
+      } catch (error) {
+        if (!(await documentReplaced(page)) && !isNavigationError(error)) throw error;
+        moved = true;
       }
-      if (request.method() !== "GET" && request.method() !== "HEAD") return route.abort();
-      // 起動時に決めた宛先の制限へ処理を引き継ぐ。
-      return route.fallback();
-    });
+      if (!moved) return value;
+      gone = !(await hold.reopen());
+      notes.push(
+        gone
+          ? tr(
+              `${ja}を試している間に、ページが自分から別の文書へ移り、止められませんでした。元のページを開き直せなかったので、${ja}と、そのあとの操作は試していません。`,
+              `While ${en} was being tried, the page moved to another document by itself and could not be held back. The page could not be reopened, so ${en} and the later interactions were not tried.`,
+            )
+          : tr(
+              `${ja}を試している間に、ページが自分から別の文書へ移り、止められませんでした。${ja}は確かめていません。元のページを開き直して、残りの操作を続けました。`,
+              `While ${en} was being tried, the page moved to another document by itself and could not be held back. ${en[0]!.toUpperCase()}${en.slice(1)} was not checked. The page was reopened and the remaining interactions went on.`,
+            ),
+      );
+      return null;
+    };
 
     // --- 静的に分かること: コントラスト、速い点滅、ステータスメッセージ ---
     await page.emulateMedia({ reducedMotion: "no-preference" });
@@ -374,8 +396,8 @@ export async function checkInteraction(options: InteractionOptions): Promise<Che
         ),
       );
     }
-    const reacted = await probeCharacterKeys(page, navigations);
-    if (reacted.length > 0) {
+    const reacted = await tryOut("文字キー", "character keys", () => probeCharacterKeys(page, navigations));
+    if (reacted && reacted.length > 0) {
       findings.push({
         sc: SC.characterKeyShortcuts,
         severity: "review",
@@ -384,33 +406,37 @@ export async function checkInteraction(options: InteractionOptions): Promise<Che
         details: { keys: reacted },
       });
     }
-    checked.push("2.1.4");
+    if (reacted) checked.push("2.1.4");
     // 試すのは、英字、数字、? と / だけ。ショートカットはスクリプトが作るので、スクリプトのないページには補足を付けない。
     if (report.hasScripts) gaps.push(...unexamined("extra-reviews", ["2.1.4"], "記号のキーだけで動くショートカットは、試していません。", "Shortcuts on symbol keys alone were not tried."));
     // 操作で始まる動きは CSS だけでも作れるので、ページの作りでは絞らない。
     gaps.push(...unexamined("interaction-motion", ["2.3.3"], "操作で始まる動きは、調べていません。", "Motion started by interaction was not looked at."));
 
     // --- 1.4.13: ホバーで現れる内容が、消せて、ポインタを載せられるか ---
-    const hover = await probeHover(page);
-    findings.push(...hover.findings);
-    checked.push("1.4.13");
-    if (hover.truncated) notes.push(tr(`ホバーを試したのは先頭の ${MAX_HOVER_TARGETS} 個の要素だけです。`, `Hover was tried on the first ${MAX_HOVER_TARGETS} elements only.`));
+    const hover = await tryOut("ホバー", "hover", () => probeHover(page));
+    if (hover) {
+      findings.push(...hover.findings);
+      checked.push("1.4.13");
+    }
+    if (hover?.truncated) notes.push(tr(`ホバーを試したのは先頭の ${MAX_HOVER_TARGETS} 個の要素だけです。`, `Hover was tried on the first ${MAX_HOVER_TARGETS} elements only.`));
 
     // --- 3.2.2: 入力欄の値を変えただけで、画面が移動しないか ---
     if (report.formControls === 0) {
       // role で作った部品は値を変えて試していないので、該当しないとは言わず、確かめていないままにする。
       if (report.customControls === 0) inapplicable.push("3.2.2");
     } else {
-      const probed = await probeInputs(page, navigations, () => popups, recovery);
-      findings.push(...probed.findings);
-      notes.push(...probed.notes);
-      // 途中で打ち切ったときは、試していない欄が残るので、確かめたことにしない。
-      if (probed.complete) checked.push("3.2.2");
+      const probed = await tryOut("入力欄", "form fields", () => probeInputs(page, hold, () => popups));
+      if (probed) {
+        findings.push(...probed.findings);
+        notes.push(...probed.notes);
+        // 途中で打ち切ったときは、試していない欄が残るので、確かめたことにしない。
+        if (probed.complete) checked.push("3.2.2");
+      }
     }
 
     // --- 2.5.7: 押したまま動かすと、ポインタに付いて動く要素がないか ---
     // ページの状態を変えるので、ほかの検査が済んでから試す。
-    if (dragCandidates.size > 0) {
+    if (dragCandidates.size > 0 && !gone) {
       try {
         const probed = await probeDragging(page, dragCandidates);
         dragTargets.push(...probed.found);
@@ -437,10 +463,11 @@ export async function checkInteraction(options: InteractionOptions): Promise<Che
         notes.push(tr("押したまま動かす操作を試せなかったため、ポインタのイベントで作ったドラッグ操作は探していません。", "Pressing and moving could not be tried, so dragging built on pointer events was not looked for."));
       }
     }
-    findings.push(...(await draggingFindings(page, dragTargets.slice(0, MAX_REPORTED))));
-    if (draggingExamined) checked.push("2.5.7");
+    const dragging = await tryOut("押したまま動かす操作", "pressing and moving", () => draggingFindings(page, dragTargets.slice(0, MAX_REPORTED)));
+    if (dragging) findings.push(...dragging);
+    if (draggingExamined && dragging) checked.push("2.5.7");
 
-    return {
+    const result: CheckResult = {
       check: "interaction",
       url: options.url,
       viewport,
@@ -450,9 +477,11 @@ export async function checkInteraction(options: InteractionOptions): Promise<Che
       inapplicable,
       needsJudgment,
       ...(gaps.length > 0 ? { unexamined: gaps } : {}),
-      data: { hoverContentFound: hover.found, formControls: report.formControls, liveRegions: report.liveRegions },
+      data: { hoverContentFound: hover?.found ?? 0, formControls: report.formControls, liveRegions: report.liveRegions },
       ...(notes.length > 0 ? { notes } : {}),
     };
+    // 開き直せなかったときは、移った先の文書が残っている。そのことは補足に書いたので、ここまでの結果を返す。
+    return gone ? acceptMove(result) : result;
   });
   if (!isExperimental("interaction-motion") || options.interactionMotion === false) return result;
 
@@ -539,7 +568,13 @@ function motionFinding(motion: InteractionMotion): Finding {
   };
 }
 
-export async function probeCharacterKeys(page: Page, navigations: unknown[], keys: readonly string[] = PROBE_KEYS): Promise<string[]> {
+/** キーを押した処理が受けるイベント */
+const KEY_EVENTS = new Set(["keydown", "keypress", "keyup", "input"]);
+
+export async function probeCharacterKeys(page: Page, navigations: NavigationAttempt[], keys: readonly string[] = PROBE_KEYS): Promise<string[]> {
+  // キーの処理の中で始まった移動だけを、キーへの反応に数える。タイマーで始まった移動が、押した直後にたまたま重なることがあるため。
+  // 要求の段階で止めた移動は、何の処理が始めたのかが分からないので、これまでどおり数える。
+  const moves = (): number => navigations.filter((each) => each.held === "request" || (each.trigger !== null && KEY_EVENTS.has(each.trigger))).length;
   // タイマーなどで勝手に書き換わるページでは、DOM の変化をキーの影響と区別できない。
   const idle = await page.evaluate(async () => {
     (document.activeElement as HTMLElement | null)?.blur();
@@ -571,18 +606,18 @@ export async function probeCharacterKeys(page: Page, navigations: unknown[], key
     });
 
   const reacted: string[] = [];
-  let before = `${await snapshot()}|${navigations.length}`;
+  let before = `${await snapshot()}|${moves()}`;
   for (const key of keys) {
     await page.keyboard.press(key);
     await page.waitForTimeout(25);
-    const after = `${await snapshot()}|${navigations.length}`;
+    const after = `${await snapshot()}|${moves()}`;
     if (after !== before) {
       reacted.push(key);
       // 開いたダイアログなどを閉じ、次のキーを同じ条件で試す。
       await page.keyboard.press("Escape");
       await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
       await page.waitForTimeout(25);
-      before = `${await snapshot()}|${navigations.length}`;
+      before = `${await snapshot()}|${moves()}`;
     }
   }
   return reacted;
@@ -991,14 +1026,11 @@ export function newWindowFindings(openedOnLoad: { url: string }[], links: (Eleme
   return findings;
 }
 
-const isNavigationError = (error: unknown): boolean => error instanceof Error && /Execution context was destroyed|navigat|Cannot find context|Target closed/i.test(error.message);
+/** 値を変えた処理が受けるイベント。チェックボックスは押して切り替えるので、click も含める。 */
+const VALUE_EVENTS = new Set(["input", "change", "click", "keydown", "keypress", "keyup"]);
 
-async function probeInputs(
-  page: Page,
-  navigations: { url: string; method: string }[],
-  popupCount: () => number,
-  recovery: { reopening: boolean },
-): Promise<{ findings: Finding[]; notes: string[]; complete: boolean }> {
+async function probeInputs(page: Page, hold: NavigationHold, popupCount: () => number): Promise<{ findings: Finding[]; notes: string[]; complete: boolean }> {
+  const navigations: NavigationAttempt[] = hold.attempts;
   const findings: Finding[] = [];
   const notes: string[] = [];
   const mark = (): Promise<{ kind: string; info: ElementInfo; mark: string }[]> =>
@@ -1024,22 +1056,18 @@ async function probeInputs(
   let documents = 0;
   page.on("domcontentloaded", () => documents++);
   /**
-   * ページが別の文書へ移っていたら、元のページを開き直して印を付け直す。止められない移動 (file: のページなど) で使う。
-   * 開き直せなかったときは false を返す。通信を凍結しているときは、読み込めないので開き直さない。
+   * ページが別の文書へ移っていたら、元のページを開き直して印を付け直す。止められなかった移動で使う。
+   * 開き直せなかったときは false を返す。
    */
   const recover = async (): Promise<boolean> => {
-    if (isNetworkFrozen(page)) return false;
-    recovery.reopening = true;
+    if (!(await hold.reopen())) return false;
     try {
-      await reopenPage(page);
       await mark();
       // 開き直したページが読み込みの間にウィンドウを開くと、その知らせは遅れて届く。次の欄の結果に混ざらないよう待つ。
       await page.waitForTimeout(300);
       return true;
     } catch {
       return false;
-    } finally {
-      recovery.reopening = false;
     }
   };
   /** 操作の結果、ページが移動を始めたか、新しいウィンドウが開いたか、別の文書に移ってしまったか */
@@ -1058,6 +1086,9 @@ async function probeInputs(
     let destroyed = false;
     let acted = false;
     let focusMoved = { navigated: false, opened: false, left: false };
+    /** フォーカスを移したあと、値を変える前の URL */
+    let urlOnFocus = urlBefore;
+    const any = (change: { navigated: boolean; opened: boolean; left: boolean }): boolean => change.navigated || change.opened || change.left;
     try {
       // Playwright の操作は、始まったページ移動の完了を待つ。移動は止めているので、待たずに済むようページ内で値を変える。
       acted = await page.evaluate(
@@ -1084,7 +1115,8 @@ async function probeInputs(
         // フォーカスを移しただけで状況が変わるなら、値を変える前に分かる。
         await page.waitForTimeout(150);
         focusMoved = moved(navBefore, popupBefore, documentsBefore);
-        if (!focusMoved.navigated && !focusMoved.opened && !focusMoved.left) {
+        urlOnFocus = page.url();
+        if (!any(focusMoved)) {
           await page.keyboard.type("a");
           // 多くの入力欄は、フォーカスが外れた時点で change イベントを出す。
           await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
@@ -1099,28 +1131,69 @@ async function probeInputs(
     await page.waitForTimeout(150).catch(() => undefined);
 
     const after = moved(navBefore, popupBefore, documentsBefore);
-    const changedOnFocus = focusMoved.navigated || focusMoved.opened || focusMoved.left;
-    const navigated = after.navigated || after.left || destroyed;
-    if (changedOnFocus) {
+    const left = after.left || destroyed;
+    // 移動の原因は、移動を始めた処理が受けていたイベントで決める。時間が近いだけでは、たまたま重なったタイマーの移動と区別できない。
+    const attempts = navigations.slice(navBefore);
+    const onFocus = attempts.find((each) => each.trigger === "focus");
+    const onBlur = attempts.find((each) => each.trigger === "blur");
+    const onValue = attempts.find((each) => each.trigger !== null && VALUE_EVENTS.has(each.trigger));
+    if (focusMoved.opened || onFocus) {
+      const movedTo = onFocus?.url ?? page.url();
       findings.push({
         sc: SC.onFocus,
         severity: "fail",
         selector: target.info.selector,
         message: tr(
-          `入力欄にフォーカスを移しただけで、${focusMoved.opened ? "新しいウィンドウが開きました" : `ページが ${navigations.at(-1)?.url ?? page.url()} へ移動しようとしました`}。フォーカスだけでは状況を変えず、利用者の操作を待ってください。`,
-          `Merely moving focus to the field ${focusMoved.opened ? "opened a new window" : `tried to move the page to ${navigations.at(-1)?.url ?? page.url()}`}. Focus alone must not change the context; wait for the user to act.`,
+          `入力欄にフォーカスを移しただけで、${focusMoved.opened ? "新しいウィンドウが開きました" : `ページが ${movedTo} へ移動しようとしました`}。フォーカスだけでは状況を変えず、利用者の操作を待ってください。`,
+          `Merely moving focus to the field ${focusMoved.opened ? "opened a new window" : `tried to move the page to ${movedTo}`}. Focus alone must not change the context; wait for the user to act.`,
         ),
-        details: { text: target.info.text },
+        details: { text: target.info.text, trigger: "focus" },
       });
-    } else if (navigated || after.opened) {
+    }
+    // フォーカスを外した処理が始めた移動。値を変えた処理 (change) が始めた移動とは、別に分かる。
+    if (onBlur) findings.push(...movedOnBlur(target.info, onBlur.url, urlBefore));
+    const openedOnValue = after.opened && !focusMoved.opened;
+    if (onValue || openedOnValue) {
       findings.push({
         sc: SC.onInput,
         severity: "fail",
         selector: target.info.selector,
-        message: tr(`値を変えただけで、${after.opened ? "新しいウィンドウが開きました" : `ページが ${navigations.at(-1)?.url ?? page.url()} へ移動しようとしました`}。送信ボタンを押したときに実行するか、変化が起きることを事前に知らせてください。`, `Merely changing the value ${after.opened ? "opened a new window" : `tried to move the page to ${navigations.at(-1)?.url ?? page.url()}`}. Run this when a submit button is pressed, or tell users beforehand that the change will happen.`),
-        details: { text: target.info.text, ...(after.navigated ? { movedTo: navigations.at(-1) } : {}) },
+        message: tr(`値を変えただけで、${openedOnValue ? "新しいウィンドウが開きました" : `ページが ${onValue!.url} へ移動しようとしました`}。送信ボタンを押したときに実行するか、変化が起きることを事前に知らせてください。`, `Merely changing the value ${openedOnValue ? "opened a new window" : `tried to move the page to ${onValue!.url}`}. Run this when a submit button is pressed, or tell users beforehand that the change will happen.`),
+        details: { text: target.info.text, ...(onValue ? { movedTo: onValue } : {}) },
       });
-    } else if (page.url().split("#")[0] !== urlBefore.split("#")[0]) {
+    }
+    const explained = focusMoved.opened || onFocus !== undefined || onBlur !== undefined || onValue !== undefined || openedOnValue;
+    if (!explained && (attempts.length > 0 || left)) {
+      // 欄の処理が始めたとは確かめられなかった移動。原因を決められないので、要確認にする。
+      const duringFocus = any(focusMoved);
+      const last = attempts.at(-1);
+      const moveJa = last ? pageAttemptedMove(last.url, urlBefore) : `ページが別の文書へ移りました (いまの URL は ${page.url()})`;
+      const moveEn = last ? pageAttemptedMove(last.url, urlBefore) : `the page moved to another document (the URL is now ${page.url()})`;
+      findings.push({
+        sc: duringFocus ? SC.onFocus : SC.onInput,
+        severity: "review",
+        selector: target.info.selector,
+        message: tr(
+          `この欄${duringFocus ? "にフォーカスを移した" : "の値を変えた"}直後に、${moveJa}。欄の処理の中で始まった移動とは確かめられなかったので、この操作が原因かどうかは分かりません。タイマーで始まる移動かもしれません。${duringFocus ? "フォーカスを移した" : "値を変えた"}だけで状況が変わらないか、確認してください。`,
+          `Right after ${duringFocus ? "focus moved to this field" : "the value of this field was changed"}, ${moveEn}. kikori could not confirm that the move started inside a handler of the field, so it cannot tell whether this action caused it. It may be a move started by a timer. Check that ${duringFocus ? "moving focus" : "changing the value"} alone does not change the context.`,
+        ),
+        details: { text: target.info.text, trigger: "unknown", movedTo: last?.url ?? page.url() },
+      });
+      // フォーカスの段階で止まったので、値は変えていない。
+      if (duringFocus) complete = false;
+    } else if (!explained && urlOnFocus.split("#")[0] !== urlBefore.split("#")[0]) {
+      // 文書は替わらずに、URL だけが変わった (history.pushState など)。値は、まだ変えていなかった。
+      findings.push({
+        sc: SC.onFocus,
+        severity: "review",
+        selector: target.info.selector,
+        message: tr(
+          `入力欄にフォーカスを移しただけで、文書は替わらないまま、URL が ${urlOnFocus} に変わりました。画面の内容が大きく入れ替わるなら、状況の変化にあたります。フォーカスを移しただけで内容が入れ替わっていないか、確認してください。`,
+          `Merely moving focus to the field changed the URL to ${urlOnFocus} while the document stayed the same. If the content of the page changes substantially, that is a change of context. Check that moving focus alone does not replace the content.`,
+        ),
+        details: { text: target.info.text, trigger: "focus-url", url: urlOnFocus },
+      });
+    } else if (!explained && page.url().split("#")[0] !== urlBefore.split("#")[0]) {
       findings.push({
         sc: SC.onInput,
         severity: "review",
@@ -1130,10 +1203,10 @@ async function probeInputs(
       });
     }
     // 止められずに別のページへ移ってしまったら、元のページを開き直して、残りの欄を続ける。
-    if (destroyed || after.left) {
+    if (left) {
       if (!(await recover())) {
         notes.push(tr("入力欄を試している間にページが移動し、元のページを開き直せなかったため、残りの欄は試していません。", "The page moved away while fields were being tried and could not be reopened, so the remaining fields were not tried."));
-        complete = targets.indexOf(target) === targets.length - 1;
+        complete &&= targets.indexOf(target) === targets.length - 1;
         break;
       }
     }

@@ -40,7 +40,7 @@ export async function checkReflow(options: ReflowOptions): Promise<CheckResult> 
   assertSupported("check_reflow");
   const viewport = { width: options.width ?? 320, height: options.height ?? 256 };
 
-  return withPage({ ...options, viewport: BASELINE }, async (page) => {
+  return withPage({ ...options, viewport: BASELINE, mustStay: true, holdMoves: "note" }, async (page) => {
     // 広い画面での状態を基準にして、狭めたときに新しく切れた文字だけを拾う。
     await page.evaluate((limit) => window.__kikori.collectText(limit), TEXT_LIMIT);
     const before = await page.evaluate(() => window.__kikori.measureText());

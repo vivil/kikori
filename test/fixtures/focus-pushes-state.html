@@ -1,0 +1,13 @@
+<!doctype html>
+<html lang="ja">
+<head><meta charset="utf-8"><title>フォーカスで URL だけを変えるページ</title></head>
+<body>
+<main>
+<h1>検索</h1>
+<p><a id="top-link" href="#top">先頭へ</a></p>
+<!-- 文書も内容も替えずに、URL だけを変える。 -->
+<p><label for="q">キーワード</label> <input id="q" type="text" onfocus="history.pushState({}, '', '?focused=1')"></p>
+<p><label for="area">地域</label> <select id="area"><option>東京</option><option>大阪</option></select></p>
+</main>
+</body>
+</html>

@@ -207,7 +207,7 @@ export async function checkAxe(options: AxeOptions): Promise<CheckResult> {
   const level = options.level ?? "AA";
   const version = options.wcag ?? "2.2";
   const viewport = { width: options.width ?? 1280, height: options.height ?? 720 };
-  return withPage({ ...options, viewport }, async (page) => {
+  return withPage({ ...options, viewport, mustStay: true, holdMoves: "note" }, async (page) => {
     const { findings, notes, checked, inapplicable, rulesRun } = await runAxe(page, { level, wcag: version });
     // 有効にしていない実験的な検査だけが調べる範囲のうち、このページにあるもの。達成基準の一覧で、補足になる。
     // 数えている間にページが移動しても、axe の結果は捨てない。数えられなかったときは、補足を付けない。
