@@ -3,11 +3,11 @@ import { readFile } from "node:fs/promises";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { after, before, test } from "node:test";
-import { auditPage, type AuditResult } from "../packages/core/src/web/checks/audit.js";
+import { auditPage, withoutRepeatedMoves, type AuditResult } from "../packages/core/src/web/checks/audit.js";
 import { checkKeyboardFocus } from "../packages/core/src/web/checks/focus.js";
 import { checkInteraction } from "../packages/core/src/web/checks/interaction.js";
 import { checkPresentation } from "../packages/core/src/web/checks/presentation.js";
-import type { CheckResult, Severity } from "../packages/core/src/types.js";
+import { SC, summarize, type CheckResult, type Finding, type Severity } from "../packages/core/src/types.js";
 import { isNavigationError } from "../packages/core/src/web/page.js";
 import { configure, getSettings } from "../src/config.js";
 
@@ -279,4 +279,30 @@ test("移動による失敗に数えるのは、移動の途中の問い合わ�
   assert.ok(isNavigationError(new Error("page.evaluate: Execution context was destroyed, most likely because of a navigation")));
   assert.ok(!isNavigationError(new TypeError("Cannot read properties of undefined (reading 'navigator')")));
   assert.ok(!isNavigationError(new Error("navigation menu not found")));
+});
+
+test("同じ移動を 2 つの検査が違う重さで報告したときは、重いほうを残す", () => {
+  const found = (severity: Severity, selector: string, trigger: string, sc = SC.onFocus): Finding => ({ sc, severity, selector, message: "", details: { trigger, movedTo: "https://example.com/next" } });
+  const result = (check: string, findings: Finding[]): CheckResult => ({ check, url: "https://example.com/", viewport: { width: 1280, height: 720 }, summary: summarize(findings), findings, checked: [] });
+  const list = (each: CheckResult | null): [string, Severity, string][] => (each?.findings ?? []).map((f) => [f.sc.id, f.severity, f.selector]);
+
+  // 操作の検査のほうが重いときは、キーボードの検査の要確認を除き、不適合を残す。
+  const heavier = withoutRepeatedMoves(result("interaction", [found("fail", "#a", "focus")]), result("keyboard_focus", [found("review", "#a", "focus"), found("review", "#b", "focus")]));
+  assert.deepEqual(list(heavier.interaction), [["3.2.1", "fail", "#a"]]);
+  assert.deepEqual(list(heavier.focus), [["3.2.1", "review", "#b"]]);
+  assert.deepEqual(heavier.focus?.summary, { fail: 0, review: 1 });
+
+  // キーボードの検査のほうが重いときと、重さが同じときは、キーボードの検査の指摘を残す。
+  const lighter = withoutRepeatedMoves(result("interaction", [found("review", "#a", "focus"), found("fail", "#b", "blur", SC.changeOnRequest)]), result("keyboard_focus", [found("fail", "#a", "focus"), found("fail", "#b", "blur", SC.changeOnRequest)]));
+  assert.deepEqual(list(lighter.interaction), []);
+  assert.deepEqual(list(lighter.focus), [["3.2.1", "fail", "#a"], ["3.2.5", "fail", "#b"]]);
+
+  // 原因の分からない移動は、行き先で見分ける。原因も達成基準も違う指摘と、移動でない指摘は、そのまま残す。
+  const other: Finding = { sc: SC.onInput, severity: "fail", selector: "#c", message: "" };
+  const unknown = withoutRepeatedMoves(result("interaction", [found("fail", "#x", "unknown"), found("review", "#a", "blur"), other]), result("keyboard_focus", [found("review", "#y", "unknown"), found("fail", "#a", "focus")]));
+  assert.deepEqual(list(unknown.interaction), [["3.2.1", "fail", "#x"], ["3.2.1", "review", "#a"], ["3.2.2", "fail", "#c"]]);
+  assert.deepEqual(list(unknown.focus), [["3.2.1", "fail", "#a"]]);
+
+  // キーボードの検査を実行していないときは、何も除かない。
+  assert.deepEqual(list(withoutRepeatedMoves(result("interaction", [found("review", "#a", "focus")]), null).interaction), [["3.2.1", "review", "#a"]]);
 });

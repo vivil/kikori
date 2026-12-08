@@ -190,21 +190,43 @@ async function unlessMoved(check: string, options: AuditOptions, unfinished: str
 
 /**
  * フォーカスを移す、外すことによる移動は、キーボードの検査と操作の検査の両方が見つける。
- * 同じ要素の同じ原因を 2 回数えないよう、キーボードの検査が報告したものは、操作の検査の結果から除く。
+ * 同じ要素の同じ原因を 2 回数えないよう、どちらか一方の指摘だけを残す。
+ * 2 つの検査で重さが違うときは、重いほうを残す。不適合が要確認に置き換わって消えないようにするため。
+ * 重さが同じなら、キーボードの検査の指摘を残す。
  * 原因を確かめられなかった移動は、行き先が同じなら同じものとして扱う。
  */
-function withoutRepeatedMoves(interaction: CheckResult, focus: CheckResult | null): CheckResult {
-  const key = (finding: CheckResult["findings"][number]): string | null => {
+export function withoutRepeatedMoves(interaction: CheckResult, focus: CheckResult | null): { interaction: CheckResult; focus: CheckResult | null } {
+  type Found = CheckResult["findings"][number];
+  const key = (finding: Found): string | null => {
     const trigger = finding.details?.["trigger"];
     if (trigger === "unknown") return `${finding.sc.id}|unknown|${String(finding.details?.["movedTo"])}`;
     return trigger === "focus" || trigger === "blur" || trigger === "focus-url" ? `${finding.sc.id}|${trigger}|${finding.selector}` : null;
   };
-  const reported = new Set((focus?.findings ?? []).map(key));
-  const findings = interaction.findings.filter((finding) => {
-    const mine = key(finding);
-    return mine === null || !reported.has(mine);
-  });
-  return findings.length === interaction.findings.length ? interaction : { ...interaction, findings, summary: summarizeFindings(findings) };
+  const weight = (finding: Found): number => (finding.severity === "fail" ? 2 : 1);
+  /** 同じ移動について、それぞれの検査が出したいちばん重い指摘 */
+  const heaviest = (findings: Found[]): Map<string, number> => {
+    const found = new Map<string, number>();
+    for (const finding of findings) {
+      const mine = key(finding);
+      if (mine !== null) found.set(mine, Math.max(found.get(mine) ?? 0, weight(finding)));
+    }
+    return found;
+  };
+  const fromFocus = heaviest(focus?.findings ?? []);
+  const fromInteraction = heaviest(interaction.findings);
+  const kept = (result: CheckResult, drop: (mine: string) => boolean): CheckResult => {
+    const findings = result.findings.filter((finding) => {
+      const mine = key(finding);
+      return mine === null || !drop(mine);
+    });
+    return findings.length === result.findings.length ? result : { ...result, findings, summary: summarizeFindings(findings) };
+  };
+  return {
+    // 操作の検査の指摘は、キーボードの検査が同じか、より重い指摘を出していれば除く。
+    interaction: kept(interaction, (mine) => (fromFocus.get(mine) ?? 0) >= (fromInteraction.get(mine) ?? 0)),
+    // キーボードの検査の指摘は、操作の検査のほうが重いときだけ除く。
+    focus: focus && kept(focus, (mine) => (fromInteraction.get(mine) ?? 0) > (fromFocus.get(mine) ?? 0)),
+  };
 }
 
 /** すべての検査を順に実行し、達成基準ごとの状態にまとめる。 */
@@ -221,9 +243,9 @@ export async function auditPage(options: AuditOptions): Promise<AuditResult> {
   const unsupported = getPlatform().unsupported;
   const reflow = unsupported.has("check_reflow") ? null : await unlessMoved("reflow", options, unfinished, () => checkReflow(options));
   const textSpacing = await unlessMoved("text_spacing", options, unfinished, () => checkTextSpacing(options));
-  const focus = unsupported.has("check_keyboard_focus") ? null : await unlessMoved("keyboard_focus", options, unfinished, () => checkKeyboardFocus(options));
+  const focusAlone = unsupported.has("check_keyboard_focus") ? null : await unlessMoved("keyboard_focus", options, unfinished, () => checkKeyboardFocus(options));
   // 操作で始まる動き (2.3.3) はレベル AAA の達成基準なので、目標がそれより低いときは調べない。
-  const interaction = withoutRepeatedMoves(await unlessMoved("interaction", options, unfinished, () => checkInteraction({ ...options, interactionMotion: level === "AAA" })), focus);
+  const { interaction, focus } = withoutRepeatedMoves(await unlessMoved("interaction", options, unfinished, () => checkInteraction({ ...options, interactionMotion: level === "AAA" })), focusAlone);
   // 実験的な検査は、起動時に有効にしたものだけを実行する。
   const formErrors = isExperimental("form-errors") ? await unlessMoved("form_errors", options, unfinished, () => checkFormErrors(options)) : null;
   const timeLimits = isExperimental("time-limits") ? await unlessMoved("time_limits", options, unfinished, () => checkTimeLimits(options)) : null;
