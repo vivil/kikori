@@ -157,6 +157,10 @@ export async function checkKeyboardFocus(options: FocusOptions): Promise<CheckRe
       const ambientMotion = !before.equals(await page.screenshot(still));
       // フォーカスのない画面全体の画像。2.4.13 で撮り直すときに使い回す。
       const wideCache: WideCache = { blurred: null };
+      // フォーカスの表示を撮るために、検査は自分でフォーカスを外して戻す。ページがフォーカスの出入りに反応する作りなら、
+      // その反応が次の Tab と重ならないよう、戻したあとに落ち着くのを待つ。読み取れなかったときも待つ。
+      const focusTypes = await collectListenerTypes(page).catch(() => null);
+      const reactsToFocus = !focusTypes || focusTypes.delegated || focusTypes.types.some((type) => FOCUS_EVENTS.test(type));
       let completed = false;
       let backwardJumps = 0;
       let contextChanged = false;
@@ -276,6 +280,7 @@ export async function checkKeyboardFocus(options: FocusOptions): Promise<CheckRe
             notes.push(tr(`${state.info.selector} は iframe です。中の要素は順序の一覧に含めておらず、フォーカス表示も検査していません。`, `${state.info.selector} is an iframe. Elements inside it are not listed in the sequence and their focus indicators were not checked.`));
           } else {
             findings.push(...(await inspectIndicator(page, state, ambientMotion, wideCache)));
+            if (reactsToFocus) await settleAfterProbe(page, state.index);
           }
 
           if (previous && !previous.pinned && !state.pinned && !previous.visuallyHidden && !state.visuallyHidden) {
@@ -671,6 +676,28 @@ function outlineInk(state: Extract<FocusState, { kind: "element" }>): [number, n
 }
 
 /** フォーカス中の要素について、表示の有無と隠れ具合を調べる。 */
+/** フォーカスの出入りで発生するイベント。 */
+const FOCUS_EVENTS = /^(blur|focus|focusin|focusout)$/;
+/** フォーカスを戻したあと、ページの反応が終わるのを待つ時間 (ミリ秒)。Tab を押したあとに待つ時間と同じ。 */
+const PROBE_SETTLE_MS = 30;
+
+/**
+ * 検査がフォーカスを外して戻したことへの、ページの反応が終わるのを待つ。
+ * 反応でフォーカスがほかの要素へ移っていたら、元の要素へ戻して、もう一度待つ。
+ * 待たずに次の Tab を押すと、ページが遅らせて実行する処理と Tab が重なり、利用者の操作では起きない動きになる。
+ */
+async function settleAfterProbe(page: Page, index: number): Promise<void> {
+  await page.waitForTimeout(PROBE_SETTLE_MS);
+  const moved = await page.evaluate((i) => {
+    let active: Element | null = document.activeElement;
+    while (active?.shadowRoot?.activeElement) active = active.shadowRoot.activeElement;
+    if (active === window.__kikoriFocus.seen[i]) return false;
+    window.__kikoriFocus.refocus(i);
+    return true;
+  }, index);
+  if (moved) await page.waitForTimeout(PROBE_SETTLE_MS);
+}
+
 async function inspectIndicator(page: Page, state: Extract<FocusState, { kind: "element" }>, ambientMotion: boolean, wideCache: WideCache): Promise<Finding[]> {
   const findings: Finding[] = [];
   const { info } = state;
