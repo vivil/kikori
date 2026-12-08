@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>遅れて 1 回だけ変わるページ</title>
+<style>
+  body { font: 16px/1.6 sans-serif; margin: 2rem; background: #fff; color: #111; }
+  #notice { margin-top: 2rem; padding: 1rem; border: 2px solid #1a4d8f; }
+</style>
+</head>
+<body>
+<main>
+<h1>遅れて 1 回だけ変わるページ</h1>
+<p>お知らせは、しばらくしてから表示します。</p>
+<!-- 読み込みから 5.5 秒後に 1 回だけ書き換わり、そのあとは変わらない。 -->
+<p id="notice">お知らせを読み込んでいます。</p>
+</main>
+<script>
+  addEventListener("load", () => {
+    setTimeout(() => {
+      document.getElementById("notice").textContent = "新しいお知らせが 3 件あります。内容は、お知らせの一覧で読めます。";
+    }, 5500);
+  });
+</script>
+</body>
+</html>

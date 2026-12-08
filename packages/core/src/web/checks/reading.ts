@@ -18,7 +18,7 @@ export interface JaReadingOptions {
  */
 export async function checkJaReading(options: JaReadingOptions): Promise<CheckResult> {
   const viewport = { width: options.width ?? 1280, height: options.height ?? 720 };
-  return withPage({ ...options, viewport }, async (page) => {
+  return withPage({ ...options, viewport, mustStay: true, holdMoves: "note" }, async (page) => {
     const report = await probeReading(page, JA_READINGS);
     const verdict = judgeReading(report);
     return {

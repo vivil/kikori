@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>速く点滅する印のあるページ</title>
+<style>
+  body { font: 16px/1.6 sans-serif; margin: 2rem; background: #fff; color: #111; }
+  /* 閃光の閾値にかからないよう、点滅する範囲は小さくしてある。 */
+  #lamp { display: inline-block; width: 24px; height: 24px; background: #000; vertical-align: middle; }
+</style>
+</head>
+<body>
+<main>
+<h1>速く点滅する印のあるページ</h1>
+<!-- 一定の間隔で、黒と白を入れ替える。 -->
+<p>受信中 <span id="lamp" role="img" aria-label="受信中の印"></span></p>
+</main>
+<script>
+  const every = Number(new URLSearchParams(location.search).get("every")) || 50;
+  const lamp = document.getElementById("lamp");
+  let white = false;
+  setInterval(() => {
+    white = !white;
+    lamp.style.background = white ? "#fff" : "#000";
+  }, every);
+</script>
+</body>
+</html>

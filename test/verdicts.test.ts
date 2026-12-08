@@ -4,7 +4,7 @@ import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { after, before, test } from "node:test";
 import { auditPage, type AuditResult } from "../packages/core/src/web/checks/audit.js";
-import { checkAxe } from "../packages/core/src/web/checks/axe.js";
+import { checkAxe, readAxeResults } from "../packages/core/src/web/checks/axe.js";
 import { checkInteraction } from "../packages/core/src/web/checks/interaction.js";
 import { configure, getSettings } from "../src/config.js";
 
@@ -205,6 +205,18 @@ test("meta refresh の 2.2.4 と 3.2.5 の指摘は、あてはまりうる例�
   }
   assert.match(added.find((f) => f.sc.id === "2.2.4")?.message ?? "", /緊急/);
   assert.deepEqual(await refreshFindings("meta-refresh-reload.html", "AA"), ["2.2.1 fail"]);
+});
+
+// axe-core が meta-refresh のタグに 2.2.4 を加えた場合を、結果を作って確かめる。
+test("axe のルールのタグがすでに指している達成基準には、meta refresh の要確認を重ねない", () => {
+  const rule = { id: "meta-refresh", help: "help", helpUrl: "https://example.com/", nodes: [{ target: ["meta"], html: "<meta>" }] };
+  const read = (tags: string[]): string[] => {
+    const run = readAxeResults({ violations: [{ ...rule, tags }], incomplete: [], passes: [], inapplicable: [] }, "AAA", "2.2");
+    return run.findings.map((f) => `${f.sc.id} ${f.severity} ${f.message === "help" ? "axe" : "kikori"}`).sort();
+  };
+  assert.deepEqual(read(["wcag221"]), ["2.2.1 fail axe", "2.2.4 review kikori", "3.2.5 review kikori"]);
+  assert.deepEqual(read(["wcag221", "wcag224"]), ["2.2.1 fail axe", "2.2.4 fail axe", "3.2.5 review kikori"]);
+  assert.deepEqual(read(["wcag221", "wcag224", "wcag325"]), ["2.2.1 fail axe", "2.2.4 fail axe", "3.2.5 fail axe"]);
 });
 
 test("20 時間を超える meta refresh は、2.2.1 の不適合にせず、2.2.4 と 3.2.5 に 1 件ずつ報告する", async () => {

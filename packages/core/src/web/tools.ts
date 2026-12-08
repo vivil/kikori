@@ -117,8 +117,8 @@ export function registerTools(server: McpServer): void {
     .optional()
     .describe(
       tr(
-        "画面を撮り比べて、スクリプト、動画、GIF、canvas による動き (2.2.2) を探すか。読み込みから 5 秒待つので、false にすると 1 ページあたり約 2 秒 (check_presentation では約 6 秒) 速くなる。既定値は true。",
-        "Whether to compare screenshots to find motion made by scripts, videos, GIFs and canvas (2.2.2). It waits 5 seconds after load, so false saves about 2 seconds per page (about 6 seconds in check_presentation). Default true.",
+        "画面を撮り比べて、スクリプト、動画、GIF、canvas による動き (2.2.2) を探すか。読み込みから 5 秒待つので、false にすると 1 ページあたり約 2 秒 (check_presentation では約 7 秒) 速くなる。既定値は true。",
+        "Whether to compare screenshots to find motion made by scripts, videos, GIFs and canvas (2.2.2). It waits 5 seconds after load, so false saves about 2 seconds per page (about 7 seconds in check_presentation). Default true.",
       ),
     );
   const judgments = z

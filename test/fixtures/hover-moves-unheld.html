@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>止められない移動をホバーで起こすページ</title>
+<script>
+  // 検査がページの中で移動を取り消せないようにする。行き先の about:blank は、読み込みの要求も出さない。
+  navigation.addEventListener("navigate", (event) => event.stopImmediatePropagation());
+</script>
+</head>
+<body>
+<main>
+<h1>検索</h1>
+<p><label for="q">キーワード</label> <input id="q" type="text"></p>
+<p><button id="jump" type="button" onmouseover="location.href='about:blank'">ポインタを載せると移動する</button></p>
+</main>
+</body>
+</html>

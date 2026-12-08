@@ -2,7 +2,7 @@ import type { Frame, Page } from "playwright";
 import { criterion } from "../../criteria.js";
 import { tr } from "../../i18n.js";
 import { SC, summarize, type CheckResult, type Finding } from "../../types.js";
-import { freezeNetwork, isMainFrameRequest, withPage } from "../page.js";
+import { freezeNetwork, holdNavigations, withPage } from "../page.js";
 import { getWebSettings } from "../settings.js";
 import { probeCharacterKeys } from "./interaction.js";
 
@@ -50,23 +50,13 @@ interface FrameFacts {
  */
 export async function checkExtraReviews(options: ExtraReviewsOptions): Promise<CheckResult> {
   const viewport = { width: options.width ?? 1280, height: options.height ?? 720 };
-  return withPage({ ...options, viewport }, async (page) => {
+  return withPage({ ...options, viewport, mustStay: true, holdMoves: "quiet" }, async (page) => {
     const findings: Finding[] = [];
     const notes: string[] = [];
 
     // キーを試す間は、ページの移動と、GET 以外の通信を止める。サーバー側のデータは変えない。
-    const navigations: { url: string; method: string }[] = [];
     page.on("popup", (popup) => void popup.close().catch(() => undefined));
-    await page.route("**/*", (route) => {
-      const request = route.request();
-      if (request.isNavigationRequest() && isMainFrameRequest(page, request)) {
-        navigations.push({ url: request.url(), method: request.method() });
-        // 中身のない応答を返すと、ブラウザは移動をやめて、いまのページを残す。要求を捨てると、エラーの画面に置き換わる。
-        return route.fulfill({ status: 204, body: "" });
-      }
-      if (request.method() !== "GET" && request.method() !== "HEAD") return route.abort();
-      return route.fallback();
-    });
+    const navigations = (await holdNavigations(page, { blockWrites: true })).attempts;
 
     // 文字の書き換わりは、ほかの調べものより先に見はじめる。待つ間に、読むだけの調べものを済ませる。
     await page.evaluate(startTextWatch, WATCH_AFTER_MS);

@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>2 回目のフォーカスで移動するページ</title>
+<script>
+  let times = 0;
+  function focused() {
+    if (++times >= 2) location.href = "popup-target.html";
+  }
+</script>
+</head>
+<body>
+<main>
+<h1>検索</h1>
+<p><label for="q">キーワード</label> <input id="q" type="text" onfocus="focused()"></p>
+<p><label for="area">地域</label> <input id="area" type="text"></p>
+</main>
+</body>
+</html>

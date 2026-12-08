@@ -79,7 +79,7 @@ interface AxeRuleResult {
   nodes: AxeNode[];
 }
 
-interface AxeResults {
+export interface AxeResults {
   violations: AxeRuleResult[];
   incomplete: AxeRuleResult[];
   passes: AxeRuleResult[];
@@ -127,7 +127,6 @@ export async function runAxe(page: Page, options: { level: Level; wcag: WcagVers
   const { level, wcag: version } = options;
   // WCAG 2.2 で追加されたルールは、レベル AA 以上を対象にしたときだけ加える。
   const tags = [...TAGS[level], ...(version === "2.2" && level !== "A" ? ["wcag22aa"] : [])];
-  const inScope = (sc: SuccessCriterion): boolean => withinLevel(sc, level) && inVersion(sc, version);
   // axe の文面は英語が既定。日本語のときだけ、同梱の訳を読み込む。
   const locale = lang() === "ja" ? (JSON.parse(await readFile(require.resolve("axe-core/locales/ja.json"), "utf8")) as unknown) : null;
 
@@ -147,11 +146,23 @@ export async function runAxe(page: Page, options: { level: Level; wcag: WcagVers
     },
     { locale, tags, experimental: EXPERIMENTAL_RULES, include: options.include ?? null },
   )) as AxeResults;
+  return readAxeResults(results, level, version);
+}
 
+/** axe の結果を、達成基準ごとの指摘と、確かめた達成基準の一覧に直す。ブラウザは使わない。 */
+export function readAxeResults(results: AxeResults, level: Level, version: WcagVersion): AxeRun {
+  const inScope = (sc: SuccessCriterion): boolean => withinLevel(sc, level) && inVersion(sc, version);
   const findings: Finding[] = [];
   const notes: string[] = [];
-  const alsoReview = (rule: AxeRuleResult): SuccessCriterion[] =>
-    Object.keys(ALSO_REVIEW[rule.id] ?? {}).map(findCriterion).filter((sc): sc is SuccessCriterion => sc !== undefined).filter(inScope);
+  // ルールのタグがすでに指している達成基準には、何も加えない。axe がタグを増やしたときに、
+  // axe の不適合が要確認に置き換わったり、同じ要素の指摘が重なったりしないようにする。
+  const alsoReview = (rule: AxeRuleResult): SuccessCriterion[] => {
+    const tagged = criteriaFromTags(rule.tags);
+    return Object.keys(ALSO_REVIEW[rule.id] ?? {})
+      .map(findCriterion)
+      .filter((sc): sc is SuccessCriterion => sc !== undefined && !tagged.includes(sc))
+      .filter(inScope);
+  };
   const push = (rule: AxeRuleResult, severity: "fail" | "review"): void => {
     // 1 つのルールが複数の達成基準にまたがる場合は、範囲内のものすべてに記録する。
     const tagged = criteriaFromTags(rule.tags).filter(inScope);
@@ -207,7 +218,7 @@ export async function checkAxe(options: AxeOptions): Promise<CheckResult> {
   const level = options.level ?? "AA";
   const version = options.wcag ?? "2.2";
   const viewport = { width: options.width ?? 1280, height: options.height ?? 720 };
-  return withPage({ ...options, viewport }, async (page) => {
+  return withPage({ ...options, viewport, mustStay: true, holdMoves: "note" }, async (page) => {
     const { findings, notes, checked, inapplicable, rulesRun } = await runAxe(page, { level, wcag: version });
     // 有効にしていない実験的な検査だけが調べる範囲のうち、このページにあるもの。達成基準の一覧で、補足になる。
     // 数えている間にページが移動しても、axe の結果は捨てない。数えられなかったときは、補足を付けない。

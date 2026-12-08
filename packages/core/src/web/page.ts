@@ -1,8 +1,9 @@
 import { tr } from "../i18n.js";
 import { AsyncLocalStorage } from "node:async_hooks";
+import { randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
 import type { Browser, BrowserContext, BrowserContextOptions, Page, WebSocketRoute } from "playwright";
-import { installHelpers } from "./helpers.js";
+import { installHelpers, type ElementInfo } from "./helpers.js";
 import { filterStorageState, getWebSettings, isFrameHostAllowed, isHostAllowed, type StorageState } from "./settings.js";
 
 export interface PageOptions {
@@ -15,6 +16,18 @@ export interface PageOptions {
   timeoutMs?: number;
   /** ページを読み込む前に行う準備。時計の差し替えのように、ページのスクリプトより先に済ませるものに使う。 */
   beforeLoad?: (page: Page) => Promise<void>;
+  /**
+   * 検査を終えたときに、ページが検査を始めたときの文書のままであることを求める。
+   * 文書が替わっていたら、結果のどこまでが元のページのものか分からないので、結果を返さずに PageMovedError を投げる。
+   * ページを操作しない検査と、移動を止めている検査に指定する。送信やクリックで移動させる検査には指定しない。
+   */
+  mustStay?: boolean;
+  /**
+   * 検査を始める前から、ページが自分から別の文書へ移るのを止める。タイマーや画面の大きさの変化で移動するページでも、読み込んだ文書を最後まで調べられる。
+   * note: 止めた移動を、結果の補足に書く。ページを操作しない検査に指定する。
+   * quiet: 補足は書かない。ページを操作する検査に指定する。検査は holdNavigations() で同じ見張りを受け取り、止めた移動を指摘にする。
+   */
+  holdMoves?: "note" | "quiet";
 }
 
 /** 検査のために開いたブラウザ。開き方と閉じ方は、プラットフォームが決める。 */
@@ -120,6 +133,23 @@ export function freezeNetwork(page: Page): void {
   for (const socket of socketsOf.get(page) ?? []) void socket.close({ code: 1001, reason: "frozen" }).catch(() => undefined);
 }
 
+/** 最上位のフレームの移動で、まだ応答が届いていないもの。ページごとに 1 つ覚える。 */
+const pendingMoves = new WeakMap<Page, { request: unknown }>();
+
+/**
+ * 最上位のフレームに、応答を待っている移動があれば、その移動が終わるのを待つ。待ったときは true を返す。
+ * ダウンロードのように文書が替わらない応答もあるので、待つ長さには上限を置く。
+ */
+async function awaitPendingMove(page: Page): Promise<boolean> {
+  const pending = pendingMoves.get(page);
+  if (!pending || pending.request === null) return false;
+  const until = Date.now() + 5000;
+  while (pending.request !== null && Date.now() < until) await page.waitForTimeout(25);
+  // 待っても終わらない移動は、文書を替えないものとみなして、忘れる。
+  pending.request = null;
+  return true;
+}
+
 /**
  * ページが落ち着くのを待ってから、共通の関数を登録する。
  * meta refresh などで読み込みの直後に別のページへ移るサイトでは、移った先を検査の対象にする。
@@ -128,6 +158,8 @@ async function settle(page: Page, timeout: number): Promise<void> {
   for (let attempt = 0; ; attempt++) {
     try {
       await page.waitForLoadState("load", { timeout });
+      // スクリプトが読み込みの直後に始めた移動は、応答が届くまで、いまの文書が残っている。届くのを待ってから、移った先を調べる。
+      if (attempt < 4 && (await awaitPendingMove(page))) continue;
       // すぐに移動する指定があれば、移動が始まるのを少しだけ待つ。
       const delay = await page.evaluate(() => {
         const content = document.querySelector('meta[http-equiv="refresh" i]')?.getAttribute("content") ?? "";
@@ -142,8 +174,16 @@ async function settle(page: Page, timeout: number): Promise<void> {
       return;
     } catch (error) {
       // 移動の途中で問い合わせると失敗する。移動が終わってからやり直す。
-      const moving = error instanceof Error && /Execution context was destroyed|navigation|Cannot find context/i.test(error.message);
-      if (!moving || attempt >= 4) throw error;
+      if (!isNavigationError(error)) throw error;
+      if (attempt >= 4) {
+        throw new Error(
+          tr(
+            "ページが、読み込むたびに自分から別の文書へ移り続けるため、検査を始められませんでした。読み込み直しも含みます。",
+            "The page keeps moving to another document by itself every time it loads (a reload counts too), so the check could not start.",
+          ),
+          { cause: error },
+        );
+      }
     }
   }
 }
@@ -181,6 +221,283 @@ export async function reopenPage(page: Page): Promise<void> {
   if (!home) throw new Error("reopenPage() can only be used on a page opened by withPage().");
   await page.goto(home.url, { waitUntil: "load", timeout: home.timeout });
   await settle(page, home.timeout);
+}
+
+/** ページの移動で、問い合わせの相手がいなくなったときのエラーか。 */
+const NAVIGATION_ERRORS = /Execution context was destroyed|because of a navigation|interrupted by another navigation|Cannot find context with specified id|Inspected target navigated or closed|Frame was detached|Target closed/i;
+
+/**
+ * ページの移動で、問い合わせの相手がいなくなったときのエラーか。
+ * Playwright と Chromium が、移動の途中の問い合わせに返す文言だけを数える。navigator のような語を含むだけの失敗は、数えない。
+ */
+export const isNavigationError = (error: unknown): boolean => error instanceof Error && NAVIGATION_ERRORS.test(error.message);
+
+/**
+ * いまの文書が、検査の準備をした文書と別のものに替わっているか。
+ * 準備のときに登録した共通の関数は、文書が替わると消える。移動の途中で問い合わせられないときも、替わったとみなす。
+ */
+export async function documentReplaced(page: Page): Promise<boolean> {
+  // ページやブラウザが閉じたのは、移動ではない。
+  if (page.isClosed()) return false;
+  try {
+    return await page.evaluate(() => typeof window.__kikori === "undefined");
+  } catch (error) {
+    return !page.isClosed() && isNavigationError(error);
+  }
+}
+
+const accepted = new WeakSet<object>();
+
+/**
+ * ページが別の文書へ移ったままでも、この結果を返してよいと知らせる。
+ * 移る前に集めたものだけでできていて、移ったことを結果に書いてある場合に使う。mustStay は、この結果を断らない。
+ */
+export function acceptMove<T extends object>(result: T): T {
+  accepted.add(result);
+  return result;
+}
+
+/** 検査の途中で、ページが自分から別の文書へ移ったために、検査を終えられなかった。 */
+export class PageMovedError extends Error {
+  constructor(
+    readonly from: string,
+    readonly to: string,
+    cause?: unknown,
+  ) {
+    // cause は、移動のせいで失敗した問い合わせ。失敗はしなかったが、終えたときに文書が替わっていた場合は、付かない。
+    const detail = cause === undefined ? "" : ` (${cause instanceof Error ? cause.message.split("\n")[0] : String(cause)})`;
+    super(
+      tr(
+        `検査の途中で、ページが自分から別の文書へ移りました (${from} から ${to})。読み込み直しも含みます。このため、検査を終えられませんでした${detail}。`,
+        `The page moved to another document by itself during the check (from ${from} to ${to}); a reload counts too. The check could not be finished${detail}.`,
+      ),
+      cause === undefined ? undefined : { cause },
+    );
+    this.name = "PageMovedError";
+  }
+}
+
+/** ページが自分から始めた、別の文書への移動。検査が止めたものと、止められなかったものがある。 */
+export interface NavigationAttempt {
+  url: string;
+  method: string;
+  /**
+   * 移動を始めた処理が受けていたイベントの種類。focusin は focus に、focusout は blur にそろえる。
+   * イベントの処理の中で始まった移動と、その処理が 1 秒以内のタイマーやフォームの送信で遅らせた移動に付く。
+   * それ以外は null。ページを読み込んだときのタイマーで始まった移動と、要求の段階で止めた移動がこれにあたり、原因は分からない。
+   */
+  trigger: string | null;
+  /** trigger のイベントを受けた要素 */
+  target: ElementInfo | null;
+  /**
+   * page: ページの中で取り消した。request: 読み込みの要求に、中身のない応答を返した。
+   * none: 取り消せない移動で、ページは移ってしまう。
+   */
+  held: "page" | "request" | "none";
+}
+
+export interface NavigationHold {
+  /** ページが始めた移動。起きた順に増える。 */
+  attempts: NavigationAttempt[];
+  /**
+   * 止められずに別の文書へ移ってしまったときに、検査を始めたときのページを開き直す。
+   * 開き直せなかったときは false を返す。通信を凍結しているときは、読み込めないので開き直さない。
+   */
+  reopen(): Promise<boolean>;
+}
+
+declare global {
+  interface Window {
+    __kikoriHolding?: boolean;
+  }
+}
+
+/**
+ * 移動の原因を知るために、検査が window に置くイベントの処理。ページに登録された処理を数えるときは、これを除く。
+ * Chromium が返す処理の中身は、関数の定義で始まる。
+ */
+export const OWN_LISTENER = /^function kikoriHoldWatch\(/;
+
+type HeldInPage = Omit<NavigationAttempt, "held"> & { held: boolean };
+
+/**
+ * ブラウザ側で実行する。ページが自分から別の文書へ移ろうとしたら、取り消して、binding の名前の関数で知らせる。
+ * 同じ文書の中の移動 (ページ内リンク、history.pushState) は取り消さない。文書が替わらないので、検査を続けられる。
+ * ページのスクリプトが Navigation API で引き受けた移動 (intercept) も、文書が替わらないので取り消さない。
+ *
+ * 移動の原因は、移動が始まったときに処理の途中だったイベントで決める。処理が終わったイベントは原因にしない。
+ * 時間が近いだけでは、たまたま重なったタイマーの移動と区別できないため。
+ */
+function holdInPage(binding: string): void {
+  if (window.__kikoriHolding || !("navigation" in window)) return;
+  window.__kikoriHolding = true;
+  type Cause = { type: string; target: EventTarget | null };
+  /** 処理が遅らせた移動を、元のイベントに結び付けてよい長さ。これより後の移動は、時間制限のように別の原因と区別できない。 */
+  const DELAY_MS = 1000;
+  const dispatching: (Cause & { event: Event })[] = [];
+  const state: { inherited: Cause | null; deferred: (Cause & { path: string; at: number }) | null } = { inherited: null, deferred: null };
+  const TYPES = ["focus", "focusin", "blur", "focusout", "input", "change", "click", "keydown", "keypress", "keyup", "pointerdown", "pointerup", "mousedown", "mouseup", "pointerover", "pointerenter", "pointermove", "mouseover", "mouseenter", "mousemove"];
+  // 関数の名前は、検査が自分で置いた処理を見分ける目印になる (OWN_LISTENER)。
+  function kikoriHoldWatch(event: Event): void {
+    dispatching.push({ type: event.type, target: event.target, event });
+  }
+  for (const type of TYPES) window.addEventListener(type, kikoriHoldWatch, true);
+  /** いま処理の途中にあるイベントのうち、いちばん外側のもの。利用者の操作にいちばん近い。 */
+  const cause = (): Cause | null => {
+    // 配り終えたイベントは、eventPhase が NONE に戻る。
+    const live = dispatching.filter((each) => each.event.eventPhase !== Event.NONE);
+    dispatching.splice(0, dispatching.length, ...live);
+    return state.inherited ?? live[0] ?? null;
+  };
+  // イベントの処理がタイマーで少しだけ遅らせた移動は、そのイベントが原因。
+  const timeout = window.setTimeout as unknown as (this: Window, ...args: unknown[]) => number;
+  window.setTimeout = function (this: unknown, handler: TimerHandler, delay?: number, ...rest: unknown[]): number {
+    const from = cause();
+    if (!from || typeof handler !== "function" || (delay ?? 0) > DELAY_MS) return timeout.call(window, handler, delay, ...rest);
+    const wrapped = function (this: unknown, ...args: unknown[]): unknown {
+      const outer = state.inherited;
+      state.inherited = from;
+      try {
+        return (handler as (...a: unknown[]) => unknown).apply(this, args);
+      } finally {
+        state.inherited = outer;
+      }
+    };
+    return timeout.call(window, wrapped, delay, ...rest);
+  } as typeof window.setTimeout;
+  const pathOf = (url: string): string => {
+    try {
+      const parsed = new URL(url, document.baseURI);
+      return parsed.origin + parsed.pathname;
+    } catch {
+      return "";
+    }
+  };
+  const report = (window as unknown as Record<string, ((attempt: HeldInPage) => Promise<void>) | undefined>)[binding];
+  const tell = (from: Cause | null, url: string, method: string, held: boolean): void => {
+    const el = from?.target instanceof Element ? from.target : null;
+    const type = from?.type === "focusin" ? "focus" : from?.type === "focusout" ? "blur" : (from?.type ?? null);
+    void report?.({ url, method, trigger: el ? type : null, target: el ? window.__kikori.describe(el) : null, held });
+  };
+  // フォームの送信は、呼び出しのあとで始まる。呼び出したときのイベントを覚えておく。
+  for (const name of ["submit", "requestSubmit"] as const) {
+    const original = HTMLFormElement.prototype[name] as (this: HTMLFormElement, ...args: unknown[]) => void;
+    HTMLFormElement.prototype[name] = function (this: HTMLFormElement, ...args: unknown[]): void {
+      const from = cause();
+      state.deferred = from ? { ...from, path: pathOf(Element.prototype.getAttribute.call(this, "action") ?? ""), at: performance.now() } : null;
+      return original.apply(this, args);
+    };
+  }
+  // 履歴を戻る移動は、取り消せない。別の文書へ戻る呼び出しは、実行しないで、移動として知らせる。
+  // 同じ文書の中で戻る場合 (history.pushState で積んだ履歴) は、文書が替わらないので、そのまま実行する。
+  const go = History.prototype.go;
+  const back = (delta: number): boolean => {
+    const entry = navigation.entries()[(navigation.currentEntry?.index ?? 0) + delta];
+    if (entry?.sameDocument) return false;
+    tell(cause(), entry?.url ?? "about:blank", "GET", true);
+    return true;
+  };
+  History.prototype.go = function (this: History, delta?: number): void {
+    if (typeof delta === "number" && delta < 0 && back(delta)) return;
+    return go.call(this, delta);
+  };
+  const goBack = History.prototype.back;
+  History.prototype.back = function (this: History): void {
+    if (!back(-1)) goBack.call(this);
+  };
+  const intercepted = new WeakSet<Event>();
+  const intercept = NavigateEvent.prototype.intercept;
+  NavigateEvent.prototype.intercept = function (this: NavigateEvent, ...args: Parameters<typeof intercept>): void {
+    intercepted.add(this);
+    return intercept.apply(this, args);
+  };
+  navigation.addEventListener("navigate", (event) => {
+    if (event.hashChange || event.destination.sameDocument || event.downloadRequest !== null || intercepted.has(event)) return;
+    let from = cause();
+    const waiting = state.deferred;
+    if (!from && waiting && performance.now() - waiting.at <= DELAY_MS && event.navigationType !== "traverse" && (event.formData !== null || pathOf(event.destination.url) === waiting.path)) {
+      from = waiting;
+      state.deferred = null;
+    }
+    if (event.cancelable) event.preventDefault();
+    tell(from, event.destination.url, event.formData ? "POST" : "GET", event.cancelable);
+  });
+}
+
+interface HoldState {
+  hold: NavigationHold;
+  binding: string;
+  blockWrites: boolean;
+  listeners: ((attempt: NavigationAttempt) => void)[];
+}
+
+const holds = new WeakMap<Page, HoldState>();
+
+/**
+ * 検査の間、ページが自分から別の文書へ移るのを止める。フォーカス、キー、ポインタの処理や、タイマーで始まる移動が対象。
+ * 止め方は 2 つある。ページの中では、移動を取り消す。file: のページや読み込み直しも、これで止まる。
+ * 取り消せなかった移動は、読み込みの要求に中身のない応答を返して止める。ブラウザは移動をやめて、いまのページを残す。
+ * どちらでも止まらなかったときは、reopen() で元のページを開き直す。
+ * blockWrites を指定すると、GET 以外の要求も止めて、サーバー側のデータを変えない。
+ * 同じページに 2 回目を呼ぶと、同じ見張りを返す。そのときの blockWrites と onAttempt も、以後は効く。
+ */
+export async function holdNavigations(page: Page, options: { blockWrites?: boolean; onAttempt?: (attempt: NavigationAttempt) => void } = {}): Promise<NavigationHold> {
+  const existing = holds.get(page);
+  if (existing) {
+    existing.blockWrites ||= options.blockWrites === true;
+    if (options.onAttempt) existing.listeners.push(options.onAttempt);
+    // 見張りを始めたあとに文書が替わっていたら、新しい文書でも取り消しを始める。
+    await page.evaluate(holdInPage, existing.binding);
+    return existing.hold;
+  }
+  const attempts: NavigationAttempt[] = [];
+  // ページのスクリプトが知らせを偽れないよう、知らせを受ける関数は、ページごとに違う名前で置く。
+  const binding = `__kikoriHeld_${randomBytes(8).toString("hex")}`;
+  const state: HoldState = { hold: { attempts, reopen: async () => false }, binding, blockWrites: options.blockWrites === true, listeners: options.onAttempt ? [options.onAttempt] : [] };
+  const add = (attempt: NavigationAttempt): void => {
+    attempts.push(attempt);
+    for (const listener of state.listeners) listener(attempt);
+  };
+  await page.exposeFunction(binding, (attempt: HeldInPage) => {
+    if (typeof attempt?.url !== "string") return;
+    add({
+      url: attempt.url,
+      method: attempt.method === "POST" ? "POST" : "GET",
+      trigger: typeof attempt.trigger === "string" ? attempt.trigger : null,
+      target: attempt.target ?? null,
+      held: attempt.held === false ? "none" : "page",
+    });
+  });
+  // ここで失敗するのは、ちょうど文書が替わる途中だったとき。要求の見張りを置く前なので、呼び直せる。
+  await page.evaluate(holdInPage, binding);
+  // 元のページを開き直す間は、その移動を止めない。
+  let reopening = false;
+  await page.route("**/*", (route) => {
+    const request = route.request();
+    if (request.isNavigationRequest() && isMainFrameRequest(page, request) && !reopening) {
+      add({ url: request.url(), method: request.method(), trigger: null, target: null, held: "request" });
+      // 要求を捨てると、ブラウザのエラーの画面に置き換わる。
+      return route.fulfill({ status: 204, body: "" });
+    }
+    if (state.blockWrites && request.method() !== "GET" && request.method() !== "HEAD") return route.abort();
+    // 起動時に決めた宛先の制限へ処理を引き継ぐ。
+    return route.fallback();
+  });
+  state.hold.reopen = async (): Promise<boolean> => {
+    if (isNetworkFrozen(page)) return false;
+    reopening = true;
+    try {
+      await reopenPage(page);
+      await page.evaluate(holdInPage, binding);
+      return true;
+    } catch {
+      return false;
+    } finally {
+      reopening = false;
+    }
+  };
+  holds.set(page, state);
+  return state.hold;
 }
 
 /** 検査の結果に、利用者へ伝える補足を足す。 */
@@ -381,6 +698,28 @@ export async function withPage<T>(options: PageOptions, run: (page: Page) => Pro
         );
       }
     });
+    // 最上位のフレームの移動は、応答が届いて文書が替わるか、文書を替えない応答で終わるまで、覚えておく。
+    const pendingMove: { request: unknown } = { request: null };
+    page.on("request", (request) => {
+      if (request.isNavigationRequest() && isMainFrameRequest(page, request)) pendingMove.request = request;
+    });
+    page.on("framenavigated", (frame) => {
+      if (frame === page.mainFrame()) pendingMove.request = null;
+    });
+    page.on("requestfailed", (request) => {
+      if (pendingMove.request === request) pendingMove.request = null;
+    });
+    page.on("requestfinished", (request) => {
+      if (pendingMove.request !== request) return;
+      void request
+        .response()
+        .then((response) => {
+          // 中身のない応答では、ブラウザは移動をやめる。
+          if (pendingMove.request === request && (response === null || response.status() === 204 || response.status() === 205)) pendingMove.request = null;
+        })
+        .catch(() => undefined);
+    });
+    pendingMoves.set(page, pendingMove);
     const assertStayed = (): void => {
       watch(page.url(), false);
       if (violation) throw new Error(violation);
@@ -408,10 +747,36 @@ export async function withPage<T>(options: PageOptions, run: (page: Page) => Pro
       );
     }
     assertStayed();
-    const startedAt = page.url();
+    let startedAt = page.url();
     homes.set(page, { url: startedAt, timeout });
-    const result = await run(page);
+    let result: T;
+    let held: NavigationHold | null = null;
+    try {
+      // 見張りを置く前に始まっていた移動は、止められない。その移動が終わるのを待ち、移った先の文書を、読み込んだページとして調べる。
+      for (let attempt = 0; options.holdMoves && attempt < 3; attempt++) {
+        try {
+          held = await holdNavigations(page);
+          if (!(await awaitPendingMove(page)) && !(await documentReplaced(page))) break;
+        } catch (error) {
+          if (!isNavigationError(error)) throw error;
+        }
+        await settle(page, timeout);
+        assertStayed();
+        startedAt = page.url();
+        homes.set(page, { url: startedAt, timeout });
+      }
+      result = await run(page);
+    } catch (error) {
+      // 開いてはいけない場所に着いていたら、そのことを先に伝える。
+      assertStayed();
+      // ページが自分から別の文書へ移ると、検査の問い合わせは、相手を失うか、準備のない文書に届いて失敗する。
+      // 原因が分かるように、移動のせいで終えられなかったことを伝える。
+      if (!(error instanceof PageMovedError) && (await documentReplaced(page))) throw new PageMovedError(startedAt, page.url(), error);
+      throw error;
+    }
     assertStayed();
+    const allowed = typeof result === "object" && result !== null && accepted.has(result);
+    if (options.mustStay && !allowed && (await documentReplaced(page))) throw new PageMovedError(startedAt, page.url());
     // 検査の間に別の画面へ移っていたら、どちらの画面の結果かを決められない。そのことを結果に残す。
     const watching = urlWatch.getStore();
     if (watching && typeof result === "object" && result !== null && "check" in result && !watching.same(startedAt, page.url())) {
@@ -420,6 +785,16 @@ export async function withPage<T>(options: PageOptions, run: (page: Page) => Pro
     // 結果の viewport は検査が求めた値なので、違う大きさで開いたときは実際の値に置き換える。
     if (opened.viewport && typeof result === "object" && result !== null && "viewport" in result) (result as { viewport: unknown }).viewport = opened.viewport;
     if (opened.note) addNote(result, opened.note);
+    if (options.holdMoves === "note" && held && held.attempts.length > 0) {
+      const to = [...new Set(held.attempts.map((attempt) => attempt.url))].slice(0, 3).join(tr("、", ", "));
+      addNote(
+        result,
+        tr(
+          `検査の間に、ページが自分から別の文書へ移ろうとしました (行き先: ${to})。移動は止めて、読み込んだときのページを調べました。タイマーや画面の大きさの変化で移動するページかもしれません。`,
+          `During the check the page tried to move to another document by itself (to ${to}). kikori held the move back and checked the page as it was loaded. The page may move on a timer or when the viewport changes.`,
+        ),
+      );
+    }
     if (blockedResources.size > 0) {
       const hosts = [...blockedResources].slice(0, 8).join(tr("、", ", "));
       addNote(
