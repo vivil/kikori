@@ -212,6 +212,15 @@ test("見た目: 1 秒に 1 回だけ書き換わるカウントダウンを、�
   }
 });
 
+test("見た目: 撮る間隔の約数にあたる速さの点滅も、撮り比べで見つける", async () => {
+  // 50 ミリ秒ごとと 100 ミリ秒ごとに色が入れ替わる。撮る間隔がすべて 100 ミリ秒の倍数だったときは、どの 1 枚でも同じ色に写っていた。
+  for (const every of [50, 100, 50]) {
+    const result = await checkPresentation({ url: `${fixture("motion-fast-blink.html")}?every=${every}` });
+    const moving = result.findings.filter((f) => f.sc.id === "2.2.2");
+    assert.deepEqual(moving.map((f) => [f.severity, f.selector, f.details?.detectedBy, f.details?.repeated]), [["review", "#lamp", "frames", true]], `every=${every}`);
+  }
+});
+
 test("見た目: 5 秒を過ぎたあとに 1 回だけ変わった内容は、変わり続けているとは報告しない", async () => {
   for (let run = 0; run < 2; run++) {
     const result = await checkPresentation({ url: fixture("motion-once-late.html") });
