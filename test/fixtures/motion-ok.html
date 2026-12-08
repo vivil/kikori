@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>動き続ける内容のないページ</title>
+<style>
+  body { font: 16px/1.6 sans-serif; margin: 2rem; background: #fff; color: #111; }
+  button { font: inherit; min-width: 48px; min-height: 48px; padding: 8px 16px; border: 2px solid #1a4d8f; background: #fff; color: #1a4d8f; transition: background-color 300ms ease; }
+  button:hover { background-color: #cfe0f5; }
+  input { font: inherit; min-height: 48px; padding: 8px; }
+</style>
+</head>
+<body>
+<main>
+<h1>動き続ける内容のないページ</h1>
+<!-- 表示は 1 秒ごとに書き直すが、文字が変わるのは 1 分に 1 回だけ。 -->
+<p>このページを開いてから <span id="minutes">0</span> 分たちました。</p>
+<!-- 3 秒で止まる。5 秒を過ぎたあとは変わらない。 -->
+<p>準備中です。あと <span id="soon">3</span> 秒</p>
+<!-- ポインタを載せたときだけ色が変わる。 -->
+<p><button type="button" id="hover">載せると色が変わる</button></p>
+<!-- 入力位置の印は点滅するが、内容の動きではない。 -->
+<p><label for="name">名前</label> <input id="name" type="text" autocomplete="name" autofocus></p>
+</main>
+<script>
+  const opened = Date.now();
+  setInterval(() => {
+    document.getElementById("minutes").textContent = String(Math.floor((Date.now() - opened) / 60000));
+  }, 1000);
+  let soon = 3;
+  const id = setInterval(() => {
+    soon--;
+    document.getElementById("soon").textContent = String(soon);
+    if (soon <= 0) clearInterval(id);
+  }, 1000);
+</script>
+</body>
+</html>

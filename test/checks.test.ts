@@ -194,6 +194,56 @@ test("見た目: 宣言のない動きを、画面の撮り比べから見つけ
   assert.ok(!quiet.findings.some((f) => f.sc.id === "2.2.2"));
 });
 
+test("見た目: 1 秒に 1 回だけ書き換わるカウントダウンを、書き換わる時刻がいつでも、5 回続けて見つける", async () => {
+  // 書き換わる時刻が撮り比べの端に重なる場合 (0、20、980) と、中ほどに来る場合 (500) を、書き換え方を変えながら試す。
+  const runs = [
+    { phase: 0, by: "interval" },
+    { phase: 20, by: "timeout" },
+    { phase: 500, by: "frame" },
+    { phase: 980, by: "interval" },
+    { phase: 0, by: "frame" },
+  ];
+  for (const { phase, by } of runs) {
+    const result = await checkPresentation({ url: `${fixture("countdown-bad.html")}?phase=${phase}&by=${by}` });
+    const moving = result.findings.filter((f) => f.sc.id === "2.2.2");
+    assert.deepEqual(moving.map((f) => [f.severity, f.selector, f.details?.detectedBy, f.details?.repeated]), [["review", "#left", "frames", true]], `phase=${phase} by=${by}`);
+    assert.match(moving[0]!.message, /変わり続けています/);
+    assert.ok(result.checked.includes("2.2.2"));
+  }
+});
+
+test("見た目: 5 秒を過ぎたあとに 1 回だけ変わった内容は、変わり続けているとは報告しない", async () => {
+  for (let run = 0; run < 2; run++) {
+    const result = await checkPresentation({ url: fixture("motion-once-late.html") });
+    const moving = result.findings.filter((f) => f.sc.id === "2.2.2");
+    assert.deepEqual(moving.map((f) => [f.severity, f.selector, f.details?.detectedBy, f.details?.repeated]), [["review", "#notice", "frames", false]], `run=${run}`);
+    assert.match(moving[0]!.message, /1 回変わりました/);
+    assert.doesNotMatch(moving[0]!.message, /変わり続けています/);
+  }
+});
+
+test("見た目: 5 秒を過ぎたあとに変わらない内容は、撮り比べで報告しない", async () => {
+  // 1 分に 1 回だけ変わる表示、3 秒で止まるカウントダウン、ホバーで変わるボタン、入力位置の印が点滅する欄。
+  for (let run = 0; run < 2; run++) {
+    const result = await checkPresentation({ url: fixture("motion-ok.html") });
+    assert.deepEqual(result.findings.filter((f) => f.sc.id === "2.2.2"), [], `run=${run}`);
+  }
+});
+
+test("見た目: 時間切れで読み込み直すページでは、止めた文書だけを見たことを補足に残す", async () => {
+  const result = await checkPresentation({ url: fixture("countdown-reloads.html") });
+  // 読み込み直しを止めたので、カウントダウンは 0 で止まっている。5 秒を過ぎて動いていないものは、報告しない。
+  assert.deepEqual(result.findings.filter((f) => f.sc.id === "2.2.2"), []);
+  assert.ok(result.notes?.some((note) => /移動は止めて、読み込んだときのページを調べました/.test(note)));
+  assert.ok(result.notes?.some((note) => /読み込み直したあとに続く動きは、2.2.2 の検査に含まれていません/.test(note)));
+  // 利用者が見る動きを撮れていないので、指摘がなくても 2.2.2 を調べたことにしない。
+  assert.ok(!result.checked.includes("2.2.2"));
+  // 移動しないページには、この補足を付けない。
+  const stays = await checkPresentation({ url: fixture("motion-ok.html") });
+  assert.ok(!stays.notes?.some((note) => /2.2.2 の検査に含まれていません/.test(note)));
+  assert.ok(stays.checked.includes("2.2.2"));
+});
+
 test("監査: 全達成基準の状態を返し、適合とは判定しない", async () => {
   const aa = await auditPage({ url: fixture("good.html") });
   // 既定の対象は WCAG 2.2。レベル AA までで 55 件ある。

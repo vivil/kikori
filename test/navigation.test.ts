@@ -241,8 +241,11 @@ test("ホバーを試す間に止められない移動が起きても、操作�
 
 test("ページを操作しない検査も、タイマーで始まる移動を止めて、読み込んだページを調べる", async () => {
   const result = await checkPresentation({ url: `${base}timer-moves.html` });
-  assert.ok(result.checked.includes("2.2.2"));
+  assert.ok(result.checked.includes("2.5.8"));
   assert.ok((result.notes ?? []).some((note) => /移動は止めて、読み込んだときのページを調べました/.test(note)));
+  // 撮り終える前に移ろうとしたページでは、利用者が見る動きを撮れていない。2.2.2 は調べたことにしない。
+  assert.ok(!result.checked.includes("2.2.2"));
+  assert.ok((result.notes ?? []).some((note) => /2.2.2 は調べた達成基準に数えていません/.test(note)));
 });
 
 test("読み込んだあとに 1 回だけ移り直すページでも、audit_page は検査を落とさない", async () => {

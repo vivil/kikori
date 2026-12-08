@@ -2,14 +2,14 @@ import type { Page } from "playwright";
 import { tr } from "../../i18n.js";
 import { judgeLanguage, probeLanguage } from "../language.js";
 import { judgeMedia, probeMedia, type MediaInfo } from "../media.js";
-import { withPage } from "../page.js";
+import { holdNavigations, withPage } from "../page.js";
 import { probePseudoHeadings } from "../pseudoHeadings.js";
 import { hasPurposeTargets, probePurpose } from "../purpose.js";
 import { isExperimental } from "../settings.js";
 import { unexamined } from "../unexamined.js";
 import { watchStreams } from "../streams.js";
 import { probeWriting, writingCriteria } from "../writing.js";
-import { changedRegions, decodePng, type Region } from "../pixels.js";
+import { changedRegions, decodePng, type Bitmap, type Region } from "../pixels.js";
 import { SC, summarize, type CheckResult, type Finding } from "../../types.js";
 import type { ElementInfo } from "../helpers.js";
 
@@ -132,9 +132,45 @@ const MAX_REPORTED = 15;
 const MIN_TARGET = 44;
 /** 読み込みからこの時間が過ぎたあとの動きを調べる (ミリ秒) */
 const MOTION_AFTER_MS = 5000;
-/** 撮り比べる枚数と、その間隔 (ミリ秒) */
-const MOTION_FRAMES = 3;
-const MOTION_INTERVAL_MS = 400;
+/**
+ * 1 枚めを撮り始めてから、2 枚め以降を撮り始めるまでの時間 (ミリ秒)。
+ * 秒を刻む時計やカウントダウンは、1 秒に 1 回しか書き換わらない。最初と最後の間が 1 秒より短いと、書き換わりがその外に落ちて、見つかるかどうかが運で決まる。
+ * そこで、最後の 1 枚を 1 秒より後に撮る。撮影にかかる時間とタイマーの遅れを見込んで、0.3 秒の余裕を置く。
+ * 間隔をそろえないのは、間隔と同じ周期で入れ替わる点滅を、毎回同じ状態で撮ってしまわないため。一瞬だけ変わってすぐ戻る表示は、それでも撮り逃すことがある。
+ */
+const MOTION_SHOTS_AT_MS = [300, 700, 1300];
+/**
+ * 変化を見つけてから、もう一度見始めるまでに置く時間 (ミリ秒)。
+ * 遅れて滑り込む通知のように、短いトランジションで 1 回だけ変わる表示は、最初の撮り比べの終わりをまたぐことがある。
+ * 続けてすぐ撮ると、その残りを 2 回めの変化に数えてしまう。よく使われる 0.3 秒のトランジションが終わるまで待つ。
+ */
+const MOTION_SETTLE_MS = 350;
+
+/**
+ * 画面を続けて撮り、隣り合う 2 枚の間で変わった範囲を返す。
+ * 撮る時刻は、1 枚めを撮り始めた時刻から数える。撮影にかかった時間で、間隔が延びたり縮んだりしないようにする。
+ */
+async function watchMotion(page: Page): Promise<Region[]> {
+  const shoot = async (): Promise<{ at: number; frame: Bitmap }> => {
+    const at = Date.now();
+    return { at, frame: decodePng(await page.screenshot({ type: "png", caret: "hide" })) };
+  };
+  const first = await shoot();
+  const regions: Region[] = [];
+  let last = first;
+  for (const at of MOTION_SHOTS_AT_MS) {
+    await page.waitForTimeout(Math.max(0, first.at + at - Date.now()));
+    const next = await shoot();
+    regions.push(...changedRegions(last.frame, next.frame));
+    last = next;
+  }
+  return regions;
+}
+
+/** 2 つの範囲が重なるか、升目 1 つ分より近くにあるか。同じ内容でも、書き換わるたびに変わる範囲は少しずれる。 */
+function sameSpot(a: Region, b: Region, margin = 16): boolean {
+  return a.x < b.x + b.width + margin && b.x < a.x + a.width + margin && a.y < b.y + b.height + margin && b.y < a.y + a.height + margin;
+}
 
 export async function checkPresentation(options: PresentationOptions): Promise<CheckResult> {
   const viewport = { width: options.width ?? 1280, height: options.height ?? 720 };
@@ -300,7 +336,11 @@ export async function checkPresentation(options: PresentationOptions): Promise<C
 
     // 宣言のない動き (スクリプトによる書き換え、動画、GIF、canvas) は、画面を撮り比べて見つける。
     // 2.2.2 が問題にするのは 5 秒を超えて続く動きなので、読み込みから 5 秒が過ぎるのを待つ。
-    const regions: Region[] = [];
+    // 変わった範囲と、続けて見たときにもう一度変わったかどうか。
+    const regions: { region: Region; repeated: boolean }[] = [];
+    const declared = moving.map((m) => m.selector);
+    /** 撮り比べの間に、止めた文書とは別のものを利用者が見ることになっていたか */
+    let heldWhileWatching = false;
     if (options.motion === false) {
       notes.push(
         tr(
@@ -310,24 +350,49 @@ export async function checkPresentation(options: PresentationOptions): Promise<C
       );
     } else {
       await page.waitForTimeout(Math.max(0, MOTION_AFTER_MS - (Date.now() - loadedAt)));
-      const frames = [];
-      for (let i = 0; i < MOTION_FRAMES; i++) {
-        if (i > 0) await page.waitForTimeout(MOTION_INTERVAL_MS);
-        frames.push(decodePng(await page.screenshot({ type: "png", caret: "hide" })));
+      const first = { regions: await watchMotion(page) };
+      // 1 回変わっただけでは、動き続けているとは言えない。遅れて出る通知や、遅れて読み込まれる書体は、1 回変わって止まる。
+      // 変わった範囲があるときだけ、同じ長さでもう一度見て、同じ場所がまた変わるかを確かめる。変わらないページでは、時間は延びない。
+      // 宣言から見つけたアニメーションだけが動いているページでも、延びない。
+      const unexplained = first.regions.length > 0 && (await page.evaluate(locateMotion, { regions: first.regions.slice(0, 60), declared })).length > 0;
+      let again: Region[] = [];
+      if (unexplained) {
+        await page.waitForTimeout(MOTION_SETTLE_MS);
+        again = await watchMotion(page);
       }
-      for (let i = 1; i < frames.length; i++) regions.push(...changedRegions(frames[i - 1]!, frames[i]!));
+      for (const region of first.regions) regions.push({ region, repeated: again.some((later) => sameSpot(region, later)) });
+      // 同じ要素に両方の範囲があるときは、繰り返し変わったほうを報告する。
+      regions.sort((a, b) => Number(b.repeated) - Number(a.repeated));
+      // 時間切れで読み込み直すページのように、ここまでに移動を止めていたら、利用者が見る動きとは違うものを撮っている。
+      // 止めた文書で動きが止まっていれば、指摘は出ない。それを「問題なし」とは言えないので、2.2.2 を調べた達成基準に数えず、補足に残す。
+      heldWhileWatching = (await holdNavigations(page)).attempts.length > 0;
+      if (heldWhileWatching) {
+        notes.push(
+          tr(
+            "画面を撮り終える前に、ページが自分から別の文書へ移ろうとしました。移動は止めたので、移った先の動きと、読み込み直したあとに続く動きは、2.2.2 の検査に含まれていません。指摘がなくても、2.2.2 は調べた達成基準に数えていません。",
+            "Before the last screenshot was taken, the page tried to move to another document by itself. The move was held back, so motion on the destination, and motion that goes on after a reload, are not covered by the 2.2.2 check. Even with no finding, 2.2.2 is not counted as checked.",
+          ),
+        );
+      }
     }
-    const undeclared = await page.evaluate(locateMotion, { regions: regions.slice(0, 60), declared: moving.map((m) => m.selector) });
+    const watched = regions.slice(0, 60);
+    const undeclared = await page.evaluate(locateMotion, { regions: watched.map((item) => item.region), declared });
     for (const el of undeclared.slice(0, MAX_REPORTED)) {
+      const repeated = watched[el.index]?.repeated === true;
       findings.push({
         sc: SC.pauseStopHide,
         severity: "review",
         selector: el.selector,
-        message: tr(
-          "読み込みから 5 秒を過ぎても、この部分の表示が変わり続けています。ほかの内容と並んで表示される場合は、一時停止、停止、非表示のいずれかの手段があるか確認してください。",
-          "This part of the page is still changing more than 5 seconds after load. If it is shown alongside other content, check that it can be paused, stopped or hidden.",
-        ),
-        details: { detectedBy: "frames", tag: el.tag, region: el.region, text: el.text },
+        message: repeated
+          ? tr(
+              "読み込みから 5 秒を過ぎても、この部分の表示が変わり続けています。ほかの内容と並んで表示される場合は、一時停止、停止、非表示のいずれかの手段があるか確認してください。",
+              "This part of the page is still changing more than 5 seconds after load. If it is shown alongside other content, check that it can be paused, stopped or hidden.",
+            )
+          : tr(
+              "読み込みから 5 秒を過ぎたあとに、この部分の表示が 1 回変わりました。続けて 1.3 秒見た間は、変わっていません。遅れて出る通知のように、1 回変わって止まる表示は、2.2.2 の対象になりません。数秒おきに切り替わる内容であれば、一時停止、停止、非表示のいずれかの手段があるか確認してください。",
+              "This part of the page changed once more than 5 seconds after load, and did not change again during the 1.3 seconds that followed. A display that changes once and then stays, such as a notice that appears late, is outside 2.2.2. If the content switches every few seconds, check that it can be paused, stopped or hidden.",
+            ),
+        details: { detectedBy: "frames", repeated, tag: el.tag, region: el.region, text: el.text },
       });
     }
 
@@ -406,7 +471,7 @@ export async function checkPresentation(options: PresentationOptions): Promise<C
       viewport,
       summary: summarize(findings),
       findings,
-      checked: ["1.4.8", "2.2.2", "2.5.5", "2.5.8", ...(report.hasMedia ? ["1.4.2"] : []), ...(report.hasNativeFields ? ["1.3.5"] : [])],
+      checked: ["1.4.8", ...(heldWhileWatching ? [] : ["2.2.2"]), "2.5.5", "2.5.8", ...(report.hasMedia ? ["1.4.2"] : []), ...(report.hasNativeFields ? ["1.3.5"] : [])],
       // 音声や映像を埋め込む要素、入力欄がなければ、それぞれに関する達成基準は該当しないと推定する。
       // 1.4.2 は除く。スクリプトは、要素を置かずに音を鳴らせる (new Audio() や Web Audio API)。
       inapplicable: [
@@ -807,21 +872,21 @@ function collectStatic(minTarget: number): StaticReport {
 }
 
 /**
- * ブラウザ側で実行する。変化した範囲にある要素を返す。
+ * ブラウザ側で実行する。変化した範囲にある要素を、その範囲の番号と一緒に返す。
  * すでにアニメーションの宣言から見つけた要素と、その内側や外側の要素は除く。
  */
-function locateMotion(input: { regions: Region[]; declared: string[] }): (ElementInfo & { tag: string; region: Region })[] {
+function locateMotion(input: { regions: Region[]; declared: string[] }): (ElementInfo & { tag: string; region: Region; index: number })[] {
   const kikori = window.__kikori;
   const declared = input.declared.map((selector) => document.querySelector(selector)).filter((el): el is Element => el !== null);
-  const found = new Map<Element, Region>();
-  for (const region of input.regions) {
+  const found = new Map<Element, { region: Region; index: number }>();
+  for (const [index, region] of input.regions.entries()) {
     const el = document.elementFromPoint(region.x + region.width / 2, region.y + region.height / 2);
     if (!el || el === document.documentElement || el === document.body) continue;
     if (declared.some((known) => known.contains(el) || el.contains(known))) continue;
     if ([...found.keys()].some((known) => known.contains(el) || el.contains(known))) continue;
-    found.set(el, region);
+    found.set(el, { region, index });
   }
-  return Array.from(found, ([el, region]) => ({ ...kikori.describe(el), tag: el.tagName.toLowerCase(), region }));
+  return Array.from(found, ([el, at]) => ({ ...kikori.describe(el), tag: el.tagName.toLowerCase(), ...at }));
 }
 
 /** ブラウザ側で実行する。5 秒を超えて動き続ける要素を返す。 */
