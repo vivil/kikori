@@ -22,13 +22,19 @@ concurrency:
 jobs:
   test:
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
         # Every Node.js line that package.json declares as supported.
         node: [22, 24, 26]
-    name: test (Node.js ${{ matrix.node }})
+        # The test files run one at a time, because several of them measure timing in a real browser.
+        # Splitting them over jobs keeps that, and shortens the wait. Node.js deals the files out,
+        # so a new test file needs no change here. Keep the list in step with SHARDS.
+        shard: [1, 2, 3, 4]
+    env:
+      SHARDS: 4
+    name: test (Node.js ${{ matrix.node }}, part ${{ matrix.shard }})
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
@@ -42,5 +48,9 @@ jobs:
       - name: Install Chromium
         run: npx playwright install --with-deps chromium
       - run: npm test
+        env:
+          KIKORI_TEST_SHARD: ${{ matrix.shard }}/${{ env.SHARDS }}
       # The mobile package needs no device: its tests use the Chromium installed above and a stand-in for adb.
-      - run: npm test --workspace kikori-mobile
+      # They are short, so one part runs them all.
+      - if: matrix.shard == 1
+        run: npm test --workspace kikori-mobile
