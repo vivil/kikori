@@ -1,0 +1,32 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "description": "An MCP server that audits WCAG 2.2 in a browser on an Android device.",
+  "name": "io.github.vivil/kikori-mobile",
+  "packages": [
+    {
+      "identifier": "kikori-mobile",
+      "packageArguments": [
+        {
+          "description": "Package name of the browser on the device to run the checks in.",
+          "isRequired": true,
+          "name": "--browser",
+          "placeholder": "com.android.chrome",
+          "type": "named"
+        }
+      ],
+      "registryType": "npm",
+      "transport": {
+        "type": "stdio"
+      },
+      "version": "0.6.0"
+    }
+  ],
+  "repository": {
+    "source": "github",
+    "subfolder": "packages/mobile",
+    "url": "https://github.com/vivil/kikori"
+  },
+  "title": "kikori-mobile",
+  "version": "0.6.0",
+  "websiteUrl": "https://kikori.dev/"
+}

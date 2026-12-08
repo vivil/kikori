@@ -16,3 +16,17 @@ test("MCP Registry: server.json が package.json と食い違っていない", (
   );
   assert.ok(server.description.length <= 100);
 });
+
+test("MCP Registry: kikori-mobile の server.json が package.json と食い違っていない", () => {
+  // まだレジストリには登録していない。登録するときに食い違わないよう、先に置いてある。
+  const pkg = read("packages/mobile/package.json") as { name: string; version: string; mcpName: string };
+  const server = read("packages/mobile/server.json") as { name: string; version: string; description: string; packages: { registryType: string; identifier: string; version: string }[] };
+  assert.equal(pkg.mcpName, "io.github.vivil/kikori-mobile");
+  assert.equal(server.name, pkg.mcpName);
+  assert.equal(server.version, pkg.version);
+  assert.deepEqual(
+    server.packages.map((p) => [p.registryType, p.identifier, p.version]),
+    [["npm", pkg.name, pkg.version]],
+  );
+  assert.ok(server.description.length <= 100);
+});
