@@ -7,6 +7,13 @@ name: Release
 on:
   release:
     types: [published]
+  # Runs only the MCP Registry job, for a version that is already on npm. The npm jobs do not run.
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag whose server.json goes to the MCP Registry, such as v0.7.0"
+        required: true
+        type: string
 
 permissions:
   contents: read
@@ -14,7 +21,8 @@ permissions:
 jobs:
   check-tag:
     # Tags that start with "mobile-v" belong to kikori-mobile and are handled by release-mobile.yml.
-    if: ${{ !startsWith(github.event.release.tag_name, 'mobile-v') }}
+    # A manual run is for the MCP Registry only, so the npm jobs are skipped: test and publish need this job.
+    if: ${{ github.event_name == 'release' && !startsWith(github.event.release.tag_name, 'mobile-v') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -75,3 +83,127 @@ jobs:
       - run: npm install -g npm@11
       # prepublishOnly builds the package.
       - run: npm publish --access public
+
+  registry:
+    # Publishes server.json to the official MCP Registry once the version is on npm.
+    # It is its own job so that a failure here can be run again without publishing to npm twice.
+    needs: publish
+    if: ${{ !cancelled() && (needs.publish.result == 'success' || github.event_name == 'workflow_dispatch') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      # The registry accepts this repository's OIDC token for the io.github.vivil namespace. No token is stored.
+      id-token: write
+    env:
+      TAG: ${{ inputs.tag || github.event.release.tag_name }}
+      REGISTRY_URL: https://registry.modelcontextprotocol.io
+      # Pinned on purpose. Change it deliberately; do not download releases/latest.
+      MCP_PUBLISHER_VERSION: v1.8.23
+    steps:
+      - name: Check the tag
+        run: |
+          if ! printf '%s' "$TAG" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+$'; then
+            echo "::error::$TAG is not a kikori release tag (vX.Y.Z)"
+            exit 1
+          fi
+      # server.json as it was when the release was tagged.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ env.TAG }}
+          persist-credentials: false
+      - name: Read server.json
+        id: server
+        run: |
+          name="$(jq -r '.name' server.json)"
+          version="$(jq -r '.version' server.json)"
+          if [ "v$version" != "$TAG" ]; then
+            echo "::error::server.json is version $version, which does not match the tag $TAG"
+            exit 1
+          fi
+          # The registry takes the server name as one path segment.
+          encoded="$(jq -rn --arg n "$name" '$n | @uri')"
+          {
+            echo "name=$name"
+            echo "version=$version"
+            echo "url=$REGISTRY_URL/v0/servers/$encoded/versions/$version"
+          } >> "$GITHUB_OUTPUT"
+      - name: Look for the version in the registry
+        id: lookup
+        env:
+          ENTRY_URL: ${{ steps.server.outputs.url }}
+        run: |
+          # 200: already there. 404: not there yet. Anything else is the registry or the network, so try again.
+          for attempt in 1 2 3 4 5; do
+            code="$(curl --silent --show-error --output /dev/null --write-out '%{http_code}' --max-time 20 "$ENTRY_URL" || true)"
+            case "$code" in
+              200) echo "present=true" >> "$GITHUB_OUTPUT"; exit 0 ;;
+              404) echo "present=false" >> "$GITHUB_OUTPUT"; exit 0 ;;
+            esac
+            echo "The registry answered $code (attempt $attempt of 5)."
+            sleep 15
+          done
+          echo "::error::Could not find out whether this version is in the MCP Registry. Run this job again."
+          exit 1
+      - name: Install cosign
+        if: steps.lookup.outputs.present == 'false'
+        uses: sigstore/cosign-installer@6f9f17788090df1f26f669e9d70d6ae9567deba6 # v4.1.2
+      - name: Download and verify mcp-publisher
+        if: steps.lookup.outputs.present == 'false'
+        run: |
+          set -euo pipefail
+          archive="mcp-publisher_linux_amd64.tar.gz"
+          base_url="https://github.com/modelcontextprotocol/registry/releases/download/${MCP_PUBLISHER_VERSION}"
+          curl --fail --location --silent --show-error --output "$archive" "$base_url/$archive"
+          curl --fail --location --silent --show-error --output "$archive.sigstore.json" "$base_url/$archive.sigstore.json"
+          cosign verify-blob \
+            --bundle "$archive.sigstore.json" \
+            --certificate-identity "https://github.com/modelcontextprotocol/registry/.github/workflows/release.yml@refs/tags/${MCP_PUBLISHER_VERSION}" \
+            --certificate-oidc-issuer "https://token.actions.githubusercontent.com" \
+            "$archive"
+          tar xzf "$archive" mcp-publisher
+          rm -f "$archive" "$archive.sigstore.json"
+      # If the registry does not accept this repository for the namespace, the job fails here.
+      # There is no fallback to an interactive login.
+      - name: Log in to the MCP Registry
+        if: steps.lookup.outputs.present == 'false'
+        run: ./mcp-publisher login github-oidc
+      - name: Publish server.json
+        if: steps.lookup.outputs.present == 'false'
+        env:
+          ENTRY_URL: ${{ steps.server.outputs.url }}
+        run: |
+          # The registry checks the package on npm. Right after npm publish it may not see the new version yet,
+          # so a failure is tried again: at most 8 times, 30 seconds apart, about 4 minutes in all.
+          attempts=8
+          for attempt in $(seq 1 "$attempts"); do
+            if ./mcp-publisher publish server.json; then
+              exit 0
+            fi
+            # Someone may have published it in the meantime.
+            if [ "$(curl --silent --output /dev/null --write-out '%{http_code}' --max-time 20 "$ENTRY_URL" || true)" = "200" ]; then
+              echo "The version is in the registry now."
+              exit 0
+            fi
+            if [ "$attempt" -lt "$attempts" ]; then
+              echo "Publishing failed (attempt $attempt of $attempts). Trying again in 30 seconds."
+              sleep 30
+            fi
+          done
+          echo "::error::Publishing to the MCP Registry failed $attempts times. Run this job again; it does not publish to npm."
+          exit 1
+      - name: Report the registry entry
+        env:
+          ENTRY_URL: ${{ steps.server.outputs.url }}
+          NAME: ${{ steps.server.outputs.name }}
+          VERSION: ${{ steps.server.outputs.version }}
+          PRESENT: ${{ steps.lookup.outputs.present }}
+        run: |
+          entry="$(curl --fail --silent --show-error --max-time 20 "$ENTRY_URL")"
+          status="$(printf '%s' "$entry" | jq -r '._meta["io.modelcontextprotocol.registry/official"].status')"
+          latest="$(printf '%s' "$entry" | jq -r '._meta["io.modelcontextprotocol.registry/official"].isLatest')"
+          if [ "$PRESENT" = "true" ]; then
+            echo "::notice::$NAME $VERSION was already in the MCP Registry, so nothing was published (status $status, latest $latest)."
+          else
+            echo "::notice::$NAME $VERSION is in the MCP Registry (status $status, latest $latest)."
+          fi
