@@ -2,6 +2,7 @@
 //
 //   npm run benchmark:act -- [--cache <dir>] [--out <dir>] [--rule <id>] [--jobs <n>] [--verbose]
 //   node scripts/act-benchmark.mjs --report-only     rewrite the Markdown page from the existing JSON
+//   --earl <file> [--earl-config default|experimental]   also write an EARL report (JSON-LD), with or without --report-only
 //
 // The test cases are downloaded from www.w3.org with curl and kept in the cache directory. They are
 // served from a local HTTP server under their original paths, so the checks run against localhost.
@@ -26,9 +27,14 @@ const jobs = Number(option("--jobs", "4"));
 // Judgments a model made from kikori's evidence without seeing the expected outcomes.
 const judgments = JSON.parse(readFileSync(new URL("../docs/act-judgments.json", import.meta.url), "utf8")).rules;
 
+const earlFile = option("--earl", null);
+const earlConfig = option("--earl-config", "default");
+if (!["default", "experimental"].includes(earlConfig)) throw new Error(`--earl-config must be default or experimental, not ${earlConfig}`);
+
 if (args.includes("--report-only")) {
   const existing = JSON.parse(readFileSync(path.join(out, "act-results.json"), "utf8"));
   writeFileSync(path.join(out, "act-results.md"), report(existing));
+  if (earlFile) writeEarl(existing);
   process.exit(0);
 }
 
@@ -63,29 +69,29 @@ const AXE_UNDECLARED = {
 };
 for (const [id, rules] of Object.entries(AXE_UNDECLARED)) axeRulesFor.set(id, [...new Set([...(axeRulesFor.get(id) ?? []), ...rules])]);
 
-// kikori's own checks that test the same thing as an ACT rule: the check to run, and the success
-// criterion under which it reports. Checks that share a criterion with a rule but look at something
+// kikori's own checks that test the same thing as an ACT rule: the check's name (as in its CheckResult),
+// the check to run, and the success criterion under which it reports. Checks that share a criterion with a rule but look at something
 // else are deliberately left out.
 const OWN = {
-  "59br37": { run: checkReflow, criterion: "1.4.4" }, // Zoomed text node is not clipped with CSS overflow
-  "80af7b": { run: checkKeyboardFocus, criterion: "2.1.2" }, // Focusable element has no keyboard trap
-  oj04fd: { run: checkKeyboardFocus, criterion: "2.4.7" }, // Element in sequential focus order has visible focus
-  "80f0bf": { run: checkPresentation, criterion: "1.4.2" }, // Audio or video element avoids automatically playing audio
-  ffbc54: { run: checkInteraction, criterion: "2.1.4" }, // No keyboard shortcut uses only printable characters
-  "7677a9": { run: checkInteraction, criterion: "2.5.4" }, // Device motion based changes can also be created from the UI
-  c249d5: { run: checkInteraction, criterion: "2.5.4" }, // Device motion based changes can be disabled
+  "59br37": { check: "reflow", run: checkReflow, criterion: "1.4.4" }, // Zoomed text node is not clipped with CSS overflow
+  "80af7b": { check: "keyboard_focus", run: checkKeyboardFocus, criterion: "2.1.2" }, // Focusable element has no keyboard trap
+  oj04fd: { check: "keyboard_focus", run: checkKeyboardFocus, criterion: "2.4.7" }, // Element in sequential focus order has visible focus
+  "80f0bf": { check: "presentation", run: checkPresentation, criterion: "1.4.2" }, // Audio or video element avoids automatically playing audio
+  ffbc54: { check: "interaction", run: checkInteraction, criterion: "2.1.4" }, // No keyboard shortcut uses only printable characters
+  "7677a9": { check: "interaction", run: checkInteraction, criterion: "2.5.4" }, // Device motion based changes can also be created from the UI
+  c249d5: { check: "interaction", run: checkInteraction, criterion: "2.5.4" }, // Device motion based changes can be disabled
 };
 
 // Checks that run only with --experimental. They are measured in columns of their own, so that the
 // other columns stay a measurement of the default configuration.
 const OWN_EXPERIMENTAL = {
-  eac66b: { run: checkPresentation, criterion: "1.2.2" }, // Video element auditory content has accessible alternative
+  eac66b: { check: "presentation", run: checkPresentation, criterion: "1.2.2" }, // Video element auditory content has accessible alternative
   // The experimental check "extra-reviews". It only ever asks for review.
-  "4b1c6c": { run: checkExtraReviews, criterion: "4.1.2" }, // Iframe elements with identical accessible names have equivalent purpose
-  akn7bn: { run: checkExtraReviews, criterion: "2.1.1" }, // Iframe with interactive elements is not excluded from tab-order
-  d0f69e: { run: checkExtraReviews, criterion: "1.3.1" }, // Table header cell has assigned cells
-  efbfc7: { run: checkExtraReviews, criterion: "2.2.2" }, // Text content that changes automatically can be paused, stopped or hidden
-  ffbc54: { run: checkExtraReviews, criterion: "2.1.4" }, // No keyboard shortcut uses only printable characters
+  "4b1c6c": { check: "extra_reviews", run: checkExtraReviews, criterion: "4.1.2" }, // Iframe elements with identical accessible names have equivalent purpose
+  akn7bn: { check: "extra_reviews", run: checkExtraReviews, criterion: "2.1.1" }, // Iframe with interactive elements is not excluded from tab-order
+  d0f69e: { check: "extra_reviews", run: checkExtraReviews, criterion: "1.3.1" }, // Table header cell has assigned cells
+  efbfc7: { check: "extra_reviews", run: checkExtraReviews, criterion: "2.2.2" }, // Text content that changes automatically can be paused, stopped or hidden
+  ffbc54: { check: "extra_reviews", run: checkExtraReviews, criterion: "2.1.4" }, // No keyboard shortcut uses only printable characters
 };
 // Rules whose judgments were made from material that only the experimental check "media" collects.
 const JUDGED_EXPERIMENTAL = ["c3232f", "e7aa44", "eac66b", "c5a4ea", "1ec09b", "1a02b0"];
@@ -240,8 +246,20 @@ async function kikoriAxeApplies(url, rules) {
 /** The success criteria an axe-core rule's tags point to, such as wcag1410 for 1.4.10. */
 const axeCriteria = (ids) => [...new Set(axe.getRules().filter((r) => ids.includes(r.ruleId)).flatMap((r) => r.tags.map((t) => /^wcag(\d)(\d)(\d+)$/.exec(t)).filter(Boolean).map((m) => `${m[1]}.${m[2]}.${m[3]}`)))].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
 
-/** The mapped axe-core rules that kikori's checkAxe runs. */
-const kikoriAxeWanted = (ruleId) => (axeRulesFor.get(ruleId) ?? []).filter((id) => kikoriAxeRules.has(id));
+/**
+ * The procedures in kikori that give a result for a rule, for the EARL report: its axe-core run limited to
+ * the mapped rules, and its own check. Each has a title that names it and the criteria it fails.
+ */
+function proceduresFor(ruleId, experimental) {
+  const wanted = (axeRulesFor.get(ruleId) ?? []).filter((id) => kikoriAxeRules.has(id));
+  const own = [OWN[ruleId], experimental ? OWN_EXPERIMENTAL[ruleId] : undefined].filter(Boolean);
+  return [
+    ...(wanted.length > 0 ? [{ title: axeTitle(wanted), isPartOf: axeCriteria(wanted) }] : []),
+    ...own.map((o) => ({ title: ownTitle(o), isPartOf: [o.criterion] })),
+  ];
+}
+const axeTitle = (ids) => `kikori:axe:${ids.join("+")}`;
+const ownTitle = (own) => `kikori:${own.check}:${own.criterion}`;
 
 /** kikori's axe-core part for a rule. */
 async function kikoriAxe(url, ruleId) {
@@ -261,10 +279,18 @@ async function kikoriOwn(own, url, ruleId) {
   return { outcome: applies ? "passed" : "inapplicable", findings };
 }
 
-/** kikori: its axe-core run plus its own check where one covers the rule. */
-async function kikori(url, ruleId, testcase) {
+/**
+ * kikori: its axe-core run plus its own check where one covers the rule. Each procedure's outcome goes into
+ * procedures under its title, also when a later one fails.
+ */
+async function kikori(url, ruleId, testcase, procedures) {
   const parts = [await kikoriAxe(url, ruleId)];
-  if (OWN[ruleId]) parts.push(await kikoriOwn(OWN[ruleId], url, ruleId));
+  const wanted = (axeRulesFor.get(ruleId) ?? []).filter((id) => kikoriAxeRules.has(id));
+  if (wanted.length > 0) procedures[axeTitle(wanted)] = parts[0].outcome;
+  if (OWN[ruleId]) {
+    parts.push(await kikoriOwn(OWN[ruleId], url, ruleId));
+    procedures[ownTitle(OWN[ruleId])] = parts[1].outcome;
+  }
   const outcome = combine(...parts.map((p) => p.outcome));
   if (args.includes("--verbose") && outcome !== testcase.expected) {
     console.error(`${ruleId} ${testcase.testcaseTitle}: expected ${testcase.expected}, kikori ${outcome}`);
@@ -494,6 +520,7 @@ for (const testcase of cases) {
       coveredByExperimental: axeRulesFor.has(testcase.ruleId) || testcase.ruleId in OWN || testcase.ruleId in OWN_EXPERIMENTAL,
       judged: testcase.ruleId in judgments && !JUDGED_EXPERIMENTAL.includes(testcase.ruleId),
       judgedExperimental: testcase.ruleId in judgments,
+      procedures: { default: proceduresFor(testcase.ruleId, false), experimental: proceduresFor(testcase.ruleId, true) },
       cases: [],
     });
   }
@@ -507,8 +534,9 @@ async function worker() {
     const rule = rules.get(testcase.ruleId);
     // A tool that has no check for a rule leaves its test cases untested.
     const a = rule.coveredByAxe ? await attempt(() => axeAlone(url, rule.id)) : { outcome: "untested" };
-    const k = rule.coveredByKikori ? await attempt(() => kikori(url, rule.id, testcase)) : { outcome: "untested" };
-    rule.cases.push({ id: testcase.testcaseId, title: testcase.testcaseTitle, approved: testcase.approved === true, expected: testcase.expected, axe: a.outcome, kikori: k.outcome, judged: withJudgment(k.outcome, rule.judged ? judgments[rule.id]?.[testcase.testcaseId] : undefined), ...(a.error ? { axeError: a.error } : {}), ...(k.error ? { kikoriError: k.error } : {}) });
+    const procedures = {};
+    const k = rule.coveredByKikori ? await attempt(() => kikori(url, rule.id, testcase, procedures)) : { outcome: "untested" };
+    rule.cases.push({ id: testcase.testcaseId, title: testcase.testcaseTitle, url: testcase.url, approved: testcase.approved === true, expected: testcase.expected, procedures, axe: a.outcome, kikori: k.outcome, judged: withJudgment(k.outcome, rule.judged ? judgments[rule.id]?.[testcase.testcaseId] : undefined), ...(a.error ? { axeError: a.error } : {}), ...(k.error ? { kikoriError: k.error } : {}) });
     if (++done % 50 === 0) console.error(`${done} / ${done + queue.length}`);
   }
 }
@@ -524,6 +552,7 @@ for (const rule of rules.values()) {
     if (own && c.kikori !== "failed" && c.kikori !== "error") {
       const url = base + new URL(cases.find((t) => t.testcaseId === c.id).url).pathname;
       const extra = await attempt(async () => (await kikoriOwn(own, url, rule.id)).outcome);
+      c.procedures[ownTitle(own)] = extra.outcome;
       // As before, a run that fails leaves the default outcome as it is.
       c.kikoriExperimental = extra.outcome === "error" ? c.kikori : combine(c.kikori, extra.outcome);
     } else {
@@ -626,21 +655,19 @@ function mapsAllRequirements(failedRequirements, requirements) {
 
 /**
  * The criteria each column reports failures under, for mapsAllRequirements. axe-core alone: the tags of the
- * mapped axe-core rules. kikori: the tags of the mapped axe-core rules it runs, and the criterion of its own
- * check. With a model's judgment, the judgment of a judged rule is made against the rule's own criteria, so
- * those are added.
+ * mapped axe-core rules. kikori: its procedures (see proceduresFor). With a model's judgment, the judgment
+ * of a judged rule is made against the rule's own criteria, so those are added.
  */
 function failedRequirementsOf(rule) {
-  const own = (experimental) => [OWN[rule.id], experimental ? OWN_EXPERIMENTAL[rule.id] : undefined].filter(Boolean).map((o) => o.criterion);
-  const kikoriOf = (experimental) => [...axeCriteria(kikoriAxeWanted(rule.id)), ...own(experimental)];
+  const of = (procedures) => procedures.flatMap((p) => p.isPartOf);
   const judged = (on) => (on ? rule.criteria : []);
   const unique = (list) => [...new Set(list)];
   return {
     axe: axeCriteria(axeRulesFor.get(rule.id) ?? []),
-    kikori: unique(kikoriOf(false)),
-    judged: unique([...kikoriOf(false), ...judged(rule.judged)]),
-    kikoriExperimental: unique(kikoriOf(true)),
-    judgedExperimental: unique([...kikoriOf(true), ...judged(rule.judgedExperimental)]),
+    kikori: unique(of(rule.procedures.default)),
+    judged: unique([...of(rule.procedures.default), ...judged(rule.judged)]),
+    kikoriExperimental: unique(of(rule.procedures.experimental)),
+    judgedExperimental: unique([...of(rule.procedures.experimental), ...judged(rule.judgedExperimental)]),
   };
 }
 
@@ -686,7 +713,50 @@ const summary = {
 mkdirSync(out, { recursive: true });
 writeFileSync(path.join(out, "act-results.json"), `${JSON.stringify(summary, null, 2)}\n`);
 writeFileSync(path.join(out, "act-results.md"), report(summary));
+if (earlFile) writeEarl(summary);
 console.log(JSON.stringify({ testcases: all.length, rules: perRule.length, skipped, ...summary.overall }, null, 2));
+
+/**
+ * The EARL report of kikori's automatic checks, in the ACT Rules Community format
+ * (https://act-rules.github.io/pages/implementations/earl-reports/): one TestSubject per test case, and
+ * one Assertion per procedure of kikori that covers the case's rule. The model's judgments are left out.
+ * Rules that kikori has no procedure for are left out entirely: an Assertion's test has to name a
+ * procedure of the tool, and earl:untested means that a procedure the tool has was not run on the case.
+ * That is how a procedure that did not run or ended in an error is reported, and in the experimental
+ * configuration, an experimental check that was not run because the case had already failed.
+ */
+function earl(data, config) {
+  const assertor = "https://github.com/vivil/kikori";
+  const key = config === "experimental" ? "experimental" : "default";
+  const subjects = data.rules.flatMap((rule) => {
+    if (!rule.procedures || rule.cases.some((c) => !c.url || !c.procedures)) throw new Error("act-results.json has no per-procedure outcomes. Run the benchmark again to write them.");
+    const procedures = rule.procedures[key];
+    if (procedures.length === 0) return [];
+    return rule.cases.map((c) => ({
+      "@type": "TestSubject",
+      source: c.url,
+      assertions: procedures.map((p) => {
+        const outcome = c.procedures[p.title];
+        return {
+          "@type": "Assertion",
+          assertedBy: assertor,
+          mode: "earl:automatic",
+          result: { "@type": "TestResult", outcome: `earl:${outcome && outcome !== "error" ? outcome : "untested"}` },
+          test: { "@type": "TestCase", title: p.title, isPartOf: p.isPartOf.map((sc) => ({ title: `WCAG 2: ${sc}` })) },
+        };
+      }),
+    }));
+  });
+  return {
+    "@context": "https://act-rules.github.io/earl-context.json",
+    "@graph": [{ "@id": assertor, "@type": ["earl:Assertor", "Project"], name: "kikori", homepage: assertor, release: { "@type": "Version", revision: data.kikori } }, ...subjects],
+  };
+}
+
+function writeEarl(data) {
+  mkdirSync(path.dirname(path.resolve(earlFile)), { recursive: true });
+  writeFileSync(path.resolve(earlFile), `${JSON.stringify(earl(data, earlConfig), null, 2)}\n`);
+}
 
 /** The Markdown page that presents the results. */
 function report(data) {
@@ -790,6 +860,15 @@ Each tool gets one outcome per test case: one of the four ACT outcomes, passed, 
 - A rule that the tool has no check for is untested. Earlier versions of this page counted it as passed.
 - A test case that could not be run counts as untested for the consistency of a rule.
 
+## EARL output
+
+The benchmark can also write its results as an EARL report in JSON-LD, in the [format the ACT Rules Community asks for](https://act-rules.github.io/pages/implementations/earl-reports/).
+
+- \`npm run benchmark:act -- --earl <file>\` writes the report next to the other results.
+- \`--earl-config default\` (the default) reports the column "kikori, automatic checks": what anyone gets without a model and without \`--experimental\`. \`--earl-config experimental\` reports the column "kikori with \`--experimental\`, automatic checks". The columns with a model's judgment are never written as EARL.
+- \`node scripts/act-benchmark.mjs --report-only --earl <file>\` writes the report again from act-results.json, without running the checks.
+- Each test case has one assertion per procedure of kikori that covers its rule: the mapped axe-core rules, or one of kikori's own checks. Rules that kikori has no procedure for are left out.
+
 ## Method and limits
 
 - Only rules that map to a WCAG success criterion for conformance are evaluated. ${data.skipped.noCriterion} test cases belong to rules without one, and ${data.skipped.notHtml} are not HTML pages; both groups are skipped.
@@ -800,7 +879,7 @@ Each tool gets one outcome per test case: one of the four ACT outcomes, passed, 
 - The pages are served from a local HTTP server rather than over HTTPS from www.w3.org.
 - An inapplicable outcome that comes from axe-core says that the axe-core rule did not apply. An axe-core rule can apply to fewer elements than the ACT rule it is mapped to, so a page can be inapplicable for axe-core and still fail the ACT rule. In this run, for example, the mapped axe-core rules do not apply to iframes named with \`aria-label\` (4b1c6c, Failed Example 2) or to a grid built with ARIA (d0f69e, Failed Example 3), so kikori's automatic column says inapplicable for these expected failures.
 - kikori only loads resources from hosts it is allowed to open. The benchmark allows 127.0.0.1, w3.org, www.w3.org and github.com, so resources from other hosts, such as web fonts, are not loaded. This causes kikori's one false alarm. On 2ee8b8, Passed Example 6, a button named "Find" shows a search icon drawn with an icon font from fonts.googleapis.com. Without the font, the button shows the word "search" as text, and axe-core's \`label-content-name-mismatch\` reports that the visible text is not part of the name. With fonts.googleapis.com and fonts.gstatic.com allowed, the failure goes away. The axe-core alone column runs the same rule in a browser page without host limits, so the font loads there and the case passes. kikori 0.6.0 had the same false alarm.
-- This is not a formal ACT implementation report and must not be presented as one.
+- This is not a formal ACT implementation report and must not be presented as one. The EARL file is in the format the ACT Rules Community asks for, but it has not been submitted or reviewed.
 - These are measurements on the ACT test cases. They do not show that any page conforms to WCAG.
 - The ACT rules mostly cover what can be checked from a page's markup. Checks that kikori performs by operating the page, such as reflow, text spacing after an override, hover content or comparisons between pages, have few or no ACT rules and are barely measured here.
 
