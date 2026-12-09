@@ -409,7 +409,7 @@ test("端末: 検査は端末の画面に合わせて開き、ホストの制限
     // 並行して走る検査があっても、adb reverse は 1 回だけ足し、最後に 1 回だけ外す。
     const before = { add: calls.filter((call) => call.startsWith("reverse tcp:")).length, remove: calls.filter((call) => call.startsWith("reverse --remove")).length };
     const audit = await auditPage({ url });
-    assert.deepEqual(audit.results.map((each) => each.check), ["axe", "text_spacing", "presentation", "interaction"]);
+    assert.deepEqual(audit.results.map((each) => each.check), ["axe", "text_spacing", "presentation", "interaction", "link_purpose"]);
     assert.ok(audit.results.flatMap((each) => each.notes ?? []).some((note) => /check_reflow、check_keyboard_focus を実行していません/.test(note)));
     // 飛ばした検査の達成基準を「問題なし」にしない。
     for (const id of ["1.4.10", "2.4.7"]) assert.notEqual(audit.criteria.find((row) => row.id === id)?.status, "no_issue_found", id);

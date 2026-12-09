@@ -19,6 +19,7 @@ test("MCP クライアントからツールの一覧を取得し、検査を呼�
       "check_axe",
       "check_interaction",
       "check_keyboard_focus",
+      "check_link_purpose",
       "check_presentation",
       "check_reflow",
       "check_text_spacing",
@@ -38,7 +39,7 @@ test("MCP クライアントからツールの一覧を取得し、検査を呼�
     const auditParsed = JSON.parse((audit.content as { text: string }[])[0]!.text);
     assert.deepEqual(auditParsed.summary, { fail: 0, review: 0 });
     assert.equal(auditParsed.conformance.verdict, "undetermined");
-    assert.equal(auditParsed.results.length, 6);
+    assert.equal(auditParsed.results.length, 7);
 
     const evidence = await client.callTool({ name: "collect_evidence", arguments: { url: fixture("good.html"), criteria: ["2.4.6"] } });
     const parts = evidence.content as { type: string; mimeType?: string }[];

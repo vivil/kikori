@@ -12,6 +12,7 @@ import { checkReflow } from "./checks/reflow.js";
 import { checkStates } from "./checks/states.js";
 import { checkTextSpacing } from "./checks/textSpacing.js";
 import { checkExtraReviews } from "./checks/extraReviews.js";
+import { checkLinkPurpose } from "./checks/links.js";
 import { checkTimeLimits } from "./checks/timing.js";
 import { auditUrls, listSiteUrls } from "./checks/urls.js";
 import { captureScreenshot, collectEvidence, judgeable } from "./evidence.js";
@@ -205,6 +206,20 @@ export function registerTools(server: McpServer): void {
       annotations,
     },
     (args) => respond(() => checkAxe(args)),
+  );
+
+  register(
+    "check_link_purpose",
+    {
+      title: tr("リンクの目的の検査 (WCAG 2.4.4 / 2.4.9)", "Link purpose check (WCAG 2.4.4 / 2.4.9)"),
+      description: tr(
+        "名前が「こちら」「ここ」「詳細」「click here」「here」「more」などの決まった文言だけのリンクを調べる。2.4.4 では、同じ文か段落、リストの項目、表のセルかその見出し、aria-describedby のどれにも目的を補う文脈がないときに不適合にする。2.4.9 では、その文言だけで不適合にする。文脈や名前を決められないときは要確認にする。これ以外のリンクの文言は、これまでどおり判断に回す。",
+        "Checks links whose accessible name is only a generic phrase, such as \"click here\", \"here\", \"more\" or \"read more\", including the same kind of phrase in Japanese. For 2.4.4, a link fails when nothing in the same sentence or paragraph, list item, table cell or its header, or aria-describedby gives it context. For 2.4.9, the phrase alone fails, because the link text has to describe the purpose. When the context or the name cannot be determined, the link is returned for review. Other link text is still left to judgment.",
+      ),
+      inputSchema: { ...common, ...viewport },
+      annotations,
+    },
+    (args) => respond(() => checkLinkPurpose(args)),
   );
 
   register(

@@ -1185,6 +1185,7 @@ function collectRaw(language: "ja" | "en") {
     }
   }
 
+  // check_link_purpose も、同じ一覧でリンクの名前を不適合にする。片方を変えたら、もう片方も変える。
   const GENERIC = /^(こちら|ここ|詳細|詳しく|もっと見る|続きを読む|続き|クリック|click here|here|more|read more|learn more|details?)$/i;
   /** その要素より前にある、いちばん近い見出しの文言 */
   const headingBefore = (el: Element): string | null => {

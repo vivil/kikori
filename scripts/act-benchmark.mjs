@@ -49,6 +49,7 @@ const { checkKeyboardFocus } = await web("checks/focus.js");
 const { checkPresentation } = await web("checks/presentation.js");
 const { checkInteraction } = await web("checks/interaction.js");
 const { checkExtraReviews } = await web("checks/extraReviews.js");
+const { checkLinkPurpose } = await web("checks/links.js");
 const { packageVersion } = await load("install.js");
 const { chromium } = await import("playwright");
 useDesktop();
@@ -86,6 +87,10 @@ const OWN = {
   ffbc54: { check: "interaction", run: checkInteraction, criterion: "2.1.4" }, // No keyboard shortcut uses only printable characters
   "7677a9": { check: "interaction", run: checkInteraction, criterion: "2.5.4" }, // Device motion based changes can also be created from the UI
   c249d5: { check: "interaction", run: checkInteraction, criterion: "2.5.4" }, // Device motion based changes can be disabled
+  // Generic link text. 2.4.4 fails only when no programmatically determined link context was found.
+  // 2.4.9 fails from the link text alone. Uncertain context is a review item, not a failure.
+  "5effbb": { check: "link_purpose", run: checkLinkPurpose, criterion: "2.4.4" },
+  aizyf1: { check: "link_purpose", run: checkLinkPurpose, criterion: "2.4.9" },
 };
 
 // Checks that run only with --experimental. They are measured in columns of their own, so that the
@@ -492,6 +497,10 @@ const APPLIES = {
   // innerText cannot change without user interaction. With scripts, it is not decided here.
   efbfc7: (result, url) =>
     probe(url, () => document.querySelector("script") !== null || [...document.querySelectorAll("*")].some((el) => [...el.attributes].some((a) => a.name.startsWith("on")))),
+  // A link in the accessibility tree with a non-empty accessible name. The link purpose check records
+  // this as data.applicable, following the applicability of 5effbb and aizyf1.
+  "5effbb": async (result) => result.data?.applicable === true,
+  aizyf1: async (result) => result.data?.applicable === true,
 };
 
 const attempt = async (fn) => {

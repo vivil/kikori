@@ -10,6 +10,7 @@ import { checkReflow } from "./reflow.js";
 import { checkStates } from "./states.js";
 import { checkTextSpacing } from "./textSpacing.js";
 import { checkExtraReviews } from "./extraReviews.js";
+import { checkLinkPurpose } from "./links.js";
 import { checkTimeLimits } from "./timing.js";
 import { isExperimental } from "../settings.js";
 import { type Level, type WcagVersion } from "../../criteria.js";
@@ -246,6 +247,7 @@ export async function auditPage(options: AuditOptions): Promise<AuditResult> {
   const focusAlone = unsupported.has("check_keyboard_focus") ? null : await unlessMoved("keyboard_focus", options, unfinished, () => checkKeyboardFocus(options));
   // 操作で始まる動き (2.3.3) はレベル AAA の達成基準なので、目標がそれより低いときは調べない。
   const { interaction, focus } = withoutRepeatedMoves(await unlessMoved("interaction", options, unfinished, () => checkInteraction({ ...options, interactionMotion: level === "AAA" })), focusAlone);
+  const linkPurpose = await unlessMoved("link_purpose", options, unfinished, () => checkLinkPurpose(options));
   // 実験的な検査は、起動時に有効にしたものだけを実行する。
   const formErrors = isExperimental("form-errors") ? await unlessMoved("form_errors", options, unfinished, () => checkFormErrors(options)) : null;
   const timeLimits = isExperimental("time-limits") ? await unlessMoved("time_limits", options, unfinished, () => checkTimeLimits(options)) : null;
@@ -262,7 +264,7 @@ export async function auditPage(options: AuditOptions): Promise<AuditResult> {
       ),
     ];
   }
-  const raw = [axe, reflow, textSpacing, focus, await presentation, interaction, formErrors, timeLimits, jaReading, states, extraReviews].filter((result): result is CheckResult => result !== null);
+  const raw = [axe, reflow, textSpacing, focus, await presentation, interaction, linkPurpose, formErrors, timeLimits, jaReading, states, extraReviews].filter((result): result is CheckResult => result !== null);
 
   // 目標のレベルを超える達成基準の指摘は、判定にも一覧にも含めない。
   const results = (options.adjust ? options.adjust(raw) : raw).map((result) => limitToLevel(result, level));
