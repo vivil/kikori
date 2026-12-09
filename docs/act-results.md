@@ -16,16 +16,16 @@ How axe-core on its own and kikori compare with the expected outcomes of the [W3
 | Expected failures reported as failures | 166 | 186 | 242 | 186 | 249 |
 | Expected failures only flagged for review | 15 | 29 | 35 | 37 | 53 |
 | Expected failures missed | 122 | 88 | 26 | 80 | 1 |
-| False alarms | 0 | 1 | 7 | 1 | 9 |
-| Precision | 100.0% | 99.5% | 97.2% | 99.5% | 96.5% |
+| False alarms | 0 | 0 | 6 | 0 | 8 |
+| Precision | 100.0% | 100.0% | 97.6% | 100.0% | 96.9% |
 | Recall | 54.8% | 61.4% | 79.9% | 61.4% | 82.2% |
 | Recall counting review flags | 59.7% | 71.0% | 91.4% | 73.6% | 99.7% |
 | Test cases that could not be run | 4 | 0 | 0 | 0 | 0 |
-| Test cases whose outcome is consistent with the expected one | 551 | 622 | 802 | 624 | 816 |
-| Test cases with exactly the expected outcome | 485 | 547 | 678 | 549 | 688 |
-| Rules consistent | 27 | 33 | 42 | 33 | 45 |
+| Test cases whose outcome is consistent with the expected one | 551 | 623 | 803 | 625 | 817 |
+| Test cases with exactly the expected outcome | 485 | 548 | 679 | 550 | 689 |
+| Rules consistent | 27 | 34 | 43 | 34 | 46 |
 | Rules partially consistent | 6 | 8 | 8 | 10 | 10 |
-| Rules inconsistent | 3 | 3 | 7 | 2 | 8 |
+| Rules inconsistent | 3 | 2 | 6 | 1 | 7 |
 | Rules untested | 27 | 19 | 6 | 18 | 0 |
 
 The rows from "Expected failures reported as failures" to "Test cases that could not be run" keep their earlier definitions. They can be compared with the numbers for kikori 0.6.0. An expected failure counts as missed when the tool reports passed, inapplicable or untested, or could not run the test case.
@@ -82,7 +82,7 @@ The benchmark can also write its results as an EARL report in JSON-LD, in the [f
 - Precision is the share of reported failures that were expected. Recall is the share of expected failures that were reported as failures.
 - The pages are served from a local HTTP server rather than over HTTPS from www.w3.org.
 - An inapplicable outcome that comes from axe-core says that the axe-core rule did not apply. An axe-core rule can apply to fewer elements than the ACT rule it is mapped to, so a page can be inapplicable for axe-core and still fail the ACT rule. In this run, for example, the mapped axe-core rules do not apply to iframes named with `aria-label` (4b1c6c, Failed Example 2) or to a grid built with ARIA (d0f69e, Failed Example 3), so kikori's automatic column says inapplicable for these expected failures.
-- kikori only loads resources from hosts it is allowed to open. The benchmark allows 127.0.0.1, w3.org, www.w3.org and github.com, so resources from other hosts, such as web fonts, are not loaded. This causes kikori's one false alarm. On 2ee8b8, Passed Example 6, a button named "Find" shows a search icon drawn with an icon font from fonts.googleapis.com. Without the font, the button shows the word "search" as text, and axe-core's `label-content-name-mismatch` reports that the visible text is not part of the name. With fonts.googleapis.com and fonts.gstatic.com allowed, the failure goes away. The axe-core alone column runs the same rule in a browser page without host limits, so the font loads there and the case passes. kikori 0.6.0 had the same false alarm.
+- kikori only loads resources from hosts it is allowed to open. The benchmark allows 127.0.0.1, w3.org, www.w3.org, github.com, fonts.googleapis.com and fonts.gstatic.com. fonts.googleapis.com and fonts.gstatic.com are now allowed so that icon fonts load, including the search icon on 2ee8b8 Passed Example 6: a button named "Find" draws that icon with a font from fonts.googleapis.com, and without the font the word "search" shows as text, which makes axe-core's `label-content-name-mismatch` fail the case. Resources from other hosts are not loaded. In this run the automatic checks have 0 false alarms, and the automatic checks with `--experimental` have 0 false alarms.
 - This is not a formal ACT implementation report and must not be presented as one. The EARL file is in the format the ACT Rules Community asks for, but it has not been submitted or reviewed.
 - These are measurements on the ACT test cases. They do not show that any page conforms to WCAG.
 - The ACT rules mostly cover what can be checked from a page's markup. Checks that kikori performs by operating the page, such as reflow, text spacing after an override, hover content or comparisons between pages, have few or no ACT rules and are barely measured here.
@@ -139,7 +139,7 @@ Each cell gives failures found / flagged for review / false alarms. A dash means
 | [Element in sequential focus order has visible focus](https://www.w3.org/WAI/standards-guidelines/act/rules/oj04fd/) | 2.4.7 | 1 | - | 1 / 0 / 0 | consistent | 1 / 0 / 0 | 1 / 0 / 0 | 1 / 0 / 0 |
 | [Link is descriptive](https://www.w3.org/WAI/standards-guidelines/act/rules/aizyf1/) | 2.4.9 | 5 | - | - | untested | 5 / 0 / 0 | - | 5 / 0 / 0 |
 | [Links with identical accessible names have equivalent purpose](https://www.w3.org/WAI/standards-guidelines/act/rules/b20e66/) | 2.4.9 | 6 | 0 / 0 / 0 | 0 / 6 / 0 | partial | 2 / 4 / 2 | 0 / 6 / 0 | 2 / 4 / 2 |
-| [Visible label is part of accessible name](https://www.w3.org/WAI/standards-guidelines/act/rules/2ee8b8/) | 2.5.3 | 16 | 16 / 0 / 0 | 16 / 0 / 1 | inconsistent | 16 / 0 / 1 | 16 / 0 / 1 | 16 / 0 / 1 |
+| [Visible label is part of accessible name](https://www.w3.org/WAI/standards-guidelines/act/rules/2ee8b8/) | 2.5.3 | 16 | 16 / 0 / 0 | 16 / 0 / 0 | consistent | 16 / 0 / 0 | 16 / 0 / 0 | 16 / 0 / 0 |
 | [Device motion based changes to the content can also be created from the user interface](https://www.w3.org/WAI/standards-guidelines/act/rules/7677a9/) | 2.5.4 | 1 | - | 0 / 1 / 0 | partial | 0 / 1 / 0 | 0 / 1 / 0 | 0 / 1 / 0 |
 | [Device motion based changes to the content can be disabled](https://www.w3.org/WAI/standards-guidelines/act/rules/c249d5/) | 2.5.4 | 1 | - | 0 / 1 / 0 | partial | 0 / 1 / 0 | 0 / 1 / 0 | 0 / 1 / 0 |
 | [HTML page has lang attribute](https://www.w3.org/WAI/standards-guidelines/act/rules/b5c3f8/) | 3.1.1 | 4 | 4 / 0 / 0 | 4 / 0 / 0 | consistent | 4 / 0 / 0 | 4 / 0 / 0 | 4 / 0 / 0 |

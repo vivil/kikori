@@ -146,7 +146,8 @@ await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
 const base = `http://127.0.0.1:${server.address().port}`;
 
 // A few test cases redirect to these hosts at once. Allow them so that the destination can be checked.
-const settings = { ...getSettings(), lang: "en", allowedHosts: ["127.0.0.1", "w3.org", "www.w3.org", "github.com"], allowedFrameHosts: ["self"], storageState: null };
+// fonts.googleapis.com and fonts.gstatic.com serve the icon font on 2ee8b8 Passed Example 6. Without it, the word "search" stays visible and label-content-name-mismatch fails a case that should pass.
+const settings = { ...getSettings(), lang: "en", allowedHosts: ["127.0.0.1", "w3.org", "www.w3.org", "github.com", "fonts.googleapis.com", "fonts.gstatic.com"], allowedFrameHosts: ["self"], storageState: null };
 configure({ ...settings, experimental: [] });
 
 // Per test case and tool: "passed", "failed", "inapplicable" or "cantTell" as in ACT, "untested" when
@@ -787,6 +788,7 @@ function report(data) {
     linkRules.falseAlarm += r.withJudgment.falseAlarm;
   }
   const judgedFalseAlarms = j.falseAlarm - k.falseAlarm;
+  const alarms = (n) => `${n} false alarm${n === 1 ? "" : "s"}`;
   const label = (value) => ({ consistent: "consistent", "partially-consistent": "partial", inconsistent: "inconsistent", untested: "untested" })[value] ?? "n/a";
   const rows = data.rules.map((r) => {
     const cell = (t, has) => (has ? `${t.found} / ${t.flagged} / ${t.falseAlarm}` : "-");
@@ -878,7 +880,7 @@ The benchmark can also write its results as an EARL report in JSON-LD, in the [f
 - Precision is the share of reported failures that were expected. Recall is the share of expected failures that were reported as failures.
 - The pages are served from a local HTTP server rather than over HTTPS from www.w3.org.
 - An inapplicable outcome that comes from axe-core says that the axe-core rule did not apply. An axe-core rule can apply to fewer elements than the ACT rule it is mapped to, so a page can be inapplicable for axe-core and still fail the ACT rule. In this run, for example, the mapped axe-core rules do not apply to iframes named with \`aria-label\` (4b1c6c, Failed Example 2) or to a grid built with ARIA (d0f69e, Failed Example 3), so kikori's automatic column says inapplicable for these expected failures.
-- kikori only loads resources from hosts it is allowed to open. The benchmark allows 127.0.0.1, w3.org, www.w3.org and github.com, so resources from other hosts, such as web fonts, are not loaded. This causes kikori's one false alarm. On 2ee8b8, Passed Example 6, a button named "Find" shows a search icon drawn with an icon font from fonts.googleapis.com. Without the font, the button shows the word "search" as text, and axe-core's \`label-content-name-mismatch\` reports that the visible text is not part of the name. With fonts.googleapis.com and fonts.gstatic.com allowed, the failure goes away. The axe-core alone column runs the same rule in a browser page without host limits, so the font loads there and the case passes. kikori 0.6.0 had the same false alarm.
+- kikori only loads resources from hosts it is allowed to open. The benchmark allows 127.0.0.1, w3.org, www.w3.org, github.com, fonts.googleapis.com and fonts.gstatic.com. fonts.googleapis.com and fonts.gstatic.com are now allowed so that icon fonts load, including the search icon on 2ee8b8 Passed Example 6: a button named "Find" draws that icon with a font from fonts.googleapis.com, and without the font the word "search" shows as text, which makes axe-core's \`label-content-name-mismatch\` fail the case. Resources from other hosts are not loaded. In this run the automatic checks have ${alarms(k.falseAlarm)}, and the automatic checks with \`--experimental\` have ${alarms(e.falseAlarm)}.
 - This is not a formal ACT implementation report and must not be presented as one. The EARL file is in the format the ACT Rules Community asks for, but it has not been submitted or reviewed.
 - These are measurements on the ACT test cases. They do not show that any page conforms to WCAG.
 - The ACT rules mostly cover what can be checked from a page's markup. Checks that kikori performs by operating the page, such as reflow, text spacing after an override, hover content or comparisons between pages, have few or no ACT rules and are barely measured here.
