@@ -469,7 +469,7 @@ npx -y kikori --experimental media,form-errors,time-limits,flashes,interaction-m
 
 ## 精度
 
-[W3C の ACT Rules のテストケース](https://www.w3.org/WAI/standards-guidelines/act/rules/)を使い、axe-core を単体で使った場合と kikori を比べています。対象は、WCAG の達成基準に対応する 63 のルールの、955 件のテストケースです。このうち 303 件が、不適合と期待されるものです。
+[W3C の ACT Rules のテストケース](https://www.w3.org/WAI/standards-guidelines/act/rules/)を使い、axe-core を単体で使った場合と kikori を比べています。以下は、kikori 0.7.1 と axe-core 4.14.1 で 2026-12-09 に測った結果です。対象は、WCAG の達成基準に対応する 63 のルールの、955 件のテストケースです。このうち 303 件が、不適合と期待されるものです。
 
 | | axe-core 単体 | kikori の自動検査 | kikori とモデルの判断 | `--experimental` とモデルの判断 |
 |---|---|---|---|---|
@@ -493,7 +493,9 @@ npx -y kikori --experimental media,form-errors,time-limits,flashes,interaction-m
 
 モデルの判断を加えると、見つかる不適合が増える一方で、適合率は下がります。誤検出のうち、左から 3 列目の 7 件中 6 件と、右端の列の 9 件中 8 件は、モデルの判断によるものです。モデルが不適合と判断した箇所は、人が確かめる前提で扱ってください。動画と音声の字幕、音声解説、代替に関するルールは、右端の列にだけ数えています。実験的な検査 `media` を有効にして判断させました。そこでは、モデルはトラック、メディアの近くの文章、数コマの画像を見ますが、音は聞けません。そのため、多くのケースに「判断できない」と答えました。これらのルールで不適合が期待される 19 件のうち、不適合として報告したのは 7 件、残りの 12 件は要確認として指摘しました。
 
-これは、正式な ACT の実装報告ではありません。計測の方法と限界、ルールごとの数字は [docs/act-results.md](docs/act-results.md) (英語) にあります。
+計測では、テストケースごとに、ACT の 4 つの結果 (passed、failed、inapplicable、cantTell) のどれかを記録します。そのルールを調べる検査がなければ、untested とします。上の表の数字は、前と同じ定義で数えているので、以前の結果と比べられます。kikori 0.6.0 のときと同じ数字です。ACT Rules Community の [act-tools](https://github.com/act-rules/act-tools) と同じ基準で一貫性を見ると、kikori の自動検査は、63 のルールのうち 33 で一貫 (consistent)、8 で部分的に一貫 (partially consistent)、3 で一貫しない (inconsistent) という結果でした。残りの 19 は、調べる検査がありません。参考までに、axe-core 単体では 27、6、3、27 です。定義とルールごとの結果は [docs/act-results.md](docs/act-results.md) (英語) にあります。
+
+`npm run benchmark:act -- --earl <file>` を使うと、結果を EARL の報告としても書き出せます。形式は、ACT Rules Community が求めるものに合わせています。それでも、これは正式な ACT の実装報告ではありません。計測の方法と限界、ルールごとの数字は [docs/act-results.md](docs/act-results.md) (英語) にあります。
 
 ## 開発
 

@@ -469,7 +469,7 @@ There are two severities.
 
 ## Accuracy
 
-kikori is compared with axe-core on its own against the [W3C ACT Rules test cases](https://www.w3.org/WAI/standards-guidelines/act/rules/): 955 test cases from the 63 rules that map to a WCAG success criterion. Of these, 303 are expected to fail.
+kikori is compared with axe-core on its own against the [W3C ACT Rules test cases](https://www.w3.org/WAI/standards-guidelines/act/rules/). These are results for kikori 0.7.1 and axe-core 4.14.1 on 2026-12-09: 955 test cases from the 63 rules that map to a WCAG success criterion. Of these, 303 are expected to fail.
 
 | | axe-core alone | kikori, automatic checks | kikori with a model's judgment | With `--experimental` and a model's judgment |
 |---|---|---|---|---|
@@ -493,7 +493,9 @@ A model's judgment is not a deterministic computation: the same model given the 
 
 The judgment finds more failures and costs some precision: 6 of the 7 false alarms in the third column, and 8 of the 9 in the last, come from it. Treat a judged failure as a finding to confirm. The rules about captions, audio description and alternatives for video and audio count only in the last column. They were judged with the experimental check `media` turned on. There the model sees the tracks, the text near the media and a few frames, but cannot hear the audio. It answered unsure for many of those cases: of their 19 expected failures it reported 7 and flagged the other 12 for review.
 
-This is not a formal ACT implementation report. The method, its limits and the numbers for every rule are in [docs/act-results.md](docs/act-results.md).
+The benchmark now gives each test case one of the four ACT outcomes (passed, failed, inapplicable or cantTell), or untested when the tool has no check for the rule. The numbers above keep their earlier definitions, so they can be compared with earlier results; they are the same as with kikori 0.6.0. Rated with the consistency rules of the ACT Rules Community's [act-tools](https://github.com/act-rules/act-tools), kikori's automatic checks are consistent on 33 of the 63 rules, partially consistent on 8 and inconsistent on 3, and have no check for 19. For axe-core alone, the counts are 27, 6, 3 and 27. The definitions and the label for every rule are in [docs/act-results.md](docs/act-results.md).
+
+`npm run benchmark:act -- --earl <file>` also writes the results as an EARL report, in the format the ACT Rules Community asks for. Still, this is not a formal ACT implementation report. The method, its limits and the numbers for every rule are in [docs/act-results.md](docs/act-results.md).
 
 ## Development
 
