@@ -8,6 +8,7 @@ import { hasPurposeTargets, probePurpose } from "../purpose.js";
 import { isExperimental } from "../settings.js";
 import { unexamined } from "../unexamined.js";
 import { watchStreams } from "../streams.js";
+import { probeSensory, sensoryFindings } from "../sensory.js";
 import { probeWriting, writingCriteria } from "../writing.js";
 import { changedRegions, decodePng, type Bitmap, type Region } from "../pixels.js";
 import { SC, summarize, type CheckResult, type Finding } from "../../types.js";
@@ -198,6 +199,8 @@ export async function checkPresentation(options: PresentationOptions): Promise<C
     const language = judgeLanguage(await probeLanguage(page));
     findings.push(...language.findings);
     notes.push(...language.notes);
+    // 1.3.3: 形、色、大きさ、位置、音に触れている文章。感覚的な特徴だけで対象を示しているかは、文章を見ないと決められないので、要確認にする。
+    findings.push(...sensoryFindings((await page.evaluate(probeSensory)).review));
 
     for (const target of report.smallTargets.slice(0, MAX_REPORTED)) {
       findings.push({

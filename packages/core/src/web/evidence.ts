@@ -10,6 +10,7 @@ import { getWebSettings, isExperimental } from "./settings.js";
 import { watchStreams } from "./streams.js";
 import { sharedTitles } from "./titles.js";
 import { probeTimeLimits, type TimeReport } from "./timing.js";
+import { probeSensory } from "./sensory.js";
 import { probeWriting, writingCriteria } from "./writing.js";
 import { lang, tr } from "../i18n.js";
 import { criterion, type SuccessCriterion } from "../criteria.js";
@@ -513,6 +514,8 @@ export async function collectEvidence(options: EvidenceOptions): Promise<Evidenc
 
   return withPage({ ...options, viewport: { width: 1280, height: 720 }, ...(beforeLoad ? { beforeLoad } : {}) }, async (page) => {
     const raw = await page.evaluate(collectRaw, lang());
+    // 1.3.3 の候補は、検査と同じ関数で集める。名前でも対象を指しているかの判定が、要確認とずれないようにするため。
+    const sensory = wanted.includes("1.3.3") ? await page.evaluate(probeSensory) : { candidates: [], namedTargets: [], review: [] };
     // 行き先を比べるために開いた URL。開いたことを、材料と一緒に返す。
     let destinationsNote: { openedDestinations: string[]; note: string } | Record<string, never> = {};
     if (wanted.includes("2.4.4") || wanted.includes("2.4.9")) {
@@ -727,7 +730,7 @@ export async function collectEvidence(options: EvidenceOptions): Promise<Evidenc
         })),
         note: formsNote,
       },
-      "1.3.3": { candidates: raw.sensory, namedTargets: raw.namedTargets },
+      "1.3.3": { candidates: sensory.candidates, namedTargets: sensory.namedTargets },
       "1.4.5": { images: raw.images, backgroundImages: raw.backgroundImages },
       "1.4.9": { images: raw.images, backgroundImages: raw.backgroundImages },
       "2.4.2": { title: raw.title, headings: raw.headings.slice(0, 5), textSample: raw.textSample, ...titleComparison },
@@ -1133,25 +1136,6 @@ function collectRaw(language: "ja" | "en") {
     .filter((table) => table.cellsTotal >= 2)
     .slice(0, 3);
 
-  const SENSORY = /(右|左|上|下)(側|記|の|に(ある|表示))|(赤|青|緑|黄|オレンジ|灰|グレー)(色|い|の)|丸い|四角|三角|大きい(ボタン|文字)|音が(鳴|し)|ビープ|(on the |to the )?(left|right)\b|\b(above|below)\b|\b(red|green|blue|yellow|round|square|circular|triangle|triangular|rectangular)\s+(button|icon|link|text|menu|tab|image|box|area|section)/i;
-  const sensory: { selector: string; text: string }[] = [];
-  for (const el of document.body.querySelectorAll<HTMLElement>("p, li, dd, td, label, span, div")) {
-    if (sensory.length >= 20 || !kikori.isVisible(el)) continue;
-    const own = Array.from(el.childNodes)
-      .filter((n) => n.nodeType === Node.TEXT_NODE)
-      .map((n) => n.textContent ?? "")
-      .join(" ");
-    if (SENSORY.test(own)) sensory.push({ selector: kikori.selector(el), text: clean(el.innerText, 120) });
-  }
-
-  // 文章が指している対象を、名前から特定できるかを見比べるための一覧。
-  const namedTargets = visible<HTMLElement>("button, a[href], input[type='button'], input[type='submit'], [role='button'], [role='link'], nav, [role='navigation'], [role='menu'], [role='region'], iframe, h1, h2, h3, h4, h5, h6", 60)
-    .map((el) => ({
-      kind: el.getAttribute("role") ?? el.tagName.toLowerCase(),
-      name: clean(el.getAttribute("aria-label") ?? el.getAttribute("title") ?? (el.matches("nav, iframe, [role='navigation'], [role='menu'], [role='region']") ? "" : ((el as HTMLInputElement).value || el.innerText)), 60),
-    }))
-    .slice(0, 40);
-
   /** その要素に効いている lang 属性が、html 要素のものかどうか */
   const inPageLanguage = (el: Element | null): boolean => (el?.closest("[lang]") ?? document.documentElement) === document.documentElement;
   const pageLanguageText: string[] = [];
@@ -1514,8 +1498,6 @@ function collectRaw(language: "ja" | "en") {
     orderMismatches,
     rowOrderedColumns,
     layoutTables,
-    sensory,
-    namedTargets,
     textInPageLanguage: clean(pageLanguageText.join(" "), 400),
     // 3.1.2 では、lang 属性のない別の言語の語句を探すので、長めに渡す。
     longTextInPageLanguage: clean(pageLanguageText.join(" "), 1500),

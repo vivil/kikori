@@ -84,6 +84,8 @@ const OWN = {
   "80af7b": { check: "keyboard_focus", run: checkKeyboardFocus, criterion: "2.1.2" }, // Focusable element has no keyboard trap
   oj04fd: { check: "keyboard_focus", run: checkKeyboardFocus, criterion: "2.4.7" }, // Element in sequential focus order has visible focus
   "80f0bf": { check: "presentation", run: checkPresentation, criterion: "1.4.2" }, // Audio or video element avoids automatically playing audio
+  // Sentences that mention a sensory characteristic. The check only asks for review, under 1.3.3.
+  "9bd38c": { check: "presentation", run: checkPresentation, criterion: "1.3.3" }, // Content has alternative for visual reference
   ffbc54: { check: "interaction", run: checkInteraction, criterion: "2.1.4" }, // No keyboard shortcut uses only printable characters
   "7677a9": { check: "interaction", run: checkInteraction, criterion: "2.5.4" }, // Device motion based changes can also be created from the UI
   c249d5: { check: "interaction", run: checkInteraction, criterion: "2.5.4" }, // Device motion based changes can be disabled
