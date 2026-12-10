@@ -2,7 +2,7 @@
 
 How axe-core on its own and kikori compare with the expected outcomes of the [W3C ACT Rules test cases](https://www.w3.org/WAI/standards-guidelines/act/rules/).
 
-- Results for kikori 0.7.1 and axe-core 4.14.1 on 2026-12-09
+- Results for kikori 0.8.0 and axe-core 4.14.1 on 2026-12-10
 - Source: https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases.json (1211 test cases)
 - Reproduce: `npm run benchmark:act`. The raw numbers are in [act-results.json](act-results.json).
 
@@ -12,21 +12,21 @@ How axe-core on its own and kikori compare with the expected outcomes of the [W3
 
 | | axe-core alone | kikori, automatic checks | kikori with a model's judgment | kikori with `--experimental`, automatic checks | kikori with `--experimental` and a model's judgment |
 |---|---|---|---|---|---|
-| Rules covered | 38 | 44 | 57 | 45 | 63 |
-| Expected failures reported as failures | 166 | 186 | 242 | 186 | 249 |
-| Expected failures only flagged for review | 15 | 29 | 35 | 37 | 53 |
-| Expected failures missed | 122 | 88 | 26 | 80 | 1 |
+| Rules covered | 39 | 48 | 57 | 49 | 63 |
+| Expected failures reported as failures | 166 | 190 | 242 | 190 | 249 |
+| Expected failures only flagged for review | 15 | 41 | 36 | 49 | 54 |
+| Expected failures missed | 122 | 72 | 25 | 64 | 0 |
 | False alarms | 0 | 0 | 6 | 0 | 8 |
 | Precision | 100.0% | 100.0% | 97.6% | 100.0% | 96.9% |
-| Recall | 54.8% | 61.4% | 79.9% | 61.4% | 82.2% |
-| Recall counting review flags | 59.7% | 71.0% | 91.4% | 73.6% | 99.7% |
+| Recall | 54.8% | 62.7% | 79.9% | 62.7% | 82.2% |
+| Recall counting review flags | 59.7% | 76.2% | 91.7% | 78.9% | 100.0% |
 | Test cases that could not be run | 4 | 0 | 0 | 0 | 0 |
-| Test cases whose outcome is consistent with the expected one | 551 | 623 | 803 | 625 | 817 |
-| Test cases with exactly the expected outcome | 485 | 548 | 679 | 550 | 689 |
-| Rules consistent | 27 | 34 | 43 | 34 | 46 |
-| Rules partially consistent | 6 | 8 | 8 | 10 | 10 |
-| Rules inconsistent | 3 | 2 | 6 | 1 | 7 |
-| Rules untested | 27 | 19 | 6 | 18 | 0 |
+| Test cases whose outcome is consistent with the expected one | 551 | 669 | 799 | 671 | 813 |
+| Test cases with exactly the expected outcome | 485 | 588 | 683 | 590 | 693 |
+| Rules consistent | 27 | 34 | 44 | 34 | 47 |
+| Rules partially consistent | 6 | 11 | 7 | 13 | 9 |
+| Rules inconsistent | 3 | 3 | 6 | 2 | 7 |
+| Rules untested | 27 | 15 | 6 | 14 | 0 |
 
 The rows from "Expected failures reported as failures" to "Test cases that could not be run" keep their earlier definitions. They can be compared with the numbers for kikori 0.6.0. An expected failure counts as missed when the tool reports passed, inapplicable or untested, or could not run the test case.
 
@@ -36,7 +36,7 @@ The consistency of a rule follows the code that builds the W3C implementation ta
 
 The first three columns are what everyone gets by default. The last two are measured with the experimental checks turned on (`--experimental media,form-errors,time-limits,flashes,extra-reviews`), which are off unless asked for. Of those checks only `media` and `extra-reviews` have ACT rules to be measured against; form errors, time limits and flashes have none, so these columns say nothing about them. `extra-reviews` only ever flags for review, which is why the automatic column with `--experimental` gains review flags and no reported failures.
 
-An axe-core finding counts for an ACT rule when axe-core declares that its rule implements it. Two axe-core rules test what an ACT rule tests without declaring it, and are mapped by hand: `summary-name` to the rule about `summary` names (2t702h) and `list` to the rule about required owned elements (bc4a75). Before this mapping, the four failures they report were counted as missed in every column, axe-core's included. Neither mapping adds a false alarm or a review flag on the rules' test cases.
+An axe-core finding counts for an ACT rule when axe-core declares that its rule implements it. Three axe-core rules test what an ACT rule tests without declaring it, and are mapped by hand: `summary-name` to the rule about `summary` names (2t702h), `list` to the rule about required owned elements (bc4a75), and `identical-links-same-purpose` to the rule about links with identical names in the same context (fd3a94). axe-core already declares `identical-links-same-purpose` for b20e66. Before the 2t702h and bc4a75 mappings, the four failures they report were counted as missed in every column, axe-core's included. Neither of those mappings adds a false alarm or a review flag on its rule's test cases. The fd3a94 mapping does not report failures. axe-core ships `identical-links-same-purpose` disabled, and its check never returns a violation: differing URLs are incomplete (needs review), and the rest pass. axe-core's default run therefore still leaves every fd3a94 case untested. The table shows 0 / 0 / 0 for that column because the rule is covered, while every outcome stays untested. kikori runs the rule when the level is AAA: the rule is tagged `wcag2aaa`, and a run limited to tags includes a disabled rule that carries one of those tags. The benchmark asks checkAxe for AAA, so the mapping flags fd3a94 for review in kikori's columns. On this rule's test cases it flags all 8 expected failures and reports none of them as failures. It also flags Passed Examples 2, 4, 5, 6, 7 and 9, and Inapplicable Example 6, because fd3a94 allows the same name when the context differs and the axe-core rule does not look at the context. The mapping adds no false alarm, because it never reports a failure. A false alarm is a failure on a case that should pass or be inapplicable. The rule is inconsistent, not partially consistent, because that review flag on an expected inapplicable case keeps it out of the partially-consistent label.
 
 The columns of automatic checks are fully automatic and anyone can reproduce them. The columns with a model's judgment add the step kikori is designed around: the calling model judges the criteria that need a judgment about meaning, from the evidence kikori collects.
 
@@ -109,7 +109,7 @@ Each cell gives failures found / flagged for review / false alarms. A dash means
 | [ARIA required owned elements](https://www.w3.org/WAI/standards-guidelines/act/rules/bc4a75/) | 1.3.1 | 10 | 10 / 0 / 0 | 10 / 0 / 0 | consistent | 10 / 0 / 0 | 10 / 0 / 0 | 10 / 0 / 0 |
 | [Table header cell has assigned cells](https://www.w3.org/WAI/standards-guidelines/act/rules/d0f69e/) | 1.3.1 | 3 | 0 / 2 / 0 | 0 / 2 / 0 | partial | 0 / 2 / 0 | 0 / 3 / 0 | 0 / 3 / 0 |
 | [ARIA required context role](https://www.w3.org/WAI/standards-guidelines/act/rules/ff89c9/) | 1.3.1 | 4 | 4 / 0 / 0 | 4 / 0 / 0 | consistent | 4 / 0 / 0 | 4 / 0 / 0 | 4 / 0 / 0 |
-| [Content has alternative for visual reference](https://www.w3.org/WAI/standards-guidelines/act/rules/9bd38c/) | 1.3.3 | 4 | - | - | untested | 2 / 1 / 0 | - | 2 / 1 / 0 |
+| [Content has alternative for visual reference](https://www.w3.org/WAI/standards-guidelines/act/rules/9bd38c/) | 1.3.3 | 4 | - | 0 / 4 / 0 | partial | 2 / 2 / 0 | 0 / 4 / 0 | 2 / 2 / 0 |
 | [Orientation of the page is not restricted using CSS transforms](https://www.w3.org/WAI/standards-guidelines/act/rules/b33eff/) | 1.3.4 | 4 | 0 / 0 / 0 | 4 / 0 / 0 | consistent | 4 / 0 / 0 | 4 / 0 / 0 | 4 / 0 / 0 |
 | [`autocomplete` attribute has valid value](https://www.w3.org/WAI/standards-guidelines/act/rules/73f2c2/) | 1.3.5 | 10 | 10 / 0 / 0 | 10 / 0 / 0 | consistent | 10 / 0 / 0 | 10 / 0 / 0 | 10 / 0 / 0 |
 | [Audio or video element avoids automatically playing audio](https://www.w3.org/WAI/standards-guidelines/act/rules/80f0bf/) | 1.4.2 | 2 | 0 / 2 / 0 | 2 / 0 / 0 | consistent | 2 / 0 / 0 | 2 / 0 / 0 | 2 / 0 / 0 |
@@ -131,13 +131,13 @@ Each cell gives failures found / flagged for review / false alarms. A dash means
 | [Bypass Blocks of Repeated Content](https://www.w3.org/WAI/standards-guidelines/act/rules/cf77f2/) | 2.4.1 | 1 | 0 / 1 / 0 | 0 / 1 / 0 | partial | 0 / 1 / 0 | 0 / 1 / 0 | 0 / 1 / 0 |
 | [HTML page has non-empty title](https://www.w3.org/WAI/standards-guidelines/act/rules/2779a5/) | 2.4.2 | 6 | 6 / 0 / 0 | 6 / 0 / 0 | consistent | 6 / 0 / 0 | 6 / 0 / 0 | 6 / 0 / 0 |
 | [HTML page title is descriptive](https://www.w3.org/WAI/standards-guidelines/act/rules/c4a8a4/) | 2.4.2 | 3 | - | - | untested | 2 / 1 / 0 | - | 2 / 1 / 0 |
-| [Link in context is descriptive](https://www.w3.org/WAI/standards-guidelines/act/rules/5effbb/) | 2.4.4 | 6 | - | - | untested | 5 / 1 / 0 | - | 5 / 1 / 0 |
+| [Link in context is descriptive](https://www.w3.org/WAI/standards-guidelines/act/rules/5effbb/) | 2.4.4 | 6 | - | 2 / 0 / 0 | partial | 5 / 1 / 0 | 2 / 0 / 0 | 5 / 1 / 0 |
 | [Link has non-empty accessible name](https://www.w3.org/WAI/standards-guidelines/act/rules/c487ae/) | 2.4.4, 4.1.2 | 11 | 11 / 0 / 0 | 11 / 0 / 0 | consistent | 11 / 0 / 0 | 11 / 0 / 0 | 11 / 0 / 0 |
-| [Links with identical accessible names and same context serve equivalent purpose](https://www.w3.org/WAI/standards-guidelines/act/rules/fd3a94/) | 2.4.4 | 8 | - | - | untested | 6 / 2 / 2 | - | 6 / 2 / 2 |
+| [Links with identical accessible names and same context serve equivalent purpose](https://www.w3.org/WAI/standards-guidelines/act/rules/fd3a94/) | 2.4.4 | 8 | 0 / 0 / 0 | 0 / 8 / 0 | inconsistent | 6 / 2 / 2 | 0 / 8 / 0 | 6 / 2 / 2 |
 | [Heading is descriptive](https://www.w3.org/WAI/standards-guidelines/act/rules/b49b2e/) | 2.4.6 | 4 | - | - | untested | 3 / 1 / 0 | - | 3 / 1 / 0 |
 | [Form field label is descriptive](https://www.w3.org/WAI/standards-guidelines/act/rules/cc0f0a/) | 2.4.6 | 6 | - | - | untested | 6 / 0 / 0 | - | 6 / 0 / 0 |
 | [Element in sequential focus order has visible focus](https://www.w3.org/WAI/standards-guidelines/act/rules/oj04fd/) | 2.4.7 | 1 | - | 1 / 0 / 0 | consistent | 1 / 0 / 0 | 1 / 0 / 0 | 1 / 0 / 0 |
-| [Link is descriptive](https://www.w3.org/WAI/standards-guidelines/act/rules/aizyf1/) | 2.4.9 | 5 | - | - | untested | 5 / 0 / 0 | - | 5 / 0 / 0 |
+| [Link is descriptive](https://www.w3.org/WAI/standards-guidelines/act/rules/aizyf1/) | 2.4.9 | 5 | - | 2 / 0 / 0 | partial | 5 / 0 / 0 | 2 / 0 / 0 | 5 / 0 / 0 |
 | [Links with identical accessible names have equivalent purpose](https://www.w3.org/WAI/standards-guidelines/act/rules/b20e66/) | 2.4.9 | 6 | 0 / 0 / 0 | 0 / 6 / 0 | partial | 2 / 4 / 2 | 0 / 6 / 0 | 2 / 4 / 2 |
 | [Visible label is part of accessible name](https://www.w3.org/WAI/standards-guidelines/act/rules/2ee8b8/) | 2.5.3 | 16 | 16 / 0 / 0 | 16 / 0 / 0 | consistent | 16 / 0 / 0 | 16 / 0 / 0 | 16 / 0 / 0 |
 | [Device motion based changes to the content can also be created from the user interface](https://www.w3.org/WAI/standards-guidelines/act/rules/7677a9/) | 2.5.4 | 1 | - | 0 / 1 / 0 | partial | 0 / 1 / 0 | 0 / 1 / 0 | 0 / 1 / 0 |
