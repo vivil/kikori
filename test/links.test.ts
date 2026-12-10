@@ -51,6 +51,17 @@ const pages: Record<string, string> = {
       root.innerHTML = '<a href="#ac">more</a>';
     </script>`),
   "/english": page(`<a id="bare" href="#a">More</a>`),
+  "/headings": page(`
+    <a id="before" href="#a">more</a>
+    <main>
+      <div class="card"><h3>Annual report 2024</h3><p>Results for the year.</p><a id="card" href="#b">more</a></div>
+      <div class="card"><h3>こちら</h3><a id="same-words" href="#c">こちら</a></div>
+      <section><h2>Downloads</h2><p><a id="first" href="#d">here</a></p><p><a id="second" href="#e">details</a></p></section>
+      <section><div role="heading" aria-level="2">Press releases</div><a id="role-heading" href="#f">read more</a></section>
+      <section><h2><a id="inside" href="#g">more</a></h2></section>
+      <section><h2>Contact</h2><p>Write to us <a id="with-context" href="#h">here</a>.</p></section>
+    </main>
+    <footer><a id="footer" href="#i">more</a></footer>`),
   "/none": page(`<a href="https://example.com/" role="button">more</a><a>here</a><a href="#a" style="display:none">read more</a>`),
   "/dialog": page(`<dialog id="d"><p>Read <a id="in" href="#a">more</a> inside.</p></dialog><a id="out" href="#b">more</a><script>document.getElementById("d").showModal();</script>`),
   "/area": page(`<img src="${gif}" usemap="#map" width="10" height="10" alt=""><map name="map"><area id="area" href="#a" alt="more" shape="rect" coords="0,0,10,10"></map>`),
@@ -132,6 +143,37 @@ test("英語の文面には、ページの文言以外の日本語を混ぜな�
     assert.match(text, /No context was found/);
     assert.match(text, /link text alone/);
     assert.equal(/[ぁ-んァ-ヶ一-龠]/.test(text), false);
+  } finally {
+    setLang("ja");
+  }
+});
+
+test("直前の見出しがそのリンクだけの目的を補いうるときは、2.4.4 を不適合にせず要確認にする", async () => {
+  const result = await checkLinkPurpose({ url: `${origin}/headings` });
+  const kinds = (selector: string): string[] =>
+    result.findings
+      .filter((finding) => finding.selector === selector)
+      .map((finding) => `${finding.sc.id}:${finding.severity}`)
+      .sort();
+  // 見出しの下にある、ただ一つの決まった文言のリンク。見出しは文脈に数えないが、見出しとあわせて目的を示す達成方法 (H80) がある。
+  assert.deepEqual(kinds("#card"), ["2.4.4:review", "2.4.9:fail"]);
+  assert.deepEqual(kinds("#role-heading"), ["2.4.4:review", "2.4.9:fail"]);
+  const card = result.findings.find((finding) => finding.selector === "#card" && finding.sc.id === "2.4.4")!;
+  assert.match(card.message, /直前の見出し「Annual report 2024」/);
+  assert.equal(card.details?.heading, "Annual report 2024");
+  // 見出しより前、見出しがリンクと同じ文言だけ、同じ見出しの下にいくつもある、見出しの中にある、別の領域にある。どれも不適合のまま。
+  for (const selector of ["#before", "#same-words", "#first", "#second", "#inside", "#footer"]) {
+    assert.deepEqual(kinds(selector), ["2.4.4:fail", "2.4.9:fail"], selector);
+  }
+  // 文に文脈があれば、見出しは見ない。
+  assert.deepEqual(kinds("#with-context"), ["2.4.9:fail"]);
+  assert.equal(result.findings.find((finding) => finding.selector === "#with-context")?.details?.heading, undefined);
+
+  setLang("en");
+  try {
+    const english = await checkLinkPurpose({ url: `${origin}/headings` });
+    const message = english.findings.find((finding) => finding.selector === "#card" && finding.sc.id === "2.4.4")!.message;
+    assert.match(message, /Check whether the preceding heading "Annual report 2024" makes the purpose clear/);
   } finally {
     setLang("ja");
   }

@@ -35,13 +35,36 @@ export interface SensoryReport {
  * - 英数字の名前は 4 文字以上で、語の境界で一致する。それより短い名前は、普通の語と重なる。
  * - 英数字以外を含む名前は 2 文字以上で、その並びが文章に含まれる。
  *
- * underneath、beneath、star は、ACT ルール 9bd38c の visual reference words のうち、以前のパターンが拾わなかった語。
- * 「underneath the star」のように、位置と形だけで対象を示す文を拾う。
+ * 拾う語は、位置や色を表す言い回しに絞る。この候補は audit_page の要確認になるので、「Copyright」の right や
+ * 「以下の」「下記のとおり」のように、どのページにもある語を拾うと、1.3.3 がほとんどのページで要確認になってしまう。
+ * underneath と beneath は、ACT ルール 9bd38c の visual reference words。「underneath the star」のような文を拾う。
  */
 export function probeSensory(): SensoryReport {
   const kikori = window.__kikori;
   const clean = (value: string | null | undefined, max = 80): string => (value ?? "").replace(/\s+/g, " ").trim().slice(0, max);
-  const SENSORY = /(右|左|上|下)(側|記|の|に(ある|表示))|(赤|青|緑|黄|オレンジ|灰|グレー)(色|い|の)|丸い|四角|三角|大きい(ボタン|文字)|音が(鳴|し)|ビープ|(on the |to the )?(left|right)\b|\b(above|below)\b|\b(red|green|blue|yellow|round|square|circular|triangle|triangular|rectangular)\s+(button|icon|link|text|menu|tab|image|box|area|section)|\b(underneath|beneath)\b|\bstar\b/i;
+  // 操作や表示の対象になる語。短い位置や色の語は、これが続くときだけ拾う。
+  const UI = "(?:ボタン|リンク|メニュー|アイコン|画像|写真|図|表|フォーム|欄|ボックス|タブ|バナー|枠|ナビ|矢印|マーク|一覧|項目|文字|部分|箇所|印|線)";
+  const SENSORY = new RegExp(
+    [
+      // 右側、左上、右端のように、それだけで位置を表す語。
+      "[右左](?:側|上|下|端|隣|横)",
+      // 「右の」「上にある」は、「以下の」「年上の」「ウェブ上の」と区別するため、前に漢字やカタカナが無く、対象の語が続くときだけ拾う。
+      `(?<![\\p{Script=Han}\\p{Script=Katakana}ーA-Za-z0-9])[右左上下](?:の|にある|に表示)[^。、]{0,8}?${UI}`,
+      // 「下記のとおり」は文章の中の参照なので拾わない。「下記のリンク」は拾う。
+      `(?:上記|下記|右記|左記)の?${UI}`,
+      `(?:赤|青|緑|黄|オレンジ|灰|グレー)(?:色の|色い|い|の)[^。、]{0,6}?${UI}`,
+      "(?:赤|青|緑|黄)(?:色|字)で(?:表示|示|記|書)",
+      "丸い|四角|三角|大きい(?:ボタン|文字)|音が(?:鳴|し)|ビープ",
+      // left と right は、位置を表す言い回しのときだけ拾う。Copyright、the right to、items left、right angles は拾わない。
+      "\\b(?:on|to|at|in|from) the (?:(?:far|top|bottom|upper|lower|very) )?(?:left|right)\\b(?![- ](?:track|place|way|time|path|direction|thing|person|people|order)\\b)",
+      "\\b(?:top|bottom|upper|lower)[- ](?:left|right)\\b",
+      "\\b(?:left|right)[- ](?:hand[- ])?(?:side|corner|column|pane|panel|sidebar|edge)\\b",
+      "\\b(?:above|below)\\b",
+      "\\b(?:red|green|blue|yellow|round|square|circular|triangle|triangular|rectangular)\\s+(?:button|icon|link|text|menu|tab|image|box|area|section)",
+      "\\b(?:underneath|beneath)\\b",
+    ].join("|"),
+    "iu",
+  );
   const TARGETS = "button, a[href], input[type='button'], input[type='submit'], [role='button'], [role='link'], nav, [role='navigation'], [role='menu'], [role='region'], iframe, h1, h2, h3, h4, h5, h6";
   const ROLE_ONLY = "nav, iframe, [role='navigation'], [role='menu'], [role='region']";
   const targetName = (el: HTMLElement): string => clean(el.getAttribute("aria-label") ?? el.getAttribute("title") ?? (el.matches(ROLE_ONLY) ? "" : ((el as HTMLInputElement).value || el.innerText)), 60);
