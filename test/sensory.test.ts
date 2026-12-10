@@ -16,7 +16,7 @@ test("1.3.3: 感覚的な特徴に触れている文章を、要確認にする"
   const found = of(result, "1.3.3");
   assert.deepEqual(
     found.map((f) => f.selector),
-    ["#position", "#bare", "#triangle", "#star", "#below", "#angles", "#short", "#inside", "#in-div"],
+    ["#position", "#bare", "#triangle", "#star", "#below", "#short", "#inside", "#in-div", "#ja-corner", "#ja-link", "#ja-color"],
   );
   assert.ok(found.every((f) => f.severity === "review"));
   assert.equal(found[0]!.details?.text, "申し込むには、右のボタンを押してください。");
@@ -24,6 +24,10 @@ test("1.3.3: 感覚的な特徴に触れている文章を、要確認にする"
   // 短い英数字の名前と、文章の中に入ったボタンの名前では、対象を特定できたことにしない。
   assert.equal(found.find((f) => f.selector === "#short")!.details?.text, "Press the control on the right.");
   assert.match(String(found.find((f) => f.selector === "#inside")!.details?.text), /右のボタンを押してください/);
+  // 位置や色を表していない言い回しは、候補にしない。right angles、Copyright、items left、「以下の」「下記を」「ウェブ上の」「年上の」。
+  for (const selector of ["#angles", "#copyright", "#left-over", "#ja-following", "#ja-on-web"]) {
+    assert.ok(!found.some((f) => f.selector === selector), selector);
+  }
   // 見えない文章は、候補にしない。
   assert.ok(!found.some((f) => f.selector === "#hidden"));
 
