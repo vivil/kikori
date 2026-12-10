@@ -213,8 +213,8 @@ export function registerTools(server: McpServer): void {
     {
       title: tr("リンクの目的の検査 (WCAG 2.4.4 / 2.4.9)", "Link purpose check (WCAG 2.4.4 / 2.4.9)"),
       description: tr(
-        "名前が「こちら」「ここ」「詳細」「click here」「here」「more」などの決まった文言だけのリンクを調べる。2.4.4 では、同じ文か段落、リストの項目、表のセルかその見出し、aria-describedby のどれにも目的を補う文脈がないときに不適合にする。2.4.9 では、その文言だけで不適合にする。文脈や名前を決められないときは要確認にする。これ以外のリンクの文言は、これまでどおり判断に回す。",
-        "Checks links whose accessible name is only a generic phrase, such as \"click here\", \"here\", \"more\" or \"read more\", including the same kind of phrase in Japanese. For 2.4.4, a link fails when nothing in the same sentence or paragraph, list item, table cell or its header, or aria-describedby gives it context. For 2.4.9, the phrase alone fails, because the link text has to describe the purpose. When the context or the name cannot be determined, the link is returned for review. Other link text is still left to judgment.",
+        "名前が「こちら」「ここ」「詳細」「click here」「here」「more」などの決まった文言だけのリンクを調べる。2.4.4 では、同じ文か段落、リストの項目、表のセルかその見出し、aria-describedby のどれにも目的を補う文脈がないときに不適合にする。2.4.9 では、その文言だけで不適合にする。文脈や名前を決められないときは要確認にする。文脈は無いが、直前の見出しの下にある決まった文言のリンクがそれ一つだけのときも、2.4.4 は要確認にする。見出しとあわせて目的を示す達成方法 (H80) があるため。これ以外のリンクの文言は、これまでどおり判断に回す。",
+        "Checks links whose accessible name is only a generic phrase, such as \"click here\", \"here\", \"more\" or \"read more\", including the same kind of phrase in Japanese. For 2.4.4, a link fails when nothing in the same sentence or paragraph, list item, table cell or its header, or aria-describedby gives it context. For 2.4.9, the phrase alone fails, because the link text has to describe the purpose. When the context or the name cannot be determined, the link is returned for review. A link with no such context that is the only generic link under the heading before it is also a review item for 2.4.4, because a link can be identified together with its preceding heading (technique H80). Other link text is still left to judgment.",
       ),
       inputSchema: { ...common, ...viewport },
       annotations,

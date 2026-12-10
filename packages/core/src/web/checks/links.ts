@@ -29,6 +29,8 @@ interface LinkFact {
   uncertainName: boolean;
   /** 文脈があるかどうかを、決められなかった */
   uncertainContext: boolean;
+  /** 文脈は無いが、直前の見出しがこのリンクだけの目的を補っているかもしれないときの、その見出しの文言 */
+  heading?: string;
   uncertain: string[];
 }
 
@@ -46,6 +48,8 @@ interface LinkReport {
  * 2.4.4 は、プログラムで決まるリンクの文脈 (同じ文か段落、リストの項目、表のセルかその見出し、aria-describedby) が無いとき。
  * 2.4.9 は、リンクの文言だけで目的が分かることを求めるので、文脈があっても不適合にする。
  * 文脈や名前を決めきれないときは、不適合にせず要確認にする。
+ * 直前の見出しは、プログラムで決まるリンクの文脈には入らない。ただし、見出しとあわせて目的を示す達成方法 (H80) があるので、
+ * その見出しの下に、文脈の無い決まった文言のリンクがほかに無いときは、2.4.4 を不適合にせず要確認にする。
  */
 export async function checkLinkPurpose(options: LinkPurposeOptions): Promise<CheckResult> {
   const viewport = { width: options.width ?? 1280, height: options.height ?? 720 };
@@ -94,7 +98,12 @@ function findingsFor(link: LinkFact): Finding[] {
     )));
     return findings;
   }
-  if (!link.context) {
+  if (!link.context && !link.uncertainContext && link.heading) {
+    findings.push(review("2.4.4", link, tr(
+      `リンクの名前「${name}」は、行き先が分からない決まった文言です。同じ文、同じ段落、リストの項目、表のセルとその見出し、aria-describedby には、目的を補う文脈がありません。直前の見出し「${link.heading}」とあわせて目的が分かるかを確認してください。`,
+      `The accessible name "${name}" is a generic phrase and does not give the purpose of the link. No context was found in the same sentence or paragraph, in a list item, in the table cell or its header, or in aria-describedby. Check whether the preceding heading "${link.heading}" makes the purpose clear.`,
+    )));
+  } else if (!link.context) {
     findings.push(link.uncertainContext
       ? review("2.4.4", link, tr(
           `リンクの名前「${name}」は、行き先が分からない決まった文言です。同じ文、同じ段落、リストの項目、表のセルとその見出し、aria-describedby に目的を補う文脈があるかは、決められませんでした。確認してください。`,
@@ -125,6 +134,7 @@ function details(link: LinkFact): Record<string, unknown> {
   return {
     name: link.name,
     context: link.context,
+    ...(link.heading ? { heading: link.heading } : {}),
     ...(link.uncertain.length > 0 ? { uncertain: link.uncertain } : {}),
   };
 }
@@ -398,6 +408,27 @@ function collectLinkFacts({ pattern, flags, maxLinks }: { pattern: string; flags
   };
   if (document.body) walk(document.body);
   const candidates = elements.filter((el) => isSemanticLink(el) && exposed(el));
+  const isHeading = (el: Element): boolean => {
+    const role = explicitRole(el);
+    return role === "heading" || (!role && /^h[1-6]$/.test(el.localName));
+  };
+  // elements は文書の順に並んでいる。
+  const headings = elements.filter((el) => isHeading(el) && exposed(el));
+  const REGIONS = "header, footer, nav, aside, [role='banner'], [role='contentinfo'], [role='navigation'], [role='complementary']";
+  /** リンクより前にある、いちばん近い見出し。ナビゲーションやフッターなどの領域をまたぐ見出しは、数えない。 */
+  const headingBefore = (link: Element): Element | null => {
+    let found: Element | null = null;
+    for (const heading of headings) {
+      // 見出しの中にあるリンクは、その見出し自身の文言なので、前の見出しを文脈にしない。
+      if (heading.contains(link)) return null;
+      if (!(heading.compareDocumentPosition(link) & Node.DOCUMENT_POSITION_FOLLOWING)) break;
+      found = heading;
+    }
+    if (!found || found.getRootNode() !== link.getRootNode()) return null;
+    return found.closest(REGIONS) === link.closest(REGIONS) ? found : null;
+  };
+  /** 見出しごとの、文脈の無い決まった文言のリンク */
+  const underHeading = new Map<Element, LinkFact[]>();
   const truncated = candidates.length > maxLinks;
   const links: LinkFact[] = [];
   let applicable = truncated;
@@ -439,7 +470,17 @@ function collectLinkFacts({ pattern, flags, maxLinks }: { pattern: string; flags
     if (!context && blockGenerated) uncertain.push("generated-context");
     const uncertainName = uncertain.includes("shadow") || uncertain.includes("slot") || uncertain.includes("generated-name");
     const uncertainContext = !context && uncertain.length > 0;
-    links.push({ selector: selectorOf(link), name: named.name, context, uncertainName, uncertainContext, uncertain: [...new Set(uncertain)] });
+    const fact: LinkFact = { selector: selectorOf(link), name: named.name, context, uncertainName, uncertainContext, uncertain: [...new Set(uncertain)] };
+    links.push(fact);
+    if (!context) {
+      const heading = headingBefore(link);
+      if (heading && addsContext(clean(heading.textContent), named.name)) underHeading.set(heading, [...(underHeading.get(heading) ?? []), fact]);
+    }
+  }
+  // 同じ見出しの下に、文脈の無い決まった文言のリンクがいくつもあるときは、見出しではそれぞれの行き先を区別できない。
+  for (const [heading, facts] of underHeading) {
+    const only = facts[0];
+    if (facts.length === 1 && only) only.heading = clean(heading.textContent).slice(0, 80);
   }
   return { applicable, examined: Math.min(candidates.length, maxLinks), links, truncated };
 }
