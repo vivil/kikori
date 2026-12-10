@@ -13,12 +13,12 @@ How axe-core on its own and kikori compare with the expected outcomes of the [W3
 | | axe-core alone | kikori, automatic checks | kikori with a model's judgment | kikori with `--experimental`, automatic checks | kikori with `--experimental` and a model's judgment |
 |---|---|---|---|---|---|
 | Rules covered | 39 | 48 | 57 | 49 | 63 |
-| Expected failures reported as failures | 166 | 190 | 244 | 190 | 250 |
-| Expected failures only flagged for review | 15 | 41 | 34 | 49 | 53 |
+| Expected failures reported as failures | 166 | 190 | 245 | 190 | 251 |
+| Expected failures only flagged for review | 15 | 41 | 33 | 49 | 52 |
 | Expected failures missed | 122 | 72 | 25 | 64 | 0 |
 | False alarms | 0 | 0 | 1 | 0 | 1 |
 | Precision | 100.0% | 100.0% | 99.6% | 100.0% | 99.6% |
-| Recall | 54.8% | 62.7% | 80.5% | 62.7% | 82.5% |
+| Recall | 54.8% | 62.7% | 80.9% | 62.7% | 82.8% |
 | Recall counting review flags | 59.7% | 76.2% | 91.7% | 78.9% | 100.0% |
 | Test cases that could not be run | 4 | 0 | 0 | 0 | 0 |
 | Test cases whose outcome is consistent with the expected one | 551 | 669 | 800 | 671 | 815 |
@@ -52,7 +52,7 @@ The columns of automatic checks are fully automatic and anyone can reproduce the
 - All rules were judged with the current material and guidance.
 - The judgments are in [act-judgments.json](act-judgments.json), and `scripts/act-judge-sheet.mjs` prepares the same material for another model or a person.
 - The judgment costs some precision: the judged columns have 1 false alarm more than the automatic ones. Treat a judged failure as a finding to confirm, not a verdict.
-- On the two rules about links with identical names, where deciding whether two destinations serve the same purpose is itself a judgment, the judgment reported 9 of the 14 expected failures and flagged 5 for review, with 1 false alarm.
+- On the two rules about links with identical names, where deciding whether two destinations serve the same purpose is itself a judgment, the judgment reported 10 of the 14 expected failures and flagged 4 for review, with 1 false alarm.
 - The six rules about captions, audio description, transcripts and alternatives for video and audio (48 test cases) count only in the last column. They were judged from material that the experimental check `media` collects, including a few frames of each video. The model cannot hear the audio, so it answered unsure for many cases: of the 19 expected failures of these rules it reported 6 and flagged 13 for review, with 0 false alarms.
 
 ## False alarms
@@ -61,7 +61,7 @@ A false alarm is a test case that ACT expects to pass or to be inapplicable and 
 
 | Rule | Success criteria | Test case | Expected | Reported as a failure in | The model's reason |
 |---|---|---|---|---|---|
-| [Links with identical accessible names have equivalent purpose](https://www.w3.org/WAI/standards-guidelines/act/rules/b20e66/) | 2.4.9 | [Passed Example 8](https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/b20e66/39078d73e0c274100c3518259a3e30fe52ecd3b3.html) | passed | with judgment, `--experimental` with judgment | The link text "Link text" names no destination, and the links have no href, so the destination cannot be determined from the text alone. |
+| [Links with identical accessible names have equivalent purpose](https://www.w3.org/WAI/standards-guidelines/act/rules/b20e66/) | 2.4.9 | [Passed Example 8](https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/b20e66/39078d73e0c274100c3518259a3e30fe52ecd3b3.html) | passed | with judgment, `--experimental` with judgment | Both links share one url, so the same-text part is satisfied, but the text "Link text" is a placeholder that names nothing, so the destination (index.html) cannot be determined from the link text alone. |
 
 ## Outcomes
 
@@ -142,7 +142,7 @@ Each cell gives failures found / flagged for review / false alarms. A dash means
 | [HTML page title is descriptive](https://www.w3.org/WAI/standards-guidelines/act/rules/c4a8a4/) | 2.4.2 | 3 | - | - | untested | 2 / 1 / 0 | - | 2 / 1 / 0 |
 | [Link in context is descriptive](https://www.w3.org/WAI/standards-guidelines/act/rules/5effbb/) | 2.4.4 | 6 | - | 2 / 0 / 0 | partial | 6 / 0 / 0 | 2 / 0 / 0 | 6 / 0 / 0 |
 | [Link has non-empty accessible name](https://www.w3.org/WAI/standards-guidelines/act/rules/c487ae/) | 2.4.4, 4.1.2 | 11 | 11 / 0 / 0 | 11 / 0 / 0 | consistent | 11 / 0 / 0 | 11 / 0 / 0 | 11 / 0 / 0 |
-| [Links with identical accessible names and same context serve equivalent purpose](https://www.w3.org/WAI/standards-guidelines/act/rules/fd3a94/) | 2.4.4 | 8 | 0 / 0 / 0 | 0 / 8 / 0 | inconsistent | 6 / 2 / 0 | 0 / 8 / 0 | 6 / 2 / 0 |
+| [Links with identical accessible names and same context serve equivalent purpose](https://www.w3.org/WAI/standards-guidelines/act/rules/fd3a94/) | 2.4.4 | 8 | 0 / 0 / 0 | 0 / 8 / 0 | inconsistent | 7 / 1 / 0 | 0 / 8 / 0 | 7 / 1 / 0 |
 | [Heading is descriptive](https://www.w3.org/WAI/standards-guidelines/act/rules/b49b2e/) | 2.4.6 | 4 | - | - | untested | 3 / 1 / 0 | - | 3 / 1 / 0 |
 | [Form field label is descriptive](https://www.w3.org/WAI/standards-guidelines/act/rules/cc0f0a/) | 2.4.6 | 6 | - | - | untested | 6 / 0 / 0 | - | 6 / 0 / 0 |
 | [Element in sequential focus order has visible focus](https://www.w3.org/WAI/standards-guidelines/act/rules/oj04fd/) | 2.4.7 | 1 | - | 1 / 0 / 0 | consistent | 1 / 0 / 0 | 1 / 0 / 0 | 1 / 0 / 0 |
