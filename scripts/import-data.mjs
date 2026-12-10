@@ -1,15 +1,19 @@
 // Copies the numbers the site shows out of kikori's own result files, so that no number on the
 // site is typed by hand.
 //
-//   node scripts/import-data.mjs --act <act-results.json> --sites <site-results.json> --example <dir>
+//   node scripts/import-data.mjs --act <act-results.json> --sites <site-results.json> --example <dir> --tokens <dir>
 //
 // --act      docs/act-results.json on kikori's main branch (`npm run benchmark:act`)
 // --sites    site-results.json written by kikori's live-page benchmark
 // --example  a directory holding what audit_page and collect_evidence returned for the example
 //            page: audit-{before,after}-{en,ja}.json and evidence-before-{en,ja}.json
 //
+// --tokens   a directory holding what `claude -p ... --output-format json` printed for each measured
+//            session, named {before,after}-{checks,whole}-<n>.json. Pass --kikori and --claude-code
+//            with the versions that were used.
+//
 // Each option is optional; only the files that are given are rewritten.
-import { readFileSync, writeFileSync } from "node:fs";
+import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
 const args = process.argv.slice(2);
@@ -133,4 +137,41 @@ if (example) {
     };
   }
   write("example.json", out);
+}
+
+const tokens = option("--tokens");
+if (tokens) {
+  const median = (values) => {
+    const sorted = [...values].sort((a, b) => a - b);
+    return sorted.length % 2 ? sorted[(sorted.length - 1) / 2] : Math.round((sorted[sorted.length / 2 - 1] + sorted[sorted.length / 2]) / 2);
+  };
+  const spread = (values) => ({ median: median(values), min: Math.min(...values), max: Math.max(...values) });
+  const cases = [];
+  const models = new Set();
+  for (const page of ["before", "after"]) {
+    for (const task of ["checks", "whole"]) {
+      const runs = readdirSync(tokens)
+        .filter((file) => new RegExp(`^${page}-${task}-\\d+\\.json$`).test(file))
+        .sort()
+        .map((file) => read(path.join(tokens, file)))
+        // A session that did not end normally, or that was refused a tool, is not a measurement.
+        .filter((run) => run.subtype === "success" && run.permission_denials.length === 0)
+        .map((run) => {
+          for (const model of Object.keys(run.modelUsage)) models.add(model);
+          const u = run.usage;
+          return {
+            input: u.input_tokens + u.cache_creation_input_tokens + u.cache_read_input_tokens,
+            cacheRead: u.cache_read_input_tokens,
+            output: u.output_tokens,
+            turns: run.num_turns,
+            seconds: Math.round(run.duration_ms / 1000),
+            costUsd: Math.round(run.total_cost_usd * 100) / 100,
+          };
+        });
+      if (runs.length === 0) continue;
+      const of = (key) => spread(runs.map((run) => run[key]));
+      cases.push({ page, task, runs: runs.length, input: of("input"), cacheRead: of("cacheRead"), output: of("output"), turns: of("turns"), seconds: of("seconds"), costUsd: of("costUsd") });
+    }
+  }
+  write("tokens.json", { generated: new Date().toISOString().slice(0, 10), kikori: option("--kikori"), claudeCode: option("--claude-code"), models: [...models], cases });
 }

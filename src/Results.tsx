@@ -3,9 +3,19 @@ import { Layout, placeOf } from "./App";
 import { LINKS, type Content } from "./content";
 import act from "./data/act.json";
 import sites from "./data/sites.json";
+import tokens from "./data/tokens.json";
 
 const COLUMNS = ["axe", "kikori", "withJudgment", "experimental", "experimentalWithJudgment"] as const;
 const seconds = (ms: number | null) => (ms === null ? "–" : (ms / 1000).toFixed(1));
+/** Token counts are shown to the nearest thousand: the third digit already changes from run to run. */
+const thousands = (value: number, locale: string) => (Math.round(value / 1000) * 1000).toLocaleString(locale === "ja" ? "ja-JP" : "en-US");
+/** Output is a few thousand tokens, so it is shown to the nearest hundred. */
+const hundreds = (value: number, locale: string) => (Math.round(value / 100) * 100).toLocaleString(locale === "ja" ? "ja-JP" : "en-US");
+interface Spread {
+  median: number;
+  min: number;
+  max: number;
+}
 
 /** The measurements behind the numbers on the home page: accuracy on the ACT test cases, and runs on live pages. */
 export function Results({ t }: { t: Content }) {
@@ -132,6 +142,51 @@ export function Results({ t }: { t: Content }) {
               </div>
             ))}
             <p className="measured">{r.live.machine(sites.kikori, sites.generated, sites.chromium, sites.node, sites.machine.cpus, sites.machine.memoryGb)}</p>
+          </Container>
+        </section>
+
+        <section className="band band--sap" aria-labelledby="tokens-title">
+          <Container width="xl">
+            <h2 id="tokens-title">{r.tokens.heading}</h2>
+            <p className="lead">{r.tokens.lead(Math.min(...tokens.cases.map((each) => each.runs)))}</p>
+            <div className="scroll" role="region" aria-labelledby="tokens-caption" tabIndex={0}>
+              <Table role="table" caption={<span id="tokens-caption">{r.tokens.caption}</span>} className="numbers numbers--tokens">
+                <thead role="rowgroup">
+                  <tr role="row">
+                    {r.tokens.columns.map((column) => (
+                      <th key={column} scope="col" role="columnheader">
+                        {column}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody role="rowgroup">
+                  {tokens.cases.map((each) => {
+                    const range = (spread: Spread, show: (value: number) => string) =>
+                      show(spread.min) === show(spread.max) ? show(spread.median) : r.tokens.range(show(spread.median), show(spread.min), show(spread.max));
+                    return (
+                      <tr key={`${each.page}-${each.task}`} role="row">
+                        <th scope="row" role="rowheader">
+                          {r.tokens.pages[each.page as "before" | "after"]}
+                          <span className="task">{r.tokens.tasks[each.task as "checks" | "whole"]}</span>
+                        </th>
+                        <td role="cell">{range(each.input, (value) => thousands(value, t.locale))}</td>
+                        <td role="cell">{range(each.output, (value) => hundreds(value, t.locale))}</td>
+                        <td role="cell">{range(each.turns, (value) => `${value}`)}</td>
+                        <td role="cell">{range(each.seconds, (value) => r.tokens.seconds(value))}</td>
+                        <td role="cell">{range(each.costUsd, (value) => `$${value.toFixed(2)}`)}</td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </Table>
+            </div>
+            <ul className="notes">
+              {r.tokens.notes.map((note) => (
+                <li key={note}>{note}</li>
+              ))}
+            </ul>
+            <p className="measured">{r.tokens.measured(tokens.kikori, tokens.claudeCode, tokens.models.join(", "), tokens.generated)}</p>
           </Container>
         </section>
 

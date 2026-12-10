@@ -41,7 +41,15 @@ Do this for each kikori release, after the release is published.
    node scripts/import-data.mjs --act <act-results.json> --sites <site-results.json> --example <directory>
    ```
 
-5. Run `npm run build`, then `node scripts/og-image.mjs` for the shared images, and read the three pages once. The text around the numbers is written to stay true when they change, but a sentence can still go stale, for example when a criterion stops failing on the example page.
+5. For the token table, run Claude Code without a prompt window on the two demonstration pages, three times for each task, and save each session's JSON as `{before,after}-{checks,whole}-{1,2,3}.json`. Then copy the numbers in:
+
+   ```sh
+   node scripts/import-data.mjs --tokens <directory> --kikori <version> --claude-code <version>
+   ```
+
+   Each session is `claude -p "<task>" --output-format json --model sonnet --strict-mcp-config --mcp-config <file with kikori only>`, started in an empty directory, with the kikori tools, file reading and commands allowed. This uses the account's Claude usage.
+
+6. Run `npm run build`, then `node scripts/og-image.mjs` for the shared images, and read the three pages once. The text around the numbers is written to stay true when they change, but a sentence can still go stale, for example when a criterion stops failing on the example page.
 
 ## Publish
 

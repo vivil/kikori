@@ -1254,3 +1254,14 @@ h3 + .lily-code-block :is(pre, code) {
 .numbers--statuses thead th {
   white-space: nowrap;
 }
+
+/* What the agent was asked to do, under the name of the page. */
+.numbers .task {
+  display: block;
+  font-weight: 400;
+  color: var(--lily-color-fg-muted);
+}
+
+.numbers--tokens {
+  min-width: 56rem;
+}

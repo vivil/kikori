@@ -20,6 +20,7 @@ const SOURCES = [
   "src/data/act.json",
   "src/data/sites.json",
   "src/data/example.json",
+  "src/data/tokens.json",
   "index.html",
   "ja/index.html",
   "example/index.html",

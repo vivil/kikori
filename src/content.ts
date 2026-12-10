@@ -72,6 +72,18 @@ export interface Content {
       no: string;
       machine: (version: string, date: string, chromium: string, node: string, cpus: number, memoryGb: number) => string;
     };
+    tokens: {
+      heading: string;
+      lead: (runs: number) => string;
+      caption: string;
+      columns: [string, string, string, string, string, string];
+      pages: Record<"before" | "after", string>;
+      tasks: Record<"checks" | "whole", string>;
+      range: (median: string, min: string, max: string) => string;
+      seconds: (value: number) => string;
+      notes: string[];
+      measured: (kikori: string, claudeCode: string, model: string, date: string) => string;
+    };
     limits: { heading: string; items: string[] };
   };
 }
@@ -330,6 +342,25 @@ const en: Content = {
       machine: (version, date, chromium, node, cpus, memoryGb) =>
         `Measured with kikori ${version} on ${date}, with Chromium ${chromium} and Node.js ${node.replace(/^v/, "")}, on a Linux machine with ${cpus} CPUs and ${memoryGb} GB of memory. The times include the network and change from run to run.`,
     },
+    tokens: {
+      heading: "Tokens used in Claude Code",
+      lead: (runs) =>
+        `What it costs an agent to run an audit. Claude Code was asked to audit one page with kikori, ${runs} times for each case, in a new session each time. The middle value is shown, with the lowest and the highest after it.`,
+      caption: "Tokens, turns and time for one audit of one page in Claude Code",
+      columns: ["Page and task", "Input tokens", "Output tokens", "Turns", "Time", "Cost at list price"],
+      pages: { before: "Page with barriers", after: "Page with the barriers fixed" },
+      tasks: { checks: "automatic checks, then a report", whole: "the whole audit, with the agent's judgment" },
+      range: (median, min, max) => `${median} (${min} to ${max})`,
+      seconds: (value) => `${value} s`,
+      notes: [
+        "Input tokens count everything the model read over the session. Each turn reads the conversation so far again, so most of them are read from the cache, which is billed at a lower rate.",
+        "In these sessions, about 39,000 of the input tokens in each turn were Claude Code's own instructions and tools, as set up on the machine that measured. They are there before kikori is involved, and differ from one setup to another.",
+        "What audit_page and collect_evidence return for these pages is larger than Claude Code reads in one piece. Claude Code saves it to a file, and the agent reads the parts it needs. The agent was allowed to read files and run commands for that.",
+        "An agent does not work the same way twice, so the numbers move from run to run, most of all in the whole audit, where the agent decides how to read the evidence.",
+        "The cost is what Claude Code reported at the model's list price. On a subscription plan there is no charge per audit.",
+      ],
+      measured: (kikori, claudeCode, model, date) => `Measured with kikori ${kikori}, Claude Code ${claudeCode} and the model ${model} on ${date}. The pages are the two home pages of the W3C Before and After Demonstration.`,
+    },
     limits: {
       heading: "What these numbers do not say",
       items: [
@@ -587,6 +618,25 @@ const ja: Content = {
       no: "いいえ",
       machine: (version, date, chromium, node, cpus, memoryGb) =>
         `kikori ${version} で、${date} に計測しました。Chromium ${chromium} と Node.js ${node.replace(/^v/, "")} を使い、CPU が ${cpus} 個、メモリが ${memoryGb} GB の Linux の機械で実行しています。時間にはネットワークの時間が含まれ、回によって変わります。`,
+    },
+    tokens: {
+      heading: "Claude Code で使うトークン",
+      lead: (runs) =>
+        `エージェントに検証を頼むと、どのくらいかかるかを測りました。Claude Code に、1 ページを kikori で検証するよう頼んでいます。場合ごとに ${runs} 回、毎回新しいセッションで実行しました。表には中央の値を示し、そのあとに最小と最大を添えています。`,
+      caption: "Claude Code で 1 ページを 1 回検証したときの、トークン、やり取りの回数、時間",
+      columns: ["ページと頼んだこと", "入力トークン", "出力トークン", "やり取りの回数", "時間", "定価での費用"],
+      pages: { before: "問題のあるページ", after: "問題を直したページ" },
+      tasks: { checks: "自動検査をして、報告する", whole: "エージェントの判断まで含めて、検証を終える" },
+      range: (median, min, max) => `${median} (${min}〜${max})`,
+      seconds: (value) => `${value} 秒`,
+      notes: [
+        "入力トークンは、セッションの間にモデルが読んだ量の合計です。やり取りのたびに、それまでの会話を読み直します。そのため、大半はキャッシュからの読み込みで、料金は低くなります。",
+        "今回のセッションでは、やり取り 1 回あたりの入力トークンのうち約 39,000 が、Claude Code 自身の指示とツールの分でした。計測した機械の設定によるもので、kikori とは関係なくかかります。設定が違えば、この量も変わります。",
+        "このページで audit_page と collect_evidence が返す結果は、Claude Code が一度に読める大きさを超えています。Claude Code は結果をファイルに保存し、エージェントが必要な部分を読みます。そのために、ファイルの読み取りとコマンドの実行を許可して測りました。",
+        "エージェントの進め方は毎回同じではないので、数字は回によって変わります。判断まで含めた検証では、材料の読み方をエージェントが決めるので、特に幅が出ます。",
+        "費用は、Claude Code が表示した、モデルの定価での金額です。定額のプランでは、検証のたびに料金がかかるわけではありません。",
+      ],
+      measured: (kikori, claudeCode, model, date) => `kikori ${kikori}、Claude Code ${claudeCode}、モデル ${model} で、${date} に計測しました。ページは、W3C の Before and After Demonstration のトップページ 2 つです。`,
     },
     limits: {
       heading: "この数字から言えないこと",
