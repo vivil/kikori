@@ -25,7 +25,10 @@ const out = path.resolve(option("--out", "docs"));
 const onlyRule = option("--rule", null);
 const jobs = Number(option("--jobs", "4"));
 // Judgments a model made from kikori's evidence without seeing the expected outcomes.
-const judgments = JSON.parse(readFileSync(new URL("../docs/act-judgments.json", import.meta.url), "utf8")).rules;
+const judgmentFile = JSON.parse(readFileSync(new URL("../docs/act-judgments.json", import.meta.url), "utf8"));
+const judgments = judgmentFile.rules;
+// The reason the model gave with each answer.
+const reasons = judgmentFile.reasons ?? {};
 
 const earlFile = option("--earl", null);
 const earlConfig = option("--earl-config", "default");
@@ -709,6 +712,13 @@ const perRule = [...rules.values()]
     experimentalWithJudgment: ruleTally(rule, "judgedExperimental"),
   }))
   .sort((a, b) => a.criteria[0].localeCompare(b.criteria[0], undefined, { numeric: true }) || a.id.localeCompare(b.id));
+// Keep the model's answer and its reason next to the outcomes, so that a false alarm can be read and not only counted.
+for (const rule of perRule) {
+  for (const c of rule.cases) {
+    const answer = judgments[rule.id]?.[c.id];
+    if (answer) c.judgment = { answer, reason: reasons[rule.id]?.[c.id] ?? null };
+  }
+}
 const all = perRule.flatMap((r) => r.cases);
 const summary = {
   generated: new Date().toISOString().slice(0, 10),
@@ -805,6 +815,17 @@ function report(data) {
     linkRules.falseAlarm += r.withJudgment.falseAlarm;
   }
   const judgedFalseAlarms = j.falseAlarm - k.falseAlarm;
+  // Every test case that some column reported as a failure although ACT expects it to pass or to be inapplicable.
+  const columnNames = { axe: "axe-core alone", kikori: "automatic", judged: "with judgment", kikoriExperimental: "`--experimental`, automatic", judgedExperimental: "`--experimental` with judgment" };
+  const cellText = (text) => String(text).replaceAll("|", "/").replace(/\s+/g, " ");
+  const falseAlarmRows = data.rules.flatMap((r) =>
+    r.cases
+      .filter((c) => c.expected !== "failed" && Object.keys(columnNames).some((key) => c[key] === "failed"))
+      .map((c) => {
+        const columns = Object.keys(columnNames).filter((key) => c[key] === "failed").map((key) => columnNames[key]);
+        return `| [${cellText(r.name)}](https://www.w3.org/WAI/standards-guidelines/act/rules/${r.id}/) | ${r.criteria.join(", ")} | [${cellText(c.title)}](${c.url}) | ${c.expected} | ${columns.join(", ")} | ${c.judgment?.reason ? cellText(c.judgment.reason) : "not recorded"} |`;
+      }),
+  );
   const alarms = (n) => `${n} false alarm${n === 1 ? "" : "s"}`;
   const label = (value) => ({ consistent: "consistent", "partially-consistent": "partial", inconsistent: "inconsistent", untested: "untested" })[value] ?? "n/a";
   const rows = data.rules.map((r) => {
@@ -857,17 +878,26 @@ The columns of automatic checks are fully automatic and anyone can reproduce the
 
 ### How the columns with a model's judgment were produced
 
-- Claude was the judging model. Each rule was judged once, by one agent, which judged every test case of the rule. It judged ${judgedCases} test cases from ${judgedRules.length} rules. It was given only what \`collect_evidence\` returns, including its instructions, and screenshots where the criterion is visual.
+- Claude was the judging model. Each rule was judged once, by one agent, which judged every test case of the rule. It judged ${judgedCases} test cases from ${judgedRules.length} rules. It was given only what \`collect_evidence\` returns, including its instructions, and a screenshot of each page.
 - The expected outcomes were hidden. The page titles, which give them away, were masked, and the cases were ordered by test case id.
 - The judgment follows kikori's rules: a failing judgment has to point to the evidence it relies on, and the model answers unsure when the material is not enough. A fail answer counts as a reported failure, a pass or inapplicable answer as passed, and an unsure answer as flagged for review.
 - A model's judgment is not a deterministic computation. The same model given the same material can answer differently from one run to the next, and another model or another day will give different numbers. Read the columns with a model's judgment as the result of one measurement, not as a verdict on the rules.
 - The automatic checks decide what can be decided mechanically, and anyone can reproduce those columns. What needs a judgment is left to the judgment, and "cannot judge" is a proper answer there: it stays a review item.
 - These numbers replace earlier ones that combined several runs per rule. They are not comparable with them.
+- The model gave a reason with each answer. The reasons are stored with the answers, and each false alarm is listed below with its reason.
 - All rules were judged with the current material and guidance.
 - The judgments are in [act-judgments.json](act-judgments.json), and \`scripts/act-judge-sheet.mjs\` prepares the same material for another model or a person.
 - The judgment costs some precision: the judged columns have ${judgedFalseAlarms} false alarm${judgedFalseAlarms === 1 ? "" : "s"} more than the automatic ones. Treat a judged failure as a finding to confirm, not a verdict.
 - On the two rules about links with identical names, where deciding whether two destinations serve the same purpose is itself a judgment, the judgment reported ${linkRules.found} of the ${linkRules.expected} expected failures and flagged ${linkRules.flagged} for review, with ${linkRules.falseAlarm} false alarm${linkRules.falseAlarm === 1 ? "" : "s"}.
 - The six rules about captions, audio description, transcripts and alternatives for video and audio (${mediaRules.cases} test cases) count only in the last column. They were judged from material that the experimental check \`media\` collects, including a few frames of each video. The model cannot hear the audio, so it answered unsure for many cases: of the ${mediaRules.expected} expected failures of these rules it reported ${mediaRules.found} and flagged ${mediaRules.flagged} for review, with ${mediaRules.falseAlarm} false alarm${mediaRules.falseAlarm === 1 ? "" : "s"}.
+
+## False alarms
+
+A false alarm is a test case that ACT expects to pass or to be inapplicable and that a column reported as a failure. The reason is the one the model gave when it answered fail. It is quoted as given and has not been corrected.
+
+${falseAlarmRows.length === 0 ? "There are none." : `| Rule | Success criteria | Test case | Expected | Reported as a failure in | The model's reason |
+|---|---|---|---|---|---|
+${falseAlarmRows.join("\n")}`}
 
 ## Outcomes
 
