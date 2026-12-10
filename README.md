@@ -49,7 +49,8 @@ Do this for each kikori release, after the release is published.
 
    Each session is `claude -p "<task>" --output-format json --model sonnet --strict-mcp-config --mcp-config <file with kikori only>`, started in an empty directory, with the kikori tools, file reading and commands allowed. This uses the account's Claude usage.
 
-6. Run `npm run build`, then `node scripts/og-image.mjs` for the shared images, and read the three pages once. The text around the numbers is written to stay true when they change, but a sentence can still go stale, for example when a criterion stops failing on the example page.
+6. Read "The false alarms, one by one" on the measurements page against the new results. The reasons are copied from the result file, but the texts for what is on the page, what ACT expects and where the error came from are written by hand for each ACT rule, in `results.act.alarms` of `src/content.ts`, in English and in Japanese. Review them whenever the set of false alarms changes: write an entry for a new rule, change an entry whose test cases changed, and remove the entry of a rule that has none left. A rule without an entry shows only its test cases, the answer and the reasons.
+7. Run `npm run build`, then `node scripts/og-image.mjs` for the shared images, and read the three pages once. The text around the numbers is written to stay true when they change, but a sentence can still go stale, for example when a criterion stops failing on the example page.
 
 ## Publish
 

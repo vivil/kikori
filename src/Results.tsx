@@ -14,6 +14,8 @@ const alarmRules = [...new Set(act.falseAlarms.map((each) => each.rule))].map((r
   const first = cases[0] as (typeof cases)[number];
   return { rule, name: first.name, criteria: first.criteria, cases, columns: [...new Set(cases.flatMap((each) => each.columns))] };
 });
+/** A reason is null when the result file holds no judgment for the test case. */
+const reasonOf = (each: (typeof act.falseAlarms)[number]): string | null => each.reason;
 
 const thousands = (value: number, locale: string) => (Math.round(value / 1000) * 1000).toLocaleString(locale === "ja" ? "ja-JP" : "en-US");
 /** Output is a few thousand tokens, so it is shown to the nearest hundred. */
@@ -36,6 +38,11 @@ export function Results({ t }: { t: Content }) {
     [r.act.rows.surfaced, (c) => `${c.surfaced.toFixed(1)}%`],
     [r.act.rows.precision, (c) => `${c.precision.toFixed(1)}%`],
   ];
+  // The false alarms whose cause, written by hand for each ACT rule, is what kikori gave the model: material that
+  // did not match the page, or the comparison of the pages that links go to.
+  const fromSource = (source: string) => act.falseAlarms.filter((each) => r.act.alarms.rules[each.rule]?.source === source).length;
+  const fromMaterial = fromSource("material");
+  const fromComparison = fromSource("comparison");
   return (
     <Layout t={t} place={placeOf(t.locale, "results")} current="results">
       <main id="main">
@@ -92,6 +99,7 @@ export function Results({ t }: { t: Content }) {
             <ul className="alarms" aria-labelledby="alarms-title">
               {alarmRules.map((group) => {
                 const text = r.act.alarms.rules[group.rule];
+                const reasons = group.cases.filter((each) => reasonOf(each) !== null);
                 const counted = group.columns.includes("withJudgment") ? "both" : group.columns.includes("experimentalWithJudgment") ? "last" : "other";
                 return (
                   <li key={group.rule}>
@@ -121,6 +129,31 @@ export function Results({ t }: { t: Content }) {
                       )}
                       <dt>{r.act.alarms.labels.answer}</dt>
                       <dd>{r.act.alarms.answer}</dd>
+                      {reasons.length > 0 && (
+                        <>
+                          <dt>{r.act.alarms.labels.reason}</dt>
+                          <dd>
+                            {reasons.map((each) => (
+                              <div key={each.url} className="reason">
+                                {group.cases.length > 1 && (
+                                  <span className="reason__case" lang="en">
+                                    {each.title}
+                                  </span>
+                                )}
+                                <blockquote lang="en">
+                                  <p>{reasonOf(each)}</p>
+                                </blockquote>
+                              </div>
+                            ))}
+                          </dd>
+                        </>
+                      )}
+                      {text && (
+                        <>
+                          <dt>{r.act.alarms.labels.cause}</dt>
+                          <dd>{text.cause}</dd>
+                        </>
+                      )}
                       <dt>{r.act.alarms.labels.counted}</dt>
                       <dd>{r.act.alarms.counted[counted]}</dd>
                     </dl>
@@ -128,7 +161,10 @@ export function Results({ t }: { t: Content }) {
                 );
               })}
             </ul>
-            <p>{r.act.alarms.pattern}</p>
+            <p>
+              {fromMaterial + fromComparison > 0 && `${r.act.alarms.pattern(fromMaterial, fromComparison, act.falseAlarms.length)} `}
+              {r.act.alarms.confirm}
+            </p>
           </Container>
         </section>
 

@@ -61,13 +61,20 @@ export interface Content {
       alarms: {
         heading: string;
         lead: (judged: number, all: number) => string;
-        labels: { cases: string; page: string; expects: string; answer: string; counted: string };
+        labels: { cases: string; page: string; expects: string; answer: string; reason: string; cause: string; counted: string };
         expected: Record<"passed" | "inapplicable", string>;
         answer: string;
         counted: { both: string; last: string; other: string };
-        /** What is on the page and what ACT expects, by ACT rule id. A rule without an entry shows only its test cases. */
-        rules: Record<string, { page: string; expects: string }>;
-        pattern: string;
+        /**
+         * What is on the page, what ACT expects and where the error came from, by ACT rule id. Written by hand:
+         * review it when the set of false alarms changes. A rule without an entry shows only its test cases, the
+         * answer and the model's reasons. `source` says where the error came from: material that did not match the page,
+         * kikori's comparison of the pages that links go to together with the question it asks, or a stated limit.
+         */
+        rules: Record<string, { page: string; expects: string; cause: string; source: "material" | "comparison" | "limit" }>;
+        /** How many of the false alarms come from what kikori gave the model, by kind. Shown only when there are any. */
+        pattern: (material: number, comparison: number, all: number) => string;
+        confirm: string;
       };
     };
     live: {
@@ -322,7 +329,7 @@ const en: Content = {
       notes: [
         "The columns of automatic checks can be reproduced by anyone with npm run benchmark:act.",
         "The columns with a model's judgment come from Claude, which judged each rule once with the expected outcomes hidden. Another model, or the same model on another day, gives different numbers. Read them as one measurement.",
-        "The judgments were made with an earlier version and are used again here. The automatic checks were run again with this version.",
+        `For these numbers the model judged again, once, every rule that needs its judgment (20 of the 63), on ${act.generated}, and its reasons are recorded. The automatic checks were run with the same version.`,
         "The experimental checks are off by default.",
         "This is not a formal ACT implementation report.",
       ],
@@ -330,8 +337,8 @@ const en: Content = {
       alarms: {
         heading: "The false alarms, one by one",
         lead: (judged, all) =>
-          `A false alarm is a test case that ACT expects to pass, or to be outside the rule, and that was reported as a failure. The automatic checks have none. The model's judgment adds ${judged}, and ${all} when the experimental checks are on. Only the model's answers were recorded, not its reasons, so this says what is on each page and what ACT expects.`,
-        labels: { cases: "Test cases", page: "On the page", expects: "What ACT expects", answer: "The model's answer", counted: "Counted in" },
+          `A false alarm is a test case that ACT expects to pass, or to be outside the rule, and that was reported as a failure. The automatic checks have none. The model's judgment adds ${judged}, and ${all} when the experimental checks are on. Each one is listed with the reason the model gave for its answer. The reason is quoted as the model wrote it, in English, and has not been corrected, so it can say something that is not true of the page. For the false alarms that have been examined, the list also says what is on the page, what ACT expects and where the error came from.`,
+        labels: { cases: "Test cases", page: "On the page", expects: "What ACT expects", answer: "The model's answer", reason: "The model's reason", cause: "Where it went wrong", counted: "Counted in" },
         expected: { passed: "expected to pass", inapplicable: "expected to be outside the rule" },
         answer: "Failure",
         counted: {
@@ -343,25 +350,42 @@ const en: Content = {
           e88epe: {
             page: "A link that holds nothing but a star drawn as SVG. The SVG is hidden from assistive technology with role=\"none\", and the link is named \"SVG star\" with aria-label.",
             expects: "The rule does not apply. The link gives the name, so nothing is lost by hiding the image. A failure here would mean that a hidden image carries information that is given nowhere else.",
+            cause: "kikori's material was wrong. It told the model that the link has no text (\"(no text)\") and did not show the name given with aria-label. The model answered from that.",
+            source: "material",
           },
-          "0va7u6": {
-            page: "Two image buttons that show a small and a large letter \"A\", named \"Decrease text size\" and \"Increase text size\".",
-            expects: "A pass. The letter does not say anything in a human language. It only shows how the text size can be changed, so it is not an image of text.",
+          b49b2e: {
+            page: "An h1 that holds nothing but an image with alt=\"Opening hours\", followed by a paragraph with the opening hours.",
+            expects: "A pass. The heading describes the section through the text alternative of the image.",
+            cause: "kikori's material was wrong. It gave the text of the heading as empty and left out the alt of the image.",
+            source: "material",
           },
           fd3a94: {
             page: "One paragraph with two links of the same name (\"Contact us\" in one case, \"Call us\" in the other) that go to two different addresses.",
             expects: "A pass. The two pages serve the same purpose. In one case their main content is the same and only the navigation around it differs. In the other the pages are worded differently and both give the same phone number.",
+            cause: "kikori's comparison and its question. kikori opens the pages the links go to, compares their whole text exactly, and passes any difference to the model as \"sameContentAsOthers: false\". It then asks whether the links lead to the same content, where ACT asks whether the pages serve the same purpose. In the \"Contact us\" case only the navigation differs, and the exact comparison still reports a difference. In the \"Call us\" case the two pages do differ in title and wording, so the value is right and the question is stricter than the one ACT asks. The model relied on the value in both cases.",
+            source: "comparison",
           },
           b20e66: {
-            page: "The same two pairs of links as for 2.4.4, here without a sentence around them.",
-            expects: "A pass, for the same reason: the addresses differ, and the pages behind them serve the same purpose.",
+            page: "Two links of the same name (\"Contact us\" in one case, \"Call us\" in the other) that go to two different addresses, with no text around them.",
+            expects: "A pass. The two pages serve the same purpose. In one case their main content is the same and only the navigation around it differs. In the other the pages are worded differently and both give the same phone number.",
+            cause: "kikori's comparison and its question. kikori opens the pages the links go to, compares their whole text exactly, and passes any difference to the model as \"sameContentAsOthers: false\". It then asks whether the links lead to the same content, where ACT asks whether the pages serve the same purpose. In the \"Contact us\" case only the navigation differs, and the exact comparison still reports a difference. In the \"Call us\" case the two pages do differ in title and wording, so the value is right and the question is stricter than the one ACT asks. The model relied on the value in both cases.",
+            source: "comparison",
           },
           c3232f: {
-            page: "In one case, a video without sound, followed by a separate audio player that describes what the video shows. In the other, a video without sound that is hidden with display: none.",
-            expects: "A pass for the first, because the audio is the alternative. kikori's model cannot hear audio, which is a stated limit of this check. The rule does not apply to the second, because nobody can see the video.",
+            page: "A video without sound, followed by a separate audio player that describes what the video shows.",
+            expects: "A pass. The audio is the alternative for the video.",
+            cause: "A stated limit of this check: the model cannot hear audio. Its own reason says that the audio may be a description. The right answer would have been \"unsure\".",
+            source: "limit",
           },
         },
-        pattern: "Four of these are one question asked under two criteria: whether two pages at different addresses serve the same purpose. Treat a failure that comes from the model's judgment as a finding to confirm.",
+        pattern: (material, comparison, all) =>
+          [
+            `${material + comparison} of the ${all} come from what kikori gave the model, not from how the model read the page.`,
+            material > 0 ? `In ${material}, the material did not match the page: it left out the name of a link that holds only an image, and the text of a heading that holds only an image.` : "",
+            comparison > 0 ? `In ${comparison}, the material said that the pages two links go to are not the same. That is true of their text. ACT asks something else: whether the pages serve the same purpose. kikori compares the whole text of the pages exactly, and it asks the model whether the links lead to the same content.` : "",
+            "The faults in the material and the comparison of the pages that links go to are not fixed in these numbers and are being fixed separately.",
+          ].filter(Boolean).join(" "),
+        confirm: "Treat a failure that comes from the model's judgment as a finding to confirm.",
       },
     },
     live: {
@@ -631,15 +655,15 @@ const ja: Content = {
       notes: [
         "自動検査の列は、npm run benchmark:act でだれでも再現できます。",
         "モデルの判断を加えた列は、正解を見せずに Claude にルールごとに 1 回判断させた結果です。別のモデルや別の日には、違う数字になります。1 回の計測の結果として読んでください。",
-        "モデルの判断は、以前の版で行ったものを使い直しています。自動検査は、この版で実行し直しました。",
+        `この数字のために、モデルは ${act.generated} に、判断が要るルール (63 のうち 20) をすべて 1 回ずつ判断し直しました。理由も記録しています。自動検査も同じ版で実行しました。`,
         "実験的な検査は、既定ではオフです。",
         "これは ACT の正式な実装報告ではありません。",
       ],
       alarms: {
         heading: "誤検出の内訳",
         lead: (judged, all) =>
-          `誤検出は、ACT が適合または対象外と見込んでいるテストケースを、不適合と報告したものです。自動検査では 0 件です。モデルの判断を加えると ${judged} 件、実験的な検査も使うと ${all} 件になります。記録が残っているのはモデルの答えだけで、理由は残っていません。そのため、ここにはページの中身と ACT の見込みを書いています。`,
-        labels: { cases: "テストケース", page: "ページの中身", expects: "ACT の見込み", answer: "モデルの答え", counted: "数えられた列" },
+          `誤検出は、ACT が適合または対象外と見込んでいるテストケースを、不適合と報告したものです。自動検査では 0 件です。モデルの判断を加えると ${judged} 件、実験的な検査も使うと ${all} 件になります。それぞれに、モデルが答えに添えた理由を載せています。理由は、モデルが書いた英語のまま引用していて、直していません。そのため、ページと合わないことが書かれている場合があります。原因を調べたものには、ページの中身、ACT の見込み、誤りの原因も書いています。`,
+        labels: { cases: "テストケース", page: "ページの中身", expects: "ACT の見込み", answer: "モデルの答え", reason: "モデルが挙げた理由", cause: "誤りの原因", counted: "数えられた列" },
         expected: { passed: "適合の見込み", inapplicable: "対象外の見込み" },
         answer: "不適合",
         counted: {
@@ -651,25 +675,42 @@ const ja: Content = {
           e88epe: {
             page: "星の形の SVG だけを入れたリンクです。SVG は role=\"none\" で支援技術から隠されていて、リンクには aria-label で「SVG star」という名前が付いています。",
             expects: "ルールの対象外です。名前はリンクが伝えているので、画像を隠しても情報は失われません。不適合になるのは、隠された画像にしかない情報があるときです。",
+            cause: "kikori が渡した材料の誤りです。材料では、このリンクは文字なし (「(no text)」) とされていて、aria-label で付けた名前は載っていませんでした。モデルは、その材料をもとに答えました。",
+            source: "material",
           },
-          "0va7u6": {
-            page: "小さい「A」と大きい「A」を表示した画像ボタンが 2 つあります。名前は「Decrease text size」と「Increase text size」です。",
-            expects: "適合です。この文字は、ことばとしては何も伝えていません。文字の大きさを変えられることを示しているだけなので、文字画像にはあたりません。",
+          b49b2e: {
+            page: "h1 の中身は、alt=\"Opening hours\" の画像だけです。そのあとに、営業時間を書いた段落が続きます。",
+            expects: "適合です。見出しは、画像の代替テキストを通じて、続く内容を説明しています。",
+            cause: "kikori が渡した材料の誤りです。材料では、見出しの文字が空になっていて、画像の alt は載っていませんでした。",
+            source: "material",
           },
           fd3a94: {
             page: "1 つの段落に、同じ名前のリンクが 2 つあります (1 件は「Contact us」、もう 1 件は「Call us」)。2 つのリンクの行き先は、別のアドレスです。",
             expects: "適合です。行き先の 2 ページは、同じ目的を果たしています。1 件は、本文が同じで、周りのナビゲーションだけが違います。もう 1 件は、文面は違いますが、どちらも同じ電話番号を伝えています。",
+            cause: "kikori の比べ方と問いによるものです。kikori は行き先のページを開き、ページ全体の文字が一致するかどうかを比べます。違いがあると、モデルには「sameContentAsOthers: false」と伝わります。そのうえで kikori は、リンクが同じ内容に行き着くかをモデルに尋ねます。ACT が求めるのは、行き先のページが同じ目的を果たすことです。「Contact us」の件では、違うのはナビゲーションだけですが、比較の結果は「違う」になります。「Call us」の件では、2 ページのタイトルと文面が実際に違います。値は正しく、問いが ACT より厳しくなっています。どちらの件でも、モデルはこの値をもとに答えました。",
+            source: "comparison",
           },
           b20e66: {
-            page: "2.4.4 と同じ 2 組のリンクです。こちらは、リンクの周りに文がありません。",
-            expects: "同じ理由で適合です。アドレスは違いますが、行き先のページは同じ目的を果たしています。",
+            page: "同じ名前のリンクが 2 つあります (1 件は「Contact us」、もう 1 件は「Call us」)。2 つのリンクの行き先は、別のアドレスです。リンクの周りに文はありません。",
+            expects: "適合です。行き先の 2 ページは、同じ目的を果たしています。1 件は、本文が同じで、周りのナビゲーションだけが違います。もう 1 件は、文面は違いますが、どちらも同じ電話番号を伝えています。",
+            cause: "kikori の比べ方と問いによるものです。kikori は行き先のページを開き、ページ全体の文字が一致するかどうかを比べます。違いがあると、モデルには「sameContentAsOthers: false」と伝わります。そのうえで kikori は、リンクが同じ内容に行き着くかをモデルに尋ねます。ACT が求めるのは、行き先のページが同じ目的を果たすことです。「Contact us」の件では、違うのはナビゲーションだけですが、比較の結果は「違う」になります。「Call us」の件では、2 ページのタイトルと文面が実際に違います。値は正しく、問いが ACT より厳しくなっています。どちらの件でも、モデルはこの値をもとに答えました。",
+            source: "comparison",
           },
           c3232f: {
-            page: "1 件は、音のない動画のあとに、動画の内容を説明する音声のプレーヤーが別に置かれています。もう 1 件は、音のない動画が display: none で隠されています。",
-            expects: "1 件目は適合です。音声が代替になっています。kikori が材料を渡すモデルは音声を聞けません。これは、この検査の制限として明記しています。2 件目はルールの対象外です。動画がだれにも見えないためです。",
+            page: "音のない動画のあとに、動画の内容を説明する音声のプレーヤーが別に置かれています。",
+            expects: "適合です。音声が動画の代替になっています。",
+            cause: "この検査の制限として明記していることです。モデルは音声を聞けません。モデル自身の理由にも、音声は動画の説明かもしれないと書かれています。「unsure」(判断できない) と答えるのが正しい場面でした。",
+            source: "limit",
           },
         },
-        pattern: "このうち 4 件は、同じ問いを 2 つの達成基準で数えたものです。問いは、アドレスの違う 2 つのページが同じ目的を果たしているかどうかです。モデルの判断による不適合は、人が確かめる指摘として扱ってください。",
+        pattern: (material, comparison, all) =>
+          [
+            `${all} 件のうち ${material + comparison} 件は、モデルのページの読み方ではなく、kikori がモデルに渡したものによります。`,
+            material > 0 ? `${material} 件では、材料がページと合っていませんでした。画像だけのリンクの名前と、画像だけの見出しの文字が、材料から抜けていました。` : "",
+            comparison > 0 ? `${comparison} 件では、リンク先の 2 ページは同じではないと、材料が伝えました。文字の比較としては正しい値です。一方、ACT が求めるのは、2 ページが同じ目的を果たすことです。kikori はページ全体の文字が一致するかどうかを比べ、リンクが同じ内容に行き着くかをモデルに尋ねています。` : "",
+            "ここの数字は、材料の不具合とリンク先の比較を直す前のものです。修正は別に進めています。",
+          ].join(""),
+        confirm: "モデルの判断による不適合は、人が確かめる指摘として扱ってください。",
       },
       link: "計測方法と限界、ルールごとの結果 (英語)",
     },

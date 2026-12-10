@@ -54,6 +54,7 @@ if (act) {
         title: each.title,
         url: each.url,
         expected: each.expected,
+        reason: each.judgment?.reason ?? null,
         columns: Object.entries(outcomeKeys)
           .filter(([key]) => each[key] === "failed")
           .map(([, column]) => column),

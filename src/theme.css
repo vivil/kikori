@@ -1311,6 +1311,26 @@ h3 + .lily-code-block :is(pre, code) {
   display: block;
 }
 
+/* The reason the model gave, quoted as it was written. */
+.alarms .reason + .reason {
+  margin-top: 0.75rem;
+}
+
+.alarms .reason__case {
+  display: block;
+  font-weight: 800;
+}
+
+.alarms blockquote {
+  margin: 0;
+  padding-left: 0.75rem;
+  border-left: 0.25rem solid currentColor;
+}
+
+.alarms blockquote p {
+  margin: 0;
+}
+
 @media (max-width: 40rem) {
   .alarms dl {
     grid-template-columns: 1fr;
