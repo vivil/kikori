@@ -1,0 +1,14 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Script links</title>
+</head>
+<body>
+<h1>Script links</h1>
+<p><span id="a" role="link" tabindex="0" onclick="location='target-a.html'">Contact</span></p>
+<p><span id="b" role="link" tabindex="0" data-to="target-b.html" onclick="if (window.innerWidth &lt; 600) location='target-a.html'; else location=this.dataset.to;">Contact</span></p>
+<p><span id="c" role="link" tabindex="0" onclick="var w=window.open('about:blank'); w.location='hit-blank-c'">Report</span></p>
+<p><span id="d" role="link" tabindex="0" onclick="var w=window.open('about:blank'); w.location='hit-blank-d'">Report</span></p>
+</body>
+</html>

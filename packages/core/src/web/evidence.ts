@@ -6,6 +6,7 @@ import { getPlatform, withPage } from "./page.js";
 import { probePseudoHeadings, type PseudoHeadingReport } from "./pseudoHeadings.js";
 import { hasPurposeTargets, probePurpose } from "./purpose.js";
 import { probeReading } from "./reading.js";
+import { MAX_CLICKED_LINKS, probeScriptLinks, readScriptDestinations, safeToOpen, type UrlFrom } from "./scriptLinks.js";
 import { getWebSettings, isExperimental } from "./settings.js";
 import { watchStreams } from "./streams.js";
 import { sharedTitles } from "./titles.js";
@@ -248,10 +249,10 @@ function guides(): Record<string, { question: string; failWhen: string; unsureWh
     "2.4.4": {
       question: tr("それぞれのリンクは、リンクの文言と前後の文脈から行き先が分かりますか。同じ文言で同じ文脈のリンクは、利用者に同じものを与える行き先に行き着きますか。", "Can the destination of each link be determined from its text together with its context? Do links with the same text and the same context lead to destinations that give the user the same thing?"),
       failWhen: tr(
-        "「こちら」「詳細」のような文言だけで、同じ文、段落、リスト項目、表のセルを読んでも行き先が分からない。または、文言も文脈も同じリンクの行き先が、利用者に同じものを与えない。行き先が利用者に同じものを与えるかどうかは、destination の title、heading、mainContent を読んで判断する。リンクの文言が指すものが行き先によって違えば、不適合にする。事実が違う場合 (電話番号、住所、部署、製品、記事、文書が別のもの)、手段が違う場合 (一方はチャット、もう一方は電話)、一方の行き先がそれを与えない場合 (別の内容のページ、エラーのページ、finalUrl が変わらないまま「移動します」のような知らせだけを表示して内容のないページ) がこれにあたる。どの行き先も、リンクの文言が指すものについて同じ事実を与えるなら、言い回し、ナビゲーション、体裁、付け加えた情報が違っても不適合にしない。mainTextComparedWithOthers の wording-differs は、行き先の文字が違うことを表すだけで、このどちらであるかは表さない。抜粋を読んで決める。同じ文や段落の中に並ぶ同じ文言のリンクは、文脈も同じものとして扱う。支援技術から隠されたリンクは対象にしない。",
-        "The text is only something like \"here\" or \"details\", and the destination is still unclear after reading the same sentence, paragraph, list item or table cell. Or links with the same text and the same context lead to destinations that do not give the user the same thing. Whether the destinations give the user the same thing is judged from title, heading and mainContent in their destination entries. They fail when what the link text names differs between the destinations: different facts (another phone number, address, department, product, article or document), a different way of doing it (a chat at one, a phone number at the other), or a destination that does not offer it (a page about something else, an error page, or a page that shows only a notice such as \"redirecting\" and no content while its finalUrl stays its own). They do not fail when every destination gives the same facts for what the link text names, even if wording, navigation, layout or additional information differs. wording-differs in mainTextComparedWithOthers only says that the text of the destinations is not the same; it does not say which of the two this is, so read the excerpts. Links with the same text that sit in the same sentence or paragraph share that context, so it does not tell them apart. Links hidden from assistive technology do not count.",
+        "「こちら」「詳細」のような文言だけで、同じ文、段落、リスト項目、表のセルを読んでも行き先が分からない。または、文言も文脈も同じリンクの行き先が、利用者に同じものを与えない。行き先が利用者に同じものを与えるかどうかは、destination の title、heading、mainContent を読んで判断する。リンクの文言が指すものが行き先によって違えば、不適合にする。事実が違う場合 (電話番号、住所、部署、製品、記事、文書が別のもの)、手段が違う場合 (一方はチャット、もう一方は電話)、一方の行き先がそれを与えない場合 (別の内容のページ、エラーのページ、finalUrl が変わらないまま「移動します」のような知らせだけを表示して内容のないページ) がこれにあたる。どの行き先も、リンクの文言が指すものについて同じ事実を与えるなら、言い回し、ナビゲーション、体裁、付け加えた情報が違っても不適合にしない。mainTextComparedWithOthers の wording-differs は、行き先の文字が違うことを表すだけで、このどちらであるかは表さない。抜粋を読んで決める。href がなくスクリプトで移動するリンクには urlFrom があり、url をどこから得たかを表す (onclick と href-script は属性に書かれたスクリプトの文字、click-probe は移動を取り消しながらリンクを押した結果、not-found は行き先が見つからなかったことを表す)。同じ文言のリンクの url が同じで、href や fragment が指すページ内の位置も違わなければ、行き先は同じなので、同じ文言のリンクの行き先についての部分では不適合にしない。同じ文や段落の中に並ぶ同じ文言のリンクは、文脈も同じものとして扱う。支援技術から隠されたリンクは対象にしない。",
+        "The text is only something like \"here\" or \"details\", and the destination is still unclear after reading the same sentence, paragraph, list item or table cell. Or links with the same text and the same context lead to destinations that do not give the user the same thing. Whether the destinations give the user the same thing is judged from title, heading and mainContent in their destination entries. They fail when what the link text names differs between the destinations: different facts (another phone number, address, department, product, article or document), a different way of doing it (a chat at one, a phone number at the other), or a destination that does not offer it (a page about something else, an error page, or a page that shows only a notice such as \"redirecting\" and no content while its finalUrl stays its own). They do not fail when every destination gives the same facts for what the link text names, even if wording, navigation, layout or additional information differs. wording-differs in mainTextComparedWithOthers only says that the text of the destinations is not the same; it does not say which of the two this is, so read the excerpts. A link that has no href and navigates by script has urlFrom, which says where its url came from (onclick and href-script: the script text in the attribute; click-probe: clicking the link with the navigation cancelled; not-found: the destination could not be found). When links with the same text have the same url, and their href or fragment does not point to different places within that page, they go to the same place, so they do not fail the part about the destinations of links with the same text. Links with the same text that sit in the same sentence or paragraph share that context, so it does not tell them apart. Links hidden from assistive technology do not count.",
       ),
-      unsureWhen: tr("同じ文言のリンクの行き先が違うが、destination がなく、行き先の内容を確かめられない。または、destination はあるが、抜粋からは、行き先が同じ事実を与えるかどうかを決められない。抜粋が決め手になる部分の前で切れている (mainContentTruncated)。または、title も heading も mainContent もない行き先があり、読み込みが終わっていなかったのかもしれない。", "Links with the same text have different destinations, but there is no destination entry, so you cannot tell what they lead to. Or there are destination entries, but the excerpts do not show whether the destinations give the same facts: they are cut off (mainContentTruncated) before the part that would settle it, or a destination has no title, no heading and no mainContent, so it may not have finished loading when it was read."),
+      unsureWhen: tr("同じ文言のリンクの行き先が違うが、destination がなく、行き先の内容を確かめられない。または、destination はあるが、抜粋からは、行き先が同じ事実を与えるかどうかを決められない。抜粋が決め手になる部分の前で切れている (mainContentTruncated)。または、title も heading も mainContent もない行き先があり、読み込みが終わっていなかったのかもしれない。または、同じ文言のリンクがほかにあるリンクの urlFrom が not-found で、行き先が分からない。このときは、同じ文言のリンクのうち、行き先の分かっているものを先に比べる。それらの行き先が利用者に同じものを与えないと分かれば、不適合にする。そう分からなければ、同じ文言のリンクの行き先についての部分を、適合でも不適合でもなく unsure にする。", "Links with the same text have different destinations, but there is no destination entry, so you cannot tell what they lead to. Or there are destination entries, but the excerpts do not show whether the destinations give the same facts: they are cut off (mainContentTruncated) before the part that would settle it, or a destination has no title, no heading and no mainContent, so it may not have finished loading when it was read. Or a link that shares its text with another link has urlFrom not-found, so its destination is not known. In that case, first compare the links with that text whose destinations are known: when those already lead to destinations that do not give the user the same thing, answer fail. Otherwise, for the part about the destinations of links with the same text, answer unsure, neither pass nor fail."),
     },
     "2.4.6": {
       question: tr("見出しとラベルは、続く内容や入力欄の目的を表していますか。", "Do headings and labels describe the content that follows or the purpose of the field?"),
@@ -267,10 +268,10 @@ function guides(): Record<string, { question: string; failWhen: string; unsureWh
     "2.4.9": {
       question: tr("それぞれのリンクは、リンクの文言だけで行き先が分かりますか。同じ文言のリンクは、利用者に同じものを与える行き先に行き着きますか。", "Can the destination of each link be determined from its text alone? Do links with the same text lead to destinations that give the user the same thing?"),
       failWhen: tr(
-        "リンクの文言だけでは行き先が分からない。または、同じ文言のリンクの行き先が、利用者に同じものを与えない。行き先が利用者に同じものを与えるかどうかは、destination の title、heading、mainContent を読んで判断する。リンクの文言が指すものが行き先によって違えば、不適合にする。事実が違う場合 (電話番号、住所、部署、製品、記事、文書が別のもの)、手段が違う場合 (一方はチャット、もう一方は電話)、一方の行き先がそれを与えない場合 (別の内容のページ、エラーのページ、finalUrl が変わらないまま「移動します」のような知らせだけを表示して内容のないページ) がこれにあたる。どの行き先も、リンクの文言が指すものについて同じ事実を与えるなら、言い回し、ナビゲーション、体裁、付け加えた情報が違っても不適合にしない。mainTextComparedWithOthers の wording-differs は、行き先の文字が違うことを表すだけで、このどちらであるかは表さない。抜粋を読んで決める。前後の文脈は考慮しない。支援技術から隠されたリンクは対象にしない。",
-        "The destination cannot be determined from the link text alone. Or links with the same text lead to destinations that do not give the user the same thing. Whether the destinations give the user the same thing is judged from title, heading and mainContent in their destination entries. They fail when what the link text names differs between the destinations: different facts (another phone number, address, department, product, article or document), a different way of doing it (a chat at one, a phone number at the other), or a destination that does not offer it (a page about something else, an error page, or a page that shows only a notice such as \"redirecting\" and no content while its finalUrl stays its own). They do not fail when every destination gives the same facts for what the link text names, even if wording, navigation, layout or additional information differs. wording-differs in mainTextComparedWithOthers only says that the text of the destinations is not the same; it does not say which of the two this is, so read the excerpts. Surrounding context does not count. Links hidden from assistive technology do not count.",
+        "リンクの文言だけでは行き先が分からない。または、同じ文言のリンクの行き先が、利用者に同じものを与えない。行き先が利用者に同じものを与えるかどうかは、destination の title、heading、mainContent を読んで判断する。リンクの文言が指すものが行き先によって違えば、不適合にする。事実が違う場合 (電話番号、住所、部署、製品、記事、文書が別のもの)、手段が違う場合 (一方はチャット、もう一方は電話)、一方の行き先がそれを与えない場合 (別の内容のページ、エラーのページ、finalUrl が変わらないまま「移動します」のような知らせだけを表示して内容のないページ) がこれにあたる。どの行き先も、リンクの文言が指すものについて同じ事実を与えるなら、言い回し、ナビゲーション、体裁、付け加えた情報が違っても不適合にしない。mainTextComparedWithOthers の wording-differs は、行き先の文字が違うことを表すだけで、このどちらであるかは表さない。抜粋を読んで決める。href がなくスクリプトで移動するリンクには urlFrom があり、url をどこから得たかを表す (onclick と href-script は属性に書かれたスクリプトの文字、click-probe は移動を取り消しながらリンクを押した結果、not-found は行き先が見つからなかったことを表す)。同じ文言のリンクの url が同じで、href や fragment が指すページ内の位置も違わなければ、行き先は同じなので、同じ文言のリンクの行き先についての部分では不適合にしない。前後の文脈は考慮しない。支援技術から隠されたリンクは対象にしない。",
+        "The destination cannot be determined from the link text alone. Or links with the same text lead to destinations that do not give the user the same thing. Whether the destinations give the user the same thing is judged from title, heading and mainContent in their destination entries. They fail when what the link text names differs between the destinations: different facts (another phone number, address, department, product, article or document), a different way of doing it (a chat at one, a phone number at the other), or a destination that does not offer it (a page about something else, an error page, or a page that shows only a notice such as \"redirecting\" and no content while its finalUrl stays its own). They do not fail when every destination gives the same facts for what the link text names, even if wording, navigation, layout or additional information differs. wording-differs in mainTextComparedWithOthers only says that the text of the destinations is not the same; it does not say which of the two this is, so read the excerpts. A link that has no href and navigates by script has urlFrom, which says where its url came from (onclick and href-script: the script text in the attribute; click-probe: clicking the link with the navigation cancelled; not-found: the destination could not be found). When links with the same text have the same url, and their href or fragment does not point to different places within that page, they go to the same place, so they do not fail the part about the destinations of links with the same text. Surrounding context does not count. Links hidden from assistive technology do not count.",
       ),
-      unsureWhen: tr("同じ文言のリンクの行き先が違うが、destination がなく、行き先の内容を確かめられない。または、destination はあるが、抜粋からは、行き先が同じ事実を与えるかどうかを決められない。抜粋が決め手になる部分の前で切れている (mainContentTruncated)。または、title も heading も mainContent もない行き先があり、読み込みが終わっていなかったのかもしれない。", "Links with the same text have different destinations, but there is no destination entry, so you cannot tell what they lead to. Or there are destination entries, but the excerpts do not show whether the destinations give the same facts: they are cut off (mainContentTruncated) before the part that would settle it, or a destination has no title, no heading and no mainContent, so it may not have finished loading when it was read."),
+      unsureWhen: tr("同じ文言のリンクの行き先が違うが、destination がなく、行き先の内容を確かめられない。または、destination はあるが、抜粋からは、行き先が同じ事実を与えるかどうかを決められない。抜粋が決め手になる部分の前で切れている (mainContentTruncated)。または、title も heading も mainContent もない行き先があり、読み込みが終わっていなかったのかもしれない。または、同じ文言のリンクがほかにあるリンクの urlFrom が not-found で、行き先が分からない。このときは、同じ文言のリンクのうち、行き先の分かっているものを先に比べる。それらの行き先が利用者に同じものを与えないと分かれば、不適合にする。そう分からなければ、同じ文言のリンクの行き先についての部分を、適合でも不適合でもなく unsure にする。", "Links with the same text have different destinations, but there is no destination entry, so you cannot tell what they lead to. Or there are destination entries, but the excerpts do not show whether the destinations give the same facts: they are cut off (mainContentTruncated) before the part that would settle it, or a destination has no title, no heading and no mainContent, so it may not have finished loading when it was read. Or a link that shares its text with another link has urlFrom not-found, so its destination is not known. In that case, first compare the links with that text whose destinations are known: when those already lead to destinations that do not give the user the same thing, answer fail. Otherwise, for the part about the destinations of links with the same text, answer unsure, neither pass nor fail."),
     },
     "2.4.10": {
       question: tr(
@@ -523,13 +524,28 @@ export async function collectEvidence(options: EvidenceOptions): Promise<Evidenc
 
   return withPage({ ...options, viewport: { width: 1280, height: 720 }, ...(beforeLoad ? { beforeLoad } : {}) }, async (page) => {
     const raw = await page.evaluate(collectRaw, lang());
+    // スクリプトで移動するリンクの行き先を、属性に書かれた処理の文字から読む。読めなかったものは、条件を絞って、別に開いたページで押して確かめる。
+    readScriptDestinations(raw.links, await page.evaluate(() => document.baseURI), page.url());
+    for (const link of raw.links) delete link.scripts;
+    const wantsLinks = wanted.includes("2.4.4") || wanted.includes("2.4.9");
+    if (wantsLinks) await probeScriptLinks({ url: options.url, ...(options.waitForSelector ? { waitForSelector: options.waitForSelector } : {}), ...(options.waitMs ? { waitMs: options.waitMs } : {}) }, raw.links);
+    const scriptLinksNote = raw.links.some((link) => link.urlFrom)
+      ? {
+          scriptLinksNote: tr(
+            `href がなく、スクリプトで移動するリンクがあります。urlFrom は、そのリンクの url をどこから得たかを表します。onclick は onclick 属性に書かれた文字から、href-script は javascript: で始まる href の文字から読みました。どちらもスクリプトは実行していません。click-probe は、別に開いた同じページでリンクを押し、移動を取り消して、移動しようとした先を記録しました。not-found は、行き先が見つからなかったリンクです。clickTried が true なら押しても移動が始まらなかったリンクで、false なら押していないリンクです。押したのは、同じ文言のリンクがほかにあるリンクだけで、1 ページにつき ${MAX_CLICKED_LINKS} 個までです。fragment は、行き先のうち、url から落としたページ内の位置です。スクリプトから得た url も、同じ文言のリンクと行き先が違うときは、内容を比べるために開きます (開いた URL は openedDestinations)。ただし、開くと操作になりかねない url (cart、add、delete のような語を含むもの) は開かないので、destination がありません。`,
+            `Some links have no href and navigate by script. urlFrom says where the url of such a link came from. onclick: read from the text of the onclick attribute. href-script: read from the text of a javascript: href. The script was not run for either. click-probe: the link was clicked in a second copy of the page with the navigation cancelled, and the URL it tried to go to was recorded. not-found: the destination could not be found; clickTried is true when the link was clicked and no navigation started, and false when it was not clicked. Only links that share their text with another link were clicked, at most ${MAX_CLICKED_LINKS} on a page. fragment is the position within the page that was dropped from url. A url that came from a script is also opened to compare the content when links with the same text have different destinations (the opened URLs are in openedDestinations). A url that may perform an action when opened (one that contains a word such as cart, add or delete) is not opened, so it has no destination entry.`,
+          ),
+        }
+      : {};
     // 1.3.3 の候補は、検査と同じ関数で集める。名前でも対象を指しているかの判定が、要確認とずれないようにするため。
     const sensory = wanted.includes("1.3.3") ? await page.evaluate(probeSensory) : { candidates: [], namedTargets: [], review: [] };
     // 行き先を比べるために開いた URL。開いたことを、材料と一緒に返す。
     let destinationsNote: { openedDestinations: string[]; note: string } | Record<string, never> = {};
-    if (wanted.includes("2.4.4") || wanted.includes("2.4.9")) {
+    if (wantsLinks) {
+      // スクリプトから得た行き先のうち、開くと操作になりかねないものは、開かない。
+      const notOpened = new Set(raw.links.filter((link) => link.urlFrom && link.url && !safeToOpen(link.url)).map((link) => link.url!));
       // ログイン状態を読み込んでいるときは、リンク先を取りにいかない。ログアウトのような操作を起こしかねないため。
-      const destinations = getWebSettings().storageState ? {} : await renderDestinations(sameNameTargets(raw.links), new URL(page.url()).origin);
+      const destinations = getWebSettings().storageState ? {} : await renderDestinations(sameNameTargets(raw.links), new URL(page.url()).origin, notOpened);
       for (const link of raw.links) {
         const found = link.url ? destinations[link.url] : undefined;
         if (found) link.destination = found;
@@ -744,7 +760,7 @@ export async function collectEvidence(options: EvidenceOptions): Promise<Evidenc
       "1.4.9": { images: raw.images, backgroundImages: raw.backgroundImages },
       "2.4.2": { title: raw.title, headings: raw.headings.slice(0, 5), textSample: raw.textSample, ...titleComparison },
       // リンクの文言だけで決める達成基準なので、文脈は渡さない。
-      "2.4.9": { links: raw.links.map(({ context: _context, describedBy: _describedBy, parentListItem: _parentListItem, tableHeaders: _tableHeaders, headingBefore: _headingBefore, ...link }) => link), ...destinationsNote },
+      "2.4.9": { links: raw.links.map(({ context: _context, describedBy: _describedBy, parentListItem: _parentListItem, tableHeaders: _tableHeaders, headingBefore: _headingBefore, ...link }) => link), ...destinationsNote, ...scriptLinksNote },
       "3.1.1": { lang: raw.pageLanguage, textInPageLanguage: raw.textInPageLanguage, namesInPageLanguage: raw.namesInPageLanguage, partsWithOwnLang: raw.languageParts.map((part) => part.lang), note: namesNote },
       "3.1.2": { pageLang: raw.pageLanguage, parts: raw.languageParts, textInPageLanguage: raw.longTextInPageLanguage, note: namesNote },
       "3.3.1": { messages: raw.errorMessages, labels: raw.labels, ...(wantsForms ? { forms: formsReport.forms, note: formsNote } : {}) },
@@ -760,7 +776,7 @@ export async function collectEvidence(options: EvidenceOptions): Promise<Evidenc
       "3.3.4": { forms: formsReport.forms.map(({ attempts, ...form }) => ({ ...form, fields: attempts[0]?.fields.map((field) => ({ label: field.label, type: field.type })) ?? [] })), note: formsNote },
       "1.4.11": { note: tr("check_interaction が入力欄の境界のコントラストを測っています。ここではアイコンや図をスクリーンショットで確認してください。", "check_interaction measures the contrast of field boundaries. Use the screenshot here to check icons and graphics."), iconCount: raw.iconCount },
       "2.3.1": { media: raw.media },
-      "2.4.4": { links: raw.links, ...destinationsNote },
+      "2.4.4": { links: raw.links, ...destinationsNote, ...scriptLinksNote },
       "2.4.6": {
         headings: raw.headings,
         labels: raw.labels,
@@ -927,7 +943,7 @@ function sameNameTargets(links: { name: string; url: string | null; ignoredByAss
 const squeeze = (value: string): string => value.replace(/\s+/g, " ").trim();
 
 /** タイトルを比べるために開く、同じオリジンのページ。ログアウトや削除のような操作を起こしかねないリンクは開かない。 */
-function sameSiteLinks(links: { name: string; url: string | null; ignoredByAssistiveTech: boolean; inNavigation?: boolean }[], here: string): string[] {
+function sameSiteLinks(links: { name: string; url: string | null; urlFrom?: UrlFrom; ignoredByAssistiveTech: boolean; inNavigation?: boolean }[], here: string): string[] {
   const origin = new URL(here).origin;
   // ナビゲーションの中のリンクは、同じサイトのほかのページを指していることが多いので、先に開く。
   links = [...links.filter((link) => link.inNavigation), ...links.filter((link) => !link.inNavigation)];
@@ -935,7 +951,8 @@ function sameSiteLinks(links: { name: string; url: string | null; ignoredByAssis
   const urls: string[] = [];
   for (const link of links) {
     if (urls.length >= 4) break;
-    if (!link.url || link.ignoredByAssistiveTech || RISKY.test(link.name) || RISKY.test(link.url)) continue;
+    // 押して確かめた行き先は使わない。リンクを押すのは 2.4.4 と 2.4.9 の材料を集めるときだけなので、ほかの材料がそれに左右されないようにする。
+    if (!link.url || link.urlFrom === "click-probe" || link.ignoredByAssistiveTech || RISKY.test(link.name) || RISKY.test(link.url)) continue;
     const url = new URL(link.url);
     if (url.origin !== origin || !/^https?:$/.test(url.protocol) || link.url === here || urls.includes(link.url)) continue;
     urls.push(link.url);
@@ -963,10 +980,10 @@ async function readTitles(urls: string[], origin: string): Promise<{ url: string
  * スクリプトで内容を組み立てるページでは、HTML を読むだけでは行き先の違いが分からないため、ブラウザで開く。
  * 開くのは、いまのページと同じオリジンの URL だけ。
  */
-async function renderDestinations(groups: string[][], origin: string): Promise<Record<string, Destination>> {
+async function renderDestinations(groups: string[][], origin: string, notOpened: ReadonlySet<string> = new Set()): Promise<Record<string, Destination>> {
   type Read = Pick<Destination, "finalUrl" | "title" | "heading" | "mainContentFrom"> & { text: string };
   const read = async (url: string): Promise<Read | null> => {
-    if (new URL(url).origin !== origin) return null;
+    if (new URL(url).origin !== origin || notOpened.has(url)) return null;
     return withPage({ url, viewport: { width: 1280, height: 720 } }, async (page) => {
       // すぐに別のページへ送る指定があれば、移動が済むのを待つ。
       const refreshes = await page.evaluate(() => /^\s*[0-2]\s*([;,]|$)/.test(document.querySelector("meta[http-equiv='refresh' i]")?.getAttribute("content") ?? ""));
@@ -1390,10 +1407,18 @@ function collectRaw(language: "ja" | "en") {
   const links = visible<HTMLElement>("a[href], [role='link']", 80).map((a) => {
     const rawHref = a.getAttribute("href");
     let url: string | null = null;
+    // href がない、または href が javascript: のリンクは、スクリプトで移動する。行き先は、あとで処理の文字から読む。
+    const scripted = rawHref === null || /^\s*javascript:/i.test(rawHref);
     try {
-      if (rawHref) url = new URL(rawHref, document.baseURI).href.split("#")[0]!;
+      if (rawHref && !scripted) url = new URL(rawHref, document.baseURI).href.split("#")[0]!;
     } catch {
       url = null;
+    }
+    const scripts: { from: "onclick" | "href"; code: string }[] = [];
+    if (scripted) {
+      const onclick = a.getAttribute("onclick");
+      if (onclick) scripts.push({ from: "onclick", code: onclick });
+      if (rawHref !== null) scripts.push({ from: "href", code: rawHref.replace(/^\s*javascript:/i, "") });
     }
     // 文字がないリンクは、中の画像の代替テキスト (alt、aria-label、svg の title) を名前にする。
     const name = referencedText(a, "aria-labelledby") || clean(a.getAttribute("aria-label") ?? a.innerText ?? a.textContent) || contentText(a, { forAssistiveTech: true });
@@ -1405,6 +1430,11 @@ function collectRaw(language: "ja" | "en") {
       name,
       href: rawHref,
       url,
+      // スクリプトで移動するリンクにだけ入る。url をどこから得たか、url から落としたページ内の位置、行き先を確かめるために押したか。
+      urlFrom: undefined as UrlFrom | undefined,
+      fragment: undefined as string | undefined,
+      clickTried: undefined as boolean | undefined,
+      scripts: (scripted ? scripts : null) as { from: "onclick" | "href"; code: string }[] | null | undefined,
       // 同じ文言のリンクの行き先を読めたときに入る。
       destination: undefined as Destination | undefined,
       // 支援技術から隠されたリンクは、読み上げられない。

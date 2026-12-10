@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Script links</title>
+</head>
+<body>
+<h1>Script links</h1>
+<p><span id="a" role="link" tabindex="0" data-to="">More</span></p>
+<p><span id="b" role="link" tabindex="0" data-to="">More</span></p>
+<p><span id="c" role="link" tabindex="0" onclick="go(this)">Delete</span> <span id="d" role="link" tabindex="0" onclick="go(this)">Delete</span></p>
+<script>
+for (const el of document.querySelectorAll("[data-to]")) {
+  el.addEventListener("click", () => {
+    el.textContent = "clicked";
+    document.title = "changed";
+    
+  });
+}
+</script>
+</body>
+</html>

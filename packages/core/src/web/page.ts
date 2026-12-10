@@ -291,13 +291,18 @@ export function isMainFrameRequest(
   }
 }
 
-const popupsOf = new WeakMap<Page, () => { url: string }[]>();
+const popupsOf = new WeakMap<
+  Page,
+  () => { url: string; method: string }[]
+>();
 
 /**
  * このページから、これまでに開いた新しいウィンドウ。開いたウィンドウはすぐに閉じ、中身は検査しない。
  * ウィンドウが開いたという知らせは遅れて届くので、検査を始めた直後に呼ぶと、読み込みの間に開いたものが漏れることがある。
+ * method は、ウィンドウが最初に読み込もうとした要求のもの。フォームの送信で開いたウィンドウは、POST になることがある。
+ * 空のまま開いて、あとからスクリプトで移動させたウィンドウは、url が空か about:blank のままになる。その移動の要求は、ここでは止められない。
  */
-export function openedWindows(page: Page): { url: string }[] {
+export function openedWindows(page: Page): { url: string; method: string }[] {
   return popupsOf.get(page)?.() ?? [];
 }
 
@@ -816,14 +821,15 @@ export async function withPage<T>(
     const sockets: WebSocketRoute[] = [];
     let page!: Page;
     /** 新しく開いたウィンドウ */
-    const popups: { url: string; fromRequest: boolean }[] = [];
+    const popups: { url: string; method: string; fromRequest: boolean }[] = [];
     /** ウィンドウより先に届いた、新しいウィンドウの最初の読み込みの URL */
-    const earlyTargets: string[] = [];
+    const earlyTargets: { url: string; method: string }[] = [];
     /** ウィンドウの最初の読み込みは、ウィンドウが知らされる前にも後にも届く。届いた順に、URL の分からないウィンドウへ割り当てる。 */
-    const notePopupTarget = (target: string): void => {
+    const notePopupTarget = (target: string, method: string): void => {
       const waiting = popups.find((p) => !p.fromRequest);
-      if (waiting) Object.assign(waiting, { url: target, fromRequest: true });
-      else earlyTargets.push(target);
+      if (waiting)
+        Object.assign(waiting, { url: target, method, fromRequest: true });
+      else earlyTargets.push({ url: target, method });
     };
 
     // すべての要求を、送る前に確かめる。
@@ -852,7 +858,7 @@ export async function withPage<T>(
       try {
         child = request.frame().parentFrame() !== null;
       } catch {
-        notePopupTarget(request.url());
+        notePopupTarget(request.url(), request.method());
         // 開いたウィンドウの中身は検査しないので、読み込ませない。
         return route.abort("blockedbyclient");
       }
@@ -894,12 +900,15 @@ export async function withPage<T>(
       if (opened === page) return;
       const early = earlyTargets.shift();
       popups.push({
-        url: early ?? opened.url(),
+        url: early?.url ?? opened.url(),
+        method: early?.method ?? "GET",
         fromRequest: early !== undefined,
       });
       void opened.close().catch(() => undefined);
     });
-    popupsOf.set(page, () => popups.map(({ url }) => ({ url })));
+    popupsOf.set(page, () =>
+      popups.map(({ url, method }) => ({ url, method })),
+    );
     homes.set(page, { url: url.href, timeout });
 
     // サーバー側の転送は上の仕組みを通らないので、どのフレームがどこへ着いたかを見張る。

@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Script links</title>
+</head>
+<body>
+<h1>Script links</h1>
+<p><span role="link" tabindex="0">Hide</span> <span role="link" tabindex="0">Hide</span> <span role="link" tabindex="0" data-delete>Delete account</span></p>
+<script>
+for (const el of document.querySelectorAll("[role=link]")) {
+  el.addEventListener("click", () => {
+    if (el.hasAttribute("data-delete")) new Image().src = "hit-delete-account";
+    else el.remove();
+  });
+}
+</script>
+</body>
+</html>
