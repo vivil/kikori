@@ -1,0 +1,580 @@
+{
+  "generated": "2026-12-10",
+  "coreVersion": "1.10.0",
+  "urls": {
+    "before": "https://www.w3.org/WAI/demos/bad/before/home.html",
+    "after": "https://www.w3.org/WAI/demos/bad/after/home.html"
+  },
+  "seconds": {
+    "before": 30.6,
+    "after": 30
+  },
+  "en": {
+    "target": "WCAG 2.2 Level AA",
+    "explanation": {
+      "before": "Failures were found in 12 success criteria. The page does not conform to WCAG 2.2 Level AA.",
+      "after": "Failures were found in 2 success criteria. The page does not conform to WCAG 2.2 Level AA."
+    },
+    "counts": {
+      "before": {
+        "fail": 12,
+        "review": 2,
+        "needs_judgment": 9,
+        "no_issue_found": 15,
+        "inapplicable": 5,
+        "manual": 12
+      },
+      "after": {
+        "fail": 2,
+        "review": 3,
+        "needs_judgment": 11,
+        "no_issue_found": 21,
+        "inapplicable": 5,
+        "manual": 13
+      }
+    },
+    "findings": {
+      "before": {
+        "fail": 79,
+        "review": 21
+      },
+      "after": {
+        "fail": 23,
+        "review": 15
+      }
+    },
+    "failed": [
+      {
+        "id": "1.1.1",
+        "name": "Non-text Content",
+        "level": "A",
+        "count": 10,
+        "checkedBy": [
+          "axe"
+        ],
+        "after": "needs_judgment",
+        "example": {
+          "selector": "img[src$=\"border_left_top.gif\"]",
+          "message": "Images must have alternative text"
+        }
+      },
+      {
+        "id": "1.3.1",
+        "name": "Info and Relationships",
+        "level": "A",
+        "count": 1,
+        "checkedBy": [
+          "axe"
+        ],
+        "after": "no_issue_found",
+        "example": {
+          "selector": ".headline",
+          "message": "Styled <p> elements must not be used as headings"
+        }
+      },
+      {
+        "id": "1.4.3",
+        "name": "Contrast (Minimum)",
+        "level": "AA",
+        "count": 2,
+        "checkedBy": [
+          "axe"
+        ],
+        "after": "review",
+        "example": {
+          "selector": "tr[height=\"25px\"]:nth-child(2) > td[bgcolor=\"#A9B8BF\"][width=\"150px\"] > font[color=\"#41545D\"][size=\"2\"] > b",
+          "message": "Elements must meet minimum color contrast ratio thresholds"
+        }
+      },
+      {
+        "id": "1.4.10",
+        "name": "Reflow",
+        "level": "AA",
+        "count": 3,
+        "checkedBy": [
+          "reflow"
+        ],
+        "after": "fail",
+        "example": {
+          "selector": "#mnav > ul > li:nth-of-type(2) > div",
+          "message": "Overflows the right edge by 261px at 320px wide and makes the page scroll horizontally."
+        }
+      },
+      {
+        "id": "2.1.1",
+        "name": "Keyboard",
+        "level": "A",
+        "count": 14,
+        "checkedBy": [
+          "keyboard_focus"
+        ],
+        "after": "no_issue_found",
+        "example": {
+          "selector": "#home > a",
+          "message": "Focus leaves this element as soon as Tab moves it there, for example because blur() is called on focus. It cannot be operated from the keyboard. Remove the code that takes focus away."
+        }
+      },
+      {
+        "id": "2.4.4",
+        "name": "Link Purpose (In Context)",
+        "level": "A",
+        "count": 7,
+        "checkedBy": [
+          "axe",
+          "link_purpose"
+        ],
+        "after": "needs_judgment",
+        "example": {
+          "selector": "#home > a[onfocus=\"blur();\"]",
+          "message": "Links must have discernible text"
+        }
+      },
+      {
+        "id": "2.4.7",
+        "name": "Focus Visible",
+        "level": "AA",
+        "count": 14,
+        "checkedBy": [
+          "keyboard_focus"
+        ],
+        "after": "no_issue_found",
+        "example": {
+          "selector": "#home > a",
+          "message": "Focus leaves this element at once, so no focus indicator can appear on it."
+        }
+      },
+      {
+        "id": "2.5.8",
+        "name": "Target Size (Minimum)",
+        "level": "AA",
+        "count": 4,
+        "checkedBy": [
+          "axe",
+          "presentation"
+        ],
+        "after": "fail",
+        "example": {
+          "selector": ".inaccessible > .report[href$=\"home.html\"]",
+          "message": "All touch targets must be 24px large, or leave sufficient space"
+        }
+      },
+      {
+        "id": "3.1.1",
+        "name": "Language of Page",
+        "level": "A",
+        "count": 1,
+        "checkedBy": [
+          "axe"
+        ],
+        "after": "needs_judgment",
+        "example": {
+          "selector": "html",
+          "message": "<html> element must have a lang attribute"
+        }
+      },
+      {
+        "id": "3.2.1",
+        "name": "On Focus",
+        "level": "A",
+        "count": 14,
+        "checkedBy": [
+          "keyboard_focus"
+        ],
+        "after": "no_issue_found",
+        "example": {
+          "selector": "#home > a",
+          "message": "Merely receiving focus makes this element give focus up, so the focus position changes with no user action beyond Tab. Remove the code that takes focus away."
+        }
+      },
+      {
+        "id": "3.2.2",
+        "name": "On Input",
+        "level": "A",
+        "count": 1,
+        "checkedBy": [
+          "interaction"
+        ],
+        "after": "no_issue_found",
+        "example": {
+          "selector": "#page > table > tbody > tr > td > table > tbody > tr:nth-of-type(2) > td:nth-of-type(2) > table:nth-of-type(1) > tbody > tr:nth-of-type(1) > td:nth-of-type(5) > select",
+          "message": "Merely changing the value tried to move the page to https://www.w3.org/WAI/demos/bad/offsite.html. Run this when a submit button is pressed, or tell users beforehand that the change will happen."
+        }
+      },
+      {
+        "id": "4.1.2",
+        "name": "Name, Role, Value",
+        "level": "A",
+        "count": 8,
+        "checkedBy": [
+          "axe"
+        ],
+        "after": "no_issue_found",
+        "example": {
+          "selector": "#home > a[onfocus=\"blur();\"]",
+          "message": "Links must have discernible text"
+        }
+      }
+    ],
+    "afterFailed": [
+      {
+        "id": "1.4.10",
+        "name": "Reflow",
+        "level": "AA",
+        "count": 17
+      },
+      {
+        "id": "2.5.8",
+        "name": "Target Size (Minimum)",
+        "level": "AA",
+        "count": 6
+      }
+    ],
+    "row": {
+      "id": "1.4.10",
+      "name": "Reflow",
+      "level": "AA",
+      "status": "fail",
+      "fail": 3,
+      "review": 17,
+      "checkedBy": [
+        "reflow"
+      ]
+    },
+    "finding": {
+      "sc": {
+        "id": "1.4.10",
+        "name": "Reflow",
+        "level": "AA",
+        "since": "2.1"
+      },
+      "severity": "fail",
+      "selector": "#mnav > ul > li:nth-of-type(2) > div",
+      "message": "Overflows the right edge by 261px at 320px wide and makes the page scroll horizontally.",
+      "details": {
+        "overflowPx": 261,
+        "text": "Inaccessible: Inaccessible Home Page Inaccessible Home Page Report Accessible: A",
+        "viewportWidth": 320
+      }
+    },
+    "evidence": {
+      "id": "1.3.1",
+      "name": "Info and Relationships",
+      "level": "A",
+      "question": "candidates lists short text that is styled to stand out from the body text, larger or bolder, and is not marked up as a heading. Does each candidate act as a heading for the content that follows it?",
+      "failWhen": "A candidate visually serves as the heading of a section of the content that follows, and it is not exposed as a heading to assistive technology (it is neither h1-h6 nor role=\"heading\"). A candidate that is clearly not a heading for what follows, such as a slogan, a price, a statistic or a pull quote, does not fail. Bold or italic emphasis on part of a sentence is not a reason to fail here.",
+      "unsureWhen": "A candidate may be a slogan, a price, a statistic, a pull quote or similar, and you cannot tell whether it is a heading for what follows. Or the material and the screenshot are not enough to tell whether the candidate introduces a section of the content that follows.",
+      "evidence": {
+        "candidates": [
+          {
+            "selector": "#main > p:nth-of-type(1)",
+            "text": "Welcome to CityLights",
+            "fontSize": 24,
+            "sizeRatio": 1.66,
+            "fontWeight": 400,
+            "italic": false,
+            "top": 354,
+            "left": 425,
+            "followedBy": "Citylights is the new portal for visitors and residents. Find out what's on, book tickets, and get the latest news."
+          }
+        ],
+        "candidatesTotal": 1,
+        "bodyText": {
+          "fontSize": 14.5,
+          "fontWeight": 400
+        },
+        "markedUpHeadings": [
+          {
+            "level": "1",
+            "text": "Inaccessible Home Page - Before and After Demonstration",
+            "selector": "#meta-header > h1"
+          }
+        ],
+        "screenshotNote": "Find each candidate in the screenshot by its position (top and left, in px from the top of the page) and check how it relates to the content that follows. To see detail, pass the candidate's selector to capture_screenshot."
+      }
+    }
+  },
+  "ja": {
+    "target": "WCAG 2.2 レベル AA",
+    "explanation": {
+      "before": "12 件の達成基準で不適合が見つかりました。WCAG 2.2 レベル AA には適合していません。",
+      "after": "2 件の達成基準で不適合が見つかりました。WCAG 2.2 レベル AA には適合していません。"
+    },
+    "counts": {
+      "before": {
+        "fail": 12,
+        "review": 2,
+        "needs_judgment": 9,
+        "no_issue_found": 15,
+        "inapplicable": 5,
+        "manual": 12
+      },
+      "after": {
+        "fail": 2,
+        "review": 3,
+        "needs_judgment": 11,
+        "no_issue_found": 21,
+        "inapplicable": 5,
+        "manual": 13
+      }
+    },
+    "findings": {
+      "before": {
+        "fail": 79,
+        "review": 21
+      },
+      "after": {
+        "fail": 23,
+        "review": 15
+      }
+    },
+    "failed": [
+      {
+        "id": "1.1.1",
+        "name": "非テキストコンテンツ",
+        "level": "A",
+        "count": 10,
+        "checkedBy": [
+          "axe"
+        ],
+        "after": "needs_judgment",
+        "example": {
+          "selector": "img[src$=\"border_left_top.gif\"]",
+          "message": "画像には代替テキストがなければなりません"
+        }
+      },
+      {
+        "id": "1.3.1",
+        "name": "情報及び関係性",
+        "level": "A",
+        "count": 1,
+        "checkedBy": [
+          "axe"
+        ],
+        "after": "no_issue_found",
+        "example": {
+          "selector": ".headline",
+          "message": "スタイル付けした<p>要素を見出しとして使用してはなりません"
+        }
+      },
+      {
+        "id": "1.4.3",
+        "name": "コントラスト (最低限)",
+        "level": "AA",
+        "count": 2,
+        "checkedBy": [
+          "axe"
+        ],
+        "after": "review",
+        "example": {
+          "selector": "tr[height=\"25px\"]:nth-child(2) > td[bgcolor=\"#A9B8BF\"][width=\"150px\"] > font[color=\"#41545D\"][size=\"2\"] > b",
+          "message": "要素は色のコントラスト比（最低限）の閾値を満たしていなければなりません"
+        }
+      },
+      {
+        "id": "1.4.10",
+        "name": "リフロー",
+        "level": "AA",
+        "count": 3,
+        "checkedBy": [
+          "reflow"
+        ],
+        "after": "fail",
+        "example": {
+          "selector": "#mnav > ul > li:nth-of-type(2) > div",
+          "message": "幅 320px で右に 261px はみ出し、ページに横スクロールが発生しています。"
+        }
+      },
+      {
+        "id": "2.1.1",
+        "name": "キーボード",
+        "level": "A",
+        "count": 14,
+        "checkedBy": [
+          "keyboard_focus"
+        ],
+        "after": "no_issue_found",
+        "example": {
+          "selector": "#home > a",
+          "message": "Tab キーでフォーカスが来た直後に、フォーカスが外れます (onfocus で blur() を呼ぶなど)。キーボードではこの要素を操作できません。フォーカスを外す処理を取り除いてください。"
+        }
+      },
+      {
+        "id": "2.4.4",
+        "name": "リンクの目的 (コンテキスト内)",
+        "level": "A",
+        "count": 7,
+        "checkedBy": [
+          "axe",
+          "link_purpose"
+        ],
+        "after": "needs_judgment",
+        "example": {
+          "selector": "#home > a[onfocus=\"blur();\"]",
+          "message": "リンクには認識可能なテキストがなければなりません"
+        }
+      },
+      {
+        "id": "2.4.7",
+        "name": "フォーカスの可視化",
+        "level": "AA",
+        "count": 14,
+        "checkedBy": [
+          "keyboard_focus"
+        ],
+        "after": "no_issue_found",
+        "example": {
+          "selector": "#home > a",
+          "message": "フォーカスがすぐに外れるため、この要素にフォーカス表示が現れません。"
+        }
+      },
+      {
+        "id": "2.5.8",
+        "name": "ターゲットのサイズ (最低限)",
+        "level": "AA",
+        "count": 4,
+        "checkedBy": [
+          "axe",
+          "presentation"
+        ],
+        "after": "fail",
+        "example": {
+          "selector": ".inaccessible > .report[href$=\"home.html\"]",
+          "message": "すべてのタッチターゲットは24pxの大きさか、十分なスペースがなければなりません"
+        }
+      },
+      {
+        "id": "3.1.1",
+        "name": "ページの言語",
+        "level": "A",
+        "count": 1,
+        "checkedBy": [
+          "axe"
+        ],
+        "after": "needs_judgment",
+        "example": {
+          "selector": "html",
+          "message": "<html>要素にはlang属性がなければなりません"
+        }
+      },
+      {
+        "id": "3.2.1",
+        "name": "フォーカス時",
+        "level": "A",
+        "count": 14,
+        "checkedBy": [
+          "keyboard_focus"
+        ],
+        "after": "no_issue_found",
+        "example": {
+          "selector": "#home > a",
+          "message": "この要素はフォーカスを受け取っただけで、フォーカスを手放します。利用者が Tab キーのほかに何も操作していないのに、フォーカスの位置が変わります。フォーカスを外す処理を取り除いてください。"
+        }
+      },
+      {
+        "id": "3.2.2",
+        "name": "入力時",
+        "level": "A",
+        "count": 1,
+        "checkedBy": [
+          "interaction"
+        ],
+        "after": "no_issue_found",
+        "example": {
+          "selector": "#page > table > tbody > tr > td > table > tbody > tr:nth-of-type(2) > td:nth-of-type(2) > table:nth-of-type(1) > tbody > tr:nth-of-type(1) > td:nth-of-type(5) > select",
+          "message": "値を変えただけで、ページが https://www.w3.org/WAI/demos/bad/offsite.html へ移動しようとしました。送信ボタンを押したときに実行するか、変化が起きることを事前に知らせてください。"
+        }
+      },
+      {
+        "id": "4.1.2",
+        "name": "名前 (name)・役割 (role)・値 (value)",
+        "level": "A",
+        "count": 8,
+        "checkedBy": [
+          "axe"
+        ],
+        "after": "no_issue_found",
+        "example": {
+          "selector": "#home > a[onfocus=\"blur();\"]",
+          "message": "リンクには認識可能なテキストがなければなりません"
+        }
+      }
+    ],
+    "afterFailed": [
+      {
+        "id": "1.4.10",
+        "name": "リフロー",
+        "level": "AA",
+        "count": 17
+      },
+      {
+        "id": "2.5.8",
+        "name": "ターゲットのサイズ (最低限)",
+        "level": "AA",
+        "count": 6
+      }
+    ],
+    "row": {
+      "id": "1.4.10",
+      "name": "リフロー",
+      "level": "AA",
+      "status": "fail",
+      "fail": 3,
+      "review": 17,
+      "checkedBy": [
+        "reflow"
+      ]
+    },
+    "finding": {
+      "sc": {
+        "id": "1.4.10",
+        "name": "リフロー",
+        "level": "AA",
+        "since": "2.1"
+      },
+      "severity": "fail",
+      "selector": "#mnav > ul > li:nth-of-type(2) > div",
+      "message": "幅 320px で右に 261px はみ出し、ページに横スクロールが発生しています。",
+      "details": {
+        "overflowPx": 261,
+        "text": "Inaccessible: Inaccessible Home Page Inaccessible Home Page Report Accessible: A",
+        "viewportWidth": 320
+      }
+    },
+    "evidence": {
+      "id": "1.3.1",
+      "name": "情報及び関係性",
+      "level": "A",
+      "question": "candidates は、本文より大きい、または太い文字で目立たせてあるのに、見出しとしてマークアップされていない短い文字です。それぞれの候補は、後に続く内容の見出しとして働いていますか。",
+      "failWhen": "候補が、見た目の上では後に続く内容のまとまりの見出しになっているのに、見出しとして支援技術に伝わらない (h1 から h6 でも role=\"heading\" でもない)。標語、価格、数値、引用の抜き出しのように、後に続く内容の見出しではないことがはっきりしている候補は、不適合にしない。文の一部を太字や斜体にした強調は、ここでは不適合の理由にしない。",
+      "unsureWhen": "候補が標語、価格、数値、引用の抜き出しなどかもしれず、後に続く内容の見出しかどうかを決められない。または、材料とスクリーンショットだけでは、候補が後に続く内容のまとまりを示しているかが分からない。",
+      "evidence": {
+        "candidates": [
+          {
+            "selector": "#main > p:nth-of-type(1)",
+            "text": "Welcome to CityLights",
+            "fontSize": 24,
+            "sizeRatio": 1.66,
+            "fontWeight": 400,
+            "italic": false,
+            "top": 354,
+            "left": 425,
+            "followedBy": "Citylights is the new portal for visitors and residents. Find out what's on, book tickets, and get the latest news."
+          }
+        ],
+        "candidatesTotal": 1,
+        "bodyText": {
+          "fontSize": 14.5,
+          "fontWeight": 400
+        },
+        "markedUpHeadings": [
+          {
+            "level": "1",
+            "text": "Inaccessible Home Page - Before and After Demonstration",
+            "selector": "#meta-header > h1"
+          }
+        ],
+        "screenshotNote": "スクリーンショットで、候補の位置 (top と left、ページの先頭からの px) を探し、後に続く内容との関係を確かめてください。細部は、候補のセレクターを capture_screenshot に渡すと拡大して見られます。"
+      }
+    }
+  }
+}

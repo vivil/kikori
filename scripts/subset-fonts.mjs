@@ -12,7 +12,26 @@ const root = new URL("../", import.meta.url);
 const read = (file) => readFileSync(new URL(file, root), "utf8");
 
 // Every file that holds text shown on the page.
-const SOURCES = ["src/content.ts", "src/App.tsx", "index.html", "ja/index.html", "404.html", "ja/404.html", "src/NotFound.tsx", "scripts/og-image.mjs"];
+const SOURCES = [
+  "src/content.ts",
+  "src/App.tsx",
+  "src/Example.tsx",
+  "src/Results.tsx",
+  "src/data/act.json",
+  "src/data/sites.json",
+  "src/data/example.json",
+  "src/data/tokens.json",
+  "index.html",
+  "ja/index.html",
+  "example/index.html",
+  "ja/example/index.html",
+  "results/index.html",
+  "ja/results/index.html",
+  "404.html",
+  "ja/404.html",
+  "src/NotFound.tsx",
+  "scripts/og-image.mjs",
+];
 // Printable ASCII is always kept, so that code samples and numbers are covered.
 const ASCII = Array.from({ length: 95 }, (_, i) => String.fromCharCode(32 + i)).join("");
 const characters = [...new Set([...ASCII, ...SOURCES.map(read).join("")])].filter((c) => c >= " ").sort().join("");

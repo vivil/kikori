@@ -953,3 +953,315 @@ code {
     animation: none;
   }
 }
+
+/* The pages below the home page */
+.site-header .lily-navbar a[aria-current="page"] {
+  text-decoration: underline;
+  text-decoration-thickness: 3px;
+  text-underline-offset: 0.4em;
+}
+
+.page-top {
+  padding-block: clamp(2.5rem, 6vw, 4.5rem) clamp(2rem, 4vw, 3rem);
+}
+
+.page-top .lead {
+  max-width: 62ch;
+}
+
+.measured {
+  margin-top: 1rem;
+  font-size: 0.9375rem;
+  color: var(--lily-color-fg-muted);
+  max-width: 70ch;
+}
+
+.band h2 + p:not(.lead) {
+  margin-top: 1rem;
+}
+
+.band h3 {
+  margin-top: 2rem;
+}
+
+/* A wide table scrolls inside its own region, so the page itself never scrolls sideways. */
+.scroll {
+  margin-top: clamp(1.5rem, 3vw, 2.5rem);
+  overflow-x: auto;
+}
+
+.scroll:focus-visible {
+  outline: 3px solid var(--lily-color-focus-ring);
+  outline-offset: 3px;
+}
+
+.numbers {
+  min-width: 44rem;
+}
+
+.numbers caption {
+  text-align: left;
+  font-weight: 700;
+  padding-bottom: 0.75rem;
+}
+
+.numbers td,
+.numbers thead th {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.numbers thead th {
+  vertical-align: bottom;
+  font-size: 0.9375rem;
+}
+
+.numbers tbody th {
+  text-align: left;
+  font-weight: 700;
+}
+
+/* The table of statuses has little in it, so it fits a phone without scrolling. */
+.numbers--statuses {
+  min-width: 0;
+}
+
+.numbers--statuses :is(th, td) {
+  padding-inline: 0.5rem;
+}
+
+.numbers--statuses tbody th {
+  white-space: nowrap;
+}
+
+.numbers--statuses td:first-of-type,
+.numbers--statuses thead th:nth-child(2),
+.numbers--statuses thead th:first-child,
+.numbers--pages thead th:first-child {
+  text-align: left;
+}
+
+.notes {
+  margin: 1.5rem 0 0;
+  padding-left: 1.25rem;
+  display: grid;
+  gap: 0.5rem;
+  max-width: 75ch;
+  color: var(--lily-color-fg-muted);
+}
+
+.notes + p {
+  margin-top: 1.25rem;
+}
+
+.notes--bark {
+  color: var(--band-bark-fg);
+  font-size: 1.0625rem;
+}
+
+.totals {
+  margin: clamp(1.5rem, 3vw, 2.5rem) 0 0;
+  display: grid;
+  gap: 1.5rem 2.5rem;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.totals div {
+  padding-left: 1.1rem;
+  border-left: 4px solid var(--kerf);
+}
+
+.totals dt {
+  color: var(--lily-color-fg-muted);
+}
+
+.totals dd {
+  margin: 0.25rem 0 0;
+  font-weight: 800;
+  font-size: 1.5rem;
+}
+
+.group p {
+  margin-top: 0.5rem;
+  color: var(--lily-color-fg-muted);
+}
+
+.group .scroll {
+  margin-top: 1rem;
+}
+
+.split {
+  display: grid;
+  gap: clamp(2rem, 5vw, 4rem);
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
+  align-items: start;
+}
+
+.split p,
+.split .lily-code-block {
+  margin-top: 1rem;
+}
+
+.plain {
+  list-style: none;
+  margin: 1rem 0 0;
+  padding: 0;
+  display: grid;
+  gap: 0.5rem;
+}
+
+.prompt {
+  margin: 1rem 0 0;
+  padding: 0.9rem 1.1rem;
+  border-left: 4px solid var(--kerf);
+  background: var(--lily-color-bg-surface);
+  border-radius: 0 0.5rem 0.5rem 0;
+  overflow-wrap: anywhere;
+}
+
+.prompt p {
+  margin: 0;
+}
+
+.verdicts {
+  margin: 1.5rem 0 0;
+  display: grid;
+  gap: 1rem 2.5rem;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.verdicts dt {
+  font-weight: 700;
+}
+
+.verdicts dd {
+  margin: 0.25rem 0 0;
+  color: var(--lily-color-fg-muted);
+}
+
+.findings .selector {
+  display: block;
+  overflow-wrap: anywhere;
+  font-size: 0.875rem;
+}
+
+.finding-message {
+  display: block;
+  margin-top: 0.3rem;
+  overflow-wrap: anywhere;
+}
+
+/* The labels repeat the column headings when each row is shown as a block on a narrow screen. */
+.cell-label {
+  display: none;
+}
+
+@media (max-width: 44rem) {
+  .cell-label {
+    display: inline;
+    color: var(--lily-color-fg-muted);
+  }
+
+  .findings tbody td {
+    margin-top: 0.4rem;
+    font-size: 1rem;
+    color: inherit;
+  }
+}
+
+.still {
+  margin-top: 1.5rem;
+  max-width: 75ch;
+}
+
+.samples {
+  display: grid;
+  gap: 0 2.5rem;
+  grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr);
+}
+
+.samples .lily-code-block,
+h3 + .lily-code-block {
+  margin-top: 0.75rem;
+}
+
+/* Long lines of returned data wrap, so that no code block has to be scrolled sideways. */
+.samples .lily-code-block :is(pre, code),
+h3 + .lily-code-block :is(pre, code) {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.caution--wide {
+  max-width: 62ch;
+  margin-top: 1.5rem;
+}
+
+.next {
+  margin-top: 2rem;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem 1.75rem;
+  align-items: center;
+}
+
+.next > a:not(.lily-button) {
+  color: var(--band-bark-link);
+  padding-block: 0.7rem;
+}
+
+@media (max-width: 62rem) {
+  .split,
+  .samples,
+  .verdicts {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .totals {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 36rem) {
+  .totals {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* A criterion's name can be long, so it may wrap, unlike a tool's name. */
+.findings th[scope="row"] {
+  white-space: normal;
+  min-width: 11rem;
+}
+
+/* On the dark band the usual focus ring is hard to see, so it takes the colour of the text there. */
+.band--bark :is(a, button):focus-visible {
+  outline: 3px solid var(--band-bark-fg);
+  outline-offset: 3px;
+}
+
+/* A code block can take focus so that it can be scrolled with the keyboard. Show where focus is, inside its edge. */
+.lily-code-block pre:focus-visible {
+  outline: 3px solid var(--lily-color-focus-ring);
+  outline-offset: -3px;
+}
+
+/* A long caption wraps instead of making its table wider. */
+.numbers caption {
+  white-space: normal;
+}
+
+.numbers--statuses thead th {
+  white-space: nowrap;
+}
+
+/* What the agent was asked to do, under the name of the page. */
+.numbers .task {
+  display: block;
+  font-weight: 400;
+  color: var(--lily-color-fg-muted);
+}
+
+.numbers--tokens {
+  min-width: 56rem;
+}
