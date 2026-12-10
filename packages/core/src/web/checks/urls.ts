@@ -2,9 +2,31 @@ import type { Level, WcagVersion } from "../../criteria.js";
 import { tr } from "../../i18n.js";
 import { summarize, type CheckResult, type Finding } from "../../types.js";
 import { CORE_VERSION } from "../../version.js";
-import { assertAllowedUrl, assertSupported, watchingUrlChanges } from "../page.js";
-import { cleanUrl, collectSiteUrls, groupCandidates, LIST_UP_TO, onlySchemeUpgraded, urlKey, type Candidate, type CandidateGroup, type CollectOptions } from "../siteScope.js";
-import { auditPage, limitToLevel, type CriterionRow, type CriterionStatus, type Judgment, type Verdict } from "./audit.js";
+import {
+  assertAllowedUrl,
+  assertSupported,
+  errorPageNote,
+  watchingUrlChanges,
+} from "../page.js";
+import {
+  cleanUrl,
+  collectSiteUrls,
+  groupCandidates,
+  LIST_UP_TO,
+  onlySchemeUpgraded,
+  urlKey,
+  type Candidate,
+  type CandidateGroup,
+  type CollectOptions,
+} from "../siteScope.js";
+import {
+  auditPage,
+  limitToLevel,
+  type CriterionRow,
+  type CriterionStatus,
+  type Judgment,
+  type Verdict,
+} from "./audit.js";
 import { comparePages, takeSnapshot, type PageSnapshot } from "./site.js";
 
 export interface SiteUrlsResult {
@@ -19,7 +41,9 @@ export interface SiteUrlsResult {
 }
 
 /** 検査する URL の候補を集めて返す。検査はしない。 */
-export async function listSiteUrls(options: CollectOptions): Promise<SiteUrlsResult> {
+export async function listSiteUrls(
+  options: CollectOptions,
+): Promise<SiteUrlsResult> {
   assertSupported("list_site_urls");
   const collected = await collectSiteUrls(options);
   const { candidates } = collected;
@@ -39,10 +63,20 @@ export async function listSiteUrls(options: CollectOptions): Promise<SiteUrlsRes
     );
   }
   if (candidates.some((candidate) => candidate.disallowed)) {
-    notes.push(tr("disallowed の付いた URL は、robots.txt が拒んでいるものです。", "URLs marked disallowed are ones that robots.txt disallows."));
+    notes.push(
+      tr(
+        "disallowed の付いた URL は、robots.txt が拒んでいるものです。",
+        "URLs marked disallowed are ones that robots.txt disallows.",
+      ),
+    );
   }
-  const base = { start: collected.start, total: candidates.length, truncated: collected.truncated };
-  if (candidates.length <= LIST_UP_TO) return { ...base, urls: candidates, notes };
+  const base = {
+    start: collected.start,
+    total: candidates.length,
+    truncated: collected.truncated,
+  };
+  if (candidates.length <= LIST_UP_TO)
+    return { ...base, urls: candidates, notes };
   notes.push(
     tr(
       `候補が ${LIST_UP_TO} 件を超えたので、パスの形ごとにまとめました。examples は、その形の URL の例です。`,
@@ -79,7 +113,12 @@ export interface AuditUrlsOptions {
  * - could_not_open: 開けなかった
  * - not_audited: 予算を使い切ったので、検査していない
  */
-export type UrlOutcome = "audited" | "duplicate_of" | "redirected_out_of_scope" | "could_not_open" | "not_audited";
+export type UrlOutcome =
+  | "audited"
+  | "duplicate_of"
+  | "redirected_out_of_scope"
+  | "could_not_open"
+  | "not_audited";
 
 export interface UrlFinding extends Finding {
   /** 指摘が見つかった状態。initial は、ページを開いたままの状態。部品を押して現れた内容なら、その部品 */
@@ -98,7 +137,11 @@ export interface UrlResult {
   title?: string;
   /** 主たる応答の HTTP ステータス。400 以上なら、検査したのはエラーのページ */
   status?: number;
-  conformance?: { verdict: Verdict; explanation: string; counts: Record<CriterionStatus, number> };
+  conformance?: {
+    verdict: Verdict;
+    explanation: string;
+    counts: Record<CriterionStatus, number>;
+  };
   /** 不適合、要確認、判断が必要、のいずれかの達成基準。ほかの状態は counts で数だけ分かる。 */
   criteria?: CriterionRow[];
   findings?: UrlFinding[];
@@ -130,7 +173,16 @@ const OPEN_STATUSES: CriterionStatus[] = ["fail", "review", "needs_judgment"];
 export function lowerChanged(results: CheckResult[]): CheckResult[] {
   return results.map((result) => {
     if (!result.urlChanged) return result;
-    const findings = result.findings.map((finding): Finding => (finding.severity === "fail" ? { ...finding, severity: "review", details: { ...finding.details, loweredBecauseUrlChanged: true } } : finding));
+    const findings = result.findings.map(
+      (finding): Finding =>
+        finding.severity === "fail"
+          ? {
+              ...finding,
+              severity: "review",
+              details: { ...finding.details, loweredBecauseUrlChanged: true },
+            }
+          : finding,
+    );
     return {
       ...result,
       findings,
@@ -147,12 +199,18 @@ export function lowerChanged(results: CheckResult[]): CheckResult[] {
 }
 
 /** 渡された URL だけを 1 つずつ検査し、URL ごとの結果を返す。リンクはたどらない。 */
-export async function auditUrls(options: AuditUrlsOptions): Promise<AuditUrlsResult> {
+export async function auditUrls(
+  options: AuditUrlsOptions,
+): Promise<AuditUrlsResult> {
   assertSupported("audit_urls");
   const level = options.level ?? "AA";
   const version = options.wcag ?? "2.2";
-  const budgetMs = Math.max(0, Math.min(options.budgetMinutes ?? 15, 60)) * 60_000;
-  const wait = { waitForSelector: options.waitForSelector, waitMs: options.waitMs };
+  const budgetMs =
+    Math.max(0, Math.min(options.budgetMinutes ?? 15, 60)) * 60_000;
+  const wait = {
+    waitForSelector: options.waitForSelector,
+    waitMs: options.waitMs,
+  };
   const notes: string[] = [];
 
   // 開く前に、すべての URL が開いてよい範囲にあることを確かめる。1 つでも外れていれば、何も開かない。
@@ -160,9 +218,13 @@ export async function auditUrls(options: AuditUrlsOptions): Promise<AuditUrlsRes
   for (const raw of options.urls) {
     const url = cleanUrl(assertAllowedUrl(raw).href) ?? raw;
     const key = urlKey(url);
-    if (!targets.some((target) => target.key === key)) targets.push({ url, key });
+    if (!targets.some((target) => target.key === key))
+      targets.push({ url, key });
   }
-  if (targets.length === 0) throw new Error(tr("検査する URL がありません。", "There is no URL to audit."));
+  if (targets.length === 0)
+    throw new Error(
+      tr("検査する URL がありません。", "There is no URL to audit."),
+    );
   if (targets.length > MAX_URLS) {
     throw new Error(
       tr(
@@ -172,7 +234,12 @@ export async function auditUrls(options: AuditUrlsOptions): Promise<AuditUrlsRes
     );
   }
   if (targets.length < options.urls.length) {
-    notes.push(tr(`同じページを指す URL が ${options.urls.length - targets.length} 件あったので、1 つにまとめました。`, `${options.urls.length - targets.length} URL(s) pointed to the same page as another and were merged.`));
+    notes.push(
+      tr(
+        `同じページを指す URL が ${options.urls.length - targets.length} 件あったので、1 つにまとめました。`,
+        `${options.urls.length - targets.length} URL(s) pointed to the same page as another and were merged.`,
+      ),
+    );
   }
   const keys = new Set(targets.map((target) => target.key));
   const same = (before: string, after: string): boolean => {
@@ -189,22 +256,49 @@ export async function auditUrls(options: AuditUrlsOptions): Promise<AuditUrlsRes
   for (const target of targets) {
     // 予算を見るのは、ページとページの間だけ。1 ページの検査が残りの予算を超えることはある。最初の URL は必ず調べる。
     if (pages.length > 0 && Date.now() - started >= budgetMs) {
-      pages.push({ requestedUrl: target.url, outcome: "not_audited", reason: "budget" });
+      pages.push({
+        requestedUrl: target.url,
+        outcome: "not_audited",
+        reason: "budget",
+      });
       continue;
     }
     let snapshot: PageSnapshot;
     try {
       snapshot = await takeSnapshot({ url: target.url, ...wait });
     } catch (error) {
-      pages.push({ requestedUrl: target.url, outcome: "could_not_open", reason: error instanceof Error ? (error.message.split("\n")[0] ?? "") : String(error) });
+      pages.push({
+        requestedUrl: target.url,
+        outcome: "could_not_open",
+        reason:
+          error instanceof Error
+            ? (error.message.split("\n")[0] ?? "")
+            : String(error),
+      });
       continue;
     }
     // 着いた先が、求めた URL と違うページなら、付いていかない。http から https に上がっただけのときは、同じページとみなす。
     const finalUrl = snapshot.landedAt ?? snapshot.url;
     const finalKey = urlKey(finalUrl);
     if (finalKey !== target.key && !onlySchemeUpgraded(target.key, finalKey)) {
-      const other = targets.find((each) => each.key === finalKey || onlySchemeUpgraded(each.key, finalKey));
-      pages.push(other && keys.has(other.key) ? { requestedUrl: target.url, outcome: "duplicate_of", finalUrl, duplicateOf: other.url } : { requestedUrl: target.url, outcome: "redirected_out_of_scope", finalUrl });
+      const other = targets.find(
+        (each) =>
+          each.key === finalKey || onlySchemeUpgraded(each.key, finalKey),
+      );
+      pages.push(
+        other && keys.has(other.key)
+          ? {
+              requestedUrl: target.url,
+              outcome: "duplicate_of",
+              finalUrl,
+              duplicateOf: other.url,
+            }
+          : {
+              requestedUrl: target.url,
+              outcome: "redirected_out_of_scope",
+              finalUrl,
+            },
+      );
       continue;
     }
 
@@ -232,19 +326,27 @@ export async function auditUrls(options: AuditUrlsOptions): Promise<AuditUrlsRes
       );
       const findings: UrlFinding[] = audit.results.flatMap((result) =>
         result.findings.map((finding): UrlFinding => {
-          const pressed = (finding.details as { state?: { trigger: string; name: string; kind: string } } | undefined)?.state;
+          const pressed = (
+            finding.details as
+              | { state?: { trigger: string; name: string; kind: string } }
+              | undefined
+          )?.state;
           return { ...finding, state: pressed ?? "initial" };
         }),
       );
-      const urlChanges = audit.results.flatMap((result) => (result.urlChanged ? [{ check: result.check, ...result.urlChanged }] : []));
-      const pageNotes = [...new Set(audit.results.flatMap((result) => result.notes ?? []))];
+      const urlChanges = audit.results.flatMap((result) =>
+        result.urlChanged
+          ? [{ check: result.check, ...result.urlChanged }]
+          : [],
+      );
+      const pageNotes = [
+        ...new Set(audit.results.flatMap((result) => result.notes ?? [])),
+      ];
       if (snapshot.status !== undefined && snapshot.status >= 400) {
-        pageNotes.unshift(
-          tr(
-            `このページは HTTP ${snapshot.status} で返されました。検査したのは、エラーのページです。URL が正しいかを確かめてください。`,
-            `This page was answered with HTTP ${snapshot.status}. What was audited is the error page. Check that the URL is right.`,
-          ),
-        );
+        const note = errorPageNote(snapshot.status);
+        const at = pageNotes.indexOf(note);
+        if (at >= 0) pageNotes.splice(at, 1);
+        pageNotes.unshift(note);
       }
       pages.push({
         requestedUrl: target.url,
@@ -253,24 +355,42 @@ export async function auditUrls(options: AuditUrlsOptions): Promise<AuditUrlsRes
         title: snapshot.title,
         ...(snapshot.status !== undefined ? { status: snapshot.status } : {}),
         conformance: audit.conformance,
-        criteria: audit.criteria.filter((row) => OPEN_STATUSES.includes(row.status)),
+        criteria: audit.criteria.filter((row) =>
+          OPEN_STATUSES.includes(row.status),
+        ),
         findings,
         urlChanges,
         ...(pageNotes.length > 0 ? { notes: pageNotes } : {}),
       });
       snapshots.push({ ...snapshot, url: target.url });
     } catch (error) {
-      pages.push({ requestedUrl: target.url, outcome: "could_not_open", finalUrl, reason: error instanceof Error ? (error.message.split("\n")[0] ?? "") : String(error) });
+      pages.push({
+        requestedUrl: target.url,
+        outcome: "could_not_open",
+        finalUrl,
+        reason:
+          error instanceof Error
+            ? (error.message.split("\n")[0] ?? "")
+            : String(error),
+      });
     }
   }
 
   const crossPage = limitToLevel(comparePages(snapshots), level);
-  const count = (outcome: UrlOutcome): number => pages.filter((page) => page.outcome === outcome).length;
-  const byCriterion = new Map<string, { sc: string; fail: string[]; review: string[] }>();
+  const count = (outcome: UrlOutcome): number =>
+    pages.filter((page) => page.outcome === outcome).length;
+  const byCriterion = new Map<
+    string,
+    { sc: string; fail: string[]; review: string[] }
+  >();
   for (const page of pages) {
     for (const row of page.criteria ?? []) {
       if (row.status !== "fail" && row.status !== "review") continue;
-      const entry = byCriterion.get(row.id) ?? { sc: row.id, fail: [], review: [] };
+      const entry = byCriterion.get(row.id) ?? {
+        sc: row.id,
+        fail: [],
+        review: [],
+      };
       entry[row.status].push(page.requestedUrl);
       byCriterion.set(row.id, entry);
     }
@@ -310,16 +430,43 @@ export async function auditUrls(options: AuditUrlsOptions): Promise<AuditUrlsRes
 
   return {
     coreVersion: CORE_VERSION,
-    target: tr(`WCAG ${version} レベル ${level}`, `WCAG ${version} Level ${level}`),
+    target: tr(
+      `WCAG ${version} レベル ${level}`,
+      `WCAG ${version} Level ${level}`,
+    ),
     pages,
     crossPage,
     summary: {
-      pages: { audited: count("audited"), duplicate_of: count("duplicate_of"), redirected_out_of_scope: count("redirected_out_of_scope"), could_not_open: count("could_not_open"), not_audited: count("not_audited") },
-      counts: {
-        fail: audited.reduce((n, page) => n + (page.findings ?? []).filter((finding) => finding.severity === "fail").length, 0) + crossPage.summary.fail,
-        review: audited.reduce((n, page) => n + (page.findings ?? []).filter((finding) => finding.severity === "review").length, 0) + crossPage.summary.review,
+      pages: {
+        audited: count("audited"),
+        duplicate_of: count("duplicate_of"),
+        redirected_out_of_scope: count("redirected_out_of_scope"),
+        could_not_open: count("could_not_open"),
+        not_audited: count("not_audited"),
       },
-      byCriterion: [...byCriterion.values()].sort((a, b) => a.sc.localeCompare(b.sc, undefined, { numeric: true })),
+      counts: {
+        fail:
+          audited.reduce(
+            (n, page) =>
+              n +
+              (page.findings ?? []).filter(
+                (finding) => finding.severity === "fail",
+              ).length,
+            0,
+          ) + crossPage.summary.fail,
+        review:
+          audited.reduce(
+            (n, page) =>
+              n +
+              (page.findings ?? []).filter(
+                (finding) => finding.severity === "review",
+              ).length,
+            0,
+          ) + crossPage.summary.review,
+      },
+      byCriterion: [...byCriterion.values()].sort((a, b) =>
+        a.sc.localeCompare(b.sc, undefined, { numeric: true }),
+      ),
     },
     notes,
   };

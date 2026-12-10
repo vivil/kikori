@@ -2,9 +2,21 @@ import { tr } from "../i18n.js";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
-import type { Browser, BrowserContext, BrowserContextOptions, Page, WebSocketRoute } from "playwright";
+import type {
+  Browser,
+  BrowserContext,
+  BrowserContextOptions,
+  Page,
+  WebSocketRoute,
+} from "playwright";
 import { installHelpers, type ElementInfo } from "./helpers.js";
-import { filterStorageState, getWebSettings, isFrameHostAllowed, isHostAllowed, type StorageState } from "./settings.js";
+import {
+  filterStorageState,
+  getWebSettings,
+  isFrameHostAllowed,
+  isHostAllowed,
+  type StorageState,
+} from "./settings.js";
 
 export interface PageOptions {
   url: string;
@@ -50,7 +62,10 @@ export interface OpenedBrowser {
  */
 export interface Platform {
   /** 検査に使うブラウザを開く。url は検査するページ、viewport は検査が求める表示の大きさ。 */
-  open(request: { url: URL; viewport: { width: number; height: number } }): Promise<OpenedBrowser>;
+  open(request: {
+    url: URL;
+    viewport: { width: number; height: number };
+  }): Promise<OpenedBrowser>;
   /** file: の URL を開けるか */
   opensFiles: boolean;
   /** file: の URL を、開いてよい実体の URL に直す。開けないときは例外を投げる。 */
@@ -70,14 +85,23 @@ export function setPlatform(next: Platform): void {
 }
 
 export function getPlatform(): Platform {
-  if (!platform) throw new Error("No platform has been set. Call setPlatform() before running a check.");
+  if (!platform)
+    throw new Error(
+      "No platform has been set. Call setPlatform() before running a check.",
+    );
   return platform;
 }
 
 /** このプラットフォームで使えない検査なら、理由を添えて断る。 */
 export function assertSupported(tool: string): void {
   const why = getPlatform().unsupported.get(tool);
-  if (why) throw new Error(tr(`${tool} は、このブラウザでの検査には対応していません。${why()}`, `${tool} is not supported in this browser. ${why()}`));
+  if (why)
+    throw new Error(
+      tr(
+        `${tool} は、このブラウザでの検査には対応していません。${why()}`,
+        `${tool} is not supported in this browser. ${why()}`,
+      ),
+    );
 }
 
 const ALLOWED_PROTOCOLS = new Set(["http:", "https:", "file:"]);
@@ -95,24 +119,81 @@ export function assertAllowedUrl(raw: string): URL {
   try {
     url = new URL(raw);
   } catch {
-    throw new Error(tr(`URL として解釈できません: ${raw}`, `Not a valid URL: ${raw}`));
+    throw new Error(
+      tr(`URL として解釈できません: ${raw}`, `Not a valid URL: ${raw}`),
+    );
   }
   if (!ALLOWED_PROTOCOLS.has(url.protocol)) {
-    throw new Error(tr(`対応していない URL スキームです: ${url.protocol} (http / https / file のみ)`, `Unsupported URL scheme: ${url.protocol} (only http, https and file)`));
+    throw new Error(
+      tr(
+        `対応していない URL スキームです: ${url.protocol} (http / https / file のみ)`,
+        `Unsupported URL scheme: ${url.protocol} (only http, https and file)`,
+      ),
+    );
   }
   if (url.protocol === "file:") return getPlatform().resolveFile(url);
   if (!isHostAllowed(url)) throw new Error(hostNotAllowed(url));
   return url;
 }
 
+/** エラーの応答で返ってきたページを、検査してよいかどうか。よいのは、求められたときだけ。 */
+const errorPages = new AsyncLocalStorage<boolean>();
+
+/**
+ * この中で開くページについて、HTTP の状態が 400 以上の応答でも検査するかどうかを決める。
+ * 既定では検査しない。エラーのページを検査した結果を、目的のページの結果と取り違えないようにするため。
+ * エラーのページそのものを検査したいときに、allow を true にする。
+ */
+export function allowingErrorPages<T>(
+  allow: boolean,
+  run: () => Promise<T>,
+): Promise<T> {
+  return errorPages.run(allow, run);
+}
+
+/** エラーのページを検査したときに、結果へ添える注記。 */
+export function errorPageNote(status: number): string {
+  return tr(
+    `このページは HTTP ${status} で返されました。検査したのは、エラーのページです。URL が正しいかを確かめてください。`,
+    `This page was answered with HTTP ${status}. What was audited is the error page. Check that the URL is right.`,
+  );
+}
+
+/** 注記が、エラーのページを検査したことを伝えるものかどうか。 */
+export function isErrorPageNote(note: string): boolean {
+  const status = /HTTP (\d{3})/.exec(note)?.[1];
+  return status !== undefined && errorPageNote(Number(status)) === note;
+}
+
+/** ページがエラーの応答で返ってきたので、検査しなかった。 */
+export class ErrorPageError extends Error {
+  constructor(
+    readonly url: string,
+    readonly status: number,
+  ) {
+    super(
+      tr(
+        `${url} は HTTP ${status} で返されました。表示されているのはエラーのページなので、検査しませんでした。URL が正しいか、このコンピューターからのアクセスが断られていないかを確かめてください。エラーのページそのものを検査するには、allowErrorPage を true にしてください。`,
+        `${url} was answered with HTTP ${status}. What is shown is an error page, so it was not checked. Check that the URL is right and that access from this computer is not refused. To check the error page itself, set allowErrorPage to true.`,
+      ),
+    );
+    this.name = "ErrorPageError";
+  }
+}
+
 /** 検査の間にページの URL が変わったかを、見張るかどうか。見張るのは、求められたときだけ。 */
-const urlWatch = new AsyncLocalStorage<{ same: (before: string, after: string) => boolean }>();
+const urlWatch = new AsyncLocalStorage<{
+  same: (before: string, after: string) => boolean;
+}>();
 
 /**
  * この中で行う検査について、検査の間にページの URL が変わったら、その検査の結果に urlChanged を付ける。
  * same は、2 つの URL を同じページとみなすかを決める。
  */
-export function watchingUrlChanges<T>(same: (before: string, after: string) => boolean, run: () => Promise<T>): Promise<T> {
+export function watchingUrlChanges<T>(
+  same: (before: string, after: string) => boolean,
+  run: () => Promise<T>,
+): Promise<T> {
   return urlWatch.run({ same }, run);
 }
 
@@ -130,7 +211,8 @@ export function isNetworkFrozen(page: Page): boolean {
 
 export function freezeNetwork(page: Page): void {
   frozen.add(page);
-  for (const socket of socketsOf.get(page) ?? []) void socket.close({ code: 1001, reason: "frozen" }).catch(() => undefined);
+  for (const socket of socketsOf.get(page) ?? [])
+    void socket.close({ code: 1001, reason: "frozen" }).catch(() => undefined);
 }
 
 /** 最上位のフレームの移動で、まだ応答が届いていないもの。ページごとに 1 つ覚える。 */
@@ -144,7 +226,8 @@ async function awaitPendingMove(page: Page): Promise<boolean> {
   const pending = pendingMoves.get(page);
   if (!pending || pending.request === null) return false;
   const until = Date.now() + 5000;
-  while (pending.request !== null && Date.now() < until) await page.waitForTimeout(25);
+  while (pending.request !== null && Date.now() < until)
+    await page.waitForTimeout(25);
   // 待っても終わらない移動は、文書を替えないものとみなして、忘れる。
   pending.request = null;
   return true;
@@ -162,12 +245,17 @@ async function settle(page: Page, timeout: number): Promise<void> {
       if (attempt < 4 && (await awaitPendingMove(page))) continue;
       // すぐに移動する指定があれば、移動が始まるのを少しだけ待つ。
       const delay = await page.evaluate(() => {
-        const content = document.querySelector('meta[http-equiv="refresh" i]')?.getAttribute("content") ?? "";
+        const content =
+          document
+            .querySelector('meta[http-equiv="refresh" i]')
+            ?.getAttribute("content") ?? "";
         const match = /^\s*(\d+(?:\.\d+)?)\s*[;,]/.exec(content);
         return match ? Number(match[1]) : null;
       });
       if (delay !== null && delay <= 1 && attempt === 0) {
-        await page.waitForEvent("framenavigated", { timeout: delay * 1000 + 1500 }).catch(() => undefined);
+        await page
+          .waitForEvent("framenavigated", { timeout: delay * 1000 + 1500 })
+          .catch(() => undefined);
         continue;
       }
       await page.evaluate(installHelpers);
@@ -192,7 +280,10 @@ async function settle(page: Page, timeout: number): Promise<void> {
  * 要求が、このページの最上位のフレームのものか。新しく開いたウィンドウや、できたばかりの iframe の最初の要求は、
  * フレームができる前に届き、frame() が例外を投げる。そうした要求は、このページの最上位のものではない。
  */
-export function isMainFrameRequest(page: Page, request: { frame(): unknown }): boolean {
+export function isMainFrameRequest(
+  page: Page,
+  request: { frame(): unknown },
+): boolean {
   try {
     return request.frame() === page.mainFrame();
   } catch {
@@ -218,19 +309,24 @@ const homes = new WeakMap<Page, { url: string; timeout: number }>();
  */
 export async function reopenPage(page: Page): Promise<void> {
   const home = homes.get(page);
-  if (!home) throw new Error("reopenPage() can only be used on a page opened by withPage().");
+  if (!home)
+    throw new Error(
+      "reopenPage() can only be used on a page opened by withPage().",
+    );
   await page.goto(home.url, { waitUntil: "load", timeout: home.timeout });
   await settle(page, home.timeout);
 }
 
 /** ページの移動で、問い合わせの相手がいなくなったときのエラーか。 */
-const NAVIGATION_ERRORS = /Execution context was destroyed|because of a navigation|interrupted by another navigation|Cannot find context with specified id|Inspected target navigated or closed|Frame was detached|Target closed/i;
+const NAVIGATION_ERRORS =
+  /Execution context was destroyed|because of a navigation|interrupted by another navigation|Cannot find context with specified id|Inspected target navigated or closed|Frame was detached|Target closed/i;
 
 /**
  * ページの移動で、問い合わせの相手がいなくなったときのエラーか。
  * Playwright と Chromium が、移動の途中の問い合わせに返す文言だけを数える。navigator のような語を含むだけの失敗は、数えない。
  */
-export const isNavigationError = (error: unknown): boolean => error instanceof Error && NAVIGATION_ERRORS.test(error.message);
+export const isNavigationError = (error: unknown): boolean =>
+  error instanceof Error && NAVIGATION_ERRORS.test(error.message);
 
 /**
  * いまの文書が、検査の準備をした文書と別のものに替わっているか。
@@ -265,7 +361,10 @@ export class PageMovedError extends Error {
     cause?: unknown,
   ) {
     // cause は、移動のせいで失敗した問い合わせ。失敗はしなかったが、終えたときに文書が替わっていた場合は、付かない。
-    const detail = cause === undefined ? "" : ` (${cause instanceof Error ? cause.message.split("\n")[0] : String(cause)})`;
+    const detail =
+      cause === undefined
+        ? ""
+        : ` (${cause instanceof Error ? cause.message.split("\n")[0] : String(cause)})`;
     super(
       tr(
         `検査の途中で、ページが自分から別の文書へ移りました (${from} から ${to})。読み込み直しも含みます。このため、検査を終えられませんでした${detail}。`,
@@ -335,25 +434,61 @@ function holdInPage(binding: string): void {
   /** 処理が遅らせた移動を、元のイベントに結び付けてよい長さ。これより後の移動は、時間制限のように別の原因と区別できない。 */
   const DELAY_MS = 1000;
   const dispatching: (Cause & { event: Event })[] = [];
-  const state: { inherited: Cause | null; deferred: (Cause & { path: string; at: number }) | null } = { inherited: null, deferred: null };
-  const TYPES = ["focus", "focusin", "blur", "focusout", "input", "change", "click", "keydown", "keypress", "keyup", "pointerdown", "pointerup", "mousedown", "mouseup", "pointerover", "pointerenter", "pointermove", "mouseover", "mouseenter", "mousemove"];
+  const state: {
+    inherited: Cause | null;
+    deferred: (Cause & { path: string; at: number }) | null;
+  } = { inherited: null, deferred: null };
+  const TYPES = [
+    "focus",
+    "focusin",
+    "blur",
+    "focusout",
+    "input",
+    "change",
+    "click",
+    "keydown",
+    "keypress",
+    "keyup",
+    "pointerdown",
+    "pointerup",
+    "mousedown",
+    "mouseup",
+    "pointerover",
+    "pointerenter",
+    "pointermove",
+    "mouseover",
+    "mouseenter",
+    "mousemove",
+  ];
   // 関数の名前は、検査が自分で置いた処理を見分ける目印になる (OWN_LISTENER)。
   function kikoriHoldWatch(event: Event): void {
     dispatching.push({ type: event.type, target: event.target, event });
   }
-  for (const type of TYPES) window.addEventListener(type, kikoriHoldWatch, true);
+  for (const type of TYPES)
+    window.addEventListener(type, kikoriHoldWatch, true);
   /** いま処理の途中にあるイベントのうち、いちばん外側のもの。利用者の操作にいちばん近い。 */
   const cause = (): Cause | null => {
     // 配り終えたイベントは、eventPhase が NONE に戻る。
-    const live = dispatching.filter((each) => each.event.eventPhase !== Event.NONE);
+    const live = dispatching.filter(
+      (each) => each.event.eventPhase !== Event.NONE,
+    );
     dispatching.splice(0, dispatching.length, ...live);
     return state.inherited ?? live[0] ?? null;
   };
   // イベントの処理がタイマーで少しだけ遅らせた移動は、そのイベントが原因。
-  const timeout = window.setTimeout as unknown as (this: Window, ...args: unknown[]) => number;
-  window.setTimeout = function (this: unknown, handler: TimerHandler, delay?: number, ...rest: unknown[]): number {
+  const timeout = window.setTimeout as unknown as (
+    this: Window,
+    ...args: unknown[]
+  ) => number;
+  window.setTimeout = function (
+    this: unknown,
+    handler: TimerHandler,
+    delay?: number,
+    ...rest: unknown[]
+  ): number {
     const from = cause();
-    if (!from || typeof handler !== "function" || (delay ?? 0) > DELAY_MS) return timeout.call(window, handler, delay, ...rest);
+    if (!from || typeof handler !== "function" || (delay ?? 0) > DELAY_MS)
+      return timeout.call(window, handler, delay, ...rest);
     const wrapped = function (this: unknown, ...args: unknown[]): unknown {
       const outer = state.inherited;
       state.inherited = from;
@@ -373,18 +508,53 @@ function holdInPage(binding: string): void {
       return "";
     }
   };
-  const report = (window as unknown as Record<string, ((attempt: HeldInPage) => Promise<void>) | undefined>)[binding];
-  const tell = (from: Cause | null, url: string, method: string, held: boolean): void => {
+  const report = (
+    window as unknown as Record<
+      string,
+      ((attempt: HeldInPage) => Promise<void>) | undefined
+    >
+  )[binding];
+  const tell = (
+    from: Cause | null,
+    url: string,
+    method: string,
+    held: boolean,
+  ): void => {
     const el = from?.target instanceof Element ? from.target : null;
-    const type = from?.type === "focusin" ? "focus" : from?.type === "focusout" ? "blur" : (from?.type ?? null);
-    void report?.({ url, method, trigger: el ? type : null, target: el ? window.__kikori.describe(el) : null, held });
+    const type =
+      from?.type === "focusin"
+        ? "focus"
+        : from?.type === "focusout"
+          ? "blur"
+          : (from?.type ?? null);
+    void report?.({
+      url,
+      method,
+      trigger: el ? type : null,
+      target: el ? window.__kikori.describe(el) : null,
+      held,
+    });
   };
   // フォームの送信は、呼び出しのあとで始まる。呼び出したときのイベントを覚えておく。
   for (const name of ["submit", "requestSubmit"] as const) {
-    const original = HTMLFormElement.prototype[name] as (this: HTMLFormElement, ...args: unknown[]) => void;
-    HTMLFormElement.prototype[name] = function (this: HTMLFormElement, ...args: unknown[]): void {
+    const original = HTMLFormElement.prototype[name] as (
+      this: HTMLFormElement,
+      ...args: unknown[]
+    ) => void;
+    HTMLFormElement.prototype[name] = function (
+      this: HTMLFormElement,
+      ...args: unknown[]
+    ): void {
       const from = cause();
-      state.deferred = from ? { ...from, path: pathOf(Element.prototype.getAttribute.call(this, "action") ?? ""), at: performance.now() } : null;
+      state.deferred = from
+        ? {
+            ...from,
+            path: pathOf(
+              Element.prototype.getAttribute.call(this, "action") ?? "",
+            ),
+            at: performance.now(),
+          }
+        : null;
       return original.apply(this, args);
     };
   }
@@ -392,7 +562,8 @@ function holdInPage(binding: string): void {
   // 同じ文書の中で戻る場合 (history.pushState で積んだ履歴) は、文書が替わらないので、そのまま実行する。
   const go = History.prototype.go;
   const back = (delta: number): boolean => {
-    const entry = navigation.entries()[(navigation.currentEntry?.index ?? 0) + delta];
+    const entry =
+      navigation.entries()[(navigation.currentEntry?.index ?? 0) + delta];
     if (entry?.sameDocument) return false;
     tell(cause(), entry?.url ?? "about:blank", "GET", true);
     return true;
@@ -407,20 +578,41 @@ function holdInPage(binding: string): void {
   };
   const intercepted = new WeakSet<Event>();
   const intercept = NavigateEvent.prototype.intercept;
-  NavigateEvent.prototype.intercept = function (this: NavigateEvent, ...args: Parameters<typeof intercept>): void {
+  NavigateEvent.prototype.intercept = function (
+    this: NavigateEvent,
+    ...args: Parameters<typeof intercept>
+  ): void {
     intercepted.add(this);
     return intercept.apply(this, args);
   };
   navigation.addEventListener("navigate", (event) => {
-    if (event.hashChange || event.destination.sameDocument || event.downloadRequest !== null || intercepted.has(event)) return;
+    if (
+      event.hashChange ||
+      event.destination.sameDocument ||
+      event.downloadRequest !== null ||
+      intercepted.has(event)
+    )
+      return;
     let from = cause();
     const waiting = state.deferred;
-    if (!from && waiting && performance.now() - waiting.at <= DELAY_MS && event.navigationType !== "traverse" && (event.formData !== null || pathOf(event.destination.url) === waiting.path)) {
+    if (
+      !from &&
+      waiting &&
+      performance.now() - waiting.at <= DELAY_MS &&
+      event.navigationType !== "traverse" &&
+      (event.formData !== null ||
+        pathOf(event.destination.url) === waiting.path)
+    ) {
       from = waiting;
       state.deferred = null;
     }
     if (event.cancelable) event.preventDefault();
-    tell(from, event.destination.url, event.formData ? "POST" : "GET", event.cancelable);
+    tell(
+      from,
+      event.destination.url,
+      event.formData ? "POST" : "GET",
+      event.cancelable,
+    );
   });
 }
 
@@ -441,7 +633,13 @@ const holds = new WeakMap<Page, HoldState>();
  * blockWrites を指定すると、GET 以外の要求も止めて、サーバー側のデータを変えない。
  * 同じページに 2 回目を呼ぶと、同じ見張りを返す。そのときの blockWrites と onAttempt も、以後は効く。
  */
-export async function holdNavigations(page: Page, options: { blockWrites?: boolean; onAttempt?: (attempt: NavigationAttempt) => void } = {}): Promise<NavigationHold> {
+export async function holdNavigations(
+  page: Page,
+  options: {
+    blockWrites?: boolean;
+    onAttempt?: (attempt: NavigationAttempt) => void;
+  } = {},
+): Promise<NavigationHold> {
   const existing = holds.get(page);
   if (existing) {
     existing.blockWrites ||= options.blockWrites === true;
@@ -453,7 +651,12 @@ export async function holdNavigations(page: Page, options: { blockWrites?: boole
   const attempts: NavigationAttempt[] = [];
   // ページのスクリプトが知らせを偽れないよう、知らせを受ける関数は、ページごとに違う名前で置く。
   const binding = `__kikoriHeld_${randomBytes(8).toString("hex")}`;
-  const state: HoldState = { hold: { attempts, reopen: async () => false }, binding, blockWrites: options.blockWrites === true, listeners: options.onAttempt ? [options.onAttempt] : [] };
+  const state: HoldState = {
+    hold: { attempts, reopen: async () => false },
+    binding,
+    blockWrites: options.blockWrites === true,
+    listeners: options.onAttempt ? [options.onAttempt] : [],
+  };
   const add = (attempt: NavigationAttempt): void => {
     attempts.push(attempt);
     for (const listener of state.listeners) listener(attempt);
@@ -474,12 +677,27 @@ export async function holdNavigations(page: Page, options: { blockWrites?: boole
   let reopening = false;
   await page.route("**/*", (route) => {
     const request = route.request();
-    if (request.isNavigationRequest() && isMainFrameRequest(page, request) && !reopening) {
-      add({ url: request.url(), method: request.method(), trigger: null, target: null, held: "request" });
+    if (
+      request.isNavigationRequest() &&
+      isMainFrameRequest(page, request) &&
+      !reopening
+    ) {
+      add({
+        url: request.url(),
+        method: request.method(),
+        trigger: null,
+        target: null,
+        held: "request",
+      });
       // 要求を捨てると、ブラウザのエラーの画面に置き換わる。
       return route.fulfill({ status: 204, body: "" });
     }
-    if (state.blockWrites && request.method() !== "GET" && request.method() !== "HEAD") return route.abort();
+    if (
+      state.blockWrites &&
+      request.method() !== "GET" &&
+      request.method() !== "HEAD"
+    )
+      return route.abort();
     // 起動時に決めた宛先の制限へ処理を引き継ぐ。
     return route.fallback();
   });
@@ -502,7 +720,8 @@ export async function holdNavigations(page: Page, options: { blockWrites?: boole
 
 /** 検査の結果に、利用者へ伝える補足を足す。 */
 function addNote(result: unknown, note: string): void {
-  if (typeof result !== "object" || result === null || Array.isArray(result)) return;
+  if (typeof result !== "object" || result === null || Array.isArray(result))
+    return;
   const target = result as { notes?: string[] };
   target.notes = [...(target.notes ?? []), note];
 }
@@ -511,7 +730,10 @@ function addNote(result: unknown, note: string): void {
  * ページを開いて検査関数を実行する。呼び出しごとにブラウザを開いて閉じるので、
  * 検査どうしが Cookie やフォーカス状態を引き継ぐことはない。
  */
-export async function withPage<T>(options: PageOptions, run: (page: Page) => Promise<T>): Promise<T> {
+export async function withPage<T>(
+  options: PageOptions,
+  run: (page: Page) => Promise<T>,
+): Promise<T> {
   const url = assertAllowedUrl(options.url);
   const timeout = options.timeoutMs ?? 30_000;
   let opened: OpenedBrowser | undefined;
@@ -521,7 +743,9 @@ export async function withPage<T>(options: PageOptions, run: (page: Page) => Pro
     const browser = opened.browser;
     const statePath = getWebSettings().storageState;
     const storageState = statePath
-      ? (filterStorageState(JSON.parse(readFileSync(statePath, "utf8")) as StorageState) as NonNullable<BrowserContextOptions["storageState"]>)
+      ? (filterStorageState(
+          JSON.parse(readFileSync(statePath, "utf8")) as StorageState,
+        ) as NonNullable<BrowserContextOptions["storageState"]>)
       : undefined;
     context = await browser.newContext({
       ...opened.context,
@@ -536,10 +760,15 @@ export async function withPage<T>(options: PageOptions, run: (page: Page) => Pro
     /** iframe が読み込んでよい URL か。data: や about:blank は親のページ自身の内容なので止めない。 */
     const frameAllowed = (target: URL): boolean => {
       if (allowsHere && !allowsHere(target)) return false;
-      if (/^https?:$/.test(target.protocol)) return isFrameHostAllowed(target, url);
+      if (/^https?:$/.test(target.protocol))
+        return isFrameHostAllowed(target, url);
       if (target.protocol !== "file:") return SAFE_SCHEMES.has(target.protocol);
       const frames = getWebSettings().allowedFrameHosts;
-      if (url.protocol !== "file:" || !(frames.includes("self") || frames.includes("*"))) return false;
+      if (
+        url.protocol !== "file:" ||
+        !(frames.includes("self") || frames.includes("*"))
+      )
+        return false;
       try {
         getPlatform().resolveFile(target);
         return true;
@@ -573,8 +802,12 @@ export async function withPage<T>(options: PageOptions, run: (page: Page) => Pro
      */
     const resourceAllowed = (target: URL): boolean => {
       if (allowsHere && !allowsHere(target)) return false;
-      if (/^(https?|wss?):$/.test(target.protocol)) return isHostAllowed(target);
-      if (target.protocol === "file:") return url.protocol === "file:" && getPlatform().fileResourceAllowed(target);
+      if (/^(https?|wss?):$/.test(target.protocol))
+        return isHostAllowed(target);
+      if (target.protocol === "file:")
+        return (
+          url.protocol === "file:" && getPlatform().fileResourceAllowed(target)
+        );
       return SAFE_SCHEMES.has(target.protocol);
     };
     const blockedResources = new Set<string>();
@@ -608,7 +841,9 @@ export async function withPage<T>(options: PageOptions, run: (page: Page) => Pro
       if (frozen.has(page)) return route.abort("blockedbyclient");
       if (!request.isNavigationRequest()) {
         if (resourceAllowed(target)) return route.fallback();
-        blockedResources.add(target.protocol === "file:" ? target.pathname : target.host);
+        blockedResources.add(
+          target.protocol === "file:" ? target.pathname : target.host,
+        );
         return route.abort("blockedbyclient");
       }
       // 新しく開いたウィンドウの最初の読み込みは、ウィンドウのフレームができる前に届く。そのときは frame() が例外を投げる。
@@ -623,7 +858,9 @@ export async function withPage<T>(options: PageOptions, run: (page: Page) => Pro
       }
       if (child) {
         if (frameAllowed(target)) return route.fallback();
-        blockedFrames.add(target.protocol === "file:" ? target.pathname : target.origin);
+        blockedFrames.add(
+          target.protocol === "file:" ? target.pathname : target.origin,
+        );
         return route.abort("blockedbyclient");
       }
       if (topAllowed(target)) return route.fallback();
@@ -656,7 +893,10 @@ export async function withPage<T>(options: PageOptions, run: (page: Page) => Pro
     created.on("page", (opened) => {
       if (opened === page) return;
       const early = earlyTargets.shift();
-      popups.push({ url: early ?? opened.url(), fromRequest: early !== undefined });
+      popups.push({
+        url: early ?? opened.url(),
+        fromRequest: early !== undefined,
+      });
       void opened.close().catch(() => undefined);
     });
     popupsOf.set(page, () => popups.map(({ url }) => ({ url })));
@@ -673,18 +913,28 @@ export async function withPage<T>(options: PageOptions, run: (page: Page) => Pro
         return;
       }
       if (isChild) {
-        if (!frameAllowed(target)) violation ??= tr(`iframe が、読み込みを許可していない ${target.protocol === "file:" ? target.pathname : target.host} に着きました。iframe の読み込みを許可するには、起動時のオプション --allow-frame-host で指定してください。`, `An iframe reached ${target.protocol === "file:" ? target.pathname : target.host}, which it is not allowed to load. To allow iframe loads, start the server with --allow-frame-host.`);
+        if (!frameAllowed(target))
+          violation ??= tr(
+            `iframe が、読み込みを許可していない ${target.protocol === "file:" ? target.pathname : target.host} に着きました。iframe の読み込みを許可するには、起動時のオプション --allow-frame-host で指定してください。`,
+            `An iframe reached ${target.protocol === "file:" ? target.pathname : target.host}, which it is not allowed to load. To allow iframe loads, start the server with --allow-frame-host.`,
+          );
       } else if (!topAllowed(target)) {
         violation ??= /^https?:$/.test(target.protocol)
           ? hostNotAllowed(target)
-          : tr(`ページが、開くことを許可していない場所 (${target.protocol === "file:" ? target.pathname : target.protocol}) へ移動しました。`, `The page moved to a location it is not allowed to open (${target.protocol === "file:" ? target.pathname : target.protocol}).`);
+          : tr(
+              `ページが、開くことを許可していない場所 (${target.protocol === "file:" ? target.pathname : target.protocol}) へ移動しました。`,
+              `The page moved to a location it is not allowed to open (${target.protocol === "file:" ? target.pathname : target.protocol}).`,
+            );
       }
     };
-    page.on("framenavigated", (frame) => watch(frame.url(), frame.parentFrame() !== null));
+    page.on("framenavigated", (frame) =>
+      watch(frame.url(), frame.parentFrame() !== null),
+    );
     // 読み込みの転送も、送る前の確認を通らない。許可したホストが一覧にないホストへ転送したら、
     // その中身が画面に写っているおそれがあるので、結果を返さない。
     page.on("request", (request) => {
-      if (request.redirectedFrom() === null || request.isNavigationRequest()) return;
+      if (request.redirectedFrom() === null || request.isNavigationRequest())
+        return;
       let target: URL;
       try {
         target = new URL(request.url());
@@ -701,7 +951,8 @@ export async function withPage<T>(options: PageOptions, run: (page: Page) => Pro
     // 最上位のフレームの移動は、応答が届いて文書が替わるか、文書を替えない応答で終わるまで、覚えておく。
     const pendingMove: { request: unknown } = { request: null };
     page.on("request", (request) => {
-      if (request.isNavigationRequest() && isMainFrameRequest(page, request)) pendingMove.request = request;
+      if (request.isNavigationRequest() && isMainFrameRequest(page, request))
+        pendingMove.request = request;
     });
     page.on("framenavigated", (frame) => {
       if (frame === page.mainFrame()) pendingMove.request = null;
@@ -715,7 +966,13 @@ export async function withPage<T>(options: PageOptions, run: (page: Page) => Pro
         .response()
         .then((response) => {
           // 中身のない応答では、ブラウザは移動をやめる。
-          if (pendingMove.request === request && (response === null || response.status() === 204 || response.status() === 205)) pendingMove.request = null;
+          if (
+            pendingMove.request === request &&
+            (response === null ||
+              response.status() === 204 ||
+              response.status() === 205)
+          )
+            pendingMove.request = null;
         })
         .catch(() => undefined);
     });
@@ -725,10 +982,17 @@ export async function withPage<T>(options: PageOptions, run: (page: Page) => Pro
       if (violation) throw new Error(violation);
     };
     if (options.beforeLoad) await options.beforeLoad(page);
-    await page.goto(url.href, { waitUntil: "load", timeout });
+    const response = await page.goto(url.href, { waitUntil: "load", timeout });
     assertStayed();
+    // file: の URL には応答が無い。転送されたときは、最後の応答の状態を見る。
+    const status = response?.status() ?? 0;
+    if (status >= 400 && errorPages.getStore() !== true)
+      throw new ErrorPageError(url.href, status);
     if (options.waitForSelector) {
-      await page.waitForSelector(options.waitForSelector, { state: "attached", timeout });
+      await page.waitForSelector(options.waitForSelector, {
+        state: "attached",
+        timeout,
+      });
     }
     if (options.waitMs) {
       await page.waitForTimeout(options.waitMs);
@@ -743,7 +1007,10 @@ export async function withPage<T>(options: PageOptions, run: (page: Page) => Pro
               `ページが、開いてよいホストに含まれない ${blockedTop.host} へすぐに移動しようとしました。移動した先を検査するには、起動時のオプション --allow-host で指定してください。`,
               `The page immediately tried to move to ${blockedTop.host}, which is not among the allowed hosts. To audit the destination, start the server with --allow-host.`,
             )
-          : tr("ページを読み込めませんでした。", "The page could not be loaded."),
+          : tr(
+              "ページを読み込めませんでした。",
+              "The page could not be loaded.",
+            ),
       );
     }
     assertStayed();
@@ -756,7 +1023,11 @@ export async function withPage<T>(options: PageOptions, run: (page: Page) => Pro
       for (let attempt = 0; options.holdMoves && attempt < 3; attempt++) {
         try {
           held = await holdNavigations(page);
-          if (!(await awaitPendingMove(page)) && !(await documentReplaced(page))) break;
+          if (
+            !(await awaitPendingMove(page)) &&
+            !(await documentReplaced(page))
+          )
+            break;
         } catch (error) {
           if (!isNavigationError(error)) throw error;
         }
@@ -771,22 +1042,45 @@ export async function withPage<T>(options: PageOptions, run: (page: Page) => Pro
       assertStayed();
       // ページが自分から別の文書へ移ると、検査の問い合わせは、相手を失うか、準備のない文書に届いて失敗する。
       // 原因が分かるように、移動のせいで終えられなかったことを伝える。
-      if (!(error instanceof PageMovedError) && (await documentReplaced(page))) throw new PageMovedError(startedAt, page.url(), error);
+      if (!(error instanceof PageMovedError) && (await documentReplaced(page)))
+        throw new PageMovedError(startedAt, page.url(), error);
       throw error;
     }
     assertStayed();
-    const allowed = typeof result === "object" && result !== null && accepted.has(result);
-    if (options.mustStay && !allowed && (await documentReplaced(page))) throw new PageMovedError(startedAt, page.url());
+    const allowed =
+      typeof result === "object" && result !== null && accepted.has(result);
+    if (options.mustStay && !allowed && (await documentReplaced(page)))
+      throw new PageMovedError(startedAt, page.url());
     // 検査の間に別の画面へ移っていたら、どちらの画面の結果かを決められない。そのことを結果に残す。
     const watching = urlWatch.getStore();
-    if (watching && typeof result === "object" && result !== null && "check" in result && !watching.same(startedAt, page.url())) {
-      (result as { urlChanged?: { from: string; to: string } }).urlChanged = { from: startedAt, to: page.url() };
+    if (
+      watching &&
+      typeof result === "object" &&
+      result !== null &&
+      "check" in result &&
+      !watching.same(startedAt, page.url())
+    ) {
+      (result as { urlChanged?: { from: string; to: string } }).urlChanged = {
+        from: startedAt,
+        to: page.url(),
+      };
     }
     // 結果の viewport は検査が求めた値なので、違う大きさで開いたときは実際の値に置き換える。
-    if (opened.viewport && typeof result === "object" && result !== null && "viewport" in result) (result as { viewport: unknown }).viewport = opened.viewport;
+    if (
+      opened.viewport &&
+      typeof result === "object" &&
+      result !== null &&
+      "viewport" in result
+    )
+      (result as { viewport: unknown }).viewport = opened.viewport;
     if (opened.note) addNote(result, opened.note);
+    if (status >= 400) {
+      addNote(result, errorPageNote(status));
+    }
     if (options.holdMoves === "note" && held && held.attempts.length > 0) {
-      const to = [...new Set(held.attempts.map((attempt) => attempt.url))].slice(0, 3).join(tr("、", ", "));
+      const to = [...new Set(held.attempts.map((attempt) => attempt.url))]
+        .slice(0, 3)
+        .join(tr("、", ", "));
       addNote(
         result,
         tr(
@@ -806,7 +1100,13 @@ export async function withPage<T>(options: PageOptions, run: (page: Page) => Pro
       );
     }
     if (blockedFrames.size > 0) {
-      addNote(result, tr(`iframe の読み込みを ${blockedFrames.size} 件止めました (${[...blockedFrames].slice(0, 5).join("、")})。iframe の中身は検査にも画像にも含まれていません。含めるには、起動時のオプション --allow-frame-host で指定してください。`, `Blocked ${blockedFrames.size} iframe load(s) (${[...blockedFrames].slice(0, 5).join(", ")}). Iframe content is not included in the checks or the screenshots. To include it, start the server with --allow-frame-host.`));
+      addNote(
+        result,
+        tr(
+          `iframe の読み込みを ${blockedFrames.size} 件止めました (${[...blockedFrames].slice(0, 5).join("、")})。iframe の中身は検査にも画像にも含まれていません。含めるには、起動時のオプション --allow-frame-host で指定してください。`,
+          `Blocked ${blockedFrames.size} iframe load(s) (${[...blockedFrames].slice(0, 5).join(", ")}). Iframe content is not included in the checks or the screenshots. To include it, start the server with --allow-frame-host.`,
+        ),
+      );
     }
     return result;
   } finally {

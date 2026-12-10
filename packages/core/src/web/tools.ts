@@ -17,34 +17,62 @@ import { checkTimeLimits } from "./checks/timing.js";
 import { auditUrls, listSiteUrls } from "./checks/urls.js";
 import { captureScreenshot, collectEvidence, judgeable } from "./evidence.js";
 import { tr } from "../i18n.js";
-import { getPlatform } from "./page.js";
+import { allowingErrorPages, getPlatform } from "./page.js";
 import { isExperimental, type Experimental } from "./settings.js";
 
 const annotations = { readOnlyHint: true, openWorldHint: true } as const;
 
-type Content = { type: "text"; text: string } | { type: "image"; data: string; mimeType: string };
+type Content =
+  | { type: "text"; text: string }
+  | { type: "image"; data: string; mimeType: string };
 type ToolResponse = { content: Content[]; isError?: boolean };
 
 function failure(error: unknown): ToolResponse {
   const message = error instanceof Error ? error.message : String(error);
-  return { content: [{ type: "text", text: tr(`実行できませんでした: ${message}`, `Could not run: ${message}`) }], isError: true };
+  return {
+    content: [
+      {
+        type: "text",
+        text: tr(
+          `実行できませんでした: ${message}`,
+          `Could not run: ${message}`,
+        ),
+      },
+    ],
+    isError: true,
+  };
 }
 
 async function respond(run: () => Promise<unknown>): Promise<ToolResponse> {
   try {
-    return { content: [{ type: "text", text: JSON.stringify(await run(), null, 2) }] };
+    return {
+      content: [{ type: "text", text: JSON.stringify(await run(), null, 2) }],
+    };
   } catch (error) {
     return failure(error);
   }
 }
 
-async function respondWithImages(run: () => Promise<{ body: unknown; images: { data: string; mimeType: string; description: string }[] }>): Promise<ToolResponse> {
+async function respondWithImages(
+  run: () => Promise<{
+    body: unknown;
+    images: { data: string; mimeType: string; description: string }[];
+  }>,
+): Promise<ToolResponse> {
   try {
     const { body, images } = await run();
-    const content: Content[] = [{ type: "text", text: JSON.stringify(body, null, 2) }];
+    const content: Content[] = [
+      { type: "text", text: JSON.stringify(body, null, 2) },
+    ];
     for (const image of images) {
       content.push(
-        { type: "text", text: tr(`スクリーンショット: ${image.description}`, `Screenshot: ${image.description}`) },
+        {
+          type: "text",
+          text: tr(
+            `スクリーンショット: ${image.description}`,
+            `Screenshot: ${image.description}`,
+          ),
+        },
         { type: "image", data: image.data, mimeType: image.mimeType },
       );
     }
@@ -58,11 +86,49 @@ async function respondWithImages(run: () => Promise<{ body: unknown; images: { d
 export function registerTools(server: McpServer): void {
   const platform = getPlatform();
   // 実験的な検査のツールは、起動時に有効にしたときだけ登録する。
-  const EXPERIMENTAL_TOOLS: Record<string, Experimental> = { check_form_errors: "form-errors", check_time_limits: "time-limits", check_ja_reading: "ja-reading", check_states: "states", check_extra_reviews: "extra-reviews", list_site_urls: "site-scope", audit_urls: "site-scope" };
-  const enabled = (name: string): boolean => !platform.unsupported.has(name) && (!(name in EXPERIMENTAL_TOOLS) || isExperimental(EXPERIMENTAL_TOOLS[name]!));
+  const EXPERIMENTAL_TOOLS: Record<string, Experimental> = {
+    check_form_errors: "form-errors",
+    check_time_limits: "time-limits",
+    check_ja_reading: "ja-reading",
+    check_states: "states",
+    check_extra_reviews: "extra-reviews",
+    list_site_urls: "site-scope",
+    audit_urls: "site-scope",
+  };
+  const enabled = (name: string): boolean =>
+    !platform.unsupported.has(name) &&
+    (!(name in EXPERIMENTAL_TOOLS) ||
+      isExperimental(EXPERIMENTAL_TOOLS[name]!));
   // このプラットフォームで使えないツールは登録しない。
-  const register = ((name: string, ...rest: unknown[]) => (enabled(name) ? (server.registerTool as (...args: unknown[]) => unknown)(name, ...rest) : undefined)) as typeof server.registerTool;
+  // どのツールでも、エラーの応答で返ってきたページは、allowErrorPage を指定されたときだけ検査する。
+  const register = ((
+    name: string,
+    config: unknown,
+    handler: (
+      args: { allowErrorPage?: boolean },
+      extra: unknown,
+    ) => Promise<unknown>,
+  ) =>
+    enabled(name)
+      ? (server.registerTool as (...args: unknown[]) => unknown)(
+          name,
+          config,
+          (args: { allowErrorPage?: boolean }, extra: unknown) =>
+            allowingErrorPages(args?.allowErrorPage === true, () =>
+              handler(args, extra),
+            ),
+        )
+      : undefined) as typeof server.registerTool;
 
+  const allowErrorPage = z
+    .boolean()
+    .optional()
+    .describe(
+      tr(
+        "HTTP の状態が 400 以上の応答で返ってきたページも検査する。既定では検査せず、エラーを返す。404 や 403 のページそのものを検査したいと、利用者がはっきり求めたときだけ true にする。",
+        "Also check a page that was answered with an HTTP status of 400 or above. By default such a page is not checked and the tool returns an error. Set it to true only when the user clearly asks to check the error page itself, such as a 404 or 403 page.",
+      ),
+    );
   const common = {
     url: z
       .string()
@@ -75,21 +141,70 @@ export function registerTools(server: McpServer): void {
     waitForSelector: z
       .string()
       .optional()
-      .describe(tr("読み込み後、この CSS セレクタの要素が現れるまで待つ。SPA の描画待ちに使う。", "After load, wait until an element matching this CSS selector appears. Use it to wait for an SPA to render.")),
-    waitMs: z.number().int().min(0).max(30_000).optional().describe(tr("読み込み後に追加で待つ時間 (ミリ秒)。", "Extra time to wait after load, in milliseconds.")),
+      .describe(
+        tr(
+          "読み込み後、この CSS セレクタの要素が現れるまで待つ。SPA の描画待ちに使う。",
+          "After load, wait until an element matching this CSS selector appears. Use it to wait for an SPA to render.",
+        ),
+      ),
+    waitMs: z
+      .number()
+      .int()
+      .min(0)
+      .max(30_000)
+      .optional()
+      .describe(
+        tr(
+          "読み込み後に追加で待つ時間 (ミリ秒)。",
+          "Extra time to wait after load, in milliseconds.",
+        ),
+      ),
+    allowErrorPage,
   };
   const viewport = {
-    width: z.number().int().min(200).max(4000).optional().describe(tr("ビューポートの幅 (CSS px)。既定値は 1280。", "Viewport width in CSS px. Default 1280.")),
-    height: z.number().int().min(200).max(4000).optional().describe(tr("ビューポートの高さ (CSS px)。既定値は 720。", "Viewport height in CSS px. Default 720.")),
+    width: z
+      .number()
+      .int()
+      .min(200)
+      .max(4000)
+      .optional()
+      .describe(
+        tr(
+          "ビューポートの幅 (CSS px)。既定値は 1280。",
+          "Viewport width in CSS px. Default 1280.",
+        ),
+      ),
+    height: z
+      .number()
+      .int()
+      .min(200)
+      .max(4000)
+      .optional()
+      .describe(
+        tr(
+          "ビューポートの高さ (CSS px)。既定値は 720。",
+          "Viewport height in CSS px. Default 720.",
+        ),
+      ),
   };
   const level = z
     .enum(["A", "AA", "AAA"])
     .optional()
-    .describe(tr("目標とする適合レベル。既定値は AA。", "Target conformance level. Default AA."));
+    .describe(
+      tr(
+        "目標とする適合レベル。既定値は AA。",
+        "Target conformance level. Default AA.",
+      ),
+    );
   const wcag = z
     .enum(["2.1", "2.2"])
     .optional()
-    .describe(tr("対象とする WCAG のバージョン。既定値は 2.2。", "WCAG version to audit against. Default 2.2."));
+    .describe(
+      tr(
+        "対象とする WCAG のバージョン。既定値は 2.2。",
+        "WCAG version to audit against. Default 2.2.",
+      ),
+    );
   // 動画と音声に関する引数。実験的な機能 media を有効にして起動したときだけ働く。
   const media = {
     media: z
@@ -125,15 +240,39 @@ export function registerTools(server: McpServer): void {
   const judgments = z
     .array(
       z.object({
-        id: z.string().describe(tr("達成基準の番号 (例: 2.4.4)", "Success criterion number, e.g. 2.4.4")),
+        id: z
+          .string()
+          .describe(
+            tr(
+              "達成基準の番号 (例: 2.4.4)",
+              "Success criterion number, e.g. 2.4.4",
+            ),
+          ),
         verdict: z
           .enum(["pass", "fail", "inapplicable", "unsure"])
-          .describe(tr("pass: 満たしている / fail: 不適合 / inapplicable: 該当する内容がない / unsure: 材料だけでは決められない", "pass: satisfied / fail: not satisfied / inapplicable: no relevant content / unsure: the material is not enough to decide")),
-        reason: z.string().describe(tr("判断の根拠。何を見てそう判断したかを書く。", "Grounds for the judgment: what you looked at and why you decided so.")),
+          .describe(
+            tr(
+              "pass: 満たしている / fail: 不適合 / inapplicable: 該当する内容がない / unsure: 材料だけでは決められない",
+              "pass: satisfied / fail: not satisfied / inapplicable: no relevant content / unsure: the material is not enough to decide",
+            ),
+          ),
+        reason: z
+          .string()
+          .describe(
+            tr(
+              "判断の根拠。何を見てそう判断したかを書く。",
+              "Grounds for the judgment: what you looked at and why you decided so.",
+            ),
+          ),
         evidence: z
           .string()
           .optional()
-          .describe(tr("fail のときは必須。根拠にした箇所のセレクターか文言。省くと要確認として扱われる。", "Required for fail: the selector or the text the judgment relies on. Without it the judgment is treated as a review item.")),
+          .describe(
+            tr(
+              "fail のときは必須。根拠にした箇所のセレクターか文言。省くと要確認として扱われる。",
+              "Required for fail: the selector or the text the judgment relies on. Without it the judgment is treated as a review item.",
+            ),
+          ),
       }),
     )
     .optional()
@@ -154,8 +293,30 @@ export function registerTools(server: McpServer): void {
       ),
       inputSchema: {
         ...common,
-        width: z.number().int().min(200).max(2000).optional().describe(tr("検査する幅 (CSS px)。既定値は 320。", "Width to check in CSS px. Default 320.")),
-        height: z.number().int().min(200).max(2000).optional().describe(tr("検査する高さ (CSS px)。既定値は 256。", "Height to check in CSS px. Default 256.")),
+        width: z
+          .number()
+          .int()
+          .min(200)
+          .max(2000)
+          .optional()
+          .describe(
+            tr(
+              "検査する幅 (CSS px)。既定値は 320。",
+              "Width to check in CSS px. Default 320.",
+            ),
+          ),
+        height: z
+          .number()
+          .int()
+          .min(200)
+          .max(2000)
+          .optional()
+          .describe(
+            tr(
+              "検査する高さ (CSS px)。既定値は 256。",
+              "Height to check in CSS px. Default 256.",
+            ),
+          ),
       },
       annotations,
     },
@@ -165,7 +326,10 @@ export function registerTools(server: McpServer): void {
   register(
     "check_text_spacing",
     {
-      title: tr("テキスト間隔の検査 (WCAG 1.4.12)", "Text spacing check (WCAG 1.4.12)"),
+      title: tr(
+        "テキスト間隔の検査 (WCAG 1.4.12)",
+        "Text spacing check (WCAG 1.4.12)",
+      ),
       description: tr(
         "行の高さ 1.5、段落の後ろ 2em、字間 0.12em、単語間 0.16em を上書きし、その前後を比べて、新しく切れた文字と重なった文字を検出する。高さや幅を固定したボタン、カード、見出しで起きやすい不具合を見つける。",
         "Overrides line height to 1.5, paragraph spacing to 2em, letter spacing to 0.12em and word spacing to 0.16em, then compares before and after to detect text that becomes clipped or starts to overlap. Finds the problems typical of buttons, cards and headings with a fixed height or width.",
@@ -179,7 +343,10 @@ export function registerTools(server: McpServer): void {
   register(
     "check_keyboard_focus",
     {
-      title: tr("キーボードフォーカスの検査 (WCAG 2.1.1 / 2.1.2 / 2.4.3 / 2.4.7 / 2.4.11 / 2.4.12 / 2.4.13 / 3.2.1)", "Keyboard focus check (WCAG 2.1.1 / 2.1.2 / 2.4.3 / 2.4.7 / 2.4.11 / 2.4.12 / 2.4.13 / 3.2.1)"),
+      title: tr(
+        "キーボードフォーカスの検査 (WCAG 2.1.1 / 2.1.2 / 2.4.3 / 2.4.7 / 2.4.11 / 2.4.12 / 2.4.13 / 3.2.1)",
+        "Keyboard focus check (WCAG 2.1.1 / 2.1.2 / 2.4.3 / 2.4.7 / 2.4.11 / 2.4.12 / 2.4.13 / 3.2.1)",
+      ),
       description: tr(
         "実際に Tab キーを押してページを一巡し、フォーカスの順序を記録する。フォーカス表示がない要素、固定ヘッダーなどに隠れる要素、フォーカスが抜け出せない箇所、キーボードで届かない操作部品、フォーカスだけで起きる画面の移動を検出する。data.sequence にフォーカス順の一覧が入るので、順序が意味の通るものかを判断できる。",
         "Presses Tab through the whole page and records the focus order. Detects elements with no focus indicator, elements hidden behind a fixed header or similar, places focus cannot leave, controls the keyboard cannot reach, and context changes triggered by focus alone. data.sequence lists the focus order so you can judge whether it makes sense.",
@@ -187,7 +354,18 @@ export function registerTools(server: McpServer): void {
       inputSchema: {
         ...common,
         ...viewport,
-        maxSteps: z.number().int().min(1).max(1000).optional().describe(tr("Tab キーを押す回数の上限。既定値は 150。", "Maximum number of Tab presses. Default 150.")),
+        maxSteps: z
+          .number()
+          .int()
+          .min(1)
+          .max(1000)
+          .optional()
+          .describe(
+            tr(
+              "Tab キーを押す回数の上限。既定値は 150。",
+              "Maximum number of Tab presses. Default 150.",
+            ),
+          ),
       },
       annotations,
     },
@@ -211,10 +389,13 @@ export function registerTools(server: McpServer): void {
   register(
     "check_link_purpose",
     {
-      title: tr("リンクの目的の検査 (WCAG 2.4.4 / 2.4.9)", "Link purpose check (WCAG 2.4.4 / 2.4.9)"),
+      title: tr(
+        "リンクの目的の検査 (WCAG 2.4.4 / 2.4.9)",
+        "Link purpose check (WCAG 2.4.4 / 2.4.9)",
+      ),
       description: tr(
         "名前が「こちら」「ここ」「詳細」「click here」「here」「more」などの決まった文言だけのリンクを調べる。2.4.4 では、同じ文か段落、リストの項目、表のセルかその見出し、aria-describedby のどれにも目的を補う文脈がないときに不適合にする。2.4.9 では、その文言だけで不適合にする。文脈や名前を決められないときは要確認にする。文脈は無いが、直前の見出しの下にある決まった文言のリンクがそれ一つだけのときも、2.4.4 は要確認にする。見出しとあわせて目的を示す達成方法 (H80) があるため。これ以外のリンクの文言は、これまでどおり判断に回す。",
-        "Checks links whose accessible name is only a generic phrase, such as \"click here\", \"here\", \"more\" or \"read more\", including the same kind of phrase in Japanese. For 2.4.4, a link fails when nothing in the same sentence or paragraph, list item, table cell or its header, or aria-describedby gives it context. For 2.4.9, the phrase alone fails, because the link text has to describe the purpose. When the context or the name cannot be determined, the link is returned for review. A link with no such context that is the only generic link under the heading before it is also a review item for 2.4.4, because a link can be identified together with its preceding heading (technique H80). Other link text is still left to judgment.",
+        'Checks links whose accessible name is only a generic phrase, such as "click here", "here", "more" or "read more", including the same kind of phrase in Japanese. For 2.4.4, a link fails when nothing in the same sentence or paragraph, list item, table cell or its header, or aria-describedby gives it context. For 2.4.9, the phrase alone fails, because the link text has to describe the purpose. When the context or the name cannot be determined, the link is returned for review. A link with no such context that is the only generic link under the heading before it is also a review item for 2.4.4, because a link can be identified together with its preceding heading (technique H80). Other link text is still left to judgment.',
       ),
       inputSchema: { ...common, ...viewport },
       annotations,
@@ -225,7 +406,10 @@ export function registerTools(server: McpServer): void {
   register(
     "check_presentation",
     {
-      title: tr("ターゲットのサイズ・視覚的提示・動きの検査 (WCAG 2.5.5 / 2.5.8 / 1.4.8 / 2.2.2 / 1.4.2 / 1.3.5 / 1.3.3 / 1.3.1 / 3.3.2 / 3.1.1 / 3.1.2)", "Target size, visual presentation and motion check (WCAG 2.5.5 / 2.5.8 / 1.4.8 / 2.2.2 / 1.4.2 / 1.3.5 / 1.3.3 / 1.3.1 / 3.3.2 / 3.1.1 / 3.1.2)"),
+      title: tr(
+        "ターゲットのサイズ・視覚的提示・動きの検査 (WCAG 2.5.5 / 2.5.8 / 1.4.8 / 2.2.2 / 1.4.2 / 1.3.5 / 1.3.3 / 1.3.1 / 3.3.2 / 3.1.1 / 3.1.2)",
+        "Target size, visual presentation and motion check (WCAG 2.5.5 / 2.5.8 / 1.4.8 / 2.2.2 / 1.4.2 / 1.3.5 / 1.3.3 / 1.3.1 / 3.3.2 / 3.1.1 / 3.1.2)",
+      ),
       description: tr(
         "押せる範囲が 44 × 44px に届かない操作部品、24 × 24px に届かず隣との間隔も足りない操作部品、両端揃えや行の高さ・行の長さが基準を外れる文章、5 秒を超えて動き続けるアニメーションや表示 (アニメーションの宣言と、5 秒後に撮り比べた画面から見つける)、音声つきの自動再生、autocomplete のない個人情報の入力欄、type が email か url の欄で type と合わない autocomplete の値を検出する。2.5.5 と 1.4.8 はレベル AAA、2.5.8 は WCAG 2.2 のレベル AA の達成基準。見出しのように目立たせてあるのに、見出しとしてマークアップされていない文字の候補があれば、1.3.1 を判断待ちとして返す。候補は指摘にしない。値を入力する欄があれば、ラベルや説明を確かめるために 3.3.2 を判断待ちとして返す。ボタンだけのフォームは数えない。欄を示す、画面に見える手がかりがプレースホルダーだけに見える欄は、3.3.2 の要確認にする。プレースホルダーは、入力を始めると消えるため。lang 属性の言語と、文章の文字の種類も比べる。lang が en なのに文章のほとんどがかなと漢字であるような場合は、3.1.1 (部分の lang 属性なら 3.1.2) の不適合にする。ラテン文字の文章はローマ字の場合があるので、要確認にとどめる。ページの言語とは別の文字で書かれた、lang 属性のない文章は、3.1.2 の要確認にする。固有名詞や専門用語は 3.1.2 の対象から除かれているため。同じ文字で書く言語どうしの取り違えは決めず、判断に任せる。形、色、大きさ、位置、音に触れている文章は、1.3.3 の要確認にする。文章の中の名前から、ボタンや見出しの対象を特定できるときは、要確認にしない。",
         "Detects controls whose target is smaller than 44 × 44px, controls below 24 × 24px that are also too close to a neighbour, text that is justified or whose line height or line length is out of range, animations and other content that keep moving for more than 5 seconds (found from the declared animations and by comparing screenshots taken after 5 seconds), autoplaying media with sound, personal-data fields without autocomplete, and autocomplete values that do not fit a field of type email or url. 2.5.5 and 1.4.8 are Level AAA criteria; 2.5.8 is a Level AA criterion of WCAG 2.2. When there are candidates for text styled to stand out like a heading that is not marked up as one, 1.3.1 is returned as needing judgment; the candidates are not reported as findings. When there are fields that take input, 3.3.2 is returned as needing judgment, so that their labels or instructions can be checked; a form with buttons only does not count. A field whose only visible cue seems to be its placeholder is a review item for 3.3.2, because a placeholder disappears once the user starts typing. It also compares the language a lang attribute names with the script of the text. A page with lang set to en whose text is almost all kana and kanji, for example, is a failure of 3.1.1 (of 3.1.2 for a lang attribute on a part). Text in Latin letters may be romanized, so it is a review item only. A passage in a script other than the page language's that has no lang attribute is a review item for 3.1.2, because proper names and technical terms are exempt from 3.1.2. A mix-up between languages that share a script is not decided and is left to judgment. Sentences that mention shape, color, size, position or sound are review items for 1.3.3. When a name in the sentence identifies a button or a heading, that sentence is left out of the review items.",
@@ -256,7 +440,10 @@ export function registerTools(server: McpServer): void {
   register(
     "check_form_errors",
     {
-      title: tr("フォームのエラーの検査 (WCAG 3.3.1 / 3.3.3 / 3.3.4 / 4.1.3)", "Form error check (WCAG 3.3.1 / 3.3.3 / 3.3.4 / 4.1.3)"),
+      title: tr(
+        "フォームのエラーの検査 (WCAG 3.3.1 / 3.3.3 / 3.3.4 / 4.1.3)",
+        "Form error check (WCAG 3.3.1 / 3.3.3 / 3.3.4 / 4.1.3)",
+      ),
       description: tr(
         "フォームを、空のままと、形式の合わない値で送信してみて、エラーの示し方を記録する。エラーの文章が現れるか、入力欄と結びついているか、支援技術に通知されるか、フォーカスがどこへ動くかを調べる。試す間は通信をすべて止めるので、送信の要求は外に出ない。入力するのはあらかじめ決めた値だけ。サーバー側で検証するフォームのエラーは確かめられない。文面が誤りと直し方を伝えているか (3.3.1、3.3.3)、誤りを防ぐ手段が要るフォームか (3.3.4) は、data.forms を見て判断する。",
         "Submits each form empty and with wrongly formatted values, and records how errors are shown: whether error text appears, whether it is tied to its field, whether it is announced to assistive technology, and where focus moves. All requests are blocked while trying, so nothing is submitted. Only predefined values are entered. Errors from validation on the server cannot be checked. Whether the text says what is wrong and how to fix it (3.3.1, 3.3.3), and whether the form needs error prevention (3.3.4), is judged from data.forms.",
@@ -284,7 +471,10 @@ export function registerTools(server: McpServer): void {
   register(
     "check_ja_reading",
     {
-      title: tr("日本語の読み上げの検査 (WCAG 1.3.2 / 3.1.6)", "Japanese reading check (WCAG 1.3.2 / 3.1.6)"),
+      title: tr(
+        "日本語の読み上げの検査 (WCAG 1.3.2 / 3.1.6)",
+        "Japanese reading check (WCAG 1.3.2 / 3.1.6)",
+      ),
       description: tr(
         "日本語の文章のうち、スクリーンリーダーが書き手の意図と違って読みそうな箇所を探す。1 文字ずつ空白や改行で区切った語は、達成基準 1.3.2 の要確認として返す。半角カタカナ、丸数字などの文字、見出しやリンクの名前の中の記号、文字で作った図、略して書いた日付は、WCAG の指摘とは分けて data.readingNotes に返す。読みが複数ある語の候補は data.ambiguousReadings に返し、候補があれば達成基準 3.1.6 を判断待ちにする。対象は lang が ja の部分の横書きの文章で、ルビのある箇所は外す。実際にどう読まれるかは、スクリーンリーダーによって違う。",
         "Looks for Japanese text that a screen reader is likely to read differently from what the author meant. Words written one character at a time with spaces or line breaks are returned as review items for 1.3.2. Half-width katakana, characters such as circled numbers, symbols in the names of headings and links, text art and abbreviated dates are returned apart from the WCAG findings, in data.readingNotes. Words with more than one reading are returned in data.ambiguousReadings, and when there are any, 3.1.6 is marked as needing a judgment. Only horizontal text in parts whose lang is ja is looked at, and text with ruby is left out. How the text is actually read depends on the screen reader.",
@@ -298,7 +488,10 @@ export function registerTools(server: McpServer): void {
   register(
     "check_states",
     {
-      title: tr("操作のあとで現れる内容の検査", "Check content that appears after an action"),
+      title: tr(
+        "操作のあとで現れる内容の検査",
+        "Check content that appears after an action",
+      ),
       description: tr(
         "ダイアログ、メニュー、タブ、アコーディオンのように、押すと内容が現れる部品を 1 つずつ押して、現れた内容を調べる。押すのは、開閉することをマークアップが宣言している部品だけ (aria-expanded、aria-haspopup、選ばれていない role=tab、閉じている details、popovertarget、commandfor)。押す部品は呼び出し側からは指定できない。リンク、フォームの送信ボタン、状態を変えるトグル、削除や購入を思わせる名前の部品は押さない。部品ごとにページを開き直し、押す前に GET 以外の通信を止める。ログイン状態を読み込んでいるときは、通信をすべて止める。現れた内容に axe をかけ、ダイアログではフォーカスが中へ移るかなどを見る (2.4.3)。押しても aria-expanded が変わらないとき (4.1.2) と、メニューらしいのに開閉を宣言していないボタンは、要確認として返す。1 ページで押すのは 10 個まで。",
         "Presses, one at a time, controls that reveal content when pressed, such as dialogs, menus, tabs and accordions, and checks what appears. Only controls whose markup declares that they open something are pressed (aria-expanded, aria-haspopup, an unselected role=tab, a closed details, popovertarget, commandfor). The caller cannot choose what is pressed. Links, form submit buttons, toggles that change a state, and controls whose names suggest deleting or buying are not pressed. The page is opened anew for each control, and requests other than GET are blocked before pressing; with a login state loaded, every request is blocked. axe is run on the revealed content, and for a dialog, whether focus moves into it is checked (2.4.3). A control that reveals content without changing aria-expanded (4.1.2), and a button that looks like a menu but declares nothing, are returned as review items. At most 10 controls are pressed per page.",
@@ -312,7 +505,10 @@ export function registerTools(server: McpServer): void {
   register(
     "check_extra_reviews",
     {
-      title: tr("既定の検査が見ていない形の検査", "Check patterns the default checks leave out"),
+      title: tr(
+        "既定の検査が見ていない形の検査",
+        "Check patterns the default checks leave out",
+      ),
       description: tr(
         "既定の検査が見ていない形を調べて、要確認として返す。不適合は出さない。調べるのは次の 5 つ。同じ名前で中身の違う iframe (4.1.2)。tabindex が負で、中に操作できる要素がある iframe (2.1.1)。ARIA の役割で作った表の、どのセルにも結び付かない見出しセル (1.3.1)。読み込みから 5 秒を過ぎても書き換わり続ける文字 (2.2.2)。記号のキーだけで動くショートカット (2.1.4)。キーを試す間は、ページの移動と GET 以外の通信を止める。見ているのは一部の形だけなので、指摘がなくても、その達成基準を調べたとは報告しない。",
         "Looks at patterns the default checks leave out and flags them for review. It reports no failures. Five things are looked at: iframes that share a name while their content differs (4.1.2); an iframe with a negative tabindex that holds elements taking keyboard focus (2.1.1); header cells assigned to no cell in a table built with ARIA roles (1.3.1); text that is still being rewritten more than 5 seconds after load (2.2.2); and shortcuts triggered by a symbol key alone (2.1.4). While keys are tried, navigation and requests other than GET are blocked. Only some patterns are covered, so finding nothing is not reported as having checked the criterion.",
@@ -336,8 +532,21 @@ export function registerTools(server: McpServer): void {
         criteria: z
           .array(z.string())
           .optional()
-          .describe(tr("材料を集める達成基準の番号。省くと、対応しているものすべてを集める。", "Success criteria to gather material for. Omit to gather for every supported one.")),
-        screenshot: z.boolean().optional().describe(tr("ページ全体のスクリーンショットを付けるか。既定値は true。", "Whether to attach a full-page screenshot. Default true.")),
+          .describe(
+            tr(
+              "材料を集める達成基準の番号。省くと、対応しているものすべてを集める。",
+              "Success criteria to gather material for. Omit to gather for every supported one.",
+            ),
+          ),
+        screenshot: z
+          .boolean()
+          .optional()
+          .describe(
+            tr(
+              "ページ全体のスクリーンショットを付けるか。既定値は true。",
+              "Whether to attach a full-page screenshot. Default true.",
+            ),
+          ),
         ...media,
         ...mediaFrames,
       },
@@ -360,11 +569,24 @@ export function registerTools(server: McpServer): void {
       ),
       inputSchema: {
         ...common,
-        selector: z.string().optional().describe(tr("この CSS セレクタの要素だけを撮る。省くとページを撮る。", "Capture only the element matching this CSS selector. Omit to capture the page.")),
+        selector: z
+          .string()
+          .optional()
+          .describe(
+            tr(
+              "この CSS セレクタの要素だけを撮る。省くとページを撮る。",
+              "Capture only the element matching this CSS selector. Omit to capture the page.",
+            ),
+          ),
         fullPage: z
           .boolean()
           .optional()
-          .describe(tr("ページ全体を撮るか。既定値は false (表示領域だけ)。selector を指定したときは無視される。", "Whether to capture the full page. Default false (viewport only). Ignored when selector is given.")),
+          .describe(
+            tr(
+              "ページ全体を撮るか。既定値は false (表示領域だけ)。selector を指定したときは無視される。",
+              "Whether to capture the full page. Default false (viewport only). Ignored when selector is given.",
+            ),
+          ),
         ...viewport,
       },
       annotations,
@@ -372,14 +594,20 @@ export function registerTools(server: McpServer): void {
     (args) =>
       respondWithImages(async () => {
         const shot = await captureScreenshot(args);
-        return { body: { url: args.url, selector: args.selector ?? null }, images: [shot] };
+        return {
+          body: { url: args.url, selector: args.selector ?? null },
+          images: [shot],
+        };
       }),
   );
 
   register(
     "audit_page",
     {
-      title: tr("WCAG の全達成基準に対する監査", "Audit against every WCAG success criterion"),
+      title: tr(
+        "WCAG の全達成基準に対する監査",
+        "Audit against every WCAG success criterion",
+      ),
       description: tr(
         "axe-core とこのサーバーの全検査を実行し、WCAG 2.2 (wcag で 2.1 も選べる) の目標レベルまでの全達成基準について状態を返す。criteria に達成基準ごとの状態が入る。fail は不適合、review は確認が必要な箇所あり、needs_judgment は内容を見た判断が必要、no_issue_found は自動検査の範囲で問題なし、inapplicable は対象の要素がなく該当しないと推定、manual は材料を集める手段がなく人の確認が必要。needs_judgment と review の達成基準は、collect_evidence で材料を集めて判断し、judgments に渡して再実行すると judged_pass などに変わる。conformance.verdict は、不適合があれば nonconformant、確認が残っていれば undetermined、すべて解消すれば no_failure_found になる。有効にしていない実験的な検査だけが調べる範囲がページにあるときは、その達成基準の note に、見ていない範囲と検査の名前が入る。",
         "Runs axe-core and every check in this server, and returns a status for every WCAG 2.2 success criterion up to the target level (set wcag to audit against 2.1 instead). criteria holds the status of each one: fail is a failure, review has spots that need checking, needs_judgment requires a look at the content, no_issue_found means nothing was found within what automation covers, inapplicable means no relevant element was found so it is presumed not to apply, and manual means no material can be gathered and a person must check. For needs_judgment and review, gather material with collect_evidence, decide, and run again with judgments to turn them into judged_pass and so on. conformance.verdict is nonconformant when there is a failure, undetermined while anything is open, and no_failure_found once everything is resolved. When the page has something that only an experimental check that is turned off looks at, the note of that criterion says what was not looked at and names the check.",
@@ -393,7 +621,10 @@ export function registerTools(server: McpServer): void {
   register(
     "audit_site",
     {
-      title: tr("複数ページにまたがる WCAG の監査", "WCAG audit across several pages"),
+      title: tr(
+        "複数ページにまたがる WCAG の監査",
+        "WCAG audit across several pages",
+      ),
       description: tr(
         "複数のページを監査し、サイト全体としての達成基準ごとの状態を返す。各ページに audit_page と同じ検査を行ったうえで、ページどうしを比べて、ナビゲーションの並び順の一貫性 (3.2.3)、同じ行き先のリンク名の一貫性 (3.2.4)、タイトルの重複 (2.4.2)、ページにたどり着く手段の数 (2.4.5)、現在位置の手がかり (2.4.8)、ヘルプの位置の一貫性 (3.2.6)、同じ内容の再入力 (3.3.7) を調べる。urls を省くと、url のページにある同じサイト内のリンクを maxPages までたどる。見つけたのに検査しなかったページは、結果の crawl と notes に出す。フォームは送信しない。ページ数に比例して時間がかかる。",
         "Audits several pages and returns the status of each success criterion for the site as a whole. Runs the same checks as audit_page on every page, then compares pages for consistent navigation order (3.2.3), consistent names for links to the same destination (3.2.4), duplicate titles (2.4.2), the number of ways to reach a page (2.4.5), cues for the current location (2.4.8), a consistent position for help (3.2.6) and fields that ask for the same information again (3.3.7). When urls is omitted, same-site links on the url page are followed up to maxPages. Pages that were found and not audited are listed in crawl and notes of the result. Forms are never submitted. Time grows with the number of pages.",
@@ -402,15 +633,34 @@ export function registerTools(server: McpServer): void {
         ...common,
         url: z
           .string()
-          .describe(tr("起点のページの URL。urls を省いたときは、このページから同じサイト内のリンクをたどる。", "URL of the start page. When urls is omitted, same-site links on this page are followed.")),
+          .describe(
+            tr(
+              "起点のページの URL。urls を省いたときは、このページから同じサイト内のリンクをたどる。",
+              "URL of the start page. When urls is omitted, same-site links on this page are followed.",
+            ),
+          ),
         urls: z
           .array(z.string())
           .max(20)
           .optional()
           .describe(
-            tr("検査するページの URL の一覧。指定したときはリンクをたどらず、起点のページとこの一覧だけを検査する。", "URLs of the pages to audit. When given, no links are followed; only the start page and this list are audited."),
+            tr(
+              "検査するページの URL の一覧。指定したときはリンクをたどらず、起点のページとこの一覧だけを検査する。",
+              "URLs of the pages to audit. When given, no links are followed; only the start page and this list are audited.",
+            ),
           ),
-        maxPages: z.number().int().min(1).max(20).optional().describe(tr("検査するページ数の上限。既定値は 5。", "Maximum number of pages to audit. Default 5.")),
+        maxPages: z
+          .number()
+          .int()
+          .min(1)
+          .max(20)
+          .optional()
+          .describe(
+            tr(
+              "検査するページ数の上限。既定値は 5。",
+              "Maximum number of pages to audit. Default 5.",
+            ),
+          ),
         level,
         wcag,
         judgments,
@@ -432,17 +682,40 @@ export function registerTools(server: McpServer): void {
       ),
       inputSchema: {
         ...common,
-        url: z.string().describe(tr("起点のページの URL。", "URL of the start page.")),
+        url: z
+          .string()
+          .describe(tr("起点のページの URL。", "URL of the start page.")),
         sources: z
           .array(z.enum(["links", "sitemap"]))
           .optional()
-          .describe(tr("候補を集める元。既定値は links と sitemap の両方。", "Where to collect candidates from. Default: both links and sitemap.")),
-        depth: z.number().int().min(0).max(3).optional().describe(tr("リンクをたどる深さ。1 は、起点のページにあるリンクまで。既定値は 1、上限は 3。", "How deep to follow links. 1 means the links on the start page. Default 1, at most 3.")),
+          .describe(
+            tr(
+              "候補を集める元。既定値は links と sitemap の両方。",
+              "Where to collect candidates from. Default: both links and sitemap.",
+            ),
+          ),
+        depth: z
+          .number()
+          .int()
+          .min(0)
+          .max(3)
+          .optional()
+          .describe(
+            tr(
+              "リンクをたどる深さ。1 は、起点のページにあるリンクまで。既定値は 1、上限は 3。",
+              "How deep to follow links. 1 means the links on the start page. Default 1, at most 3.",
+            ),
+          ),
         urls: z
           .array(z.string())
           .max(500)
           .optional()
-          .describe(tr("利用者が挙げた URL。候補に加えて、同じページを指すものをまとめる。", "URLs the user listed. They are added to the candidates, and ones pointing to the same page are merged.")),
+          .describe(
+            tr(
+              "利用者が挙げた URL。候補に加えて、同じページを指すものをまとめる。",
+              "URLs the user listed. They are added to the candidates, and ones pointing to the same page are merged.",
+            ),
+          ),
       },
       annotations,
     },
@@ -452,22 +725,59 @@ export function registerTools(server: McpServer): void {
   register(
     "audit_urls",
     {
-      title: tr("決まった URL だけの WCAG の監査", "WCAG audit of the listed URLs only"),
+      title: tr(
+        "決まった URL だけの WCAG の監査",
+        "WCAG audit of the listed URLs only",
+      ),
       description: tr(
         "渡された URL だけを 1 つずつ監査し、URL ごとの結果を返す。リンクはたどらず、途中で対象を増やさない。利用者が検査すると決めた URL だけを渡すこと。候補は list_site_urls で集められる。各 URL に audit_page と同じ検査を行い、pages に URL ごとの状態、未解決の達成基準、指摘を返す。指摘には、どの状態で見つかったか (state) が付く。着いた先が一覧のほかの URL なら duplicate_of、一覧にない URL なら redirected_out_of_scope として記録し、検査しない (http から https に上がっただけのときは検査する)。検査の間に URL が変わった検査は、不適合を要確認に下げて、そのことを書く。summary は URL ごとの結果の要約で、サイト全体の適合の判定ではない。1 回に 20 URL まで。時間の予算 (budgetMinutes) を使い切ると、残りは not_audited になる。judgments には url を付けて渡す。",
         "Audits only the URLs given, one at a time, and returns a result for each. It follows no links and adds no targets on the way. Pass only the URLs the user decided to audit; list_site_urls collects candidates. Each URL gets the same checks as audit_page, and pages holds, per URL, its status, its open criteria and its findings. Each finding says in which state it was found (state). A URL that lands on another URL in the list is recorded as duplicate_of, and one that lands outside the list as redirected_out_of_scope; neither is audited (a move from http to https alone is followed). A check during which the URL changed has its failures lowered to review items, and says so. summary sums up the per-URL results and is not a verdict on the site as a whole. At most 20 URLs per call. When the time budget (budgetMinutes) runs out, the rest are not_audited. Give each judgment its url.",
       ),
       inputSchema: {
-        urls: z.array(z.string()).min(1).max(100).describe(tr("監査する URL の一覧。20 件まで。", "The URLs to audit. At most 20.")),
+        urls: z
+          .array(z.string())
+          .min(1)
+          .max(100)
+          .describe(
+            tr(
+              "監査する URL の一覧。20 件まで。",
+              "The URLs to audit. At most 20.",
+            ),
+          ),
         waitForSelector: common.waitForSelector,
         waitMs: common.waitMs,
+        allowErrorPage,
         level,
         wcag,
         judgments: z
-          .array(z.object({ url: z.string(), id: z.string(), verdict: z.enum(["pass", "fail", "inapplicable", "unsure"]), reason: z.string(), evidence: z.string().optional() }))
+          .array(
+            z.object({
+              url: z.string(),
+              id: z.string(),
+              verdict: z.enum(["pass", "fail", "inapplicable", "unsure"]),
+              reason: z.string(),
+              evidence: z.string().optional(),
+            }),
+          )
           .optional()
-          .describe(tr("URL ごとの判断。url に、判断が当てはまるページの URL を入れる。ほかは audit_page の judgments と同じ。", "Judgments per URL. url names the page a judgment applies to. The rest is as in the judgments of audit_page.")),
-        budgetMinutes: z.number().int().min(1).max(60).optional().describe(tr("全体にかける時間の予算 (分)。既定値は 15。", "Time budget for the whole call, in minutes. Default 15.")),
+          .describe(
+            tr(
+              "URL ごとの判断。url に、判断が当てはまるページの URL を入れる。ほかは audit_page の judgments と同じ。",
+              "Judgments per URL. url names the page a judgment applies to. The rest is as in the judgments of audit_page.",
+            ),
+          ),
+        budgetMinutes: z
+          .number()
+          .int()
+          .min(1)
+          .max(60)
+          .optional()
+          .describe(
+            tr(
+              "全体にかける時間の予算 (分)。既定値は 15。",
+              "Time budget for the whole call, in minutes. Default 15.",
+            ),
+          ),
         motion,
         ...media,
       },
@@ -475,5 +785,4 @@ export function registerTools(server: McpServer): void {
     },
     (args) => respond(() => auditUrls(args)),
   );
-
 }

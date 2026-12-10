@@ -371,6 +371,7 @@ npx -y kikori --experimental media,form-errors,time-limits,flashes,interaction-m
 | `url` | すべて | 検査するページの URL |
 | `waitForSelector` | すべて | 読み込み後、この要素が現れるまで待ちます。SPA の描画待ちに使います |
 | `waitMs` | すべて | 読み込み後に追加で待つ時間 (ミリ秒) |
+| `allowErrorPage` | すべて | HTTP の状態が 400 以上で返ってきたページ (404 や 403 のページなど) も検査します。指定しないときは検査せず、状態を示すエラーを返します。既定値は `false` |
 | `urls` / `maxPages` | `audit_site` | 検査するページの一覧と、ページ数の上限 |
 | `level` | `audit_site`、`audit_page`、`check_axe` | 目標とする適合レベル (`A`、`AA`、`AAA`)。既定値は `AA` |
 | `wcag` | `audit_site`、`audit_page`、`check_axe` | WCAG のバージョン (`2.2` または `2.1`)。既定値は `2.2` |
