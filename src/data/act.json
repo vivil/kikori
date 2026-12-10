@@ -1,0 +1,60 @@
+{
+  "generated": "2026-12-10",
+  "kikori": "0.8.0",
+  "axeCore": "4.14.1",
+  "testcases": 955,
+  "rules": 63,
+  "expectedFailures": 303,
+  "columns": {
+    "axe": {
+      "found": 166,
+      "flagged": 15,
+      "missed": 122,
+      "falseAlarms": 0,
+      "precision": 100,
+      "recall": 54.8,
+      "surfaced": 59.7,
+      "consistent": 551
+    },
+    "kikori": {
+      "found": 190,
+      "flagged": 41,
+      "missed": 72,
+      "falseAlarms": 0,
+      "precision": 100,
+      "recall": 62.7,
+      "surfaced": 76.2,
+      "consistent": 669
+    },
+    "withJudgment": {
+      "found": 242,
+      "flagged": 36,
+      "missed": 25,
+      "falseAlarms": 6,
+      "precision": 97.6,
+      "recall": 79.9,
+      "surfaced": 91.7,
+      "consistent": 799
+    },
+    "experimental": {
+      "found": 190,
+      "flagged": 49,
+      "missed": 64,
+      "falseAlarms": 0,
+      "precision": 100,
+      "recall": 62.7,
+      "surfaced": 78.9,
+      "consistent": 671
+    },
+    "experimentalWithJudgment": {
+      "found": 249,
+      "flagged": 54,
+      "missed": 0,
+      "falseAlarms": 8,
+      "precision": 96.9,
+      "recall": 82.2,
+      "surfaced": 100,
+      "consistent": 813
+    }
+  }
+}

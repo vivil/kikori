@@ -12,6 +12,10 @@ export default defineConfig({
       input: {
         en: resolve(import.meta.dirname, "index.html"),
         ja: resolve(import.meta.dirname, "ja/index.html"),
+        example: resolve(import.meta.dirname, "example/index.html"),
+        exampleJa: resolve(import.meta.dirname, "ja/example/index.html"),
+        results: resolve(import.meta.dirname, "results/index.html"),
+        resultsJa: resolve(import.meta.dirname, "ja/results/index.html"),
         notFound: resolve(import.meta.dirname, "404.html"),
         notFoundJa: resolve(import.meta.dirname, "ja/404.html"),
       },

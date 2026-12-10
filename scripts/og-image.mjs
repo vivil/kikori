@@ -14,11 +14,13 @@ const CARDS = [
   { file: "og-en.png", lang: "en", title: "WCAG audits that go past what axe-core can check", sub: "An MCP server for coding agents" },
   { file: "og-ja.png", lang: "ja", title: "axe-core の先まで調べる WCAG 検証", sub: "コーディングエージェント向けの MCP サーバー" },
 ];
+// The numbers are the ones the site shows. See scripts/import-data.mjs.
+const act = JSON.parse(readFileSync(new URL("src/data/act.json", root), "utf8")).columns;
 const RINGS = [
-  { r: 162, value: 81.2, color: "#7b3f61" },
-  { r: 123, value: 78.9, color: "#b5651d" },
-  { r: 84, value: 60.4, color: "#4e6b2a" },
-  { r: 45, value: 54.8, color: "#2f5d73" },
+  { r: 162, value: act.experimentalWithJudgment.recall, color: "#7b3f61" },
+  { r: 123, value: act.withJudgment.recall, color: "#b5651d" },
+  { r: 84, value: act.kikori.recall, color: "#4e6b2a" },
+  { r: 45, value: act.axe.recall, color: "#2f5d73" },
 ];
 
 const browser = await chromium.launch();

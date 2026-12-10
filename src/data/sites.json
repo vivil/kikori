@@ -1,0 +1,443 @@
+{
+  "generated": "2026-12-10",
+  "kikori": "0.8.0",
+  "chromium": "158.0.8127.36",
+  "node": "v22.23.5",
+  "machine": {
+    "platform": "linux x64",
+    "cpus": 4,
+    "cpuModel": "Intel(R) Xeon(R) Processor @ 2.10GHz",
+    "memoryGb": 16
+  },
+  "runsPerPage": 3,
+  "totals": {
+    "pages": 20,
+    "audits": 60,
+    "completed": 60,
+    "pagesWithUnfinishedChecks": 0,
+    "pagesWithUnstableStatus": 0,
+    "medianMs": 33254,
+    "slowestMs": 44062,
+    "peakMemoryMb": 1461
+  },
+  "groups": [
+    {
+      "group": "W3C Before and After Demonstration",
+      "about": "https://www.w3.org/WAI/demos/bad/",
+      "pages": [
+        {
+          "name": "home (before)",
+          "url": "https://www.w3.org/WAI/demos/bad/before/home.html",
+          "completed": 3,
+          "runs": 3,
+          "medianMs": 30084,
+          "slowestMs": 31440,
+          "peakMemoryMb": 1176,
+          "counts": {
+            "fail": 12,
+            "review": 2,
+            "needs_judgment": 9,
+            "no_issue_found": 15,
+            "judged_pass": 0,
+            "inapplicable": 5,
+            "manual": 12
+          },
+          "unfinished": 0,
+          "stable": true
+        },
+        {
+          "name": "home (after)",
+          "url": "https://www.w3.org/WAI/demos/bad/after/home.html",
+          "completed": 3,
+          "runs": 3,
+          "medianMs": 29011,
+          "slowestMs": 29170,
+          "peakMemoryMb": 1193,
+          "counts": {
+            "fail": 2,
+            "review": 3,
+            "needs_judgment": 11,
+            "no_issue_found": 21,
+            "judged_pass": 0,
+            "inapplicable": 5,
+            "manual": 13
+          },
+          "unfinished": 0,
+          "stable": true
+        },
+        {
+          "name": "news (before)",
+          "url": "https://www.w3.org/WAI/demos/bad/before/news.html",
+          "completed": 3,
+          "runs": 3,
+          "medianMs": 29351,
+          "slowestMs": 29366,
+          "peakMemoryMb": 1197,
+          "counts": {
+            "fail": 10,
+            "review": 2,
+            "needs_judgment": 11,
+            "no_issue_found": 15,
+            "judged_pass": 0,
+            "inapplicable": 5,
+            "manual": 12
+          },
+          "unfinished": 0,
+          "stable": true
+        },
+        {
+          "name": "news (after)",
+          "url": "https://www.w3.org/WAI/demos/bad/after/news.html",
+          "completed": 3,
+          "runs": 3,
+          "medianMs": 28132,
+          "slowestMs": 28226,
+          "peakMemoryMb": 1185,
+          "counts": {
+            "fail": 2,
+            "review": 2,
+            "needs_judgment": 12,
+            "no_issue_found": 21,
+            "judged_pass": 0,
+            "inapplicable": 5,
+            "manual": 13
+          },
+          "unfinished": 0,
+          "stable": true
+        },
+        {
+          "name": "tickets (before)",
+          "url": "https://www.w3.org/WAI/demos/bad/before/tickets.html",
+          "completed": 3,
+          "runs": 3,
+          "medianMs": 28788,
+          "slowestMs": 28928,
+          "peakMemoryMb": 1204,
+          "counts": {
+            "fail": 12,
+            "review": 1,
+            "needs_judgment": 10,
+            "no_issue_found": 15,
+            "judged_pass": 0,
+            "inapplicable": 5,
+            "manual": 12
+          },
+          "unfinished": 0,
+          "stable": true
+        },
+        {
+          "name": "tickets (after)",
+          "url": "https://www.w3.org/WAI/demos/bad/after/tickets.html",
+          "completed": 3,
+          "runs": 3,
+          "medianMs": 27320,
+          "slowestMs": 27777,
+          "peakMemoryMb": 1191,
+          "counts": {
+            "fail": 2,
+            "review": 1,
+            "needs_judgment": 12,
+            "no_issue_found": 22,
+            "judged_pass": 0,
+            "inapplicable": 5,
+            "manual": 13
+          },
+          "unfinished": 0,
+          "stable": true
+        },
+        {
+          "name": "survey (before)",
+          "url": "https://www.w3.org/WAI/demos/bad/before/survey.html",
+          "completed": 3,
+          "runs": 3,
+          "medianMs": 33116,
+          "slowestMs": 33341,
+          "peakMemoryMb": 1206,
+          "counts": {
+            "fail": 11,
+            "review": 2,
+            "needs_judgment": 10,
+            "no_issue_found": 15,
+            "judged_pass": 0,
+            "inapplicable": 5,
+            "manual": 12
+          },
+          "unfinished": 0,
+          "stable": true
+        },
+        {
+          "name": "survey (after)",
+          "url": "https://www.w3.org/WAI/demos/bad/after/survey.html",
+          "completed": 3,
+          "runs": 3,
+          "medianMs": 32015,
+          "slowestMs": 32271,
+          "peakMemoryMb": 1194,
+          "counts": {
+            "fail": 2,
+            "review": 2,
+            "needs_judgment": 12,
+            "no_issue_found": 21,
+            "judged_pass": 0,
+            "inapplicable": 5,
+            "manual": 13
+          },
+          "unfinished": 0,
+          "stable": true
+        }
+      ]
+    },
+    {
+      "group": "ARIA Authoring Practices Guide examples",
+      "about": "https://www.w3.org/WAI/ARIA/apg/patterns/",
+      "pages": [
+        {
+          "name": "Modal dialog",
+          "url": "https://www.w3.org/WAI/ARIA/apg/patterns/dialog-modal/examples/dialog/",
+          "completed": 3,
+          "runs": 3,
+          "medianMs": 35357,
+          "slowestMs": 36739,
+          "peakMemoryMb": 1299,
+          "counts": {
+            "fail": 2,
+            "review": 7,
+            "needs_judgment": 9,
+            "no_issue_found": 19,
+            "judged_pass": 0,
+            "inapplicable": 1,
+            "manual": 17
+          },
+          "unfinished": 0,
+          "stable": true
+        },
+        {
+          "name": "Combobox with list autocomplete",
+          "url": "https://www.w3.org/WAI/ARIA/apg/patterns/combobox/examples/combobox-autocomplete-list/",
+          "completed": 3,
+          "runs": 3,
+          "medianMs": 34668,
+          "slowestMs": 35435,
+          "peakMemoryMb": 1303,
+          "counts": {
+            "fail": 2,
+            "review": 6,
+            "needs_judgment": 10,
+            "no_issue_found": 19,
+            "judged_pass": 0,
+            "inapplicable": 5,
+            "manual": 13
+          },
+          "unfinished": 0,
+          "stable": true
+        },
+        {
+          "name": "Navigation menubar",
+          "url": "https://www.w3.org/WAI/ARIA/apg/patterns/menubar/examples/menubar-navigation/",
+          "completed": 3,
+          "runs": 3,
+          "medianMs": 35173,
+          "slowestMs": 35776,
+          "peakMemoryMb": 1327,
+          "counts": {
+            "fail": 1,
+            "review": 6,
+            "needs_judgment": 10,
+            "no_issue_found": 17,
+            "judged_pass": 0,
+            "inapplicable": 12,
+            "manual": 9
+          },
+          "unfinished": 0,
+          "stable": true
+        },
+        {
+          "name": "Tabs with automatic activation",
+          "url": "https://www.w3.org/WAI/ARIA/apg/patterns/tabs/examples/tabs-automatic/",
+          "completed": 3,
+          "runs": 3,
+          "medianMs": 33391,
+          "slowestMs": 34211,
+          "peakMemoryMb": 1267,
+          "counts": {
+            "fail": 1,
+            "review": 5,
+            "needs_judgment": 10,
+            "no_issue_found": 18,
+            "judged_pass": 0,
+            "inapplicable": 12,
+            "manual": 9
+          },
+          "unfinished": 0,
+          "stable": true
+        },
+        {
+          "name": "Auto-rotating carousel",
+          "url": "https://www.w3.org/WAI/ARIA/apg/patterns/carousel/examples/carousel-1-prev-next/",
+          "completed": 3,
+          "runs": 3,
+          "medianMs": 37641,
+          "slowestMs": 37840,
+          "peakMemoryMb": 1325,
+          "counts": {
+            "fail": 3,
+            "review": 7,
+            "needs_judgment": 11,
+            "no_issue_found": 16,
+            "judged_pass": 0,
+            "inapplicable": 5,
+            "manual": 13
+          },
+          "unfinished": 0,
+          "stable": true
+        },
+        {
+          "name": "Accordion",
+          "url": "https://www.w3.org/WAI/ARIA/apg/patterns/accordion/examples/accordion/",
+          "completed": 3,
+          "runs": 3,
+          "medianMs": 37701,
+          "slowestMs": 37839,
+          "peakMemoryMb": 1293,
+          "counts": {
+            "fail": 3,
+            "review": 5,
+            "needs_judgment": 11,
+            "no_issue_found": 19,
+            "judged_pass": 0,
+            "inapplicable": 0,
+            "manual": 17
+          },
+          "unfinished": 0,
+          "stable": true
+        },
+        {
+          "name": "Data grids",
+          "url": "https://www.w3.org/WAI/ARIA/apg/patterns/grid/examples/data-grids/",
+          "completed": 3,
+          "runs": 3,
+          "medianMs": 43831,
+          "slowestMs": 44062,
+          "peakMemoryMb": 1461,
+          "counts": {
+            "fail": 1,
+            "review": 6,
+            "needs_judgment": 9,
+            "no_issue_found": 20,
+            "judged_pass": 0,
+            "inapplicable": 6,
+            "manual": 13
+          },
+          "unfinished": 0,
+          "stable": true
+        },
+        {
+          "name": "Navigation treeview",
+          "url": "https://www.w3.org/WAI/ARIA/apg/patterns/treeview/examples/treeview-navigation/",
+          "completed": 3,
+          "runs": 3,
+          "medianMs": 35983,
+          "slowestMs": 36297,
+          "peakMemoryMb": 1378,
+          "counts": {
+            "fail": 1,
+            "review": 6,
+            "needs_judgment": 10,
+            "no_issue_found": 17,
+            "judged_pass": 0,
+            "inapplicable": 12,
+            "manual": 9
+          },
+          "unfinished": 0,
+          "stable": true
+        },
+        {
+          "name": "Disclosure (FAQ)",
+          "url": "https://www.w3.org/WAI/ARIA/apg/patterns/disclosure/examples/disclosure-faq/",
+          "completed": 3,
+          "runs": 3,
+          "medianMs": 34632,
+          "slowestMs": 34950,
+          "peakMemoryMb": 1276,
+          "counts": {
+            "fail": 1,
+            "review": 5,
+            "needs_judgment": 10,
+            "no_issue_found": 19,
+            "judged_pass": 0,
+            "inapplicable": 7,
+            "manual": 13
+          },
+          "unfinished": 0,
+          "stable": true
+        },
+        {
+          "name": "Color viewer slider",
+          "url": "https://www.w3.org/WAI/ARIA/apg/patterns/slider/examples/slider-color-viewer/",
+          "completed": 3,
+          "runs": 3,
+          "medianMs": 37564,
+          "slowestMs": 37921,
+          "peakMemoryMb": 1298,
+          "counts": {
+            "fail": 2,
+            "review": 8,
+            "needs_judgment": 10,
+            "no_issue_found": 18,
+            "judged_pass": 0,
+            "inapplicable": 0,
+            "manual": 17
+          },
+          "unfinished": 0,
+          "stable": true
+        }
+      ]
+    },
+    {
+      "group": "kikori.dev",
+      "about": "https://kikori.dev/",
+      "pages": [
+        {
+          "name": "Home (English)",
+          "url": "https://kikori.dev/",
+          "completed": 3,
+          "runs": 3,
+          "medianMs": 18741,
+          "slowestMs": 19896,
+          "peakMemoryMb": 1253,
+          "counts": {
+            "fail": 0,
+            "review": 2,
+            "needs_judgment": 11,
+            "no_issue_found": 21,
+            "judged_pass": 0,
+            "inapplicable": 12,
+            "manual": 9
+          },
+          "unfinished": 0,
+          "stable": true
+        },
+        {
+          "name": "Home (Japanese)",
+          "url": "https://kikori.dev/ja/",
+          "completed": 3,
+          "runs": 3,
+          "medianMs": 18625,
+          "slowestMs": 18691,
+          "peakMemoryMb": 1276,
+          "counts": {
+            "fail": 0,
+            "review": 2,
+            "needs_judgment": 11,
+            "no_issue_found": 21,
+            "judged_pass": 0,
+            "inapplicable": 12,
+            "manual": 9
+          },
+          "unfinished": 0,
+          "stable": true
+        }
+      ]
+    }
+  ]
+}

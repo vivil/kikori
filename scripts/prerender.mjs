@@ -15,6 +15,10 @@ const { render } = await import(new URL("entry-server.js", out).href);
 const PAGES = [
   ["en", "home", "dist/index.html"],
   ["ja", "home", "dist/ja/index.html"],
+  ["en", "example", "dist/example/index.html"],
+  ["ja", "example", "dist/ja/example/index.html"],
+  ["en", "results", "dist/results/index.html"],
+  ["ja", "results", "dist/ja/results/index.html"],
   ["en", "not-found", "dist/404.html"],
   ["ja", "not-found", "dist/ja/404.html"],
 ];
