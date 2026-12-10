@@ -472,19 +472,19 @@ There are two severities.
 
 ## Accuracy
 
-kikori is compared with axe-core on its own against the [W3C ACT Rules test cases](https://www.w3.org/WAI/standards-guidelines/act/rules/). These are results for kikori 0.7.1 and axe-core 4.14.1 on 2026-12-09: 955 test cases from the 63 rules that map to a WCAG success criterion. Of these, 303 are expected to fail.
+kikori is compared with axe-core on its own against the [W3C ACT Rules test cases](https://www.w3.org/WAI/standards-guidelines/act/rules/). These are results for kikori 0.8.0 and axe-core 4.14.1 on 2026-12-10: 955 test cases from the 63 rules that map to a WCAG success criterion. Of these, 303 are expected to fail.
 
 | | axe-core alone | kikori, automatic checks | kikori with a model's judgment | With `--experimental` and a model's judgment |
 |---|---|---|---|---|
-| Rules covered | 38 | 44 | 57 | 63 |
-| Expected failures reported | 166 (54.8%) | 186 (61.4%) | 242 (79.9%) | 249 (82.2%) |
-| Reported or flagged for review | 181 (59.7%) | 215 (71.0%) | 277 (91.4%) | 302 (99.7%) |
+| Rules covered | 39 | 48 | 57 | 63 |
+| Expected failures reported | 166 (54.8%) | 190 (62.7%) | 242 (79.9%) | 249 (82.2%) |
+| Reported or flagged for review | 181 (59.7%) | 231 (76.2%) | 278 (91.7%) | 303 (100%) |
 | False alarms | 0 | 0 | 6 | 8 |
 | Precision | 100% | 100% | 97.6% | 96.9% |
 
-The first three columns are what kikori does by default. The last one is measured with the [experimental checks](#experimental-checks) turned on. Of those, only `media` and `extra-reviews` have ACT rules to be measured against, so the column says nothing about form errors, time limits, flashes and motion from interactions. On their own the experimental checks report at most a review item: with `--experimental` the automatic checks report the same 186 failures and flag 8 more for review.
+The first three columns are what kikori does by default. The last one is measured with the [experimental checks](#experimental-checks) turned on. Of those, only `media` and `extra-reviews` have ACT rules to be measured against, so the column says nothing about form errors, time limits, flashes and motion from interactions. On their own the experimental checks report at most a review item: with `--experimental` the automatic checks report the same 190 failures and flag 8 more for review.
 
-With the model's judgment, the expected failures that go unreported drop from 122 with axe-core alone to 26, and to 1 with the experimental checks. Most of the gain is in rules that need a judgment about meaning: text alternatives, link text, headings and labels, images of text, and language. axe-core can tell whether such text is present, not whether it fits.
+With the model's judgment, the expected failures that go unreported drop from 122 with axe-core alone to 25, and to none with the experimental checks. Most of the gain is in rules that need a judgment about meaning: text alternatives, link text, headings and labels, images of text, and language. axe-core can tell whether such text is present, not whether it fits.
 
 The benchmark understates one part of kikori. The ACT rules mostly cover what can be read from a page's markup, so the checks kikori performs by operating the page, such as reflow, text spacing, hover content and comparisons between pages, are barely measured here.
 
@@ -496,7 +496,7 @@ A model's judgment is not a deterministic computation: the same model given the 
 
 The judgment finds more failures and costs some precision: all 6 false alarms in the third column, and all 8 in the last, come from it. Treat a judged failure as a finding to confirm. The rules about captions, audio description and alternatives for video and audio count only in the last column. They were judged with the experimental check `media` turned on. There the model sees the tracks, the text near the media and a few frames, but cannot hear the audio. It answered unsure for many of those cases: of their 19 expected failures it reported 7 and flagged the other 12 for review.
 
-The benchmark now gives each test case one of the four ACT outcomes (passed, failed, inapplicable or cantTell), or untested when the tool has no check for the rule. The numbers above keep their earlier definitions, so they can be compared with earlier results. Reported failures and review flags are the same as with kikori 0.6.0. False alarms are not: allowing fonts.googleapis.com and fonts.gstatic.com removes the automatic false alarm, so those checks now have none. Rated with the consistency rules of the ACT Rules Community's [act-tools](https://github.com/act-rules/act-tools), kikori's automatic checks are consistent on 34 of the 63 rules, partially consistent on 8 and inconsistent on 2, and have no check for 19. For axe-core alone, the counts are 27, 6, 3 and 27. The definitions and the label for every rule are in [docs/act-results.md](docs/act-results.md).
+The benchmark now gives each test case one of the four ACT outcomes (passed, failed, inapplicable or cantTell), or untested when the tool has no check for the rule. The numbers above keep their earlier definitions, so they can be compared with earlier results. Compared with kikori 0.7.1, the automatic checks report 4 more failures (190, from 186) and flag 12 more for review (41, from 29). The gain comes from the link purpose check, the comparison of links with the same name, and the review items for 1.3.3. The automatic checks still have no false alarms. Rated with the consistency rules of the ACT Rules Community's [act-tools](https://github.com/act-rules/act-tools), kikori's automatic checks are consistent on 34 of the 63 rules, partially consistent on 11 and inconsistent on 3, and have no check for 15. For axe-core alone, the counts are 27, 6, 3 and 27. The definitions and the label for every rule are in [docs/act-results.md](docs/act-results.md).
 
 `npm run benchmark:act -- --earl <file>` also writes the results as an EARL report, in the format the ACT Rules Community asks for. Still, this is not a formal ACT implementation report. The method, its limits and the numbers for every rule are in [docs/act-results.md](docs/act-results.md).
 
