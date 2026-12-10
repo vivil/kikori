@@ -478,10 +478,10 @@ kikori is compared with axe-core on its own against the [W3C ACT Rules test case
 | | axe-core alone | kikori, automatic checks | kikori with a model's judgment | With `--experimental` and a model's judgment |
 |---|---|---|---|---|
 | Rules covered | 39 | 48 | 57 | 63 |
-| Expected failures reported | 166 (54.8%) | 190 (62.7%) | 241 (79.5%) | 248 (81.8%) |
+| Expected failures reported | 166 (54.8%) | 190 (62.7%) | 244 (80.5%) | 250 (82.5%) |
 | Reported or flagged for review | 181 (59.7%) | 231 (76.2%) | 278 (91.7%) | 303 (100%) |
-| False alarms | 0 | 0 | 6 | 7 |
-| Precision | 100% | 100% | 97.6% | 97.3% |
+| False alarms | 0 | 0 | 1 | 1 |
+| Precision | 100% | 100% | 99.6% | 99.6% |
 
 The first three columns are what kikori does by default. The last one is measured with the [experimental checks](#experimental-checks) turned on. Of those, only `media` and `extra-reviews` have ACT rules to be measured against, so the column says nothing about form errors, time limits, flashes and motion from interactions. On their own the experimental checks report at most a review item: with `--experimental` the automatic checks report the same 190 failures and flag 8 more for review.
 
@@ -491,11 +491,11 @@ The benchmark understates one part of kikori. The ACT rules mostly cover what ca
 
 The first two columns are fully automatic. Run `npm run benchmark:act` to reproduce them.
 
-The two columns with a model's judgment add the step kikori is designed around, where the calling model judges the criteria that need a judgment about meaning. For this run Claude was the judging model. Each rule was judged once, by one agent, given only what `collect_evidence` returns and screenshots, with the expected outcomes hidden. A fail answer counts as a reported failure and an unsure answer as flagged for review. All rules were judged on 2026-12-10 with the material of kikori 0.8.0. The answers are recorded in [docs/act-judgments.json](docs/act-judgments.json), each with the reason the model gave.
+The two columns with a model's judgment add the step kikori is designed around, where the calling model judges the criteria that need a judgment about meaning. For this run Claude was the judging model. Each rule was judged once, by one agent, given only what `collect_evidence` returns and screenshots, with the expected outcomes hidden. A fail answer counts as a reported failure and an unsure answer as flagged for review. All rules were judged on 2026-12-10 with the material of kikori 0.8.0. The material and the guide for links, images in links, headings and silent video were then changed, and the ten rules they touch were judged again the same day; the other ten keep their answers. The answers are recorded in [docs/act-judgments.json](docs/act-judgments.json), each with the reason the model gave.
 
 A model's judgment is not a deterministic computation: the same model given the same material can answer differently from one run to the next, and another model or another day will give different numbers. Read these columns as the result of one measurement, not as a verdict. Whether a title describes a page, or whether a text alternative fits an image, is a question that human auditors also disagree on. kikori decides mechanically what can be decided mechanically, in a way anyone can reproduce, and leaves the rest to a judgment in which "cannot judge" is a proper answer that stays a review item.
 
-The judgment finds more failures and costs some precision: all 6 false alarms in the third column, and all 7 in the last, come from it. [docs/act-results.md](docs/act-results.md#false-alarms) lists each of them with the model's reason. Treat a judged failure as a finding to confirm. The rules about captions, audio description and alternatives for video and audio count only in the last column. They were judged with the experimental check `media` turned on. There the model sees the tracks, the text near the media and a few frames, but cannot hear the audio. It answered unsure for many of those cases: of their 19 expected failures it reported 7 and flagged the other 12 for review.
+The judgment finds more failures and costs some precision: the one false alarm in the third column and in the last comes from it. [docs/act-results.md](docs/act-results.md#false-alarms) shows it with the model's reason. Treat a judged failure as a finding to confirm. The rules about captions, audio description and alternatives for video and audio count only in the last column. They were judged with the experimental check `media` turned on. There the model sees the tracks, the text near the media and a few frames, but cannot hear the audio. It answered unsure for many of those cases: of their 19 expected failures it reported 6 and flagged the other 13 for review.
 
 The benchmark now gives each test case one of the four ACT outcomes (passed, failed, inapplicable or cantTell), or untested when the tool has no check for the rule. The numbers above keep their earlier definitions, so they can be compared with earlier results. Compared with kikori 0.7.1, the automatic checks report 4 more failures (190, from 186) and flag 12 more for review (41, from 29). The gain comes from the link purpose check, the comparison of links with the same name, and the review items for 1.3.3. The automatic checks still have no false alarms. Rated with the consistency rules of the ACT Rules Community's [act-tools](https://github.com/act-rules/act-tools), kikori's automatic checks are consistent on 34 of the 63 rules, partially consistent on 11 and inconsistent on 3, and have no check for 15. For axe-core alone, the counts are 27, 6, 3 and 27. The definitions and the label for every rule are in [docs/act-results.md](docs/act-results.md).
 
@@ -545,7 +545,7 @@ kikori-mobile is versioned and released on its own. Update `version` in `package
 ## Roadmap
 
 - **Experimental checks**: try `media`, `form-errors`, `time-limits`, `flashes`, `interaction-motion`, `ja-reading`, `states`, `site-scope` and `extra-reviews` on real sites, and make each one run by default once it has proved itself.
-- **Precision**: links that share a name (2.4.4), which cause most of the false alarms in the benchmark, and information carried by colour alone (1.4.1).
+- **Precision**: links that share a name (2.4.4), which cause the one false alarm left in the benchmark, and information carried by colour alone (1.4.1).
 - **After an action**: the experimental check `states` looks at content that a control opens, such as dialogs and menus. Still to come are material for judging that content, and flows that span several pages; the design of the latter is not settled.
 - **Japanese reading**: more of the misreadings that are common when Japanese text is read aloud. A two-character word spaced apart, vertical text, and a longer list of words with more than one reading.
 

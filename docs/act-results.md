@@ -13,19 +13,19 @@ How axe-core on its own and kikori compare with the expected outcomes of the [W3
 | | axe-core alone | kikori, automatic checks | kikori with a model's judgment | kikori with `--experimental`, automatic checks | kikori with `--experimental` and a model's judgment |
 |---|---|---|---|---|---|
 | Rules covered | 39 | 48 | 57 | 49 | 63 |
-| Expected failures reported as failures | 166 | 190 | 241 | 190 | 248 |
-| Expected failures only flagged for review | 15 | 41 | 37 | 49 | 55 |
+| Expected failures reported as failures | 166 | 190 | 244 | 190 | 250 |
+| Expected failures only flagged for review | 15 | 41 | 34 | 49 | 53 |
 | Expected failures missed | 122 | 72 | 25 | 64 | 0 |
-| False alarms | 0 | 0 | 6 | 0 | 7 |
-| Precision | 100.0% | 100.0% | 97.6% | 100.0% | 97.3% |
-| Recall | 54.8% | 62.7% | 79.5% | 62.7% | 81.8% |
+| False alarms | 0 | 0 | 1 | 0 | 1 |
+| Precision | 100.0% | 100.0% | 99.6% | 100.0% | 99.6% |
+| Recall | 54.8% | 62.7% | 80.5% | 62.7% | 82.5% |
 | Recall counting review flags | 59.7% | 76.2% | 91.7% | 78.9% | 100.0% |
 | Test cases that could not be run | 4 | 0 | 0 | 0 | 0 |
-| Test cases whose outcome is consistent with the expected one | 551 | 669 | 790 | 671 | 806 |
-| Test cases with exactly the expected outcome | 485 | 588 | 679 | 590 | 691 |
-| Rules consistent | 27 | 34 | 44 | 34 | 47 |
+| Test cases whose outcome is consistent with the expected one | 551 | 669 | 800 | 671 | 815 |
+| Test cases with exactly the expected outcome | 485 | 588 | 683 | 590 | 694 |
+| Rules consistent | 27 | 34 | 47 | 34 | 51 |
 | Rules partially consistent | 6 | 11 | 7 | 13 | 9 |
-| Rules inconsistent | 3 | 3 | 6 | 2 | 7 |
+| Rules inconsistent | 3 | 3 | 3 | 2 | 3 |
 | Rules untested | 27 | 15 | 6 | 14 | 0 |
 
 The rows from "Expected failures reported as failures" to "Test cases that could not be run" keep their earlier definitions. They can be compared with the numbers for kikori 0.6.0. An expected failure counts as missed when the tool reports passed, inapplicable or untested, or could not run the test case.
@@ -51,9 +51,9 @@ The columns of automatic checks are fully automatic and anyone can reproduce the
 - The model gave a reason with each answer. The reasons are stored with the answers, and each false alarm is listed below with its reason.
 - All rules were judged with the current material and guidance.
 - The judgments are in [act-judgments.json](act-judgments.json), and `scripts/act-judge-sheet.mjs` prepares the same material for another model or a person.
-- The judgment costs some precision: the judged columns have 6 false alarms more than the automatic ones. Treat a judged failure as a finding to confirm, not a verdict.
-- On the two rules about links with identical names, where deciding whether two destinations serve the same purpose is itself a judgment, the judgment reported 8 of the 14 expected failures and flagged 6 for review, with 4 false alarms.
-- The six rules about captions, audio description, transcripts and alternatives for video and audio (48 test cases) count only in the last column. They were judged from material that the experimental check `media` collects, including a few frames of each video. The model cannot hear the audio, so it answered unsure for many cases: of the 19 expected failures of these rules it reported 7 and flagged 12 for review, with 1 false alarm.
+- The judgment costs some precision: the judged columns have 1 false alarm more than the automatic ones. Treat a judged failure as a finding to confirm, not a verdict.
+- On the two rules about links with identical names, where deciding whether two destinations serve the same purpose is itself a judgment, the judgment reported 9 of the 14 expected failures and flagged 5 for review, with 1 false alarm.
+- The six rules about captions, audio description, transcripts and alternatives for video and audio (48 test cases) count only in the last column. They were judged from material that the experimental check `media` collects, including a few frames of each video. The model cannot hear the audio, so it answered unsure for many cases: of the 19 expected failures of these rules it reported 6 and flagged 13 for review, with 0 false alarms.
 
 ## False alarms
 
@@ -61,13 +61,7 @@ A false alarm is a test case that ACT expects to pass or to be inapplicable and 
 
 | Rule | Success criteria | Test case | Expected | Reported as a failure in | The model's reason |
 |---|---|---|---|---|---|
-| [Image not in the accessibility tree is decorative](https://www.w3.org/WAI/standards-guidelines/act/rules/e88epe/) | 1.1.1 | [Inapplicable Example 4](https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/e88epe/9f5f3718830124266a4866dc42f539a5a03e37e5.html) | inapplicable | with judgment, `--experimental` with judgment | The star svg is the only content of a link, so it carries the link's function and is not decorative. It is hidden from assistive technology and the link has no text, so the alternative is empty. |
-| [Video element visual-only content has accessible alternative](https://www.w3.org/WAI/standards-guidelines/act/rules/c3232f/) | 1.2.1 | [Passed Example 2](https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/c3232f/634bb07611c5d126e49caf4bfce8b6d50c872fce.html) | passed | `--experimental` with judgment | The audio-only element has sound (audioSilent false) and no transcript appears in alternatives, textAfter, textBefore or the screenshot. The video-only element also has no text alternative; the audio may be a description of it, but that cannot be heard. |
-| [Links with identical accessible names and same context serve equivalent purpose](https://www.w3.org/WAI/standards-guidelines/act/rules/fd3a94/) | 2.4.4 | [Passed Example 5](https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/fd3a94/b55973d2f813b2fa7d0841202c13f65e41ca8823.html) | passed | with judgment, `--experimental` with judgment | Two "Call us" links in the same paragraph lead to different pages according to the destination entries: "Get in touch" and "Contact us", sameContentAsOthers false. |
-| [Links with identical accessible names and same context serve equivalent purpose](https://www.w3.org/WAI/standards-guidelines/act/rules/fd3a94/) | 2.4.4 | [Passed Example 4](https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/fd3a94/8e6c190e0d2ba8f37707910bd1b984b6885ab548.html) | passed | with judgment, `--experimental` with judgment | Two "Contact us" links in the same paragraph go to about/contact.html and careers/contact.html, and the destination entries report sameContentAsOthers false, although title and heading match. |
-| [Heading is descriptive](https://www.w3.org/WAI/standards-guidelines/act/rules/b49b2e/) | 2.4.6 | [Passed Example 3](https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/b49b2e/14faa79c92b5e281d8694f8a18ec00ba0c11da6b.html) | passed | with judgment, `--experimental` with judgment | The h1 has an empty text, and the screenshot shows only a cropped black shape in its place, so nothing in the heading tells that opening hours follow. It is unclear what the heading refers to. |
-| [Links with identical accessible names have equivalent purpose](https://www.w3.org/WAI/standards-guidelines/act/rules/b20e66/) | 2.4.9 | [Passed Example 4](https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/b20e66/6f97807f5525832037d676099a26cde32e519776.html) | passed | with judgment, `--experimental` with judgment | Two links share the text "Contact us" but go to different pages, and the destination entries mark their content as not the same. |
-| [Links with identical accessible names have equivalent purpose](https://www.w3.org/WAI/standards-guidelines/act/rules/b20e66/) | 2.4.9 | [Passed Example 6](https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/b20e66/11e8780590560ae2acdf79d708b541ca0666def5.html) | passed | with judgment, `--experimental` with judgment | Two links share the text "Call us" but go to different pages, and the destination entries mark them as not the same content (titles "Get in touch" and "Contact us"). |
+| [Links with identical accessible names have equivalent purpose](https://www.w3.org/WAI/standards-guidelines/act/rules/b20e66/) | 2.4.9 | [Passed Example 8](https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/b20e66/39078d73e0c274100c3518259a3e30fe52ecd3b3.html) | passed | with judgment, `--experimental` with judgment | The link text "Link text" names no destination, and the links have no href, so the destination cannot be determined from the text alone. |
 
 ## Outcomes
 
@@ -112,9 +106,9 @@ Each cell gives failures found / flagged for review / false alarms. A dash means
 | [Image button has non-empty accessible name](https://www.w3.org/WAI/standards-guidelines/act/rules/59796f/) | 1.1.1, 4.1.2 | 3 | 3 / 0 / 0 | 3 / 0 / 0 | consistent | 3 / 0 / 0 | 3 / 0 / 0 | 3 / 0 / 0 |
 | [SVG element with explicit role has non-empty accessible name](https://www.w3.org/WAI/standards-guidelines/act/rules/7d6734/) | 1.1.1 | 4 | 4 / 0 / 0 | 4 / 0 / 0 | consistent | 4 / 0 / 0 | 4 / 0 / 0 | 4 / 0 / 0 |
 | [Object element rendering non-text content has non-empty accessible name](https://www.w3.org/WAI/standards-guidelines/act/rules/8fc3b6/) | 1.1.1 | 6 | 6 / 0 / 0 | 6 / 0 / 0 | consistent | 6 / 0 / 0 | 6 / 0 / 0 | 6 / 0 / 0 |
-| [Image not in the accessibility tree is decorative](https://www.w3.org/WAI/standards-guidelines/act/rules/e88epe/) | 1.1.1 | 5 | - | - | untested | 3 / 2 / 1 | - | 3 / 2 / 1 |
+| [Image not in the accessibility tree is decorative](https://www.w3.org/WAI/standards-guidelines/act/rules/e88epe/) | 1.1.1 | 5 | - | - | untested | 5 / 0 / 0 | - | 5 / 0 / 0 |
 | [Image accessible name is descriptive](https://www.w3.org/WAI/standards-guidelines/act/rules/qt1vmo/) | 1.1.1 | 3 | - | - | untested | 3 / 0 / 0 | - | 3 / 0 / 0 |
-| [Video element visual-only content has accessible alternative](https://www.w3.org/WAI/standards-guidelines/act/rules/c3232f/) | 1.2.1 | 4 | - | - | untested | - | - | 2 / 2 / 1 |
+| [Video element visual-only content has accessible alternative](https://www.w3.org/WAI/standards-guidelines/act/rules/c3232f/) | 1.2.1 | 4 | - | - | untested | - | - | 1 / 3 / 0 |
 | [Audio element content has text alternative](https://www.w3.org/WAI/standards-guidelines/act/rules/e7aa44/) | 1.2.1 | 2 | - | - | untested | - | - | 1 / 1 / 0 |
 | [Video element auditory content has accessible alternative](https://www.w3.org/WAI/standards-guidelines/act/rules/eac66b/) | 1.2.2 | 2 | 0 / 2 / 0 | 0 / 2 / 0 | inconsistent | 0 / 2 / 0 | 0 / 2 / 0 | 1 / 1 / 0 |
 | [Video element visual content has accessible alternative](https://www.w3.org/WAI/standards-guidelines/act/rules/c5a4ea/) | 1.2.3 | 4 | - | - | untested | - | - | 0 / 4 / 0 |
@@ -148,12 +142,12 @@ Each cell gives failures found / flagged for review / false alarms. A dash means
 | [HTML page title is descriptive](https://www.w3.org/WAI/standards-guidelines/act/rules/c4a8a4/) | 2.4.2 | 3 | - | - | untested | 2 / 1 / 0 | - | 2 / 1 / 0 |
 | [Link in context is descriptive](https://www.w3.org/WAI/standards-guidelines/act/rules/5effbb/) | 2.4.4 | 6 | - | 2 / 0 / 0 | partial | 6 / 0 / 0 | 2 / 0 / 0 | 6 / 0 / 0 |
 | [Link has non-empty accessible name](https://www.w3.org/WAI/standards-guidelines/act/rules/c487ae/) | 2.4.4, 4.1.2 | 11 | 11 / 0 / 0 | 11 / 0 / 0 | consistent | 11 / 0 / 0 | 11 / 0 / 0 | 11 / 0 / 0 |
-| [Links with identical accessible names and same context serve equivalent purpose](https://www.w3.org/WAI/standards-guidelines/act/rules/fd3a94/) | 2.4.4 | 8 | 0 / 0 / 0 | 0 / 8 / 0 | inconsistent | 6 / 2 / 2 | 0 / 8 / 0 | 6 / 2 / 2 |
-| [Heading is descriptive](https://www.w3.org/WAI/standards-guidelines/act/rules/b49b2e/) | 2.4.6 | 4 | - | - | untested | 3 / 1 / 1 | - | 3 / 1 / 1 |
+| [Links with identical accessible names and same context serve equivalent purpose](https://www.w3.org/WAI/standards-guidelines/act/rules/fd3a94/) | 2.4.4 | 8 | 0 / 0 / 0 | 0 / 8 / 0 | inconsistent | 6 / 2 / 0 | 0 / 8 / 0 | 6 / 2 / 0 |
+| [Heading is descriptive](https://www.w3.org/WAI/standards-guidelines/act/rules/b49b2e/) | 2.4.6 | 4 | - | - | untested | 3 / 1 / 0 | - | 3 / 1 / 0 |
 | [Form field label is descriptive](https://www.w3.org/WAI/standards-guidelines/act/rules/cc0f0a/) | 2.4.6 | 6 | - | - | untested | 6 / 0 / 0 | - | 6 / 0 / 0 |
 | [Element in sequential focus order has visible focus](https://www.w3.org/WAI/standards-guidelines/act/rules/oj04fd/) | 2.4.7 | 1 | - | 1 / 0 / 0 | consistent | 1 / 0 / 0 | 1 / 0 / 0 | 1 / 0 / 0 |
 | [Link is descriptive](https://www.w3.org/WAI/standards-guidelines/act/rules/aizyf1/) | 2.4.9 | 5 | - | 2 / 0 / 0 | partial | 5 / 0 / 0 | 2 / 0 / 0 | 5 / 0 / 0 |
-| [Links with identical accessible names have equivalent purpose](https://www.w3.org/WAI/standards-guidelines/act/rules/b20e66/) | 2.4.9 | 6 | 0 / 0 / 0 | 0 / 6 / 0 | partial | 2 / 4 / 2 | 0 / 6 / 0 | 2 / 4 / 2 |
+| [Links with identical accessible names have equivalent purpose](https://www.w3.org/WAI/standards-guidelines/act/rules/b20e66/) | 2.4.9 | 6 | 0 / 0 / 0 | 0 / 6 / 0 | partial | 3 / 3 / 1 | 0 / 6 / 0 | 3 / 3 / 1 |
 | [Visible label is part of accessible name](https://www.w3.org/WAI/standards-guidelines/act/rules/2ee8b8/) | 2.5.3 | 16 | 16 / 0 / 0 | 16 / 0 / 0 | consistent | 16 / 0 / 0 | 16 / 0 / 0 | 16 / 0 / 0 |
 | [Device motion based changes to the content can also be created from the user interface](https://www.w3.org/WAI/standards-guidelines/act/rules/7677a9/) | 2.5.4 | 1 | - | 0 / 1 / 0 | partial | 0 / 1 / 0 | 0 / 1 / 0 | 0 / 1 / 0 |
 | [Device motion based changes to the content can be disabled](https://www.w3.org/WAI/standards-guidelines/act/rules/c249d5/) | 2.5.4 | 1 | - | 0 / 1 / 0 | partial | 0 / 1 / 0 | 0 / 1 / 0 | 0 / 1 / 0 |
