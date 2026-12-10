@@ -108,7 +108,7 @@ test("追加の要確認: 書き換わり続ける文字を出し、そのペー
 
 test("判断材料: 同じ文言のリンクの行き先を、表示された内容で比べる", async () => {
   const result = await collectEvidence({ url: `${origin}/links`, criteria: ["2.4.4", "2.4.9"], screenshot: false });
-  type Link = { name: string; context?: string | null; parentListItem?: string | null; destination?: { heading: string; sameContentAsOthers?: boolean } };
+  type Link = { name: string; context?: string | null; parentListItem?: string | null; destination?: { heading: string; mainContent: string; mainTextComparedWithOthers?: string } };
   const links = (id: string) => result.items.find((item) => item.id === id)?.evidence.links as Link[];
   const [chat, phone] = links("2.4.4");
   // 行き先を開いたことは、材料に書く。
@@ -118,12 +118,15 @@ test("判断材料: 同じ文言のリンクの行き先を、表示された内
   // HTML は同じでも、スクリプトが組み立てた内容は違う。
   assert.equal(chat?.destination?.heading, "チャットで問い合わせる");
   assert.equal(phone?.destination?.heading, "電話で問い合わせる");
-  assert.equal(chat?.destination?.sameContentAsOthers, false);
+  // 文字が違うことだけを伝える。目的が違うかどうかは、抜粋を読んで判断する。
+  assert.equal(chat?.destination?.mainTextComparedWithOthers, "wording-differs");
+  assert.match(chat?.destination?.mainContent ?? "", /チャットで問い合わせる/);
+  assert.match(phone?.destination?.mainContent ?? "", /電話で問い合わせる/);
   assert.match(chat?.context ?? "", /チャットで問い合わせるか/);
   // 文言だけで決める達成基準には、文脈を渡さない。
   const alone = links("2.4.9");
   assert.equal(alone.every((link) => !("context" in link) && !("parentListItem" in link) && !("headingBefore" in link)), true);
-  assert.equal(alone[0]?.destination?.sameContentAsOthers, false);
+  assert.equal(alone[0]?.destination?.mainTextComparedWithOthers, "wording-differs");
   assert.equal(links("2.4.4")[2]?.parentListItem, "利用規約");
   // 複数の列にまたがる見出しは、その下のどのセルのリンクにもかかる。
   // 上の行から rowspan で伸びた見出しは、その行のセルの行見出しになり、後ろのセルの列の位置もずらす。

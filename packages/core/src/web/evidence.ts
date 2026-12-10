@@ -60,7 +60,10 @@ function guides(): Record<string, { question: string; failWhen: string; unsureWh
   return {
     "1.1.1": {
       question: tr("それぞれの画像の代替テキストは、画像が伝えている情報や役割を表していますか。", "Does each image's text alternative convey the information or function of the image?"),
-      failWhen: tr("代替テキストがファイル名や「画像」のような意味のない語である、内容と食い違っている、または装飾でない画像の代替テキストが空である。", "The text alternative is a file name or a meaningless word such as \"image\", contradicts the image, or is empty on an image that is not decorative."),
+      failWhen: tr(
+        "代替テキストがファイル名や「画像」のような意味のない語である、内容と食い違っている、または装飾でない画像の代替テキストが空である。リンクやボタンの中の画像では、linkOrButton がその部品の名前で、linkOrButtonNameFrom が名前の出どころ (aria-labelledby、aria-label、text、image-alternative、title) である。部品に名前があり、その名前が画像の役割を伝えているなら、画像そのものの代替テキストが空でも、支援技術から隠されていても、不適合にしない。linkOrButton が「(名前なし)」のときは、部品にも画像にも名前がない。",
+        "The text alternative is a file name or a meaningless word such as \"image\", contradicts the image, or is empty on an image that is not decorative. For an image inside a link or a button, linkOrButton is the accessible name of that component and linkOrButtonNameFrom says where the name comes from (aria-labelledby, aria-label, text, image-alternative or title). When the component has a name that conveys what the image is for, the image does not fail for having an empty text alternative of its own or for being hidden from assistive technology. When linkOrButton is \"(no accessible name)\", neither the component nor the image has a name.",
+      ),
       unsureWhen: tr("画像の中身を自分の目で確かめられないまま、代替テキストだけを見て決めようとしている。", "You would be deciding from the text alternative alone, without having seen what the image shows."),
     },
     "1.2.1": {
@@ -73,8 +76,8 @@ function guides(): Record<string, { question: string; failWhen: string; unsureWh
         "The media has content, but no alternative that conveys it is found in alternatives, in textAfter or in the screenshots. A track of kind descriptions does not count on its own, because browsers do not present it to users. Media that is itself an alternative to text on the page does not count.",
       ),
       unsureWhen: tr(
-        "音声だけのメディアで、書き起こしらしい文章はあるが、音声を聞けないので内容が合っているか分からない。映像だけのメディアで、コマからは何を伝えているか分からない。映像だけのメディアで、近くに同じ話題の文章 (textBefore、textAfter) はあるが、映像が伝えていることをすべて伝えているかを、数コマからは確かめられない。近くの文章がメディアの内容と一致していても、その文章がメディアの説明であること、またはメディアが文章の代わりであることを、ページが示していない。装飾の動画かどうかを決められない。",
-        "For audio-only media, there is text that looks like a transcript, but you cannot hear the audio to tell whether it matches. For video-only media, the frames do not show what it conveys. For video-only media, there is text on the same topic nearby (textBefore, textAfter), but a few frames are not enough to confirm that it conveys everything the video shows. Text nearby matches what the media conveys, but the page does not say that the text describes the media or that the media is an alternative to the text. You cannot tell whether a video is decoration.",
+        "nearbyMedia があるのは、音のない動画と、音声だけのメディアが、すぐ隣に並んでいるときである。その音声は動画の説明、つまり動画の代替かもしれないが、音声を聞けないので確かめられない。このときは、文章による代替が見当たらなくても、その動画と音声を fail にせず unsure にする。nearbyMedia がなければ、ページにほかのメディアがあっても、答えは変わらない。音声だけのメディアで、書き起こしらしい文章はあるが、音声を聞けないので内容が合っているか分からない。映像だけのメディアで、コマからは何を伝えているか分からない。映像だけのメディアで、近くに同じ話題の文章 (textBefore、textAfter) はあるが、映像が伝えていることをすべて伝えているかを、数コマからは確かめられない。近くの文章がメディアの内容と一致していても、その文章がメディアの説明であること、またはメディアが文章の代わりであることを、ページが示していない。装飾の動画かどうかを決められない。",
+        "nearbyMedia is present only when a video without sound and an audio-only element sit directly next to each other. That audio may describe the video, which would make it the alternative to the video, and the audio cannot be heard, so this cannot be checked. Answer unsure for that video and that audio then, not fail, even when no text alternative is found. Without nearbyMedia, other media on the page do not change the answer. For audio-only media, there is text that looks like a transcript, but you cannot hear the audio to tell whether it matches. For video-only media, the frames do not show what it conveys. For video-only media, there is text on the same topic nearby (textBefore, textAfter), but a few frames are not enough to confirm that it conveys everything the video shows. Text nearby matches what the media conveys, but the page does not say that the text describes the media or that the media is an alternative to the text. You cannot tell whether a video is decoration.",
       ),
     },
     "1.2.8": {
@@ -243,9 +246,12 @@ function guides(): Record<string, { question: string; failWhen: string; unsureWh
       ),
     },
     "2.4.4": {
-      question: tr("それぞれのリンクは、リンクの文言と前後の文脈から行き先が分かりますか。同じ文言で同じ文脈のリンクは、同じ内容に行き着きますか。", "Can the destination of each link be determined from its text together with its context? Do links with the same text and the same context lead to the same content?"),
-      failWhen: tr("「こちら」「詳細」のような文言だけで、同じ文、段落、リスト項目、表のセルを読んでも行き先が分からない。または、文言も文脈も同じリンクが、destination を見ると別の内容に行き着く。同じ文や段落の中に並ぶ同じ文言のリンクは、文脈も同じものとして扱う。支援技術から隠されたリンクは対象にしない。", "The text is only something like \"here\" or \"details\", and the destination is still unclear after reading the same sentence, paragraph, list item or table cell. Or links with the same text and the same context lead to different content according to their destination entries. Links with the same text that sit in the same sentence or paragraph share that context, so it does not tell them apart. Links hidden from assistive technology do not count."),
-      unsureWhen: tr("同じ文言のリンクの行き先が違うが、destination がなく、行き先の内容が同じかどうかを確かめられない。", "Links with the same text have different destinations, but there is no destination entry, so you cannot tell whether they lead to the same content."),
+      question: tr("それぞれのリンクは、リンクの文言と前後の文脈から行き先が分かりますか。同じ文言で同じ文脈のリンクは、利用者に同じものを与える行き先に行き着きますか。", "Can the destination of each link be determined from its text together with its context? Do links with the same text and the same context lead to destinations that give the user the same thing?"),
+      failWhen: tr(
+        "「こちら」「詳細」のような文言だけで、同じ文、段落、リスト項目、表のセルを読んでも行き先が分からない。または、文言も文脈も同じリンクの行き先が、利用者に同じものを与えない。行き先が利用者に同じものを与えるかどうかは、destination の title、heading、mainContent を読んで判断する。リンクの文言が指すものが行き先によって違えば、不適合にする。事実が違う場合 (電話番号、住所、部署、製品、記事、文書が別のもの)、手段が違う場合 (一方はチャット、もう一方は電話)、一方の行き先がそれを与えない場合 (別の内容のページ、エラーのページ、finalUrl が変わらないまま「移動します」のような知らせだけを表示して内容のないページ) がこれにあたる。どの行き先も、リンクの文言が指すものについて同じ事実を与えるなら、言い回し、ナビゲーション、体裁、付け加えた情報が違っても不適合にしない。mainTextComparedWithOthers の wording-differs は、行き先の文字が違うことを表すだけで、このどちらであるかは表さない。抜粋を読んで決める。同じ文や段落の中に並ぶ同じ文言のリンクは、文脈も同じものとして扱う。支援技術から隠されたリンクは対象にしない。",
+        "The text is only something like \"here\" or \"details\", and the destination is still unclear after reading the same sentence, paragraph, list item or table cell. Or links with the same text and the same context lead to destinations that do not give the user the same thing. Whether the destinations give the user the same thing is judged from title, heading and mainContent in their destination entries. They fail when what the link text names differs between the destinations: different facts (another phone number, address, department, product, article or document), a different way of doing it (a chat at one, a phone number at the other), or a destination that does not offer it (a page about something else, an error page, or a page that shows only a notice such as \"redirecting\" and no content while its finalUrl stays its own). They do not fail when every destination gives the same facts for what the link text names, even if wording, navigation, layout or additional information differs. wording-differs in mainTextComparedWithOthers only says that the text of the destinations is not the same; it does not say which of the two this is, so read the excerpts. Links with the same text that sit in the same sentence or paragraph share that context, so it does not tell them apart. Links hidden from assistive technology do not count.",
+      ),
+      unsureWhen: tr("同じ文言のリンクの行き先が違うが、destination がなく、行き先の内容を確かめられない。または、destination はあるが、抜粋からは、行き先が同じ事実を与えるかどうかを決められない。抜粋が決め手になる部分の前で切れている (mainContentTruncated)。または、title も heading も mainContent もない行き先があり、読み込みが終わっていなかったのかもしれない。", "Links with the same text have different destinations, but there is no destination entry, so you cannot tell what they lead to. Or there are destination entries, but the excerpts do not show whether the destinations give the same facts: they are cut off (mainContentTruncated) before the part that would settle it, or a destination has no title, no heading and no mainContent, so it may not have finished loading when it was read."),
     },
     "2.4.6": {
       question: tr("見出しとラベルは、続く内容や入力欄の目的を表していますか。", "Do headings and labels describe the content that follows or the purpose of the field?"),
@@ -259,9 +265,12 @@ function guides(): Record<string, { question: string; failWhen: string; unsureWh
       ),
     },
     "2.4.9": {
-      question: tr("それぞれのリンクは、リンクの文言だけで行き先が分かりますか。同じ文言のリンクは、同じ内容に行き着きますか。", "Can the destination of each link be determined from its text alone? Do links with the same text lead to the same content?"),
-      failWhen: tr("リンクの文言だけでは行き先が分からない。または、同じ文言のリンクが、destination を見ると別の内容に行き着く。前後の文脈は考慮しない。支援技術から隠されたリンクは対象にしない。", "The destination cannot be determined from the link text alone. Or links with the same text lead to different content according to their destination entries. Surrounding context does not count. Links hidden from assistive technology do not count."),
-      unsureWhen: tr("同じ文言のリンクの行き先が違うが、destination がなく、行き先の内容が同じかどうかを確かめられない。", "Links with the same text have different destinations, but there is no destination entry, so you cannot tell whether they lead to the same content."),
+      question: tr("それぞれのリンクは、リンクの文言だけで行き先が分かりますか。同じ文言のリンクは、利用者に同じものを与える行き先に行き着きますか。", "Can the destination of each link be determined from its text alone? Do links with the same text lead to destinations that give the user the same thing?"),
+      failWhen: tr(
+        "リンクの文言だけでは行き先が分からない。または、同じ文言のリンクの行き先が、利用者に同じものを与えない。行き先が利用者に同じものを与えるかどうかは、destination の title、heading、mainContent を読んで判断する。リンクの文言が指すものが行き先によって違えば、不適合にする。事実が違う場合 (電話番号、住所、部署、製品、記事、文書が別のもの)、手段が違う場合 (一方はチャット、もう一方は電話)、一方の行き先がそれを与えない場合 (別の内容のページ、エラーのページ、finalUrl が変わらないまま「移動します」のような知らせだけを表示して内容のないページ) がこれにあたる。どの行き先も、リンクの文言が指すものについて同じ事実を与えるなら、言い回し、ナビゲーション、体裁、付け加えた情報が違っても不適合にしない。mainTextComparedWithOthers の wording-differs は、行き先の文字が違うことを表すだけで、このどちらであるかは表さない。抜粋を読んで決める。前後の文脈は考慮しない。支援技術から隠されたリンクは対象にしない。",
+        "The destination cannot be determined from the link text alone. Or links with the same text lead to destinations that do not give the user the same thing. Whether the destinations give the user the same thing is judged from title, heading and mainContent in their destination entries. They fail when what the link text names differs between the destinations: different facts (another phone number, address, department, product, article or document), a different way of doing it (a chat at one, a phone number at the other), or a destination that does not offer it (a page about something else, an error page, or a page that shows only a notice such as \"redirecting\" and no content while its finalUrl stays its own). They do not fail when every destination gives the same facts for what the link text names, even if wording, navigation, layout or additional information differs. wording-differs in mainTextComparedWithOthers only says that the text of the destinations is not the same; it does not say which of the two this is, so read the excerpts. Surrounding context does not count. Links hidden from assistive technology do not count.",
+      ),
+      unsureWhen: tr("同じ文言のリンクの行き先が違うが、destination がなく、行き先の内容を確かめられない。または、destination はあるが、抜粋からは、行き先が同じ事実を与えるかどうかを決められない。抜粋が決め手になる部分の前で切れている (mainContentTruncated)。または、title も heading も mainContent もない行き先があり、読み込みが終わっていなかったのかもしれない。", "Links with the same text have different destinations, but there is no destination entry, so you cannot tell what they lead to. Or there are destination entries, but the excerpts do not show whether the destinations give the same facts: they are cut off (mainContentTruncated) before the part that would settle it, or a destination has no title, no heading and no mainContent, so it may not have finished loading when it was read."),
     },
     "2.4.10": {
       question: tr(
@@ -530,8 +539,8 @@ export async function collectEvidence(options: EvidenceOptions): Promise<Evidenc
         destinationsNote = {
           openedDestinations: opened,
           note: tr(
-            "同じ文言で行き先の違うリンクがあったので、行き先のページをブラウザで開いて内容を比べました。開いたページでは、そのページのスクリプトが動いています。",
-            "Links with the same text went to different URLs, so the destination pages were opened in the browser to compare their content. Scripts on those pages ran while they were open.",
+            "同じ文言で行き先の違うリンクがあったので、行き先のページをブラウザで開いて内容を読みました。開いたページでは、そのページのスクリプトが動いています。destination の mainContent は、行き先の主な内容の冒頭です。mainContentFrom が main なら main 要素 (または role=\"main\") の中から、body-without-header-nav-footer-aside ならヘッダー、ナビゲーション、フッター、補足の領域を除いた本文から取っています。mainTextComparedWithOthers は、同じ文言のリンクの行き先どうしで、主な内容の文字を比べた結果です。identical は文字がすべて同じ、wording-differs は文字が違うことだけを表します。文字が違うときは、伝えている事実が違うことも、同じ事実を別の言い回しで伝えていることもあります。mainContent が空の行き先は、読んだときに文字を表示していなかったページです。冒頭が同じで後ろが違うときは、違いが始まる辺りを mainContentFromFirstDifference に入れています。事実が同じかどうかは、title、heading、mainContent を読んで判断してください。",
+            "Links with the same text went to different URLs, so the destination pages were opened in the browser and read. Scripts on those pages ran while they were open. mainContent in destination is the start of the main content of the destination: taken from the main element (or role=\"main\") when mainContentFrom is main, and from the body without its header, navigation, footer and complementary regions when it is body-without-header-nav-footer-aside. mainTextComparedWithOthers compares the text of the main content between the destinations of links with the same text. identical means the text is the same throughout; wording-differs only means the text is not the same: the destinations may give different facts, or the same facts in other words. An empty mainContent means that the page displayed no text when it was read. When the start is the same and the text differs later, mainContentFromFirstDifference holds the text around the first difference. Read title, heading and mainContent to tell whether the facts are the same.",
           ),
         };
       }
@@ -752,7 +761,18 @@ export async function collectEvidence(options: EvidenceOptions): Promise<Evidenc
       "1.4.11": { note: tr("check_interaction が入力欄の境界のコントラストを測っています。ここではアイコンや図をスクリーンショットで確認してください。", "check_interaction measures the contrast of field boundaries. Use the screenshot here to check icons and graphics."), iconCount: raw.iconCount },
       "2.3.1": { media: raw.media },
       "2.4.4": { links: raw.links, ...destinationsNote },
-      "2.4.6": { headings: raw.headings, labels: raw.labels },
+      "2.4.6": {
+        headings: raw.headings,
+        labels: raw.labels,
+        ...([...raw.headings, ...raw.labels].some((item) => "imagesInside" in item || "nameFromAria" in item)
+          ? {
+              note: tr(
+                "見出しの text とラベルの label には、中にある画像の代替テキスト (alt、aria-label など) を含めています。imagesInside は中にある画像の数で、imagesWithoutTextAlternative は、そのうち代替テキストがないか、支援技術から隠されている画像の数です。そうした画像は、text や label に何も足しません。nameFromAria は、見出しそのものに aria-label か aria-labelledby で付けた名前です。支援技術には、中身の代わりにこの名前が伝わります。",
+                "text of a heading and label of a field include the text alternatives (alt, aria-label and so on) of images inside. imagesInside counts the images inside, and imagesWithoutTextAlternative counts those that have no text alternative or are hidden from assistive technology: such an image adds nothing to text or label. nameFromAria is the name given to the heading itself with aria-label or aria-labelledby, which assistive technology reads instead of the content.",
+              ),
+            }
+          : {}),
+      },
       "2.5.1": { note: tr("ページの見た目と、手元にあるソースコードから判断してください。", "Judge from how the page looks and from the source code you have."), draggable: raw.draggable },
       "2.5.2": { note: tr("ソースコードで mousedown、pointerdown、touchstart の扱いを確認してください。", "Check how mousedown, pointerdown and touchstart are handled in the source code.") },
       "4.1.3": { liveRegions: raw.liveRegions, forms: raw.forms, ...(wantsForms ? { formAttempts: formsReport.forms.map(({ selector, attempts }) => ({ selector, attempts: attempts.map(({ attempt, outcome, appeared, focusMovedTo }) => ({ attempt, outcome, appeared, focusMovedTo })) })) } : {}) },
@@ -875,9 +895,23 @@ interface Destination {
   finalUrl: string;
   title: string;
   heading: string;
-  /** 同じ文言のほかのリンクと、行き先の本文が同じかどうか */
-  sameContentAsOthers?: boolean;
+  /** 行き先の主な内容の冒頭 */
+  mainContent: string;
+  /** 主な内容をどこから取ったか。main 要素、ヘッダーなどを除いた本文、または本文の全体 */
+  mainContentFrom: "main" | "body-without-header-nav-footer-aside" | "body";
+  /** 主な内容が mainContent より長いときに持つ */
+  mainContentTruncated?: true;
+  /**
+   * 同じ文言のほかのリンクの行き先と、主な内容の文字を比べた結果。
+   * 文字が違うことは、目的が違うことを意味しない。そのため、真偽値ではなく、比べた事実だけを表す語にしている。
+   */
+  mainTextComparedWithOthers?: "identical" | "wording-differs";
+  /** 冒頭が同じで後ろが違うときの、違いが始まる辺りの文章 */
+  mainContentFromFirstDifference?: string;
 }
+
+/** 行き先の主な内容のうち、材料に入れる冒頭の長さ */
+const MAIN_EXCERPT = 300;
 
 /** 文言が同じで行き先が違うリンクの URL。行き先の内容を比べる対象になる。 */
 function sameNameTargets(links: { name: string; url: string | null; ignoredByAssistiveTech: boolean }[]): string[][] {
@@ -924,12 +958,14 @@ async function readTitles(urls: string[], origin: string): Promise<{ url: string
 }
 
 /**
- * 同じ文言のリンクの行き先を実際に開き、表示された内容が同じかどうかを比べる。
+ * 同じ文言のリンクの行き先を実際に開き、表示された主な内容を読んで、その文字を比べる。
+ * 文字が同じかどうかだけを材料にする。目的が同じかどうかは、抜粋を読む側が判断する。
  * スクリプトで内容を組み立てるページでは、HTML を読むだけでは行き先の違いが分からないため、ブラウザで開く。
  * 開くのは、いまのページと同じオリジンの URL だけ。
  */
 async function renderDestinations(groups: string[][], origin: string): Promise<Record<string, Destination>> {
-  const read = async (url: string): Promise<(Destination & { text: string }) | null> => {
+  type Read = Pick<Destination, "finalUrl" | "title" | "heading" | "mainContentFrom"> & { text: string };
+  const read = async (url: string): Promise<Read | null> => {
     if (new URL(url).origin !== origin) return null;
     return withPage({ url, viewport: { width: 1280, height: 720 } }, async (page) => {
       // すぐに別のページへ送る指定があれば、移動が済むのを待つ。
@@ -939,21 +975,55 @@ async function renderDestinations(groups: string[][], origin: string): Promise<R
       const shown = await page.evaluate(() => {
         const squeeze = (value: string | null | undefined): string => (value ?? "").replace(/\s+/g, " ").trim();
         const heading = Array.from(document.querySelectorAll<HTMLElement>("h1")).find((el) => window.__kikori.isVisible(el));
-        return { title: squeeze(document.title).slice(0, 80), heading: squeeze(heading?.innerText).slice(0, 80), text: squeeze(document.body?.innerText) };
+        const title = squeeze(document.title).slice(0, 80);
+        const headingText = squeeze(heading?.innerText).slice(0, 80);
+        // 主な内容。main 要素があればその中の文字。ナビゲーションやパンくずだけが違うページを、別の内容と取り違えないようにする。
+        const mains = Array.from(document.querySelectorAll<HTMLElement>("main, [role='main']")).filter((el) => window.__kikori.isVisible(el) && !el.parentElement?.closest("main, [role='main']"));
+        const inMain = squeeze(mains.map((el) => el.innerText).join(" "));
+        if (inMain) return { title, heading: headingText, text: inMain, mainContentFrom: "main" as const };
+        const whole = squeeze(document.body?.innerText);
+        // main がなければ、ヘッダー、ナビゲーション、フッター、補足の領域を除いた本文。
+        // header と footer は、article や section などの中にあるときは、ページのヘッダーやフッターではないので残す。
+        // このページは読むために開いただけなので、除く領域を表示から外してから文字を読む。
+        const outside = Array.from(document.querySelectorAll<HTMLElement>("header, footer, nav, aside, [role='banner'], [role='contentinfo'], [role='navigation'], [role='complementary']")).filter(
+          (el) => !/^(HEADER|FOOTER)$/.test(el.tagName) || el.hasAttribute("role") || !el.parentElement?.closest("article, aside, main, nav, section"),
+        );
+        for (const el of outside) el.style.setProperty("display", "none", "important");
+        const rest = squeeze(document.body?.innerText);
+        // 除いたあとに何も残らないページは、本文の全体を使う。
+        return rest ? { title, heading: headingText, text: rest, mainContentFrom: "body-without-header-nav-footer-aside" as const } : { title, heading: headingText, text: whole, mainContentFrom: "body" as const };
       });
       return { finalUrl: page.url(), ...shown };
     });
   };
   const result: Record<string, Destination> = {};
   for (const group of groups) {
-    const pages: ((Destination & { text: string }) | null)[] = [];
+    const pages: (Read | null)[] = [];
     for (const url of group) pages.push(await read(url).catch(() => null));
     const complete = pages.every((page) => page !== null);
     group.forEach((url, i) => {
       const page = pages[i];
       if (!page) return;
       const { text, ...rest } = page;
-      result[url] = { ...rest, ...(complete ? { sameContentAsOthers: pages.every((other) => other!.text === text) } : {}) };
+      const entry: Destination = { ...rest, mainContent: text.slice(0, MAIN_EXCERPT), ...(text.length > MAIN_EXCERPT ? { mainContentTruncated: true as const } : {}) };
+      // 比べるのは、組のすべての行き先を読めたときだけ。どの行き先にも文字がなければ、比べるものがない。
+      if (complete && pages.some((other) => other!.text !== "")) {
+        const texts = pages.map((other) => other!.text);
+        if (texts.every((other) => other === text)) {
+          entry.mainTextComparedWithOthers = "identical";
+        } else {
+          entry.mainTextComparedWithOthers = "wording-differs";
+          // 冒頭の抜粋に違いが現れないときは、違いが始まる辺りも渡す。
+          let common = Math.min(...texts.map((other) => other.length));
+          for (const other of texts) {
+            let n = 0;
+            while (n < common && other[n] === texts[0]![n]) n++;
+            common = n;
+          }
+          if (common + 60 > MAIN_EXCERPT) entry.mainContentFromFirstDifference = text.slice(Math.max(0, common - 40), common + 200);
+        }
+      }
+      result[url] = entry;
     });
   }
   return result;
@@ -966,6 +1036,102 @@ function collectRaw(language: "ja" | "en") {
   const visible = <T extends Element>(selector: string, max: number): T[] =>
     Array.from(document.querySelectorAll<T>(selector)).filter((el) => kikori.isVisible(el)).slice(0, max);
 
+  const NO_CONTENT = ["SCRIPT", "STYLE", "NOSCRIPT", "TEMPLATE"];
+  const isImage = (el: Element): boolean => ["IMG", "SVG", "CANVAS"].includes(el.tagName.toUpperCase()) || el.getAttribute("role") === "img" || (el instanceof HTMLInputElement && el.type === "image");
+  /**
+   * aria-labelledby などが指す要素の文字。指された要素の中の画像は、その代替テキストに置き換える。
+   * 指された要素は、表示されていなくても名前になる。指された先からさらに参照をたどることはしない。
+   */
+  const referencedText = (el: Element, attribute: string): string =>
+    clean(
+      (el.getAttribute(attribute) ?? "")
+        .split(/\s+/)
+        .map((id) => {
+          const target = id ? document.getElementById(id) : null;
+          if (!target) return "";
+          return isImage(target) ? imageName(target, false) : contentText(target, { evenHidden: true, followReferences: false });
+        })
+        .join(" "),
+    );
+  /** 画像の、支援技術に伝わる名前の、おおよその見積もり。優先順位は、参照先、aria-label、alt、svg の title、title 属性。 */
+  const imageName = (el: Element, followReferences = true): string =>
+    (followReferences ? referencedText(el, "aria-labelledby") : "") ||
+    clean(el.getAttribute("aria-label")) ||
+    clean(el.getAttribute("alt")) ||
+    clean(el.querySelector(":scope > title")?.textContent) ||
+    clean(el.getAttribute("title"));
+  /**
+   * 要素の中身を文字にする。画像は、その代替テキストに置き換える。代替テキストのない画像と、装飾の画像は、何も足さない。
+   * - images: false なら、画像を数えず、文字だけを集める。
+   * - forAssistiveTech: true なら、aria-hidden で隠された部分を除く。
+   *   false のときも、aria-hidden で隠された部分にある画像は、代替テキストを足さず、代替のない画像として数える。
+   * - shownOnly: 文字や画像が画面に見えているものだけを集める。
+   * - evenHidden: true なら、表示されていない部分も集める。ほかの要素から名前として参照された要素に使う。
+   * - followReferences: false なら、中の画像の aria-labelledby をたどらない。
+   * count を渡すと、中にあった画像の数と、そのうち文字を足さなかった画像の数を入れる。
+   */
+  const contentText = (
+    root: Element,
+    options: { images?: boolean; forAssistiveTech?: boolean; shownOnly?: (el: Element) => boolean; evenHidden?: boolean; followReferences?: boolean } = {},
+    count?: { images: number; withoutTextAlternative: number },
+  ): string => {
+    const parts: string[] = [];
+    // visibility は子が上書きできる。そのため、部分木を丸ごと外すのは display: none のときだけにして、visibility は文字と画像ごとに見る。
+    const invisible = (el: Element): boolean => !options.evenHidden && getComputedStyle(el).visibility !== "visible";
+    const visit = (node: Node, insideHidden: boolean): void => {
+      if (node.nodeType === Node.TEXT_NODE) {
+        const parent = node.parentElement;
+        if (parent && invisible(parent)) return;
+        if (!options.shownOnly || (parent && options.shownOnly(parent))) parts.push(node.textContent ?? "");
+        return;
+      }
+      if (!(node instanceof Element) || NO_CONTENT.includes(node.tagName)) return;
+      const hiddenFromAssistiveTech = insideHidden || node.getAttribute("aria-hidden") === "true";
+      if (options.forAssistiveTech && hiddenFromAssistiveTech) return;
+      const style = getComputedStyle(node);
+      if (style.display === "none" && !options.evenHidden) return;
+      if (isImage(node)) {
+        if (invisible(node)) return;
+        if (options.images === false || (options.shownOnly && !options.shownOnly(node))) return;
+        const role = node.getAttribute("role");
+        const name = hiddenFromAssistiveTech || role === "presentation" || role === "none" ? "" : imageName(node, options.followReferences !== false);
+        if (count) {
+          count.images++;
+          if (!name) count.withoutTextAlternative++;
+        }
+        if (name) parts.push(` ${name} `);
+        return;
+      }
+      // 改行と、インラインでない要素の前後では、文字がつながらないようにする。
+      const breaks = node.tagName === "BR" || !/^(inline|contents)/.test(style.display);
+      if (breaks) parts.push(" ");
+      for (const child of node.childNodes) visit(child, hiddenFromAssistiveTech);
+      if (breaks) parts.push(" ");
+    };
+    const rootHidden = !options.evenHidden && root.closest("[aria-hidden='true']") !== null;
+    for (const child of root.childNodes) visit(child, rootHidden);
+    return clean(parts.join(""));
+  };
+  /**
+   * リンクやボタンの、支援技術に伝わる名前の、おおよその見積もりと、その出どころ。
+   * 中に文字がなくても、aria-label や中の画像の代替テキストで名前が付いていることがある。
+   */
+  const controlName = (control: Element): { name: string; from: "aria-labelledby" | "aria-label" | "text" | "image-alternative" | "title" } | null => {
+    const labelledBy = referencedText(control, "aria-labelledby");
+    if (labelledBy) return { name: labelledBy, from: "aria-labelledby" };
+    const label = clean(control.getAttribute("aria-label"));
+    if (label) return { name: label, from: "aria-label" };
+    // 画像そのものがリンクやボタンになっているときは、画像の代替テキストが部品の名前になる。
+    if (isImage(control)) {
+      const own = imageName(control, false);
+      return own ? { name: own, from: "image-alternative" } : null;
+    }
+    const content = contentText(control, { forAssistiveTech: true });
+    if (content) return { name: content, from: contentText(control, { forAssistiveTech: true, images: false }) ? "text" : "image-alternative" };
+    const title = clean(control.getAttribute("title"));
+    return title ? { name: title, from: "title" } : null;
+  };
+
   // ほかの svg の中にある svg は、外側のものだけを数える。
   const images = visible<HTMLElement>("img, svg, canvas, [role='img'], input[type='image'], area, object, embed", 60)
     .filter((el) => el.parentElement?.closest("svg") == null)
@@ -973,13 +1139,11 @@ function collectRaw(language: "ja" | "en") {
     .map((el) => {
       const rect = el.getBoundingClientRect();
       const src = el.getAttribute("src") ?? el.getAttribute("data") ?? "";
-      const labelledBy = (el.getAttribute("aria-labelledby") ?? "")
-        .split(/\s+/)
-        .map((id) => document.getElementById(id)?.textContent ?? "")
-        .join(" ");
-      // 支援技術に伝わる名前の、おおよその見積もり。優先順位は、参照先、aria-label、alt、svg の title、title 属性。
-      const name = clean(labelledBy) || clean(el.getAttribute("aria-label")) || clean(el.getAttribute("alt")) || clean(el.querySelector(":scope > title")?.textContent) || clean(el.getAttribute("title"));
+      const name = imageName(el);
       const role = el.getAttribute("role");
+      // 画像を含むリンクやボタン。画像に名前がなくても、部品に名前が付いていれば、利用者には部品の目的が伝わる。
+      const control = el.closest("a, button, [role='link'], [role='button']");
+      const named = control ? controlName(control) : null;
       return {
         selector: kikori.selector(el),
         tag: el.tagName.toLowerCase(),
@@ -990,7 +1154,9 @@ function collectRaw(language: "ja" | "en") {
         ignoredByAssistiveTech: el.closest("[aria-hidden='true']") !== null || role === "presentation" || role === "none" || el.getAttribute("alt") === "",
         file: src.startsWith("data:") ? "(data URL)" : (src.split("/").pop() ?? "").split("?")[0],
         size: `${Math.round(rect.width)}x${Math.round(rect.height)}`,
-        linkOrButton: clean(el.closest("a, button")?.textContent, 40) || (el.closest("a, button") ? (language === "ja" ? "(文字なし)" : "(no text)") : null),
+        // 部品の名前。名前がまったくないときだけ、そのことを書く。
+        linkOrButton: named ? named.name : control ? (language === "ja" ? "(名前なし)" : "(no accessible name)") : null,
+        ...(named ? { linkOrButtonNameFrom: named.from } : {}),
       };
     });
 
@@ -1175,7 +1341,7 @@ function collectRaw(language: "ja" | "en") {
   const headingBefore = (el: Element): string | null => {
     let found: string | null = null;
     for (const heading of document.querySelectorAll<HTMLElement>("h1, h2, h3, h4, h5, h6, [role='heading']")) {
-      if (heading.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING) found = clean(heading.innerText);
+      if (heading.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING) found = contentText(heading);
       else break;
     }
     return found;
@@ -1229,11 +1395,8 @@ function collectRaw(language: "ja" | "en") {
     } catch {
       url = null;
     }
-    const labelledBy = (a.getAttribute("aria-labelledby") ?? "")
-      .split(/\s+/)
-      .map((id) => document.getElementById(id)?.textContent ?? "")
-      .join(" ");
-    const name = clean(labelledBy) || clean(a.getAttribute("aria-label") ?? a.innerText ?? a.textContent) || clean(a.querySelector("img[alt]")?.getAttribute("alt"));
+    // 文字がないリンクは、中の画像の代替テキスト (alt、aria-label、svg の title) を名前にする。
+    const name = referencedText(a, "aria-labelledby") || clean(a.getAttribute("aria-label") ?? a.innerText ?? a.textContent) || contentText(a, { forAssistiveTech: true });
     // 文脈として認められるのは、同じ文、段落、リスト項目、表のセルと、それに結び付いた見出し。
     const container = a.closest("p, li, td, th, dd, figcaption");
     const context = clean((container as HTMLElement | null)?.innerText, 160);
@@ -1268,14 +1431,24 @@ function collectRaw(language: "ja" | "en") {
     else range.setEndAfter(document.body.lastChild ?? document.body);
     return clean(range.toString(), 160);
   };
-  const headings = headingElements.map((h, i) => ({
-    level: h.getAttribute("aria-level") ?? h.tagName.slice(1),
-    text: clean(h.innerText),
-    following: following(h, headingElements[i + 1]),
-    // 画面の外に置かれた見出しは、見えている人には伝わらない。
-    ...(h.getBoundingClientRect().bottom + scrollY < 0 || h.getBoundingClientRect().right + scrollX < 0 ? { offscreen: true } : {}),
-    selector: kikori.selector(h),
-  }));
+  const headings = headingElements.map((h, i) => {
+    // 画像だけの見出しもある。見出しの文字には、中の画像の代替テキストを含める。
+    const inside = { images: 0, withoutTextAlternative: 0 };
+    const text = contentText(h, {}, inside);
+    const nameFromAria = referencedText(h, "aria-labelledby") || clean(h.getAttribute("aria-label"));
+    return {
+      level: h.getAttribute("aria-level") ?? h.tagName.slice(1),
+      text,
+      // 見出しそのものに aria-label や aria-labelledby で付けた名前。支援技術には、中身の代わりにこれが伝わる。
+      ...(nameFromAria && nameFromAria !== text ? { nameFromAria } : {}),
+      ...(inside.images > 0 ? { imagesInside: inside.images } : {}),
+      ...(inside.withoutTextAlternative > 0 ? { imagesWithoutTextAlternative: inside.withoutTextAlternative } : {}),
+      following: following(h, headingElements[i + 1]),
+      // 画面の外に置かれた見出しは、見えている人には伝わらない。
+      ...(h.getBoundingClientRect().bottom + scrollY < 0 || h.getBoundingClientRect().right + scrollX < 0 ? { offscreen: true } : {}),
+      selector: kikori.selector(h),
+    };
+  });
   /** 画面の外に追い出されているか。position で遠くへ飛ばした文章は、innerText には残る。 */
   const offscreen = (el: Element): boolean => {
     const rect = el.getBoundingClientRect();
@@ -1301,15 +1474,27 @@ function collectRaw(language: "ja" | "en") {
     .map((field) => {
       const sources = (field.getAttribute("aria-labelledby") ?? "").split(/\s+/).map((id) => (id ? document.getElementById(id) : null)).filter((el): el is HTMLElement => el !== null);
       const fromSources = clean(sources.map((el) => el.textContent ?? "").join(" "));
-      const label = fromSources || clean(field.labels?.[0]?.innerText ?? field.getAttribute("aria-label") ?? "");
+      // 画像だけのラベルもある。画像を含む label 要素は、画像の代替テキストをラベルの文字に含める。
+      const first = field.labels?.[0];
+      const pictured = !fromSources && first && Array.from(first.querySelectorAll("img, svg, canvas, [role='img']")).length > 0 ? first : null;
+      const inside = { images: 0, withoutTextAlternative: 0 };
+      const label = fromSources || (pictured ? contentText(pictured, {}, inside) : clean(first?.innerText ?? field.getAttribute("aria-label") ?? ""));
       // ラベルのうち、画面に見えている部分。ほかの要素から取ったラベルは、元の要素が見えていないことがある。
-      const visibleLabel = fromSources ? clean(sources.map((el) => splitText(el).shown).join(" ")) : field.labels?.[0] ? clean(splitText(field.labels[0]).shown) : null;
+      const visibleLabel = fromSources
+        ? clean(sources.map((el) => splitText(el).shown).join(" "))
+        : pictured
+          ? contentText(pictured, { shownOnly: (el) => kikori.isVisible(el) && !offscreen(el) })
+          : first
+            ? clean(splitText(first).shown)
+            : null;
       const nearby = splitText(field.closest("p, li, td, div, fieldset"));
       return {
         selector: kikori.selector(field),
         type: field.type,
         label,
         ...(visibleLabel !== null && visibleLabel !== label ? { visibleLabel } : {}),
+        ...(inside.images > 0 ? { imagesInside: inside.images } : {}),
+        ...(inside.withoutTextAlternative > 0 ? { imagesWithoutTextAlternative: inside.withoutTextAlternative } : {}),
         // ラベルが欄の目的を表しているかを見比べる手がかり。
         name: field.getAttribute("name"),
         autocomplete: field.getAttribute("autocomplete"),
