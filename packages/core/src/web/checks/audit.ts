@@ -1,5 +1,5 @@
 import { tr } from "../../i18n.js";
-import { getPlatform, PageMovedError } from "../page.js";
+import { getPlatform, isErrorPageNote, PageMovedError } from "../page.js";
 import { checkAxe } from "./axe.js";
 import { checkKeyboardFocus } from "./focus.js";
 import { checkFormErrors } from "./formErrors.js";
@@ -15,12 +15,29 @@ import { checkTimeLimits } from "./timing.js";
 import { isExperimental } from "../settings.js";
 import { type Level, type WcagVersion } from "../../criteria.js";
 import { ALWAYS_JUDGED } from "../evidence.js";
-import { limitToLevel, summarizeCriteria as summarize, type CriteriaSummary, type CriterionRow, type CriterionStatus, type Judgment, type Verdict } from "../../summary.js";
+import {
+  limitToLevel,
+  summarizeCriteria as summarize,
+  type CriteriaSummary,
+  type CriterionRow,
+  type CriterionStatus,
+  type Judgment,
+  type Verdict,
+} from "../../summary.js";
 import { CORE_VERSION } from "../../version.js";
-import { summarize as summarizeFindings, type CheckResult } from "../../types.js";
+import {
+  summarize as summarizeFindings,
+  type CheckResult,
+} from "../../types.js";
 
 export { limitToLevel };
-export type { CriteriaSummary, CriterionRow, CriterionStatus, Judgment, Verdict };
+export type {
+  CriteriaSummary,
+  CriterionRow,
+  CriterionStatus,
+  Judgment,
+  Verdict,
+};
 
 export interface AuditOptions {
   url: string;
@@ -45,7 +62,11 @@ export interface AuditOptions {
  * ブラウザが構文の誤りを一定の規則で解釈するようになり、支援技術が直接マークアップを解析しなくなったため。
  */
 const ALWAYS_SATISFIED: Record<string, () => string> = {
-  "4.1.1": () => tr("WCAG 2.1 の正誤表により、HTML のコンテンツでは常に満たすものとして扱います。", "Treated as always satisfied for HTML content, per the WCAG 2.1 errata."),
+  "4.1.1": () =>
+    tr(
+      "WCAG 2.1 の正誤表により、HTML のコンテンツでは常に満たすものとして扱います。",
+      "Treated as always satisfied for HTML content, per the WCAG 2.1 errata.",
+    ),
 };
 
 /**
@@ -108,14 +129,20 @@ const PASS_CAVEATS: Record<string, () => string> = {
  */
 const MANUAL_REASONS: Record<string, () => string> = {
   "1.2.6": () =>
-    tr("手話通訳があるかどうかは、映像を通して見ないと分かりません。数コマの画像からは決められないので、人が確認してください。", "Whether sign language interpretation is provided can only be told by watching the video. A few frames are not enough, so a person needs to check."),
+    tr(
+      "手話通訳があるかどうかは、映像を通して見ないと分かりません。数コマの画像からは決められないので、人が確認してください。",
+      "Whether sign language interpretation is provided can only be told by watching the video. A few frames are not enough, so a person needs to check.",
+    ),
   "1.2.7": () =>
     tr(
       "拡張音声解説が要るかどうかは、音声の合間に解説を入れる余地があるかで決まります。音声を聞かないと分からないので、人が確認してください。",
       "Whether extended audio description is needed depends on whether the pauses in the audio leave room for description. That takes listening to the audio, so a person needs to check.",
     ),
   "1.4.7": () =>
-    tr("背景音の大きさは、音声を聞かないと分かりません。人が確認してください。", "How loud the background sounds are can only be told by listening to the audio. A person needs to check."),
+    tr(
+      "背景音の大きさは、音声を聞かないと分かりません。人が確認してください。",
+      "How loud the background sounds are can only be told by listening to the audio. A person needs to check.",
+    ),
   "2.2.5": () =>
     tr(
       "再認証のあとに入力が残るかどうかは、サーバー側でセッションが切れたあとの動きで決まります。ページを 1 回読み込むだけでは確かめられないので、人が確認してください。",
@@ -134,8 +161,18 @@ const MANUAL_REASONS: Record<string, () => string> = {
 };
 
 /** 検査結果の集まりを、達成基準ごとの状態にまとめる。ウェブの検査に固有の決まりを、核の処理に渡す。 */
-export function summarizeCriteria(results: CheckResult[], level: Level, judgments: Judgment[] = [], version: WcagVersion = "2.2"): CriteriaSummary {
-  return summarize(results, level, judgments, version, { alwaysJudged: ALWAYS_JUDGED, alwaysSatisfied: ALWAYS_SATISFIED, passCaveats: PASS_CAVEATS, manualReasons: MANUAL_REASONS });
+export function summarizeCriteria(
+  results: CheckResult[],
+  level: Level,
+  judgments: Judgment[] = [],
+  version: WcagVersion = "2.2",
+): CriteriaSummary {
+  return summarize(results, level, judgments, version, {
+    alwaysJudged: ALWAYS_JUDGED,
+    alwaysSatisfied: ALWAYS_SATISFIED,
+    passCaveats: PASS_CAVEATS,
+    manualReasons: MANUAL_REASONS,
+  });
 }
 
 export interface AuditResult {
@@ -166,7 +203,12 @@ export interface AuditResult {
  * その検査が調べる達成基準は、確かめていないままになる。ほかの検査の結果は失わない。
  * ページを開けない、開いてよい範囲の外へ出た、といった失敗は、ここでは受け止めない。
  */
-async function unlessMoved(check: string, options: AuditOptions, unfinished: string[], run: () => Promise<CheckResult>): Promise<CheckResult> {
+async function unlessMoved(
+  check: string,
+  options: AuditOptions,
+  unfinished: string[],
+  run: () => Promise<CheckResult>,
+): Promise<CheckResult> {
   try {
     return await run();
   } catch (error) {
@@ -196,37 +238,58 @@ async function unlessMoved(check: string, options: AuditOptions, unfinished: str
  * 重さが同じなら、キーボードの検査の指摘を残す。
  * 原因を確かめられなかった移動は、行き先が同じなら同じものとして扱う。
  */
-export function withoutRepeatedMoves(interaction: CheckResult, focus: CheckResult | null): { interaction: CheckResult; focus: CheckResult | null } {
+export function withoutRepeatedMoves(
+  interaction: CheckResult,
+  focus: CheckResult | null,
+): { interaction: CheckResult; focus: CheckResult | null } {
   type Found = CheckResult["findings"][number];
   const key = (finding: Found): string | null => {
     const trigger = finding.details?.["trigger"];
-    if (trigger === "unknown") return `${finding.sc.id}|unknown|${String(finding.details?.["movedTo"])}`;
-    return trigger === "focus" || trigger === "blur" || trigger === "focus-url" ? `${finding.sc.id}|${trigger}|${finding.selector}` : null;
+    if (trigger === "unknown")
+      return `${finding.sc.id}|unknown|${String(finding.details?.["movedTo"])}`;
+    return trigger === "focus" || trigger === "blur" || trigger === "focus-url"
+      ? `${finding.sc.id}|${trigger}|${finding.selector}`
+      : null;
   };
-  const weight = (finding: Found): number => (finding.severity === "fail" ? 2 : 1);
+  const weight = (finding: Found): number =>
+    finding.severity === "fail" ? 2 : 1;
   /** 同じ移動について、それぞれの検査が出したいちばん重い指摘 */
   const heaviest = (findings: Found[]): Map<string, number> => {
     const found = new Map<string, number>();
     for (const finding of findings) {
       const mine = key(finding);
-      if (mine !== null) found.set(mine, Math.max(found.get(mine) ?? 0, weight(finding)));
+      if (mine !== null)
+        found.set(mine, Math.max(found.get(mine) ?? 0, weight(finding)));
     }
     return found;
   };
   const fromFocus = heaviest(focus?.findings ?? []);
   const fromInteraction = heaviest(interaction.findings);
-  const kept = (result: CheckResult, drop: (mine: string) => boolean): CheckResult => {
+  const kept = (
+    result: CheckResult,
+    drop: (mine: string) => boolean,
+  ): CheckResult => {
     const findings = result.findings.filter((finding) => {
       const mine = key(finding);
       return mine === null || !drop(mine);
     });
-    return findings.length === result.findings.length ? result : { ...result, findings, summary: summarizeFindings(findings) };
+    return findings.length === result.findings.length
+      ? result
+      : { ...result, findings, summary: summarizeFindings(findings) };
   };
   return {
     // 操作の検査の指摘は、キーボードの検査が同じか、より重い指摘を出していれば除く。
-    interaction: kept(interaction, (mine) => (fromFocus.get(mine) ?? 0) >= (fromInteraction.get(mine) ?? 0)),
+    interaction: kept(
+      interaction,
+      (mine) => (fromFocus.get(mine) ?? 0) >= (fromInteraction.get(mine) ?? 0),
+    ),
     // キーボードの検査の指摘は、操作の検査のほうが重いときだけ除く。
-    focus: focus && kept(focus, (mine) => (fromInteraction.get(mine) ?? 0) > (fromFocus.get(mine) ?? 0)),
+    focus:
+      focus &&
+      kept(
+        focus,
+        (mine) => (fromInteraction.get(mine) ?? 0) > (fromFocus.get(mine) ?? 0),
+      ),
   };
 }
 
@@ -237,24 +300,73 @@ export async function auditPage(options: AuditOptions): Promise<AuditResult> {
   /** 途中でページが移り、終えられなかった検査 */
   const unfinished: string[] = [];
   // 見た目の検査は、動きを調べるために読み込みから 5 秒待つ。その間にほかの検査を進める。
-  const presentation = unlessMoved("presentation", options, unfinished, () => checkPresentation(options));
+  const presentation = unlessMoved("presentation", options, unfinished, () =>
+    checkPresentation(options),
+  );
   presentation.catch(() => undefined);
-  const axe = await unlessMoved("axe", options, unfinished, () => checkAxe({ ...options, level, wcag: version }));
+  const axe = await unlessMoved("axe", options, unfinished, () =>
+    checkAxe({ ...options, level, wcag: version }),
+  );
   // このプラットフォームで使えない検査は飛ばし、そのことを結果に書く。
   const unsupported = getPlatform().unsupported;
-  const reflow = unsupported.has("check_reflow") ? null : await unlessMoved("reflow", options, unfinished, () => checkReflow(options));
-  const textSpacing = await unlessMoved("text_spacing", options, unfinished, () => checkTextSpacing(options));
-  const focusAlone = unsupported.has("check_keyboard_focus") ? null : await unlessMoved("keyboard_focus", options, unfinished, () => checkKeyboardFocus(options));
+  const reflow = unsupported.has("check_reflow")
+    ? null
+    : await unlessMoved("reflow", options, unfinished, () =>
+        checkReflow(options),
+      );
+  const textSpacing = await unlessMoved(
+    "text_spacing",
+    options,
+    unfinished,
+    () => checkTextSpacing(options),
+  );
+  const focusAlone = unsupported.has("check_keyboard_focus")
+    ? null
+    : await unlessMoved("keyboard_focus", options, unfinished, () =>
+        checkKeyboardFocus(options),
+      );
   // 操作で始まる動き (2.3.3) はレベル AAA の達成基準なので、目標がそれより低いときは調べない。
-  const { interaction, focus } = withoutRepeatedMoves(await unlessMoved("interaction", options, unfinished, () => checkInteraction({ ...options, interactionMotion: level === "AAA" })), focusAlone);
-  const linkPurpose = await unlessMoved("link_purpose", options, unfinished, () => checkLinkPurpose(options));
+  const { interaction, focus } = withoutRepeatedMoves(
+    await unlessMoved("interaction", options, unfinished, () =>
+      checkInteraction({ ...options, interactionMotion: level === "AAA" }),
+    ),
+    focusAlone,
+  );
+  const linkPurpose = await unlessMoved(
+    "link_purpose",
+    options,
+    unfinished,
+    () => checkLinkPurpose(options),
+  );
   // 実験的な検査は、起動時に有効にしたものだけを実行する。
-  const formErrors = isExperimental("form-errors") ? await unlessMoved("form_errors", options, unfinished, () => checkFormErrors(options)) : null;
-  const timeLimits = isExperimental("time-limits") ? await unlessMoved("time_limits", options, unfinished, () => checkTimeLimits(options)) : null;
-  const jaReading = isExperimental("ja-reading") ? await unlessMoved("ja_reading", options, unfinished, () => checkJaReading(options)) : null;
-  const states = isExperimental("states") ? await unlessMoved("states", options, unfinished, () => checkStates({ ...options, level, wcag: version })) : null;
-  const extraReviews = isExperimental("extra-reviews") ? await unlessMoved("extra_reviews", options, unfinished, () => checkExtraReviews(options)) : null;
-  const skipped = ["check_reflow", "check_keyboard_focus"].filter((tool) => unsupported.has(tool));
+  const formErrors = isExperimental("form-errors")
+    ? await unlessMoved("form_errors", options, unfinished, () =>
+        checkFormErrors(options),
+      )
+    : null;
+  const timeLimits = isExperimental("time-limits")
+    ? await unlessMoved("time_limits", options, unfinished, () =>
+        checkTimeLimits(options),
+      )
+    : null;
+  const jaReading = isExperimental("ja-reading")
+    ? await unlessMoved("ja_reading", options, unfinished, () =>
+        checkJaReading(options),
+      )
+    : null;
+  const states = isExperimental("states")
+    ? await unlessMoved("states", options, unfinished, () =>
+        checkStates({ ...options, level, wcag: version }),
+      )
+    : null;
+  const extraReviews = isExperimental("extra-reviews")
+    ? await unlessMoved("extra_reviews", options, unfinished, () =>
+        checkExtraReviews(options),
+      )
+    : null;
+  const skipped = ["check_reflow", "check_keyboard_focus"].filter((tool) =>
+    unsupported.has(tool),
+  );
   if (skipped.length > 0) {
     axe.notes = [
       ...(axe.notes ?? []),
@@ -264,16 +376,49 @@ export async function auditPage(options: AuditOptions): Promise<AuditResult> {
       ),
     ];
   }
-  const raw = [axe, reflow, textSpacing, focus, await presentation, interaction, linkPurpose, formErrors, timeLimits, jaReading, states, extraReviews].filter((result): result is CheckResult => result !== null);
+  const raw = [
+    axe,
+    reflow,
+    textSpacing,
+    focus,
+    await presentation,
+    interaction,
+    linkPurpose,
+    formErrors,
+    timeLimits,
+    jaReading,
+    states,
+    extraReviews,
+  ].filter((result): result is CheckResult => result !== null);
 
   // 目標のレベルを超える達成基準の指摘は、判定にも一覧にも含めない。
-  const results = (options.adjust ? options.adjust(raw) : raw).map((result) => limitToLevel(result, level));
-  const { criteria, beyondTarget, counts, verdict, explanation } = summarizeCriteria(results, level, options.judgments, version);
+  const results = (options.adjust ? options.adjust(raw) : raw).map((result) =>
+    limitToLevel(result, level),
+  );
+  const { criteria, beyondTarget, counts, verdict, explanation } =
+    summarizeCriteria(results, level, options.judgments, version);
 
+  // エラーのページを検査したことは、個々の検査だけでなく、全体の結果でも分かるようにする。
+  const topNotes = [
+    ...new Set(
+      results.flatMap((result) => (result.notes ?? []).filter(isErrorPageNote)),
+    ),
+    ...(unfinished.length > 0
+      ? [
+          tr(
+            `${unfinished.length} 個の検査 (${unfinished.join("、")}) は、途中でページが自分から別の文書へ移り、移動を止められなかったため、終えられませんでした。これらの検査が調べる達成基準は確かめていないので、不適合と要確認の数は、実際より少ないかもしれません。`,
+            `${unfinished.length} check(s) (${unfinished.join(", ")}) could not be finished, because the page moved to another document by itself on the way and the move could not be held back. The criteria they cover were not checked, so the numbers of failures and review items may be lower than they really are.`,
+          ),
+        ]
+      : []),
+  ];
   return {
     url: options.url,
     coreVersion: CORE_VERSION,
-    target: tr(`WCAG ${version} レベル ${level}`, `WCAG ${version} Level ${level}`),
+    target: tr(
+      `WCAG ${version} レベル ${level}`,
+      `WCAG ${version} Level ${level}`,
+    ),
     conformance: { verdict, explanation, counts },
     summary: {
       fail: results.reduce((n, r) => n + r.summary.fail, 0),
@@ -282,15 +427,6 @@ export async function auditPage(options: AuditOptions): Promise<AuditResult> {
     criteria,
     beyondTarget,
     results,
-    ...(unfinished.length > 0
-      ? {
-          notes: [
-            tr(
-              `${unfinished.length} 個の検査 (${unfinished.join("、")}) は、途中でページが自分から別の文書へ移り、移動を止められなかったため、終えられませんでした。これらの検査が調べる達成基準は確かめていないので、不適合と要確認の数は、実際より少ないかもしれません。`,
-              `${unfinished.length} check(s) (${unfinished.join(", ")}) could not be finished, because the page moved to another document by itself on the way and the move could not be held back. The criteria they cover were not checked, so the numbers of failures and review items may be lower than they really are.`,
-            ),
-          ],
-        }
-      : {}),
+    ...(topNotes.length > 0 ? { notes: topNotes } : {}),
   };
 }

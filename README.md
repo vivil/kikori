@@ -373,6 +373,7 @@ Every tool requires `url`, which may be an `http`, `https` or `file` URL.
 | `url` | All | URL of the page to check |
 | `waitForSelector` | All | After load, wait until this element appears. Use it to wait for an SPA to render |
 | `waitMs` | All | Extra time to wait after load, in milliseconds |
+| `allowErrorPage` | All | Also check a page that was answered with an HTTP status of 400 or above, such as a 404 or 403 page. Without it, such a page is not checked and the tool returns an error that names the status. Default: `false` |
 | `urls` / `maxPages` | `audit_site` | Pages to audit, and the maximum number of pages |
 | `level` | `audit_site`, `audit_page`, `check_axe` | Target conformance level (`A`, `AA`, `AAA`). Default `AA` |
 | `wcag` | `audit_site`, `audit_page`, `check_axe` | WCAG version (`2.2` or `2.1`). Default `2.2` |
