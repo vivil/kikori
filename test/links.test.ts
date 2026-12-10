@@ -1,0 +1,169 @@
+import assert from "node:assert/strict";
+import { createServer, type Server } from "node:http";
+import { readFileSync } from "node:fs";
+import type { AddressInfo } from "node:net";
+import { after, before, test } from "node:test";
+import { setLang } from "../packages/core/src/i18n.js";
+import { auditPage } from "../packages/core/src/web/checks/audit.js";
+import { checkLinkPurpose } from "../packages/core/src/web/checks/links.js";
+
+let server: Server;
+let origin: string;
+
+const page = (body: string): string => `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Links</title>
+<style>#icon::before { content: "Report "; }</style></head><body>${body}</body></html>`;
+const gif = "data:image/gif;base64,R0lGODlhAQABAAAAACw=";
+
+const pages: Record<string, string> = {
+  "/cases": page(`
+    <section><a id="bare-more" href="#a">More</a></section>
+    <section><a id="bare-click" href="#b">Click Here</a></section>
+    <section><a id="bare-read" href="#c">read more</a></section>
+    <section><a id="bare-details" href="#d">details</a></section>
+    <section><a id="spaced" href="#e">  here  </a></section>
+    <section><div id="role-link" role="link" tabindex="0">More</div></section>
+    <section><a id="present" href="#f" role="presentation">more</a></section>
+    <section><p>料金の説明は<a id="para" href="#g">こちら</a>をご覧ください。</p></section>
+    <section><div id="sentence-wrap">See the description of <a id="sentence-link" href="#h">more</a>.</div></section>
+    <section><p>Annual report. <a id="other-sentence" href="#i">more</a></p></section>
+    <section><p>This product consists of several web pages.</p><p><a id="split-link" href="#j">more</a></p></section>
+    <section><h2>Annual report</h2><a id="heading-link" href="#k">more</a></section>
+    <section><ul><li>年次報告書<ul><li><a id="list-link" href="#l">詳細</a></li></ul></li></ul></section>
+    <section><p>Ulysses</p><ul><li><a id="list-bare-link" href="#m">more</a></li></ul></section>
+    <section><nav><a href="#n">Home</a> <a id="nav-more" href="#o">more</a></nav></section>
+    <section><table><tr><th colspan="2">報告書</th></tr><tr><td><a id="table-more" href="#p">more</a></td><td>1MB</td></tr></table></section>
+    <section><table><tr><td headers="missing"><a id="bad-headers-link" href="#q">more</a></td></tr></table></section>
+    <section><p id="desc">2024 年の報告書</p><a id="described" href="#r" aria-describedby="desc">more</a></section>
+    <section><span id="lab">Annual report</span><a id="by" href="#s" aria-labelledby="lab">more</a></section>
+    <section><a id="labelled" href="#t" aria-label="Annual report">more</a></section>
+    <section><a id="icon" href="#u">more</a></section>
+    <section><a id="img-more" href="#v"><img alt="more" src="${gif}"></a></section>
+    <section><a id="img-ok" href="#w"><img alt="Annual report" src="${gif}"></a></section>
+    <section><a id="img-text" href="#x"><img alt="more" src="${gif}"> Annual report</a></section>
+    <section><a id="empty-alt" href="#y"><img alt="" src="${gif}">more</a></section>
+    <section><a id="hidden" href="#z" hidden>more</a></section>
+    <section><a id="as-button" href="#aa" role="button">more</a></section>
+    <section><a id="nohref">more</a></section>
+    <div inert><a id="inert" href="#ab">more</a></div>
+    <div id="host"></div>
+    <script>
+      const root = document.getElementById("host").attachShadow({ mode: "open" });
+      root.innerHTML = '<a href="#ac">more</a>';
+    </script>`),
+  "/english": page(`<a id="bare" href="#a">More</a>`),
+  "/none": page(`<a href="https://example.com/" role="button">more</a><a>here</a><a href="#a" style="display:none">read more</a>`),
+  "/dialog": page(`<dialog id="d"><p>Read <a id="in" href="#a">more</a> inside.</p></dialog><a id="out" href="#b">more</a><script>document.getElementById("d").showModal();</script>`),
+  "/area": page(`<img src="${gif}" usemap="#map" width="10" height="10" alt=""><map name="map"><area id="area" href="#a" alt="more" shape="rect" coords="0,0,10,10"></map>`),
+};
+
+before(async () => {
+  server = createServer((req, res) => {
+    const body = pages[new URL(req.url ?? "/", "http://x").pathname];
+    if (body === undefined) return res.writeHead(404).end();
+    res.writeHead(200, { "content-type": "text/html; charset=utf-8" }).end(body);
+  });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+});
+
+after(() => {
+  setLang("ja");
+  server.close();
+});
+
+const source = (path: string): string => readFileSync(new URL(`../../${path}`, import.meta.url), "utf8");
+
+test("決まった文言の一覧は、判断材料と同じ", () => {
+  const pattern = /const GENERIC = (\/\^.*\$\/i);/;
+  assert.equal(pattern.exec(source("packages/core/src/web/checks/links.ts"))?.[1], pattern.exec(source("packages/core/src/web/evidence.ts"))?.[1]);
+});
+
+test("決まった文言のリンクは、文脈が無いとき不適合にし、文脈があるときは 2.4.9 だけを不適合にする", async () => {
+  const result = await checkLinkPurpose({ url: `${origin}/cases` });
+  assert.equal(result.check, "link_purpose");
+  assert.deepEqual(result.checked, ["2.4.4", "2.4.9"]);
+  assert.equal(result.data?.applicable, true);
+  const kinds = (selector: string): string[] =>
+    result.findings
+      .filter((finding) => finding.selector === selector)
+      .map((finding) => `${finding.sc.id}:${finding.severity}`)
+      .sort();
+  const both = ["2.4.4:fail", "2.4.9:fail"];
+  const alone = ["2.4.9:fail"];
+  for (const selector of ["#bare-more", "#bare-click", "#bare-read", "#bare-details", "#spaced", "#role-link", "#present", "#split-link", "#heading-link", "#list-bare-link", "#nav-more", "#img-more", "#empty-alt"]) {
+    assert.deepEqual(kinds(selector), both, selector);
+  }
+  for (const selector of ["#para", "#sentence-link", "#other-sentence", "#list-link", "#table-more", "#described"]) {
+    assert.deepEqual(kinds(selector), alone, selector);
+  }
+  assert.deepEqual(kinds("#bad-headers-link"), ["2.4.4:review", "2.4.9:fail"]);
+  assert.deepEqual(kinds("#icon"), ["2.4.4:review", "2.4.9:review"]);
+  for (const selector of ["#by", "#labelled", "#img-ok", "#img-text", "#hidden", "#as-button", "#nohref", "#inert"]) {
+    assert.deepEqual(kinds(selector), [], selector);
+  }
+  const shadow = result.findings.filter((finding) => (finding.details?.uncertain as string[] | undefined)?.includes("shadow"));
+  assert.deepEqual(
+    shadow.map((finding) => `${finding.sc.id}:${finding.severity}`).sort(),
+    ["2.4.4:review", "2.4.9:review"],
+  );
+  const known = new Set([
+    "#bare-more", "#bare-click", "#bare-read", "#bare-details", "#spaced", "#role-link", "#present", "#split-link", "#heading-link", "#list-bare-link", "#nav-more", "#img-more", "#empty-alt",
+    "#para", "#sentence-link", "#other-sentence", "#list-link", "#table-more", "#described", "#bad-headers-link", "#icon",
+  ]);
+  const unexpected = result.findings.filter((finding) => !known.has(finding.selector) && !(finding.details?.uncertain as string[] | undefined)?.includes("shadow"));
+  assert.deepEqual(unexpected.map((finding) => finding.selector), []);
+  assert.match(result.findings.find((finding) => finding.selector === "#bare-more" && finding.sc.id === "2.4.4")?.message ?? "", /文脈がありません/);
+  assert.match(result.findings.find((finding) => finding.selector === "#para" && finding.sc.id === "2.4.9")?.message ?? "", /文言だけで/);
+});
+
+test("英語の文面には、ページの文言以外の日本語を混ぜない", async () => {
+  setLang("en");
+  try {
+    const result = await checkLinkPurpose({ url: `${origin}/english` });
+    assert.deepEqual(
+      result.findings.map((finding) => [finding.sc.id, finding.severity, finding.selector]),
+      [
+        ["2.4.4", "fail", "#bare"],
+        ["2.4.9", "fail", "#bare"],
+      ],
+    );
+    const text = result.findings.map((finding) => finding.message).join("\n");
+    assert.match(text, /generic phrase/);
+    assert.match(text, /No context was found/);
+    assert.match(text, /link text alone/);
+    assert.equal(/[ぁ-んァ-ヶ一-龠]/.test(text), false);
+  } finally {
+    setLang("ja");
+  }
+});
+
+test("リンクが無ければ該当せず、隠したリンクや別の役割は数えない", async () => {
+  const result = await checkLinkPurpose({ url: `${origin}/none` });
+  assert.equal(result.data?.applicable, false);
+  assert.deepEqual(result.findings, []);
+});
+
+test("開いているダイアログの外にあるリンクは、アクセシビリティツリーに無いので出さない", async () => {
+  const result = await checkLinkPurpose({ url: `${origin}/dialog` });
+  assert.deepEqual(
+    result.findings.map((finding) => [finding.selector, finding.sc.id, finding.severity]),
+    [["#in", "2.4.9", "fail"]],
+  );
+});
+
+test("画像マップの area も、名前が決まった文言なら不適合にする", async () => {
+  const result = await checkLinkPurpose({ url: `${origin}/area` });
+  assert.deepEqual(
+    result.findings.map((finding) => [finding.selector, finding.sc.id, finding.severity]).sort(),
+    [
+      ["#area", "2.4.4", "fail"],
+      ["#area", "2.4.9", "fail"],
+    ],
+  );
+});
+
+test("監査では、文脈の無い決まった文言を 2.4.4 の不適合にする", async () => {
+  const result = await auditPage({ url: `${origin}/english` });
+  assert.equal(result.criteria.find((criterion) => criterion.id === "2.4.4")?.status, "fail");
+  assert.equal(result.conformance.verdict, "nonconformant");
+});

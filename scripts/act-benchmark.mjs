@@ -49,6 +49,7 @@ const { checkKeyboardFocus } = await web("checks/focus.js");
 const { checkPresentation } = await web("checks/presentation.js");
 const { checkInteraction } = await web("checks/interaction.js");
 const { checkExtraReviews } = await web("checks/extraReviews.js");
+const { checkLinkPurpose } = await web("checks/links.js");
 const { packageVersion } = await load("install.js");
 const { chromium } = await import("playwright");
 useDesktop();
@@ -60,12 +61,18 @@ const axeRulesFor = new Map();
 for (const rule of axe.getRules()) {
   for (const id of rule.actIds ?? []) axeRulesFor.set(id, [...(axeRulesFor.get(id) ?? []), rule.ruleId]);
 }
-// axe-core rules that test what an ACT rule tests without declaring it. Without these, a failure that
+// axe-core rules that test what an ACT rule tests without declaring it. Without these, a result that
 // axe-core does report on the rule's test cases would be counted as missed. Each entry was measured on
-// the rule's own test cases before it was added: it must not raise a false alarm.
+// the rule's own test cases before it was added: it must not report a failure on a case that should
+// pass or be inapplicable. A review flag on such a case is not a false alarm.
 const AXE_UNDECLARED = {
   "2t702h": ["summary-name"], // Summary element has non-empty accessible name
   bc4a75: ["list"], // ARIA required owned elements: a list whose children are not list items
+  // Links with identical accessible names and the same context serve an equivalent purpose.
+  // axe-core declares identical-links-same-purpose only for b20e66, ships it disabled, and the
+  // check returns incomplete (needs review) rather than a violation. checkAxe already runs it at
+  // level AAA, because the rule is tagged wcag2aaa and a tag run includes a disabled rule.
+  fd3a94: ["identical-links-same-purpose"],
 };
 for (const [id, rules] of Object.entries(AXE_UNDECLARED)) axeRulesFor.set(id, [...new Set([...(axeRulesFor.get(id) ?? []), ...rules])]);
 
@@ -77,9 +84,15 @@ const OWN = {
   "80af7b": { check: "keyboard_focus", run: checkKeyboardFocus, criterion: "2.1.2" }, // Focusable element has no keyboard trap
   oj04fd: { check: "keyboard_focus", run: checkKeyboardFocus, criterion: "2.4.7" }, // Element in sequential focus order has visible focus
   "80f0bf": { check: "presentation", run: checkPresentation, criterion: "1.4.2" }, // Audio or video element avoids automatically playing audio
+  // Sentences that mention a sensory characteristic. The check only asks for review, under 1.3.3.
+  "9bd38c": { check: "presentation", run: checkPresentation, criterion: "1.3.3" }, // Content has alternative for visual reference
   ffbc54: { check: "interaction", run: checkInteraction, criterion: "2.1.4" }, // No keyboard shortcut uses only printable characters
   "7677a9": { check: "interaction", run: checkInteraction, criterion: "2.5.4" }, // Device motion based changes can also be created from the UI
   c249d5: { check: "interaction", run: checkInteraction, criterion: "2.5.4" }, // Device motion based changes can be disabled
+  // Generic link text. 2.4.4 fails only when no programmatically determined link context was found.
+  // 2.4.9 fails from the link text alone. Uncertain context is a review item, not a failure.
+  "5effbb": { check: "link_purpose", run: checkLinkPurpose, criterion: "2.4.4" },
+  aizyf1: { check: "link_purpose", run: checkLinkPurpose, criterion: "2.4.9" },
 };
 
 // Checks that run only with --experimental. They are measured in columns of their own, so that the
@@ -486,6 +499,10 @@ const APPLIES = {
   // innerText cannot change without user interaction. With scripts, it is not decided here.
   efbfc7: (result, url) =>
     probe(url, () => document.querySelector("script") !== null || [...document.querySelectorAll("*")].some((el) => [...el.attributes].some((a) => a.name.startsWith("on")))),
+  // A link in the accessibility tree with a non-empty accessible name. The link purpose check records
+  // this as data.applicable, following the applicability of 5effbb and aizyf1.
+  "5effbb": async (result) => result.data?.applicable === true,
+  aizyf1: async (result) => result.data?.applicable === true,
 };
 
 const attempt = async (fn) => {
@@ -834,7 +851,7 @@ The consistency of a rule follows the code that builds the W3C implementation ta
 
 The first three columns are what everyone gets by default. The last two are measured with the experimental checks turned on (\`--experimental media,form-errors,time-limits,flashes,extra-reviews\`), which are off unless asked for. Of those checks only \`media\` and \`extra-reviews\` have ACT rules to be measured against; form errors, time limits and flashes have none, so these columns say nothing about them. \`extra-reviews\` only ever flags for review, which is why the automatic column with \`--experimental\` gains review flags and no reported failures.
 
-An axe-core finding counts for an ACT rule when axe-core declares that its rule implements it. Two axe-core rules test what an ACT rule tests without declaring it, and are mapped by hand: \`summary-name\` to the rule about \`summary\` names (2t702h) and \`list\` to the rule about required owned elements (bc4a75). Before this mapping, the four failures they report were counted as missed in every column, axe-core's included. Neither mapping adds a false alarm or a review flag on the rules' test cases.
+An axe-core finding counts for an ACT rule when axe-core declares that its rule implements it. Three axe-core rules test what an ACT rule tests without declaring it, and are mapped by hand: \`summary-name\` to the rule about \`summary\` names (2t702h), \`list\` to the rule about required owned elements (bc4a75), and \`identical-links-same-purpose\` to the rule about links with identical names in the same context (fd3a94). axe-core already declares \`identical-links-same-purpose\` for b20e66. Before the 2t702h and bc4a75 mappings, the four failures they report were counted as missed in every column, axe-core's included. Neither of those mappings adds a false alarm or a review flag on its rule's test cases. The fd3a94 mapping does not report failures. axe-core ships \`identical-links-same-purpose\` disabled, and its check never returns a violation: differing URLs are incomplete (needs review), and the rest pass. axe-core's default run therefore still leaves every fd3a94 case untested. The table shows 0 / 0 / 0 for that column because the rule is covered, while every outcome stays untested. kikori runs the rule when the level is AAA: the rule is tagged \`wcag2aaa\`, and a run limited to tags includes a disabled rule that carries one of those tags. The benchmark asks checkAxe for AAA, so the mapping flags fd3a94 for review in kikori's columns. On this rule's test cases it flags all 8 expected failures and reports none of them as failures. It also flags Passed Examples 2, 4, 5, 6, 7 and 9, and Inapplicable Example 6, because fd3a94 allows the same name when the context differs and the axe-core rule does not look at the context. The mapping adds no false alarm, because it never reports a failure. A false alarm is a failure on a case that should pass or be inapplicable. The rule is inconsistent, not partially consistent, because that review flag on an expected inapplicable case keeps it out of the partially-consistent label.
 
 The columns of automatic checks are fully automatic and anyone can reproduce them. The columns with a model's judgment add the step kikori is designed around: the calling model judges the criteria that need a judgment about meaning, from the evidence kikori collects.
 

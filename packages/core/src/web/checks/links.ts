@@ -1,0 +1,445 @@
+import { criterion } from "../../criteria.js";
+import { tr } from "../../i18n.js";
+import { summarize, type CheckResult, type Finding } from "../../types.js";
+import { withPage } from "../page.js";
+
+export interface LinkPurposeOptions {
+  url: string;
+  width?: number;
+  height?: number;
+  waitForSelector?: string;
+  waitMs?: number;
+}
+
+/**
+ * 判断材料で使っている、行き先を伝えない決まった文言。
+ * evidence.ts の GENERIC と同じもの。片方を変えたら、もう片方も変える。
+ */
+const GENERIC = /^(こちら|ここ|詳細|詳しく|もっと見る|続きを読む|続き|クリック|click here|here|more|read more|learn more|details?)$/i;
+
+const MAX_LINKS = 500;
+const MAX_REPORTED = 30;
+
+interface LinkFact {
+  selector: string;
+  name: string;
+  /** 同じ文、段落、リスト項目、表のセルか見出し、aria-describedby のどれかが、名前以外の文脈を足している */
+  context: boolean;
+  /** 名前の計算が、影の DOM や生成内容で変わりうる */
+  uncertainName: boolean;
+  /** 文脈があるかどうかを、決められなかった */
+  uncertainContext: boolean;
+  uncertain: string[];
+}
+
+interface LinkReport {
+  /** アクセシビリティツリーに入り、空でない名前を持つリンクが一つでもある */
+  applicable: boolean;
+  /** 調べたリンクの数。上限で打ち切ったときは、その件数 */
+  examined: number;
+  links: LinkFact[];
+  truncated: boolean;
+}
+
+/**
+ * リンクの名前が決まった文言だけで、文脈も無いものを不適合にする。
+ * 2.4.4 は、プログラムで決まるリンクの文脈 (同じ文か段落、リストの項目、表のセルかその見出し、aria-describedby) が無いとき。
+ * 2.4.9 は、リンクの文言だけで目的が分かることを求めるので、文脈があっても不適合にする。
+ * 文脈や名前を決めきれないときは、不適合にせず要確認にする。
+ */
+export async function checkLinkPurpose(options: LinkPurposeOptions): Promise<CheckResult> {
+  const viewport = { width: options.width ?? 1280, height: options.height ?? 720 };
+  return withPage({ ...options, viewport, mustStay: true, holdMoves: "note" }, async (page) => {
+    const report = await page.evaluate(collectLinkFacts, { pattern: GENERIC.source, flags: GENERIC.flags, maxLinks: MAX_LINKS });
+    const findings: Finding[] = [];
+    const notes: string[] = [];
+    const reported = report.links.slice(0, MAX_REPORTED);
+    for (const link of reported) findings.push(...findingsFor(link));
+    if (report.truncated) {
+      notes.push(tr(`リンクが多いため、先頭の ${MAX_LINKS} 件だけを調べました。`, `Too many links; only the first ${MAX_LINKS} were looked at.`));
+    }
+    if (report.links.length > MAX_REPORTED) {
+      notes.push(
+        tr(
+          `決まった文言のリンクが多いため、先頭の ${MAX_REPORTED} 件だけを報告しています。`,
+          `Too many links use a generic phrase; only the first ${MAX_REPORTED} are reported.`,
+        ),
+      );
+    }
+    return {
+      check: "link_purpose",
+      url: options.url,
+      viewport,
+      summary: summarize(findings),
+      findings,
+      // 決まった文言以外のリンクは、ここでは決めない。該当しないとはしない。
+      checked: ["2.4.4", "2.4.9"],
+      data: { applicable: report.applicable, examined: report.examined, generic: report.links.length },
+      ...(notes.length > 0 ? { notes } : {}),
+    };
+  });
+}
+
+function findingsFor(link: LinkFact): Finding[] {
+  const findings: Finding[] = [];
+  const name = link.name;
+  if (link.uncertainName) {
+    findings.push(review("2.4.4", link, tr(
+      `リンクの名前「${name}」は、行き先が分からない決まった文言です。名前の計算か、同じ文、同じ段落、リストの項目、表のセルとその見出し、aria-describedby の文脈を、決めきれませんでした。確認してください。`,
+      `The accessible name "${name}" is a generic phrase and does not give the purpose of the link. The accessible name, or the context from the same sentence or paragraph, a list item, the table cell or its header, or aria-describedby, could not be determined. Check it.`,
+    )));
+    findings.push(review("2.4.9", link, tr(
+      `リンクの名前「${name}」は、行き先が分からない決まった文言に見えます。名前の計算を取り違えている可能性があるので、文言だけで目的が分かるかを確認してください。`,
+      `The accessible name "${name}" looks like a generic phrase, but the accessible name may have been calculated incorrectly. Check whether the link text alone describes the purpose.`,
+    )));
+    return findings;
+  }
+  if (!link.context) {
+    findings.push(link.uncertainContext
+      ? review("2.4.4", link, tr(
+          `リンクの名前「${name}」は、行き先が分からない決まった文言です。同じ文、同じ段落、リストの項目、表のセルとその見出し、aria-describedby に目的を補う文脈があるかは、決められませんでした。確認してください。`,
+          `The accessible name "${name}" is a generic phrase and does not give the purpose of the link. Whether the same sentence or paragraph, a list item, the table cell or its header, or aria-describedby supplies context could not be determined. Check it.`,
+        ))
+      : fail("2.4.4", link, tr(
+          `リンクの名前「${name}」は、行き先が分からない決まった文言です。同じ文、同じ段落、リストの項目、表のセルとその見出し、aria-describedby のどれにも、目的を補う文脈がありません。`,
+          `The accessible name "${name}" is a generic phrase and does not give the purpose of the link. No context was found in the same sentence or paragraph, in a list item, in the table cell or its header, or in aria-describedby.`,
+        )));
+  }
+  // 2.4.9 は文言だけで目的が分かるかを問う。文脈があっても、決まった文言だけでは不適合。
+  findings.push(fail("2.4.9", link, tr(
+    `リンクの名前「${name}」は、行き先が分からない決まった文言です。この達成基準は、リンクの文言だけで目的が分かることを求めています。`,
+    `The accessible name "${name}" is a generic phrase and does not give the purpose of the link. This criterion requires the link text alone to describe the purpose.`,
+  )));
+  return findings;
+}
+
+function fail(id: "2.4.4" | "2.4.9", link: LinkFact, message: string): Finding {
+  return { sc: criterion(id), severity: "fail", selector: link.selector, message, details: details(link) };
+}
+
+function review(id: "2.4.4" | "2.4.9", link: LinkFact, message: string): Finding {
+  return { sc: criterion(id), severity: "review", selector: link.selector, message, details: details(link) };
+}
+
+function details(link: LinkFact): Record<string, unknown> {
+  return {
+    name: link.name,
+    context: link.context,
+    ...(link.uncertain.length > 0 ? { uncertain: link.uncertain } : {}),
+  };
+}
+
+/** ページ内のリンクを調べる。ブラウザ側で動かすので、外の変数を参照しない。 */
+function collectLinkFacts({ pattern, flags, maxLinks }: { pattern: string; flags: string; maxLinks: number }): LinkReport {
+  const generic = new RegExp(pattern, flags);
+  const clean = (value: string | null | undefined): string => (value ?? "").replace(/\u00a0/g, " ").replace(/\s+/g, " ").trim();
+  const escapeRegExp = (value: string): string => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  /** 名前の繰り返し以外に、文字か数字が残っているか */
+  const addsContext = (text: string, name: string): boolean => {
+    const stripped = name ? text.replace(new RegExp(escapeRegExp(name), "gi"), " ") : text;
+    return /[\p{L}\p{N}]/u.test(stripped);
+  };
+  const VALID_ROLES = new Set([
+    "alert", "alertdialog", "application", "article", "banner", "blockquote", "button", "caption", "cell", "checkbox", "code", "columnheader", "combobox", "complementary", "contentinfo", "definition", "deletion", "dialog", "directory", "document", "emphasis", "feed", "figure", "form", "generic", "grid", "gridcell", "group", "heading", "img", "insertion", "link", "list", "listbox", "listitem", "log", "main", "marquee", "math", "menu", "menubar", "menuitem", "menuitemcheckbox", "menuitemradio", "meter", "navigation", "none", "note", "option", "paragraph", "presentation", "progressbar", "radio", "radiogroup", "region", "row", "rowgroup", "rowheader", "scrollbar", "search", "searchbox", "separator", "slider", "spinbutton", "status", "strong", "subscript", "superscript", "switch", "tab", "table", "tablist", "tabpanel", "term", "textbox", "time", "timer", "toolbar", "tooltip", "tree", "treegrid", "treeitem",
+    "doc-biblioref", "doc-glossref", "doc-noteref",
+  ]);
+  const LINK_ROLES = new Set(["link", "doc-biblioref", "doc-glossref", "doc-noteref"]);
+
+  const explicitRole = (el: Element): string | null => {
+    const attr = el.getAttribute("role");
+    if (!attr) return null;
+    for (const token of attr.toLowerCase().trim().split(/\s+/)) if (VALID_ROLES.has(token)) return token;
+    return null;
+  };
+  const isNativeLink = (el: Element): boolean => (el.localName === "a" || el.localName === "area") && (el.hasAttribute("href") || el.hasAttributeNS("http://www.w3.org/1999/xlink", "href"));
+  const isSemanticLink = (el: Element): boolean => {
+    const role = explicitRole(el);
+    if (role && LINK_ROLES.has(role)) return true;
+    // フォーカスできる要素では、presentation は無視され、本来の役割が残る。
+    if (role === "none" || role === "presentation") return isNativeLink(el);
+    if (role) return false;
+    return isNativeLink(el);
+  };
+  const exposed = (el: Element): boolean => {
+    // area は箱を持たないことが多く、表示の有無ではツリーから外さない。
+    const area = el.localName === "area";
+    const modal = document.querySelector(":modal");
+    if (modal && !modal.contains(el)) return false;
+    if (el.closest("[inert]")) return false;
+    if (el.closest("[aria-hidden='true']")) return false;
+    for (let node: Element | null = el; node && node !== document.documentElement; node = node.parentElement) {
+      const style = getComputedStyle(node);
+      // area 自身は箱を持たず、ブラウザが display を none にすることがある。祖先が隠していれば外す。
+      if (style.display === "none" && !(area && node === el)) return false;
+      if (style.contentVisibility === "hidden") return false;
+    }
+    if (getComputedStyle(el).visibility !== "visible") return false;
+    return true;
+  };
+  const isBlock = (el: Element): boolean => {
+    const display = getComputedStyle(el).display;
+    return ["block", "flow-root", "flex", "grid", "table", "list-item", "table-cell", "table-caption", "inline-block", "inline-flex", "inline-grid"].includes(display);
+  };
+  const nearestBlock = (el: Element): Element => {
+    for (let node = el.parentElement; node && node !== document.documentElement; node = node.parentElement) if (isBlock(node)) return node;
+    return document.body;
+  };
+  const textExcept = (root: Element, link: Element): string => {
+    const parts: string[] = [];
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      if (link.contains(node)) continue;
+      const parent = node.parentElement;
+      if (!parent || parent.closest("script, style, noscript, template") || parent.closest("[aria-hidden='true']")) continue;
+      parts.push(node.textContent ?? "");
+    }
+    return clean(parts.join(" "));
+  };
+  /** ブロック直下のインラインの並び。現在のリンクは印にし、ほかのリンクの文字は省く。 */
+  const inlineFlow = (container: Element, link: Element): string => {
+    const parts: string[] = [];
+    const visit = (node: Node): void => {
+      if (node === link) {
+        parts.push("\u0000");
+        return;
+      }
+      if (node.nodeType === Node.TEXT_NODE) {
+        const parent = node.parentElement;
+        if (!parent || parent.closest("[aria-hidden='true']")) return;
+        const owner = parent.closest("a[href], area[href], [role='link']");
+        if (owner && owner !== link) return;
+        parts.push(node.textContent ?? "");
+        return;
+      }
+      if (node.nodeType !== Node.ELEMENT_NODE) return;
+      const el = node as Element;
+      if (el.getAttribute("aria-hidden") === "true" || ["script", "style", "noscript", "template"].includes(el.localName)) return;
+      if (isBlock(el)) return;
+      for (const child of el.childNodes) visit(child);
+    };
+    for (const child of container.childNodes) visit(child);
+    return parts.join("");
+  };
+  const sentenceContext = (link: Element, name: string): boolean => {
+    const flow = inlineFlow(nearestBlock(link), link);
+    if (!flow.includes("\u0000")) return false;
+    const sentence = flow.split(/(?<=[.!?。！？])/).find((part) => part.includes("\u0000")) ?? "";
+    return addsContext(sentence.replaceAll("\u0000", " "), name);
+  };
+  const paragraphOf = (link: Element): Element | null => {
+    const paragraph = link.closest("p, [role='paragraph']");
+    if (!paragraph) return null;
+    const role = explicitRole(paragraph);
+    if (role === "paragraph") return paragraph;
+    if (role) return null;
+    return paragraph.localName === "p" ? paragraph : null;
+  };
+  const listContext = (link: Element, name: string): boolean => {
+    for (let node = link.parentElement; node && node !== document.documentElement; node = node.parentElement) {
+      const role = explicitRole(node);
+      const item = role === "listitem" || (!role && node.localName === "li");
+      if (item && addsContext(textExcept(node, link), name)) return true;
+    }
+    return false;
+  };
+  const cellOf = (link: Element): Element | null => {
+    const cell = link.closest("td, th, [role='cell'], [role='gridcell']");
+    if (!cell) return null;
+    const role = explicitRole(cell);
+    if (role === "cell" || role === "gridcell") return cell;
+    if (role) return null;
+    return cell.localName === "td" || cell.localName === "th" ? cell : null;
+  };
+  const htmlHeaders = (cell: HTMLTableCellElement): { texts: string[]; unresolved: boolean } => {
+    const found = new Set<string>();
+    let unresolved = false;
+    const headerIds = (cell.getAttribute("headers") ?? "").split(/\s+/).filter((id) => id);
+    for (const id of headerIds) {
+      const target = document.getElementById(id);
+      if (!target) {
+        unresolved = true;
+        continue;
+      }
+      const text = clean(target.textContent);
+      if (text) found.add(text);
+    }
+    if (headerIds.length > 0) return { texts: [...found], unresolved };
+    const table = cell.closest("table");
+    if (!table) return { texts: [], unresolved: false };
+    const rows = [...table.rows];
+    const grid: HTMLTableCellElement[][] = rows.map(() => []);
+    const place = new Map<HTMLTableCellElement, { top: number; bottom: number; left: number; right: number }>();
+    rows.forEach((each, r) => {
+      let c = 0;
+      for (const item of each.cells) {
+        const row = grid[r];
+        if (!row) continue;
+        while (row[c]) c++;
+        const height = item.rowSpan === 0 ? rows.length - r : Math.max(1, item.rowSpan);
+        const width = Math.max(1, item.colSpan);
+        for (let dr = 0; dr < height && r + dr < rows.length; dr++) {
+          for (let dc = 0; dc < width; dc++) {
+            const line = grid[r + dr];
+            if (line) line[c + dc] = item;
+          }
+        }
+        place.set(item, { top: r, bottom: r + height, left: c, right: c + width });
+        c += width;
+      }
+    });
+    const here = place.get(cell);
+    if (here) {
+      for (const [item, at] of place) {
+        if (item === cell || (item.tagName !== "TH" && explicitRole(item) !== "columnheader" && explicitRole(item) !== "rowheader")) continue;
+        const sameRow = at.top < here.bottom && here.top < at.bottom;
+        const sameColumn = at.left < here.right && here.left < at.right;
+        if (sameRow || sameColumn) {
+          const text = clean(item.textContent);
+          if (text) found.add(text);
+        }
+      }
+    }
+    return { texts: [...found], unresolved: false };
+  };
+  const describedBy = (link: Element): { text: string; unresolved: boolean } => {
+    const ids = (link.getAttribute("aria-describedby") ?? "").split(/\s+/).filter((id) => id);
+    if (ids.length === 0) return { text: "", unresolved: false };
+    let unresolved = false;
+    const parts: string[] = [];
+    for (const id of ids) {
+      const target = document.getElementById(id);
+      if (!target) unresolved = true;
+      else parts.push(target.textContent ?? "");
+    }
+    return { text: clean(parts.join(" ")), unresolved };
+  };
+  const generated = (el: Element, pseudo: "::before" | "::after"): boolean => {
+    const value = getComputedStyle(el, pseudo).content;
+    if (!value || value === "none" || value === "normal") return false;
+    if (/url\(/i.test(value)) return true;
+    const text = value.replace(/["']/g, "").trim();
+    return /[\p{L}\p{N}]/u.test(text) || /\\/.test(value);
+  };
+  const hasGenerated = (root: Element): boolean | "too-many" => {
+    const nodes = [root, ...root.querySelectorAll("*")];
+    if (nodes.length > 400) return "too-many";
+    return nodes.some((el) => generated(el, "::before") || generated(el, "::after"));
+  };
+  const contentsOf = (el: Element): string => {
+    const parts: string[] = [];
+    const visit = (node: Node): void => {
+      for (const child of node.childNodes) {
+        if (child.nodeType === Node.TEXT_NODE) {
+          parts.push(child.textContent ?? "");
+          continue;
+        }
+        if (child.nodeType !== Node.ELEMENT_NODE) continue;
+        const childEl = child as Element;
+        if (childEl.getAttribute("aria-hidden") === "true" || ["script", "style", "noscript", "template"].includes(childEl.localName)) continue;
+        if (childEl.localName === "img" || childEl.localName === "area") {
+          const alt = childEl.getAttribute("alt");
+          parts.push(alt !== null ? alt : (childEl.getAttribute("title") ?? ""));
+          continue;
+        }
+        if (childEl.hasAttribute("aria-labelledby")) {
+          parts.push(clean(childEl.getAttribute("aria-labelledby")!.split(/\s+/).map((id) => document.getElementById(id)?.textContent ?? "").join(" ")));
+          continue;
+        }
+        if (childEl.hasAttribute("aria-label")) {
+          parts.push(childEl.getAttribute("aria-label") ?? "");
+          continue;
+        }
+        if (childEl.localName === "slot" && "assignedNodes" in childEl) {
+          const assigned = (childEl as HTMLSlotElement).assignedNodes({ flatten: true });
+          if (assigned.length > 0) {
+            for (const item of assigned) visit(item);
+            continue;
+          }
+        }
+        visit(childEl);
+      }
+    };
+    visit(el);
+    return clean(parts.join(" "));
+  };
+  const accessibleName = (el: Element): { name: string; source: "aria" | "contents" | "title" | "empty" } => {
+    if ((el.getAttribute("aria-labelledby") ?? "").trim()) {
+      const text = clean((el.getAttribute("aria-labelledby") ?? "").split(/\s+/).map((id) => (id ? (document.getElementById(id)?.textContent ?? "") : "")).join(" "));
+      return { name: text, source: "aria" };
+    }
+    if (el.hasAttribute("aria-label")) return { name: clean(el.getAttribute("aria-label")), source: "aria" };
+    // area の名前は、子孫ではなく要素自身の alt から採る。
+    if (el.localName === "area" && el.hasAttribute("alt")) {
+      const alt = clean(el.getAttribute("alt"));
+      if (alt) return { name: alt, source: "contents" };
+    }
+    const contents = contentsOf(el);
+    if (contents) return { name: contents, source: "contents" };
+    const title = clean(el.getAttribute("title"));
+    if (title) return { name: title, source: "title" };
+    return { name: "", source: "empty" };
+  };
+  const selectorOf = (el: Element): string => {
+    try {
+      const own = window.__kikori.selector(el);
+      const root = el.getRootNode();
+      if (root instanceof ShadowRoot) return `${window.__kikori.selector(root.host)} >> ${own}`;
+      return own;
+    } catch {
+      return el.id ? `#${CSS.escape(el.id)}` : el.localName;
+    }
+  };
+  const elements: Element[] = [];
+  const walk = (node: ParentNode): void => {
+    for (const el of node.querySelectorAll("*")) {
+      elements.push(el);
+      if (el.shadowRoot) walk(el.shadowRoot);
+    }
+  };
+  if (document.body) walk(document.body);
+  const candidates = elements.filter((el) => isSemanticLink(el) && exposed(el));
+  const truncated = candidates.length > maxLinks;
+  const links: LinkFact[] = [];
+  let applicable = truncated;
+  for (const link of candidates.slice(0, maxLinks)) {
+    const named = accessibleName(link);
+    if (!named.name) continue;
+    applicable = true;
+    if (!generic.test(named.name)) continue;
+    const uncertain: string[] = [];
+    const inShadow = link.getRootNode() instanceof ShadowRoot || link.shadowRoot !== null;
+    const slotted = link.assignedSlot !== null;
+    if (inShadow) uncertain.push("shadow");
+    if (slotted) uncertain.push("slot");
+    const generatedOnLink = hasGenerated(link);
+    if (generatedOnLink && named.source !== "aria") uncertain.push("generated-name");
+    let context = false;
+    const paragraph = paragraphOf(link);
+    if (paragraph && addsContext(textExcept(paragraph, link), named.name)) context = true;
+    if (!context && sentenceContext(link, named.name)) context = true;
+    if (!context && listContext(link, named.name)) context = true;
+    const cell = cellOf(link);
+    if (!context && cell && addsContext(textExcept(cell, link), named.name)) context = true;
+    let unresolved = false;
+    if (cell instanceof HTMLTableCellElement) {
+      const headers = htmlHeaders(cell);
+      if (!context && headers.texts.some((text) => addsContext(text, named.name))) context = true;
+      if (headers.unresolved) unresolved = true;
+      const table = cell.closest("table");
+      if (!context && !headers.unresolved && table?.querySelector("th, [role='columnheader'], [role='rowheader']") && headers.texts.length === 0) uncertain.push("table");
+    } else if (cell && !context) {
+      const table = cell.closest("[role='table'], [role='grid'], [role='treegrid'], table");
+      if (table?.querySelector("th, [role='columnheader'], [role='rowheader']")) uncertain.push("table");
+    }
+    const described = describedBy(link);
+    if (!context && addsContext(described.text, named.name)) context = true;
+    if (described.unresolved) unresolved = true;
+    if (!context && unresolved) uncertain.push("reference");
+    const blockGenerated = !context ? hasGenerated(nearestBlock(link)) : false;
+    if (!context && blockGenerated) uncertain.push("generated-context");
+    const uncertainName = uncertain.includes("shadow") || uncertain.includes("slot") || uncertain.includes("generated-name");
+    const uncertainContext = !context && uncertain.length > 0;
+    links.push({ selector: selectorOf(link), name: named.name, context, uncertainName, uncertainContext, uncertain: [...new Set(uncertain)] });
+  }
+  return { applicable, examined: Math.min(candidates.length, maxLinks), links, truncated };
+}
