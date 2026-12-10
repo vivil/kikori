@@ -8,6 +8,13 @@ import tokens from "./data/tokens.json";
 const COLUMNS = ["axe", "kikori", "withJudgment", "experimental", "experimentalWithJudgment"] as const;
 const seconds = (ms: number | null) => (ms === null ? "–" : (ms / 1000).toFixed(1));
 /** Token counts are shown to the nearest thousand: the third digit already changes from run to run. */
+/** The false alarms, with the test cases of one ACT rule together. */
+const alarmRules = [...new Set(act.falseAlarms.map((each) => each.rule))].map((rule) => {
+  const cases = act.falseAlarms.filter((each) => each.rule === rule);
+  const first = cases[0] as (typeof cases)[number];
+  return { rule, name: first.name, criteria: first.criteria, cases, columns: [...new Set(cases.flatMap((each) => each.columns))] };
+});
+
 const thousands = (value: number, locale: string) => (Math.round(value / 1000) * 1000).toLocaleString(locale === "ja" ? "ja-JP" : "en-US");
 /** Output is a few thousand tokens, so it is shown to the nearest hundred. */
 const hundreds = (value: number, locale: string) => (Math.round(value / 100) * 100).toLocaleString(locale === "ja" ? "ja-JP" : "en-US");
@@ -80,6 +87,48 @@ export function Results({ t }: { t: Content }) {
             <p>
               <Link href={LINKS.results}>{r.act.link}</Link>
             </p>
+            <h3 id="alarms-title">{r.act.alarms.heading}</h3>
+            <p>{r.act.alarms.lead(act.columns.withJudgment.falseAlarms, act.columns.experimentalWithJudgment.falseAlarms)}</p>
+            <ul className="alarms" aria-labelledby="alarms-title">
+              {alarmRules.map((group) => {
+                const text = r.act.alarms.rules[group.rule];
+                const counted = group.columns.includes("withJudgment") ? "both" : group.columns.includes("experimentalWithJudgment") ? "last" : "other";
+                return (
+                  <li key={group.rule}>
+                    <h4>
+                      {group.criteria.join(", ")}
+                      <span lang="en">{group.name}</span>
+                    </h4>
+                    <dl>
+                      <dt>{r.act.alarms.labels.cases}</dt>
+                      <dd>
+                        {group.cases.map((each) => (
+                          <span key={each.url} className="case">
+                            <Link href={each.url} lang="en">
+                              {each.title}
+                            </Link>{" "}
+                            ({r.act.alarms.expected[each.expected as "passed" | "inapplicable"]})
+                          </span>
+                        ))}
+                      </dd>
+                      {text && (
+                        <>
+                          <dt>{r.act.alarms.labels.page}</dt>
+                          <dd>{text.page}</dd>
+                          <dt>{r.act.alarms.labels.expects}</dt>
+                          <dd>{text.expects}</dd>
+                        </>
+                      )}
+                      <dt>{r.act.alarms.labels.answer}</dt>
+                      <dd>{r.act.alarms.answer}</dd>
+                      <dt>{r.act.alarms.labels.counted}</dt>
+                      <dd>{r.act.alarms.counted[counted]}</dd>
+                    </dl>
+                  </li>
+                );
+              })}
+            </ul>
+            <p>{r.act.alarms.pattern}</p>
           </Container>
         </section>
 

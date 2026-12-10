@@ -58,6 +58,17 @@ export interface Content {
       rows: { found: string; flagged: string; missed: string; falseAlarms: string; recall: string; surfaced: string; precision: string };
       notes: string[];
       link: string;
+      alarms: {
+        heading: string;
+        lead: (judged: number, all: number) => string;
+        labels: { cases: string; page: string; expects: string; answer: string; counted: string };
+        expected: Record<"passed" | "inapplicable", string>;
+        answer: string;
+        counted: { both: string; last: string; other: string };
+        /** What is on the page and what ACT expects, by ACT rule id. A rule without an entry shows only its test cases. */
+        rules: Record<string, { page: string; expects: string }>;
+        pattern: string;
+      };
     };
     live: {
       heading: string;
@@ -316,6 +327,42 @@ const en: Content = {
         "This is not a formal ACT implementation report.",
       ],
       link: "Method, limits and per-rule numbers",
+      alarms: {
+        heading: "The false alarms, one by one",
+        lead: (judged, all) =>
+          `A false alarm is a test case that ACT expects to pass, or to be outside the rule, and that was reported as a failure. The automatic checks have none. The model's judgment adds ${judged}, and ${all} when the experimental checks are on. Only the model's answers were recorded, not its reasons, so this says what is on each page and what ACT expects.`,
+        labels: { cases: "Test cases", page: "On the page", expects: "What ACT expects", answer: "The model's answer", counted: "Counted in" },
+        expected: { passed: "expected to pass", inapplicable: "expected to be outside the rule" },
+        answer: "Failure",
+        counted: {
+          both: "Both columns with a model's judgment",
+          last: "Only the column with the experimental checks",
+          other: "Other columns",
+        },
+        rules: {
+          e88epe: {
+            page: "A link that holds nothing but a star drawn as SVG. The SVG is hidden from assistive technology with role=\"none\", and the link is named \"SVG star\" with aria-label.",
+            expects: "The rule does not apply. The link gives the name, so nothing is lost by hiding the image. A failure here would mean that a hidden image carries information that is given nowhere else.",
+          },
+          "0va7u6": {
+            page: "Two image buttons that show a small and a large letter \"A\", named \"Decrease text size\" and \"Increase text size\".",
+            expects: "A pass. The letter does not say anything in a human language. It only shows how the text size can be changed, so it is not an image of text.",
+          },
+          fd3a94: {
+            page: "One paragraph with two links of the same name (\"Contact us\" in one case, \"Call us\" in the other) that go to two different addresses.",
+            expects: "A pass. The two pages serve the same purpose. In one case their main content is the same and only the navigation around it differs. In the other the pages are worded differently and both give the same phone number.",
+          },
+          b20e66: {
+            page: "The same two pairs of links as for 2.4.4, here without a sentence around them.",
+            expects: "A pass, for the same reason: the addresses differ, and the pages behind them serve the same purpose.",
+          },
+          c3232f: {
+            page: "In one case, a video without sound, followed by a separate audio player that describes what the video shows. In the other, a video without sound that is hidden with display: none.",
+            expects: "A pass for the first, because the audio is the alternative. kikori's model cannot hear audio, which is a stated limit of this check. The rule does not apply to the second, because nobody can see the video.",
+          },
+        },
+        pattern: "Four of these are one question asked under two criteria: whether two pages at different addresses serve the same purpose. Treat a failure that comes from the model's judgment as a finding to confirm.",
+      },
     },
     live: {
       heading: "Runs on live pages",
@@ -588,6 +635,42 @@ const ja: Content = {
         "実験的な検査は、既定ではオフです。",
         "これは ACT の正式な実装報告ではありません。",
       ],
+      alarms: {
+        heading: "誤検出の内訳",
+        lead: (judged, all) =>
+          `誤検出は、ACT が適合または対象外と見込んでいるテストケースを、不適合と報告したものです。自動検査では 0 件です。モデルの判断を加えると ${judged} 件、実験的な検査も使うと ${all} 件になります。記録が残っているのはモデルの答えだけで、理由は残っていません。そのため、ここにはページの中身と ACT の見込みを書いています。`,
+        labels: { cases: "テストケース", page: "ページの中身", expects: "ACT の見込み", answer: "モデルの答え", counted: "数えられた列" },
+        expected: { passed: "適合の見込み", inapplicable: "対象外の見込み" },
+        answer: "不適合",
+        counted: {
+          both: "モデルの判断を加えた 2 つの列",
+          last: "実験的な検査も使う列だけ",
+          other: "ほかの列",
+        },
+        rules: {
+          e88epe: {
+            page: "星の形の SVG だけを入れたリンクです。SVG は role=\"none\" で支援技術から隠されていて、リンクには aria-label で「SVG star」という名前が付いています。",
+            expects: "ルールの対象外です。名前はリンクが伝えているので、画像を隠しても情報は失われません。不適合になるのは、隠された画像にしかない情報があるときです。",
+          },
+          "0va7u6": {
+            page: "小さい「A」と大きい「A」を表示した画像ボタンが 2 つあります。名前は「Decrease text size」と「Increase text size」です。",
+            expects: "適合です。この文字は、ことばとしては何も伝えていません。文字の大きさを変えられることを示しているだけなので、文字画像にはあたりません。",
+          },
+          fd3a94: {
+            page: "1 つの段落に、同じ名前のリンクが 2 つあります (1 件は「Contact us」、もう 1 件は「Call us」)。2 つのリンクの行き先は、別のアドレスです。",
+            expects: "適合です。行き先の 2 ページは、同じ目的を果たしています。1 件は、本文が同じで、周りのナビゲーションだけが違います。もう 1 件は、文面は違いますが、どちらも同じ電話番号を伝えています。",
+          },
+          b20e66: {
+            page: "2.4.4 と同じ 2 組のリンクです。こちらは、リンクの周りに文がありません。",
+            expects: "同じ理由で適合です。アドレスは違いますが、行き先のページは同じ目的を果たしています。",
+          },
+          c3232f: {
+            page: "1 件は、音のない動画のあとに、動画の内容を説明する音声のプレーヤーが別に置かれています。もう 1 件は、音のない動画が display: none で隠されています。",
+            expects: "1 件目は適合です。音声が代替になっています。kikori が材料を渡すモデルは音声を聞けません。これは、この検査の制限として明記しています。2 件目はルールの対象外です。動画がだれにも見えないためです。",
+          },
+        },
+        pattern: "このうち 4 件は、同じ問いを 2 つの達成基準で数えたものです。問いは、アドレスの違う 2 つのページが同じ目的を果たしているかどうかです。モデルの判断による不適合は、人が確かめる指摘として扱ってください。",
+      },
       link: "計測方法と限界、ルールごとの結果 (英語)",
     },
     live: {

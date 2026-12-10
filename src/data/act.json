@@ -56,5 +56,118 @@
       "surfaced": 100,
       "consistent": 813
     }
-  }
+  },
+  "falseAlarms": [
+    {
+      "rule": "e88epe",
+      "name": "Image not in the accessibility tree is decorative",
+      "criteria": [
+        "1.1.1"
+      ],
+      "title": "Inapplicable Example 4",
+      "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/e88epe/9f5f3718830124266a4866dc42f539a5a03e37e5.html",
+      "expected": "inapplicable",
+      "columns": [
+        "withJudgment",
+        "experimentalWithJudgment"
+      ]
+    },
+    {
+      "rule": "c3232f",
+      "name": "Video element visual-only content has accessible alternative",
+      "criteria": [
+        "1.2.1"
+      ],
+      "title": "Passed Example 2",
+      "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/c3232f/634bb07611c5d126e49caf4bfce8b6d50c872fce.html",
+      "expected": "passed",
+      "columns": [
+        "experimentalWithJudgment"
+      ]
+    },
+    {
+      "rule": "c3232f",
+      "name": "Video element visual-only content has accessible alternative",
+      "criteria": [
+        "1.2.1"
+      ],
+      "title": "Inapplicable Example 2",
+      "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/c3232f/dc2a0bf420d21c386d9a7027a888276c07271988.html",
+      "expected": "inapplicable",
+      "columns": [
+        "experimentalWithJudgment"
+      ]
+    },
+    {
+      "rule": "0va7u6",
+      "name": "HTML images contain no text",
+      "criteria": [
+        "1.4.5",
+        "1.4.9"
+      ],
+      "title": "Passed Example 8",
+      "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/0va7u6/671c8b76af94397191ae1ed8b6fdeacb3658509b.html",
+      "expected": "passed",
+      "columns": [
+        "withJudgment",
+        "experimentalWithJudgment"
+      ]
+    },
+    {
+      "rule": "fd3a94",
+      "name": "Links with identical accessible names and same context serve equivalent purpose",
+      "criteria": [
+        "2.4.4"
+      ],
+      "title": "Passed Example 4",
+      "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/fd3a94/8e6c190e0d2ba8f37707910bd1b984b6885ab548.html",
+      "expected": "passed",
+      "columns": [
+        "withJudgment",
+        "experimentalWithJudgment"
+      ]
+    },
+    {
+      "rule": "fd3a94",
+      "name": "Links with identical accessible names and same context serve equivalent purpose",
+      "criteria": [
+        "2.4.4"
+      ],
+      "title": "Passed Example 5",
+      "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/fd3a94/b55973d2f813b2fa7d0841202c13f65e41ca8823.html",
+      "expected": "passed",
+      "columns": [
+        "withJudgment",
+        "experimentalWithJudgment"
+      ]
+    },
+    {
+      "rule": "b20e66",
+      "name": "Links with identical accessible names have equivalent purpose",
+      "criteria": [
+        "2.4.9"
+      ],
+      "title": "Passed Example 4",
+      "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/b20e66/6f97807f5525832037d676099a26cde32e519776.html",
+      "expected": "passed",
+      "columns": [
+        "withJudgment",
+        "experimentalWithJudgment"
+      ]
+    },
+    {
+      "rule": "b20e66",
+      "name": "Links with identical accessible names have equivalent purpose",
+      "criteria": [
+        "2.4.9"
+      ],
+      "title": "Passed Example 6",
+      "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/b20e66/11e8780590560ae2acdf79d708b541ca0666def5.html",
+      "expected": "passed",
+      "columns": [
+        "withJudgment",
+        "experimentalWithJudgment"
+      ]
+    }
+  ]
 }
