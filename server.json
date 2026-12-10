@@ -9,7 +9,7 @@
       "transport": {
         "type": "stdio"
       },
-      "version": "0.8.0"
+      "version": "0.9.0"
     }
   ],
   "repository": {
@@ -17,6 +17,6 @@
     "url": "https://github.com/vivil/kikori"
   },
   "title": "kikori",
-  "version": "0.8.0",
+  "version": "0.9.0",
   "websiteUrl": "https://kikori.dev/"
 }
