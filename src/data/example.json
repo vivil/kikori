@@ -1,13 +1,13 @@
 {
-  "generated": "2026-12-10",
-  "coreVersion": "1.10.0",
+  "generated": "2026-12-11",
+  "coreVersion": "1.11.0",
   "urls": {
     "before": "https://www.w3.org/WAI/demos/bad/before/home.html",
     "after": "https://www.w3.org/WAI/demos/bad/after/home.html"
   },
   "seconds": {
-    "before": 30.6,
-    "after": 30
+    "before": 29.9,
+    "after": 29.4
   },
   "en": {
     "target": "WCAG 2.2 Level AA",

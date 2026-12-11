@@ -1340,3 +1340,8 @@ h3 + .lily-code-block :is(pre, code) {
     margin-bottom: 0.5rem;
   }
 }
+
+/* The two closing paragraphs of "since" follow each other; keep them apart. */
+.since-cost {
+  margin-top: 1em;
+}

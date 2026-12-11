@@ -17,6 +17,12 @@ const alarmRules = [...new Set(act.falseAlarms.map((each) => each.rule))].map((r
 /** A reason is null when the result file holds no judgment for the test case. */
 const reasonOf = (each: (typeof act.falseAlarms)[number]): string | null => each.reason;
 
+/** English phrases inside a Japanese sentence: the names of ACT test cases and the link name quoted from a test page. */
+const ENGLISH = /((?:Passed|Failed|Inapplicable) Example \d+|Link text)/;
+/** Marks those phrases as English on the Japanese page, so that a screen reader pronounces them as English. */
+const marked = (text: string, locale: string) =>
+  locale === "en" ? text : text.split(ENGLISH).map((part, index) => (index % 2 === 1 ? <span key={index} lang="en">{part}</span> : part));
+
 const thousands = (value: number, locale: string) => (Math.round(value / 1000) * 1000).toLocaleString(locale === "ja" ? "ja-JP" : "en-US");
 /** Output is a few thousand tokens, so it is shown to the nearest hundred. */
 const hundreds = (value: number, locale: string) => (Math.round(value / 100) * 100).toLocaleString(locale === "ja" ? "ja-JP" : "en-US");
@@ -38,11 +44,6 @@ export function Results({ t }: { t: Content }) {
     [r.act.rows.surfaced, (c) => `${c.surfaced.toFixed(1)}%`],
     [r.act.rows.precision, (c) => `${c.precision.toFixed(1)}%`],
   ];
-  // The false alarms whose cause, written by hand for each ACT rule, is what kikori gave the model: material that
-  // did not match the page, or the comparison of the pages that links go to.
-  const fromSource = (source: string) => act.falseAlarms.filter((each) => r.act.alarms.rules[each.rule]?.source === source).length;
-  const fromMaterial = fromSource("material");
-  const fromComparison = fromSource("comparison");
   return (
     <Layout t={t} place={placeOf(t.locale, "results")} current="results">
       <main id="main">
@@ -122,9 +123,9 @@ export function Results({ t }: { t: Content }) {
                       {text && (
                         <>
                           <dt>{r.act.alarms.labels.page}</dt>
-                          <dd>{text.page}</dd>
+                          <dd>{marked(text.page, t.locale)}</dd>
                           <dt>{r.act.alarms.labels.expects}</dt>
-                          <dd>{text.expects}</dd>
+                          <dd>{marked(text.expects, t.locale)}</dd>
                         </>
                       )}
                       <dt>{r.act.alarms.labels.answer}</dt>
@@ -151,7 +152,7 @@ export function Results({ t }: { t: Content }) {
                       {text && (
                         <>
                           <dt>{r.act.alarms.labels.cause}</dt>
-                          <dd>{text.cause}</dd>
+                          <dd>{marked(text.cause, t.locale)}</dd>
                         </>
                       )}
                       <dt>{r.act.alarms.labels.counted}</dt>
@@ -162,9 +163,17 @@ export function Results({ t }: { t: Content }) {
               })}
             </ul>
             <p>
-              {fromMaterial + fromComparison > 0 && `${r.act.alarms.pattern(fromMaterial, fromComparison, act.falseAlarms.length)} `}
-              {r.act.alarms.confirm}
+              {r.act.alarms.once} {r.act.alarms.confirm}
             </p>
+            <h3 id="since-title">{r.act.alarms.since.heading}</h3>
+            <p>{r.act.alarms.since.lead}</p>
+            <ul className="notes" aria-labelledby="since-title">
+              {r.act.alarms.since.corrected.map((item) => (
+                <li key={item}>{marked(item, t.locale)}</li>
+              ))}
+            </ul>
+            <p>{marked(r.act.alarms.since.result, t.locale)}</p>
+            <p className="since-cost">{marked(r.act.alarms.since.cost, t.locale)}</p>
           </Container>
         </section>
 
@@ -233,7 +242,7 @@ export function Results({ t }: { t: Content }) {
         <section className="band band--sap" aria-labelledby="tokens-title">
           <Container width="xl">
             <h2 id="tokens-title">{r.tokens.heading}</h2>
-            <p className="lead">{r.tokens.lead(Math.min(...tokens.cases.map((each) => each.runs)))}</p>
+            <p className="lead">{r.tokens.lead(Math.min(...tokens.cases.map((each) => each.runs)), tokens.kikori, act.kikori)}</p>
             <div className="scroll" role="region" aria-labelledby="tokens-caption" tabIndex={0}>
               <Table role="table" caption={<span id="tokens-caption">{r.tokens.caption}</span>} className="numbers numbers--tokens">
                 <thead role="rowgroup">
@@ -271,7 +280,7 @@ export function Results({ t }: { t: Content }) {
                 <li key={note}>{note}</li>
               ))}
             </ul>
-            <p className="measured">{r.tokens.measured(tokens.kikori, tokens.claudeCode, tokens.models.join(", "), tokens.generated)}</p>
+            <p className="measured">{r.tokens.measured(tokens.kikori, tokens.claudeCode, tokens.models.join(", "), tokens.generated, act.kikori)}</p>
           </Container>
         </section>
 
