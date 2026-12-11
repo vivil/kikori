@@ -122,15 +122,17 @@ test("サイト: 同じ入力欄が複数のページにあると、再入力の
   assert.ok(none.inapplicable?.includes("3.3.7"));
 });
 
-test("判断材料: 同じ文言のリンクは、行き先の内容が同じかどうかを添える", async () => {
+test("判断材料: 同じ文言のリンクは、行き先の主な内容の抜粋と、文字が同じかどうかを添える", async () => {
   const evidence = await collectEvidence({ url: `${origin}/links/index.html`, criteria: ["2.4.9", "3.1.1"], screenshot: false });
-  const links = evidence.items[0]!.evidence.links as { selector: string; destination?: { title: string; sameContentAsOthers?: boolean } }[];
+  const links = evidence.items[0]!.evidence.links as { selector: string; destination?: { title: string; mainContent: string; mainTextComparedWithOthers?: string } }[];
   const destination = (selector: string) => links.find((link) => link.selector === selector)?.destination;
   assert.equal(destination("#sales")?.title, "営業へのお問い合わせ");
-  assert.equal(destination("#sales")?.sameContentAsOthers, false);
-  assert.equal(destination("#careers")?.sameContentAsOthers, false);
-  assert.equal(destination("#about")?.sameContentAsOthers, true);
-  assert.equal(destination("#about-copy")?.sameContentAsOthers, true);
+  assert.equal(destination("#sales")?.mainTextComparedWithOthers, "wording-differs");
+  assert.equal(destination("#careers")?.mainTextComparedWithOthers, "wording-differs");
+  assert.notEqual(destination("#sales")?.mainContent, destination("#careers")?.mainContent);
+  assert.equal(destination("#about")?.mainTextComparedWithOthers, "identical");
+  assert.equal(destination("#about-copy")?.mainTextComparedWithOthers, "identical");
+  assert.equal(destination("#about")?.mainContent, "会社概要 私たちは、道具を作る会社です。");
   assert.match(evidence.items[0]!.unsureWhen ?? "", /destination/);
 
   // 別の lang 属性が付いた段落は、ページの言語の判断材料に含めない。

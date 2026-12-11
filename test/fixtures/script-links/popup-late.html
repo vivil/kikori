@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Script links</title>
+</head>
+<body>
+<h1>Script links</h1>
+<p><span id="a" role="link" tabindex="0" data-to="hit-popup-a">Report</span></p>
+<p><span id="b" role="link" tabindex="0" data-to="hit-popup-b">Report</span></p>
+<script>
+document.getElementById("a").addEventListener("click", (event) => {
+  const opened = window.open("");
+  opened.location.href = event.currentTarget.dataset.to;
+});
+document.getElementById("b").addEventListener("click", (event) => {
+  const to = event.currentTarget.dataset.to;
+  const opened = window.open("about:blank");
+  setTimeout(() => (opened.location.href = to), 0);
+});
+</script>
+</body>
+</html>

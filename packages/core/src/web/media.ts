@@ -76,6 +76,11 @@ export interface MediaInfo {
   textAfter: string;
   /** メディアのすぐ前にある文章の末尾 */
   textBefore: string;
+  /**
+   * すぐ前かすぐ後ろにある、ほかの video と audio の要素。音のない動画と、音声だけのメディアが隣り合う組にだけ持つ。
+   * 音のない動画の隣に置いた音声が、その動画の説明になっていることがある。音は聞けないので、位置の事実だけを伝える。
+   */
+  nearbyMedia?: { selector: string; tag: "video" | "audio"; kind?: MediaKind; position: "before" | "after" }[];
   /** 前後の文章のうち、支援技術から隠されているもの。あるときだけ持つ */
   textHiddenFromAssistiveTech?: string;
   /** 読み込めなかった理由 */
@@ -538,6 +543,27 @@ async function collectMedia({ limit, only }: { limit: number; only: string[] | n
     }
   };
 
+  /**
+   * すぐ前とすぐ後ろの要素にあたる、ほかの video と audio の要素。その要素の中にあるものも含める。
+   * 同じ親の中でも、間に文章などの要素をはさむものは、近くとはみなさない。
+   */
+  const mediaNear = (el: HTMLMediaElement): HTMLMediaElement[] => {
+    const near = new Set<HTMLMediaElement>();
+    const collect = (node: Element | null | undefined): void => {
+      if (!node) return;
+      if (node instanceof HTMLMediaElement) near.add(node);
+      for (const inner of Array.from(node.querySelectorAll<HTMLMediaElement>("video, audio")).slice(0, 2)) near.add(inner);
+    };
+    // figure のように、メディアだけを包む要素は、その外側の前後を見る。
+    let anchor: Element = el;
+    while (anchor.parentElement && anchor.parentElement !== document.body && anchor.parentElement.children.length === 1) anchor = anchor.parentElement;
+    collect(anchor.previousElementSibling);
+    collect(anchor.nextElementSibling);
+    near.delete(el);
+    return [...near].slice(0, 4);
+  };
+  const neighbours = new Map<string, HTMLMediaElement[]>();
+
   const media: (Omit<MediaInfo, "live" | "liveSignal" | "lengthUnreadable"> & { feed: MediaFeed })[] = [];
   const wanted = only?.map((selector) => document.querySelector(selector)) ?? null;
   const targets = Array.from(document.querySelectorAll<HTMLMediaElement>("video, audio")).filter((el) => wanted === null || wanted.includes(el));
@@ -552,6 +578,7 @@ async function collectMedia({ limit, only }: { limit: number; only: string[] | n
       controls: el.controls,
       ...alternativesNear(el),
     };
+    if (mediaNear(el).length > 0) neighbours.set(base.selector, mediaNear(el));
     // 長さとトラックの有無を読むには、メタデータが要る。preload="none" の要素にも読み込ませる。
     if (el.readyState < 1 && !el.error) {
       if (el.preload === "none") {
@@ -623,6 +650,29 @@ async function collectMedia({ limit, only }: { limit: number; only: string[] | n
             ? "video-only"
             : "unknown";
     media.push({ ...base, kind, durationSeconds: duration === null ? null : Math.round(duration * 10) / 10, feed, hasAudioTrack, audioSilent, tracks: await readTracks(el) });
+  }
+
+  // 近くのメディアは、すべての要素の種類を調べ終えてから入れる。
+  // 入れるのは、音のない動画と、音声だけのメディアが隣り合う組だけ。この組では、音声が動画の説明かもしれない。
+  // 音声どうし、音のない動画どうしの組は、互いの代替にならないので入れない。種類を読めなかった要素は、どちらにもなりうるものとして扱う。
+  const kinds = new Map(media.map((item) => [item.selector, item.kind]));
+  const mayBe = (kind: MediaKind | undefined, wanted: MediaKind): boolean => kind === undefined || kind === "unknown" || kind === wanted;
+  for (const item of media) {
+    const self = document.querySelector(item.selector);
+    const near = neighbours.get(item.selector);
+    if (!near || !self) continue;
+    const pairs = near
+      .map((other) => ({ other, selector: kikori.selector(other) }))
+      .map(({ other, selector }) => ({ other, selector, kind: kinds.get(selector) }))
+      .filter(({ kind }) => (mayBe(item.kind, "video-only") && mayBe(kind, "audio-only")) || (mayBe(item.kind, "audio-only") && mayBe(kind, "video-only")));
+    if (pairs.length === 0) continue;
+    item.nearbyMedia = pairs.map(({ other, selector, kind }) => ({
+      selector,
+      tag: other.tagName.toLowerCase() as "video" | "audio",
+      // 調べる対象から外れた要素は、種類が分からない。
+      ...(kind ? { kind } : {}),
+      position: self.compareDocumentPosition(other) & Node.DOCUMENT_POSITION_FOLLOWING ? ("after" as const) : ("before" as const),
+    }));
   }
 
   const SERVICES: [RegExp, string][] = [

@@ -43,6 +43,26 @@ before(async () => {
       res.end(html(`<iframe id="player" title="紹介の動画" src="https://www.youtube.com/embed/abc"></iframe><iframe id="map" title="地図" src="https://maps.example.com/"></iframe>`));
       return;
     }
+    if (path === "/described") {
+      // 音のない動画のすぐあとに、その説明かもしれない音声がある。離れた場所の動画は、近くのメディアに数えない。
+      res.writeHead(200, { "content-type": TYPES[".html"] });
+      res.end(
+        html(
+          `<div><video id="quiet" controls src="/media/video-only.webm"></video><audio id="told" controls src="/media/audio.ogg"></audio></div>
+           <section><h2>別の話題</h2><p>文章</p><figure><video id="apart" controls src="/media/video-only.webm"></video></figure></section>
+           <section><figure><video id="wrapped" controls src="/media/video-only.webm"></video></figure><p><audio id="beside" controls src="/media/audio.ogg"></audio></p></section>`,
+        ),
+      );
+      return;
+    }
+    if (path === "/apart") {
+      // 隣り合っていないメディアと、互いの代替にならない組。
+      res.writeHead(200, { "content-type": TYPES[".html"] });
+      res.end(html(`<section><div><video id="far-video" controls src="/media/video-only.webm"></video><p>文章</p><h2>別の話題</h2><p>文章</p><audio id="far-audio" controls src="/media/audio.ogg"></audio></div></section>
+           <section><div><audio id="episode-1" controls src="/media/audio.ogg"></audio><audio id="episode-2" controls src="/media/audio.ogg"></audio></div></section>
+           <section><ul><li><video id="clip-1" controls src="/media/video-only.webm"></video></li><li><video id="clip-2" controls src="/media/video-only.webm"></video></li></ul></section>`));
+      return;
+    }
     if (path === "/long") {
       res.writeHead(200, { "content-type": TYPES[".html"] });
       res.end(html(`<video id="long" controls src="/media/av.webm"><track kind="captions" srclang="ja" src="/media/long.vtt"></video>`));
@@ -279,6 +299,34 @@ test("メディア: 映像だけ、音声だけ、読み込めないメディア
   assert.deepEqual(media.find((m) => m.selector === "#no-captions")!.alternatives, []);
   assert.match(media.find((m) => m.selector === "#broken")!.problem ?? "", /could not be loaded/);
   assert.equal(result.screenshots.length, 0);
+});
+
+test("メディア: 近くにある別の音声や動画を材料に入れ、聞けないときは unsure にするよう伝える", async () => {
+  const result = await collectEvidence({ url: `${base}/described`, criteria: ["1.2.1"], screenshot: false, mediaFrames: false });
+  const item = result.items.find((i) => i.id === "1.2.1")!;
+  const media = Object.fromEntries((item.evidence.media as MediaInfo[]).map((m) => [m.selector, m]));
+  assert.deepEqual(media["#quiet"]?.nearbyMedia, [{ selector: "#told", tag: "audio", kind: "audio-only", position: "after" }]);
+  assert.deepEqual(media["#told"]?.nearbyMedia, [{ selector: "#quiet", tag: "video", kind: "video-only", position: "before" }]);
+  // すぐ隣の要素の中にあるメディアも、近くのものとして数える。
+  assert.deepEqual(media["#wrapped"]?.nearbyMedia, [{ selector: "#beside", tag: "audio", kind: "audio-only", position: "after" }]);
+  // そばにメディアのない動画には、付けない。代替が見当たらないことは、これまでどおり材料から分かる。
+  assert.equal("nearbyMedia" in media["#apart"]!, false);
+  assert.deepEqual([media["#apart"]?.kind, media["#apart"]?.alternatives], ["video-only", []]);
+  // 同じ親の中でも、間に文章をはさむメディアは、近くに数えない。
+  // 音声どうし、音のない動画どうしは、隣り合っていても互いの代替にならないので、付けない。
+  const apart = await collectEvidence({ url: `${base}/apart`, criteria: ["1.2.1"], screenshot: false, mediaFrames: false });
+  const others = Object.fromEntries((apart.items[0]!.evidence.media as MediaInfo[]).map((m) => [m.selector, m]));
+  for (const selector of ["#far-video", "#far-audio", "#episode-1", "#episode-2", "#clip-1", "#clip-2"]) {
+    assert.equal("nearbyMedia" in others[selector]!, false, selector);
+    assert.deepEqual(others[selector]?.alternatives, [], selector);
+  }
+  assert.match(item.unsureWhen ?? "", /nearbyMedia/);
+  assert.match(item.unsureWhen ?? "", /nearbyMedia がなければ/);
+  assert.match(item.unsureWhen ?? "", /音声を聞けない/);
+
+  // そばにメディアのないページでは、材料の形は変わらない。
+  const alone = await collectEvidence({ url: `${base}/media-bad.html`, criteria: ["1.2.1"], screenshot: false, mediaFrames: false });
+  assert.equal((alone.items[0]!.evidence.media as MediaInfo[]).some((m) => "nearbyMedia" in m), false);
 });
 
 test("メディア: 見た目の検査が、字幕の不足を要確認にし、判断待ちの達成基準を返す", async () => {

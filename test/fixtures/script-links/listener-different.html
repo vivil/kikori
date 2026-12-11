@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Script links</title>
+</head>
+<body>
+<h1>Script links</h1>
+<p><img src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" width="40" height="40" alt="Office building"></p>
+<p><span id="a" role="link" tabindex="0" data-to="target-a.html">Details</span></p>
+<p><span id="b" role="link" tabindex="0" data-to="target-b.html">Details</span></p>
+<p><span id="c" role="link" tabindex="0" data-to="target-b.html">Opening hours</span></p>
+<script>
+for (const el of document.querySelectorAll("[data-to]")) {
+  el.addEventListener("click", () => {
+    el.textContent = "clicked";
+    document.title = "changed";
+    location.href = el.dataset.to;
+  });
+}
+</script>
+</body>
+</html>
