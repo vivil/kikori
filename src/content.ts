@@ -94,11 +94,6 @@ export interface Content {
         /** Shown after the list, whatever it holds. */
         once: string;
         confirm: string;
-        /**
-         * What changed between two releases. It is history, written by hand for kikori 0.9.0 against 0.8.0, so its
-         * versions and numbers are typed. Rewrite or remove it when the numbers are measured for a later release.
-         */
-        since: { heading: string; lead: string; corrected: string[]; result: string; cost: string };
       };
     };
     live: {
@@ -473,19 +468,6 @@ const en: Content = {
         },
         once: "Each rule was judged once. Another run can give other answers.",
         confirm: "Treat a failure that comes from the model's judgment as a finding to confirm.",
-        since: {
-          heading: "What changed since kikori 0.8.0",
-          lead: "For kikori 0.8.0, the two columns with a model's judgment showed 242 and 249 expected failures reported, and 6 and 8 false alarms. The model then judged the rules again from the same material, this time with its reasons recorded, and 7 false alarms came out. The reasons showed where they came from. kikori 0.9.0 corrected the following points. The last one does not belong to those seven: it was added while the false alarm that is left was examined.",
-          corrected: [
-            "An image inside a link or button: the material now gives the accessible name of the link. Before, a link named with aria-label was shown as having no text.",
-            "Headings: the text of a heading now includes the text alternatives of the images inside it.",
-            "Links with the same name: the pages they go to are compared by their main content, and the material gives an excerpt of each. The true-or-false value that read as a verdict is gone. The question now asks whether the destinations give the user the same thing.",
-            "Silent video: a video without sound that stands next to an audio-only element is marked. The model is asked to answer unsure there, because it cannot hear the audio.",
-            "Links that navigate by script (role=\"link\" with onclick): the material now carries their destination.",
-          ],
-          result: "Those seven false alarms are gone. One new false alarm appeared: b20e66, Passed Example 8, in the list of false alarms.",
-          cost: "The corrections cost two things. One expected failure of the silent-video rule (c3232f, Failed Example 2) was reported as a failure with 0.8.0 and is now only flagged for review, because the model is asked to answer unsure when it cannot hear the audio next to a silent video. One case that ACT expects to pass (b20e66, Passed Example 5) went from pass to unsure. For the six video and audio rules, 6 of the 19 expected failures are reported and 13 are flagged for review.",
-        },
       },
     },
     live: {
@@ -568,7 +550,7 @@ const ja: Content = {
   },
   hero: {
     title: "axe-core の先まで調べる WCAG 検証",
-    lead: "kikori は、コーディングエージェント向けの MCP サーバーです。axe-core による検査に加え、実際のブラウザでページを操作して、WCAG 2.2 の達成基準を満たしているかを調べます。結果は、達成基準ごとに返します。自動検査だけでは判定できない達成基準は、判断材料とスクリーンショットをエージェントに渡して、エージェントに判断させます。",
+    lead: "kikori は、コーディングエージェント向けの MCP サーバーです。axe-core による検査に加え、実際のブラウザでページを操作して、WCAG 2.2 の達成基準を満たしているかを調べます。結果は、達成基準ごとに返します。自動検査だけでは判定できない達成基準は、判断材料とスクリーンショットをエージェントに渡して判断させます。",
     install: "claude mcp add kikori -- npx -y kikori",
     copy: "コマンドをコピー",
     copyCode: "コードをコピー",
@@ -608,7 +590,7 @@ const ja: Content = {
   pages: {
     how: {
       title: "kikori のしくみ",
-      lead: `${WHAT_JA}kikori は、ブラウザでページを操作して調べ、自動検査で判定できる達成基準を判定します。自動検査だけでは判定できない達成基準は、判断材料を添えてコーディングエージェントに渡します。`,
+      lead: `${WHAT_JA}ブラウザでページを操作して調べ、自動検査で判定できる達成基準を判定します。自動検査だけでは判定できない達成基準は、判断材料を添えてコーディングエージェントに渡します。`,
     },
     index: {
       heading: "kikori を詳しく知る",
@@ -630,7 +612,7 @@ const ja: Content = {
       { title: "リフローと拡大", body: "画面の幅を 320px に狭めた状態と、200% に拡大した状態で、ページを表示します。横スクロールが出ていないか、文字が途中で切れていないかを調べます。" },
       { title: "文字の間隔", body: "行間と字間を広げ、広げる前の表示と比べます。文字が切れたり重なったりした箇所を見つけます。" },
       { title: "キーボード操作", body: "Tab キーを押して、フォーカスをページの中で順に移していきます。フォーカスが当たっていることが見た目で分からない要素、フォーカスが当たったときに固定ヘッダーの裏に隠れてしまう要素、フォーカスをほかの要素へ移せなくなる箇所を見つけます。" },
-      { title: "ホバーと入力", body: "要素にポインタを載せる、文字キーを押す、入力欄の値を変えるといった操作を試します。要素にポインタを載せると現れる表示のうち、その表示の上へポインタを移すと消えてしまうものを見つけます。文字キーを押しただけで画面が変わる箇所や、入力欄の値を変えただけで画面が変わる箇所も見つけます。" },
+      { title: "ホバーと入力", body: "要素にポインタを載せる、文字キーを押す、入力欄の値を変えるといった操作を試します。ポインタを載せると現れる表示は、その表示の上へポインタを移しても消えないか、Esc キーで消せるかを調べます。文字キーを押しただけで画面が変わる箇所や、入力欄の値を変えただけで画面が変わる箇所も見つけます。" },
       { title: "動き続ける表示", body: "ページを開いて 5 秒たった後の画面を何枚か撮り、見比べます。スクリプトや動画、GIF で動き続けている部分を見つけます。" },
       { title: "ページどうしの比較", body: "複数のページを検証して、結果を見比べます。ナビゲーションの並び順、同じ働きをする部品の名前、ヘルプへのリンクの位置が、ページごとにずれていないかを確かめます。" },
     ],
@@ -826,13 +808,13 @@ const ja: Content = {
       heading: "判断が必要な達成基準で kikori がエージェントに返す判断材料",
       lead: "達成基準の中には、内容を見ないと判断できない点があります。kikori は、この点について、適合か不適合かを判定しません。代わりに、collect_evidence ツールが、エージェントの判断に要るものを返します。返すのは、エージェントが答える問い、不適合とみなす条件、「決められない」と答える条件、判断材料の 4 つです。次のデータは、直す前のページについて collect_evidence が返したもののうち、達成基準 1 つ分です。直す前のページには、見出しのように目立たせてあるのに、見出しとしてマークアップされていない文字がありました。この文字が見出しとして働いているかどうかは、内容を読まなければ判断できません。",
       label: "collect_evidence が返したデータの例",
-      abridged: "上のデータは、collect_evidence が返したものの一部です。判断材料 (evidence) の中にある note という長い注記は、ここでは省いています。",
+      abridged: "上のデータは、collect_evidence が返したものの一部です。判断材料 (evidence) の中にある長い注記は、ここでは省いています。",
     },
     caution: {
       heading: "検証の結果から言えないこと",
       body: (open, manual) => `kikori の検証で不適合が 1 件も見つからなくても、そのページが WCAG に適合していることの証明にはなりません。自動検査だけでは判定できない達成基準が残るからです。今回の直した後のページでは、状態が review か needs_judgment の達成基準が、合わせて ${open} 個あります。この ${open} 個は、人の確認かエージェントの判断がまだ済んでいません。さらに、状態が manual の ${manual} 個の達成基準は kikori では調べられず、人が確かめる必要があります。`,
     },
-    next: { results: "axe-core との比較を見る", start: "kikori を MCP クライアントに追加する" },
+    next: { results: "計測の結果を見る", start: "kikori を MCP クライアントに追加する" },
   },
   results: {
     title: "計測の結果",
@@ -861,7 +843,7 @@ const ja: Content = {
       notes: [
         `「自動検査」は、kikori がモデルを使わずに行う検査です。この計測の自動検査は、kikori ${act.kikori} で ${act.generated} に実行しました。「kikori の自動検査のみ」と「kikori + 実験的な検査」の列は、npm run benchmark:act でだれでも再現できます。`,
         "「モデルの判断」は、kikori の自動検査だけでは判定できないルールを、AI のモデルに判断させることです。モデルは、kikori がページから集めた判断材料をもとに判断します。この計測では、モデルに Claude を使いました。Claude には正解を見せず、ルールごとに 1 回だけ判断させました。モデルや判断させた日が違えば、数字も変わります。1 回の計測の結果として読んでください。",
-        `モデルの判断が要るルールは、${act.rules} 個のうち ${JUDGED_RULES} 個です。この ${JUDGED_RULES} 個は、すべて ${JUDGED} に判断させ、モデルが挙げた理由も記録しました。${JUDGED_RULES} 個のうち 10 個は、kikori 0.8.0 が集めた判断材料で判断させました。この 10 個の判断材料は、kikori 0.9.0 でも変わりません。残りの 10 個は、kikori 0.9.0 で判断材料と問いを直した後で、判断させ直しました。どのルールでも、判断に使った判断材料は、0.9.0 で集め直したものと一致します。`,
+        `モデルの判断が要るルールは、${act.rules} 個のうち ${JUDGED_RULES} 個です。この ${JUDGED_RULES} 個は、すべて ${JUDGED} に判断させ、モデルが挙げた理由も記録しました。${JUDGED_RULES} 個のうち 10 個は、kikori 0.8.0 が集めた判断材料で判断させました。この 10 個の判断材料は、kikori 0.9.0 でも変わりません。残りの 10 個は、kikori 0.9.0 で判断材料と手引き (モデルが答える問いと、不適合とみなす条件) を直した後で、判断させ直しました。どのルールでも、判断に使った判断材料は、0.9.0 で集め直したものと一致します。`,
         "「実験的な検査」は、既定では無効になっている検査です。",
         ACT_REPORT_JA,
       ],
@@ -886,19 +868,6 @@ const ja: Content = {
         },
         once: "どのルールも、モデルに判断させたのは 1 回です。もう一度判断させると、別の答えになることがあります。",
         confirm: "モデルが不適合と判断したものは、人が確かめるべき指摘として扱ってください。",
-        since: {
-          heading: "kikori 0.8.0 から変わったこと",
-          lead: "kikori 0.9.0 では、モデルに渡す判断材料と問いを直しました。きっかけは、kikori 0.8.0 での誤検出です。kikori 0.8.0 では、不適合として報告できた件数が、「kikori + モデルの判断」の列で 242 件、実験的な検査も加えた列で 249 件でした。誤検出は、それぞれ 6 件と 8 件でした。その後、同じ判断材料で、理由を記録しながらモデルに判断させ直したところ、誤検出は、実験的な検査も加えた列で 7 件でした。この 7 件の原因は、記録した理由からたどれました。kikori 0.9.0 で直したのは、次の点です。",
-          corrected: [
-            "リンクやボタンの中の画像: 判断材料に、リンクのアクセシブルな名前を載せるようにしました。以前は、aria-label で名前を付けたリンクが、文字のないリンクとして示されていました。",
-            "見出し: 見出しの文字に、見出しの中にある画像の代替テキストを含めるようにしました。",
-            "同じ名前のリンク: 行き先のページの本文どうしを比べ、それぞれの抜粋を判断材料に載せるようにしました。以前は、行き先のページの内容が同じかどうかを表す真偽値を、判断材料に載せていました。この値は判定の結果のように読めたので、なくしました。問いは、行き先が利用者に同じものを提供するかを確かめるものに変えました。",
-            "音のない動画: 音のない動画の隣に音声だけの要素があるときは、その動画に印を付けるようにしました。モデルは音声を聞けないので、印のある動画では「決められない」と答えるよう求めています。",
-            "スクリプトで移動するリンク (onclick のある role=\"link\"): 判断材料に、行き先を載せるようにしました。この点だけは、7 件の誤検出とは別です。kikori 0.9.0 で出ている 1 件の誤検出を調べるなかで直しました。",
-          ],
-          result: "この 7 件の誤検出は、kikori 0.9.0 ではすべてなくなりました。代わりに、新しい誤検出が 1 件出ています。「誤検出の内訳」に載せた 1 件です。",
-          cost: "直した結果、前より悪くなった点が 2 つあります。1 つ目は、音のない動画のルール (ID は c3232f) の Failed Example 2 です。0.8.0 では不適合として報告できていましたが、0.9.0 では要確認の指摘にとどまります。音のない動画の隣に音声だけの要素があるときは「決められない」と答えるよう、モデルに求めているからです。2 つ目は、同じ名前のリンクのルール (ID は b20e66) の Passed Example 5 です。ACT の正解は適合で、モデルの答えが、適合から「決められない」に変わりました。この 2 つとは別に、動画と音声を扱う 6 個のルールは、0.9.0 でも不適合として報告できる件数が少ないままです。正解が不適合の 19 件のうち、不適合として報告できたのは 6 件です。残りの 13 件は、要確認の指摘にとどまっています。",
-        },
       },
       link: "計測方法と限界、ルールごとの結果 (英語)",
     },
@@ -930,7 +899,7 @@ const ja: Content = {
       yes: "はい",
       no: "いいえ",
       machine: (version, date, chromium, node, cpus, memoryGb) =>
-        `「実際のページでの動作」の数字は、すべて kikori ${version} で、${date} に計測したものです。計測には Chromium ${chromium} と Node.js ${node.replace(/^v/, "")} を使い、CPU が ${cpus} 個、メモリが ${memoryGb} GB の Linux マシンで実行しました。検証にかかる時間は、通信にかかる時間を含むので、回によって変わります。`,
+        `「実際のページでの動作」の数字は、すべて kikori ${version} で、${date} に計測したものです。計測には Chromium ${chromium} と Node.js ${node.replace(/^v/, "")} を使い、CPU が ${cpus} 個、メモリが ${memoryGb} GB の Linux の機械で実行しました。検証にかかる時間は、通信にかかる時間を含むので、回によって変わります。`,
     },
     tokens: {
       heading: "Claude Code で検証に使うトークン",
@@ -944,7 +913,7 @@ const ja: Content = {
       seconds: (value) => `${value} 秒`,
       notes: [
         "入力トークンは、セッションの間にモデルが読んだ量の合計です。モデルは、やり取りのたびに、それまでの会話を読み直します。そのため、入力トークンの大半はキャッシュからの読み込みで、その分は低い料金で計算されます。",
-        "今回の計測では、やり取り 1 回あたりの入力トークンのうち約 39,000 が、Claude Code 自身が持つ指示とツールの定義でした。約 39,000 という量は、計測したマシンの設定で決まるもので、kikori を使わなくてもかかります。設定が違えば、量も変わります。",
+        "今回の計測では、やり取り 1 回あたりの入力トークンのうち約 39,000 が、Claude Code 自身が持つ指示とツールの定義でした。約 39,000 という量は、計測した機械の設定で決まるもので、kikori を使わなくてもかかります。設定が違えば、量も変わります。",
         "計測に使ったページでは、audit_page と collect_evidence が返す結果が、Claude Code が一度に読める大きさを超えます。その場合、Claude Code は結果をファイルに保存し、必要な部分だけを読みます。これができるように、ファイルの読み取りとコマンドの実行を許可して測りました。",
         "エージェントの進め方は毎回同じではないので、数字は回によって変わります。エージェントの判断まで含めた検証では、判断材料の読み方をエージェントが決めるので、特に幅が出ます。",
         "費用は、Claude Code が表示した、モデルの定価での金額です。定額のプランでは、検証のたびに料金がかかるわけではありません。",
@@ -955,7 +924,7 @@ const ja: Content = {
       heading: "計測の数字から言えないこと",
       items: [
         "不適合が報告されなかったページが、WCAG に適合しているとは言えません。人が確かめなければ判定できない達成基準が、多くあるからです。kikori は、人の確認が要る達成基準を結果に示します。",
-        "リフロー、文字の間隔、ホバーで現れる表示など、ページを操作して調べる検査の正確さは、ACT Rules の数字からはほとんど分かりません。ACT のルールが扱うのは、ほとんどが HTML から読み取れることだからです。",
+        "リフロー、文字の間隔、ホバーで現れる表示など、ページを操作して調べる検査の正確さは、ACT Rules の数字からはほとんど分かりません。ACT のルールが扱うのは、主に HTML から読み取れることだからです。",
         "ほかのページでも同じように動くとは言えません。計測に使った実際のページは、検査のために公開されているものから少数を選んだものです。ほかのページでは、動きが変わったり、時間やメモリが多くかかったりすることがあります。",
         "ほかの版や、ほかの日に測った場合にも、同じ数字になるとは言えません。このページの数字は、計測した版と日付での値です。版と日付は、それぞれの節に書いています。正確さと実際のページでの動作は、リリースのたびに測り直します。トークンの表は、測り直さないことがあります。どの版で測ったかは、トークンの節に書いています。",
       ],

@@ -165,15 +165,6 @@ export function Results({ t }: { t: Content }) {
             <p>
               {r.act.alarms.once} {r.act.alarms.confirm}
             </p>
-            <h3 id="since-title">{r.act.alarms.since.heading}</h3>
-            <p>{r.act.alarms.since.lead}</p>
-            <ul className="notes" aria-labelledby="since-title">
-              {r.act.alarms.since.corrected.map((item) => (
-                <li key={item}>{marked(item, t.locale)}</li>
-              ))}
-            </ul>
-            <p>{marked(r.act.alarms.since.result, t.locale)}</p>
-            <p className="since-cost">{marked(r.act.alarms.since.cost, t.locale)}</p>
           </Container>
         </section>
 
