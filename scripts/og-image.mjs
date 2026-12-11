@@ -14,13 +14,14 @@ const CARDS = [
   { file: "og-en.png", lang: "en", title: "WCAG audits that go past what axe-core can check", sub: "An MCP server for coding agents" },
   { file: "og-ja.png", lang: "ja", title: "axe-core の先まで調べる WCAG 検証", sub: "コーディングエージェント向けの MCP サーバー" },
 ];
-// The numbers are the ones the site shows. See scripts/import-data.mjs.
+// The numbers are the ones the site shows. See scripts/import-data.mjs. The pale part of a ring is the
+// share reported or flagged for review, and the solid part on top of it the share reported as failures.
 const act = JSON.parse(readFileSync(new URL("src/data/act.json", root), "utf8")).columns;
 const RINGS = [
-  { r: 162, value: act.experimentalWithJudgment.recall, color: "#7b3f61" },
-  { r: 123, value: act.withJudgment.recall, color: "#b5651d" },
-  { r: 84, value: act.kikori.recall, color: "#4e6b2a" },
-  { r: 45, value: act.axe.recall, color: "#2f5d73" },
+  { r: 162, value: act.experimentalWithJudgment.surfaced, reported: act.experimentalWithJudgment.recall, color: "#7b3f61" },
+  { r: 123, value: act.withJudgment.surfaced, reported: act.withJudgment.recall, color: "#b5651d" },
+  { r: 84, value: act.kikori.surfaced, reported: act.kikori.recall, color: "#4e6b2a" },
+  { r: 45, value: act.axe.surfaced, reported: act.axe.recall, color: "#2f5d73" },
 ];
 
 const browser = await chromium.launch();
@@ -39,7 +40,7 @@ for (const card of CARDS) {
     <div class="copy"><div class="logo">${logo}</div><h1>${card.title.replace("axe-core", '<span style="white-space:nowrap">axe-core</span>')}</h1><p>${card.sub}</p></div>
     <svg class="stump" viewBox="0 0 400 400">
       <circle cx="200" cy="200" r="194" fill="#4a2e17"/><circle cx="200" cy="200" r="183" fill="#fbf3e2"/>
-      ${RINGS.map((ring) => `<circle cx="200" cy="200" r="${ring.r}" fill="none" stroke="#e7d6b6" stroke-width="24"/><circle cx="200" cy="200" r="${ring.r}" fill="none" stroke="${ring.color}" stroke-width="24" stroke-linecap="round" pathLength="100" stroke-dasharray="${ring.value} 100" transform="rotate(-90 200 200)"/>`).join("")}
+      ${RINGS.map((ring) => `<circle cx="200" cy="200" r="${ring.r}" fill="none" stroke="#e7d6b6" stroke-width="24"/><circle cx="200" cy="200" r="${ring.r}" fill="none" stroke="${ring.color}" stroke-width="24" stroke-linecap="round" pathLength="100" stroke-opacity="0.42" stroke-dasharray="${ring.value} 100" transform="rotate(-90 200 200)"/><circle cx="200" cy="200" r="${ring.r}" fill="none" stroke="${ring.color}" stroke-width="24" stroke-linecap="round" pathLength="100" stroke-dasharray="${ring.reported} 100" transform="rotate(-90 200 200)"/>`).join("")}
       <circle cx="200" cy="200" r="9" fill="#4a2e17"/><path d="M304 38 L333 62 L236 174 Z" fill="#4a2e17"/>
     </svg>
   </body></html>`);

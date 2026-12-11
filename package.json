@@ -5,7 +5,8 @@
   "scripts": {
     "fonts": "node scripts/subset-fonts.mjs",
     "dev": "vite",
-    "build": "npm run fonts && tsc && vite build && node scripts/prerender.mjs",
+    "check": "node scripts/check-pages.mjs",
+    "build": "node scripts/check-pages.mjs && npm run fonts && tsc && vite build && node scripts/prerender.mjs && node scripts/check-pages.mjs --dist",
     "preview": "vite preview"
   },
   "license": "MIT",
@@ -22,6 +23,8 @@
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.0",
     "subset-font": "^2.9.0",
+    "turndown": "^7.2.5",
+    "turndown-plugin-gfm": "^1.0.2",
     "typescript": "^7.0.2",
     "vite": "^8.4.0"
   },
