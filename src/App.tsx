@@ -1,5 +1,7 @@
 import { Button, Container, CopyButton, Footer, Link, MotionProvider, Navbar, ThemeProvider, animationClass, cx, effectClass, useTheme } from "@lily-ui/react";
 import { Fragment, type ReactNode } from "react";
+import { PAGES } from "../scripts/pages.mjs";
+import { Axe } from "./Axe";
 import { CONTENT, LINKS, type Content, type Locale } from "./content";
 import { Example } from "./Example";
 import { NotFound } from "./NotFound";
@@ -25,7 +27,7 @@ function ThemeToggle({ labels }: { labels: Content["nav"]["theme"] }) {
 }
 
 /** Keeps a term on one line, so that a hyphenated name is not broken at its hyphen. */
-function keepTogether(text: string, term: string) {
+export function keepTogether(text: string, term: string) {
   const [before, after] = text.split(term);
   if (after === undefined) return text;
   return (
@@ -53,12 +55,14 @@ export function placeOf(locale: Locale, slug: string | null): Place {
   return { root, home: up, other: locale === "ja" ? `${root}${slug ? `${slug}/` : ""}` : `${up}ja/${slug ? `${slug}/` : ""}` };
 }
 
-/** The page a visitor is on, as the navigation names it. */
-export type Current = "home" | "how" | "tools" | "example" | "results" | "start";
+/** The page a visitor is on: one of the pages listed in scripts/pages.mjs. */
+export type Current = (typeof PAGES)[number]["key"];
+/** The pages that have an entry in the header menu. The others are reached from the home page. */
+type InMenu = "how" | "tools" | "example" | "results" | "start";
 
 /** The header, the footer and the skip link that every page shares. */
 export function Layout({ t, place, current, children }: { t: Content; place: Place; current: Current; children: ReactNode }) {
-  const item = (slug: Exclude<Current, "home">, label: string) => (
+  const item = (slug: InMenu, label: string) => (
     <a href={`${place.home}${slug}/`} aria-current={current === slug ? "page" : undefined}>
       {label}
     </a>
@@ -185,6 +189,9 @@ function Home({ t }: { t: Content }) {
               <p className="logs-more">
                 {t.rings.measured} <a href="results/">{t.rings.more}</a>
               </p>
+              <p className="logs-more">
+                {t.rings.axe.text} <a href="axe/">{t.rings.axe.link}</a>
+              </p>
               <details className="rings-note">
                 <summary>{t.rings.noteHeading}</summary>
                 <p>{t.rings.note}</p>
@@ -217,22 +224,10 @@ export type PageKind = Current | "not-found";
 
 export function App({ locale, page = "home" }: { locale: Locale; page?: PageKind }) {
   const t = CONTENT[locale];
-  const body =
-    page === "not-found" ? (
-      <NotFound t={t} toggle={<ThemeToggle labels={t.nav.theme} />} />
-    ) : page === "example" ? (
-      <Example t={t} />
-    ) : page === "results" ? (
-      <Results t={t} />
-    ) : page === "how" ? (
-      <How t={t} />
-    ) : page === "tools" ? (
-      <Tools t={t} />
-    ) : page === "start" ? (
-      <Start t={t} />
-    ) : (
-      <Home t={t} />
-    );
+  // One component for each page in scripts/pages.mjs: a page without one does not compile.
+  const pages: Record<Current, (props: { t: Content }) => ReactNode> = { home: Home, how: How, tools: Tools, example: Example, results: Results, start: Start, axe: Axe };
+  const Page = page === "not-found" ? null : pages[page];
+  const body = Page ? <Page t={t} /> : <NotFound t={t} toggle={<ThemeToggle labels={t.nav.theme} />} />;
   return (
     <ThemeProvider defaultMode="system">
       <MotionProvider>{body}</MotionProvider>

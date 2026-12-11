@@ -84,6 +84,9 @@ export function Tools({ t }: { t: Content }) {
                 ))}
               </tbody>
             </Table>
+            <p className="logs-more">
+              {t.rings.axe.text} <a href="../axe/">{t.rings.axe.link}</a>
+            </p>
           </Container>
         </section>
       </main>

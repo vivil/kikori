@@ -6,40 +6,14 @@
 import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { createRequire } from "node:module";
 import subsetFont from "subset-font";
+import { textSources } from "./pages.mjs";
 
 const require = createRequire(import.meta.url);
 const root = new URL("../", import.meta.url);
 const read = (file) => readFileSync(new URL(file, root), "utf8");
 
-// Every file that holds text shown on the page.
-const SOURCES = [
-  "src/content.ts",
-  "src/App.tsx",
-  "src/Example.tsx",
-  "src/Results.tsx",
-  "src/Pages.tsx",
-  "src/Compare.tsx",
-  "src/data/act.json",
-  "src/data/sites.json",
-  "src/data/example.json",
-  "src/data/tokens.json",
-  "index.html",
-  "ja/index.html",
-  "example/index.html",
-  "ja/example/index.html",
-  "results/index.html",
-  "ja/results/index.html",
-  "how/index.html",
-  "ja/how/index.html",
-  "tools/index.html",
-  "ja/tools/index.html",
-  "start/index.html",
-  "ja/start/index.html",
-  "404.html",
-  "ja/404.html",
-  "src/NotFound.tsx",
-  "scripts/og-image.mjs",
-];
+// Every file that holds text shown on the site, from the list of pages in scripts/pages.mjs.
+const SOURCES = textSources();
 // Printable ASCII is always kept, so that code samples and numbers are covered.
 const ASCII = Array.from({ length: 95 }, (_, i) => String.fromCharCode(32 + i)).join("");
 const characters = [...new Set([...ASCII, ...SOURCES.map(read).join("")])].filter((c) => c >= " ").sort().join("");

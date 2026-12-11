@@ -1390,6 +1390,37 @@ h3 + .lily-code-block :is(pre, code) {
   align-items: center;
 }
 
+/* The page about axe-core: paragraphs of running text, and links to the pages that say more. */
+.prose p {
+  max-width: 70ch;
+}
+
+.prose p + p {
+  margin-top: 1rem;
+}
+
+.band .prose__after {
+  margin-top: 1.5rem;
+}
+
+.notes--bark .lily-link {
+  color: var(--band-bark-link);
+}
+
+.band .more {
+  margin-top: 0.75rem;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1.75rem;
+}
+
+.more a {
+  display: inline-block;
+  padding-block: 0.7rem;
+  color: var(--link);
+  text-underline-offset: 0.3em;
+}
+
 .next > a:not(.lily-button) {
   color: var(--band-bark-link);
   padding-block: 0.7rem;

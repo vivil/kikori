@@ -5,7 +5,8 @@
   "scripts": {
     "fonts": "node scripts/subset-fonts.mjs",
     "dev": "vite",
-    "build": "npm run fonts && tsc && vite build && node scripts/prerender.mjs",
+    "check": "node scripts/check-pages.mjs",
+    "build": "node scripts/check-pages.mjs && npm run fonts && tsc && vite build && node scripts/prerender.mjs && node scripts/check-pages.mjs --dist",
     "preview": "vite preview"
   },
   "license": "MIT",
