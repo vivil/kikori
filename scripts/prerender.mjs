@@ -38,6 +38,11 @@ turndown.addRule("figure", {
   replacement: (_, node) => `\n\n_${node.getAttribute("aria-label")}_\n\n`,
 });
 // The parts of a comparison row sit side by side on the page. In text they need something between them.
+// The task under the name of a page in the token table is on a line of its own on the page. In text it follows a colon.
+turndown.addRule("task", {
+  filter: (node) => node.nodeName === "SPAN" && node.getAttribute("class") === "task",
+  replacement: (content) => `: ${content.trim()}`,
+});
 const ROW_PARTS = { log__label: ": ", log__value: " / ", log__split: " / ", glance__label: ": ", glance__value: " / " };
 turndown.addRule("row-part", {
   filter: (node) => node.nodeName === "SPAN" && node.getAttribute("class") in ROW_PARTS,

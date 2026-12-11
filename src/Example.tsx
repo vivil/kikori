@@ -14,7 +14,9 @@ export function Example({ t }: { t: Content }) {
   const place = placeOf(t.locale, "example");
   const total = STATUSES.reduce((sum, status) => sum + data.counts.before[status], 0);
   const open = data.counts.after.review + data.counts.after.needs_judgment;
-  const separator = t.locale === "ja" ? "、" : " and ";
+  const separator = t.locale === "ja" ? "と " : " and ";
+  // The copy buttons of the returned data keep their own labels unless the language gives one.
+  const copyLabels = t.hero.copyCode ? { copyLabel: t.hero.copyCode, copiedLabel: t.hero.copied } : {};
   return (
     <Layout t={t} place={place} current="example">
       <main id="main">
@@ -44,6 +46,7 @@ export function Example({ t }: { t: Content }) {
               <h2>{e.ask.heading}</h2>
               <p>{e.ask.body}</p>
               <CodeBlock code={e.ask.register} language="sh" copyable copyLabel={t.hero.copy} copiedLabel={t.hero.copied} />
+              {e.ask.then ? <p>{e.ask.then}</p> : null}
               <blockquote className="prompt">
                 <p>{e.ask.prompt}</p>
               </blockquote>
@@ -55,7 +58,7 @@ export function Example({ t }: { t: Content }) {
         <section className="band" aria-labelledby="statuses-title">
           <Container width="xl">
             <h2 id="statuses-title">{e.statuses.heading(total)}</h2>
-            <p className="lead">{e.statuses.lead}</p>
+            <p className="lead">{e.statuses.lead(total)}</p>
             <div className="scroll" role="region" aria-labelledby="statuses-caption" tabIndex={0}>
               <Table role="table" caption={<span id="statuses-caption">{e.statuses.caption}</span>} className="numbers numbers--statuses">
                 <thead role="rowgroup">
@@ -81,6 +84,7 @@ export function Example({ t }: { t: Content }) {
                 </tbody>
               </Table>
             </div>
+            {e.statuses.verdictLead ? <p>{e.statuses.verdictLead}</p> : null}
             <dl className="verdicts">
               <div>
                 <dt>{e.statuses.columns[2]}</dt>
@@ -153,11 +157,11 @@ export function Example({ t }: { t: Content }) {
             <div className="samples">
               <div>
                 <h3>{e.shape.row}</h3>
-                <CodeBlock code={json(data.row)} language="json" />
+                <CodeBlock code={json(data.row)} language="json" {...copyLabels} />
               </div>
               <div>
                 <h3>{e.shape.finding}</h3>
-                <CodeBlock code={json(data.finding)} language="json" />
+                <CodeBlock code={json(data.finding)} language="json" {...copyLabels} />
               </div>
             </div>
           </Container>
@@ -168,7 +172,7 @@ export function Example({ t }: { t: Content }) {
             <h2 id="evidence-title">{e.evidence.heading}</h2>
             <p className="lead">{e.evidence.lead}</p>
             <h3>{e.evidence.label}</h3>
-            <CodeBlock code={json(data.evidence)} language="json" />
+            <CodeBlock code={json(data.evidence)} language="json" {...copyLabels} />
             <p className="measured">{e.evidence.abridged}</p>
           </Container>
         </section>

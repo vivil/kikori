@@ -105,7 +105,7 @@ export function Results({ t }: { t: Content }) {
                 return (
                   <li key={group.rule}>
                     <h4>
-                      {group.criteria.join(", ")}
+                      {group.criteria.join(", ")}{" "}
                       <span lang="en">{group.name}</span>
                     </h4>
                     <dl>
@@ -165,15 +165,6 @@ export function Results({ t }: { t: Content }) {
             <p>
               {r.act.alarms.once} {r.act.alarms.confirm}
             </p>
-            <h3 id="since-title">{r.act.alarms.since.heading}</h3>
-            <p>{r.act.alarms.since.lead}</p>
-            <ul className="notes" aria-labelledby="since-title">
-              {r.act.alarms.since.corrected.map((item) => (
-                <li key={item}>{marked(item, t.locale)}</li>
-              ))}
-            </ul>
-            <p>{marked(r.act.alarms.since.result, t.locale)}</p>
-            <p className="since-cost">{marked(r.act.alarms.since.cost, t.locale)}</p>
           </Container>
         </section>
 
@@ -185,8 +176,8 @@ export function Results({ t }: { t: Content }) {
               {(
                 [
                   [r.live.totals.completed, r.live.of(sites.totals.completed, sites.totals.audits)],
-                  [r.live.totals.unfinished, `${sites.totals.pagesWithUnfinishedChecks}`],
-                  [r.live.totals.unstable, `${sites.totals.pagesWithUnstableStatus}`],
+                  [r.live.totals.unfinished, r.live.pages(sites.totals.pagesWithUnfinishedChecks)],
+                  [r.live.totals.unstable, r.live.pages(sites.totals.pagesWithUnstableStatus)],
                   [r.live.totals.median, r.live.seconds(seconds(sites.totals.medianMs))],
                   [r.live.totals.slowest, r.live.seconds(seconds(sites.totals.slowestMs))],
                   [r.live.totals.memory, sites.totals.peakMemoryMb === null ? "–" : `${sites.totals.peakMemoryMb} MB`],

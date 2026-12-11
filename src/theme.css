@@ -1308,6 +1308,11 @@ code {
   margin: 0;
 }
 
+/* The sentence between the table of statuses and what kikori says about each page. */
+.scroll + p {
+  margin-top: 1.5rem;
+}
+
 .verdicts {
   margin: 1.5rem 0 0;
   display: grid;
@@ -1557,10 +1562,6 @@ h3 + .lily-code-block :is(pre, code) {
   }
 }
 
-/* The two closing paragraphs of "since" follow each other; keep them apart. */
-.since-cost {
-  margin-top: 1em;
-}
 
 /* In the opened menu on a narrow screen, the theme button lines up with the links above it. */
 @media (max-width: 62rem) {
@@ -1568,4 +1569,16 @@ h3 + .lily-code-block :is(pre, code) {
     justify-content: flex-start;
     padding-inline: 0;
   }
+}
+
+/* A section that follows a table or a list inside the same band: the experimental checks under the table of tools,
+   and the notes about axe-core and Deque Systems under what kikori does not do. */
+.experimental,
+.band h2.after-list {
+  margin-top: clamp(2.5rem, 5vw, 4rem);
+}
+
+.experimental > p {
+  margin-top: 1rem;
+  max-width: 75ch;
 }

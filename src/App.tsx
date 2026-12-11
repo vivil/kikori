@@ -26,15 +26,18 @@ function ThemeToggle({ labels }: { labels: Content["nav"]["theme"] }) {
   );
 }
 
-/** Keeps a term on one line, so that a hyphenated name is not broken at its hyphen. */
+/** Keeps a term on one line, wherever it occurs, so that a hyphenated name is not broken at its hyphen. */
 export function keepTogether(text: string, term: string) {
-  const [before, after] = text.split(term);
-  if (after === undefined) return text;
+  const parts = text.split(term);
+  if (parts.length === 1) return text;
   return (
     <>
-      {before}
-      <span className="nowrap">{term}</span>
-      {after}
+      {parts.map((part, index) => (
+        <Fragment key={index}>
+          {index > 0 ? <span className="nowrap">{term}</span> : null}
+          {part}
+        </Fragment>
+      ))}
     </>
   );
 }
@@ -194,7 +197,9 @@ function Home({ t }: { t: Content }) {
               </p>
               <details className="rings-note">
                 <summary>{t.rings.noteHeading}</summary>
-                <p>{t.rings.note}</p>
+                {t.rings.note.map((paragraph) => (
+                  <p key={paragraph}>{paragraph}</p>
+                ))}
               </details>
             </Container>
           </section>
