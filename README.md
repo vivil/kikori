@@ -474,7 +474,7 @@ There are two severities.
 
 ## Accuracy
 
-kikori is compared with axe-core on its own against the [W3C ACT Rules test cases](https://www.w3.org/WAI/standards-guidelines/act/rules/). These are results for kikori 0.8.0 and axe-core 4.14.1 on 2026-12-10: 955 test cases from the 63 rules that map to a WCAG success criterion. Of these, 303 are expected to fail.
+kikori is compared with axe-core on its own against the [W3C ACT Rules test cases](https://www.w3.org/WAI/standards-guidelines/act/rules/). These are results for kikori 0.9.0 and axe-core 4.14.1 on 2026-12-11: 955 test cases from the 63 rules that map to a WCAG success criterion. Of these, 303 are expected to fail.
 
 | | axe-core alone | kikori, automatic checks | kikori with a model's judgment | With `--experimental` and a model's judgment |
 |---|---|---|---|---|
@@ -492,7 +492,7 @@ The benchmark understates one part of kikori. The ACT rules mostly cover what ca
 
 The first two columns are fully automatic. Run `npm run benchmark:act` to reproduce them.
 
-The two columns with a model's judgment add the step kikori is designed around, where the calling model judges the criteria that need a judgment about meaning. For this run Claude was the judging model. Each rule was judged once, by one agent, given only what `collect_evidence` returns and screenshots, with the expected outcomes hidden. A fail answer counts as a reported failure and an unsure answer as flagged for review. All rules were judged on 2026-12-10 with the material of kikori 0.8.0. The material and the guide for links, images in links, headings and silent video were then changed, and the ten rules they touch were judged again the same day; the other ten keep their answers. The four rules about links were judged once more after the material began to carry the destination of links that navigate by script. The answers are recorded in [docs/act-judgments.json](docs/act-judgments.json), each with the reason the model gave.
+The two columns with a model's judgment add the step kikori is designed around, where the calling model judges the criteria that need a judgment about meaning. For this run Claude was the judging model. Each rule was judged once, by one agent, given only what `collect_evidence` returns and screenshots, with the expected outcomes hidden. A fail answer counts as a reported failure and an unsure answer as flagged for review. All rules were judged on 2026-12-10, each from the material that kikori 0.9.0 gives for it. The answers are recorded in [docs/act-judgments.json](docs/act-judgments.json), each with the reason the model gave.
 
 A model's judgment is not a deterministic computation: the same model given the same material can answer differently from one run to the next, and another model or another day will give different numbers. Read these columns as the result of one measurement, not as a verdict. Whether a title describes a page, or whether a text alternative fits an image, is a question that human auditors also disagree on. kikori decides mechanically what can be decided mechanically, in a way anyone can reproduce, and leaves the rest to a judgment in which "cannot judge" is a proper answer that stays a review item.
 
