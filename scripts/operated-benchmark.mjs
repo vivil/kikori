@@ -147,7 +147,8 @@ const data = {
   experimental: experimentalChecks,
   cases: rows.map(({ url: _url, ...entry }, index) => ({ ...entry, axe: axeResults[index], kikori: defaultResults[index], experimental: experimentalResults[index] })),
 };
-data.totals = totals(data.cases);
+// Pages whose expected outcome reviewers can disagree on are listed, but left out of the totals.
+data.totals = totals(data.cases.filter((entry) => !entry.disputed));
 writeFileSync(path.join(out, "operated-results.json"), `${JSON.stringify(data, null, 2)}\n`);
 writeFileSync(path.join(out, "operated-results.md"), report(data));
 console.log(JSON.stringify(data.totals, null, 2));
@@ -203,7 +204,7 @@ The pages were written for this benchmark, from the text of WCAG 2.2. The author
 
 ## Totals
 
-${all.kikori.expectedFail} pages are expected to fail their criterion and ${all.kikori.expectedPass} are expected to pass it. The first four columns are about the pages expected to fail, the last three about the pages expected to pass.
+${all.kikori.expectedFail} pages are expected to fail their criterion and ${all.kikori.expectedPass} are expected to pass it. ${data.cases.filter((entry) => entry.disputed).length} more pages, marked as disputed in the list below, are left out of the totals because reviewers can disagree on their expected outcome. The first four columns are about the pages expected to fail, the last three about the pages expected to pass.
 
 ${head}
 ${line("axe-core alone", all.axe)}
@@ -226,7 +227,7 @@ ${criteria
 | Page | Expected | axe-core alone | kikori | kikori with experimental checks |
 |---|---|---|---|---|
 ${data.cases
-  .map((entry) => `| [${entry.id}](../benchmarks/operated/${entry.file}): ${entry.title} | ${entry.expected} | ${label[entry.axe.outcome]} (${verdict(entry, "axe")}) | ${label[entry.kikori.outcome]} (${verdict(entry, "kikori")}) | ${label[entry.experimental.outcome]} (${verdict(entry, "experimental")}) |`)
+  .map((entry) => `| [${entry.id}](../benchmarks/operated/${entry.file}): ${entry.title}${entry.disputed ? ` (disputed: ${entry.disputed})` : ""} | ${entry.expected} | ${label[entry.axe.outcome]} (${verdict(entry, "axe")}) | ${label[entry.kikori.outcome]} (${verdict(entry, "kikori")}) | ${label[entry.experimental.outcome]} (${verdict(entry, "experimental")}) |`)
   .join("\n")}
 
 ## Reproduce

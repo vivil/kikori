@@ -80,7 +80,8 @@
     "title": "Malformed email address rejected with 'not valid' only",
     "basis": "3.3.3: 'suggestions for correction are known, then suggestions are provided to the user'",
     "why": "The script knows exactly what is wrong (no @, or no domain) yet the error only says 'Email address is not valid.'; no example or expected format is given anywhere on the page.",
-    "how_to_observe": "Enter a name, type 'sam.example.com' as the email address, submit, and read the error."
+    "how_to_observe": "Enter a name, type 'sam.example.com' as the email address, submit, and read the error.",
+    "disputed": "Whether 'Email address is not valid.' already tells the user what to fix is a matter of reading. The two other 3.3.3 failures, which withhold a known range, are clearer."
   },
   {
     "id": "3.3.3-fail-quantity-range-not-suggested",
@@ -685,7 +686,8 @@
     "title": "Vertical heading faked by putting a line break after every character",
     "basis": "1.3.2 'a correct reading sequence can be programmatically determined'; same defect as F32 with line breaks in place of spaces",
     "why": "The side heading 「利用案内」 is made to run vertically by writing 利<br>用<br>案<br>内, one character per line. Each line break splits the word, so the heading is exposed as four separate one-character lines instead of the word.",
-    "how_to_observe": "Read the text content / accessible name of the dark side heading: the characters are separated by line breaks."
+    "how_to_observe": "Read the text content / accessible name of the dark side heading: the characters are separated by line breaks.",
+    "disputed": "WCAG's failure F32 is about white space inside a word. Splitting a word with line breaks is the same defect only by analogy, and the characters stay in the right order, so reviewers can disagree."
   },
   {
     "id": "1.3.2-pass-justified-labels-with-text-align-last",
