@@ -70,6 +70,17 @@ export interface Content {
     title: string;
     lead: string;
     measured: (version: string, date: string) => string;
+    /** The first screen: the share each tool found in both measurements. */
+    summary: {
+      act: { heading: string; lead: (testcases: number, expected: number) => string; more: string };
+      operated: { heading: string; lead: (pages: number, fail: number) => string; more: string };
+      tools: Record<"axe" | "kikori" | "judged" | "experimental" | "judgedExperimental", string>;
+      value: (count: number, all: number) => string;
+      split: (reported: number, flagged: number, falseAlarms: number) => string;
+      gain: (points: string) => string;
+      key: { reported: string; flagged: string; axe: string };
+    };
+    contents: string;
     act: {
       heading: string;
       lead: (testcases: number, rules: number, expected: number) => string;
@@ -99,13 +110,29 @@ export interface Content {
     operated: {
       heading: string;
       lead: (pages: number, fail: number, pass: number) => string;
+      /** What the axe-core column measures: kikori runs axe-core itself. */
+      axeNote: string;
       caption: string;
       tools: Record<"axe" | "kikori" | "experimental", string>;
-      rows: { caught: string; reported: string; missed: string; falseAlarms: string };
-      of: (count: number, all: number) => string;
+      columns: { reported: string; surfaced: string; judgment: string; missed: string; falseAlarms: string };
+      /** A count with its share, the share already formatted. */
+      count: (count: number, share: string) => string;
+      base: (fail: number, pass: number) => string;
       notes: (disputed: number) => string[];
-      byCriterion: { heading: string; lead: string; caption: string; columns: [string, string, string, string, string, string] };
-      pages: { heading: string; lead: string; summary: (id: string, name: string, count: number) => string; columns: [string, string, string, string, string]; expected: Record<"fail" | "pass", string>; outcomes: Record<"fail" | "review" | "judgment" | "none" | "error", string>; verdicts: Record<"right" | "missed" | "falseAlarm" | "open", string>; disputed: string; manifests: { default: string; experimental: string } };
+      byCriterion: { heading: string; lead: string; caption: string; criterion: string; level: string; fail: string; missed: string; falseAlarms: string; found: (count: number, all: number) => string };
+      issues: { heading: string; lead: (count: number) => string; caption: string };
+      disputed: { heading: string; lead: (count: number) => string; reason: string; about: (criterion: string, expected: string) => string };
+      pages: {
+        heading: string;
+        lead: string;
+        summary: (id: string, name: string, count: number, issues: number) => string;
+        columns: [string, string, string, string, string];
+        expected: Record<"fail" | "pass", string>;
+        outcomes: Record<"fail" | "review" | "judgment" | "none" | "error", string>;
+        verdicts: Record<"missed" | "falseAlarm", string>;
+        disputed: string;
+        manifests: { default: string; experimental: string };
+      };
       /** WCAG's names of the success criteria measured here. */
       names: Record<string, string>;
       measured: (kikori: string, axe: string, date: string) => string;
@@ -495,8 +522,32 @@ const en: Content = {
   },
   results: {
     title: "Measurements",
-    lead: "How much kikori finds, and whether it gets through real pages. Both are measured with scripts, and the numbers on this page are copied from their output.",
+    lead: "How much kikori finds, and whether it gets through real pages. The numbers on this page are copied from the output of the measurements.",
     measured: (version, date) => `Accuracy measured with kikori ${version}: the automatic checks on ${date}, the model's judgments on ${JUDGED}.`,
+    summary: {
+      act: {
+        heading: "ACT Rules test cases",
+        lead: (testcases, expected) => `${testcases} test cases that W3C publishes with their expected outcome. The share of the ${expected} expected failures that each tool reported or flagged.`,
+        more: "Results on the ACT Rules test cases",
+      },
+      operated: {
+        heading: "Pages that have to be operated",
+        lead: (pages, fail) => `${pages} test pages written by this project, which show a failure only once they are resized, tabbed through, hovered or submitted. The share of the ${fail} expected failures that each tool reported or flagged.`,
+        more: "Results on the pages that have to be operated",
+      },
+      tools: {
+        axe: "axe-core alone",
+        kikori: "kikori",
+        judged: "kikori + model's judgment",
+        experimental: "kikori + experimental checks",
+        judgedExperimental: "kikori + judgment + experimental checks",
+      },
+      value: (count, all) => `${count} of ${all}.`,
+      split: (reported, flagged, falseAlarms) => `${reported} reported as failures, ${flagged} flagged for review, ${falseAlarms} false ${falseAlarms === 1 ? "alarm" : "alarms"}`,
+      gain: (points) => `+${points} points over axe-core alone`,
+      key: { reported: "Reported as a failure", flagged: "Flagged for review", axe: "Where axe-core alone ends" },
+    },
+    contents: "On this page",
     act: {
       heading: "Accuracy on the W3C ACT Rules test cases",
       lead: (testcases, rules, expected) => `W3C publishes test cases with the outcome each one should have. ${testcases} of them, from ${rules} rules, were run. ${expected} are expected to fail.`,
@@ -509,13 +560,13 @@ const en: Content = {
         experimentalWithJudgment: "With experimental checks and a model's judgment",
       },
       rows: {
-        found: "Expected failures reported as failures",
-        flagged: "Expected failures only flagged for review",
-        missed: "Expected failures missed",
+        found: "Reported as failing",
+        flagged: "Only flagged",
+        missed: "Missed",
         falseAlarms: "False alarms",
-        recall: "Share reported as failures",
+        recall: "Share reported",
         surfaced: "Share reported or flagged",
-        precision: "Share of reported failures that were expected",
+        precision: "Share of reports that were right",
       },
       notes: [
         "The columns of automatic checks can be reproduced by anyone with npm run benchmark:act.",
@@ -551,24 +602,48 @@ const en: Content = {
     operated: {
       heading: "Accuracy on pages that have to be operated",
       lead: (pages, fail, pass) => `The ACT Rules test cases can mostly be answered by reading the HTML. So ${pages} more test pages were written, each of which has to be resized, tabbed through, hovered, submitted or left alone for a while before it shows whether it meets one success criterion. ${fail} are expected to fail their criterion and ${pass} to pass it.`,
+      axeNote:
+        "kikori runs axe-core as part of its own audit. So the axe-core column shows what the same audit finds without the checks that operate the page, and the difference between the columns is what operating the page adds. These pages were chosen because they cannot be judged without operating them, so axe-core finding almost nothing here says nothing about how axe-core does on other pages.",
       caption: "Results on the pages that have to be operated",
       tools: { axe: "axe-core alone", kikori: "kikori", experimental: "kikori + experimental checks" },
-      rows: { caught: "Found on pages expected to fail (reported, flagged or asking for a judgment)", reported: "Of those, reported as failing", missed: "Missed", falseAlarms: "False alarms on pages expected to pass" },
-      of: (count, all) => `${count} of ${all}`,
+      columns: { reported: "Reported as failing", surfaced: "Reported or flagged", judgment: "Asks for a judgment", missed: "Missed", falseAlarms: "False alarms" },
+      count: (count, share) => `${count} (${share}%)`,
+      base: (fail, pass) => `Shares are of the ${fail} pages expected to fail, except false alarms, which are of the ${pass} pages expected to pass.`,
       notes: (disputed) => [
         "The pages were written for this measurement from the text of WCAG 2.2, by an author who did not see kikori's code. The expected outcomes were fixed before kikori was run on them. They are still made by the same project as kikori, so this is weaker evidence than the ACT Rules, which a W3C group maintains.",
-        `${disputed} pages whose expected outcome reviewers can disagree on are listed under Every page but left out of the counts.`,
+        `${disputed} pages whose expected outcome reviewers can disagree on are listed with the reason, but left out of the counts.`,
         "Flagged means the tool pointed at the place and left the decision to a person. Asking for a judgment means kikori returned the criterion as needs_judgment. The model's judgment was not measured here.",
       ],
-      byCriterion: { heading: "By success criterion", lead: "Pages expected to fail that each tool found, and false alarms of kikori with the experimental checks.", caption: "Results by success criterion", columns: ["Success criterion", "Expected to fail", "axe-core alone", "kikori", "kikori + experimental checks", "False alarms"] },
+      byCriterion: {
+        heading: "By success criterion",
+        lead: "Pages expected to fail that each tool reported or flagged. Missed pages and false alarms are those of kikori with the experimental checks, in bold where there are any.",
+        caption: "Results by success criterion",
+        criterion: "Success criterion",
+        level: "Level",
+        fail: "Expected to fail",
+        missed: "Missed",
+        falseAlarms: "False alarms",
+        found: (count, all) => `${count} / ${all}`,
+      },
+      issues: {
+        heading: "Missed pages and false alarms",
+        lead: (count) => `The ${count} pages where kikori, with or without the experimental checks, missed an expected failure, reported a failure on a page expected to pass, or stopped with an error.`,
+        caption: "Pages that kikori missed or reported wrongly",
+      },
+      disputed: {
+        heading: "Disputed pages",
+        lead: (count) => `The ${count} pages whose expected outcome reviewers can disagree on. They are not counted.`,
+        reason: "Why it is disputed",
+        about: (criterion, expected) => `${criterion}, expected to ${expected === "Fails" ? "fail" : "pass"}`,
+      },
       pages: {
         heading: "Every page",
         lead: "Each test page can be opened. The expected outcome of every page, with the reason, is in two lists (JSON).",
-        summary: (id, name, count) => `${id} ${name}: ${count} pages`,
+        summary: (id, name, count, issues) => `${id} ${name}: ${count} pages${issues ? `, ${issues} missed or reported wrongly` : ""}`,
         columns: ["Page", "Expected", "axe-core alone", "kikori", "kikori + experimental checks"],
         expected: { fail: "Fails", pass: "Passes" },
         outcomes: { fail: "Reported", review: "Flagged", judgment: "Asks for a judgment", none: "Nothing", error: "Error" },
-        verdicts: { right: "right", missed: "missed", falseAlarm: "false alarm", open: "left open" },
+        verdicts: { missed: "missed", falseAlarm: "false alarm" },
         disputed: "disputed, not counted",
         manifests: { default: "Pages for the default checks", experimental: "Pages for the experimental checks" },
       },
@@ -935,8 +1010,32 @@ const ja: Content = {
   },
   results: {
     title: "計測の結果",
-    lead: `${WHAT_JA}このページには、kikori を測った結果を 4 つ載せています。1 つ目は、達成基準を満たしていない箇所 (不適合) を、kikori が ACT Rules のテストケースでどこまで見つけられるかです。2 つ目は、操作しないと結果が分からないページで、同じことを測ったものです。3 つ目は、実際のページで検証が完了するかです。4 つ目は、Claude Code で検証に使うトークンです。1 つ目から 3 つ目はスクリプトで測っていて、数値はスクリプトの出力から取り込んだものです。`,
-    measured: (version) => `不適合を見つける正確さは、kikori ${version} で測りました。計測した日は、次の節の表の下に書いています。`,
+    lead: `${WHAT_JA}このページには、kikori を測った結果を載せています。数値は、計測の出力から取り込んだものです。`,
+    measured: (version) => `不適合を見つける正確さは、kikori ${version} で測りました。計測した日は、それぞれの節の最後に書いています。`,
+    summary: {
+      act: {
+        heading: "ACT Rules のテストケース",
+        lead: (testcases, expected) => `W3C が正解とともに公開しているテストケース ${testcases} 件で測りました。割合は、正解が不適合の ${expected} 件のうち、それぞれのツールが不適合と報告したか、要確認として指摘したものです。`,
+        more: "ACT Rules のテストケースでの結果",
+      },
+      operated: {
+        heading: "操作が必要なページ",
+        lead: (pages, fail) => `このプロジェクトで作ったテストページ ${pages} 件で測りました。どのページも、画面の幅を変える、Tab キーで移動するといった操作をしないと、不適合かどうかが分かりません。割合は、不適合の見込みの ${fail} 件のうち、報告したか要確認として指摘したものです。`,
+        more: "操作が必要なページでの結果",
+      },
+      tools: {
+        axe: "axe-core 単体",
+        kikori: "kikori",
+        judged: "kikori + モデルの判断",
+        experimental: "kikori + 実験的な検査",
+        judgedExperimental: RING_EXPERIMENTAL_JA,
+      },
+      value: (count, all) => `${all} 件中 ${count} 件。`,
+      split: (reported, flagged, falseAlarms) => `不適合と報告 ${reported} 件、要確認 ${flagged} 件、誤検出 ${falseAlarms} 件`,
+      gain: (points) => `axe-core 単体より +${points} ポイント`,
+      key: { reported: "不適合と報告", flagged: "要確認として指摘", axe: "axe-core 単体の位置" },
+    },
+    contents: "このページの内容",
     act: {
       heading: "ACT Rules のテストケースで測った正確さ",
       lead: (testcases, rules, expected) => `ACT Rules は、W3C が公開している、アクセシビリティ検査のルール集です。ルールごとにテストケースがあり、それぞれに正解 (適合、不適合、対象外) が付いています。このうち ${rules} 個のルールのテストケース ${testcases} 件を、axe-core 単体と kikori で検査し、結果を正解と比べました。正解が不適合のテストケースは、${expected} 件です。表では、axe-core 単体と kikori を比べています。kikori の列は、モデルの判断と実験的な検査を使うかどうかで分けています。列の意味は、表の下に書いています。`,
@@ -949,13 +1048,13 @@ const ja: Content = {
         experimentalWithJudgment: RING_EXPERIMENTAL_JA,
       },
       rows: {
-        found: "不適合として報告できた件数",
-        flagged: "要確認として指摘するにとどまった件数",
-        missed: "見逃した件数",
-        falseAlarms: "誤検出の件数",
-        recall: "不適合として報告できた割合",
-        surfaced: "不適合として報告できたか、要確認として指摘できた割合",
-        precision: "不適合として報告したもののうち、正しかった割合",
+        found: "不適合と報告",
+        flagged: "要確認にとどまった",
+        missed: "見逃し",
+        falseAlarms: "誤検出",
+        recall: "報告の割合",
+        surfaced: "報告または要確認の割合",
+        precision: "報告のうち正しかった割合",
       },
       notes: [
         `「自動検査」は、kikori がモデルを使わずに行う検査です。この計測の自動検査は、kikori ${act.kikori} で ${act.generated} に実行しました。「kikori の自動検査のみ」と「kikori + 実験的な検査」の列は、npm run benchmark:act でだれでも再現できます。`,
@@ -991,24 +1090,48 @@ const ja: Content = {
     operated: {
       heading: "操作が必要なページで測った正確さ",
       lead: (pages, fail, pass) => `ACT Rules のテストケースは、大半が HTML を読めば答えが出るものです。そこで、操作しないと結果が分からないテストページを ${pages} 件用意して測りました。どのページも、画面の幅を変える、Tab キーで移動する、ポインタを載せる、フォームを送信する、しばらく待つといった操作をして初めて、1 つの達成基準を満たすかどうかが分かります。不適合の見込みのページが ${fail} 件、適合の見込みのページが ${pass} 件です。`,
+      axeNote:
+        "kikori は、検査の中で axe-core を動かしています。そのため、axe-core 単体の列は、同じ検査からページを操作する検査を除いたときに見つかるものです。列の差が、ページを操作することで増えた分です。ここに集めたのは操作しないと判断できないページなので、axe-core 単体がほとんど見つけないのは当然です。ほかのページでの axe-core の性能を示すものではありません。",
       caption: "操作が必要なページでの結果",
       tools: { axe: "axe-core 単体", kikori: "kikori", experimental: "kikori + 実験的な検査" },
-      rows: { caught: "不適合の見込みのページで見つけた数 (不適合、要確認、判断待ちのいずれか)", reported: "そのうち、不適合と報告した数", missed: "見逃した数", falseAlarms: "適合の見込みのページで、不適合と報告した数 (誤検出)" },
-      of: (count, all) => `${all} 件中 ${count} 件`,
+      columns: { reported: "不適合と報告", surfaced: "報告または要確認", judgment: "判断待ち", missed: "見逃し", falseAlarms: "誤検出" },
+      count: (count, share) => `${count} 件 (${share}%)`,
+      base: (fail, pass) => `割合は、不適合の見込みの ${fail} ページに対するものです。誤検出だけは、適合の見込みの ${pass} ページに対する割合です。`,
       notes: (disputed) => [
         "テストページは、この計測のために、WCAG 2.2 の文面をもとに作りました。作った人は kikori のコードを見ていません。正解は、kikori で測る前に決めています。ただし、kikori と同じプロジェクトが作ったページなので、W3C のグループが管理する ACT Rules ほど中立ではありません。",
-        `正解について見方が分かれる ${disputed} 件は、「ページごとの結果」には載せていますが、件数には含めていません。`,
+        `正解について見方が分かれる ${disputed} 件は、理由とともに載せていますが、件数には含めていません。`,
         "「要確認」は、ツールが箇所を示し、判断を人に任せたものです。「判断待ち」は、kikori が needs_judgment として返したものです。ここでは、モデルの判断は測っていません。",
       ],
-      byCriterion: { heading: "達成基準ごとの結果", lead: "不適合の見込みのページのうち、それぞれのツールが見つけた数と、kikori + 実験的な検査の誤検出の数です。", caption: "達成基準ごとの結果", columns: ["達成基準", "不適合の見込み", "axe-core 単体", "kikori", "kikori + 実験的な検査", "誤検出"] },
+      byCriterion: {
+        heading: "達成基準ごとの結果",
+        lead: "不適合の見込みのページのうち、それぞれのツールが不適合と報告したか、要確認として指摘した数です。見逃しと誤検出は kikori + 実験的な検査の数で、1 件以上あるときは太字にしています。",
+        caption: "達成基準ごとの結果",
+        criterion: "達成基準",
+        level: "レベル",
+        fail: "不適合の見込み",
+        missed: "見逃し",
+        falseAlarms: "誤検出",
+        found: (count, all) => `${count} / ${all}`,
+      },
+      issues: {
+        heading: "見逃しと誤検出のページ",
+        lead: (count) => `kikori が、不適合を見逃したか、適合の見込みのページを不適合と報告したか、エラーで止まったページです。実験的な検査を使ったときと使わないときの、どちらかに当てはまるものを載せています。${count} ページあります。`,
+        caption: "kikori が見逃したか、誤って報告したページ",
+      },
+      disputed: {
+        heading: "見方が分かれるページ",
+        lead: (count) => `正解について見方が分かれる ${count} ページです。件数には含めていません。理由は英語で書いています。`,
+        reason: "見方が分かれる理由",
+        about: (criterion, expected) => `${criterion}、正解は${expected}`,
+      },
       pages: {
-        heading: "ページごとの結果",
+        heading: "すべてのページ",
         lead: "どのテストページも開いて確かめられます。ページごとの正解と理由は、次の 2 つの一覧 (JSON) にあります。",
-        summary: (id, name, count) => `${id} ${name}: ${count} ページ`,
+        summary: (id, name, count, issues) => `${id} ${name}: ${count} ページ${issues ? `、見逃しか誤検出 ${issues} 件` : ""}`,
         columns: ["ページ", "正解", "axe-core 単体", "kikori", "kikori + 実験的な検査"],
         expected: { fail: "不適合", pass: "適合" },
         outcomes: { fail: "不適合", review: "要確認", judgment: "判断待ち", none: "指摘なし", error: "エラー" },
-        verdicts: { right: "正しい", missed: "見逃し", falseAlarm: "誤検出", open: "未決" },
+        verdicts: { missed: "見逃し", falseAlarm: "誤検出" },
         disputed: "見方が分かれるため集計外",
         manifests: { default: "既定の検査のためのページ", experimental: "実験的な検査のためのページ" },
       },

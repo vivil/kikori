@@ -204,32 +204,34 @@ const operated = option("--operated");
 if (operated) {
   const source = read(path.join(operated, "docs/operated-results.json"));
   const TOOLS = ["axe", "kikori", "experimental"];
-  const counted = source.cases.filter((entry) => !entry.disputed);
-  /** On the pages expected to fail: found in any way, reported as failing, missed. On those expected to pass: reported as failing. */
-  const column = (list, tool) => {
-    const failing = list.filter((entry) => entry.expected === "fail");
-    const passing = list.filter((entry) => entry.expected === "pass");
-    const of = (group, outcomes) => group.filter((entry) => outcomes.includes(entry[tool].outcome)).length;
-    return {
-      caught: of(failing, ["fail", "review", "judgment"]),
-      reported: of(failing, ["fail"]),
-      missed: of(failing, ["none", "error"]),
-      falseAlarms: of(passing, ["fail"]),
-    };
-  };
-  const criteria = [...new Set(counted.map((entry) => entry.criterion))].sort((a, b) => a.localeCompare(b, "en", { numeric: true }));
+  // The counts are kikori's own (`totals`), which leave the disputed pages out. Shares are worked out on the page.
+  const counts = (entry) => ({
+    reported: entry.reported,
+    flagged: entry.flagged,
+    judgment: entry.judgment,
+    missed: entry.missed,
+    falseAlarms: entry.falseAlarms,
+  });
+  const all = source.totals.all;
+  const criteria = Object.keys(source.totals.byCriterion).sort((a, b) => a.localeCompare(b, "en", { numeric: true }));
   write("operated.json", {
     generated: source.generated,
     kikori: source.kikori,
     axeCore: source.axeCore,
     pages: source.cases.length,
-    expectedFail: counted.filter((entry) => entry.expected === "fail").length,
-    expectedPass: counted.filter((entry) => entry.expected === "pass").length,
-    disputed: source.cases.length - counted.length,
-    columns: Object.fromEntries(TOOLS.map((tool) => [tool, column(counted, tool)])),
+    expectedFail: all.axe.expectedFail,
+    expectedPass: all.axe.expectedPass,
+    disputed: source.cases.filter((entry) => entry.disputed).length,
+    columns: Object.fromEntries(TOOLS.map((tool) => [tool, counts(all[tool])])),
     criteria: criteria.map((id) => {
-      const list = counted.filter((entry) => entry.criterion === id);
-      return { id, level: list[0].level, fail: list.filter((entry) => entry.expected === "fail").length, pass: list.filter((entry) => entry.expected === "pass").length, columns: Object.fromEntries(TOOLS.map((tool) => [tool, column(list, tool)])) };
+      const entry = source.totals.byCriterion[id];
+      return {
+        id,
+        level: source.cases.find((each) => each.criterion === id).level,
+        fail: entry.axe.expectedFail,
+        pass: entry.axe.expectedPass,
+        columns: Object.fromEntries(TOOLS.map((tool) => [tool, counts(entry[tool])])),
+      };
     }),
     cases: source.cases.map((entry) => ({
       id: entry.id,
@@ -237,7 +239,8 @@ if (operated) {
       expected: entry.expected,
       title: entry.title,
       file: entry.file,
-      disputed: Boolean(entry.disputed),
+      basis: entry.basis,
+      disputed: entry.disputed || null,
       outcomes: Object.fromEntries(TOOLS.map((tool) => [tool, entry[tool].outcome])),
     })),
   });

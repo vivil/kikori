@@ -8,20 +8,23 @@
   "disputed": 5,
   "columns": {
     "axe": {
-      "caught": 2,
       "reported": 0,
+      "flagged": 2,
+      "judgment": 0,
       "missed": 77,
       "falseAlarms": 0
     },
     "kikori": {
-      "caught": 43,
       "reported": 18,
+      "flagged": 21,
+      "judgment": 4,
       "missed": 36,
       "falseAlarms": 1
     },
     "experimental": {
-      "caught": 56,
       "reported": 22,
+      "flagged": 29,
+      "judgment": 5,
       "missed": 23,
       "falseAlarms": 1
     }
@@ -34,20 +37,23 @@
       "pass": 4,
       "columns": {
         "axe": {
-          "caught": 0,
           "reported": 0,
+          "flagged": 0,
+          "judgment": 0,
           "missed": 2,
           "falseAlarms": 0
         },
         "kikori": {
-          "caught": 2,
           "reported": 0,
+          "flagged": 0,
+          "judgment": 2,
           "missed": 0,
           "falseAlarms": 0
         },
         "experimental": {
-          "caught": 2,
           "reported": 0,
+          "flagged": 1,
+          "judgment": 1,
           "missed": 0,
           "falseAlarms": 0
         }
@@ -60,20 +66,23 @@
       "pass": 5,
       "columns": {
         "axe": {
-          "caught": 2,
           "reported": 0,
+          "flagged": 2,
+          "judgment": 0,
           "missed": 1,
           "falseAlarms": 0
         },
         "kikori": {
-          "caught": 2,
           "reported": 2,
+          "flagged": 0,
+          "judgment": 0,
           "missed": 1,
           "falseAlarms": 0
         },
         "experimental": {
-          "caught": 2,
           "reported": 2,
+          "flagged": 0,
+          "judgment": 0,
           "missed": 1,
           "falseAlarms": 0
         }
@@ -86,20 +95,23 @@
       "pass": 3,
       "columns": {
         "axe": {
-          "caught": 0,
           "reported": 0,
+          "flagged": 0,
+          "judgment": 0,
           "missed": 2,
           "falseAlarms": 0
         },
         "kikori": {
-          "caught": 1,
           "reported": 0,
+          "flagged": 1,
+          "judgment": 0,
           "missed": 1,
           "falseAlarms": 0
         },
         "experimental": {
-          "caught": 1,
           "reported": 0,
+          "flagged": 1,
+          "judgment": 0,
           "missed": 1,
           "falseAlarms": 0
         }
@@ -112,20 +124,23 @@
       "pass": 3,
       "columns": {
         "axe": {
-          "caught": 0,
           "reported": 0,
+          "flagged": 0,
+          "judgment": 0,
           "missed": 3,
           "falseAlarms": 0
         },
         "kikori": {
-          "caught": 2,
           "reported": 2,
+          "flagged": 0,
+          "judgment": 0,
           "missed": 1,
           "falseAlarms": 0
         },
         "experimental": {
-          "caught": 2,
           "reported": 2,
+          "flagged": 0,
+          "judgment": 0,
           "missed": 1,
           "falseAlarms": 0
         }
@@ -138,20 +153,23 @@
       "pass": 3,
       "columns": {
         "axe": {
-          "caught": 0,
           "reported": 0,
+          "flagged": 0,
+          "judgment": 0,
           "missed": 2,
           "falseAlarms": 0
         },
         "kikori": {
-          "caught": 2,
           "reported": 2,
+          "flagged": 0,
+          "judgment": 0,
           "missed": 0,
           "falseAlarms": 0
         },
         "experimental": {
-          "caught": 2,
           "reported": 2,
+          "flagged": 0,
+          "judgment": 0,
           "missed": 0,
           "falseAlarms": 0
         }
@@ -164,20 +182,23 @@
       "pass": 3,
       "columns": {
         "axe": {
-          "caught": 0,
           "reported": 0,
+          "flagged": 0,
+          "judgment": 0,
           "missed": 3,
           "falseAlarms": 0
         },
         "kikori": {
-          "caught": 2,
           "reported": 1,
+          "flagged": 1,
+          "judgment": 0,
           "missed": 1,
           "falseAlarms": 0
         },
         "experimental": {
-          "caught": 2,
           "reported": 1,
+          "flagged": 1,
+          "judgment": 0,
           "missed": 1,
           "falseAlarms": 0
         }
@@ -190,20 +211,23 @@
       "pass": 3,
       "columns": {
         "axe": {
-          "caught": 0,
           "reported": 0,
+          "flagged": 0,
+          "judgment": 0,
           "missed": 3,
           "falseAlarms": 0
         },
         "kikori": {
-          "caught": 1,
           "reported": 1,
+          "flagged": 0,
+          "judgment": 0,
           "missed": 2,
           "falseAlarms": 0
         },
         "experimental": {
-          "caught": 1,
           "reported": 1,
+          "flagged": 0,
+          "judgment": 0,
           "missed": 2,
           "falseAlarms": 0
         }
@@ -216,20 +240,23 @@
       "pass": 3,
       "columns": {
         "axe": {
-          "caught": 0,
           "reported": 0,
+          "flagged": 0,
+          "judgment": 0,
           "missed": 3,
           "falseAlarms": 0
         },
         "kikori": {
-          "caught": 3,
           "reported": 0,
+          "flagged": 3,
+          "judgment": 0,
           "missed": 0,
           "falseAlarms": 0
         },
         "experimental": {
-          "caught": 3,
           "reported": 0,
+          "flagged": 3,
+          "judgment": 0,
           "missed": 0,
           "falseAlarms": 0
         }
@@ -242,20 +269,23 @@
       "pass": 3,
       "columns": {
         "axe": {
-          "caught": 0,
           "reported": 0,
+          "flagged": 0,
+          "judgment": 0,
           "missed": 3,
           "falseAlarms": 0
         },
         "kikori": {
-          "caught": 3,
           "reported": 0,
+          "flagged": 3,
+          "judgment": 0,
           "missed": 0,
           "falseAlarms": 0
         },
         "experimental": {
-          "caught": 3,
           "reported": 0,
+          "flagged": 3,
+          "judgment": 0,
           "missed": 0,
           "falseAlarms": 0
         }
@@ -268,20 +298,23 @@
       "pass": 4,
       "columns": {
         "axe": {
-          "caught": 0,
           "reported": 0,
+          "flagged": 0,
+          "judgment": 0,
           "missed": 3,
           "falseAlarms": 0
         },
         "kikori": {
-          "caught": 0,
           "reported": 0,
+          "flagged": 0,
+          "judgment": 0,
           "missed": 3,
           "falseAlarms": 0
         },
         "experimental": {
-          "caught": 2,
           "reported": 0,
+          "flagged": 2,
+          "judgment": 0,
           "missed": 1,
           "falseAlarms": 0
         }
@@ -294,20 +327,23 @@
       "pass": 3,
       "columns": {
         "axe": {
-          "caught": 0,
           "reported": 0,
+          "flagged": 0,
+          "judgment": 0,
           "missed": 3,
           "falseAlarms": 0
         },
         "kikori": {
-          "caught": 2,
           "reported": 0,
+          "flagged": 2,
+          "judgment": 0,
           "missed": 1,
           "falseAlarms": 0
         },
         "experimental": {
-          "caught": 2,
           "reported": 0,
+          "flagged": 2,
+          "judgment": 0,
           "missed": 1,
           "falseAlarms": 0
         }
@@ -320,20 +356,23 @@
       "pass": 3,
       "columns": {
         "axe": {
-          "caught": 0,
           "reported": 0,
+          "flagged": 0,
+          "judgment": 0,
           "missed": 3,
           "falseAlarms": 0
         },
         "kikori": {
-          "caught": 2,
           "reported": 0,
+          "flagged": 1,
+          "judgment": 1,
           "missed": 1,
           "falseAlarms": 0
         },
         "experimental": {
-          "caught": 3,
           "reported": 3,
+          "flagged": 0,
+          "judgment": 0,
           "missed": 0,
           "falseAlarms": 0
         }
@@ -346,20 +385,23 @@
       "pass": 4,
       "columns": {
         "axe": {
-          "caught": 0,
           "reported": 0,
+          "flagged": 0,
+          "judgment": 0,
           "missed": 3,
           "falseAlarms": 0
         },
         "kikori": {
-          "caught": 0,
           "reported": 0,
+          "flagged": 0,
+          "judgment": 0,
           "missed": 3,
           "falseAlarms": 0
         },
         "experimental": {
-          "caught": 2,
           "reported": 0,
+          "flagged": 2,
+          "judgment": 0,
           "missed": 1,
           "falseAlarms": 0
         }
@@ -372,20 +414,23 @@
       "pass": 3,
       "columns": {
         "axe": {
-          "caught": 0,
           "reported": 0,
+          "flagged": 0,
+          "judgment": 0,
           "missed": 3,
           "falseAlarms": 0
         },
         "kikori": {
-          "caught": 2,
           "reported": 0,
+          "flagged": 2,
+          "judgment": 0,
           "missed": 1,
           "falseAlarms": 0
         },
         "experimental": {
-          "caught": 2,
           "reported": 0,
+          "flagged": 2,
+          "judgment": 0,
           "missed": 1,
           "falseAlarms": 0
         }
@@ -398,20 +443,23 @@
       "pass": 3,
       "columns": {
         "axe": {
-          "caught": 0,
           "reported": 0,
+          "flagged": 0,
+          "judgment": 0,
           "missed": 3,
           "falseAlarms": 0
         },
         "kikori": {
-          "caught": 3,
           "reported": 3,
+          "flagged": 0,
+          "judgment": 0,
           "missed": 0,
           "falseAlarms": 0
         },
         "experimental": {
-          "caught": 3,
           "reported": 3,
+          "flagged": 0,
+          "judgment": 0,
           "missed": 0,
           "falseAlarms": 0
         }
@@ -424,20 +472,23 @@
       "pass": 3,
       "columns": {
         "axe": {
-          "caught": 0,
           "reported": 0,
+          "flagged": 0,
+          "judgment": 0,
           "missed": 3,
           "falseAlarms": 0
         },
         "kikori": {
-          "caught": 2,
           "reported": 2,
+          "flagged": 0,
+          "judgment": 0,
           "missed": 1,
           "falseAlarms": 0
         },
         "experimental": {
-          "caught": 2,
           "reported": 2,
+          "flagged": 0,
+          "judgment": 0,
           "missed": 1,
           "falseAlarms": 0
         }
@@ -450,20 +501,23 @@
       "pass": 3,
       "columns": {
         "axe": {
-          "caught": 0,
           "reported": 0,
+          "flagged": 0,
+          "judgment": 0,
           "missed": 3,
           "falseAlarms": 0
         },
         "kikori": {
-          "caught": 0,
           "reported": 0,
+          "flagged": 0,
+          "judgment": 0,
           "missed": 3,
           "falseAlarms": 0
         },
         "experimental": {
-          "caught": 0,
           "reported": 0,
+          "flagged": 0,
+          "judgment": 0,
           "missed": 3,
           "falseAlarms": 0
         }
@@ -476,20 +530,23 @@
       "pass": 3,
       "columns": {
         "axe": {
-          "caught": 0,
           "reported": 0,
+          "flagged": 0,
+          "judgment": 0,
           "missed": 3,
           "falseAlarms": 0
         },
         "kikori": {
-          "caught": 3,
           "reported": 0,
+          "flagged": 3,
+          "judgment": 0,
           "missed": 0,
           "falseAlarms": 0
         },
         "experimental": {
-          "caught": 3,
           "reported": 0,
+          "flagged": 3,
+          "judgment": 0,
           "missed": 0,
           "falseAlarms": 0
         }
@@ -502,20 +559,23 @@
       "pass": 3,
       "columns": {
         "axe": {
-          "caught": 0,
           "reported": 0,
+          "flagged": 0,
+          "judgment": 0,
           "missed": 3,
           "falseAlarms": 0
         },
         "kikori": {
-          "caught": 2,
           "reported": 0,
+          "flagged": 2,
+          "judgment": 0,
           "missed": 1,
           "falseAlarms": 0
         },
         "experimental": {
-          "caught": 2,
           "reported": 0,
+          "flagged": 2,
+          "judgment": 0,
           "missed": 1,
           "falseAlarms": 0
         }
@@ -528,20 +588,23 @@
       "pass": 3,
       "columns": {
         "axe": {
-          "caught": 0,
           "reported": 0,
+          "flagged": 0,
+          "judgment": 0,
           "missed": 3,
           "falseAlarms": 0
         },
         "kikori": {
-          "caught": 3,
           "reported": 3,
+          "flagged": 0,
+          "judgment": 0,
           "missed": 0,
           "falseAlarms": 0
         },
         "experimental": {
-          "caught": 3,
           "reported": 3,
+          "flagged": 0,
+          "judgment": 0,
           "missed": 0,
           "falseAlarms": 0
         }
@@ -554,20 +617,23 @@
       "pass": 3,
       "columns": {
         "axe": {
-          "caught": 0,
           "reported": 0,
+          "flagged": 0,
+          "judgment": 0,
           "missed": 3,
           "falseAlarms": 0
         },
         "kikori": {
-          "caught": 0,
           "reported": 0,
+          "flagged": 0,
+          "judgment": 0,
           "missed": 3,
           "falseAlarms": 0
         },
         "experimental": {
-          "caught": 0,
           "reported": 0,
+          "flagged": 0,
+          "judgment": 0,
           "missed": 3,
           "falseAlarms": 0
         }
@@ -580,20 +646,23 @@
       "pass": 3,
       "columns": {
         "axe": {
-          "caught": 0,
           "reported": 0,
+          "flagged": 0,
+          "judgment": 0,
           "missed": 3,
           "falseAlarms": 0
         },
         "kikori": {
-          "caught": 1,
           "reported": 1,
+          "flagged": 0,
+          "judgment": 0,
           "missed": 2,
           "falseAlarms": 1
         },
         "experimental": {
-          "caught": 1,
           "reported": 1,
+          "flagged": 0,
+          "judgment": 0,
           "missed": 2,
           "falseAlarms": 1
         }
@@ -606,20 +675,23 @@
       "pass": 3,
       "columns": {
         "axe": {
-          "caught": 0,
           "reported": 0,
+          "flagged": 0,
+          "judgment": 0,
           "missed": 3,
           "falseAlarms": 0
         },
         "kikori": {
-          "caught": 0,
           "reported": 0,
+          "flagged": 0,
+          "judgment": 0,
           "missed": 3,
           "falseAlarms": 0
         },
         "experimental": {
-          "caught": 3,
           "reported": 0,
+          "flagged": 3,
+          "judgment": 0,
           "missed": 0,
           "falseAlarms": 0
         }
@@ -632,20 +704,23 @@
       "pass": 3,
       "columns": {
         "axe": {
-          "caught": 0,
           "reported": 0,
+          "flagged": 0,
+          "judgment": 0,
           "missed": 2,
           "falseAlarms": 0
         },
         "kikori": {
-          "caught": 0,
           "reported": 0,
+          "flagged": 0,
+          "judgment": 0,
           "missed": 2,
           "falseAlarms": 0
         },
         "experimental": {
-          "caught": 2,
           "reported": 0,
+          "flagged": 0,
+          "judgment": 2,
           "missed": 0,
           "falseAlarms": 0
         }
@@ -658,20 +733,23 @@
       "pass": 3,
       "columns": {
         "axe": {
-          "caught": 0,
           "reported": 0,
+          "flagged": 0,
+          "judgment": 0,
           "missed": 3,
           "falseAlarms": 0
         },
         "kikori": {
-          "caught": 0,
           "reported": 0,
+          "flagged": 0,
+          "judgment": 0,
           "missed": 3,
           "falseAlarms": 0
         },
         "experimental": {
-          "caught": 2,
           "reported": 0,
+          "flagged": 0,
+          "judgment": 2,
           "missed": 1,
           "falseAlarms": 0
         }
@@ -684,20 +762,23 @@
       "pass": 3,
       "columns": {
         "axe": {
-          "caught": 0,
           "reported": 0,
+          "flagged": 0,
+          "judgment": 0,
           "missed": 2,
           "falseAlarms": 0
         },
         "kikori": {
-          "caught": 2,
           "reported": 1,
+          "flagged": 1,
+          "judgment": 0,
           "missed": 0,
           "falseAlarms": 0
         },
         "experimental": {
-          "caught": 2,
           "reported": 1,
+          "flagged": 1,
+          "judgment": 0,
           "missed": 0,
           "falseAlarms": 0
         }
@@ -710,20 +791,23 @@
       "pass": 3,
       "columns": {
         "axe": {
-          "caught": 0,
           "reported": 0,
+          "flagged": 0,
+          "judgment": 0,
           "missed": 3,
           "falseAlarms": 0
         },
         "kikori": {
-          "caught": 0,
           "reported": 0,
+          "flagged": 0,
+          "judgment": 0,
           "missed": 3,
           "falseAlarms": 0
         },
         "experimental": {
-          "caught": 1,
           "reported": 1,
+          "flagged": 0,
+          "judgment": 0,
           "missed": 2,
           "falseAlarms": 0
         }
@@ -736,20 +820,23 @@
       "pass": 4,
       "columns": {
         "axe": {
-          "caught": 0,
           "reported": 0,
+          "flagged": 0,
+          "judgment": 0,
           "missed": 3,
           "falseAlarms": 0
         },
         "kikori": {
-          "caught": 3,
           "reported": 0,
+          "flagged": 2,
+          "judgment": 1,
           "missed": 0,
           "falseAlarms": 0
         },
         "experimental": {
-          "caught": 3,
           "reported": 0,
+          "flagged": 3,
+          "judgment": 0,
           "missed": 0,
           "falseAlarms": 0
         }
@@ -763,7 +850,8 @@
       "expected": "fail",
       "title": "Recipe cards with fixed pixel height clip text when zoomed",
       "file": "cases/1-4-4/fail-clipped-recipe-cards.html",
-      "disputed": false,
+      "basis": "F69",
+      "disputed": null,
       "outcomes": {
         "axe": "none",
         "kikori": "review",
@@ -776,7 +864,8 @@
       "expected": "fail",
       "title": "Article text sized only in viewport units",
       "file": "cases/1-4-4/fail-viewport-unit-font-sizes.html",
-      "disputed": false,
+      "basis": "F94",
+      "disputed": null,
       "outcomes": {
         "axe": "none",
         "kikori": "none",
@@ -789,7 +878,8 @@
       "expected": "fail",
       "title": "Meta viewport disables user scaling",
       "file": "cases/1-4-4/fail-zoom-disabled-meta-viewport.html",
-      "disputed": true,
+      "basis": "W3C ACT rule 'Meta viewport allows for zoom' (b4f0c3), mapped to 1.4.4",
+      "disputed": "This follows the ACT rule on meta viewport. Desktop browsers still zoom the page, so a reading of the criterion that tests only desktop browsers would call it a pass.",
       "outcomes": {
         "axe": "fail",
         "kikori": "fail",
@@ -802,7 +892,8 @@
       "expected": "pass",
       "title": "Recipe cards with a minimum height grow with zoomed text",
       "file": "cases/1-4-4/pass-min-height-recipe-cards.html",
-      "disputed": false,
+      "basis": "G146 (liquid layout); success criterion text 'without loss of content or functionality'",
+      "disputed": null,
       "outcomes": {
         "axe": "none",
         "kikori": "none",
@@ -815,7 +906,8 @@
       "expected": "pass",
       "title": "Article with font sizes in px and a fluid layout",
       "file": "cases/1-4-4/pass-pixel-font-sizes.html",
-      "disputed": false,
+      "basis": "G142 (zoom); success criterion text 'text can be resized without assistive technology up to 200 percent without loss of content or functionality'",
+      "disputed": null,
       "outcomes": {
         "axe": "none",
         "kikori": "none",
@@ -828,7 +920,8 @@
       "expected": "pass",
       "title": "Booking form whose labels and controls wrap at 200%",
       "file": "cases/1-4-4/pass-repair-form-wraps.html",
-      "disputed": false,
+      "basis": "G146 (liquid layout)",
+      "disputed": null,
       "outcomes": {
         "axe": "none",
         "kikori": "none",
@@ -841,7 +934,8 @@
       "expected": "fail",
       "title": "Fixed-width layout cut off by overflow-x: hidden",
       "file": "cases/1-4-10/fail-clipped-by-overflow-hidden.html",
-      "disputed": false,
+      "basis": "Success criterion text 'without loss of information or functionality'",
+      "disputed": null,
       "outcomes": {
         "axe": "none",
         "kikori": "fail",
@@ -854,7 +948,8 @@
       "expected": "fail",
       "title": "Features and delivery details removed in the narrow layout",
       "file": "cases/1-4-10/fail-content-hidden-when-narrow.html",
-      "disputed": false,
+      "basis": "F102",
+      "disputed": null,
       "outcomes": {
         "axe": "none",
         "kikori": "none",
@@ -867,7 +962,8 @@
       "expected": "fail",
       "title": "Product page with a 960 px fixed-width layout",
       "file": "cases/1-4-10/fail-fixed-width-layout.html",
-      "disputed": false,
+      "basis": "Success criterion text 'without requiring scrolling in two dimensions'; C32 and C31 are the techniques the page does not follow",
+      "disputed": null,
       "outcomes": {
         "axe": "none",
         "kikori": "fail",
@@ -880,7 +976,8 @@
       "expected": "pass",
       "title": "Wide data table scrolls inside its own region",
       "file": "cases/1-4-10/pass-data-table-scroll-region.html",
-      "disputed": false,
+      "basis": "Success criterion exception 'Except for parts of the content which require two-dimensional layout for usage or meaning' (data tables)",
+      "disputed": null,
       "outcomes": {
         "axe": "none",
         "kikori": "none",
@@ -893,7 +990,8 @@
       "expected": "pass",
       "title": "Order confirmation with long email, reference and URL that wrap",
       "file": "cases/1-4-10/pass-long-strings-wrap.html",
-      "disputed": false,
+      "basis": "C32 (media queries and grid CSS to reflow columns); success criterion text 'without requiring scrolling in two dimensions'",
+      "disputed": null,
       "outcomes": {
         "axe": "none",
         "kikori": "none",
@@ -906,7 +1004,8 @@
       "expected": "pass",
       "title": "Navigation collapses behind a Menu button at narrow widths",
       "file": "cases/1-4-10/pass-nav-collapses-to-menu.html",
-      "disputed": false,
+      "basis": "Success criterion text 'without loss of information or functionality'; Understanding 1.4.10 notes that content may be placed behind a menu as long as it stays available",
+      "disputed": null,
       "outcomes": {
         "axe": "none",
         "kikori": "none",
@@ -919,7 +1018,8 @@
       "expected": "fail",
       "title": "Book descriptions clipped by a fixed-height box",
       "file": "cases/1-4-12/fail-clipped-book-descriptions.html",
-      "disputed": false,
+      "basis": "F104",
+      "disputed": null,
       "outcomes": {
         "axe": "none",
         "kikori": "fail",
@@ -932,7 +1032,8 @@
       "expected": "fail",
       "title": "Event cards whose text runs over the booking link",
       "file": "cases/1-4-12/fail-overlapping-event-cards.html",
-      "disputed": false,
+      "basis": "F104",
+      "disputed": null,
       "outcomes": {
         "axe": "none",
         "kikori": "fail",
@@ -945,7 +1046,8 @@
       "expected": "fail",
       "title": "Fixed-width tab labels truncated with an ellipsis",
       "file": "cases/1-4-12/fail-truncated-tab-labels.html",
-      "disputed": true,
+      "basis": "F104",
+      "disputed": "Whether a label is cut off depends on the font the browser falls back to, so the outcome can change between machines.",
       "outcomes": {
         "axe": "none",
         "kikori": "fail",
@@ -958,7 +1060,8 @@
       "expected": "pass",
       "title": "Book cards with minimum-height descriptions",
       "file": "cases/1-4-12/pass-min-height-book-descriptions.html",
-      "disputed": false,
+      "basis": "C36 (allowing text spacing override); C28 (sizing containers in em units)",
+      "disputed": null,
       "outcomes": {
         "axe": "none",
         "kikori": "none",
@@ -971,7 +1074,8 @@
       "expected": "pass",
       "title": "Filter chips with nowrap labels that grow and wrap as a group",
       "file": "cases/1-4-12/pass-nowrap-chips-grow.html",
-      "disputed": false,
+      "basis": "C36 (allowing text spacing override)",
+      "disputed": null,
       "outcomes": {
         "axe": "none",
         "kikori": "none",
@@ -984,7 +1088,8 @@
       "expected": "pass",
       "title": "Rounded cards that use overflow: hidden with automatic height",
       "file": "cases/1-4-12/pass-rounded-cards-overflow-hidden.html",
-      "disputed": false,
+      "basis": "C36 (allowing text spacing override); success criterion text 'no loss of content or functionality occurs'",
+      "disputed": null,
       "outcomes": {
         "axe": "none",
         "kikori": "none",
@@ -997,7 +1102,8 @@
       "expected": "fail",
       "title": "Tooltip covering the next field cannot be dismissed with Escape",
       "file": "cases/1-4-13/fail-tooltip-not-dismissible.html",
-      "disputed": false,
+      "basis": "Success criterion text 'Dismissible: A mechanism is available to dismiss the additional content without moving pointer hover or keyboard focus, unless the additional content communicates an input error or does not obscure or replace other content'",
+      "disputed": null,
       "outcomes": {
         "axe": "none",
         "kikori": "review",
@@ -1010,7 +1116,8 @@
       "expected": "fail",
       "title": "Tooltip disappears when the pointer moves onto it",
       "file": "cases/1-4-13/fail-tooltip-not-hoverable.html",
-      "disputed": false,
+      "basis": "Success criterion text 'Hoverable: If pointer hover can trigger the additional content, then the pointer can be moved over the additional content without the additional content disappearing'",
+      "disputed": null,
       "outcomes": {
         "axe": "none",
         "kikori": "fail",
@@ -1023,7 +1130,8 @@
       "expected": "fail",
       "title": "Tooltip closes by itself after 1.5 seconds",
       "file": "cases/1-4-13/fail-tooltip-times-out.html",
-      "disputed": false,
+      "basis": "Success criterion text 'Persistent: The additional content remains visible until the hover or focus trigger is removed, the user dismisses it, or its information is no longer valid'",
+      "disputed": null,
       "outcomes": {
         "axe": "none",
         "kikori": "none",
@@ -1036,7 +1144,8 @@
       "expected": "pass",
       "title": "Navigation dropdowns that open on hover and focus and close with Escape",
       "file": "cases/1-4-13/pass-dropdown-menu-compliant.html",
-      "disputed": false,
+      "basis": "SCR39 (making content on focus or hover hoverable, dismissible, and persistent)",
+      "disputed": null,
       "outcomes": {
         "axe": "none",
         "kikori": "none",
@@ -1049,7 +1158,8 @@
       "expected": "pass",
       "title": "Abbreviations with browser title tooltips",
       "file": "cases/1-4-13/pass-native-title-tooltips.html",
-      "disputed": false,
+      "basis": "Success criterion exception 'Exception: The visual presentation of the additional content is controlled by the user agent and is not modified by the author'",
+      "disputed": null,
       "outcomes": {
         "axe": "none",
         "kikori": "none",
@@ -1062,7 +1172,8 @@
       "expected": "pass",
       "title": "Tooltip that is dismissible, hoverable and persistent",
       "file": "cases/1-4-13/pass-tooltip-compliant.html",
-      "disputed": false,
+      "basis": "SCR39 (making content on focus or hover hoverable, dismissible, and persistent)",
+      "disputed": null,
       "outcomes": {
         "axe": "none",
         "kikori": "none",
@@ -1075,7 +1186,8 @@
       "expected": "fail",
       "title": "Add to basket controls that cannot be reached with Tab",
       "file": "cases/2-1-1/fail-div-button-not-focusable.html",
-      "disputed": false,
+      "basis": "Success criterion text 'All functionality of the content is operable through a keyboard interface'",
+      "disputed": null,
       "outcomes": {
         "axe": "none",
         "kikori": "fail",
@@ -1088,7 +1200,8 @@
       "expected": "fail",
       "title": "Department links shown only on mouse hover",
       "file": "cases/2-1-1/fail-hover-only-submenu.html",
-      "disputed": false,
+      "basis": "Success criterion text 'All functionality of the content is operable through a keyboard interface without requiring specific timings for individual keystrokes'",
+      "disputed": null,
       "outcomes": {
         "axe": "none",
         "kikori": "none",
@@ -1101,7 +1214,8 @@
       "expected": "fail",
       "title": "Buttons whose action is bound to mousedown only",
       "file": "cases/2-1-1/fail-mousedown-only-handler.html",
-      "disputed": false,
+      "basis": "F54",
+      "disputed": null,
       "outcomes": {
         "axe": "none",
         "kikori": "none",
@@ -1114,7 +1228,8 @@
       "expected": "pass",
       "title": "Custom div buttons with tabindex and Enter/Space handling",
       "file": "cases/2-1-1/pass-custom-button-with-keys.html",
-      "disputed": false,
+      "basis": "SCR35 (making actions keyboard accessible by using the onclick event of anchors and buttons) / ARIA button pattern; success criterion text 'operable through a keyboard interface'",
+      "disputed": null,
       "outcomes": {
         "axe": "none",
         "kikori": "none",
@@ -1127,7 +1242,8 @@
       "expected": "pass",
       "title": "Freehand sketch pad drawn with a pointer",
       "file": "cases/2-1-1/pass-freehand-drawing-exception.html",
-      "disputed": false,
+      "basis": "Success criterion exception 'except where the underlying function requires input that depends on the path of the user's movement and not just the endpoints'",
+      "disputed": null,
       "outcomes": {
         "axe": "none",
         "kikori": "none",
@@ -1140,7 +1256,8 @@
       "expected": "pass",
       "title": "Dropdown navigation that also opens on keyboard focus",
       "file": "cases/2-1-1/pass-submenu-opens-on-focus.html",
-      "disputed": false,
+      "basis": "Success criterion text 'All functionality of the content is operable through a keyboard interface'",
+      "disputed": null,
       "outcomes": {
         "axe": "none",
         "kikori": "none",
@@ -1153,7 +1270,8 @@
       "expected": "fail",
       "title": "Chat widget that pulls focus back when it leaves",
       "file": "cases/2-1-2/fail-chat-pulls-focus-back.html",
-      "disputed": false,
+      "basis": "Success criterion text 'focus can be moved away from that component using only a keyboard interface'",
+      "disputed": null,
       "outcomes": {
         "axe": "none",
         "kikori": "review",
@@ -1166,7 +1284,8 @@
       "expected": "fail",
       "title": "Code editor that swallows Tab and Shift+Tab",
       "file": "cases/2-1-2/fail-editor-captures-tab.html",
-      "disputed": false,
+      "basis": "Success criterion text 'If keyboard focus can be moved to a component of the page using a keyboard interface, then focus can be moved away from that component using only a keyboard interface'",
+      "disputed": null,
       "outcomes": {
         "axe": "none",
         "kikori": "review",
@@ -1179,7 +1298,8 @@
       "expected": "fail",
       "title": "Plan picker that cycles Tab among its own buttons",
       "file": "cases/2-1-2/fail-plan-picker-cycles-tab.html",
-      "disputed": false,
+      "basis": "Success criterion text 'focus can be moved away from that component using only a keyboard interface'",
+      "disputed": null,
       "outcomes": {
         "axe": "none",
         "kikori": "review",
@@ -1192,7 +1312,8 @@
       "expected": "pass",
       "title": "Code editor that captures Tab but releases it after Escape",
       "file": "cases/2-1-2/pass-editor-escape-releases-tab.html",
-      "disputed": false,
+      "basis": "Success criterion text 'if it requires more than unmodified arrow or tab keys or other standard exit methods, the user is advised of the method for moving focus away'",
+      "disputed": null,
       "outcomes": {
         "axe": "none",
         "kikori": "review",
@@ -1205,7 +1326,8 @@
       "expected": "pass",
       "title": "Modal dialog that contains focus but closes with Escape",
       "file": "cases/2-1-2/pass-modal-closes-with-escape.html",
-      "disputed": false,
+      "basis": "Success criterion text 'if it requires more than unmodified arrow or tab keys or other standard exit methods, the user is advised of the method'; Understanding 2.1.2 (a modal dialog may keep focus while it is open if it can be closed)",
+      "disputed": null,
       "outcomes": {
         "axe": "none",
         "kikori": "none",
@@ -1218,7 +1340,8 @@
       "expected": "pass",
       "title": "Formatting toolbar that handles arrow keys but lets Tab leave",
       "file": "cases/2-1-2/pass-toolbar-roving-tabindex.html",
-      "disputed": false,
+      "basis": "Success criterion text 'focus can be moved away from that component using only a keyboard interface'",
+      "disputed": null,
       "outcomes": {
         "axe": "none",
         "kikori": "none",
@@ -1231,7 +1354,8 @@
       "expected": "fail",
       "title": "Mail shortcuts E, R, J, K that fire even in the search box",
       "file": "cases/2-1-4/fail-inbox-letters-fire-while-typing.html",
-      "disputed": false,
+      "basis": "Success criterion text 'If a keyboard shortcut is implemented in content using only letter ... characters, then at least one of the following is true: Turn off, Remap, Active only on focus'",
+      "disputed": null,
       "outcomes": {
         "axe": "none",
         "kikori": "review",
@@ -1244,7 +1368,8 @@
       "expected": "fail",
       "title": "Podcast player controlled by K, J, L, M, digits and < >",
       "file": "cases/2-1-4/fail-player-letter-digit-symbol-keys.html",
-      "disputed": false,
+      "basis": "Success criterion text 'implemented in content using only letter (including upper- and lower-case letters), punctuation, number, or symbol characters'",
+      "disputed": null,
       "outcomes": {
         "axe": "none",
         "kikori": "review",
@@ -1257,7 +1382,8 @@
       "expected": "fail",
       "title": "Task board with Shift+letter and ? shortcuts",
       "file": "cases/2-1-4/fail-task-board-uppercase-shortcuts.html",
-      "disputed": false,
+      "basis": "Success criterion text 'implemented in content using only letter (including upper- and lower-case letters), punctuation, number, or symbol characters'",
+      "disputed": null,
       "outcomes": {
         "axe": "none",
         "kikori": "review",
@@ -1270,7 +1396,8 @@
       "expected": "pass",
       "title": "Mail shortcuts that a setting turns off",
       "file": "cases/2-1-4/pass-inbox-shortcuts-can-be-turned-off.html",
-      "disputed": false,
+      "basis": "Success criterion text 'Turn off: A mechanism is available to turn the shortcut off'",
+      "disputed": null,
       "outcomes": {
         "axe": "none",
         "kikori": "review",
@@ -1283,7 +1410,8 @@
       "expected": "pass",
       "title": "Country list with letter type-ahead only while it has focus",
       "file": "cases/2-1-4/pass-listbox-type-ahead-on-focus.html",
-      "disputed": false,
+      "basis": "Success criterion text 'Active only on focus: The keyboard shortcut for a user interface component is only active when that component has focus'",
+      "disputed": null,
       "outcomes": {
         "axe": "none",
         "kikori": "none",
@@ -1296,7 +1424,8 @@
       "expected": "pass",
       "title": "Compose form with Ctrl+Enter and Ctrl+S shortcuts",
       "file": "cases/2-1-4/pass-modifier-key-shortcuts.html",
-      "disputed": false,
+      "basis": "Success criterion scope 'implemented in content using only letter ... characters'; shortcuts that include a modifier key such as Ctrl are outside it",
+      "disputed": null,
       "outcomes": {
         "axe": "none",
         "kikori": "none",
@@ -1309,7 +1438,8 @@
       "expected": "fail",
       "title": "Offers carousel that auto-advances every 4 seconds with no pause",
       "file": "cases/2-2-2/fail-carousel-no-pause.html",
-      "disputed": false,
+      "basis": "Success criterion text 'Moving, blinking, scrolling: For any moving, blinking or scrolling information that (1) starts automatically, (2) lasts more than five seconds, and (3) is presented in parallel with other content, there is a mechanism for the user to pause, stop, or hide it'",
+      "disputed": null,
       "outcomes": {
         "axe": "none",
         "kikori": "none",
@@ -1322,7 +1452,8 @@
       "expected": "fail",
       "title": "Share price table that refreshes every 2 seconds with no pause",
       "file": "cases/2-2-2/fail-live-prices-no-pause.html",
-      "disputed": false,
+      "basis": "Success criterion text 'Auto-updating: For any auto-updating information that (1) starts automatically and (2) is presented in parallel with other content, there is a mechanism for the user to pause, stop, or hide it or to control the frequency of the update'",
+      "disputed": null,
       "outcomes": {
         "axe": "none",
         "kikori": "review",
@@ -1335,7 +1466,8 @@
       "expected": "fail",
       "title": "Headline ticker that scrolls forever with no pause",
       "file": "cases/2-2-2/fail-scrolling-news-ticker.html",
-      "disputed": false,
+      "basis": "F16",
+      "disputed": null,
       "outcomes": {
         "axe": "none",
         "kikori": "review",
@@ -1348,7 +1480,8 @@
       "expected": "pass",
       "title": "Delivery van animation that plays once for 3 seconds",
       "file": "cases/2-2-2/pass-animation-under-five-seconds.html",
-      "disputed": false,
+      "basis": "Success criterion text 'lasts more than five seconds' (the animation does not)",
+      "disputed": null,
       "outcomes": {
         "axe": "none",
         "kikori": "none",
@@ -1361,7 +1494,8 @@
       "expected": "pass",
       "title": "Auto-advancing carousel with a Pause button",
       "file": "cases/2-2-2/pass-carousel-with-pause.html",
-      "disputed": false,
+      "basis": "G4 (allowing the content to be paused and restarted from where it was paused)",
+      "disputed": null,
       "outcomes": {
         "axe": "none",
         "kikori": "none",
@@ -1374,7 +1508,8 @@
       "expected": "pass",
       "title": "Auto-updating price table with a Pause updates button",
       "file": "cases/2-2-2/pass-live-prices-with-pause.html",
-      "disputed": false,
+      "basis": "Success criterion text 'there is a mechanism for the user to pause, stop, or hide it or to control the frequency of the update'",
+      "disputed": null,
       "outcomes": {
         "axe": "none",
         "kikori": "review",
@@ -1387,7 +1522,8 @@
       "expected": "fail",
       "title": "Form displayed top to bottom but focused bottom to top",
       "file": "cases/2-4-3/fail-css-reversed-form-order.html",
-      "disputed": false,
+      "basis": "C27 is not followed (DOM order does not match visual order); success criterion text 'focusable components receive focus in an order that preserves meaning and operability'",
+      "disputed": null,
       "outcomes": {
         "axe": "none",
         "kikori": "review",
@@ -1400,7 +1536,8 @@
       "expected": "fail",
       "title": "Delivery dialog that opens at the end of the focus order",
       "file": "cases/2-4-3/fail-dialog-not-adjacent-in-focus-order.html",
-      "disputed": false,
+      "basis": "F85",
+      "disputed": null,
       "outcomes": {
         "axe": "none",
         "kikori": "none",
@@ -1413,7 +1550,8 @@
       "expected": "fail",
       "title": "Checkout form whose positive tabindex values scramble the order",
       "file": "cases/2-4-3/fail-positive-tabindex-checkout.html",
-      "disputed": false,
+      "basis": "F44",
+      "disputed": null,
       "outcomes": {
         "axe": "none",
         "kikori": "review",
@@ -1426,7 +1564,8 @@
       "expected": "pass",
       "title": "Delivery dialog that receives focus when opened",
       "file": "cases/2-4-3/pass-dialog-moves-focus.html",
-      "disputed": false,
+      "basis": "SCR26 (inserting dynamic content into the DOM immediately following its trigger element); G59",
+      "disputed": null,
       "outcomes": {
         "axe": "none",
         "kikori": "none",
@@ -1439,7 +1578,8 @@
       "expected": "pass",
       "title": "Tabs with roving tabindex and a skip link target with tabindex=-1",
       "file": "cases/2-4-3/pass-roving-tabindex-and-skip-target.html",
-      "disputed": false,
+      "basis": "G59 (placing interactive elements in an order that follows sequences and relationships within the content); ARIA tabs pattern",
+      "disputed": null,
       "outcomes": {
         "axe": "none",
         "kikori": "none",
@@ -1452,7 +1592,8 @@
       "expected": "pass",
       "title": "Two-column contact page with matching DOM and visual order",
       "file": "cases/2-4-3/pass-two-column-natural-order.html",
-      "disputed": false,
+      "basis": "C27 (making the DOM order match the visual order); G59 (placing interactive elements in an order that follows sequences and relationships)",
+      "disputed": null,
       "outcomes": {
         "axe": "none",
         "kikori": "review",
@@ -1465,7 +1606,8 @@
       "expected": "fail",
       "title": "Custom toggle switches with no visible focus",
       "file": "cases/2-4-7/fail-custom-switches-no-focus-style.html",
-      "disputed": false,
+      "basis": "F78",
+      "disputed": null,
       "outcomes": {
         "axe": "none",
         "kikori": "fail",
@@ -1478,7 +1620,8 @@
       "expected": "fail",
       "title": "Buttons that show a focus ring for mouse clicks but not for keyboard",
       "file": "cases/2-4-7/fail-focus-visible-outline-removed.html",
-      "disputed": false,
+      "basis": "F78",
+      "disputed": null,
       "outcomes": {
         "axe": "none",
         "kikori": "fail",
@@ -1491,7 +1634,8 @@
       "expected": "fail",
       "title": "Article whose links show no focus indicator",
       "file": "cases/2-4-7/fail-links-outline-removed.html",
-      "disputed": false,
+      "basis": "F78",
+      "disputed": null,
       "outcomes": {
         "axe": "none",
         "kikori": "fail",
@@ -1504,7 +1648,8 @@
       "expected": "pass",
       "title": "Buttons with a box-shadow focus ring instead of an outline",
       "file": "cases/2-4-7/pass-box-shadow-focus-ring.html",
-      "disputed": false,
+      "basis": "C40 (creating a two-color focus indicator); G149 (using user interface components that are highlighted by the user agent when they receive focus)",
+      "disputed": null,
       "outcomes": {
         "axe": "none",
         "kikori": "none",
@@ -1517,7 +1662,8 @@
       "expected": "pass",
       "title": "Links that invert colours on focus instead of showing an outline",
       "file": "cases/2-4-7/pass-links-background-change-on-focus.html",
-      "disputed": false,
+      "basis": "G195 (using an author-supplied, visible focus indicator)",
+      "disputed": null,
       "outcomes": {
         "axe": "none",
         "kikori": "none",
@@ -1530,7 +1676,8 @@
       "expected": "pass",
       "title": "Switches and links that show an outline only for keyboard focus",
       "file": "cases/2-4-7/pass-outline-on-focus-visible-only.html",
-      "disputed": false,
+      "basis": "C45 (using CSS :focus-visible to provide keyboard focus indication)",
+      "disputed": null,
       "outcomes": {
         "axe": "none",
         "kikori": "none",
@@ -1543,7 +1690,8 @@
       "expected": "fail",
       "title": "Fixed basket bar hides the products behind it",
       "file": "cases/2-4-11/fail-fixed-basket-bar-covers-items.html",
-      "disputed": false,
+      "basis": "Success criterion text 'When a user interface component receives keyboard focus, the component is not entirely hidden due to author-created content'",
+      "disputed": null,
       "outcomes": {
         "axe": "none",
         "kikori": "fail",
@@ -1556,7 +1704,8 @@
       "expected": "fail",
       "title": "Fixed booking summary panel covers the Extras checkboxes",
       "file": "cases/2-4-11/fail-fixed-summary-panel-covers-column.html",
-      "disputed": false,
+      "basis": "Success criterion text 'When a user interface component receives keyboard focus, the component is not entirely hidden due to author-created content'",
+      "disputed": null,
       "outcomes": {
         "axe": "none",
         "kikori": "fail",
@@ -1569,7 +1718,8 @@
       "expected": "fail",
       "title": "Tall fixed header hides items when moving focus backwards",
       "file": "cases/2-4-11/fail-tall-fixed-header-covers-items.html",
-      "disputed": false,
+      "basis": "Success criterion text 'When a user interface component receives keyboard focus, the component is not entirely hidden due to author-created content'",
+      "disputed": null,
       "outcomes": {
         "axe": "none",
         "kikori": "none",
@@ -1582,7 +1732,8 @@
       "expected": "pass",
       "title": "Fixed basket bar with scroll-padding that keeps focus clear of it",
       "file": "cases/2-4-11/pass-fixed-bar-with-scroll-padding.html",
-      "disputed": false,
+      "basis": "C43 (using CSS scroll-padding to un-obscure content)",
+      "disputed": null,
       "outcomes": {
         "axe": "none",
         "kikori": "none",
@@ -1595,7 +1746,8 @@
       "expected": "pass",
       "title": "40 px sticky header can only partly cover the 96 px class cards",
       "file": "cases/2-4-11/pass-short-sticky-header-partial-cover.html",
-      "disputed": false,
+      "basis": "Understanding 2.4.11: a focused component that is only partially obscured by author-created content meets this criterion (it fails only when entirely hidden)",
+      "disputed": null,
       "outcomes": {
         "axe": "none",
         "kikori": "none",
@@ -1608,7 +1760,8 @@
       "expected": "pass",
       "title": "Booking summary that sticks within its own grid column",
       "file": "cases/2-4-11/pass-sticky-summary-in-own-column.html",
-      "disputed": false,
+      "basis": "Success criterion text 'the component is not entirely hidden due to author-created content'; C43-style layout where persistent content does not overlap focusable content",
+      "disputed": null,
       "outcomes": {
         "axe": "none",
         "kikori": "none",
@@ -1621,7 +1774,8 @@
       "expected": "fail",
       "title": "Floor plan that zooms only with a two-finger pinch",
       "file": "cases/2-5-1/fail-pinch-only-floor-plan.html",
-      "disputed": false,
+      "basis": "Success criterion text 'All functionality that uses multipoint or path-based gestures for operation can be operated with a single pointer'",
+      "disputed": null,
       "outcomes": {
         "axe": "none",
         "kikori": "none",
@@ -1634,7 +1788,8 @@
       "expected": "fail",
       "title": "Property photo gallery changed only by swiping",
       "file": "cases/2-5-1/fail-swipe-only-photo-gallery.html",
-      "disputed": false,
+      "basis": "Success criterion text 'All functionality that uses multipoint or path-based gestures for operation can be operated with a single pointer without a path-based gesture'",
+      "disputed": null,
       "outcomes": {
         "axe": "none",
         "kikori": "none",
@@ -1647,7 +1802,8 @@
       "expected": "fail",
       "title": "Notifications archived only by swiping left",
       "file": "cases/2-5-1/fail-swipe-to-archive-only.html",
-      "disputed": false,
+      "basis": "Success criterion text 'can be operated with a single pointer without a path-based gesture'",
+      "disputed": null,
       "outcomes": {
         "axe": "none",
         "kikori": "none",
@@ -1660,7 +1816,8 @@
       "expected": "pass",
       "title": "Pinch-zoom floor plan with Zoom in and Zoom out buttons",
       "file": "cases/2-5-1/pass-pinch-floor-plan-with-zoom-buttons.html",
-      "disputed": false,
+      "basis": "G215 (providing controls to achieve the same result as path based or multipoint gestures)",
+      "disputed": null,
       "outcomes": {
         "axe": "none",
         "kikori": "none",
@@ -1673,7 +1830,8 @@
       "expected": "pass",
       "title": "Swipeable photo gallery with Previous and Next buttons",
       "file": "cases/2-5-1/pass-swipe-gallery-with-buttons.html",
-      "disputed": false,
+      "basis": "G215 (providing controls to achieve the same result as path based or multipoint gestures)",
+      "disputed": null,
       "outcomes": {
         "axe": "none",
         "kikori": "none",
@@ -1686,7 +1844,8 @@
       "expected": "pass",
       "title": "Swipe-to-archive notifications that also have Archive buttons",
       "file": "cases/2-5-1/pass-swipe-list-with-archive-buttons.html",
-      "disputed": false,
+      "basis": "G215 (providing controls to achieve the same result as path based or multipoint gestures)",
+      "disputed": null,
       "outcomes": {
         "axe": "none",
         "kikori": "none",
@@ -1699,7 +1858,8 @@
       "expected": "fail",
       "title": "File Delete buttons that act on pointerdown",
       "file": "cases/2-5-2/fail-delete-on-pointerdown.html",
-      "disputed": false,
+      "basis": "Success criterion text 'For functionality that can be operated using a single pointer, at least one of the following is true: No Down-Event, Abort or Undo, Up Reversal, Essential'",
+      "disputed": null,
       "outcomes": {
         "axe": "none",
         "kikori": "review",
@@ -1712,7 +1872,8 @@
       "expected": "fail",
       "title": "Place order button that charges the card on mousedown",
       "file": "cases/2-5-2/fail-place-order-on-mousedown.html",
-      "disputed": false,
+      "basis": "Success criterion text 'No Down-Event: The down-event of the pointer is not used to execute any part of the function'",
+      "disputed": null,
       "outcomes": {
         "axe": "none",
         "kikori": "review",
@@ -1725,7 +1886,8 @@
       "expected": "fail",
       "title": "Message Send button that sends on pointerdown",
       "file": "cases/2-5-2/fail-send-on-pointerdown.html",
-      "disputed": false,
+      "basis": "Success criterion text 'No Down-Event: The down-event of the pointer is not used to execute any part of the function'",
+      "disputed": null,
       "outcomes": {
         "axe": "none",
         "kikori": "review",
@@ -1738,7 +1900,8 @@
       "expected": "pass",
       "title": "Hold-to-show password button that reverses on release",
       "file": "cases/2-5-2/pass-hold-to-show-password-up-reversal.html",
-      "disputed": false,
+      "basis": "Success criterion text 'Up Reversal: The up-event reverses any outcome of the preceding down-event'",
+      "disputed": null,
       "outcomes": {
         "axe": "none",
         "kikori": "review",
@@ -1751,7 +1914,8 @@
       "expected": "pass",
       "title": "Piano keyboard that plays notes on pointerdown",
       "file": "cases/2-5-2/pass-piano-keys-essential.html",
-      "disputed": false,
+      "basis": "Success criterion text 'Essential: Completing the function on the down-event is essential' (Understanding 2.5.2 gives a piano keyboard emulator as an example)",
+      "disputed": null,
       "outcomes": {
         "axe": "none",
         "kikori": "review",
@@ -1764,7 +1928,8 @@
       "expected": "pass",
       "title": "Delete buttons with pressed styling on pointerdown and action on click",
       "file": "cases/2-5-2/pass-pointerdown-for-pressed-style-only.html",
-      "disputed": false,
+      "basis": "G212 (using native controls to ensure functionality is triggered on the up-event)",
+      "disputed": null,
       "outcomes": {
         "axe": "none",
         "kikori": "review",
@@ -1777,7 +1942,8 @@
       "expected": "fail",
       "title": "Task board where cards move between columns only by dragging",
       "file": "cases/2-5-7/fail-kanban-drag-only.html",
-      "disputed": false,
+      "basis": "Success criterion text 'All functionality that uses a dragging movement for operation can be achieved by a single pointer without dragging, unless dragging is essential'",
+      "disputed": null,
       "outcomes": {
         "axe": "none",
         "kikori": "review",
@@ -1790,7 +1956,8 @@
       "expected": "fail",
       "title": "Playlist reordered only by dragging a handle",
       "file": "cases/2-5-7/fail-playlist-reorder-drag-only.html",
-      "disputed": false,
+      "basis": "Success criterion text 'All functionality that uses a dragging movement for operation can be achieved by a single pointer without dragging'",
+      "disputed": null,
       "outcomes": {
         "axe": "none",
         "kikori": "none",
@@ -1803,7 +1970,8 @@
       "expected": "fail",
       "title": "Price slider that changes only by dragging its thumb",
       "file": "cases/2-5-7/fail-price-slider-thumb-drag-only.html",
-      "disputed": false,
+      "basis": "Success criterion text 'can be achieved by a single pointer without dragging'; G216 (providing single point activation for a control slider) is not provided",
+      "disputed": null,
       "outcomes": {
         "axe": "none",
         "kikori": "review",
@@ -1816,7 +1984,8 @@
       "expected": "pass",
       "title": "Draggable task cards that also have a Move to menu",
       "file": "cases/2-5-7/pass-kanban-drag-with-move-menu.html",
-      "disputed": false,
+      "basis": "Success criterion text 'can be achieved by a single pointer without dragging' (Understanding 2.5.7: a drag-and-drop interface with an alternative such as a menu)",
+      "disputed": null,
       "outcomes": {
         "axe": "none",
         "kikori": "none",
@@ -1829,7 +1998,8 @@
       "expected": "pass",
       "title": "Playlist with drag handles and Move up / Move down buttons",
       "file": "cases/2-5-7/pass-playlist-reorder-with-buttons.html",
-      "disputed": false,
+      "basis": "Success criterion text 'can be achieved by a single pointer without dragging'",
+      "disputed": null,
       "outcomes": {
         "axe": "none",
         "kikori": "none",
@@ -1842,7 +2012,8 @@
       "expected": "pass",
       "title": "Price slider that also responds to track clicks and step buttons",
       "file": "cases/2-5-7/pass-price-slider-track-click-and-buttons.html",
-      "disputed": false,
+      "basis": "G216 (providing single point activation for a control slider)",
+      "disputed": null,
       "outcomes": {
         "axe": "none",
         "kikori": "review",
@@ -1855,7 +2026,8 @@
       "expected": "fail",
       "title": "Pagination with 18 px page links 2 px apart",
       "file": "cases/2-5-8/fail-cramped-pagination-links.html",
-      "disputed": false,
+      "basis": "Success criterion text 'The size of the target for pointer inputs is at least 24 by 24 CSS pixels' (spacing exception not met)",
+      "disputed": null,
       "outcomes": {
         "axe": "none",
         "kikori": "fail",
@@ -1868,7 +2040,8 @@
       "expected": "fail",
       "title": "Star rating whose 18 px stars touch each other",
       "file": "cases/2-5-8/fail-small-adjacent-rating-stars.html",
-      "disputed": false,
+      "basis": "Success criterion text 'The size of the target for pointer inputs is at least 24 by 24 CSS pixels' (spacing exception not met)",
+      "disputed": null,
       "outcomes": {
         "axe": "none",
         "kikori": "fail",
@@ -1881,7 +2054,8 @@
       "expected": "fail",
       "title": "Formatting toolbar with 16 px buttons 2 px apart",
       "file": "cases/2-5-8/fail-tiny-toolbar-buttons.html",
-      "disputed": false,
+      "basis": "Success criterion text 'The size of the target for pointer inputs is at least 24 by 24 CSS pixels, except when: Spacing: Undersized targets ... are positioned so that if a 24 CSS pixel diameter circle is centered on the bounding box of each, the circles do not intersect another target or the circle for another undersized target'",
+      "disputed": null,
       "outcomes": {
         "axe": "none",
         "kikori": "fail",
@@ -1894,7 +2068,8 @@
       "expected": "pass",
       "title": "Help page with links inside sentences",
       "file": "cases/2-5-8/pass-inline-links-in-text.html",
-      "disputed": false,
+      "basis": "Success criterion exception 'Inline: The target is in a sentence or its size is otherwise constrained by the line-height of non-target text'",
+      "disputed": null,
       "outcomes": {
         "axe": "none",
         "kikori": "none",
@@ -1907,7 +2082,8 @@
       "expected": "pass",
       "title": "Unstyled native checkboxes at the browser's default size",
       "file": "cases/2-5-8/pass-native-checkboxes-user-agent-size.html",
-      "disputed": false,
+      "basis": "Success criterion exception 'User agent control: The size of the target is determined by the user agent and is not modified by the author'",
+      "disputed": null,
       "outcomes": {
         "axe": "none",
         "kikori": "none",
@@ -1920,7 +2096,8 @@
       "expected": "pass",
       "title": "20 px toolbar buttons with 8 px between them",
       "file": "cases/2-5-8/pass-small-toolbar-buttons-spaced.html",
-      "disputed": false,
+      "basis": "Success criterion exception 'Spacing: Undersized targets (those less than 24 by 24 CSS pixels) are positioned so that if a 24 CSS pixel diameter circle is centered on the bounding box of each, the circles do not intersect another target or the circle for another undersized target'",
+      "disputed": null,
       "outcomes": {
         "axe": "none",
         "kikori": "none",
@@ -1933,7 +2110,8 @@
       "expected": "fail",
       "title": "Help link that opens a modal dialog as soon as it is focused",
       "file": "cases/3-2-1/fail-focus-opens-modal-dialog.html",
-      "disputed": false,
+      "basis": "Success criterion text 'When any user interface component receives focus, it does not initiate a change of context' (opening a modal dialog and moving focus into it is a change of context)",
+      "disputed": null,
       "outcomes": {
         "axe": "none",
         "kikori": "none",
@@ -1946,7 +2124,8 @@
       "expected": "fail",
       "title": "Registration form that submits when the last field gets focus",
       "file": "cases/3-2-1/fail-form-submits-when-field-focused.html",
-      "disputed": false,
+      "basis": "Success criterion text 'When any user interface component receives focus, it does not initiate a change of context'",
+      "disputed": null,
       "outcomes": {
         "axe": "none",
         "kikori": "none",
@@ -1959,7 +2138,8 @@
       "expected": "fail",
       "title": "Report section links that navigate when they receive focus",
       "file": "cases/3-2-1/fail-section-link-navigates-on-focus.html",
-      "disputed": false,
+      "basis": "Success criterion text 'When any user interface component receives focus, it does not initiate a change of context'",
+      "disputed": null,
       "outcomes": {
         "axe": "none",
         "kikori": "none",
@@ -1972,7 +2152,8 @@
       "expected": "pass",
       "title": "Station field that lists recent stations when focused",
       "file": "cases/3-2-1/pass-combobox-suggestions-on-focus.html",
-      "disputed": false,
+      "basis": "Understanding 3.2.1 (opening a list of suggestions is a change of content, not of context); ARIA combobox pattern",
+      "disputed": null,
       "outcomes": {
         "axe": "none",
         "kikori": "none",
@@ -1985,7 +2166,8 @@
       "expected": "pass",
       "title": "Form fields that show a help hint when focused",
       "file": "cases/3-2-1/pass-hint-shown-on-focus.html",
-      "disputed": false,
+      "basis": "G107 (using activate rather than focus as a trigger for changes of context); Understanding 3.2.1 (a change of content that is not a change of context is allowed)",
+      "disputed": null,
       "outcomes": {
         "axe": "none",
         "kikori": "none",
@@ -1998,7 +2180,8 @@
       "expected": "pass",
       "title": "Product tabs that show their panel when focused",
       "file": "cases/3-2-1/pass-tabs-activate-on-focus.html",
-      "disputed": false,
+      "basis": "Understanding 3.2.1 (changes of content that are not changes of context, such as showing a tab panel, are allowed); ARIA tabs pattern with automatic activation",
+      "disputed": null,
       "outcomes": {
         "axe": "none",
         "kikori": "none",
@@ -2011,7 +2194,8 @@
       "expected": "fail",
       "title": "Country selector that reloads the page as soon as it changes",
       "file": "cases/3-2-2/fail-country-select-reloads-page.html",
-      "disputed": false,
+      "basis": "Success criterion text 'Changing the setting of any user interface component does not automatically cause a change of context unless the user has been advised of the behavior before using the component'",
+      "disputed": null,
       "outcomes": {
         "axe": "none",
         "kikori": "fail",
@@ -2024,7 +2208,8 @@
       "expected": "fail",
       "title": "Delivery option radios that jump to the payment step",
       "file": "cases/3-2-2/fail-delivery-radio-advances-step.html",
-      "disputed": false,
+      "basis": "Success criterion text 'Changing the setting of any user interface component does not automatically cause a change of context unless the user has been advised of the behavior before using the component'",
+      "disputed": null,
       "outcomes": {
         "axe": "none",
         "kikori": "none",
@@ -2037,7 +2222,8 @@
       "expected": "fail",
       "title": "Payment form that submits when the security code is complete",
       "file": "cases/3-2-2/fail-payment-submits-on-last-digit.html",
-      "disputed": false,
+      "basis": "F36",
+      "disputed": null,
       "outcomes": {
         "axe": "none",
         "kikori": "none",
@@ -2050,7 +2236,8 @@
       "expected": "pass",
       "title": "Country selector that warns before the control that it reloads the page",
       "file": "cases/3-2-2/pass-country-select-advised-beforehand.html",
-      "disputed": false,
+      "basis": "G13 (describing what will happen before a change to a form control that causes a change of context to occur is made)",
+      "disputed": null,
       "outcomes": {
         "axe": "none",
         "kikori": "fail",
@@ -2063,7 +2250,8 @@
       "expected": "pass",
       "title": "Country selector that only applies when its button is pressed",
       "file": "cases/3-2-2/pass-country-select-with-button.html",
-      "disputed": false,
+      "basis": "G80 (providing a submit button to initiate a change of context)",
+      "disputed": null,
       "outcomes": {
         "axe": "none",
         "kikori": "none",
@@ -2076,7 +2264,8 @@
       "expected": "pass",
       "title": "Event filter that updates the list in place",
       "file": "cases/3-2-2/pass-filter-select-updates-list.html",
-      "disputed": false,
+      "basis": "Understanding 3.2.2 (a change of content that is not a change of context is allowed)",
+      "disputed": null,
       "outcomes": {
         "axe": "none",
         "kikori": "none",
@@ -2089,7 +2278,8 @@
       "expected": "fail",
       "title": "Sign-in form with an arithmetic puzzle",
       "file": "cases/3-3-8/fail-arithmetic-security-check.html",
-      "disputed": false,
+      "basis": "Success criterion text 'A cognitive function test (such as remembering a password or solving a puzzle) is not required for any step in an authentication process' (the definition lists performing calculations)",
+      "disputed": null,
       "outcomes": {
         "axe": "none",
         "kikori": "review",
@@ -2102,7 +2292,8 @@
       "expected": "fail",
       "title": "Sign-in step asking for the 2nd, 5th and 7th characters of a memorable word",
       "file": "cases/3-3-8/fail-memorable-word-characters.html",
-      "disputed": true,
+      "basis": "Success criterion text 'A cognitive function test (such as remembering a password or solving a puzzle) is not required for any step in an authentication process' (definition of cognitive function test: 'memorization ... manipulation ... transcription')",
+      "disputed": "Asking for some characters of a memorable word is judged a cognitive function test here. The Understanding document does not name this pattern.",
       "outcomes": {
         "axe": "none",
         "kikori": "review",
@@ -2115,7 +2306,8 @@
       "expected": "fail",
       "title": "Sign-in form that blocks pasting into the password field",
       "file": "cases/3-3-8/fail-password-paste-blocked.html",
-      "disputed": false,
+      "basis": "Success criterion text 'A cognitive function test (such as remembering a password or solving a puzzle) is not required for any step in an authentication process unless that step provides ... Mechanism: A mechanism is available to assist the user in completing the cognitive function test'",
+      "disputed": null,
       "outcomes": {
         "axe": "none",
         "kikori": "fail",
@@ -2128,7 +2320,8 @@
       "expected": "pass",
       "title": "Passwordless sign-in by emailed link",
       "file": "cases/3-3-8/pass-email-link-sign-in.html",
-      "disputed": false,
+      "basis": "Success criterion text 'A cognitive function test ... is not required for any step in an authentication process' (Understanding 3.3.8: email link authentication)",
+      "disputed": null,
       "outcomes": {
         "axe": "none",
         "kikori": "none",
@@ -2141,7 +2334,8 @@
       "expected": "pass",
       "title": "Username and password form that allows paste and password managers",
       "file": "cases/3-3-8/pass-password-allows-paste-and-autofill.html",
-      "disputed": false,
+      "basis": "Success criterion text 'Mechanism: A mechanism is available to assist the user in completing the cognitive function test' (Understanding 3.3.8: allowing password managers and paste)",
+      "disputed": null,
       "outcomes": {
         "axe": "none",
         "kikori": "none",
@@ -2154,7 +2348,8 @@
       "expected": "pass",
       "title": "Six-box one-time code entry that accepts paste and autofill",
       "file": "cases/3-3-8/pass-split-code-with-paste.html",
-      "disputed": false,
+      "basis": "Success criterion 'Mechanism' option; Understanding 3.3.8 (a code sent to the user's device meets the criterion when the user can copy and paste it or the device can fill it in)",
+      "disputed": null,
       "outcomes": {
         "axe": "none",
         "kikori": "none",
@@ -2167,7 +2362,8 @@
       "expected": "fail",
       "title": "Warning icon with no text appears beside a field when it is left",
       "file": "cases/3-3-1/fail-error-icon-without-text-on-blur.html",
-      "disputed": false,
+      "basis": "3.3.1: 'the error is described to the user in text'",
+      "disputed": null,
       "outcomes": {
         "axe": "none",
         "kikori": "none",
@@ -2180,7 +2376,8 @@
       "expected": "fail",
       "title": "Invalid fields are marked only by a red border",
       "file": "cases/3-3-1/fail-error-shown-by-colour-only.html",
-      "disputed": false,
+      "basis": "3.3.1: 'the item that is in error is identified and the error is described to the user in text'",
+      "disputed": null,
       "outcomes": {
         "axe": "none",
         "kikori": "none",
@@ -2193,7 +2390,8 @@
       "expected": "fail",
       "title": "Only a generic failure message, the field in error is not identified",
       "file": "cases/3-3-1/fail-generic-message-field-not-identified.html",
-      "disputed": false,
+      "basis": "3.3.1: 'the item that is in error is identified'",
+      "disputed": null,
       "outcomes": {
         "axe": "none",
         "kikori": "none",
@@ -2206,7 +2404,8 @@
       "expected": "pass",
       "title": "Leaving an invalid field shows a red border plus a text message in a role=alert region",
       "file": "cases/3-3-1/pass-blur-error-text-in-alert-with-red-border.html",
-      "disputed": false,
+      "basis": "ARIA19 (role=alert to identify errors) with G85; 3.3.1 'described to the user in text'",
+      "disputed": null,
       "outcomes": {
         "axe": "none",
         "kikori": "none",
@@ -2219,7 +2418,8 @@
       "expected": "pass",
       "title": "Error summary at the top lists each field and its error as links",
       "file": "cases/3-3-1/pass-error-summary-with-links-to-fields.html",
-      "disputed": false,
+      "basis": "G139 (mechanism to jump to errors) with G83/G85 text descriptions; 3.3.1 'identified and described in text'",
+      "disputed": null,
       "outcomes": {
         "axe": "none",
         "kikori": "none",
@@ -2232,7 +2432,8 @@
       "expected": "pass",
       "title": "Each invalid field gets a text error linked with aria-describedby",
       "file": "cases/3-3-1/pass-text-errors-tied-with-aria-describedby.html",
-      "disputed": false,
+      "basis": "ARIA21 (aria-invalid) with SCR32 (adding error text via the DOM); 3.3.1 'identified and described in text'",
+      "disputed": null,
       "outcomes": {
         "axe": "none",
         "kikori": "none",
@@ -2245,7 +2446,8 @@
       "expected": "fail",
       "title": "Malformed email address rejected with 'not valid' only",
       "file": "cases/3-3-3/fail-email-format-error-without-suggestion.html",
-      "disputed": true,
+      "basis": "3.3.3: 'suggestions for correction are known, then suggestions are provided to the user'",
+      "disputed": "Whether 'Email address is not valid.' already tells the user what to fix is a matter of reading. The two other 3.3.3 failures, which withhold a known range, are clearer.",
       "outcomes": {
         "axe": "none",
         "kikori": "none",
@@ -2258,7 +2460,8 @@
       "expected": "fail",
       "title": "Out-of-range quantity rejected without saying the allowed range",
       "file": "cases/3-3-3/fail-quantity-range-not-suggested.html",
-      "disputed": false,
+      "basis": "3.3.3: 'suggestions for correction are known, then suggestions are provided to the user'",
+      "disputed": null,
       "outcomes": {
         "axe": "none",
         "kikori": "none",
@@ -2271,7 +2474,8 @@
       "expected": "fail",
       "title": "Time outside collection hours rejected without saying which hours are available",
       "file": "cases/3-3-3/fail-unavailable-time-without-alternatives.html",
-      "disputed": false,
+      "basis": "3.3.3: 'suggestions for correction are known, then suggestions are provided to the user'",
+      "disputed": null,
       "outcomes": {
         "axe": "none",
         "kikori": "none",
@@ -2284,7 +2488,8 @@
       "expected": "pass",
       "title": "Date error explains the expected format with an example",
       "file": "cases/3-3-3/pass-date-error-gives-format-and-example.html",
-      "disputed": false,
+      "basis": "G85 (text description when input falls outside the required format or values); G177-style suggested correction",
+      "disputed": null,
       "outcomes": {
         "axe": "none",
         "kikori": "none",
@@ -2297,7 +2502,8 @@
       "expected": "pass",
       "title": "Out-of-range quantity error states the allowed range",
       "file": "cases/3-3-3/pass-quantity-range-suggested.html",
-      "disputed": false,
+      "basis": "G85 (text description when input falls outside the required format or values)",
+      "disputed": null,
       "outcomes": {
         "axe": "none",
         "kikori": "none",
@@ -2310,7 +2516,8 @@
       "expected": "pass",
       "title": "Failed sign-in does not say which credential is wrong (security exception)",
       "file": "cases/3-3-3/pass-sign-in-failure-withholds-hint-for-security.html",
-      "disputed": false,
+      "basis": "3.3.3 exception: 'unless it would jeopardize the security or purpose of the content'",
+      "disputed": null,
       "outcomes": {
         "axe": "none",
         "kikori": "none",
@@ -2323,7 +2530,8 @@
       "expected": "fail",
       "title": "Bank payment is sent on a single submit with no check, review or undo",
       "file": "cases/3-3-4/fail-bank-transfer-sent-immediately.html",
-      "disputed": false,
+      "basis": "3.3.4: none of 'Reversible', 'Checked' or 'Confirmed' is provided for a financial transaction",
+      "disputed": null,
       "outcomes": {
         "axe": "none",
         "kikori": "none",
@@ -2336,7 +2544,8 @@
       "expected": "fail",
       "title": "Stored address is deleted permanently by one click with no confirmation or undo",
       "file": "cases/3-3-4/fail-saved-address-deleted-on-one-click.html",
-      "disputed": false,
+      "basis": "3.3.4: deleting 'user-controllable data in data storage systems' without 'Reversible', 'Checked' or 'Confirmed'",
+      "disputed": null,
       "outcomes": {
         "axe": "none",
         "kikori": "none",
@@ -2349,7 +2558,8 @@
       "expected": "fail",
       "title": "Test responses are recorded finally on one click, even when unanswered",
       "file": "cases/3-3-4/fail-test-answers-submitted-with-no-review.html",
-      "disputed": false,
+      "basis": "3.3.4: submitting 'user test responses' without 'Reversible', 'Checked' or 'Confirmed'",
+      "disputed": null,
       "outcomes": {
         "axe": "none",
         "kikori": "none",
@@ -2362,7 +2572,8 @@
       "expected": "pass",
       "title": "Bank payment has a review step with Change and Confirm before it is sent",
       "file": "cases/3-3-4/pass-bank-transfer-review-and-confirm-step.html",
-      "disputed": false,
+      "basis": "G98 (ability to review and correct answers before submitting); 3.3.4 'Confirmed'",
+      "disputed": null,
       "outcomes": {
         "axe": "none",
         "kikori": "none",
@@ -2375,7 +2586,8 @@
       "expected": "pass",
       "title": "Deleted address moves to a 'Recently deleted' list where it can be restored",
       "file": "cases/3-3-4/pass-saved-address-delete-can-be-restored.html",
-      "disputed": false,
+      "basis": "G99 (ability to recover deleted information); 3.3.4 'Reversible'",
+      "disputed": null,
       "outcomes": {
         "axe": "none",
         "kikori": "none",
@@ -2388,7 +2600,8 @@
       "expected": "pass",
       "title": "Test responses are shown in a confirmation dialog before final submission",
       "file": "cases/3-3-4/pass-test-answers-confirm-dialog-before-submit.html",
-      "disputed": false,
+      "basis": "3.3.4 'Confirmed': 'A mechanism is available for reviewing, confirming, and correcting information before finalizing the submission'",
+      "disputed": null,
       "outcomes": {
         "axe": "none",
         "kikori": "none",
@@ -2401,7 +2614,8 @@
       "expected": "fail",
       "title": "'Added to basket' message is written into a plain div",
       "file": "cases/4-1-3/fail-basket-message-in-plain-div.html",
-      "disputed": false,
+      "basis": "F103 (status messages that cannot be programmatically determined through role or properties)",
+      "disputed": null,
       "outcomes": {
         "axe": "none",
         "kikori": "review",
@@ -2414,7 +2628,8 @@
       "expected": "fail",
       "title": "Export progress and completion messages sit in an element with aria-live=off",
       "file": "cases/4-1-3/fail-export-progress-with-aria-live-off.html",
-      "disputed": false,
+      "basis": "F103 (status messages that cannot be programmatically determined through role or properties)",
+      "disputed": null,
       "outcomes": {
         "axe": "none",
         "kikori": "review",
@@ -2427,7 +2642,8 @@
       "expected": "fail",
       "title": "Number of filter results is updated in a paragraph with no role or live property",
       "file": "cases/4-1-3/fail-result-count-updated-in-plain-paragraph.html",
-      "disputed": false,
+      "basis": "F103 (status messages that cannot be programmatically determined through role or properties)",
+      "disputed": null,
       "outcomes": {
         "axe": "none",
         "kikori": "judgment",
@@ -2440,7 +2656,8 @@
       "expected": "pass",
       "title": "'Added to basket' message is written into an existing role=status region",
       "file": "cases/4-1-3/pass-basket-message-in-role-status.html",
-      "disputed": false,
+      "basis": "ARIA22 (using role=status to present status messages)",
+      "disputed": null,
       "outcomes": {
         "axe": "none",
         "kikori": "judgment",
@@ -2453,7 +2670,8 @@
       "expected": "pass",
       "title": "Calculated result is written into an output element (implicit status role)",
       "file": "cases/4-1-3/pass-calculated-price-in-output-element.html",
-      "disputed": false,
+      "basis": "ARIA22 by way of the HTML output element, whose implicit role is status",
+      "disputed": null,
       "outcomes": {
         "axe": "none",
         "kikori": "judgment",
@@ -2466,7 +2684,8 @@
       "expected": "pass",
       "title": "Confirmation replaces the form and receives focus; no live region is used",
       "file": "cases/4-1-3/pass-confirmation-receives-focus-no-live-region.html",
-      "disputed": false,
+      "basis": "4.1.3 applies to status messages presented 'without receiving focus'; a message that takes focus is a change of context, not a status message",
+      "disputed": null,
       "outcomes": {
         "axe": "none",
         "kikori": "judgment",
@@ -2479,7 +2698,8 @@
       "expected": "pass",
       "title": "Number of filter results is in a paragraph with aria-live=polite and no role",
       "file": "cases/4-1-3/pass-result-count-in-aria-live-polite-paragraph.html",
-      "disputed": false,
+      "basis": "4.1.3: 'programmatically determined through role or properties' (aria-live property without a role)",
+      "disputed": null,
       "outcomes": {
         "axe": "none",
         "kikori": "judgment",
@@ -2492,7 +2712,8 @@
       "expected": "fail",
       "title": "Seat hold can be extended, but the warning comes only 5 seconds before expiry",
       "file": "cases/2-2-1/fail-extend-warning-only-5-seconds-before-expiry.html",
-      "disputed": false,
+      "basis": "2.2.1 'Extend': 'the user is warned before time expires and given at least 20 seconds to extend the time limit'",
+      "disputed": null,
       "outcomes": {
         "axe": "none",
         "kikori": "none",
@@ -2505,7 +2726,8 @@
       "expected": "fail",
       "title": "Script redirects to another page after 10 seconds with no way to stop it",
       "file": "cases/2-2-1/fail-script-redirect-after-10-seconds.html",
-      "disputed": false,
+      "basis": "2.2.1: time-limited redirect (script equivalent of F40, meta redirect with a time limit) with none of 'Turn off', 'Adjust' or 'Extend'",
+      "disputed": null,
       "outcomes": {
         "axe": "none",
         "kikori": "none",
@@ -2518,7 +2740,8 @@
       "expected": "fail",
       "title": "Session ends 15 seconds after load with no warning and no way to extend",
       "file": "cases/2-2-1/fail-session-ends-after-15-seconds-without-warning.html",
-      "disputed": false,
+      "basis": "2.2.1: a time limit set by the content with none of 'Turn off', 'Adjust' or 'Extend'",
+      "disputed": null,
       "outcomes": {
         "axe": "none",
         "kikori": "none",
@@ -2531,7 +2754,8 @@
       "expected": "pass",
       "title": "Live auction lot closes after a 20 second countdown (real-time exception)",
       "file": "cases/2-2-1/pass-live-auction-countdown-real-time-exception.html",
-      "disputed": false,
+      "basis": "2.2.1 'Real-time Exception': 'The time limit is a required part of a real-time event (for example, an auction), and no alternative to the time limit is possible'",
+      "disputed": null,
       "outcomes": {
         "axe": "none",
         "kikori": "none",
@@ -2544,7 +2768,8 @@
       "expected": "pass",
       "title": "Session timeout warns 25 seconds before expiry and can be extended without limit",
       "file": "cases/2-2-1/pass-session-warning-with-extend-25-seconds.html",
-      "disputed": false,
+      "basis": "SCR16 (script that warns the user a time limit is about to expire); 2.2.1 'Extend': warned before time expires and given at least 20 seconds to extend with a simple action, at least ten times",
+      "disputed": null,
       "outcomes": {
         "axe": "none",
         "kikori": "none",
@@ -2557,7 +2782,8 @@
       "expected": "pass",
       "title": "Script signs the user out after 21 hours (20 hour exception)",
       "file": "cases/2-2-1/pass-sign-out-after-21-hours.html",
-      "disputed": false,
+      "basis": "2.2.1 '20 Hour Exception': 'The time limit is longer than 20 hours'",
+      "disputed": null,
       "outcomes": {
         "axe": "none",
         "kikori": "none",
@@ -2570,7 +2796,8 @@
       "expected": "pass",
       "title": "Quiz time limit can be turned off before the quiz starts",
       "file": "cases/2-2-1/pass-timer-can-be-turned-off-before-starting.html",
-      "disputed": false,
+      "basis": "G198 (providing a way for the user to turn the time limit off); 2.2.1 'Turn off: The user is allowed to turn off the time limit before encountering it'",
+      "disputed": null,
       "outcomes": {
         "axe": "none",
         "kikori": "none",
@@ -2583,7 +2810,8 @@
       "expected": "fail",
       "title": "Canvas redraws a full-width lightning strobe about six times a second",
       "file": "cases/2-3-1/fail-canvas-strobe-white-on-dark.html",
-      "disputed": false,
+      "basis": "2.3.1: content that 'flashes more than three times in any one second period' above the general flash threshold",
+      "disputed": null,
       "outcomes": {
         "axe": "none",
         "kikori": "judgment",
@@ -2596,7 +2824,8 @@
       "expected": "fail",
       "title": "Large banner flashes black/white five times a second by CSS animation",
       "file": "cases/2-3-1/fail-css-animation-large-banner-5-flashes-per-second.html",
-      "disputed": false,
+      "basis": "2.3.1: content that 'flashes more than three times in any one second period' above the general flash threshold (G19 is the technique it violates)",
+      "disputed": null,
       "outcomes": {
         "axe": "none",
         "kikori": "review",
@@ -2609,7 +2838,8 @@
       "expected": "fail",
       "title": "Script switches a large panel between yellow and navy every 100 ms",
       "file": "cases/2-3-1/fail-script-toggles-large-panel-yellow-navy.html",
-      "disputed": false,
+      "basis": "2.3.1: content that 'flashes more than three times in any one second period' above the general flash threshold",
+      "disputed": null,
       "outcomes": {
         "axe": "none",
         "kikori": "none",
@@ -2622,7 +2852,8 @@
       "expected": "pass",
       "title": "Canvas flickers six times a second between two close greys",
       "file": "cases/2-3-1/pass-canvas-low-contrast-flicker.html",
-      "disputed": false,
+      "basis": "2.3.1 general flash definition: a flash needs 'opposing changes in relative luminance of 10% or more of the maximum relative luminance'",
+      "disputed": null,
       "outcomes": {
         "axe": "none",
         "kikori": "judgment",
@@ -2635,7 +2866,8 @@
       "expected": "pass",
       "title": "Large banner flashes black/white twice a second by CSS animation",
       "file": "cases/2-3-1/pass-css-animation-large-banner-2-flashes-per-second.html",
-      "disputed": false,
+      "basis": "G19 (ensuring that no component of the content flashes more than three times in any 1-second period)",
+      "disputed": null,
       "outcomes": {
         "axe": "none",
         "kikori": "none",
@@ -2648,7 +2880,8 @@
       "expected": "pass",
       "title": "A 12 by 12 pixel 'live' dot flashes five times a second",
       "file": "cases/2-3-1/pass-small-indicator-flashes-fast.html",
-      "disputed": false,
+      "basis": "G176 (keeping the flashing area small enough); 2.3.1 general flash threshold allows flashing whose combined area is under 25% of any 10 degree visual field",
+      "disputed": null,
       "outcomes": {
         "axe": "none",
         "kikori": "review",
@@ -2661,7 +2894,8 @@
       "expected": "fail",
       "title": "Cards lift, zoom and tilt on hover or focus with no way to disable it",
       "file": "cases/2-3-3/fail-hover-card-zoom-and-tilt-ignores-reduced-motion.html",
-      "disputed": false,
+      "basis": "2.3.3: 'Motion animation triggered by interaction can be disabled' (C39 prefers-reduced-motion is the technique not applied)",
+      "disputed": null,
       "outcomes": {
         "axe": "none",
         "kikori": "none",
@@ -2674,7 +2908,8 @@
       "expected": "fail",
       "title": "Parallax layers move with scrolling and cannot be turned off",
       "file": "cases/2-3-3/fail-parallax-scroll-ignores-reduced-motion.html",
-      "disputed": false,
+      "basis": "2.3.3: 'Motion animation triggered by interaction can be disabled' (C39 prefers-reduced-motion is the technique not applied)",
+      "disputed": null,
       "outcomes": {
         "axe": "none",
         "kikori": "none",
@@ -2687,7 +2922,8 @@
       "expected": "fail",
       "title": "Sections fly in from the side as they scroll into view, with no way to disable it",
       "file": "cases/2-3-3/fail-scroll-reveal-slide-in-ignores-reduced-motion.html",
-      "disputed": false,
+      "basis": "2.3.3: 'Motion animation triggered by interaction can be disabled' (C39 prefers-reduced-motion is the technique not applied)",
+      "disputed": null,
       "outcomes": {
         "axe": "none",
         "kikori": "none",
@@ -2700,7 +2936,8 @@
       "expected": "pass",
       "title": "Card hover zoom is removed inside a prefers-reduced-motion media query",
       "file": "cases/2-3-3/pass-hover-card-zoom-removed-by-media-query.html",
-      "disputed": false,
+      "basis": "C39 (using the CSS prefers-reduced-motion query to prevent motion)",
+      "disputed": null,
       "outcomes": {
         "axe": "none",
         "kikori": "none",
@@ -2713,7 +2950,8 @@
       "expected": "pass",
       "title": "Cards fade their colours on hover; nothing moves and no reduced-motion rule exists",
       "file": "cases/2-3-3/pass-hover-colour-fade-is-not-motion.html",
-      "disputed": false,
+      "basis": "2.3.3 definition of motion animation: 'addition of steps between conditions to create the illusion of movement' - colour, blur and opacity changes are excluded",
+      "disputed": null,
       "outcomes": {
         "axe": "none",
         "kikori": "none",
@@ -2726,7 +2964,8 @@
       "expected": "pass",
       "title": "Parallax layers stop moving when prefers-reduced-motion is set",
       "file": "cases/2-3-3/pass-parallax-scroll-disabled-by-reduced-motion.html",
-      "disputed": false,
+      "basis": "C39 (using the CSS prefers-reduced-motion query to prevent motion), applied through matchMedia in script",
+      "disputed": null,
       "outcomes": {
         "axe": "none",
         "kikori": "none",
@@ -2739,7 +2978,8 @@
       "expected": "pass",
       "title": "Scroll slide-in ignores prefers-reduced-motion but an on-page checkbox turns it off",
       "file": "cases/2-3-3/pass-scroll-reveal-with-on-page-off-switch.html",
-      "disputed": false,
+      "basis": "2.3.3: 'Motion animation triggered by interaction can be disabled' - by a mechanism in the content rather than the user-agent preference",
+      "disputed": null,
       "outcomes": {
         "axe": "none",
         "kikori": "none",
@@ -2752,7 +2992,8 @@
       "expected": "fail",
       "title": "Audio element autoplays a looping 5 second tone with no controls",
       "file": "cases/1-4-2/fail-autoplay-audio-element-without-controls.html",
-      "disputed": false,
+      "basis": "F93 (no way to pause or stop an HTML5 media element that autoplays) / F23 (sound longer than 3 seconds with no mechanism to turn it off)",
+      "disputed": null,
       "outcomes": {
         "axe": "review",
         "kikori": "fail",
@@ -2765,7 +3006,8 @@
       "expected": "fail",
       "title": "Script creates and plays an 8 second sound on load with no control",
       "file": "cases/1-4-2/fail-script-plays-8-second-audio-on-load.html",
-      "disputed": false,
+      "basis": "F23 (playing a sound longer than 3 seconds where there is no mechanism to turn it off)",
+      "disputed": null,
       "outcomes": {
         "axe": "none",
         "kikori": "none",
@@ -2778,7 +3020,8 @@
       "expected": "fail",
       "title": "A 1.5 second chime is looped, so sound plays continuously with no control",
       "file": "cases/1-4-2/fail-short-clip-looped-continuously.html",
-      "disputed": false,
+      "basis": "F23 (playing a sound longer than 3 seconds where there is no mechanism to turn it off)",
+      "disputed": null,
       "outcomes": {
         "axe": "review",
         "kikori": "fail",
@@ -2791,7 +3034,8 @@
       "expected": "pass",
       "title": "Sound starts only when the user presses Play",
       "file": "cases/1-4-2/pass-audio-plays-only-when-user-presses-play.html",
-      "disputed": false,
+      "basis": "G171 (playing sounds only on user request); 1.4.2 applies only to audio that 'plays automatically'",
+      "disputed": null,
       "outcomes": {
         "axe": "none",
         "kikori": "none",
@@ -2804,7 +3048,8 @@
       "expected": "pass",
       "title": "Autoplaying looping audio has native player controls directly under the heading",
       "file": "cases/1-4-2/pass-autoplay-audio-with-native-controls-at-top.html",
-      "disputed": false,
+      "basis": "G170 (control near the beginning of the page that turns off sounds that play automatically)",
+      "disputed": null,
       "outcomes": {
         "axe": "none",
         "kikori": "none",
@@ -2817,7 +3062,8 @@
       "expected": "pass",
       "title": "A 1.5 second chime plays once on load",
       "file": "cases/1-4-2/pass-chime-shorter-than-3-seconds-plays-once.html",
-      "disputed": false,
+      "basis": "G60 (playing a sound that turns off automatically within three seconds)",
+      "disputed": null,
       "outcomes": {
         "axe": "none",
         "kikori": "none",
@@ -2830,7 +3076,8 @@
       "expected": "pass",
       "title": "Autoplaying video has an audio track but is muted",
       "file": "cases/1-4-2/pass-muted-autoplay-video-with-audio-track.html",
-      "disputed": false,
+      "basis": "1.4.2 applies to 'audio on a Web page [that] plays automatically'; a muted autoplay video produces no audio",
+      "disputed": null,
       "outcomes": {
         "axe": "none",
         "kikori": "none",
@@ -2843,7 +3090,8 @@
       "expected": "pass",
       "title": "Script-played looping sound with a 'Pause background sound' button as the first control",
       "file": "cases/1-4-2/pass-script-audio-with-pause-button-first-on-page.html",
-      "disputed": false,
+      "basis": "G170 (control near the beginning of the page that turns off sounds that play automatically)",
+      "disputed": null,
       "outcomes": {
         "axe": "none",
         "kikori": "none",
@@ -2856,7 +3104,8 @@
       "expected": "fail",
       "title": "Dialog opened by a button contains icon-only buttons with no accessible name",
       "file": "cases/4-1-2-opened/fail-dialog-icon-buttons-without-names.html",
-      "disputed": false,
+      "basis": "4.1.2: 'the name and role can be programmatically determined' (F68-type missing name on a control)",
+      "disputed": null,
       "outcomes": {
         "axe": "none",
         "kikori": "none",
@@ -2869,7 +3118,8 @@
       "expected": "fail",
       "title": "Menu opened by a button is built from focusable divs with no role",
       "file": "cases/4-1-2-opened/fail-opened-menu-items-are-divs-without-role.html",
-      "disputed": false,
+      "basis": "F59 (using script to make div or span a user interface control without providing a role)",
+      "disputed": null,
       "outcomes": {
         "axe": "none",
         "kikori": "none",
@@ -2882,7 +3132,8 @@
       "expected": "fail",
       "title": "Switches in a panel opened by a button never update aria-checked",
       "file": "cases/4-1-2-opened/fail-opened-switches-state-not-exposed.html",
-      "disputed": false,
+      "basis": "4.1.2: 'states, properties, and values that can be set by the user can be programmatically set' and determined; notification of changes is available",
+      "disputed": null,
       "outcomes": {
         "axe": "none",
         "kikori": "none",
@@ -2895,7 +3146,8 @@
       "expected": "pass",
       "title": "Dialog opened by a button contains icon-only buttons named with aria-label and hidden text",
       "file": "cases/4-1-2-opened/pass-dialog-icon-buttons-named.html",
-      "disputed": false,
+      "basis": "ARIA14 (aria-label to provide an invisible label) and visually hidden text; 4.1.2 name and role determinable",
+      "disputed": null,
       "outcomes": {
         "axe": "none",
         "kikori": "none",
@@ -2908,7 +3160,8 @@
       "expected": "pass",
       "title": "Disclosure opened by a button contains native buttons in a list, with no ARIA menu roles",
       "file": "cases/4-1-2-opened/pass-opened-list-of-native-buttons-without-menu-roles.html",
-      "disputed": false,
+      "basis": "H91 (using HTML form controls and links); 4.1.2 does not require menu roles when native controls are used",
+      "disputed": null,
       "outcomes": {
         "axe": "none",
         "kikori": "none",
@@ -2921,7 +3174,8 @@
       "expected": "pass",
       "title": "Switches in a panel opened by a button keep aria-checked in step with the visual state",
       "file": "cases/4-1-2-opened/pass-opened-switches-state-updated.html",
-      "disputed": false,
+      "basis": "ARIA5-style use of WAI-ARIA state attributes to expose the state of a custom control; 4.1.2 states programmatically determinable",
+      "disputed": null,
       "outcomes": {
         "axe": "none",
         "kikori": "none",
@@ -2934,7 +3188,8 @@
       "expected": "fail",
       "title": "Full-width spaces inserted inside Japanese words to even out label widths",
       "file": "cases/1-3-2-ja/fail-fullwidth-spaces-inside-words.html",
-      "disputed": false,
+      "basis": "F32 (using white space characters to control spacing within a word)",
+      "disputed": null,
       "outcomes": {
         "axe": "none",
         "kikori": "judgment",
@@ -2947,7 +3202,8 @@
       "expected": "fail",
       "title": "Half-width spaces between every character of Japanese headings",
       "file": "cases/1-3-2-ja/fail-halfwidth-spaces-between-characters.html",
-      "disputed": false,
+      "basis": "F32 (using white space characters to control spacing within a word)",
+      "disputed": null,
       "outcomes": {
         "axe": "none",
         "kikori": "judgment",
@@ -2960,7 +3216,8 @@
       "expected": "fail",
       "title": "Vertical heading faked by putting a line break after every character",
       "file": "cases/1-3-2-ja/fail-one-character-per-line-with-br.html",
-      "disputed": true,
+      "basis": "1.3.2 'a correct reading sequence can be programmatically determined'; same defect as F32 with line breaks in place of spaces",
+      "disputed": "WCAG's failure F32 is about white space inside a word. Splitting a word with line breaks is the same defect only by analogy, and the characters stay in the right order, so reviewers can disagree.",
       "outcomes": {
         "axe": "none",
         "kikori": "judgment",
@@ -2973,7 +3230,8 @@
       "expected": "pass",
       "title": "Labels of different lengths evened out with text-align-last: justify",
       "file": "cases/1-3-2-ja/pass-justified-labels-with-text-align-last.html",
-      "disputed": false,
+      "basis": "C8-equivalent CSS presentation (text-align-last / text-justify) instead of F32 white space",
+      "disputed": null,
       "outcomes": {
         "axe": "none",
         "kikori": "judgment",
@@ -2986,7 +3244,8 @@
       "expected": "pass",
       "title": "Same spaced-out look produced with CSS letter-spacing",
       "file": "cases/1-3-2-ja/pass-letter-spacing-instead-of-spaces.html",
-      "disputed": false,
+      "basis": "C8 (using CSS letter-spacing to control spacing within a word)",
+      "disputed": null,
       "outcomes": {
         "axe": "none",
         "kikori": "judgment",
@@ -2999,7 +3258,8 @@
       "expected": "pass",
       "title": "Full-width spaces used legitimately between family and given names and address parts",
       "file": "cases/1-3-2-ja/pass-spaces-between-words-and-names.html",
-      "disputed": false,
+      "basis": "F32 concerns spacing 'within a word'; spaces that separate words do not break the reading sequence",
+      "disputed": null,
       "outcomes": {
         "axe": "none",
         "kikori": "judgment",
@@ -3012,7 +3272,8 @@
       "expected": "pass",
       "title": "Vertical heading produced with CSS writing-mode",
       "file": "cases/1-3-2-ja/pass-vertical-heading-with-writing-mode.html",
-      "disputed": false,
+      "basis": "C8-equivalent CSS presentation (writing-mode: vertical-rl) instead of breaking the word in the markup",
+      "disputed": null,
       "outcomes": {
         "axe": "none",
         "kikori": "judgment",
