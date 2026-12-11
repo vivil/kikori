@@ -7,7 +7,7 @@
 // The pages are in benchmarks/operated/cases and are listed, with the expected outcome of each, in
 // benchmarks/operated/manifest-*.json. They were written for this benchmark from the text of WCAG 2.2,
 // by an author who did not see kikori's code. They are served from a local HTTP server.
-import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { createRequire } from "node:module";
 import path from "node:path";
@@ -16,6 +16,8 @@ const require = createRequire(import.meta.url);
 const args = process.argv.slice(2);
 const option = (name, fallback) => (args.includes(name) ? args[args.indexOf(name) + 1] : fallback);
 const out = path.resolve(option("--out", "docs"));
+// Made before the measurement, so that a missing folder does not lose a finished run.
+mkdirSync(out, { recursive: true });
 const only = option("--case", null);
 const jobs = Number(option("--jobs", "3"));
 const verbose = args.includes("--verbose");
@@ -183,17 +185,36 @@ function totals(list) {
 }
 
 function report(data) {
-  const label = { fail: "reported", review: "flagged for review", judgment: "asks for a judgment", none: "nothing", error: "error" };
+  const TOOLS = [
+    ["axe", "axe-core alone"],
+    ["kikori", "kikori"],
+    ["experimental", "kikori + experimental checks"],
+  ];
+  const label = { fail: "reported", review: "flagged", judgment: "asks for a judgment", none: "nothing", error: "error" };
   const verdict = (entry, tool) => {
     const outcome = entry[tool].outcome;
     if (outcome === "error") return "error";
-    if (entry.expected === "fail") return outcome === "fail" ? "right" : outcome === "none" ? "missed" : "not decided";
-    return outcome === "fail" ? "false alarm" : outcome === "none" ? "right" : "not decided";
+    if (entry.expected === "fail") return outcome === "fail" ? "right" : outcome === "none" ? "missed" : "left open";
+    return outcome === "fail" ? "false alarm" : outcome === "none" ? "right" : "left open";
   };
-  const line = (name, t) => `| ${name} | ${t.reported} | ${t.flagged} | ${t.judgment} | ${t.missed} | ${t.falseAlarms} | ${t.flaggedOnPass + t.judgmentOnPass} | ${t.quiet} |`;
-  const head = `| | Reported | Flagged for review | Asks for a judgment | Missed | False alarms | Not decided | Nothing reported |\n|---|---|---|---|---|---|---|---|`;
+  // Only the two outcomes that are wrong stand out, so that they can be found by scanning.
+  const cell = (entry, tool) => {
+    const word = verdict(entry, tool);
+    const shown = word === "missed" || word === "false alarm" || word === "error" ? `**${word}**` : word;
+    return `${label[entry[tool].outcome]} (${shown})`;
+  };
+  const percent = (count, all) => (all === 0 ? "–" : `${((count / all) * 100).toFixed(1)}%`);
   const all = data.totals.all;
+  const fail = all.kikori.expectedFail;
+  const pass = all.kikori.expectedPass;
+  const counted = data.cases.filter((entry) => !entry.disputed);
+  const disputed = data.cases.filter((entry) => entry.disputed);
   const criteria = Object.keys(data.totals.byCriterion).sort((a, b) => a.localeCompare(b, "en", { numeric: true }));
+  const levelOf = (criterion) => data.cases.find((entry) => entry.criterion === criterion).level;
+  const surfaced = (t) => t.reported + t.flagged;
+  const wrong = counted.filter((entry) => TOOLS.slice(1).some(([tool]) => ["missed", "false alarm", "error"].includes(verdict(entry, tool))));
+  const row = (entry) => `| [${entry.id}](../benchmarks/operated/${entry.file}): ${entry.title} | ${entry.expected} | ${TOOLS.map(([tool]) => cell(entry, tool)).join(" | ")} |`;
+  const pageHead = `| Page | Expected | ${TOOLS.map(([, name]) => name).join(" | ")} |\n|---|---|---|---|---|`;
   return `# Pages that have to be operated
 
 Measured on ${data.generated} with kikori ${data.kikori} and axe-core ${data.axeCore}.
@@ -202,32 +223,58 @@ The ACT Rules test cases can mostly be answered by reading a page's markup. Thes
 
 The pages were written for this benchmark, from the text of WCAG 2.2. The author did not see kikori's code, and the expected outcomes were fixed before kikori was run on them. They are still pages made by the same project as the tool, so this is weaker evidence than the ACT Rules, which a W3C group maintains. The pages are in [benchmarks/operated/cases](../benchmarks/operated/cases), and every result is listed below.
 
+kikori runs axe-core as part of its own audit. The axe-core column therefore shows what the same audit finds without the checks that operate the page, and the difference between the columns is what operating the page adds. The pages were chosen because they cannot be judged without operating them, so axe-core finding almost nothing here says nothing about how axe-core does on other pages.
+
 ## Totals
 
-${all.kikori.expectedFail} pages are expected to fail their criterion and ${all.kikori.expectedPass} are expected to pass it. ${data.cases.filter((entry) => entry.disputed).length} more pages, marked as disputed in the list below, are left out of the totals because reviewers can disagree on their expected outcome. The first four columns are about the pages expected to fail, the last three about the pages expected to pass.
+${fail} pages are expected to fail their criterion and ${pass} are expected to pass it. ${disputed.length} more pages, listed under [Disputed pages](#disputed-pages), are left out of the counts because reviewers can disagree on their expected outcome. The percentages are of the ${fail} pages expected to fail, except for false alarms.
 
-${head}
-${line("axe-core alone", all.axe)}
-${line("kikori", all.kikori)}
-${line("kikori with experimental checks", all.experimental)}
+| | Reported as failing | Reported or flagged | Asks for a judgment | Missed | False alarms (of ${pass}) |
+|---|---|---|---|---|---|
+${TOOLS.map(([tool, name]) => {
+  const t = all[tool];
+  return `| ${name} | ${t.reported} (${percent(t.reported, fail)}) | ${surfaced(t)} (${percent(surfaced(t), fail)}) | ${t.judgment} (${percent(t.judgment, fail)}) | ${t.missed} (${percent(t.missed, fail)}) | ${t.falseAlarms} |`;
+}).join("\n")}
 
-"Flagged for review" means the tool pointed at the place and left the decision to a person. "Asks for a judgment" means kikori found no failure by itself and returned the criterion as \`needs_judgment\`. Neither counts as right or wrong here. The model's judgment was not measured.
+"Flagged" means the tool pointed at the place and left the decision to a person. "Asks for a judgment" means kikori found no failure by itself and returned the criterion as \`needs_judgment\`, which hands the page to a model or a person without pointing at a place. Neither counts as right or wrong. The model's judgment was not measured here.
 
 ## By success criterion
 
+Each cell gives the pages expected to fail that the tool reported or flagged, out of those expected to fail. "Missed" and "False alarms" are for kikori with the experimental checks. A page expected to fail that is neither found nor missed is one where kikori asked for a judgment.
+
+| Success criterion | Level | ${TOOLS.map(([, name]) => name).join(" | ")} | Missed | False alarms |
+|---|---|---|---|---|---|---|
 ${criteria
   .map((criterion) => {
     const t = data.totals.byCriterion[criterion];
-    return `### ${criterion}\n\n${head}\n${line("axe-core alone", t.axe)}\n${line("kikori", t.kikori)}\n${line("kikori with experimental checks", t.experimental)}`;
+    const missed = t.experimental.missed;
+    return `| ${criterion} | ${levelOf(criterion)} | ${TOOLS.map(([tool]) => `${surfaced(t[tool])} of ${t[tool].expectedFail}`).join(" | ")} | ${missed > 0 ? `**${missed}**` : "0"} | ${t.experimental.falseAlarms > 0 ? `**${t.experimental.falseAlarms}**` : "0"} |`;
   })
-  .join("\n\n")}
+  .join("\n")}
+
+## Missed pages and false alarms
+
+The ${wrong.length} counted pages where kikori, with or without the experimental checks, missed a failure or reported one that is not there.
+
+${pageHead}
+${wrong.map(row).join("\n")}
+
+## Disputed pages
+
+These pages are not counted. Their results are listed under [Every page](#every-page).
+
+| Page | Expected | Why it is disputed |
+|---|---|---|
+${disputed.map((entry) => `| [${entry.id}](../benchmarks/operated/${entry.file}): ${entry.title} | ${entry.expected} | ${entry.disputed} |`).join("\n")}
 
 ## Every page
 
-| Page | Expected | axe-core alone | kikori | kikori with experimental checks |
-|---|---|---|---|---|
-${data.cases
-  .map((entry) => `| [${entry.id}](../benchmarks/operated/${entry.file}): ${entry.title}${entry.disputed ? ` (disputed: ${entry.disputed})` : ""} | ${entry.expected} | ${label[entry.axe.outcome]} (${verdict(entry, "axe")}) | ${label[entry.kikori.outcome]} (${verdict(entry, "kikori")}) | ${label[entry.experimental.outcome]} (${verdict(entry, "experimental")}) |`)
+In the order of the success criteria. Only "missed" and "false alarm" are in bold.
+
+${pageHead}
+${[...data.cases]
+  .sort((a, b) => a.criterion.localeCompare(b.criterion, "en", { numeric: true }) || a.id.localeCompare(b.id))
+  .map((entry) => (entry.disputed ? row(entry).replace(/: ([^|]*) \|/, ": $1 (disputed) |") : row(entry)))
   .join("\n")}
 
 ## Reproduce
