@@ -1,5 +1,16 @@
 {
   "version": 1,
-  "include": ["/*"],
-  "exclude": ["/assets/*", "/licenses/*", "/*.png", "/*.svg", "/*.xml", "/*.txt", "/*.md"]
+  "include": [
+    "/*"
+  ],
+  "exclude": [
+    "/assets/*",
+    "/licenses/*",
+    "/*.png",
+    "/*.svg",
+    "/*.xml",
+    "/*.txt",
+    "/*.md",
+    "/benchmarks/*"
+  ]
 }

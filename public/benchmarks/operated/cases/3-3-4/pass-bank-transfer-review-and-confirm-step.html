@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Make a new payment - Northbank</title>
+<style>*{box-sizing:border-box}
+html{font-family:system-ui,-apple-system,"Segoe UI",Roboto,"Hiragino Sans","Noto Sans JP",sans-serif;line-height:1.5;color:#1a1a1a;background:#fff}
+body{margin:0}
+.site{background:#1f2a44;color:#fff;padding:12px 16px}
+.site p{margin:0;max-width:44rem;margin-inline:auto}
+.brand{font-weight:700;font-size:1.1rem}
+main{max-width:44rem;margin:0 auto;padding:16px}
+h1{font-size:1.6rem;line-height:1.25;margin:16px 0}
+h2{font-size:1.25rem;line-height:1.3;margin:24px 0 8px}
+p,li,dd,dt{overflow-wrap:anywhere}
+label,legend{display:block;font-weight:600;margin-top:16px}
+fieldset{border:1px solid #555;border-radius:4px;margin:16px 0;padding:8px 12px;min-width:0}
+legend{margin-top:0;padding:0 4px}
+.hint{color:#454545;margin:2px 0 4px;font-weight:400}
+input[type=text],input[type=email],input[type=password],input[type=tel],input[type=number],select,textarea{display:block;width:100%;max-width:26rem;min-height:44px;padding:8px;font:inherit;border:2px solid #555;border-radius:4px;background:#fff;color:#1a1a1a}
+input[type=checkbox],input[type=radio]{width:24px;height:24px;margin:0 8px 0 0;vertical-align:middle;accent-color:#1f4fa3}
+.choice{display:flex;align-items:center;min-height:44px;font-weight:400;margin-top:4px}
+button{min-height:44px;padding:8px 16px;font:inherit;font-weight:600;border:2px solid #1f4fa3;background:#1f4fa3;color:#fff;border-radius:4px;cursor:pointer}
+button.secondary{background:#fff;color:#1f4fa3}
+.actions{margin-top:24px;display:flex;flex-wrap:wrap;gap:12px}
+a{color:#1f4fa3}
+main p>a{display:inline-block;padding:6px 0}
+:focus-visible{outline:3px solid #b35900;outline-offset:2px}
+.site :focus-visible{outline-color:#ffd24d}
+.error{color:#a4001d;font-weight:600;margin:4px 0}
+.notice{border-left:6px solid #1f6f3d;background:#eef7f0;padding:12px;margin:16px 0}
+.notice:empty{display:none}
+.panel{border:1px solid #555;border-radius:6px;padding:12px 16px;margin:16px 0}
+table{border-collapse:collapse;width:100%}
+th,td{border:1px solid #555;padding:8px;text-align:left}
+[hidden]{display:none!important}
+dialog{border:2px solid #1f2a44;border-radius:8px;padding:20px;max-width:min(30rem,calc(100vw - 32px));color:#1a1a1a;background:#fff}
+dialog::backdrop{background:rgba(0,0,0,.6)}
+dt{font-weight:600;margin-top:8px}dd{margin:0}[aria-invalid=true]{border-color:#a4001d}
+</style>
+</head>
+<body>
+<header class="site"><p class="brand">Northbank</p></header>
+<main>
+<h1>Make a new payment</h1>
+<section id="step1" aria-labelledby="s1h">
+<h2 id="s1h">Payment details</h2>
+<form id="f" novalidate>
+  <label for="from">From account</label>
+  <select id="from"><option>Current account (&pound;2,418.60)</option><option>Savings account (&pound;9,050.00)</option></select>
+  <label for="payee">Pay to</label>
+  <select id="payee"><option>R. Okafor, 20-41-06, 31926854</option><option>Hill Road Nursery, 40-11-62, 70411295</option><option>J. Lindqvist, 09-01-28, 55120873</option></select>
+  <label for="amount">Amount in pounds</label>
+  <input type="text" id="amount" inputmode="decimal">
+  <p class="error" id="amount-error" hidden></p>
+  <label for="ref">Reference</label>
+  <input type="text" id="ref">
+  <div class="actions"><button type="submit">Continue</button></div>
+</form>
+</section>
+<section id="review" aria-labelledby="rh" hidden>
+<h2 id="rh" tabindex="-1">Check your payment</h2>
+<dl><dt>From</dt><dd id="r-from"></dd><dt>To</dt><dd id="r-payee"></dd><dt>Amount</dt><dd id="r-amount"></dd><dt>Reference</dt><dd id="r-ref"></dd></dl>
+<div class="actions"><button type="button" class="secondary" id="change">Change details</button><button type="button" id="confirm">Confirm and send payment</button></div>
+</section>
+<section id="done" aria-labelledby="dh" hidden>
+<h2 id="dh" tabindex="-1">Payment sent</h2>
+<p id="summary"></p>
+<p>Payments leave your account straight away and cannot be recalled.</p>
+</section>
+</main>
+<footer class="site"><p>&copy; 2026 Northbank</p></footer>
+<script>
+(function () {
+var $ = function (id) { return document.getElementById(id); };
+$('f').addEventListener('submit', function (e) {
+  e.preventDefault();
+  var v = $('amount').value.trim(), ok = /^\d+(\.\d{2})?$/.test(v) && Number(v) > 0;
+  $('amount-error').hidden = ok;
+  $('amount-error').textContent = ok ? '' : 'Error: Enter an amount in pounds and pence, for example 25.00.';
+  if (!ok) { $('amount').setAttribute('aria-invalid', 'true'); $('amount').setAttribute('aria-describedby', 'amount-error'); $('amount').focus(); return; }
+  $('amount').removeAttribute('aria-invalid'); $('amount').removeAttribute('aria-describedby');
+  $('r-from').textContent = $('from').value; $('r-payee').textContent = $('payee').value;
+  $('r-amount').textContent = '\u00a3' + v; $('r-ref').textContent = $('ref').value.trim() || 'None';
+  $('step1').hidden = true; $('review').hidden = false; $('rh').focus();
+});
+$('change').addEventListener('click', function () { $('review').hidden = true; $('step1').hidden = false; $('amount').focus(); });
+$('confirm').addEventListener('click', function () {
+  $('summary').textContent = $('r-amount').textContent + ' has been sent to ' + $('payee').value.split(',')[0] + '.';
+  $('review').hidden = true; $('done').hidden = false; $('dh').focus();
+});
+})();
+</script>
+</body>
+</html>

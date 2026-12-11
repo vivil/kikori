@@ -1590,3 +1590,31 @@ h3 + .lily-code-block :is(pre, code) {
   margin-top: 1rem;
   max-width: 75ch;
 }
+
+/* Every page of the operated measurement, one disclosure per success criterion. */
+.operated-pages {
+  margin-top: 0.75rem;
+  border-bottom: 1px solid var(--lily-color-border-default);
+  padding-bottom: 0.75rem;
+}
+
+.operated-pages summary {
+  cursor: pointer;
+  font-weight: 700;
+  padding: 0.5rem 0;
+  min-height: 2.75rem;
+}
+
+.operated-pages .scroll {
+  margin-top: 0.5rem;
+}
+
+.numbers--cases td {
+  white-space: nowrap;
+}
+
+.verdict--missed,
+.verdict--falseAlarm {
+  font-weight: 700;
+}
+

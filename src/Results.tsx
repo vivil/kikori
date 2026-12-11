@@ -2,10 +2,16 @@ import { Container, Link, Table } from "@lily-ui/react";
 import { Layout, placeOf } from "./App";
 import { LINKS, type Content } from "./content";
 import act from "./data/act.json";
+import operated from "./data/operated.json";
 import sites from "./data/sites.json";
 import tokens from "./data/tokens.json";
 
 const COLUMNS = ["axe", "kikori", "withJudgment", "experimental", "experimentalWithJudgment"] as const;
+const TOOLS = ["axe", "kikori", "experimental"] as const;
+type Outcome = "fail" | "review" | "judgment" | "none" | "error";
+/** Whether an outcome is right for a page: reported where a failure is expected, nothing where none is. */
+const verdictOf = (expected: string, outcome: Outcome): "right" | "missed" | "falseAlarm" | "open" =>
+  expected === "fail" ? (outcome === "fail" ? "right" : outcome === "none" || outcome === "error" ? "missed" : "open") : outcome === "fail" ? "falseAlarm" : outcome === "none" ? "right" : "open";
 const seconds = (ms: number | null) => (ms === null ? "–" : (ms / 1000).toFixed(1));
 /** Token counts are shown to the nearest thousand: the third digit already changes from run to run. */
 /** The false alarms, with the test cases of one ACT rule together. */
@@ -35,6 +41,7 @@ interface Spread {
 /** The measurements behind the numbers on the home page: accuracy on the ACT test cases, and runs on live pages. */
 export function Results({ t }: { t: Content }) {
   const r = t.results;
+  const o = r.operated;
   const rows: [string, (column: (typeof act.columns)[(typeof COLUMNS)[number]]) => string][] = [
     [r.act.rows.found, (c) => `${c.found}`],
     [r.act.rows.flagged, (c) => `${c.flagged}`],
@@ -168,7 +175,141 @@ export function Results({ t }: { t: Content }) {
           </Container>
         </section>
 
-        <section className="band" aria-labelledby="live-title">
+        <section className="band" aria-labelledby="operated-title">
+          <Container width="xl">
+            <h2 id="operated-title">{o.heading}</h2>
+            <p className="lead">{o.lead(operated.pages, operated.expectedFail, operated.expectedPass)}</p>
+            <div className="scroll" role="region" aria-labelledby="operated-caption" tabIndex={0}>
+              <Table role="table" caption={<span id="operated-caption">{o.caption}</span>} className="numbers numbers--cases">
+                <thead role="rowgroup">
+                  <tr role="row">
+                    <td role="cell" />
+                    {TOOLS.map((tool) => (
+                      <th key={tool} scope="col" role="columnheader">
+                        {o.tools[tool]}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody role="rowgroup">
+                  {(
+                    [
+                      [o.rows.caught, (c: (typeof operated.columns)["axe"]) => o.of(c.caught, operated.expectedFail)],
+                      [o.rows.reported, (c: (typeof operated.columns)["axe"]) => o.of(c.reported, operated.expectedFail)],
+                      [o.rows.missed, (c: (typeof operated.columns)["axe"]) => o.of(c.missed, operated.expectedFail)],
+                      [o.rows.falseAlarms, (c: (typeof operated.columns)["axe"]) => o.of(c.falseAlarms, operated.expectedPass)],
+                    ] as const
+                  ).map(([label, show]) => (
+                    <tr key={label} role="row">
+                      <th scope="row" role="rowheader">
+                        {label}
+                      </th>
+                      {TOOLS.map((tool) => (
+                        <td key={tool} role="cell">
+                          {show(operated.columns[tool])}
+                        </td>
+                      ))}
+                    </tr>
+                  ))}
+                </tbody>
+              </Table>
+            </div>
+            <ul className="notes">
+              {o.notes(operated.disputed).map((note) => (
+                <li key={note}>{note}</li>
+              ))}
+            </ul>
+
+            <h3 id="operated-criteria-title">{o.byCriterion.heading}</h3>
+            <p>{o.byCriterion.lead}</p>
+            <div className="scroll" role="region" aria-labelledby="operated-criteria-caption" tabIndex={0}>
+              <Table role="table" caption={<span id="operated-criteria-caption" className="visually-hidden">{o.byCriterion.caption}</span>} className="numbers numbers--operated">
+                <thead role="rowgroup">
+                  <tr role="row">
+                    {o.byCriterion.columns.map((column) => (
+                      <th key={column} scope="col" role="columnheader">
+                        {column}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody role="rowgroup">
+                  {operated.criteria.map((criterion) => (
+                    <tr key={criterion.id} role="row">
+                      <th scope="row" role="rowheader">
+                        {criterion.id} {o.names[criterion.id]}
+                      </th>
+                      <td role="cell">{criterion.fail}</td>
+                      {TOOLS.map((tool) => (
+                        <td key={tool} role="cell">
+                          {criterion.columns[tool].caught}
+                        </td>
+                      ))}
+                      <td role="cell">{criterion.columns.experimental.falseAlarms}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </Table>
+            </div>
+
+            <h3 id="operated-pages-title">{o.pages.heading}</h3>
+            <p>{o.pages.lead}</p>
+            <ul className="notes">
+              <li>
+                <a href={LINKS.operatedManifests.default}>{o.pages.manifests.default}</a>
+              </li>
+              <li>
+                <a href={LINKS.operatedManifests.experimental}>{o.pages.manifests.experimental}</a>
+              </li>
+            </ul>
+            {operated.criteria.map((criterion) => {
+              const list = operated.cases.filter((each) => each.criterion === criterion.id);
+              return (
+                <details key={criterion.id} className="operated-pages">
+                  <summary>{o.pages.summary(criterion.id, o.names[criterion.id] ?? "", list.length)}</summary>
+                  <div className="scroll" role="region" aria-label={o.pages.summary(criterion.id, o.names[criterion.id] ?? "", list.length)} tabIndex={0}>
+                    <Table role="table" className="numbers numbers--cases">
+                      <thead role="rowgroup">
+                        <tr role="row">
+                          {o.pages.columns.map((column) => (
+                            <th key={column} scope="col" role="columnheader">
+                              {column}
+                            </th>
+                          ))}
+                        </tr>
+                      </thead>
+                      <tbody role="rowgroup">
+                        {list.map((each) => (
+                          <tr key={each.id} role="row">
+                            <th scope="row" role="rowheader">
+                              <a href={`/benchmarks/operated/${each.file}`} lang="en">
+                                {each.title}
+                              </a>
+                              {each.disputed ? <span className="task">{o.pages.disputed}</span> : null}
+                            </th>
+                            <td role="cell">{o.pages.expected[each.expected as "fail" | "pass"]}</td>
+                            {TOOLS.map((tool) => {
+                              const outcome = each.outcomes[tool] as Outcome;
+                              const verdict = verdictOf(each.expected, outcome);
+                              return (
+                                <td key={tool} role="cell" className={`verdict verdict--${verdict}`}>
+                                  {o.pages.outcomes[outcome]} <span className="verdict__label">({o.pages.verdicts[verdict]})</span>
+                                </td>
+                              );
+                            })}
+                          </tr>
+                        ))}
+                      </tbody>
+                    </Table>
+                  </div>
+                </details>
+              );
+            })}
+            <p className="measured">{o.measured(operated.kikori, operated.axeCore, operated.generated)}</p>
+          </Container>
+        </section>
+
+        <section className="band band--sap" aria-labelledby="live-title">
           <Container width="xl">
             <h2 id="live-title">{r.live.heading}</h2>
             <p className="lead">{r.live.lead(sites.totals.pages, sites.runsPerPage)}</p>
@@ -230,7 +371,7 @@ export function Results({ t }: { t: Content }) {
           </Container>
         </section>
 
-        <section className="band band--sap" aria-labelledby="tokens-title">
+        <section className="band" aria-labelledby="tokens-title">
           <Container width="xl">
             <h2 id="tokens-title">{r.tokens.heading}</h2>
             <p className="lead">{r.tokens.lead(Math.min(...tokens.cases.map((each) => each.runs)), tokens.kikori, act.kikori)}</p>

@@ -96,6 +96,20 @@ export interface Content {
         confirm: string;
       };
     };
+    operated: {
+      heading: string;
+      lead: (pages: number, fail: number, pass: number) => string;
+      caption: string;
+      tools: Record<"axe" | "kikori" | "experimental", string>;
+      rows: { caught: string; reported: string; missed: string; falseAlarms: string };
+      of: (count: number, all: number) => string;
+      notes: (disputed: number) => string[];
+      byCriterion: { heading: string; lead: string; caption: string; columns: [string, string, string, string, string, string] };
+      pages: { heading: string; lead: string; summary: (id: string, name: string, count: number) => string; columns: [string, string, string, string, string]; expected: Record<"fail" | "pass", string>; outcomes: Record<"fail" | "review" | "judgment" | "none" | "error", string>; verdicts: Record<"right" | "missed" | "falseAlarm" | "open", string>; disputed: string; manifests: { default: string; experimental: string } };
+      /** WCAG's names of the success criteria measured here. */
+      names: Record<string, string>;
+      measured: (kikori: string, axe: string, date: string) => string;
+    };
     live: {
       heading: string;
       lead: (pages: number, runs: number) => string;
@@ -158,6 +172,68 @@ const WHAT_JA = "kikori は、ページが WCAG の達成基準を満たして�
 const ring = (key: Ring["key"], label: string): Ring => {
   const column = { experimental: A.experimentalWithJudgment, judged: A.withJudgment, automatic: A.kikori, axe: A.axe }[key];
   return { key, label, value: column.surfaced, count: column.found + column.flagged, reported: column.recall, found: column.found, flagged: column.flagged };
+};
+
+/** WCAG's names of the success criteria on the operated pages, as kikori names them. */
+const NAMES_EN: Record<string, string> = {
+  "1.3.2": "Meaningful Sequence",
+  "1.4.2": "Audio Control",
+  "1.4.4": "Resize Text",
+  "1.4.10": "Reflow",
+  "1.4.12": "Text Spacing",
+  "1.4.13": "Content on Hover or Focus",
+  "2.1.1": "Keyboard",
+  "2.1.2": "No Keyboard Trap",
+  "2.1.4": "Character Key Shortcuts",
+  "2.2.1": "Timing Adjustable",
+  "2.2.2": "Pause, Stop, Hide",
+  "2.3.1": "Three Flashes or Below Threshold",
+  "2.3.3": "Animation from Interactions",
+  "2.4.3": "Focus Order",
+  "2.4.7": "Focus Visible",
+  "2.4.11": "Focus Not Obscured (Minimum)",
+  "2.5.1": "Pointer Gestures",
+  "2.5.2": "Pointer Cancellation",
+  "2.5.7": "Dragging Movements",
+  "2.5.8": "Target Size (Minimum)",
+  "3.2.1": "On Focus",
+  "3.2.2": "On Input",
+  "3.3.1": "Error Identification",
+  "3.3.3": "Error Suggestion",
+  "3.3.4": "Error Prevention (Legal, Financial, Data)",
+  "3.3.8": "Accessible Authentication (Minimum)",
+  "4.1.2": "Name, Role, Value",
+  "4.1.3": "Status Messages",
+};
+const NAMES_JA: Record<string, string> = {
+  "1.3.2": "意味のある順序",
+  "1.4.2": "音声の制御",
+  "1.4.4": "テキストのサイズ変更",
+  "1.4.10": "リフロー",
+  "1.4.12": "テキストの間隔",
+  "1.4.13": "ホバー又はフォーカスで表示されるコンテンツ",
+  "2.1.1": "キーボード",
+  "2.1.2": "キーボードトラップなし",
+  "2.1.4": "文字キーのショートカット",
+  "2.2.1": "タイミング調整可能",
+  "2.2.2": "一時停止、停止、非表示",
+  "2.3.1": "3 回の閃光、又は閾値以下",
+  "2.3.3": "インタラクションによるアニメーション",
+  "2.4.3": "フォーカス順序",
+  "2.4.7": "フォーカスの可視化",
+  "2.4.11": "隠されないフォーカス (最低限)",
+  "2.5.1": "ポインタのジェスチャ",
+  "2.5.2": "ポインタのキャンセル",
+  "2.5.7": "ドラッグ動作",
+  "2.5.8": "ターゲットのサイズ (最低限)",
+  "3.2.1": "フォーカス時",
+  "3.2.2": "入力時",
+  "3.3.1": "エラーの特定",
+  "3.3.3": "エラー修正の提案",
+  "3.3.4": "エラー回避 (法的、金融、データ)",
+  "3.3.8": "アクセシブルな認証 (最低限)",
+  "4.1.2": "名前 (name)・役割 (role)・値 (value)",
+  "4.1.3": "ステータスメッセージ",
 };
 
 const en: Content = {
@@ -472,6 +548,33 @@ const en: Content = {
         confirm: "Treat a failure that comes from the model's judgment as a finding to confirm.",
       },
     },
+    operated: {
+      heading: "Accuracy on pages that have to be operated",
+      lead: (pages, fail, pass) => `The ACT Rules test cases can mostly be answered by reading the HTML. So ${pages} more test pages were written, each of which has to be resized, tabbed through, hovered, submitted or left alone for a while before it shows whether it meets one success criterion. ${fail} are expected to fail their criterion and ${pass} to pass it.`,
+      caption: "Results on the pages that have to be operated",
+      tools: { axe: "axe-core alone", kikori: "kikori", experimental: "kikori + experimental checks" },
+      rows: { caught: "Found on pages expected to fail (reported, flagged or asking for a judgment)", reported: "Of those, reported as failing", missed: "Missed", falseAlarms: "False alarms on pages expected to pass" },
+      of: (count, all) => `${count} of ${all}`,
+      notes: (disputed) => [
+        "The pages were written for this measurement from the text of WCAG 2.2, by an author who did not see kikori's code. The expected outcomes were fixed before kikori was run on them. They are still made by the same project as kikori, so this is weaker evidence than the ACT Rules, which a W3C group maintains.",
+        `${disputed} pages whose expected outcome reviewers can disagree on are listed under Every page but left out of the counts.`,
+        "Flagged means the tool pointed at the place and left the decision to a person. Asking for a judgment means kikori returned the criterion as needs_judgment. The model's judgment was not measured here.",
+      ],
+      byCriterion: { heading: "By success criterion", lead: "Pages expected to fail that each tool found, and false alarms of kikori with the experimental checks.", caption: "Results by success criterion", columns: ["Success criterion", "Expected to fail", "axe-core alone", "kikori", "kikori + experimental checks", "False alarms"] },
+      pages: {
+        heading: "Every page",
+        lead: "Each test page can be opened. The expected outcome of every page, with the reason, is in two lists (JSON).",
+        summary: (id, name, count) => `${id} ${name}: ${count} pages`,
+        columns: ["Page", "Expected", "axe-core alone", "kikori", "kikori + experimental checks"],
+        expected: { fail: "Fails", pass: "Passes" },
+        outcomes: { fail: "Reported", review: "Flagged", judgment: "Asks for a judgment", none: "Nothing", error: "Error" },
+        verdicts: { right: "right", missed: "missed", falseAlarm: "false alarm", open: "left open" },
+        disputed: "disputed, not counted",
+        manifests: { default: "Pages for the default checks", experimental: "Pages for the experimental checks" },
+      },
+      names: NAMES_EN,
+      measured: (kikori, axe, date) => `Measured on ${date} with kikori ${kikori} and axe-core ${axe}.`,
+    },
     live: {
       heading: "Runs on live pages",
       lead: (pages, runs) => `audit_page was run ${runs} times on each of ${pages} pages: pages that W3C publishes to be tested, and this website. This shows whether an audit finishes and gives the same result each time. It does not measure accuracy.`,
@@ -522,7 +625,7 @@ const en: Content = {
       heading: "What these numbers do not say",
       items: [
         "They do not say that a page with no reported failure conforms to WCAG. Many criteria need a person, and kikori marks them as such.",
-        "Most ACT test cases can be answered by reading a page's markup. Few of them need the page to be operated. So the checks in which kikori operates the page, such as reflow, text spacing and hover content, are hardly exercised by this benchmark.",
+        "Most ACT test cases can be answered by reading a page's markup. Few of them need the page to be operated. So the checks in which kikori operates the page, such as reflow, text spacing and hover content, are hardly exercised by this benchmark. They are measured on separate pages, in the section on pages that have to be operated.",
         "The live pages are a small set chosen because they are published to be tested. Other pages can behave differently, take longer or need more memory.",
         "The numbers belong to the version and the day they were measured, which each section names. The accuracy and the runs on live pages are measured again for each release. The token table is not always: it says which version it was measured with.",
       ],
@@ -832,7 +935,7 @@ const ja: Content = {
   },
   results: {
     title: "計測の結果",
-    lead: `${WHAT_JA}このページには、kikori を測った結果を 3 つ載せています。1 つ目は、達成基準を満たしていない箇所 (不適合) を、kikori がどこまで見つけられるかです。2 つ目は、実際のページで検証が完了するかです。3 つ目は、Claude Code で検証に使うトークンです。1 つ目と 2 つ目はスクリプトで測っていて、数値はスクリプトの出力から取り込んだものです。`,
+    lead: `${WHAT_JA}このページには、kikori を測った結果を 4 つ載せています。1 つ目は、達成基準を満たしていない箇所 (不適合) を、kikori が ACT Rules のテストケースでどこまで見つけられるかです。2 つ目は、操作しないと結果が分からないページで、同じことを測ったものです。3 つ目は、実際のページで検証が完了するかです。4 つ目は、Claude Code で検証に使うトークンです。1 つ目から 3 つ目はスクリプトで測っていて、数値はスクリプトの出力から取り込んだものです。`,
     measured: (version) => `不適合を見つける正確さは、kikori ${version} で測りました。計測した日は、次の節の表の下に書いています。`,
     act: {
       heading: "ACT Rules のテストケースで測った正確さ",
@@ -884,6 +987,33 @@ const ja: Content = {
         confirm: "モデルが不適合と判断したものは、人が確かめるべき指摘として扱ってください。",
       },
       link: "計測方法と限界、ルールごとの結果 (英語)",
+    },
+    operated: {
+      heading: "操作が必要なページで測った正確さ",
+      lead: (pages, fail, pass) => `ACT Rules のテストケースは、大半が HTML を読めば答えが出るものです。そこで、操作しないと結果が分からないテストページを ${pages} 件用意して測りました。どのページも、画面の幅を変える、Tab キーで移動する、ポインタを載せる、フォームを送信する、しばらく待つといった操作をして初めて、1 つの達成基準を満たすかどうかが分かります。不適合の見込みのページが ${fail} 件、適合の見込みのページが ${pass} 件です。`,
+      caption: "操作が必要なページでの結果",
+      tools: { axe: "axe-core 単体", kikori: "kikori", experimental: "kikori + 実験的な検査" },
+      rows: { caught: "不適合の見込みのページで見つけた数 (不適合、要確認、判断待ちのいずれか)", reported: "そのうち、不適合と報告した数", missed: "見逃した数", falseAlarms: "適合の見込みのページで、不適合と報告した数 (誤検出)" },
+      of: (count, all) => `${all} 件中 ${count} 件`,
+      notes: (disputed) => [
+        "テストページは、この計測のために、WCAG 2.2 の文面をもとに作りました。作った人は kikori のコードを見ていません。正解は、kikori で測る前に決めています。ただし、kikori と同じプロジェクトが作ったページなので、W3C のグループが管理する ACT Rules ほど中立ではありません。",
+        `正解について見方が分かれる ${disputed} 件は、「ページごとの結果」には載せていますが、件数には含めていません。`,
+        "「要確認」は、ツールが箇所を示し、判断を人に任せたものです。「判断待ち」は、kikori が needs_judgment として返したものです。ここでは、モデルの判断は測っていません。",
+      ],
+      byCriterion: { heading: "達成基準ごとの結果", lead: "不適合の見込みのページのうち、それぞれのツールが見つけた数と、kikori + 実験的な検査の誤検出の数です。", caption: "達成基準ごとの結果", columns: ["達成基準", "不適合の見込み", "axe-core 単体", "kikori", "kikori + 実験的な検査", "誤検出"] },
+      pages: {
+        heading: "ページごとの結果",
+        lead: "どのテストページも開いて確かめられます。ページごとの正解と理由は、次の 2 つの一覧 (JSON) にあります。",
+        summary: (id, name, count) => `${id} ${name}: ${count} ページ`,
+        columns: ["ページ", "正解", "axe-core 単体", "kikori", "kikori + 実験的な検査"],
+        expected: { fail: "不適合", pass: "適合" },
+        outcomes: { fail: "不適合", review: "要確認", judgment: "判断待ち", none: "指摘なし", error: "エラー" },
+        verdicts: { right: "正しい", missed: "見逃し", falseAlarm: "誤検出", open: "未決" },
+        disputed: "見方が分かれるため集計外",
+        manifests: { default: "既定の検査のためのページ", experimental: "実験的な検査のためのページ" },
+      },
+      names: NAMES_JA,
+      measured: (kikori, axe, date) => `${date} に、kikori ${kikori} と axe-core ${axe} で測りました。`,
     },
     live: {
       heading: "実際のページでの動作",
@@ -939,7 +1069,7 @@ const ja: Content = {
       heading: "計測の数値から言えないこと",
       items: [
         "不適合が報告されなかったページが、WCAG に適合しているとは言えません。人が確かめなければ判定できない達成基準が、多くあるからです。kikori は、人の確認が要る達成基準を結果に示します。",
-        "ACT Rules のテストケースは、大半が HTML を読めば答えが出るものです。ページを操作しないと確かめられないテストケースは、少ししかありません。そのため、kikori がページを操作して調べる検査 (リフロー、文字の間隔、ホバーで現れる表示など) は、この計測ではほとんど試されていません。",
+        "ACT Rules のテストケースは、大半が HTML を読めば答えが出るものです。ページを操作しないと確かめられないテストケースは、少ししかありません。そのため、kikori がページを操作して調べる検査 (リフロー、文字の間隔、ホバーで現れる表示など) は、この計測ではほとんど試されていません。これらの検査は、「操作が必要なページで測った正確さ」の節で、別のページを使って測っています。",
         "ほかのページでも同じように動くとは言えません。計測に使った実際のページは、検査のために公開されているものから少数を選んだものです。ほかのページでは、動きが変わったり、時間やメモリが多くかかったりすることがあります。",
         "ほかの版や、ほかの日に測った場合にも、同じ数値になるとは言えません。このページの数値は、計測した版と日付での値です。版と日付は、それぞれの節に書いています。正確さと実際のページでの動作は、リリースのたびに測り直します。トークンの表は、測り直さないことがあります。どの版で測ったかは、トークンの節に書いています。",
       ],
@@ -955,6 +1085,8 @@ export const LINKS = {
   readme: (locale: Locale) => (locale === "ja" ? `${REPO}/blob/main/README.ja.md` : `${REPO}#readme`),
   options: (locale: Locale) => (locale === "ja" ? `${REPO}/blob/main/README.ja.md#起動時のオプション` : `${REPO}#startup-options`),
   results: `${REPO}/blob/main/docs/act-results.md`,
+  /** The expected outcome of each operated test page and the reason for it, copied onto this site. */
+  operatedManifests: { default: "/benchmarks/operated/manifest-default.json", experimental: "/benchmarks/operated/manifest-experimental.json" },
   mobile: (locale: Locale) => (locale === "ja" ? `${REPO}/blob/main/packages/mobile/README.ja.md` : `${REPO}/tree/main/packages/mobile#readme`),
   npm: "https://www.npmjs.com/package/kikori",
   /** Deque's own MCP server for axe. kikori is not that product; the axe page points to it for people who look for it. */

@@ -12,8 +12,12 @@
 //            session, named {before,after}-{checks,whole}-<n>.json. Pass --kikori and --claude-code
 //            with the versions that were used.
 //
+// --operated  kikori's directory holding docs/operated-results.json and benchmarks/operated
+//             (`npm run benchmark:operated`). The test pages are copied into public/benchmarks/operated,
+//             so that each result on the site links to the page it was measured on.
+//
 // Each option is optional; only the files that are given are rewritten.
-import { readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { cpSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
 const args = process.argv.slice(2);
@@ -194,4 +198,51 @@ if (tokens) {
     }
   }
   write("tokens.json", { generated: new Date().toISOString().slice(0, 10), kikori: option("--kikori"), claudeCode: option("--claude-code"), models: [...models], cases });
+}
+
+const operated = option("--operated");
+if (operated) {
+  const source = read(path.join(operated, "docs/operated-results.json"));
+  const TOOLS = ["axe", "kikori", "experimental"];
+  const counted = source.cases.filter((entry) => !entry.disputed);
+  /** On the pages expected to fail: found in any way, reported as failing, missed. On those expected to pass: reported as failing. */
+  const column = (list, tool) => {
+    const failing = list.filter((entry) => entry.expected === "fail");
+    const passing = list.filter((entry) => entry.expected === "pass");
+    const of = (group, outcomes) => group.filter((entry) => outcomes.includes(entry[tool].outcome)).length;
+    return {
+      caught: of(failing, ["fail", "review", "judgment"]),
+      reported: of(failing, ["fail"]),
+      missed: of(failing, ["none", "error"]),
+      falseAlarms: of(passing, ["fail"]),
+    };
+  };
+  const criteria = [...new Set(counted.map((entry) => entry.criterion))].sort((a, b) => a.localeCompare(b, "en", { numeric: true }));
+  write("operated.json", {
+    generated: source.generated,
+    kikori: source.kikori,
+    axeCore: source.axeCore,
+    pages: source.cases.length,
+    expectedFail: counted.filter((entry) => entry.expected === "fail").length,
+    expectedPass: counted.filter((entry) => entry.expected === "pass").length,
+    disputed: source.cases.length - counted.length,
+    columns: Object.fromEntries(TOOLS.map((tool) => [tool, column(counted, tool)])),
+    criteria: criteria.map((id) => {
+      const list = counted.filter((entry) => entry.criterion === id);
+      return { id, level: list[0].level, fail: list.filter((entry) => entry.expected === "fail").length, pass: list.filter((entry) => entry.expected === "pass").length, columns: Object.fromEntries(TOOLS.map((tool) => [tool, column(list, tool)])) };
+    }),
+    cases: source.cases.map((entry) => ({
+      id: entry.id,
+      criterion: entry.criterion,
+      expected: entry.expected,
+      title: entry.title,
+      file: entry.file,
+      disputed: Boolean(entry.disputed),
+      outcomes: Object.fromEntries(TOOLS.map((tool) => [tool, entry[tool].outcome])),
+    })),
+  });
+  const target = new URL("../public/benchmarks/operated/", import.meta.url);
+  rmSync(target, { recursive: true, force: true });
+  cpSync(path.join(operated, "benchmarks/operated"), target, { recursive: true });
+  console.log("copied the test pages into public/benchmarks/operated/");
 }
