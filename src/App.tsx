@@ -4,6 +4,7 @@ import { CONTENT, LINKS, type Content, type Locale } from "./content";
 import { Example } from "./Example";
 import { NotFound } from "./NotFound";
 import { Results } from "./Results";
+import { Compare } from "./Compare";
 import { Rings } from "./Rings";
 
 function ThemeToggle({ labels }: { labels: Content["nav"]["theme"] }) {
@@ -145,29 +146,29 @@ function Home({ t }: { t: Content }) {
                   <Link href={LINKS.readme(t.locale)}>{t.hero.docs}</Link>
                 </p>
               </div>
-              <figure className="hero__figure" id="compare">
+              <div className="hero__figure">
                 <Rings items={t.rings.items} summary={t.rings.summary} />
-                <figcaption>
-                  <h2 className="rings-title">{t.rings.heading}</h2>
-                  <ul className="legend">
-                    {t.rings.items.map((item) => (
-                      <li key={item.key} className={`legend__item legend__item--${item.key}`}>
-                        <span className="legend__swatch" aria-hidden="true" />
-                        <span className="legend__label">{item.label}</span>
-                        <span className="legend__value">
-                          {item.value}%<span className="legend__count"> ({t.rings.count(item.count)})</span>
-                        </span>
-                      </li>
-                    ))}
-                  </ul>
-                  <p className="rings-caption">{t.rings.caption}</p>
-                </figcaption>
-              </figure>
+              </div>
             </Container>
+          </section>
+
+          <section className="band band--compare" id="compare" aria-labelledby="compare-title">
             <Container width="xl">
-              <p className="rings-note">
-                {t.rings.note} {t.rings.measured} <a href="results/">{t.rings.more}</a>
+              <h2 id="compare-title">{t.rings.heading}</h2>
+              <p className="lead">{t.rings.lead}</p>
+              <Compare t={t} />
+              <p className="logs-key">
+                <span className="logs-key__item logs-key__item--reported">{t.rings.key.reported}</span>
+                <span className="logs-key__item logs-key__item--flagged">{t.rings.key.flagged}</span>
+                <span className="logs-key__item logs-key__item--axe">{t.rings.key.axe}</span>
               </p>
+              <p className="logs-more">
+                {t.rings.measured} <a href="results/">{t.rings.more}</a>
+              </p>
+              <details className="rings-note">
+                <summary>{t.rings.noteHeading}</summary>
+                <p>{t.rings.note}</p>
+              </details>
             </Container>
           </section>
 

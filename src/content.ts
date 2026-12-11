@@ -5,8 +5,14 @@ export type Locale = "en" | "ja";
 export interface Ring {
   key: "experimental" | "judged" | "automatic" | "axe";
   label: string;
+  /** Share of the expected failures that were reported as failures or flagged for review. */
   value: number;
+  /** Reported as failures plus flagged for review. */
   count: number;
+  /** Share reported as failures: the solid part of the ring. */
+  reported: number;
+  found: number;
+  flagged: number;
 }
 
 export interface Content {
@@ -17,7 +23,7 @@ export interface Content {
   meta: { title: string; description: string };
   nav: { label: string; how: string; checks: string; example: string; results: string; start: string; github: string; theme: { toDark: string; toLight: string }; skip: string };
   hero: { title: string; lead: string; install: string; copy: string; copied: string; docs: string };
-  rings: { summary: string; heading: string; caption: string; items: Ring[]; count: (reported: number) => string; note: string; noteLink: string; measured: string; more: string };
+  rings: { summary: string; heading: string; caption: string; items: Ring[]; lead: string; split: (item: Ring) => string; gain: (points: string) => string; key: { reported: string; flagged: string; axe: string }; noteHeading: string; note: string; noteLink: string; measured: string; more: string };
   beyond: { heading: string; lead: string; items: { title: string; body: string }[] };
   how: { heading: string; lead: string; steps: { title: string; body: string }[]; status: string };
   checks: { heading: string; lead: string; caption: string; columns: [string, string, string]; rows: [string, string, string][] };
@@ -127,7 +133,7 @@ const SAME_PRECISION = pct(A.withJudgment.precision) === pct(A.experimentalWithJ
 const JUDGED_ALARMS = A.withJudgment.falseAlarms;
 const ring = (key: Ring["key"], label: string): Ring => {
   const column = { experimental: A.experimentalWithJudgment, judged: A.withJudgment, automatic: A.kikori, axe: A.axe }[key];
-  return { key, label, value: column.recall, count: column.found };
+  return { key, label, value: column.surfaced, count: column.found + column.flagged, reported: column.recall, found: column.found, flagged: column.flagged };
 };
 
 const en: Content = {
@@ -159,17 +165,21 @@ const en: Content = {
   },
   rings: {
     summary:
-      `Four growth rings of a tree stump, drawn as arcs. From the inside: axe-core alone reports ${pct(A.axe.recall)}% of the expected failures, kikori's automatic checks ${pct(A.kikori.recall)}%, kikori with a model's judgment ${pct(A.withJudgment.recall)}%, and the same with the experimental checks turned on ${pct(A.experimentalWithJudgment.recall)}%.`,
-    heading: "How much of what should fail gets reported",
-    caption: `Expected failures reported, out of ${EXPECTED}, on the W3C ACT Rules test cases.`,
-    count: (reported) => `${reported} of ${EXPECTED}`,
+      `Four growth rings of a tree stump, drawn as arcs. The dark part of each ring is the share reported as failures, and the pale part the share flagged for review. From the inside: axe-core alone reports or flags ${pct(A.axe.surfaced)}% of the expected failures, kikori's automatic checks ${pct(A.kikori.surfaced)}%, kikori with a model's judgment ${pct(A.withJudgment.surfaced)}%, and the same with the experimental checks turned on ${pct(A.experimentalWithJudgment.surfaced)}%.`,
+    heading: "How much of what should fail gets caught",
+    caption: `The share of the ${EXPECTED} expected failures in the W3C ACT Rules test cases that kikori reported or flagged.`,
+    split: (item) => `${item.found} reported as failures, ${item.flagged} flagged for review`,
+    lead: `Of the ${EXPECTED} expected failures in the W3C ACT Rules test cases, axe-core alone reports or flags ${pct(A.axe.surfaced)}%. kikori reaches ${pct(A.kikori.surfaced)}% with its automatic checks, and ${pct(A.withJudgment.surfaced)}% once an agent adds its judgment.`,
+    gain: (points) => `+${points} points over axe-core alone`,
+    key: { reported: "Reported as a failure", flagged: "Flagged for review", axe: "Where axe-core alone ends" },
+    noteHeading: "How to read these numbers",
     items: [
-      ring("experimental", "kikori with experimental checks and a model's judgment"),
-      ring("judged", "kikori with a model's judgment"),
-      ring("automatic", "kikori, automatic checks"),
+      ring("experimental", "kikori + a model's judgment + experimental checks"),
+      ring("judged", "kikori + a model's judgment"),
+      ring("automatic", "kikori, automatic checks only"),
       ring("axe", "axe-core alone"),
     ],
-    note: `The results with a model's judgment come from Claude, which judged each rule once with the expected outcomes hidden. They are one measurement: the same model can answer differently on another run, so read them as a measurement, not a verdict. The outer ring also turns on the experimental checks, which are off by default. The judgment can add false alarms: ${JUDGED_ALARMS === 1 ? "here it added one" : `here it added ${JUDGED_ALARMS}`}, and precision is ${SAME_PRECISION ? `${pct(A.withJudgment.precision)}%, with or without the experimental checks` : `${pct(A.withJudgment.precision)}%, or ${pct(A.experimentalWithJudgment.precision)}% with the experimental checks`}, against ${pct(A.kikori.precision)}% for the automatic checks and ${pct(A.axe.precision)}% for axe-core. This is not a formal ACT implementation report.`,
+    note: `A review item is not a verdict: kikori points at the place, and an agent or a person still has to decide. The results with a model's judgment come from Claude, which judged each rule once with the expected outcomes hidden. They are one measurement: the same model can answer differently on another run, so read them as a measurement, not a verdict. The outer ring also turns on the experimental checks, which are off by default. The numbers hold for these test cases; a real site can have failures that none of them covers. The judgment can add false alarms: ${JUDGED_ALARMS === 1 ? "here it added one" : `here it added ${JUDGED_ALARMS}`}, and precision is ${SAME_PRECISION ? `${pct(A.withJudgment.precision)}%, with or without the experimental checks` : `${pct(A.withJudgment.precision)}%, or ${pct(A.experimentalWithJudgment.precision)}% with the experimental checks`}, against ${pct(A.kikori.precision)}% for the automatic checks and ${pct(A.axe.precision)}% for axe-core. This is not a formal ACT implementation report.`,
     noteLink: "Method, limits and per-rule numbers",
     measured: `Measured with kikori ${act.kikori} and axe-core ${act.axeCore} on ${act.generated}. The model's judgments were made on ${JUDGED}.`,
     more: "All the measurements",
@@ -467,17 +477,21 @@ const ja: Content = {
   },
   rings: {
     summary:
-      `切り株の年輪になぞらえた 4 本の弧のグラフ。内側から順に、axe-core 単体で ${pct(A.axe.recall)}%、kikori の自動検査のみで ${pct(A.kikori.recall)}%、kikori にモデルの判断を加えた場合で ${pct(A.withJudgment.recall)}%、さらに実験的な検査も有効にした場合で ${pct(A.experimentalWithJudgment.recall)}%。いずれも、不適合と判定されるべき ${EXPECTED} 件のうち報告できた割合。`,
+      `切り株の年輪になぞらえた 4 本の弧のグラフ。弧の濃い部分は不適合として報告できた割合、薄い部分は要確認として指摘できた割合。内側から順に、axe-core 単体で ${pct(A.axe.surfaced)}%、kikori の自動検査のみで ${pct(A.kikori.surfaced)}%、kikori にモデルの判断を加えた場合で ${pct(A.withJudgment.surfaced)}%、さらに実験的な検査も有効にした場合で ${pct(A.experimentalWithJudgment.surfaced)}%。いずれも、不適合と判定されるべき ${EXPECTED} 件のうち、不適合として報告できたものと、要確認として指摘できたものを合わせた割合。`,
     heading: "不適合をどこまで見つけられるか",
-    caption: `W3C が公開している ACT Rules のテストケースで測りました。不適合と判定されるべき ${EXPECTED} 件のうち、実際に不適合として報告できた割合です。`,
-    count: (reported) => `${EXPECTED} 件中 ${reported} 件`,
+    caption: `W3C の ACT Rules のテストケースで、不適合と判定されるべき ${EXPECTED} 件のうち、報告または指摘できた割合です。`,
+    split: (item) => `不適合として報告 ${item.found} 件、要確認 ${item.flagged} 件`,
+    lead: `W3C の ACT Rules のテストケースにある不適合 ${EXPECTED} 件のうち、axe-core 単体が報告または指摘できたのは ${pct(A.axe.surfaced)}% です。kikori は自動検査だけで ${pct(A.kikori.surfaced)}%、エージェントの判断を加えると ${pct(A.withJudgment.surfaced)}% まで届きます。`,
+    gain: (points) => `axe-core 単体より +${points} ポイント`,
+    key: { reported: "不適合として報告", flagged: "要確認として指摘", axe: "axe-core 単体が届いた位置" },
+    noteHeading: "この数字の読み方",
     items: [
-      ring("experimental", "kikori に実験的な検査とモデルの判断を加えた場合"),
-      ring("judged", "kikori にモデルの判断を加えた場合"),
+      ring("experimental", "kikori + モデルの判断 + 実験的な検査"),
+      ring("judged", "kikori + モデルの判断"),
       ring("automatic", "kikori の自動検査のみ"),
       ring("axe", "axe-core 単体"),
     ],
-    note: `モデルの判断を加えた場合の結果は、正解を見せずに Claude にルールごとに 1 回判断させたものです。同じモデルでも回によって答えが変わるので、判定ではなく、1 回の計測の結果として読んでください。いちばん外側の輪は、既定ではオフの実験的な検査も有効にした場合です。モデルに判断させると、誤検出が出ることがあります。今回は ${JUDGED_ALARMS} 件で、適合率は${SAME_PRECISION ? `、実験的な検査を使っても使わなくても ${pct(A.withJudgment.precision)}% です` : ` ${pct(A.withJudgment.precision)}%、実験的な検査も使うと ${pct(A.experimentalWithJudgment.precision)}% です`}。自動検査のみなら ${pct(A.kikori.precision)}%、axe-core 単体なら ${pct(A.axe.precision)}% です。なお、これは ACT の正式な実装報告ではありません。`,
+    note: `要確認は判定ではありません。kikori が箇所を示し、不適合かどうかはエージェントか人が確かめます。モデルの判断を加えた場合の結果は、正解を見せずに Claude にルールごとに 1 回判断させたものです。同じモデルでも回によって答えが変わるので、判定ではなく、1 回の計測の結果として読んでください。いちばん外側の輪は、既定ではオフの実験的な検査も有効にした場合です。数字はこのテストケースでの結果です。実際のサイトには、テストケースにない不適合もあります。モデルに判断させると、誤検出が出ることがあります。今回は ${JUDGED_ALARMS} 件で、適合率は${SAME_PRECISION ? `、実験的な検査を使っても使わなくても ${pct(A.withJudgment.precision)}% です` : ` ${pct(A.withJudgment.precision)}%、実験的な検査も使うと ${pct(A.experimentalWithJudgment.precision)}% です`}。自動検査のみなら ${pct(A.kikori.precision)}%、axe-core 単体なら ${pct(A.axe.precision)}% です。なお、これは ACT の正式な実装報告ではありません。`,
     noteLink: "計測方法と限界、ルールごとの結果 (英語)",
     measured: `kikori ${act.kikori} と axe-core ${act.axeCore} で、${act.generated} に計測しました。モデルの判断は ${JUDGED} のものです。`,
     more: "計測の結果をすべて見る",

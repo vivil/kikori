@@ -27,6 +27,7 @@
   --heartwood: #24150a;
   --sapwood: #f7ebd6;
   --face: #fbf3e2;
+  --log-track: #ead9b8;
   --steel: #2f5d73;
   --moss: #4e6b2a;
   --resin: #b5651d;
@@ -90,6 +91,7 @@
   --band-bark-muted: #e6d3b3;
   --band-bark-link: #b9dcea;
   --stump-bark: #8a5a30;
+  --log-track: #4a3320;
   --kerf: #d4bd97;
   --ring-experimental: #e0a3c6;
   --ring-judged: #e59a4c;
@@ -122,6 +124,7 @@
     --band-bark-muted: #e6d3b3;
     --band-bark-link: #b9dcea;
     --stump-bark: #8a5a30;
+  --log-track: #4a3320;
     --kerf: #d4bd97;
     --ring-experimental: #e0a3c6;
   --ring-judged: #e59a4c;
@@ -307,7 +310,7 @@ code {
 
 /* Hero */
 .hero {
-  padding-block: clamp(2.5rem, 6vw, 5.5rem) clamp(2rem, 4vw, 3.5rem);
+  padding-block: clamp(2.5rem, 6vw, 5.5rem) clamp(1.5rem, 3vw, 2.5rem);
 }
 
 .hero__grid {
@@ -377,10 +380,8 @@ code {
 }
 
 .hero__figure {
-  margin: 0;
   display: grid;
-  gap: 1.5rem;
-  justify-items: start;
+  justify-items: center;
 }
 
 /* The stump */
@@ -429,6 +430,11 @@ code {
   stroke: var(--berry);
 }
 
+/* The part that was only flagged for review: the ring's own colour, thinned towards the cut wood. */
+.rings__arc--soft {
+  stroke-opacity: 0.42;
+}
+
 .rings__pith {
   fill: var(--bark);
 }
@@ -459,107 +465,189 @@ code {
   }
 }
 
-/* Pointing at a row of the legend picks out its ring. */
-.rings__arc {
-  transition: opacity 180ms ease-out;
+/* The comparison: four logs, the shortest first. */
+.band--compare {
+  padding-block-start: clamp(1.5rem, 3vw, 2.5rem);
 }
 
-.hero__figure:has(.legend__item--experimental:hover) .rings__arc:not(.rings__arc--experimental),
-.hero__figure:has(.legend__item--judged:hover) .rings__arc:not(.rings__arc--judged),
-.hero__figure:has(.legend__item--automatic:hover) .rings__arc:not(.rings__arc--automatic),
-.hero__figure:has(.legend__item--axe:hover) .rings__arc:not(.rings__arc--axe) {
-  opacity: 0.22;
+.band--compare .lead {
+  max-width: 44em;
 }
 
-.rings-title {
-  font-size: 1.25rem;
-  max-width: none;
-}
-
-.legend {
+.logs {
   list-style: none;
-  margin: 0.9rem 0 0;
+  margin: clamp(1.75rem, 3vw, 2.5rem) 0 0;
   padding: 0;
   display: grid;
-  gap: 0.55rem;
+  gap: 1.5rem;
 }
 
-.legend__item {
+.log {
+  --hue: var(--ring-axe);
   display: grid;
-  grid-template-columns: 1.6rem 1fr auto;
-  align-items: center;
-  gap: 0.65rem;
+  grid-template-columns: 1fr auto;
+  align-items: end;
+  gap: 0.4rem 1rem;
 }
 
-/* The swatch repeats the ring's place on the stump, so colour is not the only cue. */
-.legend__swatch {
-  justify-self: center;
-  border-radius: 50%;
-  border: 0.3rem solid;
+.log--automatic {
+  --hue: var(--ring-automatic);
 }
 
-.legend__item--experimental .legend__swatch {
-  width: 1.55rem;
-  height: 1.55rem;
-  border-color: var(--ring-experimental);
+.log--judged {
+  --hue: var(--ring-judged);
 }
 
-.legend__item--judged .legend__swatch {
-  width: 1.25rem;
-  height: 1.25rem;
-  border-color: var(--ring-judged);
+.log--experimental {
+  --hue: var(--ring-experimental);
 }
 
-.legend__item--automatic .legend__swatch {
-  width: 0.95rem;
-  height: 0.95rem;
-  border-color: var(--ring-automatic);
+.log__label {
+  font-size: 1.125rem;
+  font-weight: 700;
+  word-break: auto-phrase;
 }
 
-.legend__item--axe .legend__swatch {
-  width: 0.65rem;
-  height: 0.65rem;
-  border-color: var(--ring-axe);
-}
-
-.legend__value {
+.log__value {
+  font-size: clamp(1.75rem, 1.3rem + 1.6vw, 2.5rem);
   font-weight: 800;
+  line-height: 1;
   font-variant-numeric: tabular-nums;
-  white-space: nowrap;
+  color: var(--hue);
+  justify-self: end;
 }
 
-.legend__count {
-  font-weight: 400;
-  color: var(--lily-color-fg-muted);
+.log__bar {
+  grid-column: 1 / -1;
+  position: relative;
+  block-size: 1.75rem;
+  border-radius: 999px;
+  background: var(--log-track);
+  overflow: hidden;
 }
 
-/* On a narrow screen the long labels need the whole width, so the numbers go below them. */
-@media (max-width: 36rem) {
-  .legend__item {
-    grid-template-columns: 1.6rem 1fr;
-    row-gap: 0.1rem;
-  }
-
-  .legend__value {
-    grid-column: 2;
-  }
+.log__part {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  border-radius: 999px;
+  background: var(--hue);
 }
 
-.rings-caption,
-.rings-note {
+.log__part--soft {
+  opacity: 0.4;
+}
+
+/* The notch: where axe-core alone ends. */
+.log:not(.log--axe) .log__bar::after {
+  content: "";
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: var(--axe);
+  inline-size: 3px;
+  background: var(--face);
+}
+
+.log__split,
+.log__gain {
   font-size: 0.9375rem;
   color: var(--lily-color-fg-muted);
 }
 
-.rings-caption {
-  margin-top: 0.9rem;
+.log__gain {
+  font-weight: 700;
+  color: var(--lily-color-fg-default);
+  text-align: end;
+}
+
+@media (max-width: 36rem) {
+  .log__split,
+  .log__gain {
+    grid-column: 1 / -1;
+    text-align: start;
+  }
+}
+
+/* What the solid part, the pale part and the notch stand for. */
+.band .logs-key {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem 1.5rem;
+  margin-top: 1.75rem;
+  font-size: 0.9375rem;
+  max-width: none;
+}
+
+.logs-key__item {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.logs-key__item::before {
+  content: "";
+  inline-size: 1.75rem;
+  block-size: 0.7rem;
+  border-radius: 999px;
+  background: var(--lily-color-fg-default);
+}
+
+.logs-key__item--flagged::before {
+  opacity: 0.4;
+}
+
+.logs-key__item--axe::before {
+  inline-size: 3px;
+  block-size: 1.1rem;
+  border-radius: 0;
+  margin-inline: 0.5rem;
+  outline: 1px solid var(--lily-color-fg-default);
+  background: var(--face);
+}
+
+.band .logs-more {
+  margin-top: 1rem;
+  font-size: 0.9375rem;
+  color: var(--lily-color-fg-muted);
+  max-width: none;
 }
 
 .rings-note {
-  margin-top: clamp(2rem, 4vw, 3rem);
-  padding-top: 1.25rem;
-  border-top: 2px solid var(--kerf);
-  max-width: 50ch;
+  margin-top: 1.5rem;
+  padding-top: 0.5rem;
+  border-top: 1px solid var(--lily-color-border-default);
+  font-size: 0.9375rem;
+  color: var(--lily-color-fg-muted);
+}
+
+.rings-note summary {
+  width: fit-content;
+  min-height: 2.75rem;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  cursor: pointer;
+  font-weight: 700;
+  color: var(--lily-color-fg-default);
+}
+
+.rings-note summary::before {
+  content: "+";
+  width: 1ch;
+  font-weight: 800;
+}
+
+.rings-note[open] summary::before {
+  content: "−";
+}
+
+.rings-note summary::-webkit-details-marker {
+  display: none;
+}
+
+.band .rings-note p {
+  margin-top: 0.75rem;
+  max-width: 44em;
 }
 
 /* Sections */

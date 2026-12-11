@@ -2,7 +2,8 @@ import type { Ring } from "./content";
 
 /**
  * The comparison drawn as the face of a tree stump, seen from above.
- * Each growth ring is an arc whose length is the share of expected failures reported.
+ * Each growth ring is an arc. Its solid part is the share of expected failures reported as failures, and the
+ * pale part that continues it is the share only flagged for review.
  * The picture is one image for assistive technology; the same numbers follow it as text.
  */
 const RADII: Record<Ring["key"], number> = { experimental: 162, judged: 123, automatic: 84, axe: 45 };
@@ -18,15 +19,19 @@ export function Rings({ items, summary }: { items: Ring[]; summary: string }) {
       {ORDER.map((key, index) => (
         <g key={key}>
           <circle cx="200" cy="200" r={RADII[key]} className="rings__track" />
-          <circle
-            cx="200"
-            cy="200"
-            r={RADII[key]}
-            pathLength={100}
-            className={`rings__arc rings__arc--${key}`}
-            style={{ strokeDasharray: `${byKey[key].value} 100`, ["--v" as string]: byKey[key].value, ["--order" as string]: index }}
-            transform="rotate(-90 200 200)"
-          />
+          {/* Pale: reported or flagged for review. Solid, on top of it: reported as failures. */}
+          {([["soft", byKey[key].value], ["solid", byKey[key].reported]] as const).map(([part, share]) => (
+            <circle
+              key={part}
+              cx="200"
+              cy="200"
+              r={RADII[key]}
+              pathLength={100}
+              className={`rings__arc rings__arc--${key} rings__arc--${part}`}
+              style={{ strokeDasharray: `${share} 100`, ["--v" as string]: share, ["--order" as string]: index }}
+              transform="rotate(-90 200 200)"
+            />
+          ))}
         </g>
       ))}
       <circle cx="200" cy="200" r="9" className="rings__pith" />
