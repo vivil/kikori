@@ -1,0 +1,238 @@
+// Runs axe-core on its own and kikori against test pages that can only be judged by operating the page:
+// resizing it, widening text spacing, pressing Tab, hovering, submitting a form, letting time pass.
+//
+//   npm run benchmark:operated -- [--out <dir>] [--case <id-prefix>] [--jobs <n>] [--verbose]
+//   node scripts/operated-benchmark.mjs --report-only     rewrite the Markdown page from the existing JSON
+//
+// The pages are in benchmarks/operated/cases and are listed, with the expected outcome of each, in
+// benchmarks/operated/manifest-*.json. They were written for this benchmark from the text of WCAG 2.2,
+// by an author who did not see kikori's code. They are served from a local HTTP server.
+import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { createServer } from "node:http";
+import { createRequire } from "node:module";
+import path from "node:path";
+
+const require = createRequire(import.meta.url);
+const args = process.argv.slice(2);
+const option = (name, fallback) => (args.includes(name) ? args[args.indexOf(name) + 1] : fallback);
+const out = path.resolve(option("--out", "docs"));
+const only = option("--case", null);
+const jobs = Number(option("--jobs", "3"));
+const verbose = args.includes("--verbose");
+const root = path.resolve(new URL("../benchmarks/operated/", import.meta.url).pathname);
+
+if (args.includes("--report-only")) {
+  const existing = JSON.parse(readFileSync(path.join(out, "operated-results.json"), "utf8"));
+  writeFileSync(path.join(out, "operated-results.md"), report(existing));
+  process.exit(0);
+}
+
+const cases = readdirSync(root)
+  .filter((name) => /^manifest-.*\.json$/.test(name))
+  .sort()
+  .flatMap((name) => JSON.parse(readFileSync(path.join(root, name), "utf8")).map((entry) => ({ ...entry, set: name.replace(/^manifest-|\.json$/g, "") })))
+  .filter((entry) => !only || entry.id.startsWith(only));
+for (const entry of cases) {
+  if (!existsSync(path.join(root, entry.file))) throw new Error(`missing file for ${entry.id}: ${entry.file}`);
+  if (!["fail", "pass"].includes(entry.expected)) throw new Error(`bad expected outcome for ${entry.id}`);
+}
+
+const dist = new URL("../dist/src/", import.meta.url);
+const load = (file) => import(new URL(file, dist).href);
+const { configure, getSettings } = await load("config.js");
+const { useDesktop } = await load("desktop.js");
+const { packageVersion } = await load("install.js");
+const { auditPage } = await import(new URL("../packages/core/src/web/checks/audit.js", dist).href);
+const { EXPERIMENTAL } = await import(new URL("../packages/core/src/web/settings.js", dist).href);
+const { chromium } = await import("playwright");
+useDesktop();
+const axe = require("axe-core");
+const axeSource = readFileSync(require.resolve("axe-core/axe.min.js"), "utf8");
+
+const TYPES = { ".html": "text/html; charset=utf-8", ".json": "application/json", ".svg": "image/svg+xml", ".wav": "audio/wav", ".css": "text/css", ".js": "text/javascript" };
+const server = createServer((request, response) => {
+  const file = path.join(root, decodeURIComponent(new URL(request.url, "http://localhost").pathname));
+  if (!file.startsWith(root) || !existsSync(file)) {
+    response.writeHead(404).end();
+    return;
+  }
+  response.writeHead(200, { "content-type": TYPES[path.extname(file)] ?? "application/octet-stream" }).end(readFileSync(file));
+});
+await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+const base = `http://127.0.0.1:${server.address().port}`;
+
+const settings = { ...getSettings(), lang: "en", allowedHosts: ["127.0.0.1"], allowedFrameHosts: ["self"] };
+// site-scope adds tools, not a check.
+const experimentalChecks = EXPERIMENTAL.filter((name) => name !== "site-scope");
+
+/** axe-core as shipped, with its default rules. A rule counts for a criterion when its tags name it. */
+const browser = await chromium.launch();
+async function axeAlone(url, criterion) {
+  const tag = `wcag${criterion.replaceAll(".", "")}`;
+  const page = await browser.newPage();
+  try {
+    await page.goto(url, { waitUntil: "load", timeout: 30_000 });
+    await page.addScriptTag({ content: axeSource });
+    const result = await page.evaluate(() => window.axe.run(document, { resultTypes: ["violations", "incomplete"] }));
+    const hit = (list) => list.filter((rule) => rule.tags.includes(tag)).map((rule) => rule.id);
+    const failed = hit(result.violations);
+    const flagged = hit(result.incomplete);
+    return { outcome: failed.length > 0 ? "fail" : flagged.length > 0 ? "review" : "none", rules: failed.length > 0 ? failed : flagged };
+  } catch (error) {
+    return { outcome: "error", note: String(error.message ?? error).slice(0, 200) };
+  } finally {
+    await page.close();
+  }
+}
+
+/** kikori's audit_page, read for one criterion. */
+async function kikori(url, entry) {
+  try {
+    const result = await auditPage({ url, level: entry.level === "AAA" ? "AAA" : "AA", wcag: "2.2" });
+    const row = [...result.criteria, ...result.beyondTarget].find((candidate) => candidate.id === entry.criterion);
+    if (!row) return { outcome: "error", note: "criterion not in the result" };
+    const findings = result.results.flatMap((check) => check.findings ?? []).filter((finding) => finding.sc?.id === entry.criterion);
+    const first = findings.find((finding) => finding.severity === "fail") ?? findings[0];
+    return {
+      status: row.status,
+      outcome: row.status === "fail" ? "fail" : row.status === "review" ? "review" : row.status === "needs_judgment" ? "judgment" : "none",
+      checkedBy: row.checkedBy,
+      finding: first ? { severity: first.severity, selector: first.selector, message: first.message } : undefined,
+      notes: result.notes?.length ? result.notes : undefined,
+    };
+  } catch (error) {
+    return { outcome: "error", note: String(error.message ?? error).slice(0, 200) };
+  }
+}
+
+async function pool(items, worker) {
+  const results = new Array(items.length);
+  let next = 0;
+  await Promise.all(
+    Array.from({ length: Math.min(jobs, items.length) }, async () => {
+      while (next < items.length) {
+        const index = next++;
+        results[index] = await worker(items[index], index);
+      }
+    }),
+  );
+  return results;
+}
+
+const started = new Date();
+const rows = cases.map((entry) => ({ ...entry, url: `${base}/${entry.file}` }));
+
+const axeResults = await pool(rows, (entry) => axeAlone(entry.url, entry.criterion));
+await browser.close();
+
+// The settings are process-wide, so the two kikori configurations run one after the other.
+configure({ ...settings, experimental: [] });
+const defaultResults = await pool(rows, async (entry, index) => {
+  const result = await kikori(entry.url, entry);
+  if (verbose) console.error(`default ${index + 1}/${rows.length} ${entry.id} ${entry.expected} -> ${result.outcome}`);
+  return result;
+});
+configure({ ...settings, experimental: experimentalChecks });
+const experimentalResults = await pool(rows, async (entry, index) => {
+  const result = await kikori(entry.url, entry);
+  if (verbose) console.error(`experimental ${index + 1}/${rows.length} ${entry.id} ${entry.expected} -> ${result.outcome}`);
+  return result;
+});
+server.close();
+
+const data = {
+  generated: started.toISOString().slice(0, 10),
+  kikori: packageVersion(),
+  axeCore: axe.version,
+  experimental: experimentalChecks,
+  cases: rows.map(({ url: _url, ...entry }, index) => ({ ...entry, axe: axeResults[index], kikori: defaultResults[index], experimental: experimentalResults[index] })),
+};
+data.totals = totals(data.cases);
+writeFileSync(path.join(out, "operated-results.json"), `${JSON.stringify(data, null, 2)}\n`);
+writeFileSync(path.join(out, "operated-results.md"), report(data));
+console.log(JSON.stringify(data.totals, null, 2));
+process.exit(0);
+
+/** Counts per tool. On a page expected to fail: reported, flagged for review, asked for a judgment, or missed. */
+function totals(list) {
+  const count = (tool, subset) => {
+    const failing = subset.filter((entry) => entry.expected === "fail");
+    const passing = subset.filter((entry) => entry.expected === "pass");
+    const of = (group, outcome) => group.filter((entry) => entry[tool].outcome === outcome).length;
+    return {
+      expectedFail: failing.length,
+      reported: of(failing, "fail"),
+      flagged: of(failing, "review"),
+      judgment: of(failing, "judgment"),
+      missed: of(failing, "none"),
+      expectedPass: passing.length,
+      falseAlarms: of(passing, "fail"),
+      flaggedOnPass: of(passing, "review"),
+      judgmentOnPass: of(passing, "judgment"),
+      quiet: of(passing, "none"),
+      errors: of(subset, "error"),
+    };
+  };
+  const tools = ["axe", "kikori", "experimental"];
+  const criteria = [...new Set(list.map((entry) => entry.criterion))];
+  return {
+    all: Object.fromEntries(tools.map((tool) => [tool, count(tool, list)])),
+    byCriterion: Object.fromEntries(criteria.map((criterion) => [criterion, Object.fromEntries(tools.map((tool) => [tool, count(tool, list.filter((entry) => entry.criterion === criterion))]))])),
+  };
+}
+
+function report(data) {
+  const label = { fail: "reported", review: "flagged for review", judgment: "asks for a judgment", none: "nothing", error: "error" };
+  const verdict = (entry, tool) => {
+    const outcome = entry[tool].outcome;
+    if (outcome === "error") return "error";
+    if (entry.expected === "fail") return outcome === "fail" ? "right" : outcome === "none" ? "missed" : "not decided";
+    return outcome === "fail" ? "false alarm" : outcome === "none" ? "right" : "not decided";
+  };
+  const line = (name, t) => `| ${name} | ${t.reported} | ${t.flagged} | ${t.judgment} | ${t.missed} | ${t.falseAlarms} | ${t.flaggedOnPass + t.judgmentOnPass} | ${t.quiet} |`;
+  const head = `| | Reported | Flagged for review | Asks for a judgment | Missed | False alarms | Not decided | Nothing reported |\n|---|---|---|---|---|---|---|---|`;
+  const all = data.totals.all;
+  const criteria = Object.keys(data.totals.byCriterion).sort((a, b) => a.localeCompare(b, "en", { numeric: true }));
+  return `# Pages that have to be operated
+
+Measured on ${data.generated} with kikori ${data.kikori} and axe-core ${data.axeCore}.
+
+The ACT Rules test cases can mostly be answered by reading a page's markup. These ${data.cases.length} pages cannot. Each one has to be resized, tabbed through, hovered, submitted or left alone for a while before it shows whether it meets its success criterion.
+
+The pages were written for this benchmark, from the text of WCAG 2.2. The author did not see kikori's code, and the expected outcomes were fixed before kikori was run on them. They are still pages made by the same project as the tool, so this is weaker evidence than the ACT Rules, which a W3C group maintains. The pages are in [benchmarks/operated/cases](../benchmarks/operated/cases), and every result is listed below.
+
+## Totals
+
+${all.kikori.expectedFail} pages are expected to fail their criterion and ${all.kikori.expectedPass} are expected to pass it. The first four columns are about the pages expected to fail, the last three about the pages expected to pass.
+
+${head}
+${line("axe-core alone", all.axe)}
+${line("kikori", all.kikori)}
+${line("kikori with experimental checks", all.experimental)}
+
+"Flagged for review" means the tool pointed at the place and left the decision to a person. "Asks for a judgment" means kikori found no failure by itself and returned the criterion as \`needs_judgment\`. Neither counts as right or wrong here. The model's judgment was not measured.
+
+## By success criterion
+
+${criteria
+  .map((criterion) => {
+    const t = data.totals.byCriterion[criterion];
+    return `### ${criterion}\n\n${head}\n${line("axe-core alone", t.axe)}\n${line("kikori", t.kikori)}\n${line("kikori with experimental checks", t.experimental)}`;
+  })
+  .join("\n\n")}
+
+## Every page
+
+| Page | Expected | axe-core alone | kikori | kikori with experimental checks |
+|---|---|---|---|---|
+${data.cases
+  .map((entry) => `| [${entry.id}](../benchmarks/operated/${entry.file}): ${entry.title} | ${entry.expected} | ${label[entry.axe.outcome]} (${verdict(entry, "axe")}) | ${label[entry.kikori.outcome]} (${verdict(entry, "kikori")}) | ${label[entry.experimental.outcome]} (${verdict(entry, "experimental")}) |`)
+  .join("\n")}
+
+## Reproduce
+
+\`\`\`sh
+npm run benchmark:operated
+\`\`\`
+`;
+}
