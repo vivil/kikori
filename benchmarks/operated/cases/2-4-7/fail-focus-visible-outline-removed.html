@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Your basket - Copper Pot Kitchenware</title>
+<style>
+*,*::before,*::after{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;line-height:1.5;color:#1b1b1b;background:#fff}
+.site-header{background:#14365e;color:#fff;padding:.75rem 1rem}
+.site-header .brand{color:#fff;font-weight:700;font-size:1.25rem;text-decoration:none;display:inline-block;padding:.25rem 0}
+.site-header nav ul{list-style:none;margin:.25rem 0 0;padding:0;display:flex;flex-wrap:wrap;gap:.25rem 1rem}
+.site-header nav a{color:#fff;display:inline-block;padding:.25rem .25rem}
+.site-header :focus-visible{outline:3px solid #fff;outline-offset:2px}
+main{display:block;max-width:60rem;margin:0 auto;padding:1rem}
+footer.site-footer{border-top:1px solid #767676;padding:1rem;color:#3d3d3d;font-size:.9rem}
+footer.site-footer p{max-width:60rem;margin:0 auto}
+a{color:#0b57d0}
+li > a{display:inline-block;padding:.15rem 0}
+:focus-visible{outline:3px solid #0b57d0;outline-offset:2px}
+h1{font-size:1.75rem;line-height:1.25;margin:.5rem 0 1rem}
+h2{font-size:1.3rem;line-height:1.3;margin:1.5rem 0 .5rem}
+img,svg{max-width:100%}
+button,input,select,textarea{font:inherit}
+.btn,button{min-height:2.75rem;padding:.5rem 1rem;border:2px solid #0b57d0;background:#0b57d0;color:#fff;border-radius:4px;cursor:pointer}
+.btn-secondary{background:#fff;color:#0b57d0}
+label{font-weight:600}
+fieldset{min-width:0}
+.field{margin:0 0 1rem}
+.field label{display:block;margin-bottom:.25rem}
+input[type=text],input[type=email],input[type=password],input[type=tel],input[type=number],input[type=search],input:not([type]),select,textarea{min-height:2.75rem;padding:.4rem .5rem;border:1px solid #555;border-radius:4px;max-width:100%;width:22rem;background:#fff;color:#1b1b1b}
+.hint{color:#4a4a4a;font-size:.95rem;margin:.25rem 0 0}
+.muted{color:#4a4a4a}
+.visually-hidden{position:absolute!important;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+.status{margin-top:1rem;padding:.75rem;border-left:4px solid #1d6b2f;background:#eef7ef}
+
+.lines{list-style:none;padding:0}
+.lines li{display:flex;flex-wrap:wrap;gap:.75rem 1.5rem;align-items:center;justify-content:space-between;padding:.75rem 0;border-bottom:1px solid #767676}
+.qty{display:flex;align-items:center;gap:.5rem}
+.qty button{width:2.75rem;padding:0;font-size:1.25rem;line-height:1}
+.qty output{min-width:1.5rem;text-align:center;font-weight:700}
+.total{font-size:1.2rem;font-weight:700}
+
+button:focus{outline:3px solid #0b57d0;outline-offset:2px}
+button:focus-visible{outline:none}
+</style>
+</head>
+<body>
+<header class="site-header"><a class="brand" href="#">Copper Pot Kitchenware</a><nav aria-label="Main"><ul><li><a href="#">Cook</a></li><li><a href="#">Bake</a></li><li><a href="#">Basket</a></li></ul></nav></header>
+<main id="main">
+<h1>Your basket</h1>
+<ul class="lines">
+<li><div><strong>Linen apron, sage</strong><br><span class="muted">&pound;28.00 each</span></div>
+<div class="qty" role="group" aria-label="Quantity, Linen apron"><button type="button" class="dec" aria-label="Decrease quantity">&minus;</button><output>1</output><button type="button" class="inc" aria-label="Increase quantity">+</button></div>
+<button type="button" class="remove btn-secondary">Remove</button></li>
+<li><div><strong>Ceramic mixing bowl</strong><br><span class="muted">&pound;22.00 each</span></div>
+<div class="qty" role="group" aria-label="Quantity, Ceramic mixing bowl"><button type="button" class="dec" aria-label="Decrease quantity">&minus;</button><output>2</output><button type="button" class="inc" aria-label="Increase quantity">+</button></div>
+<button type="button" class="remove btn-secondary">Remove</button></li>
+</ul>
+<p class="total">Total: <span id="total">&pound;72.00</span></p>
+<button type="button" id="checkout">Go to checkout</button>
+<p id="msg" role="status"></p>
+</main>
+<footer class="site-footer"><p>&copy; 2026 Copper Pot Kitchenware. All rights reserved.</p></footer>
+<script>
+var prices = [28, 22];
+function recalc() {
+  var t = 0;
+  document.querySelectorAll('.lines li').forEach(function (li, i) { t += prices[+li.dataset.i] * +li.querySelector('output').textContent; });
+  document.getElementById('total').textContent = '\u00a3' + t.toFixed(2);
+}
+document.querySelectorAll('.lines li').forEach(function (li, i) {
+  li.dataset.i = i;
+  var o = li.querySelector('output');
+  li.querySelector('.inc').addEventListener('click', function () { o.textContent = +o.textContent + 1; recalc(); });
+  li.querySelector('.dec').addEventListener('click', function () { if (+o.textContent > 1) { o.textContent = +o.textContent - 1; recalc(); } });
+  li.querySelector('.remove').addEventListener('click', function () { var b = li.nextElementSibling || li.previousElementSibling; li.remove(); recalc(); (b ? b.querySelector('button') : document.getElementById('checkout')).focus(); });
+});
+document.getElementById('checkout').addEventListener('click', function () { document.getElementById('msg').textContent = 'Taking you to checkout.'; });
+</script>
+</body>
+</html>

@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Website relaunch board - Boardroom</title>
+<style>
+*,*::before,*::after{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;line-height:1.5;color:#1b1b1b;background:#fff}
+.site-header{background:#14365e;color:#fff;padding:.75rem 1rem}
+.site-header .brand{color:#fff;font-weight:700;font-size:1.25rem;text-decoration:none;display:inline-block;padding:.25rem 0}
+.site-header nav ul{list-style:none;margin:.25rem 0 0;padding:0;display:flex;flex-wrap:wrap;gap:.25rem 1rem}
+.site-header nav a{color:#fff;display:inline-block;padding:.25rem .25rem}
+.site-header :focus-visible{outline:3px solid #fff;outline-offset:2px}
+main{display:block;max-width:60rem;margin:0 auto;padding:1rem}
+footer.site-footer{border-top:1px solid #767676;padding:1rem;color:#3d3d3d;font-size:.9rem}
+footer.site-footer p{max-width:60rem;margin:0 auto}
+a{color:#0b57d0}
+li > a{display:inline-block;padding:.15rem 0}
+:focus-visible{outline:3px solid #0b57d0;outline-offset:2px}
+h1{font-size:1.75rem;line-height:1.25;margin:.5rem 0 1rem}
+h2{font-size:1.3rem;line-height:1.3;margin:1.5rem 0 .5rem}
+img,svg{max-width:100%}
+button,input,select,textarea{font:inherit}
+.btn,button{min-height:2.75rem;padding:.5rem 1rem;border:2px solid #0b57d0;background:#0b57d0;color:#fff;border-radius:4px;cursor:pointer}
+.btn-secondary{background:#fff;color:#0b57d0}
+label{font-weight:600}
+fieldset{min-width:0}
+.field{margin:0 0 1rem}
+.field label{display:block;margin-bottom:.25rem}
+input[type=text],input[type=email],input[type=password],input[type=tel],input[type=number],input[type=search],input:not([type]),select,textarea{min-height:2.75rem;padding:.4rem .5rem;border:1px solid #555;border-radius:4px;max-width:100%;width:22rem;background:#fff;color:#1b1b1b}
+.hint{color:#4a4a4a;font-size:.95rem;margin:.25rem 0 0}
+.muted{color:#4a4a4a}
+.visually-hidden{position:absolute!important;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+.status{margin-top:1rem;padding:.75rem;border-left:4px solid #1d6b2f;background:#eef7ef}
+
+.board{display:grid;gap:1rem;grid-template-columns:repeat(auto-fit,minmax(min(100%,14rem),1fr));margin-top:1rem}
+.col{background:#f3f4f6;border:1px solid #767676;border-radius:8px;padding:0 .75rem .75rem}
+.col.over{outline:3px dashed #0b57d0;outline-offset:-3px}
+.drop{list-style:none;margin:0;padding:0;min-height:4rem}
+.card{background:#fff;border:1px solid #555;border-radius:6px;padding:.6rem .75rem;margin-bottom:.5rem;touch-action:none;cursor:grab}
+.card .ttl{display:block;font-weight:600;padding:.15rem 0}
+.card.lifted{box-shadow:0 0 0 3px #0b57d0}
+.card.dragging{position:relative;z-index:5;opacity:.9;cursor:grabbing}
+.mv{display:flex;flex-wrap:wrap;align-items:center;gap:.25rem .5rem;margin-top:.4rem;font-weight:400;font-size:.95rem}
+.mv select{width:auto;min-height:2.25rem}
+</style>
+</head>
+<body>
+<header class="site-header"><a class="brand" href="#">Boardroom</a><nav aria-label="Main"><ul><li><a href="#">Boards</a></li><li><a href="#">My tasks</a></li><li><a href="#">Settings</a></li></ul></nav></header>
+<main id="main">
+<h1>Website relaunch board</h1>
+<p id="kb-help" class="hint">Drag a card to another column, or choose a column from its Move to list.</p>
+<div class="board"><section class="col" data-col="todo" aria-labelledby="h-todo"><h2 id="h-todo">To do</h2><ul class="drop"><li class="card" id="c0"><span class="ttl" tabindex="0" role="button" aria-describedby="kb-help">Write launch email</span><label class="mv"><span>Move to</span> <select class="moveto" aria-label="Move Write launch email to"><option value="todo" selected>To do</option><option value="doing">In progress</option><option value="done">Done</option></select></label></li><li class="card" id="c1"><span class="ttl" tabindex="0" role="button" aria-describedby="kb-help">Update pricing page</span><label class="mv"><span>Move to</span> <select class="moveto" aria-label="Move Update pricing page to"><option value="todo" selected>To do</option><option value="doing">In progress</option><option value="done">Done</option></select></label></li><li class="card" id="c2"><span class="ttl" tabindex="0" role="button" aria-describedby="kb-help">Book venue for meetup</span><label class="mv"><span>Move to</span> <select class="moveto" aria-label="Move Book venue for meetup to"><option value="todo" selected>To do</option><option value="doing">In progress</option><option value="done">Done</option></select></label></li></ul></section><section class="col" data-col="doing" aria-labelledby="h-doing"><h2 id="h-doing">In progress</h2><ul class="drop"><li class="card" id="c3"><span class="ttl" tabindex="0" role="button" aria-describedby="kb-help">Fix login timeout bug</span><label class="mv"><span>Move to</span> <select class="moveto" aria-label="Move Fix login timeout bug to"><option value="todo">To do</option><option value="doing" selected>In progress</option><option value="done">Done</option></select></label></li></ul></section><section class="col" data-col="done" aria-labelledby="h-done"><h2 id="h-done">Done</h2><ul class="drop"><li class="card" id="c4"><span class="ttl" tabindex="0" role="button" aria-describedby="kb-help">Publish November newsletter</span><label class="mv"><span>Move to</span> <select class="moveto" aria-label="Move Publish November newsletter to"><option value="todo">To do</option><option value="doing">In progress</option><option value="done" selected>Done</option></select></label></li></ul></section></div>
+<p id="live" role="status" class="muted"></p>
+</main>
+<footer class="site-footer"><p>&copy; 2026 Boardroom. All rights reserved.</p></footer>
+<script>
+var order = ['todo', 'doing', 'done'], names = {todo: 'To do', doing: 'In progress', done: 'Done'};
+function colOf(card) { return card.closest('.col').dataset.col; }
+function moveTo(card, col) {
+  document.querySelector('.col[data-col=' + col + '] .drop').appendChild(card);
+  var s = card.querySelector('.moveto'); if (s) s.value = col;
+  document.getElementById('live').textContent = card.querySelector('.ttl').textContent + ' moved to ' + names[col] + '.';
+}
+document.querySelectorAll('.card').forEach(function (card) {
+  var sx, sy, drag = false;
+  card.addEventListener('pointerdown', function (e) {
+    if (e.target.closest('select,label')) return;
+    sx = e.clientX; sy = e.clientY; drag = true; card.setPointerCapture(e.pointerId); card.classList.add('dragging');
+  });
+  card.addEventListener('pointermove', function (e) {
+    if (!drag) return;
+    card.style.transform = 'translate(' + (e.clientX - sx) + 'px,' + (e.clientY - sy) + 'px)';
+    card.style.visibility = 'hidden';
+    var under = document.elementFromPoint(e.clientX, e.clientY);
+    card.style.visibility = '';
+    document.querySelectorAll('.col').forEach(function (c) { c.classList.toggle('over', !!under && c.contains(under)); });
+  });
+  card.addEventListener('pointerup', function (e) {
+    if (!drag) return; drag = false;
+    card.style.visibility = 'hidden';
+    var under = document.elementFromPoint(e.clientX, e.clientY);
+    card.style.visibility = ''; card.style.transform = ''; card.classList.remove('dragging');
+    document.querySelectorAll('.col').forEach(function (c) { c.classList.remove('over'); });
+    var col = under && under.closest('.col');
+    if (col && col.dataset.col !== colOf(card)) moveTo(card, col.dataset.col);
+  });
+  var t = card.querySelector('.ttl'), lifted = false;
+  t.addEventListener('keydown', function (e) {
+    if (e.key === ' ' || e.key === 'Enter') {
+      e.preventDefault(); lifted = !lifted; card.classList.toggle('lifted', lifted);
+      document.getElementById('live').textContent = lifted ? 'Picked up ' + t.textContent + '. Use left and right arrows to move, Space to drop.' : 'Dropped ' + t.textContent + ' in ' + names[colOf(card)] + '.';
+    } else if (lifted && (e.key === 'ArrowRight' || e.key === 'ArrowLeft')) {
+      e.preventDefault();
+      var i = order.indexOf(colOf(card)) + (e.key === 'ArrowRight' ? 1 : -1);
+      if (i >= 0 && i < order.length) { moveTo(card, order[i]); t.focus(); }
+    } else if (e.key === 'Escape' && lifted) { lifted = false; card.classList.remove('lifted'); }
+  });
+  t.addEventListener('blur', function () { lifted = false; card.classList.remove('lifted'); });
+  var s = card.querySelector('.moveto');
+  if (s) s.addEventListener('change', function () { moveTo(card, s.value); });
+});
+</script>
+</body>
+</html>
