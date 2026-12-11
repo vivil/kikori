@@ -233,7 +233,7 @@ const en: Content = {
       { title: "Reflow and zoom", body: "Renders at 320px wide and at 200% zoom, then looks for horizontal scrolling and clipped text." },
       { title: "Text spacing", body: "Widens line height and letter spacing, and compares before and after for text that gets cut off or overlaps." },
       { title: "Keyboard focus", body: "Presses Tab through the page. Finds missing focus indicators, elements hidden under a fixed header, and focus that cannot leave." },
-      { title: "Hover and input", body: "Hovers, types character keys and changes field values to find content that vanishes or pages that jump." },
+      { title: "Hover and input", body: "Hovers, types character keys and changes field values. It checks that content shown on hover stays when the pointer moves onto it and can be dismissed with Esc, and it finds pages that change on a key press or a changed value." },
       { title: "Moving content", body: "Compares screenshots after five seconds to catch motion from scripts, videos and GIFs." },
       { title: "Across pages", body: "Audits several pages and compares navigation, naming and help links for consistency." },
     ],
