@@ -1,0 +1,40 @@
+// Cloudflare Pages runs this before it serves a page. A request that asks for Markdown
+// ("Accept: text/markdown") gets the Markdown version of the page, which the build writes as
+// index.md beside each index.html. Every other request is served as before.
+// public/_routes.json keeps images, fonts, scripts and other files away from this function.
+
+/** True when the Accept header prefers text/markdown to text/html, or names it and not text/html. */
+function wantsMarkdown(accept) {
+  const quality = (type) => {
+    const entry = accept.split(",").map((part) => part.trim()).find((part) => part.split(";")[0].trim().toLowerCase() === type);
+    if (!entry) return 0;
+    const q = entry.split(";").map((part) => part.trim()).find((part) => part.startsWith("q="));
+    const value = q ? Number(q.slice(2)) : 1;
+    return Number.isFinite(value) ? value : 0;
+  };
+  const markdown = quality("text/markdown");
+  return markdown > 0 && markdown >= quality("text/html");
+}
+
+export async function onRequest(context) {
+  const { request, env, next } = context;
+  const url = new URL(request.url);
+  const isPage = url.pathname.endsWith("/") || url.pathname.endsWith("/index.html");
+  if (!isPage || (request.method !== "GET" && request.method !== "HEAD")) return next();
+
+  if (wantsMarkdown(request.headers.get("Accept") ?? "")) {
+    const markdown = new URL(url.pathname.replace(/index\.html$/, "") + "index.md", url);
+    const found = await env.ASSETS.fetch(new Request(markdown, { method: request.method }));
+    if (found.ok) {
+      const headers = new Headers(found.headers);
+      headers.set("Content-Type", "text/markdown; charset=utf-8");
+      headers.set("Vary", "Accept");
+      return new Response(found.body, { status: 200, headers });
+    }
+  }
+  // The same address answers in two formats, so a cache must keep them apart.
+  const response = await next();
+  const headers = new Headers(response.headers);
+  headers.append("Vary", "Accept");
+  return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
+}

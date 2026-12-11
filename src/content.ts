@@ -21,9 +21,10 @@ export interface Content {
   root: string;
   otherLocale: { label: string; href: string; lang: Locale };
   meta: { title: string; description: string };
-  nav: { label: string; how: string; checks: string; example: string; results: string; start: string; github: string; theme: { toDark: string; toLight: string }; skip: string };
+  nav: { label: string; menu: string; how: string; checks: string; example: string; results: string; start: string; github: string; theme: { toDark: string; toLight: string }; skip: string };
   hero: { title: string; lead: string; install: string; copy: string; copied: string; docs: string };
-  rings: { summary: string; heading: string; caption: string; items: Ring[]; lead: string; split: (item: Ring) => string; gain: (points: string) => string; key: { reported: string; flagged: string; axe: string }; noteHeading: string; note: string; noteLink: string; measured: string; more: string };
+  rings: { summary: string; glance: { from: string; to: string; link: string }; heading: string; caption: string; items: Ring[]; lead: string; split: (item: Ring) => string; gain: (points: string) => string; expected: number; key: { reported: string; flagged: string; axe: string }; noteHeading: string; note: string; noteLink: string; measured: string; more: string };
+  pages: { how: { title: string; lead: string }; index: { heading: string; items: { key: "how" | "tools" | "example" | "results" | "start"; title: string; body: string }[] } };
   beyond: { heading: string; lead: string; items: { title: string; body: string }[] };
   how: { heading: string; lead: string; steps: { title: string; body: string }[]; status: string };
   checks: { heading: string; lead: string; caption: string; columns: [string, string, string]; rows: [string, string, string][] };
@@ -146,8 +147,9 @@ const en: Content = {
   },
   nav: {
     label: "Main",
+    menu: "Menu",
     how: "How it works",
-    checks: "What it checks",
+    checks: "Tools",
     example: "Example",
     results: "Measurements",
     start: "Get started",
@@ -164,8 +166,9 @@ const en: Content = {
     docs: "Read the documentation",
   },
   rings: {
-    summary:
-      `Four growth rings of a tree stump, drawn as arcs. The dark part of each ring is the share reported as failures, and the pale part the share flagged for review. From the inside: axe-core alone reports or flags ${pct(A.axe.surfaced)}% of the expected failures, kikori's automatic checks ${pct(A.kikori.surfaced)}%, kikori with a model's judgment ${pct(A.withJudgment.surfaced)}%, and the same with the experimental checks turned on ${pct(A.experimentalWithJudgment.surfaced)}%.`,
+    summary: "A tree stump seen from above. Its four growth rings stand for the four results compared below, the innermost for axe-core alone.",
+    glance: { from: "axe-core alone", to: "kikori + a model's judgment", link: "See the comparison" },
+    expected: EXPECTED,
     heading: "How much of what should fail gets caught",
     caption: `The share of the ${EXPECTED} expected failures in the W3C ACT Rules test cases that kikori reported or flagged.`,
     split: (item) => `${item.found} reported as failures, ${item.flagged} flagged for review`,
@@ -183,6 +186,22 @@ const en: Content = {
     noteLink: "Method, limits and per-rule numbers",
     measured: `Measured with kikori ${act.kikori} and axe-core ${act.axeCore} on ${act.generated}. The model's judgments were made on ${JUDGED}.`,
     more: "All the measurements",
+  },
+  pages: {
+    how: {
+      title: "How kikori works",
+      lead: "kikori operates the page in a real browser, decides what a machine can decide, and hands the rest to your coding agent with the evidence it needs.",
+    },
+    index: {
+      heading: "Go deeper",
+      items: [
+        { key: "how", title: "How it works", body: "kikori operates the page, and hands the criteria a machine cannot decide to the agent with evidence." },
+        { key: "tools", title: "Tools", body: "The tool that runs the whole audit and the single checks for fixing one thing, each with the criteria it covers." },
+        { key: "example", title: "Example", body: "What kikori returns for a W3C demo page, shown as it came back." },
+        { key: "results", title: "Measurements", body: "The numbers from the ACT Rules test cases and from live pages, and the false alarms one by one." },
+        { key: "start", title: "Get started", body: "Add kikori to Claude Code or another MCP client with one command." },
+      ],
+    },
   },
   beyond: {
     heading: "Checks that need a browser, not just markup",
@@ -458,6 +477,7 @@ const ja: Content = {
   },
   nav: {
     label: "メイン",
+    menu: "メニュー",
     how: "しくみ",
     checks: "ツール",
     example: "出力の例",
@@ -476,8 +496,9 @@ const ja: Content = {
     docs: "ドキュメントを読む",
   },
   rings: {
-    summary:
-      `切り株の年輪になぞらえた 4 本の弧のグラフ。弧の濃い部分は不適合として報告できた割合、薄い部分は要確認として指摘できた割合。内側から順に、axe-core 単体で ${pct(A.axe.surfaced)}%、kikori の自動検査のみで ${pct(A.kikori.surfaced)}%、kikori にモデルの判断を加えた場合で ${pct(A.withJudgment.surfaced)}%、さらに実験的な検査も有効にした場合で ${pct(A.experimentalWithJudgment.surfaced)}%。いずれも、不適合と判定されるべき ${EXPECTED} 件のうち、不適合として報告できたものと、要確認として指摘できたものを合わせた割合。`,
+    summary: "上から見た切り株の図。4 本の年輪は、下で比べている 4 つの結果を表し、いちばん内側が axe-core 単体。",
+    glance: { from: "axe-core 単体", to: "kikori + モデルの判断", link: "比較を見る" },
+    expected: EXPECTED,
     heading: "不適合をどこまで見つけられるか",
     caption: `W3C の ACT Rules のテストケースで、不適合と判定されるべき ${EXPECTED} 件のうち、報告または指摘できた割合です。`,
     split: (item) => `不適合として報告 ${item.found} 件、要確認 ${item.flagged} 件`,
@@ -496,6 +517,22 @@ const ja: Content = {
     measured: `kikori ${act.kikori} と axe-core ${act.axeCore} で、${act.generated} に計測しました。モデルの判断は ${JUDGED} のものです。`,
     more: "計測の結果をすべて見る",
   },
+  pages: {
+    how: {
+      title: "kikori のしくみ",
+      lead: "kikori は実際のブラウザでページを操作し、機械で決められることは判定します。決められない達成基準は、判断材料を添えてコーディングエージェントに渡します。",
+    },
+    index: {
+      heading: "詳しく知る",
+      items: [
+        { key: "how", title: "しくみ", body: "ページを実際に操作して調べ、機械で決められない達成基準は、判断材料を添えてエージェントに渡します。" },
+        { key: "tools", title: "ツール", body: "検証をまとめて実行するツールと、1 か所を直すときに使う個別の検査を、対象の達成基準と一緒に並べています。" },
+        { key: "example", title: "出力の例", body: "W3C のデモページを検証したときに kikori が返した結果を、そのまま載せています。" },
+        { key: "results", title: "計測の結果", body: "ACT Rules のテストケースと実際のページで測った数字と、誤検出の内訳です。" },
+        { key: "start", title: "使い方", body: "Claude Code やほかの MCP クライアントに、コマンド 1 つで追加できます。" },
+      ],
+    },
+  },
   beyond: {
     heading: "HTML を読むだけでは分からないことを、操作して確かめる",
     lead: "axe-core のようなルールエンジンが調べるのは、読み込んだ時点の HTML です。kikori はそこから先、ページを実際に操作して調べます。",
@@ -512,7 +549,7 @@ const ja: Content = {
     heading: "自動で調べ、残りはエージェントが判断する",
     lead: "代替テキストが画像の内容に合っているかどうかは、機械では判定できません。kikori はそうした達成基準を無理に判定せず、判断が必要なものとして残します。",
     steps: [
-      { title: "ページを検証する", body: "audit_page を実行すると、すべての検査が走り、達成基準ごとに結果が 1 つ返ります。結果は fail、review、needs_judgment、no_issue_found、inapplicable、manual の 6 種類です。" },
+      { title: "ページを検証する", body: "audit_page を実行すると、すべての検査が走り、達成基準ごとに結果が 1 つ返ります。結果は fail、review、needs_judgment、no_issue_found、inapplicable、manual の 6 種類です。" },
       { title: "判断材料を集める", body: "collect_evidence は、内容を見ないと判断できない達成基準ごとに、確かめるべき問い、不適合とみなす条件、判断材料、スクリーンショットを返します。" },
       { title: "判断する。決められなければ、そう答える", body: "エージェントは判断した結果を kikori に返します。不適合と判断したときは、根拠にした箇所を添えなければなりません。根拠のない不適合の判断と「決められない」という答えは、どちらも要確認として人に引き継がれます。" },
     ],

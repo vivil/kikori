@@ -38,4 +38,40 @@
     <xhtml:link rel="alternate" hreflang="ja" href="https://kikori.dev/ja/results/"/>
     <xhtml:link rel="alternate" hreflang="x-default" href="https://kikori.dev/results/"/>
   </url>
+  <url>
+    <loc>https://kikori.dev/how/</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://kikori.dev/how/"/>
+    <xhtml:link rel="alternate" hreflang="ja" href="https://kikori.dev/ja/how/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://kikori.dev/how/"/>
+  </url>
+  <url>
+    <loc>https://kikori.dev/ja/how/</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://kikori.dev/how/"/>
+    <xhtml:link rel="alternate" hreflang="ja" href="https://kikori.dev/ja/how/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://kikori.dev/how/"/>
+  </url>
+  <url>
+    <loc>https://kikori.dev/tools/</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://kikori.dev/tools/"/>
+    <xhtml:link rel="alternate" hreflang="ja" href="https://kikori.dev/ja/tools/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://kikori.dev/tools/"/>
+  </url>
+  <url>
+    <loc>https://kikori.dev/ja/tools/</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://kikori.dev/tools/"/>
+    <xhtml:link rel="alternate" hreflang="ja" href="https://kikori.dev/ja/tools/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://kikori.dev/tools/"/>
+  </url>
+  <url>
+    <loc>https://kikori.dev/start/</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://kikori.dev/start/"/>
+    <xhtml:link rel="alternate" hreflang="ja" href="https://kikori.dev/ja/start/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://kikori.dev/start/"/>
+  </url>
+  <url>
+    <loc>https://kikori.dev/ja/start/</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://kikori.dev/start/"/>
+    <xhtml:link rel="alternate" hreflang="ja" href="https://kikori.dev/ja/start/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://kikori.dev/start/"/>
+  </url>
 </urlset>

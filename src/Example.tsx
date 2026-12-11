@@ -181,7 +181,7 @@ export function Example({ t }: { t: Content }) {
               <Button as="a" href={`${place.home}results/`} status="neutral" size="lg">
                 {e.next.results}
               </Button>
-              <a href={`${place.home}#start`}>{e.next.start}</a>
+              <a href={`${place.home}start/`}>{e.next.start}</a>
             </p>
           </Container>
         </section>

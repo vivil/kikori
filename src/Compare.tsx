@@ -24,7 +24,7 @@ export function Compare({ t }: { t: Content }) {
               <span className="log__part log__part--solid" style={{ inlineSize: `${item.reported}%` }} />
             </span>
             <span className="log__split">{t.rings.split(item)}</span>
-            {key === "axe" ? null : <span className="log__gain">{t.rings.gain((item.value - axe).toFixed(1))}</span>}
+            {key === "axe" ? null : <span className="log__gain">{t.rings.gain((((item.count - byKey.axe.count) / t.rings.expected) * 100).toFixed(1))}</span>}
           </li>
         );
       })}

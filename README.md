@@ -7,7 +7,8 @@ This branch holds only the website. The kikori packages live on the `main` branc
 ## How it is built
 
 - React and [@lily-ui/react](https://www.npmjs.com/package/@lily-ui/react), bundled with Vite.
-- Three pages, each in English and in Japanese (under `ja/`): the home page, `example/` (what an audit returns) and `results/` (the measurements). Their text is in `src/content.ts`.
+- Six pages, each in English and in Japanese (under `ja/`): the home page, `how/` (how it works), `tools/` (the tools), `example/` (what an audit returns), `results/` (the measurements) and `start/` (how to add it). Their text is in `src/content.ts`.
+- Each page is also written as Markdown (`index.md` beside `index.html`) and listed in `llms.txt`, both by `scripts/prerender.mjs`. `functions/_middleware.js` is a Cloudflare Pages function that answers a request with `Accept: text/markdown` with that Markdown; `public/_routes.json` keeps other files away from it.
 - The numbers are in `src/data/`, copied from kikori's own result files by `scripts/import-data.mjs`. Three things are typed by hand in `src/content.ts`, because the result files do not hold them: the day the model made its judgments and the number of rules it judged (`JUDGED`, `JUDGED_RULES`), and the part that compares a release with the one before it (`results.act.alarms.since`).
 - The pages are rendered to HTML at build time, so they can be read without JavaScript.
 - `404.html` and `ja/404.html` are the not-found pages. Cloudflare Pages serves the nearest one for an unknown address, with status 404. Because they appear at any depth, the build makes their asset paths start at the top of the site.
@@ -24,7 +25,7 @@ npm run preview   # serve dist/ at http://localhost:4173/
 
 The images shown when a link to the site is shared (`public/og-en.png`, `public/og-ja.png`) are drawn by `scripts/og-image.mjs`. It needs Playwright, which is not a dependency of the site. Run it again when the headline, the logo or the benchmark numbers change.
 
-`public/robots.txt` and `public/sitemap.xml` are written by hand. When a page is added, add it to `sitemap.xml` with its language alternates, to the inputs in `vite.config.ts`, to `PAGES` in `scripts/prerender.mjs` and to `SOURCES` in `scripts/subset-fonts.mjs`.
+`public/robots.txt` and `public/sitemap.xml` are written by hand. When a page is added, add it to `sitemap.xml` with its language alternates, to the inputs in `vite.config.ts`, to `PAGES` in `scripts/prerender.mjs`, to `SOURCES` in `scripts/subset-fonts.mjs`, to `PAGES` in `src/main.tsx` and to the page switch in `src/App.tsx`. Give its HTML file a `<link rel="alternate" type="text/markdown">` like the others.
 
 After changing any text, run `npm run build` (or `npm run fonts`) so that the font subsets include the new characters, and commit the files in `src/fonts/`.
 
@@ -53,7 +54,7 @@ Do this for each kikori release, after the release is published.
 
 6. Read "The false alarms, one by one" on the measurements page against the new results. The reasons are copied from the result file, but the texts for what is on the page, what ACT expects and where the difference comes from are written by hand for each ACT rule, in `results.act.alarms.rules` of `src/content.ts`, in English and in Japanese. Review them whenever the set of false alarms changes: write an entry for a new rule, change an entry whose test cases changed, and remove the entry of a rule that has none left. A rule without an entry shows only its test cases, the answer and the reasons.
 7. In `src/content.ts`, set `JUDGED` to the day the model made its judgments and `JUDGED_RULES` to the number of rules it judged, and rewrite the note in `results.act.notes` that says how the judgments were made. Then rewrite or remove "What changed since kikori 0.8.0" (`results.act.alarms.since`): it is history written for one release, with its versions and numbers typed.
-8. Run `npm run build`, then `node scripts/og-image.mjs` for the shared images, and read the three pages once. The text around the numbers is written to stay true when they change, but a sentence can still go stale, for example when a criterion stops failing on the example page.
+8. Run `npm run build`, then `node scripts/og-image.mjs` for the shared images, and read every page once. The text around the numbers is written to stay true when they change, but a sentence can still go stale, for example when a criterion stops failing on the example page.
 
 ## Publish
 
@@ -61,7 +62,9 @@ The site is hosted on Cloudflare Pages. The Cloudflare project `kikori` watches 
 
 ## Accessibility
 
-The site is audited with kikori itself. Start `npm run preview` and audit every page: `http://localhost:4173/`, `example/` and `results/`, and the same three under `ja/`.
+The site is audited with kikori itself. Start `npm run preview` and audit every page: `http://localhost:4173/`, `how/`, `tools/`, `example/`, `results/` and `start/`, and the same six under `ja/`.
+
+Also check that the site can be read by programs: each page has an `index.md` with the page's information, `llms.txt` lists every page, and, once deployed, `curl -H "Accept: text/markdown" https://kikori.dev/` returns Markdown.
 
 ## Licenses
 

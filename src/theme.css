@@ -380,13 +380,59 @@ code {
 }
 
 .hero__figure {
+  margin: 0;
   display: grid;
   justify-items: center;
+  gap: 1.5rem;
+}
+
+/* The comparison in one line, under the stump: where axe-core alone ends, and where kikori gets to. */
+.glance {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  justify-content: center;
+  gap: 0.75rem 2rem;
+}
+
+.glance__item {
+  display: grid;
+  gap: 0.15rem;
+}
+
+.glance__label {
+  font-size: 0.9375rem;
+  font-weight: 700;
+}
+
+.glance__value {
+  font-size: clamp(1.75rem, 1.3rem + 1.6vw, 2.5rem);
+  font-weight: 800;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+.glance__item--axe .glance__value {
+  color: var(--ring-axe);
+}
+
+.glance__item--judged .glance__value {
+  color: var(--ring-judged);
+}
+
+.glance__link {
+  flex-basis: 100%;
+  min-height: 2.75rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--link);
+  text-underline-offset: 0.3em;
 }
 
 /* The stump */
 .rings {
-  width: min(100%, 26rem);
+  width: min(100%, 22rem);
   height: auto;
   display: block;
 }
@@ -545,7 +591,7 @@ code {
   inset-block: 0;
   inset-inline-start: var(--axe);
   inline-size: 3px;
-  background: var(--face);
+  background: var(--lily-color-bg-canvas);
 }
 
 .log__split,
@@ -561,10 +607,16 @@ code {
 }
 
 @media (max-width: 36rem) {
+  .log__label,
   .log__split,
   .log__gain {
     grid-column: 1 / -1;
     text-align: start;
+  }
+
+  .log__value {
+    grid-column: 1 / -1;
+    justify-self: start;
   }
 }
 
@@ -602,7 +654,7 @@ code {
   border-radius: 0;
   margin-inline: 0.5rem;
   outline: 1px solid var(--lily-color-fg-default);
-  background: var(--face);
+  background: var(--lily-color-bg-canvas);
 }
 
 .band .logs-more {
@@ -665,6 +717,11 @@ code {
   background: var(--lily-color-bg-subtle);
 }
 
+/* A band that follows a page's title band, where the title has already made the space above. */
+.band--tight {
+  padding-block-start: clamp(2rem, 4vw, 3rem);
+}
+
 .band--bark {
   background: var(--band-bark-bg);
   color: var(--band-bark-fg);
@@ -673,6 +730,46 @@ code {
 .band--bark .lead,
 .band--bark .steps p {
   color: var(--band-bark-muted);
+}
+
+/* The way into the other pages: one row each, the name on the left and what is there on the right. */
+.index {
+  list-style: none;
+  margin: clamp(1.5rem, 3vw, 2.25rem) 0 0;
+  padding: 0;
+  border-top: 2px solid var(--kerf);
+}
+
+.index li {
+  display: grid;
+  grid-template-columns: minmax(0, 16rem) minmax(0, 1fr);
+  align-items: baseline;
+  gap: 0.4rem 2rem;
+  padding-block: 1.15rem;
+  border-bottom: 1px solid var(--lily-color-border-strong);
+}
+
+.band .index h3 {
+  margin: 0;
+  font-size: 1.375rem;
+}
+
+.index h3 a {
+  display: inline-block;
+  padding-block: 0.35rem;
+  color: var(--link);
+  text-underline-offset: 0.3em;
+}
+
+.index p {
+  max-width: 40em;
+  color: var(--lily-color-fg-muted);
+}
+
+@media (max-width: 40rem) {
+  .index li {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 /* Six checks, split like kindling: a kerf on the left of each. */
@@ -1432,4 +1529,12 @@ h3 + .lily-code-block :is(pre, code) {
 /* The two closing paragraphs of "since" follow each other; keep them apart. */
 .since-cost {
   margin-top: 1em;
+}
+
+/* In the opened menu on a narrow screen, the theme button lines up with the links above it. */
+@media (max-width: 62rem) {
+  .site-header .lily-navbar__collapse .theme-toggle {
+    justify-content: flex-start;
+    padding-inline: 0;
+  }
 }
