@@ -8,6 +8,21 @@ import tokens from "./data/tokens.json";
 const COLUMNS = ["axe", "kikori", "withJudgment", "experimental", "experimentalWithJudgment"] as const;
 const seconds = (ms: number | null) => (ms === null ? "–" : (ms / 1000).toFixed(1));
 /** Token counts are shown to the nearest thousand: the third digit already changes from run to run. */
+/** The false alarms, with the test cases of one ACT rule together. */
+const alarmRules = [...new Set(act.falseAlarms.map((each) => each.rule))].map((rule) => {
+  const cases = act.falseAlarms.filter((each) => each.rule === rule);
+  const first = cases[0] as (typeof cases)[number];
+  return { rule, name: first.name, criteria: first.criteria, cases, columns: [...new Set(cases.flatMap((each) => each.columns))] };
+});
+/** A reason is null when the result file holds no judgment for the test case. */
+const reasonOf = (each: (typeof act.falseAlarms)[number]): string | null => each.reason;
+
+/** English phrases inside a Japanese sentence: the names of ACT test cases and the link name quoted from a test page. */
+const ENGLISH = /((?:Passed|Failed|Inapplicable) Example \d+|Link text)/;
+/** Marks those phrases as English on the Japanese page, so that a screen reader pronounces them as English. */
+const marked = (text: string, locale: string) =>
+  locale === "en" ? text : text.split(ENGLISH).map((part, index) => (index % 2 === 1 ? <span key={index} lang="en">{part}</span> : part));
+
 const thousands = (value: number, locale: string) => (Math.round(value / 1000) * 1000).toLocaleString(locale === "ja" ? "ja-JP" : "en-US");
 /** Output is a few thousand tokens, so it is shown to the nearest hundred. */
 const hundreds = (value: number, locale: string) => (Math.round(value / 100) * 100).toLocaleString(locale === "ja" ? "ja-JP" : "en-US");
@@ -80,6 +95,85 @@ export function Results({ t }: { t: Content }) {
             <p>
               <Link href={LINKS.results}>{r.act.link}</Link>
             </p>
+            <h3 id="alarms-title">{r.act.alarms.heading}</h3>
+            <p>{r.act.alarms.lead(act.columns.withJudgment.falseAlarms, act.columns.experimentalWithJudgment.falseAlarms)}</p>
+            <ul className="alarms" aria-labelledby="alarms-title">
+              {alarmRules.map((group) => {
+                const text = r.act.alarms.rules[group.rule];
+                const reasons = group.cases.filter((each) => reasonOf(each) !== null);
+                const counted = group.columns.includes("withJudgment") ? "both" : group.columns.includes("experimentalWithJudgment") ? "last" : "other";
+                return (
+                  <li key={group.rule}>
+                    <h4>
+                      {group.criteria.join(", ")}
+                      <span lang="en">{group.name}</span>
+                    </h4>
+                    <dl>
+                      <dt>{r.act.alarms.labels.cases}</dt>
+                      <dd>
+                        {group.cases.map((each) => (
+                          <span key={each.url} className="case">
+                            <Link href={each.url} lang="en">
+                              {each.title}
+                            </Link>{" "}
+                            ({r.act.alarms.expected[each.expected as "passed" | "inapplicable"]})
+                          </span>
+                        ))}
+                      </dd>
+                      {text && (
+                        <>
+                          <dt>{r.act.alarms.labels.page}</dt>
+                          <dd>{marked(text.page, t.locale)}</dd>
+                          <dt>{r.act.alarms.labels.expects}</dt>
+                          <dd>{marked(text.expects, t.locale)}</dd>
+                        </>
+                      )}
+                      <dt>{r.act.alarms.labels.answer}</dt>
+                      <dd>{r.act.alarms.answer}</dd>
+                      {reasons.length > 0 && (
+                        <>
+                          <dt>{r.act.alarms.labels.reason}</dt>
+                          <dd>
+                            {reasons.map((each) => (
+                              <div key={each.url} className="reason">
+                                {group.cases.length > 1 && (
+                                  <span className="reason__case" lang="en">
+                                    {each.title}
+                                  </span>
+                                )}
+                                <blockquote lang="en">
+                                  <p>{reasonOf(each)}</p>
+                                </blockquote>
+                              </div>
+                            ))}
+                          </dd>
+                        </>
+                      )}
+                      {text && (
+                        <>
+                          <dt>{r.act.alarms.labels.cause}</dt>
+                          <dd>{marked(text.cause, t.locale)}</dd>
+                        </>
+                      )}
+                      <dt>{r.act.alarms.labels.counted}</dt>
+                      <dd>{r.act.alarms.counted[counted]}</dd>
+                    </dl>
+                  </li>
+                );
+              })}
+            </ul>
+            <p>
+              {r.act.alarms.once} {r.act.alarms.confirm}
+            </p>
+            <h3 id="since-title">{r.act.alarms.since.heading}</h3>
+            <p>{r.act.alarms.since.lead}</p>
+            <ul className="notes" aria-labelledby="since-title">
+              {r.act.alarms.since.corrected.map((item) => (
+                <li key={item}>{marked(item, t.locale)}</li>
+              ))}
+            </ul>
+            <p>{marked(r.act.alarms.since.result, t.locale)}</p>
+            <p className="since-cost">{marked(r.act.alarms.since.cost, t.locale)}</p>
           </Container>
         </section>
 
@@ -148,7 +242,7 @@ export function Results({ t }: { t: Content }) {
         <section className="band band--sap" aria-labelledby="tokens-title">
           <Container width="xl">
             <h2 id="tokens-title">{r.tokens.heading}</h2>
-            <p className="lead">{r.tokens.lead(Math.min(...tokens.cases.map((each) => each.runs)))}</p>
+            <p className="lead">{r.tokens.lead(Math.min(...tokens.cases.map((each) => each.runs)), tokens.kikori, act.kikori)}</p>
             <div className="scroll" role="region" aria-labelledby="tokens-caption" tabIndex={0}>
               <Table role="table" caption={<span id="tokens-caption">{r.tokens.caption}</span>} className="numbers numbers--tokens">
                 <thead role="rowgroup">
@@ -186,7 +280,7 @@ export function Results({ t }: { t: Content }) {
                 <li key={note}>{note}</li>
               ))}
             </ul>
-            <p className="measured">{r.tokens.measured(tokens.kikori, tokens.claudeCode, tokens.models.join(", "), tokens.generated)}</p>
+            <p className="measured">{r.tokens.measured(tokens.kikori, tokens.claudeCode, tokens.models.join(", "), tokens.generated, act.kikori)}</p>
           </Container>
         </section>
 

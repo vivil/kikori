@@ -42,6 +42,25 @@ if (act) {
       consistent: c.consistentCases,
     };
   };
+  // A false alarm is a test case that ACT expects to pass or to be inapplicable and that a column reported as a failure.
+  const outcomeKeys = { axe: "axe", kikori: "kikori", judged: "withJudgment", kikoriExperimental: "experimental", judgedExperimental: "experimentalWithJudgment" };
+  const falseAlarms = source.rules.flatMap((rule) =>
+    rule.cases
+      .filter((each) => each.expected !== "failed")
+      .map((each) => ({
+        rule: rule.id,
+        name: rule.name,
+        criteria: rule.criteria,
+        title: each.title,
+        url: each.url,
+        expected: each.expected,
+        reason: each.judgment?.reason ?? null,
+        columns: Object.entries(outcomeKeys)
+          .filter(([key]) => each[key] === "failed")
+          .map(([, column]) => column),
+      }))
+      .filter((each) => each.columns.length > 0),
+  );
   write("act.json", {
     generated: source.generated,
     kikori: source.kikori,
@@ -50,6 +69,7 @@ if (act) {
     rules: source.rules.length,
     expectedFailures: source.overall.axe.expectedFailures,
     columns: Object.fromEntries(Object.keys(source.overall).map((key) => [key, column(key)])),
+    falseAlarms,
   });
 }
 

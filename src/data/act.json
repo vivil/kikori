@@ -1,6 +1,6 @@
 {
-  "generated": "2026-12-10",
-  "kikori": "0.8.0",
+  "generated": "2026-12-11",
+  "kikori": "0.9.0",
   "axeCore": "4.14.1",
   "testcases": 955,
   "rules": 63,
@@ -27,14 +27,14 @@
       "consistent": 669
     },
     "withJudgment": {
-      "found": 242,
-      "flagged": 36,
+      "found": 245,
+      "flagged": 33,
       "missed": 25,
-      "falseAlarms": 6,
-      "precision": 97.6,
-      "recall": 79.9,
+      "falseAlarms": 1,
+      "precision": 99.6,
+      "recall": 80.9,
       "surfaced": 91.7,
-      "consistent": 799
+      "consistent": 800
     },
     "experimental": {
       "found": 190,
@@ -47,14 +47,31 @@
       "consistent": 671
     },
     "experimentalWithJudgment": {
-      "found": 249,
-      "flagged": 54,
+      "found": 251,
+      "flagged": 52,
       "missed": 0,
-      "falseAlarms": 8,
-      "precision": 96.9,
-      "recall": 82.2,
+      "falseAlarms": 1,
+      "precision": 99.6,
+      "recall": 82.8,
       "surfaced": 100,
-      "consistent": 813
+      "consistent": 815
     }
-  }
+  },
+  "falseAlarms": [
+    {
+      "rule": "b20e66",
+      "name": "Links with identical accessible names have equivalent purpose",
+      "criteria": [
+        "2.4.9"
+      ],
+      "title": "Passed Example 8",
+      "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/b20e66/39078d73e0c274100c3518259a3e30fe52ecd3b3.html",
+      "expected": "passed",
+      "reason": "Both links share one url, so the same-text part is satisfied, but the text \"Link text\" is a placeholder that names nothing, so the destination (index.html) cannot be determined from the link text alone.",
+      "columns": [
+        "withJudgment",
+        "experimentalWithJudgment"
+      ]
+    }
+  ]
 }

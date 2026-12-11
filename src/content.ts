@@ -58,6 +58,28 @@ export interface Content {
       rows: { found: string; flagged: string; missed: string; falseAlarms: string; recall: string; surfaced: string; precision: string };
       notes: string[];
       link: string;
+      alarms: {
+        heading: string;
+        lead: (judged: number, all: number) => string;
+        labels: { cases: string; page: string; expects: string; answer: string; reason: string; cause: string; counted: string };
+        expected: Record<"passed" | "inapplicable", string>;
+        answer: string;
+        counted: { both: string; last: string; other: string };
+        /**
+         * What is on the page, what ACT expects and where the difference comes from, by ACT rule id. Written by hand:
+         * review it when the set of false alarms changes. A rule without an entry shows only its test cases, the
+         * answer and the model's reasons.
+         */
+        rules: Record<string, { page: string; expects: string; cause: string }>;
+        /** Shown after the list, whatever it holds. */
+        once: string;
+        confirm: string;
+        /**
+         * What changed between two releases. It is history, written by hand for kikori 0.9.0 against 0.8.0, so its
+         * versions and numbers are typed. Rewrite or remove it when the numbers are measured for a later release.
+         */
+        since: { heading: string; lead: string; corrected: string[]; result: string; cost: string };
+      };
     };
     live: {
       heading: string;
@@ -74,7 +96,8 @@ export interface Content {
     };
     tokens: {
       heading: string;
-      lead: (runs: number) => string;
+      /** `kikori` is the version the table was measured with, `current` the version of the other measurements. */
+      lead: (runs: number, kikori: string, current: string) => string;
       caption: string;
       columns: [string, string, string, string, string, string];
       pages: Record<"before" | "after", string>;
@@ -82,7 +105,7 @@ export interface Content {
       range: (median: string, min: string, max: string) => string;
       seconds: (value: number) => string;
       notes: string[];
-      measured: (kikori: string, claudeCode: string, model: string, date: string) => string;
+      measured: (kikori: string, claudeCode: string, model: string, date: string, current: string) => string;
     };
     limits: { heading: string; items: string[] };
   };
@@ -96,6 +119,12 @@ const REPO = "https://github.com/vivil/kikori";
 const A = act.columns;
 const EXPECTED = act.expectedFailures;
 const pct = (value: number) => value.toFixed(1);
+// The day the model made its judgments, and how many of the rules need one. kikori's result file holds neither,
+// and `act.generated` is the day the automatic checks were run. Set both when the judgments are made again.
+const JUDGED = "2026-12-10";
+const JUDGED_RULES = 20;
+const SAME_PRECISION = pct(A.withJudgment.precision) === pct(A.experimentalWithJudgment.precision);
+const JUDGED_ALARMS = A.withJudgment.falseAlarms;
 const ring = (key: Ring["key"], label: string): Ring => {
   const column = { experimental: A.experimentalWithJudgment, judged: A.withJudgment, automatic: A.kikori, axe: A.axe }[key];
   return { key, label, value: column.recall, count: column.found };
@@ -140,9 +169,9 @@ const en: Content = {
       ring("automatic", "kikori, automatic checks"),
       ring("axe", "axe-core alone"),
     ],
-    note: `The results with a model's judgment come from Claude, which judged each rule once with the expected outcomes hidden. They are one measurement: the same model can answer differently on another run, so read them as a measurement, not a verdict. The outer ring also turns on the experimental checks, which are off by default. The judgment adds some false alarms: precision is ${pct(A.withJudgment.precision)}%, or ${pct(A.experimentalWithJudgment.precision)}% with the experimental checks, against ${pct(A.kikori.precision)}% for the automatic checks and ${pct(A.axe.precision)}% for axe-core. This is not a formal ACT implementation report.`,
+    note: `The results with a model's judgment come from Claude, which judged each rule once with the expected outcomes hidden. They are one measurement: the same model can answer differently on another run, so read them as a measurement, not a verdict. The outer ring also turns on the experimental checks, which are off by default. The judgment can add false alarms: ${JUDGED_ALARMS === 1 ? "here it added one" : `here it added ${JUDGED_ALARMS}`}, and precision is ${SAME_PRECISION ? `${pct(A.withJudgment.precision)}%, with or without the experimental checks` : `${pct(A.withJudgment.precision)}%, or ${pct(A.experimentalWithJudgment.precision)}% with the experimental checks`}, against ${pct(A.kikori.precision)}% for the automatic checks and ${pct(A.axe.precision)}% for axe-core. This is not a formal ACT implementation report.`,
     noteLink: "Method, limits and per-rule numbers",
-    measured: `Measured with kikori ${act.kikori} and axe-core ${act.axeCore} on ${act.generated}.`,
+    measured: `Measured with kikori ${act.kikori} and axe-core ${act.axeCore} on ${act.generated}. The model's judgments were made on ${JUDGED}.`,
     more: "All the measurements",
   },
   beyond: {
@@ -287,7 +316,7 @@ const en: Content = {
   results: {
     title: "Measurements",
     lead: "How much kikori finds, and whether it gets through real pages. Both are measured with scripts, and the numbers on this page are copied from their output.",
-    measured: (version, date) => `Accuracy measured with kikori ${version} on ${date}.`,
+    measured: (version, date) => `Accuracy measured with kikori ${version}: the automatic checks on ${date}, the model's judgments on ${JUDGED}.`,
     act: {
       heading: "Accuracy on the W3C ACT Rules test cases",
       lead: (testcases, rules, expected) => `W3C publishes test cases with the outcome each one should have. ${testcases} of them, from ${rules} rules, were run. ${expected} are expected to fail.`,
@@ -311,11 +340,46 @@ const en: Content = {
       notes: [
         "The columns of automatic checks can be reproduced by anyone with npm run benchmark:act.",
         "The columns with a model's judgment come from Claude, which judged each rule once with the expected outcomes hidden. Another model, or the same model on another day, gives different numbers. Read them as one measurement.",
-        "The judgments were made with an earlier version and are used again here. The automatic checks were run again with this version.",
+        `The model judged every rule that needs its judgment (${JUDGED_RULES} of the ${act.rules}) once, on ${JUDGED}, with the expected outcomes hidden, and its reasons are recorded. Ten of these rules were judged from the material of kikori 0.8.0, which kikori 0.9.0 gives unchanged. The other ten were judged again after their material and guide were corrected for 0.9.0. For every rule the material was made once more with 0.9.0, and it is identical to the material that was judged. The automatic checks were run with kikori ${act.kikori} on ${act.generated}.`,
         "The experimental checks are off by default.",
         "This is not a formal ACT implementation report.",
       ],
       link: "Method, limits and per-rule numbers",
+      alarms: {
+        heading: "The false alarms, one by one",
+        lead: (judged, all) =>
+          `A false alarm is a test case that ACT expects to pass, or to be outside the rule, and that was reported as a failure. The automatic checks have none. ${judged === all ? `The model's judgment adds ${judged}, with or without the experimental checks.` : `The model's judgment adds ${judged}, and ${all} when the experimental checks are on.`} Each one is listed with the reason the model gave for its answer. The reason is quoted as the model wrote it, in English, and has not been corrected, so it can say something that is not true of the page. For the false alarms that have been examined, the list also says what is on the page, what ACT expects and where the difference comes from.`,
+        labels: { cases: "Test cases", page: "On the page", expects: "What ACT expects", answer: "The model's answer", reason: "The model's reason", cause: "Where the difference comes from", counted: "Counted in" },
+        expected: { passed: "expected to pass", inapplicable: "expected to be outside the rule" },
+        answer: "Failure",
+        counted: {
+          both: "Both columns with a model's judgment",
+          last: "Only the column with the experimental checks",
+          other: "Other columns",
+        },
+        rules: {
+          b20e66: {
+            page: "Two span elements with role=\"link\", both named \"Link text\". A script sends both to the same page.",
+            expects: "A pass. Two links with the same name serve the same purpose, and that is all this rule tests.",
+            cause: "Not the material. It shows that the two links go to the same address, and the model says so. The difference is in the question. Success criterion 2.4.9 also asks that the text of a link alone tells its purpose, and kikori's question covers that part too. The ACT rule tests only the part about links with the same name. The model answered fail because the text \"Link text\" does not tell where the link goes. kikori's question was deliberately not narrowed to fit this ACT page, because a narrower question would overlook links with meaningless text on real sites.",
+          },
+        },
+        once: "Each rule was judged once. Another run can give other answers.",
+        confirm: "Treat a failure that comes from the model's judgment as a finding to confirm.",
+        since: {
+          heading: "What changed since kikori 0.8.0",
+          lead: "For kikori 0.8.0, the two columns with a model's judgment showed 242 and 249 expected failures reported, and 6 and 8 false alarms. The model then judged the rules again from the same material, this time with its reasons recorded, and 7 false alarms came out. The reasons showed where they came from. kikori 0.9.0 corrected the following points. The last one does not belong to those seven: it was added while the false alarm that is left was examined.",
+          corrected: [
+            "An image inside a link or button: the material now gives the accessible name of the link. Before, a link named with aria-label was shown as having no text.",
+            "Headings: the text of a heading now includes the text alternatives of the images inside it.",
+            "Links with the same name: the pages they go to are compared by their main content, and the material gives an excerpt of each. The true-or-false value that read as a verdict is gone. The question now asks whether the destinations give the user the same thing.",
+            "Silent video: a video without sound that stands next to an audio-only element is marked. The model is asked to answer unsure there, because it cannot hear the audio.",
+            "Links that navigate by script (role=\"link\" with onclick): the material now carries their destination.",
+          ],
+          result: "Those seven false alarms are gone. One new false alarm appeared: b20e66, Passed Example 8, in the list of false alarms.",
+          cost: "The corrections cost two things. One expected failure of the silent-video rule (c3232f, Failed Example 2) was reported as a failure with 0.8.0 and is now only flagged for review, because the model is asked to answer unsure when it cannot hear the audio next to a silent video. One case that ACT expects to pass (b20e66, Passed Example 5) went from pass to unsure. For the six video and audio rules, 6 of the 19 expected failures are reported and 13 are flagged for review.",
+        },
+      },
     },
     live: {
       heading: "Runs on live pages",
@@ -344,8 +408,8 @@ const en: Content = {
     },
     tokens: {
       heading: "Tokens used in Claude Code",
-      lead: (runs) =>
-        `What it costs an agent to run an audit. Claude Code was asked to audit one page with kikori, ${runs} times for each case, in a new session each time. The middle value is shown, with the lowest and the highest after it.`,
+      lead: (runs, kikori, current) =>
+        `What it costs an agent to run an audit. ${kikori === current ? "" : `This was measured with kikori ${kikori} and was not measured again for ${current}. `}Claude Code was asked to audit one page with kikori, ${runs} times for each case, in a new session each time. The middle value is shown, with the lowest and the highest after it.`,
       caption: "Tokens, turns and time for one audit of one page in Claude Code",
       columns: ["Page and task", "Input tokens", "Output tokens", "Turns", "Time", "Cost at list price"],
       pages: { before: "Page with barriers", after: "Page with the barriers fixed" },
@@ -359,7 +423,7 @@ const en: Content = {
         "An agent does not work the same way twice, so the numbers move from run to run, most of all in the whole audit, where the agent decides how to read the evidence.",
         "The cost is what Claude Code reported at the model's list price. On a subscription plan there is no charge per audit.",
       ],
-      measured: (kikori, claudeCode, model, date) => `Measured with kikori ${kikori}, Claude Code ${claudeCode} and the model ${model} on ${date}. The pages are the two home pages of the W3C Before and After Demonstration.`,
+      measured: (kikori, claudeCode, model, date, current) => `Measured with kikori ${kikori}, Claude Code ${claudeCode} and the model ${model} on ${date}.${kikori === current ? "" : ` Not measured again for kikori ${current}.`} The pages are the two home pages of the W3C Before and After Demonstration.`,
     },
     limits: {
       heading: "What these numbers do not say",
@@ -367,7 +431,7 @@ const en: Content = {
         "They do not say that a page with no reported failure conforms to WCAG. Many criteria need a person, and kikori marks them as such.",
         "The ACT rules mostly cover what can be read from a page's markup. Checks that operate the page, such as reflow, text spacing and hover content, are barely measured by them.",
         "The live pages are a small set chosen because they are published to be tested. Other pages can behave differently, take longer or need more memory.",
-        "The numbers belong to the version and the day they were measured. They are measured again for each release.",
+        "The numbers belong to the version and the day they were measured, which each section names. The accuracy and the runs on live pages are measured again for each release. The token table is not always: it says which version it was measured with.",
       ],
     },
   },
@@ -413,9 +477,9 @@ const ja: Content = {
       ring("automatic", "kikori の自動検査のみ"),
       ring("axe", "axe-core 単体"),
     ],
-    note: `モデルの判断を加えた場合の結果は、正解を見せずに Claude にルールごとに 1 回判断させたものです。同じモデルでも回によって答えが変わるので、判定ではなく、1 回の計測の結果として読んでください。いちばん外側の輪は、既定ではオフの実験的な検査も有効にした場合です。モデルに判断させると誤検出も少し増え、適合率は ${pct(A.withJudgment.precision)}%、実験的な検査も使うと ${pct(A.experimentalWithJudgment.precision)}% になります。自動検査のみなら ${pct(A.kikori.precision)}%、axe-core 単体なら ${pct(A.axe.precision)}% です。なお、これは ACT の正式な実装報告ではありません。`,
+    note: `モデルの判断を加えた場合の結果は、正解を見せずに Claude にルールごとに 1 回判断させたものです。同じモデルでも回によって答えが変わるので、判定ではなく、1 回の計測の結果として読んでください。いちばん外側の輪は、既定ではオフの実験的な検査も有効にした場合です。モデルに判断させると、誤検出が出ることがあります。今回は ${JUDGED_ALARMS} 件で、適合率は${SAME_PRECISION ? `、実験的な検査を使っても使わなくても ${pct(A.withJudgment.precision)}% です` : ` ${pct(A.withJudgment.precision)}%、実験的な検査も使うと ${pct(A.experimentalWithJudgment.precision)}% です`}。自動検査のみなら ${pct(A.kikori.precision)}%、axe-core 単体なら ${pct(A.axe.precision)}% です。なお、これは ACT の正式な実装報告ではありません。`,
     noteLink: "計測方法と限界、ルールごとの結果 (英語)",
-    measured: `kikori ${act.kikori} と axe-core ${act.axeCore} で、${act.generated} に計測しました。`,
+    measured: `kikori ${act.kikori} と axe-core ${act.axeCore} で、${act.generated} に計測しました。モデルの判断は ${JUDGED} のものです。`,
     more: "計測の結果をすべて見る",
   },
   beyond: {
@@ -560,7 +624,7 @@ const ja: Content = {
   results: {
     title: "計測の結果",
     lead: "kikori がどこまで見つけられるかと、実際のページで最後まで動くかを測っています。どちらもスクリプトで測っていて、このページの数字は、その出力から取り込んだものです。",
-    measured: (version, date) => `正確さは、kikori ${version} で ${date} に計測しました。`,
+    measured: (version, date) => `正確さは、kikori ${version} で計測しました。自動検査は ${date}、モデルの判断は ${JUDGED} のものです。`,
     act: {
       heading: "W3C の ACT Rules のテストケースでの正確さ",
       lead: (testcases, rules, expected) => `W3C は、どう判定されるべきかを添えたテストケースを公開しています。そのうち ${rules} 個のルールの ${testcases} 件を実行しました。不適合と判定されるべきものは ${expected} 件です。`,
@@ -584,10 +648,45 @@ const ja: Content = {
       notes: [
         "自動検査の列は、npm run benchmark:act でだれでも再現できます。",
         "モデルの判断を加えた列は、正解を見せずに Claude にルールごとに 1 回判断させた結果です。別のモデルや別の日には、違う数字になります。1 回の計測の結果として読んでください。",
-        "モデルの判断は、以前の版で行ったものを使い直しています。自動検査は、この版で実行し直しました。",
+        `判断が要るルール (${act.rules} のうち ${JUDGED_RULES}) は、すべて ${JUDGED} に、正解を見せずに 1 回ずつモデルに判断させました。理由も記録しています。10 のルールは kikori 0.8.0 の材料で判断したもので、kikori 0.9.0 でも材料は変わりません。残りの 10 は、材料と手引きを 0.9.0 に向けて直したあとで判断し直しました。どのルールも、0.9.0 で材料を作り直すと、判断に使った材料と一致します。自動検査は、kikori ${act.kikori} で ${act.generated} に実行しました。`,
         "実験的な検査は、既定ではオフです。",
         "これは ACT の正式な実装報告ではありません。",
       ],
+      alarms: {
+        heading: "誤検出の内訳",
+        lead: (judged, all) =>
+          `誤検出は、ACT が適合または対象外と見込んでいるテストケースを、不適合と報告したものです。自動検査では 0 件です。${judged === all ? `モデルの判断を加えると、実験的な検査を使っても使わなくても ${judged} 件です。` : `モデルの判断を加えると ${judged} 件、実験的な検査も使うと ${all} 件になります。`}それぞれに、モデルが答えに添えた理由を載せています。理由は、モデルが書いた英語のまま引用していて、直していません。そのため、ページと合わないことが書かれている場合があります。原因を調べたものには、ページの中身、ACT の見込み、違いの原因も書いています。`,
+        labels: { cases: "テストケース", page: "ページの中身", expects: "ACT の見込み", answer: "モデルの答え", reason: "モデルが挙げた理由", cause: "違いの原因", counted: "数えられた列" },
+        expected: { passed: "適合の見込み", inapplicable: "対象外の見込み" },
+        answer: "不適合",
+        counted: {
+          both: "モデルの判断を加えた 2 つの列",
+          last: "実験的な検査も使う列だけ",
+          other: "ほかの列",
+        },
+        rules: {
+          b20e66: {
+            page: "role=\"link\" を付けた span 要素が 2 つあります。どちらも名前は「Link text」で、スクリプトで同じページへ移動します。",
+            expects: "適合です。同じ名前の 2 つのリンクが、同じ目的を果たしています。このルールが調べるのは、その点だけです。",
+            cause: "材料の誤りではありません。材料は 2 つのリンクが同じアドレスへ行くことを示していて、モデルもそう書いています。違いは問いにあります。達成基準 2.4.9 は、リンクの文言だけで目的が分かることも求めていて、kikori の問いはそこまで含みます。ACT のルールが調べるのは、同じ名前のリンクについての部分だけです。モデルは、「Link text」という文言では行き先が分からないので、不適合と答えました。kikori の問いは、この ACT のページに合わせて狭めていません。狭めると、実際のサイトで、意味のない文言のリンクを見落とすからです。",
+          },
+        },
+        once: "どのルールも、判断は 1 回です。もう一度判断させると、別の答えになることがあります。",
+        confirm: "モデルの判断による不適合は、人が確かめる指摘として扱ってください。",
+        since: {
+          heading: "kikori 0.8.0 から変わったこと",
+          lead: "kikori 0.8.0 では、モデルの判断を加えた 2 つの列で、報告できた不適合が 242 件と 249 件、誤検出が 6 件と 8 件でした。そのあと、同じ材料のまま、理由を記録しながらモデルに判断させ直すと、誤検出は 7 件でした。この 7 件の原因は、記録した理由からたどれました。kikori 0.9.0 では、次の点を直しています。最後の 1 点は、この 7 件とは別で、いま残っている 1 件を調べるなかで加えたものです。",
+          corrected: [
+            "リンクやボタンの中の画像: 材料に、リンクのアクセシブルな名前を載せるようにしました。以前は、aria-label で名前を付けたリンクが、文字なしと示されていました。",
+            "見出し: 見出しの文字に、中にある画像の代替テキストを含めるようにしました。",
+            "同じ名前のリンク: 行き先のページを本文どうしで比べ、それぞれの抜粋を材料に載せるようにしました。判定のように読めた真偽の値は、なくしました。問いは、行き先が利用者に同じものを提供するかを尋ねます。",
+            "音のない動画: 音声だけの要素が隣にある音のない動画に、印を付けるようにしました。モデルは音声を聞けないので、ここでは「決められない」と答えるよう求めます。",
+            "スクリプトで移動するリンク (onclick のある role=\"link\"): 材料に、行き先を載せるようにしました。",
+          ],
+          result: "この 7 件の誤検出は、すべてなくなりました。新しく 1 件が現れました。誤検出の内訳に載せた 1 件です。",
+          cost: "直したことで失ったものが 2 つあります。音のない動画のルールの 1 件 (c3232f の Failed Example 2) は、0.8.0 では不適合として報告できていましたが、いまは要確認の指摘にとどまります。音のない動画の隣にある音声を聞けないときは、「決められない」と答えるようモデルに求めているからです。ACT が適合と見込む 1 件 (b20e66 の Passed Example 5) は、答えが適合から「決められない」に変わりました。動画と音声の 6 つのルールでは、不適合と判定されるべき 19 件のうち、報告できたのは 6 件で、13 件は要確認の指摘です。",
+        },
+      },
       link: "計測方法と限界、ルールごとの結果 (英語)",
     },
     live: {
@@ -621,8 +720,8 @@ const ja: Content = {
     },
     tokens: {
       heading: "Claude Code で使うトークン",
-      lead: (runs) =>
-        `エージェントに検証を頼むと、どのくらいかかるかを測りました。Claude Code に、1 ページを kikori で検証するよう頼んでいます。場合ごとに ${runs} 回、毎回新しいセッションで実行しました。表には中央の値を示し、そのあとに最小と最大を添えています。`,
+      lead: (runs, kikori, current) =>
+        `エージェントに検証を頼むと、どのくらいかかるかを測りました。${kikori === current ? "" : `kikori ${kikori} で測ったもので、${current} では測り直していません。`}Claude Code に、1 ページを kikori で検証するよう頼んでいます。場合ごとに ${runs} 回、毎回新しいセッションで実行しました。表には中央の値を示し、そのあとに最小と最大を添えています。`,
       caption: "Claude Code で 1 ページを 1 回検証したときの、トークン、やり取りの回数、時間",
       columns: ["ページと頼んだこと", "入力トークン", "出力トークン", "やり取りの回数", "時間", "定価での費用"],
       pages: { before: "問題のあるページ", after: "問題を直したページ" },
@@ -636,7 +735,7 @@ const ja: Content = {
         "エージェントの進め方は毎回同じではないので、数字は回によって変わります。判断まで含めた検証では、材料の読み方をエージェントが決めるので、特に幅が出ます。",
         "費用は、Claude Code が表示した、モデルの定価での金額です。定額のプランでは、検証のたびに料金がかかるわけではありません。",
       ],
-      measured: (kikori, claudeCode, model, date) => `kikori ${kikori}、Claude Code ${claudeCode}、モデル ${model} で、${date} に計測しました。ページは、W3C の Before and After Demonstration のトップページ 2 つです。`,
+      measured: (kikori, claudeCode, model, date, current) => `kikori ${kikori}、Claude Code ${claudeCode}、モデル ${model} で、${date} に計測しました。${kikori === current ? "" : `kikori ${current} では測り直していません。`}ページは、W3C の Before and After Demonstration のトップページ 2 つです。`,
     },
     limits: {
       heading: "この数字から言えないこと",
@@ -644,7 +743,7 @@ const ja: Content = {
         "不適合が報告されなかったページが、WCAG に適合しているとは言えません。人の確認が要る達成基準は多く、kikori はそれを結果に示します。",
         "ACT のルールが扱うのは、ほとんどが HTML から読み取れることです。リフロー、文字の間隔、ホバーで現れる表示のように、ページを操作して調べる検査は、ほとんど測れていません。",
         "実際のページは、検査のために公開されているものを少数選んでいます。ほかのページでは、動きが変わったり、時間やメモリが多くかかったりすることがあります。",
-        "数字は、計測した版と日のものです。リリースのたびに測り直します。",
+        "数字は、計測した版と日のものです。版と日は、それぞれの節に書いています。正確さと実際のページでの動作は、リリースのたびに測り直します。トークンの表は、測り直さないことがあります。どの版で測ったかは、表のところに書いています。",
       ],
     },
   },

@@ -8,7 +8,7 @@ This branch holds only the website. The kikori packages live on the `main` branc
 
 - React and [@lily-ui/react](https://www.npmjs.com/package/@lily-ui/react), bundled with Vite.
 - Three pages, each in English and in Japanese (under `ja/`): the home page, `example/` (what an audit returns) and `results/` (the measurements). Their text is in `src/content.ts`.
-- No number on the site is typed by hand. The numbers are in `src/data/`, copied from kikori's own result files by `scripts/import-data.mjs`.
+- The numbers are in `src/data/`, copied from kikori's own result files by `scripts/import-data.mjs`. Three things are typed by hand in `src/content.ts`, because the result files do not hold them: the day the model made its judgments and the number of rules it judged (`JUDGED`, `JUDGED_RULES`), and the part that compares a release with the one before it (`results.act.alarms.since`).
 - The pages are rendered to HTML at build time, so they can be read without JavaScript.
 - `404.html` and `ja/404.html` are the not-found pages. Cloudflare Pages serves the nearest one for an unknown address, with status 404. Because they appear at any depth, the build makes their asset paths start at the top of the site.
 - LINE Seed JP is served as two subsets that hold only the characters the site uses. `scripts/subset-fonts.mjs` builds them, and `npm run build` runs it first.
@@ -47,9 +47,13 @@ Do this for each kikori release, after the release is published.
    node scripts/import-data.mjs --tokens <directory> --kikori <version> --claude-code <version>
    ```
 
+   When the token table is not measured again for a release, leave `src/data/tokens.json` as it is. The page takes the version from that file and says that the table was not measured again for the current version.
+
    Each session is `claude -p "<task>" --output-format json --model sonnet --strict-mcp-config --mcp-config <file with kikori only>`, started in an empty directory, with the kikori tools, file reading and commands allowed. This uses the account's Claude usage.
 
-6. Run `npm run build`, then `node scripts/og-image.mjs` for the shared images, and read the three pages once. The text around the numbers is written to stay true when they change, but a sentence can still go stale, for example when a criterion stops failing on the example page.
+6. Read "The false alarms, one by one" on the measurements page against the new results. The reasons are copied from the result file, but the texts for what is on the page, what ACT expects and where the difference comes from are written by hand for each ACT rule, in `results.act.alarms.rules` of `src/content.ts`, in English and in Japanese. Review them whenever the set of false alarms changes: write an entry for a new rule, change an entry whose test cases changed, and remove the entry of a rule that has none left. A rule without an entry shows only its test cases, the answer and the reasons.
+7. In `src/content.ts`, set `JUDGED` to the day the model made its judgments and `JUDGED_RULES` to the number of rules it judged, and rewrite the note in `results.act.notes` that says how the judgments were made. Then rewrite or remove "What changed since kikori 0.8.0" (`results.act.alarms.since`): it is history written for one release, with its versions and numbers typed.
+8. Run `npm run build`, then `node scripts/og-image.mjs` for the shared images, and read the three pages once. The text around the numbers is written to stay true when they change, but a sentence can still go stale, for example when a criterion stops failing on the example page.
 
 ## Publish
 

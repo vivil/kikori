@@ -1,12 +1,28 @@
 import react from "@vitejs/plugin-react";
+import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { defineConfig } from "vite";
+import { defineConfig, type Plugin } from "vite";
+
+// The text that describes the shared image names the benchmark numbers the image shows. They are
+// written into the HTML from src/data/act.json, so that no number is typed by hand: {{recall.axe}}
+// becomes the share of expected failures that the column `axe` reported.
+const numbers = (): Plugin => ({
+  name: "kikori-numbers",
+  transformIndexHtml(html) {
+    const { columns } = JSON.parse(readFileSync(resolve(import.meta.dirname, "src/data/act.json"), "utf8")) as { columns: Record<string, { recall: number }> };
+    return html.replace(/\{\{recall\.(\w+)\}\}/g, (_, key: string) => {
+      const column = columns[key];
+      if (!column) throw new Error(`src/data/act.json has no column ${key}`);
+      return column.recall.toFixed(1);
+    });
+  },
+});
 
 // The site is served from https://kikori.dev/. Asset paths are relative, so the same build also
 // works at any other address, such as the preview addresses Cloudflare Pages gives each build.
 export default defineConfig({
   base: "./",
-  plugins: [react()],
+  plugins: [react(), numbers()],
   build: {
     rollupOptions: {
       input: {
