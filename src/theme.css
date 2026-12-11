@@ -1226,6 +1226,10 @@ code {
   text-align: left;
 }
 
+.numbers--pages td {
+  white-space: nowrap;
+}
+
 .notes {
   margin: 1.5rem 0 0;
   padding-left: 1.25rem;
@@ -1237,6 +1241,10 @@ code {
 
 .notes + p {
   margin-top: 1.25rem;
+}
+
+.experimental p {
+  overflow-wrap: anywhere;
 }
 
 .notes--bark {

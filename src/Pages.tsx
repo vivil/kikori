@@ -94,9 +94,13 @@ export function Tools({ t }: { t: Content }) {
                 <p>{t.checks.experimental.lead}</p>
                 <ul className="notes">
                   {t.checks.experimental.items.map((item) => (
-                    <li key={item}>{item}</li>
+                    <li key={item.name}>
+                      {item.label} (<code>{item.name}</code>)
+                    </li>
                   ))}
                 </ul>
+                <p>{t.checks.experimental.example.lead}</p>
+                <CodeBlock code={t.checks.experimental.example.code} language="sh" copyable copyLabel={t.hero.copy} copiedLabel={t.hero.copied} />
                 <p>{t.checks.experimental.after}</p>
               </div>
             ) : null}

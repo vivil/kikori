@@ -210,8 +210,8 @@ export function Results({ t }: { t: Content }) {
                       {group.pages.map((page) => (
                         <tr key={page.url} role="row">
                           <th scope="row" role="rowheader">
-                            <a href={page.url} lang="en">
-                              {page.name}
+                            <a href={page.url}>
+                              <PageName name={page.name} versions={r.live.versions} />
                             </a>
                           </th>
                           <td role="cell">{r.live.of(page.completed, page.runs)}</td>
@@ -287,5 +287,16 @@ export function Results({ t }: { t: Content }) {
         </section>
       </main>
     </Layout>
+  );
+}
+
+/** A page name from the measurement, with the version of a W3C demo page named in the page's language. */
+function PageName({ name, versions }: { name: string; versions: { before: string; after: string } }) {
+  const match = /^(.*) \((before|after)\)$/.exec(name);
+  if (!match) return <span lang="en">{name}</span>;
+  return (
+    <>
+      <span lang="en">{match[1]}</span> ({versions[match[2] as "before" | "after"]})
+    </>
   );
 }
