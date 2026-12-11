@@ -15,6 +15,15 @@ export function Axe({ t }: { t: Content }) {
   const a = t.axe;
   const place = placeOf(t.locale, "axe");
   const rows = t.checks.rows.filter(([tool]) => ADDED.includes(tool));
+  // How kikori stands to axe-core and to Deque Systems. A language can give these notes a heading of their own.
+  const relation = (
+    <>
+      <li>
+        {a.limits.deque} <Link href={LINKS.dequeMcp}>{a.limits.dequeLink}</Link>
+      </li>
+      <li>{a.limits.marks}</li>
+    </>
+  );
   return (
     <Layout t={t} place={place} current="axe">
       <main id="main">
@@ -47,11 +56,12 @@ export function Axe({ t }: { t: Content }) {
               </blockquote>
             </div>
             <div>
+              {a.run.notesLead ? <p>{a.run.notesLead}</p> : null}
               <ul className="notes">
                 {a.run.notes.map((note) => (
                   <li key={note}>{note}</li>
                 ))}
-                <li>{t.start.lead}</li>
+                <li>{t.start.requires}</li>
                 <li>{t.start.options}</li>
               </ul>
               <p className="more">
@@ -109,7 +119,11 @@ export function Axe({ t }: { t: Content }) {
             <p className="logs-more">
               {t.rings.measured} <a href={`${place.home}results/`}>{t.rings.more}</a>
             </p>
-            <p className="logs-more">{a.compare.note}</p>
+            {a.compare.note.map((paragraph) => (
+              <p key={paragraph} className="logs-more">
+                {paragraph}
+              </p>
+            ))}
           </Container>
         </section>
 
@@ -120,11 +134,18 @@ export function Axe({ t }: { t: Content }) {
               {a.limits.items.map((item) => (
                 <li key={item}>{item}</li>
               ))}
-              <li>
-                {a.limits.deque} <Link href={LINKS.dequeMcp}>{a.limits.dequeLink}</Link>
-              </li>
-              <li>{a.limits.marks}</li>
+              {a.limits.relation ? null : relation}
             </ul>
+            {a.limits.relation ? (
+              <>
+                <h2 id="axe-relation-title" className="after-list">
+                  {keepTogether(a.limits.relation, "axe-core")}
+                </h2>
+                <ul className="notes notes--bark" aria-labelledby="axe-relation-title">
+                  {relation}
+                </ul>
+              </>
+            ) : null}
           </Container>
         </section>
       </main>

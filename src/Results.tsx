@@ -105,7 +105,7 @@ export function Results({ t }: { t: Content }) {
                 return (
                   <li key={group.rule}>
                     <h4>
-                      {group.criteria.join(", ")}
+                      {group.criteria.join(", ")}{" "}
                       <span lang="en">{group.name}</span>
                     </h4>
                     <dl>
@@ -185,8 +185,8 @@ export function Results({ t }: { t: Content }) {
               {(
                 [
                   [r.live.totals.completed, r.live.of(sites.totals.completed, sites.totals.audits)],
-                  [r.live.totals.unfinished, `${sites.totals.pagesWithUnfinishedChecks}`],
-                  [r.live.totals.unstable, `${sites.totals.pagesWithUnstableStatus}`],
+                  [r.live.totals.unfinished, r.live.pages(sites.totals.pagesWithUnfinishedChecks)],
+                  [r.live.totals.unstable, r.live.pages(sites.totals.pagesWithUnstableStatus)],
                   [r.live.totals.median, r.live.seconds(seconds(sites.totals.medianMs))],
                   [r.live.totals.slowest, r.live.seconds(seconds(sites.totals.slowestMs))],
                   [r.live.totals.memory, sites.totals.peakMemoryMb === null ? "–" : `${sites.totals.peakMemoryMb} MB`],

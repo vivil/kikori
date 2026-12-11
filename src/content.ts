@@ -22,13 +22,13 @@ export interface Content {
   otherLocale: { label: string; href: string; lang: Locale };
   meta: { title: string; description: string };
   nav: { label: string; menu: string; how: string; checks: string; example: string; results: string; start: string; github: string; theme: { toDark: string; toLight: string }; skip: string };
-  hero: { title: string; lead: string; install: string; copy: string; copied: string; docs: string };
-  rings: { summary: string; glance: { from: string; to: string; link: string }; heading: string; caption: string; items: Ring[]; lead: string; split: (item: Ring) => string; gain: (points: string) => string; expected: number; key: { reported: string; flagged: string; axe: string }; noteHeading: string; note: string; noteLink: string; measured: string; more: string; axe: { text: string; link: string } };
+  hero: { title: string; lead: string; install: string; copy: string; /** The label of the copy button on a block that is not a command. Without it the button keeps its own label. */ copyCode?: string; copied: string; docs: string };
+  rings: { summary: string; glance: { from: string; to: string; link: string }; heading: string; caption: string; items: Ring[]; lead: string; split: (item: Ring) => string; gain: (points: string) => string; expected: number; key: { reported: string; flagged: string; axe: string }; noteHeading: string; /** One paragraph each. */ note: string[]; noteLink: string; measured: string; more: string; axe: { text: string; link: string } };
   pages: { how: { title: string; lead: string }; index: { heading: string; items: { key: "how" | "tools" | "example" | "results" | "start" | "axe"; title: string; body: string }[] } };
-  beyond: { heading: string; lead: string; items: { title: string; body: string }[] };
+  beyond: { heading: string; lead: string; /** Said under the heading, before the list, where the heading alone does not say what the list is. */ intro?: string; items: { title: string; body: string }[] };
   how: { heading: string; lead: string; steps: { title: string; body: string }[]; status: string };
-  checks: { heading: string; lead: string; caption: string; columns: [string, string, string]; rows: [string, string, string][] };
-  start: { heading: string; lead: string; tabs: { id: string; label: string; body: string; code: string; language: string }[]; options: string; optionsLink: string };
+  checks: { heading: string; lead: string; /** The checks that are off by default, as a section of their own after the table. Without it the lead covers them. */ experimental?: { heading: string; lead: string; items: string[]; after: string }; caption: string; columns: [string, string, string]; rows: [string, string, string][] };
+  start: { heading: string; /** The name of the tab list, where the heading of the page would not tell what the tabs choose between. */ tabsLabel?: string; lead: string; /** What to do once kikori is added, whichever client it was added to. */ next?: string; /** What kikori needs to run. The page about axe-core repeats it. */ requires: string; tabs: { id: string; label: string; body: string; code: string; language: string; /** The label of the copy button, when the block is not a command. */ copy?: string }[]; options: string; optionsLink: string };
   mobile: { heading: string; body: string; link: string };
   footer: { license: string; disclaimer: string; npm: string; github: string; issues: string };
   notFound: { metaTitle: string; picture: string; title: string; body: string; home: string };
@@ -38,23 +38,25 @@ export interface Content {
     lead: string;
     independent: string;
     core: { heading: string; body: string[] };
-    run: { heading: string; lead: string; ask: string; prompt: string; notes: string[]; more: string };
+    run: { heading: string; lead: string; ask: string; prompt: string; /** Said before the list of notes. */ notesLead?: string; notes: string[]; more: string };
     adds: { heading: string; lead: string; caption: string; judgment: string; how: string; tools: string };
-    compare: { heading: string; note: string };
-    limits: { heading: string; items: string[]; deque: string; dequeLink: string; marks: string };
+    compare: { heading: string; /** One paragraph each. */ note: string[] };
+    limits: { heading: string; /** A heading of its own for the notes about axe-core and Deque Systems. Without it they close the list above. */ relation?: string; items: string[]; deque: string; dequeLink: string; marks: string };
   };
   example: {
     title: string;
     lead: string;
     measured: (version: string, date: string) => string;
     page: { heading: string; body: string; before: string; after: string };
-    ask: { heading: string; body: string; register: string; prompt: string; took: (seconds: number) => string };
+    ask: { heading: string; body: string; register: string; /** Said between the command and the request, where the text before the command does not already lead to the request. */ then?: string; prompt: string; took: (seconds: number) => string };
     statuses: {
       heading: (criteria: number) => string;
-      lead: string;
+      lead: (criteria: number) => string;
       caption: string;
       columns: [string, string, string, string];
       meaning: Record<StatusKey, string>;
+      /** Said before what kikori says about each page and the number of findings. */
+      verdictLead?: string;
       findings: (fail: number, review: number) => string;
       verdict: string;
     };
@@ -104,6 +106,8 @@ export interface Content {
       lead: (pages: number, runs: number) => string;
       totals: { completed: string; unfinished: string; unstable: string; median: string; slowest: string; memory: string };
       of: (done: number, all: number) => string;
+      /** A number of pages, with its unit where the language needs one. */
+      pages: (count: number) => string;
       seconds: (value: string) => string;
       groups: Record<string, string>;
       groupNotes: Record<string, string>;
@@ -146,8 +150,14 @@ const JUDGED_ALARMS = A.withJudgment.falseAlarms;
 // What the judgment cost in false alarms and precision. The home page and the page about axe-core both say it.
 const ALARMS = {
   en: `The judgment can add false alarms: ${JUDGED_ALARMS === 1 ? "here it added one" : `here it added ${JUDGED_ALARMS}`}, and precision is ${SAME_PRECISION ? `${pct(A.withJudgment.precision)}%, with or without the experimental checks` : `${pct(A.withJudgment.precision)}%, or ${pct(A.experimentalWithJudgment.precision)}% with the experimental checks`}, against ${pct(A.kikori.precision)}% for the automatic checks and ${pct(A.axe.precision)}% for axe-core.`,
-  ja: `モデルに判断させると、誤検出が出ることがあります。今回は ${JUDGED_ALARMS} 件で、適合率は${SAME_PRECISION ? `、実験的な検査を使っても使わなくても ${pct(A.withJudgment.precision)}% です` : ` ${pct(A.withJudgment.precision)}%、実験的な検査も使うと ${pct(A.experimentalWithJudgment.precision)}% です`}。自動検査のみなら ${pct(A.kikori.precision)}%、axe-core 単体なら ${pct(A.axe.precision)}% です。`,
+  ja: `モデルに判断させると、不適合ではないものを不適合として報告することがあります。これを誤検出と呼びます。この計測での誤検出は ${JUDGED_ALARMS} 件でした。${SAME_PRECISION ? `モデルの判断を加えた 2 つの結果では、不適合として報告したもののうち正しかった割合は ${pct(A.withJudgment.precision)}% です。実験的な検査を有効にしても、この割合は変わりません。` : `不適合として報告したもののうち正しかった割合は、モデルの判断を加えた結果では ${pct(A.withJudgment.precision)}% です。実験的な検査も有効にした結果では ${pct(A.experimentalWithJudgment.precision)}% です。`}${pct(A.kikori.precision) === pct(A.axe.precision) ? `kikori の自動検査のみの結果と axe-core 単体の結果では、どちらも ${pct(A.axe.precision)}% です。` : `kikori の自動検査のみの結果では ${pct(A.kikori.precision)}%、axe-core 単体の結果では ${pct(A.axe.precision)}% です。`}`,
 };
+// The Japanese name of the outermost result. The notes under the comparison and the table of measurements name it too.
+const RING_EXPERIMENTAL_JA = "kikori + モデルの判断 + 実験的な検査";
+// Said under each comparison in Japanese. W3C takes reports of how far a tool implements the ACT Rules; this is not one.
+const ACT_REPORT_JA = "W3C は、ツールが ACT Rules をどこまで実装しているかの報告 (実装報告) を受け付けています。この計測は、その実装報告ではありません。";
+// What kikori is, as the pages that a visitor can land on say it first.
+const WHAT_JA = "kikori は、ページが WCAG の達成基準を満たしているかを、実際のブラウザで調べる MCP サーバーです。";
 const ring = (key: Ring["key"], label: string): Ring => {
   const column = { experimental: A.experimentalWithJudgment, judged: A.withJudgment, automatic: A.kikori, axe: A.axe }[key];
   return { key, label, value: column.surfaced, count: column.found + column.flagged, reported: column.recall, found: column.found, flagged: column.flagged };
@@ -198,7 +208,7 @@ const en: Content = {
       ring("automatic", "kikori, automatic checks only"),
       ring("axe", "axe-core alone"),
     ],
-    note: `A review item is not a verdict: kikori points at the place, and an agent or a person still has to decide. The results with a model's judgment come from Claude, which judged each rule once with the expected outcomes hidden. They are one measurement: the same model can answer differently on another run, so read them as a measurement, not a verdict. The outer ring also turns on the experimental checks, which are off by default. The numbers hold for these test cases; a real site can have failures that none of them covers. ${ALARMS.en} This is not a formal ACT implementation report.`,
+    note: [`A review item is not a verdict: kikori points at the place, and an agent or a person still has to decide. The results with a model's judgment come from Claude, which judged each rule once with the expected outcomes hidden. They are one measurement: the same model can answer differently on another run, so read them as a measurement, not a verdict. The outer ring also turns on the experimental checks, which are off by default. The numbers hold for these test cases; a real site can have failures that none of them covers. ${ALARMS.en} This is not a formal ACT implementation report.`],
     noteLink: "Method, limits and per-rule numbers",
     measured: `Measured with kikori ${act.kikori} and axe-core ${act.axeCore} on ${act.generated}. The model's judgments were made on ${JUDGED}.`,
     more: "All the measurements",
@@ -265,6 +275,7 @@ const en: Content = {
   start: {
     heading: "Add it to your agent",
     lead: "You need Node.js 22 or later. The browser is downloaded on first use.",
+    requires: "You need Node.js 22 or later. The browser is downloaded on first use.",
     tabs: [
       { id: "claude-code", label: "Claude Code", body: "Register the server, then ask the agent to audit a page on your dev server.", code: "claude mcp add kikori -- npx -y kikori", language: "sh" },
       {
@@ -336,7 +347,7 @@ const en: Content = {
     },
     compare: {
       heading: "axe-core alone and kikori, measured",
-      note: `The numbers hold for the ACT test cases. A review item is not a verdict, and the results with a model's judgment are one measurement. ${ALARMS.en} The result with the experimental checks needs them turned on: they are off by default. This is not a formal ACT implementation report.`,
+      note: [`The numbers hold for the ACT test cases. A review item is not a verdict, and the results with a model's judgment are one measurement. ${ALARMS.en} The result with the experimental checks needs them turned on: they are off by default. This is not a formal ACT implementation report.`],
     },
     limits: {
       heading: "What kikori does not do",
@@ -370,7 +381,7 @@ const en: Content = {
     },
     statuses: {
       heading: (criteria) => `One status for each of the ${criteria} success criteria`,
-      lead: "The result is not a score. Every success criterion of the target level gets one of six statuses, so what was not checked is as visible as what failed.",
+      lead: () => "The result is not a score. Every success criterion of the target level gets one of six statuses, so what was not checked is as visible as what failed.",
       caption: "Number of success criteria in each status, before and after the fix",
       columns: ["Status", "What it means", "With barriers", "Fixed"],
       meaning: {
@@ -489,6 +500,7 @@ const en: Content = {
         memory: "Peak memory, kikori and the browser together",
       },
       of: (done, all) => `${done} of ${all}`,
+      pages: (count) => `${count}`,
       seconds: (value) => `${value} s`,
       groups: {},
       groupNotes: {
@@ -540,7 +552,7 @@ const ja: Content = {
   otherLocale: { label: "English", href: "../", lang: "en" },
   meta: {
     title: "kikori: axe-core の先まで調べる WCAG 検証",
-    description: "kikori は、axe-core に加えて、ブラウザを実際に操作して WCAG 2.2 を検証する MCP サーバーです。機械で判定できない達成基準は、判断材料を添えてコーディングエージェントに渡します。",
+    description: "kikori は、axe-core による検査に加え、実際のブラウザでページを操作して WCAG 2.2 を検証する MCP サーバーです。自動検査だけでは判定できない達成基準は、判断材料を添えてコーディングエージェントに渡します。",
   },
   nav: {
     label: "メイン",
@@ -549,129 +561,148 @@ const ja: Content = {
     checks: "ツール",
     example: "出力の例",
     results: "計測の結果",
-    start: "使い方",
+    start: "導入方法",
     github: "GitHub",
     theme: { toDark: "ダークテーマに切り替える", toLight: "ライトテーマに切り替える" },
     skip: "本文へ移動",
   },
   hero: {
     title: "axe-core の先まで調べる WCAG 検証",
-    lead: "kikori はコーディングエージェント向けの MCP サーバーです。実際にブラウザを動かして WCAG 2.2 の達成基準を 1 つずつ調べ、それぞれの結果を返します。機械だけでは判定できない達成基準は、判断材料とスクリーンショットをエージェントに渡して判断させます。",
+    lead: "kikori は、コーディングエージェント向けの MCP サーバーです。axe-core による検査に加え、実際のブラウザでページを操作して、WCAG 2.2 の達成基準を満たしているかを調べます。結果は、達成基準ごとに返します。自動検査だけでは判定できない達成基準は、判断材料とスクリーンショットをエージェントに渡して、エージェントに判断させます。",
     install: "claude mcp add kikori -- npx -y kikori",
     copy: "コマンドをコピー",
+    copyCode: "コードをコピー",
     copied: "コピーしました",
     docs: "ドキュメントを読む",
   },
   rings: {
     summary: "上から見た切り株の図。4 本の年輪は、下で比べている 4 つの結果を表し、いちばん内側が axe-core 単体。",
-    glance: { from: "axe-core 単体", to: "kikori + モデルの判断", link: "比較を見る" },
+    glance: { from: "axe-core 単体", to: "kikori + モデルの判断", link: "ACT Rules のテストケースで不適合を見つけた割合を比べる" },
     expected: EXPECTED,
     heading: "不適合をどこまで見つけられるか",
-    caption: `W3C の ACT Rules のテストケースで、不適合と判定されるべき ${EXPECTED} 件のうち、報告または指摘できた割合です。`,
-    split: (item) => `不適合として報告 ${item.found} 件、要確認 ${item.flagged} 件`,
-    lead: `W3C の ACT Rules のテストケースにある不適合 ${EXPECTED} 件のうち、axe-core 単体が報告または指摘できたのは ${pct(A.axe.surfaced)}% です。kikori は自動検査だけで ${pct(A.kikori.surfaced)}%、エージェントの判断を加えると ${pct(A.withJudgment.surfaced)}% まで届きます。`,
+    caption: `W3C が公開している ACT Rules のテストケースのうち、正解が不適合の ${EXPECTED} 件について、不適合として報告したか、要確認として指摘した割合です。`,
+    split: (item) => `不適合として報告 ${item.found} 件、要確認として指摘 ${item.flagged} 件`,
+    lead: `axe-core 単体と kikori が不適合をどこまで見つけられるかを、W3C が公開している ACT Rules のテストケースで比べました。テストケースには、それぞれ正解が付いています。正解が不適合のテストケースは ${EXPECTED} 件です。このうち、axe-core 単体が見つけたのは ${pct(A.axe.surfaced)}% でした。kikori は、自動検査だけで ${pct(A.kikori.surfaced)}% を見つけました。自動検査だけでは判定できないものをモデル (Claude) に判断させ、その結果を加えると、${pct(A.withJudgment.surfaced)}% になりました。ここでは、不適合として報告したものと、要確認として指摘したものを合わせて、「見つけた」と数えています。`,
     gain: (points) => `axe-core 単体より +${points} ポイント`,
-    key: { reported: "不適合として報告", flagged: "要確認として指摘", axe: "axe-core 単体が届いた位置" },
-    noteHeading: "この数字の読み方",
+    key: { reported: "不適合として報告", flagged: "要確認として指摘", axe: "axe-core 単体の割合" },
+    noteHeading: "比較の数字の読み方",
     items: [
-      ring("experimental", "kikori + モデルの判断 + 実験的な検査"),
+      ring("experimental", RING_EXPERIMENTAL_JA),
       ring("judged", "kikori + モデルの判断"),
       ring("automatic", "kikori の自動検査のみ"),
       ring("axe", "axe-core 単体"),
     ],
-    note: `要確認は判定ではありません。kikori が箇所を示し、不適合かどうかはエージェントか人が確かめます。モデルの判断を加えた場合の結果は、正解を見せずに Claude にルールごとに 1 回判断させたものです。同じモデルでも回によって答えが変わるので、判定ではなく、1 回の計測の結果として読んでください。いちばん外側の輪は、既定ではオフの実験的な検査も有効にした場合です。数字はこのテストケースでの結果です。実際のサイトには、テストケースにない不適合もあります。${ALARMS.ja}なお、これは ACT の正式な実装報告ではありません。`,
+    note: [
+      "「要確認」は、不適合と判定した結果ではありません。kikori は確認が要る箇所を示すだけで、不適合かどうかは、エージェントか人が確かめます。",
+      "「モデルの判断」を加えた結果は、モデル (Claude) に正解を見せず、ACT Rules のルールごとに 1 回だけ判断させて測ったものです。同じモデルでも、判断させるたびに答えが変わることがあります。確定した評価ではなく、1 回の計測の結果として読んでください。",
+      `「${RING_EXPERIMENTAL_JA}」の結果は、既定では無効になっている実験的な検査も有効にして測ったものです。切り株の図では、いちばん外側の年輪にあたります。`,
+      "どの数字も、ACT Rules のテストケースで測った結果です。実際のサイトには、テストケースにない不適合もあります。",
+      ALARMS.ja,
+      ACT_REPORT_JA,
+    ],
     noteLink: "計測方法と限界、ルールごとの結果 (英語)",
-    measured: `kikori ${act.kikori} と axe-core ${act.axeCore} で、${act.generated} に計測しました。モデルの判断は ${JUDGED} のものです。`,
+    measured: `kikori ${act.kikori} と axe-core ${act.axeCore} を使い、${act.generated} に計測しました。モデルに判断させたのは ${JUDGED} です。`,
     more: "計測の結果をすべて見る",
-    axe: { text: "kikori は、検査の 1 つとして axe-core を実行します。", link: "kikori で axe-core を MCP から実行する" },
+    axe: { text: "kikori は、検査の 1 つとして axe-core を実行します。axe-core を実行するツールは、check_axe です。", link: "kikori と axe-core の関係を読む" },
   },
   pages: {
     how: {
       title: "kikori のしくみ",
-      lead: "kikori は実際のブラウザでページを操作し、機械で決められることは判定します。決められない達成基準は、判断材料を添えてコーディングエージェントに渡します。",
+      lead: `${WHAT_JA}kikori は、ブラウザでページを操作して調べ、自動検査で判定できる達成基準を判定します。自動検査だけでは判定できない達成基準は、判断材料を添えてコーディングエージェントに渡します。`,
     },
     index: {
-      heading: "詳しく知る",
+      heading: "kikori を詳しく知る",
       items: [
-        { key: "how", title: "しくみ", body: "ページを実際に操作して調べ、機械で決められない達成基準は、判断材料を添えてエージェントに渡します。" },
-        { key: "tools", title: "ツール", body: "検証をまとめて実行するツールと、1 か所を直すときに使う個別の検査を、対象の達成基準と一緒に並べています。" },
-        { key: "example", title: "出力の例", body: "W3C のデモページを検証したときに kikori が返した結果を、そのまま載せています。" },
-        { key: "results", title: "計測の結果", body: "ACT Rules のテストケースと実際のページで測った数字と、誤検出の内訳です。" },
-        { key: "start", title: "使い方", body: "Claude Code やほかの MCP クライアントに、コマンド 1 つで追加できます。" },
-        { key: "axe", title: "axe-core と kikori", body: "axe-core を MCP で実行する方法と、kikori が加える検査、同じテストケースでの比較をまとめています。" },
+        { key: "how", title: "しくみ", body: "kikori がページを操作して調べる内容と、自動検査だけでは判定できない達成基準をエージェントに渡す流れを説明しています。" },
+        { key: "tools", title: "ツール", body: "検証をまとめて実行するツールと、指摘された箇所を 1 つ直すときに使う検査ごとのツールを、対象の達成基準とあわせて一覧にしています。" },
+        { key: "example", title: "出力の例", body: "W3C のデモページを kikori で検証し、返ってきた結果をそのまま載せています。" },
+        { key: "results", title: "計測の結果", body: "ACT Rules のテストケースで測った数字、実際のページで測った数字、誤検出の内訳を載せています。" },
+        { key: "start", title: "導入方法", body: "kikori を、Claude Code やほかの MCP クライアントに追加する手順を説明しています。" },
+        { key: "axe", title: "axe-core と kikori", body: "axe-core を MCP で実行する方法、axe-core のほかに kikori が調べること、ACT Rules のテストケースで両者を比べた結果をまとめています。" },
       ],
     },
   },
   beyond: {
-    heading: "HTML を読むだけでは分からないことを、操作して確かめる",
-    lead: "axe-core のようなルールエンジンが調べるのは、読み込んだ時点の HTML です。kikori はそこから先、ページを実際に操作して調べます。",
+    heading: "HTML を読むだけでは分からないことを、kikori が操作して確かめる",
+    lead: "axe-core のようなルールエンジンが調べるのは、読み込んだ時点のページです。kikori は、それに加えて、ページを実際に操作して調べます。",
+    intro: "kikori は、ブラウザでページを表示して、次のことを調べます。ページを操作して調べる検査と、画面を撮り比べたり、複数のページを見比べたりして調べる検査があります。",
     items: [
-      { title: "リフローと拡大", body: "画面の幅を 320px に狭めた状態と、200% に拡大した状態で表示します。横スクロールが出ていないか、文字が途中で切れていないかを調べます。" },
-      { title: "文字の間隔", body: "行間と字間を広げ、広げる前と比べます。文字が切れたり重なったりした箇所を見つけます。" },
-      { title: "キーボード操作", body: "Tab キーを押してページを一巡します。フォーカスがどこにあるか見えない要素や、固定ヘッダーの裏に隠れてしまう要素、フォーカスが抜け出せなくなる箇所を見つけます。" },
-      { title: "ホバーと入力", body: "ポインタを載せる、文字キーを押す、入力欄の値を変えるといった操作を試します。載せた途端に消えてしまう表示や、値を変えただけで切り替わる画面を見つけます。" },
-      { title: "動き続ける表示", body: "ページを開いて 5 秒たってからの画面を何枚か撮り、見比べます。スクリプトや動画、GIF で動き続けている部分が分かります。" },
-      { title: "ページどうしの比較", body: "複数のページを検証して見比べます。ナビゲーションの並び順、同じ働きをする部品の名前、ヘルプへのリンクの位置がページごとにずれていないかを確かめます。" },
+      { title: "リフローと拡大", body: "画面の幅を 320px に狭めた状態と、200% に拡大した状態で、ページを表示します。横スクロールが出ていないか、文字が途中で切れていないかを調べます。" },
+      { title: "文字の間隔", body: "行間と字間を広げ、広げる前の表示と比べます。文字が切れたり重なったりした箇所を見つけます。" },
+      { title: "キーボード操作", body: "Tab キーを押して、フォーカスをページの中で順に移していきます。フォーカスが当たっていることが見た目で分からない要素、フォーカスが当たったときに固定ヘッダーの裏に隠れてしまう要素、フォーカスをほかの要素へ移せなくなる箇所を見つけます。" },
+      { title: "ホバーと入力", body: "要素にポインタを載せる、文字キーを押す、入力欄の値を変えるといった操作を試します。要素にポインタを載せると現れる表示のうち、その表示の上へポインタを移すと消えてしまうものを見つけます。文字キーを押しただけで画面が変わる箇所や、入力欄の値を変えただけで画面が変わる箇所も見つけます。" },
+      { title: "動き続ける表示", body: "ページを開いて 5 秒たった後の画面を何枚か撮り、見比べます。スクリプトや動画、GIF で動き続けている部分を見つけます。" },
+      { title: "ページどうしの比較", body: "複数のページを検証して、結果を見比べます。ナビゲーションの並び順、同じ働きをする部品の名前、ヘルプへのリンクの位置が、ページごとにずれていないかを確かめます。" },
     ],
   },
   how: {
-    heading: "自動で調べ、残りはエージェントが判断する",
-    lead: "代替テキストが画像の内容に合っているかどうかは、機械では判定できません。kikori はそうした達成基準を無理に判定せず、判断が必要なものとして残します。",
+    heading: "kikori が自動で調べ、判定できない達成基準はエージェントが判断する",
+    lead: "kikori は、自動検査で判定できる達成基準を判定します。自動検査だけでは判定できない達成基準は、判定せずに、判断が必要なものとして残します。たとえば、代替テキストが画像の内容に合っているかどうかは、自動検査だけでは判定できません。kikori が残した達成基準は、コーディングエージェントが判断します。検証は、次の手順で進みます。",
     steps: [
-      { title: "ページを検証する", body: "audit_page を実行すると、すべての検査が走り、達成基準ごとに結果が 1 つ返ります。結果は fail、review、needs_judgment、no_issue_found、inapplicable、manual の 6 種類です。" },
-      { title: "判断材料を集める", body: "collect_evidence は、内容を見ないと判断できない達成基準ごとに、確かめるべき問い、不適合とみなす条件、判断材料、スクリーンショットを返します。" },
-      { title: "判断する。決められなければ、そう答える", body: "エージェントは判断した結果を kikori に返します。不適合と判断したときは、根拠にした箇所を添えなければなりません。根拠のない不適合の判断と「決められない」という答えは、どちらも要確認として人に引き継がれます。" },
+      { title: "kikori がページを検証する", body: "エージェントが audit_page ツールを呼び出すと、kikori は検査をまとめて実行し、達成基準ごとに状態を 1 つ返します。状態は、fail (不適合が見つかった)、review (人の確認が要る)、needs_judgment (内容を見て判断する必要がある)、no_issue_found (自動検査の範囲では問題が見つからなかった)、inapplicable (対象がページにない)、manual (kikori では調べられない) の 6 種類です。" },
+      { title: "kikori が判断材料を集める", body: "エージェントが collect_evidence ツールを呼び出すと、kikori は、内容を見ないと判断できない達成基準について判断材料を集めます。達成基準ごとに、エージェントが答える問い、不適合とみなす条件、ページから集めた判断材料を返します。ページのスクリーンショットも返します。" },
+      { title: "エージェントが判断する", body: "エージェントは、判断材料を見て達成基準ごとに判断し、結果を kikori に返します。不適合と判断したときは、根拠にした箇所を添える必要があります。決められないときは、「決められない」と答えます。根拠を添えていない不適合の判断と、「決められない」という答えは、どちらも kikori が review (人の確認が要る) として扱い、人の確認に回します。" },
     ],
-    status: "不適合が 1 件も見つからなくても、適合している証明にはなりません。適合を表明する前に、支援技術を使って人が実際に確かめてください。",
+    status: "kikori の検証で不適合が 1 件も見つからなくても、そのページが WCAG に適合していることの証明にはなりません。適合を表明する前に、支援技術を使って人が実際に確かめてください。",
   },
   checks: {
-    heading: "用意している 11 個のツール",
-    lead: "検証は 1 回でまとめて実行できます。1 か所を直している最中なら、関係する検査だけを実行することもできます。このほかに、既定ではオフの検査があり、--experimental で有効にできます。対象は、動画と音声、フォームのエラー、時間制限、閃光、日本語の読み上げ、押すと開くメニューやダイアログ、人の確認が要る形、選んだ URL だけの検証です。",
+    heading: "kikori が提供する 11 個のツール",
+    lead: "kikori は、WCAG の検査を MCP ツールとして提供しています。ページ全体をまとめて検証するときは、audit_page を使います。指摘された箇所を 1 つずつ直しているときは、その箇所に関係するツールだけを実行できます。ツールの一覧は、次の表のとおりです。",
+    experimental: {
+      heading: "既定では無効になっている実験的な検査",
+      lead: "kikori には、上の表のツールが実行する検査のほかに、実験的な検査があります。実験的な検査は、既定では無効になっています。kikori の起動時に、--experimental オプションで検査の名前を指定すると、有効になります。実験的な検査が調べるのは、次のものです。",
+      items: ["動画と音声", "フォームのエラー", "時間制限", "閃光", "日本語の文章がどう読み上げられるか", "押すと開くメニューやダイアログ"],
+      after: "実験的な検査の中には、不適合とは判定せず、人が確かめる箇所を「要確認」として返すだけのものもあります。--experimental オプションを指定すると、選んだ URL だけを検証する機能も使えるようになります。",
+    },
     caption: "kikori が提供するツール",
-    columns: ["ツール", "対象の達成基準", "できること"],
+    columns: ["ツール", "対象の達成基準", "ツールの動作"],
     rows: [
-      ["audit_page", "WCAG 2.2 または 2.1 のすべて", "ほかの検査をすべて実行し、達成基準ごとの結果を返します"],
-      ["audit_site", "WCAG 2.2 または 2.1 のすべて", "複数のページを検証し、ページどうしの一貫性も比べます"],
-      ["check_axe", "axe-core が扱う達成基準", "代替テキスト、コントラスト、ラベル、ARIA、言語の指定などを調べます"],
-      ["check_reflow", "1.4.4、1.4.10", "幅 320px と 200% 拡大で、横スクロール、はみ出し、文字切れを調べます"],
-      ["check_text_spacing", "1.4.12", "間隔を広げたときの文字切れと重なりを調べます"],
-      ["check_keyboard_focus", "2.1.1、2.1.2、2.4.3、2.4.7、2.4.11、2.4.12、2.4.13、3.2.1", "フォーカスの順序と表示、隠れるフォーカス、キーボードトラップを調べます"],
+      ["audit_page", "WCAG 2.2 または 2.1 のすべての達成基準", "有効になっている検査をすべて実行し、達成基準ごとに、不適合や要確認などの状態を 1 つ返します"],
+      ["audit_site", "WCAG 2.2 または 2.1 のすべての達成基準", "複数のページを検証し、ページどうしを比べて一貫性も調べます"],
+      ["check_axe", "axe-core が扱う達成基準", "axe-core を実行し、代替テキスト、コントラスト、ラベル、ARIA、言語の指定などを調べます"],
+      ["check_reflow", "1.4.4、1.4.10", "画面の幅を 320px にしたときと、200% に拡大したときに、横スクロール、はみ出し、文字切れが起きないかを調べます"],
+      ["check_text_spacing", "1.4.12", "文字の間隔を広げたときに、文字切れや重なりが起きないかを調べます"],
+      ["check_keyboard_focus", "2.1.1、2.1.2、2.4.3、2.4.7、2.4.11、2.4.12、2.4.13、3.2.1", "フォーカスの順序と表示、ほかの要素に隠れるフォーカス、キーボードトラップを調べます"],
       ["check_link_purpose", "2.4.4、2.4.9", "文言から行き先が分からないリンクと、同じ文言なのに行き先が違うリンクを調べます"],
       ["check_presentation", "1.3.3、1.3.5、1.4.2、1.4.8、2.2.2、2.5.5、2.5.8", "ターゲットの大きさ、文章の組み方、動き続ける表示、自動再生される音声、位置や色だけに頼った説明を調べます"],
-      ["check_interaction", "1.4.11、1.4.13、2.1.4、2.3.1、2.5.1、2.5.2、2.5.4、2.5.7、3.2.2、3.3.8、3.3.9、4.1.3", "ホバーで現れる表示、文字キーのショートカット、ポインタや端末の動きによる操作、入力時の変化、認証、ステータスメッセージを調べます"],
-      ["collect_evidence", "判断が必要な達成基準", "確かめるべき問い、不適合とみなす条件、判断材料、スクリーンショットを返します"],
+      ["check_interaction", "1.4.11、1.4.13、2.1.4、2.3.1、2.5.1、2.5.2、2.5.4、2.5.7、3.2.2、3.3.8、3.3.9、4.1.3", "ホバーで現れる表示、文字キーのショートカット、ポインタによる操作、端末を動かして行う操作、入力したときに起きる変化、認証、ステータスメッセージを調べます"],
+      ["collect_evidence", "人やエージェントの判断が必要な達成基準", "エージェントが答える問い、不適合とみなす条件、ページから集めた判断材料、スクリーンショットを返します"],
       ["capture_screenshot", "対象なし", "ページや要素を拡大して撮影します"],
     ],
   },
   start: {
-    heading: "エージェントに追加する",
-    lead: "Node.js 22 以降が必要です。検査に使うブラウザは、初回の実行時に自動でダウンロードされます。",
+    heading: "kikori を MCP クライアントに追加する",
+    tabsLabel: "追加の手順",
+    lead: `${WHAT_JA}Claude Code などの MCP クライアントに kikori を追加すると、コーディングエージェントが kikori を使えるようになります。kikori を動かすには、Node.js 22 以降が必要です。検査に使うブラウザは、初回の実行時に自動でダウンロードされます。`,
+    next: "追加の手順は、Claude Code と、ほかの MCP クライアントとで違います。kikori を追加したら、開発サーバーで動いているページの URL をコーディングエージェントに伝えて、検証を頼みます。",
+    requires: "kikori を動かすには、Node.js 22 以降が必要です。検査に使うブラウザは、初回の実行時に自動でダウンロードされます。",
     tabs: [
-      { id: "claude-code", label: "Claude Code", body: "次のコマンドでサーバーを登録します。あとは、開発サーバーで動いているページの検証をエージェントに頼むだけです。", code: "claude mcp add kikori -- npx -y kikori", language: "sh" },
+      { id: "claude-code", label: "Claude Code", body: "Claude Code では、次のコマンドで kikori を追加します。", code: "claude mcp add kikori -- npx -y kikori", language: "sh" },
       {
         id: "other",
         label: "ほかの MCP クライアント",
-        body: "お使いのクライアントの MCP サーバー設定に、次の内容を追加します。",
+        body: "Claude Code 以外の MCP クライアントでは、MCP サーバーを設定するファイルに、次の内容を追加します。ファイルの場所は、クライアントによって違います。",
         code: `{
   "mcpServers": {
     "kikori": { "command": "npx", "args": ["-y", "kikori"] }
   }
 }`,
         language: "json",
+        copy: "設定をコピー",
       },
-      { id: "skill", label: "エージェント用のスキル", body: "必須ではありません。入れておくと、検証の進め方と、結果から断定してはいけないことをエージェントが把握できます。", code: "npx skills add vivil/kikori", language: "sh" },
+      { id: "skill", label: "エージェント用のスキル", body: "kikori には、エージェント用のスキルもあります。スキルを入れなくても、kikori は使えます。スキルを入れると、エージェントは検証の進め方を把握できます。検証の結果だけでは断定してはいけないことも、把握できます。スキルは、次のコマンドで入れます。", code: "npx skills add vivil/kikori", language: "sh" },
     ],
-    options: "初期設定のままでは、kikori は localhost のページしか開きません。ほかのホストや iframe、ログインが必要なページを扱うには、起動時のオプションで許可します。",
-    optionsLink: "起動時のオプション",
+    options: "kikori は、既定では localhost のページしか開きません。localhost 以外のホストのページ、iframe の中身、ログインが必要なページを検証するには、kikori を追加するときに、コマンドや設定に起動時のオプションを書き加えて、それぞれを許可します。",
+    optionsLink: "起動時のオプションの説明を読む (GitHub)",
   },
   mobile: {
-    heading: "Android の実機でも試験的に検証",
-    body: "kikori-mobile は kikori とは別のパッケージで、adb でつないだ Android 端末のブラウザで、同じ検査を実行します。端末のエンジン、フォント、画面の大きさのままでページを確かめられます。ネイティブアプリの画面は対象外です。",
+    heading: "Android の実機で検証する (実験的な機能)",
+    body: "kikori-mobile は、Android の実機でページを検証するためのパッケージで、kikori とは別に入れます。kikori-mobile は、実験的に提供しています。adb でつないだ Android 端末のブラウザで、kikori と同じ検査を実行します。そのため、その端末のブラウザエンジン、フォント、画面の大きさで、ページを検証できます。ネイティブアプリの画面は検証できません。",
     link: "kikori-mobile を GitHub で見る",
   },
   footer: {
-    license: "MIT ライセンスで公開しています。",
-    disclaimer: "kikori は Deque Systems や axe-core とは無関係のプロジェクトです。",
+    license: "kikori は、MIT ライセンスで公開されています。",
+    disclaimer: "kikori は独立したプロジェクトで、Deque Systems や axe-core プロジェクトとの提携関係はありません。",
     npm: "npm",
     github: "GitHub",
     issues: "不具合を報告する",
@@ -684,126 +715,139 @@ const ja: Content = {
     home: "トップページへ",
   },
   axe: {
-    title: "axe-core を実行し、その先まで調べる MCP サーバー",
-    lead: "kikori は、コーディングエージェント向けのオープンソースの MCP サーバーです。check_axe ツールは、実際のブラウザで axe-core を実行します。ほかのツールは、ルールエンジンだけでは届かないところを調べます。ページを実際に操作して調べるツールもあります。",
-    independent: "kikori は独立したプロジェクトです。axe-core を作っている Deque Systems の製品ではなく、同社の提供、後援、推奨を受けたものでもありません。",
+    title: "axe-core を実行し、axe-core だけでは調べられないことも調べる MCP サーバー",
+    lead: "kikori は、ページが WCAG の達成基準を満たしているかを、実際のブラウザで調べるオープンソースの MCP サーバーです。Claude Code などのコーディングエージェントから呼び出して使います。kikori のツールの 1 つである check_axe は、axe-core を実行します。kikori には、axe-core だけでは調べられないことを調べるツールもあります。このうちの一部のツールは、画面の幅を変える、Tab キーを押すなど、ページを実際に操作して調べます。",
+    independent: "axe-core を作っているのは、Deque Systems です。kikori は、Deque Systems と提携していない独立したプロジェクトで、Deque Systems の製品ではありません。Deque Systems が提供、後援、推奨しているものでもありません。",
     core: {
-      heading: "axe-core だけで調べられること",
+      heading: "axe-core で調べられること、調べられないこと",
       body: [
-        "axe-core は、Deque Systems が作っているオープンソースのアクセシビリティ検査エンジンです。ブラウザに表示されたページにルールを当てはめ、違反している要素を返します。確信が持てなかった要素は、人の確認が要るものとして別に返します。",
-        `ルールが扱うのは、ページから読み取れることです。代替テキスト、色のコントラスト、フォームのラベル、ARIA、ページの言語などがあります。W3C の ACT Rules のテストケースでは、axe-core ${act.axeCore} 単体で、不適合と判定されるべき ${EXPECTED} 件のうち ${A.axe.found} 件を不適合として報告し、${A.axe.flagged} 件を要確認として指摘しました。合わせて ${pct(A.axe.surfaced)}% で、${A.axe.falseAlarms === 0 ? "誤検出はありませんでした" : `誤検出は ${A.axe.falseAlarms} 件でした`}。`,
+        "axe-core は、Deque Systems が作っているオープンソースのアクセシビリティ検査エンジンです。ブラウザに表示されたページにルールを当てはめ、ルールに違反している要素を返します。違反かどうかを判定しきれなかった要素は、違反とは別に、人の確認が要るもの (要確認) として返します。",
+        "axe-core のルールが調べるのは、ページを操作しなくても読み取れることです。たとえば、代替テキスト、色のコントラスト、フォームのラベル、ARIA、ページの言語です。",
         "axe-core は、ページを操作しません。画面の幅を狭める、Tab キーを押す、ポインタを載せるといった操作をしないので、操作して初めて現れる問題は調べられません。",
+        `axe-core だけで不適合をどこまで見つけられるかを、W3C が公開している ACT Rules のテストケースで測りました。テストケースには、それぞれ正解が付いています。正解が不適合のテストケースは ${EXPECTED} 件です。axe-core ${act.axeCore} 単体は、このうち ${A.axe.found} 件をルールへの違反 (不適合) として報告し、${A.axe.flagged} 件を要確認として指摘しました。合わせると、${EXPECTED} 件の ${pct(A.axe.surfaced)}% です。不適合ではないものを不適合として報告する誤検出は、${A.axe.falseAlarms === 0 ? "ありませんでした" : `${A.axe.falseAlarms} 件でした`}。`,
       ],
     },
     run: {
       heading: "axe-core を MCP で実行する",
-      lead: "kikori をエージェントに登録します。次は Claude Code の場合のコマンドです。",
-      ask: "登録したら、ツールの名前を挙げて頼みます。",
+      lead: "axe-core を MCP で実行するには、kikori の check_axe ツールを使います。まず、kikori を MCP クライアントに追加します。Claude Code では、次のコマンドを実行します。",
+      ask: "追加したら、コーディングエージェントに、ツールの名前を挙げて検査を頼みます。たとえば、次のように頼みます。",
+      notesLead: "check_axe を使うときに知っておくことは、次のとおりです。",
       prompt: "http://localhost:3000/ を kikori の check_axe で調べて。",
       notes: [
-        "check_axe は、axe-core だけを実行します。指摘には、達成基準の番号と CSS セレクターが付くので、エージェントはそのまま該当の要素を直しにいけます。",
-        "適合レベル (A、AA、AAA) と WCAG の版 (2.2 または 2.1) を指定できます。指定しなければ、AA と 2.2 です。",
-        "audit_page は、check_axe とほかの検査をまとめて実行し、達成基準ごとに結果を 1 つ返します。",
+        "check_axe は、axe-core だけを実行します。",
+        "check_axe の指摘には、WCAG の達成基準の番号と CSS セレクターが付きます。エージェントは、番号とセレクターを手がかりに、指摘された要素を直せます。",
+        "check_axe では、適合レベル (A、AA、AAA) と WCAG の版 (2.2 または 2.1) を指定できます。指定しないときは、適合レベルは AA、版は 2.2 になります。",
+        "axe-core 以外の検査も一度に実行したいときは、audit_page を使います。audit_page は、check_axe と kikori のほかの検査をまとめて実行し、達成基準ごとに、不適合や要確認などの状態を 1 つ返します。",
       ],
-      more: "ほかの MCP クライアントでの設定を見る",
+      more: "Claude Code 以外の MCP クライアントでの設定を見る",
     },
     adds: {
-      heading: "kikori が axe-core に加えるもの",
-      lead: "ほかのツールには、ページを操作するものがあります。画面の幅を変え、文字の間隔を広げ、Tab キーを押し、ポインタを載せ、文字を入力して、その結果を測ります。残りのツールは、ターゲットの大きさや、同じ文言のリンクの行き先などをページから読み取るか、エージェントの判断材料を集めます。ツールごとに、対象の達成基準を載せています。この中には、axe-core にもルールがある達成基準があります。",
-      caption: "axe-core のほかに kikori が提供する検査",
-      judgment: "代替テキストが画像に合っているかのように、意味で決まる達成基準もあります。こうした達成基準は kikori では判定せず、collect_evidence が返す材料をもとにエージェントが判断します。",
-      how: "しくみを読む",
+      heading: "axe-core のほかに kikori が調べること",
+      lead: "kikori には、axe-core を実行する check_axe のほかに、次の表のツールがあります。表のツールの一部は、ページを実際に操作します。画面の幅を変える、文字の間隔を広げる、Tab キーを押す、ポインタを載せる、文字を入力するといった操作をして、操作した後のページを調べます。ページを操作しないツールは、ターゲットの大きさや、同じ文言のリンクの行き先などを、ページから読み取ります。表に載せた対象の達成基準の一部には、axe-core にもルールがあります。",
+      caption: "axe-core のほかに kikori が提供するツール",
+      judgment: "達成基準の中には、内容の意味を読み取らないと判定できないものがあります。たとえば、代替テキストが画像の内容に合っているかどうかです。kikori は、意味を読み取る必要がある達成基準を判定しません。代わりに、collect_evidence ツールが判断材料を集めて返します。エージェントは、この判断材料をもとに判断します。",
+      how: "kikori のしくみを読む",
       tools: "ツールの一覧を見る",
     },
     compare: {
-      heading: "axe-core 単体と kikori を測って比べる",
-      note: `数字は、ACT のテストケースでの結果です。要確認は判定ではありません。モデルの判断を加えた結果は、1 回の計測です。${ALARMS.ja}実験的な検査を加えた結果は、既定ではオフの検査を有効にした場合のものです。これは ACT の正式な実装報告ではありません。`,
+      heading: "axe-core 単体と kikori の計測結果を比べる",
+      note: [
+        `図の割合は、どれも、ACT Rules のテストケースのうち正解が不適合の ${EXPECTED} 件に対する割合です。`,
+        "「要確認」は、不適合と判定した結果ではありません。確認が要る箇所を示すものです。",
+        `「モデルの判断」を加えた結果は、モデル (Claude) に 1 回だけ判断させて測ったものです。${ALARMS.ja}`,
+        "「実験的な検査」は、既定では無効になっている検査です。「実験的な検査」を加えた結果は、この検査を有効にして測りました。",
+        ACT_REPORT_JA,
+      ],
     },
     limits: {
       heading: "kikori がしないこと",
+      relation: "kikori と axe-core、Deque Systems の関係",
       items: [
-        "適合の証明はしません。不適合が 1 件も見つからなくても、人の確認が要る達成基準は残ります。kikori は、それを結果に示します。",
-        "ページを直しません。kikori は結果を返すだけで、直すのはエージェントか人です。",
-        "支援技術を使った確認や、利用者による確認の代わりにはなりません。",
-        "ネイティブアプリの画面は調べません。また、初期設定では localhost のページしか開きません。",
+        "kikori は、WCAG への適合を証明しません。不適合が 1 件も見つからなくても、人の確認が要る達成基準は残ります。kikori は、人の確認が要る達成基準を結果に示します。",
+        "kikori は、ページを直しません。kikori は結果を返すだけで、ページを直すのはエージェントか人です。",
+        "kikori は、支援技術を使った確認や、支援技術を使っている人による確認の代わりにはなりません。",
+        "kikori は、ネイティブアプリの画面を調べません。",
+        "kikori は、既定では localhost のページしか開きません。localhost 以外のホストのページを開くには、kikori を追加するときに、起動時のオプションで許可します。",
       ],
-      deque: "Deque Systems は、axe のための MCP サーバーを自社で公開しています。kikori は、その製品ではありません。",
-      dequeLink: "Deque の Axe MCP Server の説明 (英語)",
-      marks: "axe と axe-core は、Deque Systems, Inc. の商標です。kikori は、オープンソースの axe-core を、そのライセンス (Mozilla Public License 2.0) に従って使っています。",
+      deque: "Deque Systems は、axe の MCP サーバーを自社で公開しています。kikori は、Deque Systems の MCP サーバーとは別のものです。",
+      dequeLink: "Deque Systems の Axe MCP Server の説明 (英語)",
+      marks: "kikori は、オープンソースの axe-core を、axe-core のライセンス (Mozilla Public License 2.0) に従って使っています。axe と axe-core は、Deque Systems, Inc. の商標です。",
     },
   },
   example: {
     title: "検証すると何が返るか",
-    lead: "W3C が、わざと問題を作り込んで公開しているページがあります。そのページと、問題を直したあとのページを kikori で検証しました。このページに載せているのは、実際に返ってきた結果です。",
-    measured: (version, date) => `kikori ${version} で、${date} に実行しました。目標は WCAG 2.2 のレベル AA で、検査は既定のままです。`,
+    lead: "W3C は、アクセシビリティの問題をわざと作り込んだデモページと、その問題を直したページを公開しています。この 2 つのページを、kikori で検証しました。ここには、kikori が実際に返した結果を載せています。",
+    measured: (version, date) => `検証は、kikori ${version} で ${date} に実行しました。適合の目標には WCAG 2.2 のレベル AA を指定し、検査は既定のものだけを実行しました。`,
     page: {
       heading: "検証したページ",
-      body: "Before and After Demonstration は、W3C の Web Accessibility Initiative が公開している小さなサイトです。同じページが、問題のある版と直した版の 2 つずつ用意されています。サイト自身の報告は、WCAG 2.0 に照らして評価したものです。",
-      before: "問題のあるトップページ (英語)",
-      after: "問題を直したトップページ (英語)",
+      body: "検証したのは、W3C の Web Accessibility Initiative が公開している小さなデモサイト「Before and After Demonstration」のトップページです。このサイトでは、どのページにも、問題を直す前の版と、直した後の版があります。サイトには各ページの評価報告も載っていますが、その評価は WCAG 2.0 に照らしたものです。検証した 2 つのページは、次のとおりです。",
+      before: "直す前のトップページ (英語)",
+      after: "直した後のトップページ (英語)",
     },
     ask: {
-      heading: "エージェントに頼む",
-      body: "kikori は、許可されていないかぎり localhost のページしか開きません。そこで、対象のホストを許可してサーバーを登録します。あとは、ひとこと頼むだけです。",
+      heading: "kikori の追加と、エージェントへの頼み方",
+      body: "kikori は MCP サーバーです。Claude Code などの MCP クライアントに追加しておくと、コーディングエージェントに頼んで検証できます。kikori は、既定では localhost のページしか開きません。そのため、追加するときに、検証したいページのホスト (ここでは www.w3.org) を --allow-host オプションで許可します。Claude Code では、次のコマンドで追加します。",
       register: "claude mcp add kikori -- npx -y kikori --allow-host www.w3.org",
+      then: "追加したら、エージェントに次のように頼みます。",
       prompt: "https://www.w3.org/WAI/demos/bad/before/home.html を kikori で検証して。",
-      took: (seconds) => `エージェントは audit_page を呼び出します。今回は、約 ${seconds} 秒で結果が返りました。`,
+      took: (seconds) => `エージェントは、kikori の audit_page ツールを呼び出します。今回は、約 ${seconds} 秒で結果が返りました。`,
     },
     statuses: {
-      heading: (criteria) => `${criteria} 個の達成基準それぞれに、結果を 1 つ返す`,
-      lead: "結果は点数ではありません。目標のレベルに含まれる達成基準ごとに、6 種類のうち 1 つの状態が付きます。不適合だけでなく、調べられなかったものも、同じ一覧で分かります。",
+      heading: (criteria) => `kikori が ${criteria} 個の達成基準に付ける状態`,
+      lead: (criteria) => `今回の適合の目標にした WCAG 2.2 のレベル AA には、${criteria} 個の達成基準があります。kikori は、達成基準の 1 つずつに、6 種類の状態のどれか 1 つを付けます。検証の結果を、1 つの点数にはまとめません。不適合が見つかった達成基準も、kikori では調べられなかった達成基準も、同じ一覧に並びます。`,
       caption: "状態ごとの達成基準の数 (直す前と直した後)",
       columns: ["状態", "意味", "直す前", "直した後"],
       meaning: {
         fail: "検査で不適合が見つかりました。",
-        review: "人の確認が要るものが見つかりました。",
-        needs_judgment: "内容を見た判断が必要です。collect_evidence が、エージェントのために材料を集めます。",
+        review: "人の確認が要る箇所が見つかりました。この箇所への指摘を「要確認」と呼びます。",
+        needs_judgment: "エージェントが、ページの内容を見て判断する必要があります。判断材料は、kikori の collect_evidence ツールが集めます。",
         no_issue_found: "自動検査の範囲では、問題が見つかりませんでした。適合を約束するものではありません。",
-        inapplicable: "この達成基準の対象が、ページにありません。",
-        manual: "kikori では調べられません。人が確かめます。",
+        inapplicable: "達成基準の対象になるものが、ページにありません。",
+        manual: "kikori では調べられません。人が確かめる必要があります。",
       },
+      verdictLead: "kikori は、結果を短い文にまとめた説明も返します。次に、2 つのページについて、kikori が返した説明と、指摘の件数を載せています。",
       findings: (fail, review) => `指摘は、不適合が ${fail} 件、要確認が ${review} 件です。`,
       verdict: "kikori が返す結果の説明",
     },
     failed: {
       heading: (count) => `直す前のページで不適合になった ${count} 個の達成基準`,
-      lead: "不適合の指摘には、どの要素の何が問題かが書かれています。ここでは、達成基準ごとに 1 件ずつ載せます。",
+      lead: "次の表には、直す前のページで不適合が見つかった達成基準ごとに、不適合の件数と、指摘の例を 1 件ずつ載せています。指摘には、どの要素の何が問題かが書かれています。セレクターと指摘の文は、kikori が返したままです。",
       caption: "直す前のページで不適合になった達成基準",
-      columns: ["達成基準", "レベル", "不適合の件数", "指摘の例", "直した後のページ"],
-      still: (criteria) => `直した後のページでも不適合のままなのは、${criteria} です。どちらも、このデモが評価に使っている WCAG 2.0 よりあとで加わった達成基準です。kikori は、こうしたものも同じように報告します。`,
+      columns: ["達成基準", "レベル", "不適合の件数", "指摘の例", "直した後の状態"],
+      still: (criteria) => `直した後のページでも不適合のままだった達成基準は、${criteria} です。いずれも、このデモの評価に使われた WCAG 2.0 にはなく、それより後の版で加わった達成基準です。kikori は WCAG 2.2 に照らして調べるので、これらの達成基準も不適合として報告します。`,
     },
     shape: {
-      heading: "返ってくるデータ",
-      lead: "達成基準ごとの行があり、その下に指摘が並びます。指摘には、根拠になった計測値が付きます。エージェントは、そのまま該当の要素を直しにいけます。",
-      row: "criteria の 1 行",
-      finding: "その指摘の 1 件",
+      heading: "audit_page が返すデータ",
+      lead: "audit_page が返すデータには、達成基準ごとの結果 (criteria) と、個々の指摘が入っています。指摘には、対象の要素のセレクターと、根拠になった計測値が付きます。エージェントは、セレクターと計測値を手がかりに、指摘された要素を直せます。次の 2 つは、直す前のページで返ったデータから、1 つの達成基準の結果と、その指摘を 1 件、例として抜き出したものです。達成基準ごとの結果にある fail と review の数字は、不適合の指摘の件数と、要確認の指摘の件数です。",
+      row: "達成基準ごとの結果の例",
+      finding: "指摘の例",
     },
     evidence: {
-      heading: "判断が必要な達成基準で、エージェントに渡るもの",
-      lead: "このページでは、見出しのように目立たせてあるのに、見出しとしてマークアップされていない行が見つかりました。それが見出しとして働いているかどうかは、意味の問題です。kikori は答えを出しません。確かめるべき問い、不適合とみなす条件、決められないとする条件、そして材料を返します。",
-      label: "collect_evidence が返す 1 件",
-      abridged: "材料の中にある長い補足は、ここでは省いています。",
+      heading: "判断が必要な達成基準で kikori がエージェントに返す判断材料",
+      lead: "達成基準の中には、内容を見ないと判断できない点があります。kikori は、この点について、適合か不適合かを判定しません。代わりに、collect_evidence ツールが、エージェントの判断に要るものを返します。返すのは、エージェントが答える問い、不適合とみなす条件、「決められない」と答える条件、判断材料の 4 つです。次のデータは、直す前のページについて collect_evidence が返したもののうち、達成基準 1 つ分です。直す前のページには、見出しのように目立たせてあるのに、見出しとしてマークアップされていない文字がありました。この文字が見出しとして働いているかどうかは、内容を読まなければ判断できません。",
+      label: "collect_evidence が返したデータの例",
+      abridged: "上のデータは、collect_evidence が返したものの一部です。判断材料 (evidence) の中にある note という長い注記は、ここでは省いています。",
     },
     caution: {
-      heading: "この結果から言えないこと",
-      body: (open, manual) => `不適合が 1 件も見つからなくても、適合している証明にはなりません。直した後のページでも、${open} 個の達成基準が確認や判断を待っていて、${manual} 個は人にしか確かめられません。`,
+      heading: "検証の結果から言えないこと",
+      body: (open, manual) => `kikori の検証で不適合が 1 件も見つからなくても、そのページが WCAG に適合していることの証明にはなりません。自動検査だけでは判定できない達成基準が残るからです。今回の直した後のページでは、状態が review か needs_judgment の達成基準が、合わせて ${open} 個あります。この ${open} 個は、人の確認かエージェントの判断がまだ済んでいません。さらに、状態が manual の ${manual} 個の達成基準は kikori では調べられず、人が確かめる必要があります。`,
     },
-    next: { results: "計測の結果を見る", start: "エージェントに kikori を追加する" },
+    next: { results: "axe-core との比較を見る", start: "kikori を MCP クライアントに追加する" },
   },
   results: {
     title: "計測の結果",
-    lead: "kikori がどこまで見つけられるかと、実際のページで最後まで動くかを測っています。どちらもスクリプトで測っていて、このページの数字は、その出力から取り込んだものです。",
-    measured: (version, date) => `正確さは、kikori ${version} で計測しました。自動検査は ${date}、モデルの判断は ${JUDGED} のものです。`,
+    lead: `${WHAT_JA}このページには、kikori を測った結果を 3 つ載せています。1 つ目は、達成基準を満たしていない箇所 (不適合) を、kikori がどこまで見つけられるかです。2 つ目は、実際のページで検証が最後まで終わるかです。3 つ目は、Claude Code で検証に使うトークンです。1 つ目と 2 つ目はスクリプトで測っていて、数字はスクリプトの出力から取り込んだものです。`,
+    measured: (version) => `不適合を見つける正確さは、kikori ${version} で測りました。計測した日は、次の節の表の下に書いています。`,
     act: {
-      heading: "W3C の ACT Rules のテストケースでの正確さ",
-      lead: (testcases, rules, expected) => `W3C は、どう判定されるべきかを添えたテストケースを公開しています。そのうち ${rules} 個のルールの ${testcases} 件を実行しました。不適合と判定されるべきものは ${expected} 件です。`,
-      caption: "ACT Rules のテストケースでの結果",
+      heading: "ACT Rules のテストケースで測った正確さ",
+      lead: (testcases, rules, expected) => `ACT Rules は、W3C が公開している、アクセシビリティ検査のルール集です。ルールごとにテストケースがあり、それぞれに正解 (適合、不適合、対象外) が付いています。このうち ${rules} 個のルールのテストケース ${testcases} 件を、axe-core 単体と kikori で検査し、結果を正解と比べました。正解が不適合のテストケースは、${expected} 件です。表では、axe-core 単体と kikori を比べています。kikori の列は、モデルの判断と実験的な検査を使うかどうかで分けています。列の意味は、表の下に書いています。`,
+      caption: "ACT Rules のテストケースで測った結果",
       columns: {
         axe: "axe-core 単体",
         kikori: "kikori の自動検査のみ",
-        withJudgment: "kikori にモデルの判断を加えた場合",
-        experimental: "実験的な検査も使う (自動検査のみ)",
-        experimentalWithJudgment: "実験的な検査とモデルの判断を加えた場合",
+        withJudgment: "kikori + モデルの判断",
+        experimental: "kikori + 実験的な検査",
+        experimentalWithJudgment: RING_EXPERIMENTAL_JA,
       },
       rows: {
         found: "不適合として報告できた件数",
@@ -811,65 +855,66 @@ const ja: Content = {
         missed: "見逃した件数",
         falseAlarms: "誤検出の件数",
         recall: "不適合として報告できた割合",
-        surfaced: "報告、または要確認として指摘できた割合",
-        precision: "報告した不適合のうち、正しかった割合",
+        surfaced: "不適合として報告できたか、要確認として指摘できた割合",
+        precision: "不適合として報告したもののうち、正しかった割合",
       },
       notes: [
-        "自動検査の列は、npm run benchmark:act でだれでも再現できます。",
-        "モデルの判断を加えた列は、正解を見せずに Claude にルールごとに 1 回判断させた結果です。別のモデルや別の日には、違う数字になります。1 回の計測の結果として読んでください。",
-        `判断が要るルール (${act.rules} のうち ${JUDGED_RULES}) は、すべて ${JUDGED} に、正解を見せずに 1 回ずつモデルに判断させました。理由も記録しています。10 のルールは kikori 0.8.0 の材料で判断したもので、kikori 0.9.0 でも材料は変わりません。残りの 10 は、材料と手引きを 0.9.0 に向けて直したあとで判断し直しました。どのルールも、0.9.0 で材料を作り直すと、判断に使った材料と一致します。自動検査は、kikori ${act.kikori} で ${act.generated} に実行しました。`,
-        "実験的な検査は、既定ではオフです。",
-        "これは ACT の正式な実装報告ではありません。",
+        `「自動検査」は、kikori がモデルを使わずに行う検査です。この計測の自動検査は、kikori ${act.kikori} で ${act.generated} に実行しました。「kikori の自動検査のみ」と「kikori + 実験的な検査」の列は、npm run benchmark:act でだれでも再現できます。`,
+        "「モデルの判断」は、kikori の自動検査だけでは判定できないルールを、AI のモデルに判断させることです。モデルは、kikori がページから集めた判断材料をもとに判断します。この計測では、モデルに Claude を使いました。Claude には正解を見せず、ルールごとに 1 回だけ判断させました。モデルや判断させた日が違えば、数字も変わります。1 回の計測の結果として読んでください。",
+        `モデルの判断が要るルールは、${act.rules} 個のうち ${JUDGED_RULES} 個です。この ${JUDGED_RULES} 個は、すべて ${JUDGED} に判断させ、モデルが挙げた理由も記録しました。${JUDGED_RULES} 個のうち 10 個は、kikori 0.8.0 が集めた判断材料で判断させました。この 10 個の判断材料は、kikori 0.9.0 でも変わりません。残りの 10 個は、kikori 0.9.0 で判断材料と問いを直した後で、判断させ直しました。どのルールでも、判断に使った判断材料は、0.9.0 で集め直したものと一致します。`,
+        "「実験的な検査」は、既定では無効になっている検査です。",
+        ACT_REPORT_JA,
       ],
       alarms: {
         heading: "誤検出の内訳",
         lead: (judged, all) =>
-          `誤検出は、ACT が適合または対象外と見込んでいるテストケースを、不適合と報告したものです。自動検査では 0 件です。${judged === all ? `モデルの判断を加えると、実験的な検査を使っても使わなくても ${judged} 件です。` : `モデルの判断を加えると ${judged} 件、実験的な検査も使うと ${all} 件になります。`}それぞれに、モデルが答えに添えた理由を載せています。理由は、モデルが書いた英語のまま引用していて、直していません。そのため、ページと合わないことが書かれている場合があります。原因を調べたものには、ページの中身、ACT の見込み、違いの原因も書いています。`,
-        labels: { cases: "テストケース", page: "ページの中身", expects: "ACT の見込み", answer: "モデルの答え", reason: "モデルが挙げた理由", cause: "違いの原因", counted: "数えられた列" },
-        expected: { passed: "適合の見込み", inapplicable: "対象外の見込み" },
+          `誤検出は、ACT の正解が適合または対象外のテストケースを、不適合として報告したものです。自動検査では 0 件です。${judged === all ? `モデルの判断を加えると、実験的な検査を使っても使わなくても ${judged} 件です。` : `モデルの判断を加えると ${judged} 件、実験的な検査も使うと ${all} 件になります。`}下に、誤検出ごとに、モデルが答えに添えた理由を載せています。理由は、モデルが書いた英語をそのまま引用したものです。手を入れていないので、テストケースの内容と合わないことが書かれている場合があります。原因を調べた誤検出には、テストケースの内容、ACT の正解、食い違いの原因も書いています。`,
+        labels: { cases: "テストケース", page: "テストケースの内容", expects: "ACT の正解", answer: "モデルの答え", reason: "モデルが挙げた理由", cause: "食い違いの原因", counted: "誤検出として数えた列" },
+        expected: { passed: "正解は適合", inapplicable: "正解は対象外" },
         answer: "不適合",
         counted: {
           both: "モデルの判断を加えた 2 つの列",
-          last: "実験的な検査も使う列だけ",
+          last: "モデルの判断と実験的な検査を加えた列だけ",
           other: "ほかの列",
         },
         rules: {
           b20e66: {
             page: "role=\"link\" を付けた span 要素が 2 つあります。どちらも名前は「Link text」で、スクリプトで同じページへ移動します。",
-            expects: "適合です。同じ名前の 2 つのリンクが、同じ目的を果たしています。このルールが調べるのは、その点だけです。",
-            cause: "材料の誤りではありません。材料は 2 つのリンクが同じアドレスへ行くことを示していて、モデルもそう書いています。違いは問いにあります。達成基準 2.4.9 は、リンクの文言だけで目的が分かることも求めていて、kikori の問いはそこまで含みます。ACT のルールが調べるのは、同じ名前のリンクについての部分だけです。モデルは、「Link text」という文言では行き先が分からないので、不適合と答えました。kikori の問いは、この ACT のページに合わせて狭めていません。狭めると、実際のサイトで、意味のない文言のリンクを見落とすからです。",
+            expects: "適合です。同じ名前の 2 つのリンクが、同じ目的を果たしているからです。このルールが調べるのは、その点だけです。",
+            cause: "原因は、kikori がモデルに渡す問いと ACT のルールとで、調べる範囲が違うことです。達成基準 2.4.9 は、リンクの文言だけで目的が分かることも求めていて、kikori の問いはそこまで含みます。一方、ACT のルールが調べるのは、同じ名前のリンクが同じ目的を果たしているかどうかだけです。モデルは、「Link text」という文言では行き先が分からないと考えて、不適合と答えました。判断材料に誤りはありません。判断材料は、2 つのリンクが同じ URL へ移動することを示していて、モデルもそう書いています。kikori の問いは、このテストケースに合わせて狭めていません。狭めると、実際のサイトで、意味のない文言のリンクを見落とすからです。",
           },
         },
-        once: "どのルールも、判断は 1 回です。もう一度判断させると、別の答えになることがあります。",
-        confirm: "モデルの判断による不適合は、人が確かめる指摘として扱ってください。",
+        once: "どのルールも、モデルに判断させたのは 1 回です。もう一度判断させると、別の答えになることがあります。",
+        confirm: "モデルが不適合と判断したものは、人が確かめるべき指摘として扱ってください。",
         since: {
           heading: "kikori 0.8.0 から変わったこと",
-          lead: "kikori 0.8.0 では、モデルの判断を加えた 2 つの列で、報告できた不適合が 242 件と 249 件、誤検出が 6 件と 8 件でした。そのあと、同じ材料のまま、理由を記録しながらモデルに判断させ直すと、誤検出は 7 件でした。この 7 件の原因は、記録した理由からたどれました。kikori 0.9.0 では、次の点を直しています。最後の 1 点は、この 7 件とは別で、いま残っている 1 件を調べるなかで加えたものです。",
+          lead: "kikori 0.9.0 では、モデルに渡す判断材料と問いを直しました。きっかけは、kikori 0.8.0 での誤検出です。kikori 0.8.0 では、不適合として報告できた件数が、「kikori + モデルの判断」の列で 242 件、実験的な検査も加えた列で 249 件でした。誤検出は、それぞれ 6 件と 8 件でした。その後、同じ判断材料で、理由を記録しながらモデルに判断させ直したところ、誤検出は、実験的な検査も加えた列で 7 件でした。この 7 件の原因は、記録した理由からたどれました。kikori 0.9.0 で直したのは、次の点です。",
           corrected: [
-            "リンクやボタンの中の画像: 材料に、リンクのアクセシブルな名前を載せるようにしました。以前は、aria-label で名前を付けたリンクが、文字なしと示されていました。",
-            "見出し: 見出しの文字に、中にある画像の代替テキストを含めるようにしました。",
-            "同じ名前のリンク: 行き先のページを本文どうしで比べ、それぞれの抜粋を材料に載せるようにしました。判定のように読めた真偽の値は、なくしました。問いは、行き先が利用者に同じものを提供するかを尋ねます。",
-            "音のない動画: 音声だけの要素が隣にある音のない動画に、印を付けるようにしました。モデルは音声を聞けないので、ここでは「決められない」と答えるよう求めます。",
-            "スクリプトで移動するリンク (onclick のある role=\"link\"): 材料に、行き先を載せるようにしました。",
+            "リンクやボタンの中の画像: 判断材料に、リンクのアクセシブルな名前を載せるようにしました。以前は、aria-label で名前を付けたリンクが、文字のないリンクとして示されていました。",
+            "見出し: 見出しの文字に、見出しの中にある画像の代替テキストを含めるようにしました。",
+            "同じ名前のリンク: 行き先のページの本文どうしを比べ、それぞれの抜粋を判断材料に載せるようにしました。以前は、行き先のページの内容が同じかどうかを表す真偽値を、判断材料に載せていました。この値は判定の結果のように読めたので、なくしました。問いは、行き先が利用者に同じものを提供するかを確かめるものに変えました。",
+            "音のない動画: 音のない動画の隣に音声だけの要素があるときは、その動画に印を付けるようにしました。モデルは音声を聞けないので、印のある動画では「決められない」と答えるよう求めています。",
+            "スクリプトで移動するリンク (onclick のある role=\"link\"): 判断材料に、行き先を載せるようにしました。この点だけは、7 件の誤検出とは別です。kikori 0.9.0 で出ている 1 件の誤検出を調べるなかで直しました。",
           ],
-          result: "この 7 件の誤検出は、すべてなくなりました。新しく 1 件が現れました。誤検出の内訳に載せた 1 件です。",
-          cost: "直したことで失ったものが 2 つあります。音のない動画のルールの 1 件 (c3232f の Failed Example 2) は、0.8.0 では不適合として報告できていましたが、いまは要確認の指摘にとどまります。音のない動画の隣にある音声を聞けないときは、「決められない」と答えるようモデルに求めているからです。ACT が適合と見込む 1 件 (b20e66 の Passed Example 5) は、答えが適合から「決められない」に変わりました。動画と音声の 6 つのルールでは、不適合と判定されるべき 19 件のうち、報告できたのは 6 件で、13 件は要確認の指摘です。",
+          result: "この 7 件の誤検出は、kikori 0.9.0 ではすべてなくなりました。代わりに、新しい誤検出が 1 件出ています。「誤検出の内訳」に載せた 1 件です。",
+          cost: "直した結果、前より悪くなった点が 2 つあります。1 つ目は、音のない動画のルール (ID は c3232f) の Failed Example 2 です。0.8.0 では不適合として報告できていましたが、0.9.0 では要確認の指摘にとどまります。音のない動画の隣に音声だけの要素があるときは「決められない」と答えるよう、モデルに求めているからです。2 つ目は、同じ名前のリンクのルール (ID は b20e66) の Passed Example 5 です。ACT の正解は適合で、モデルの答えが、適合から「決められない」に変わりました。この 2 つとは別に、動画と音声を扱う 6 個のルールは、0.9.0 でも不適合として報告できる件数が少ないままです。正解が不適合の 19 件のうち、不適合として報告できたのは 6 件です。残りの 13 件は、要確認の指摘にとどまっています。",
         },
       },
       link: "計測方法と限界、ルールごとの結果 (英語)",
     },
     live: {
       heading: "実際のページでの動作",
-      lead: (pages, runs) => `${pages} ページのそれぞれで、audit_page を ${runs} 回実行しました。対象は、W3C が検査のために公開しているページと、このサイトです。ここで分かるのは、検証が最後まで終わるかと、毎回同じ結果になるかです。正確さを測るものではありません。`,
+      lead: (pages, runs) => `実際のページで、kikori の検証が最後まで終わるかと、毎回同じ結果になるかを確かめました。この計測は、正確さを測るものではありません。対象は、W3C が検査のために公開しているページと、このサイト (kikori.dev) のページで、合わせて ${pages} ページです。それぞれのページで、1 ページを検証するツール audit_page を ${runs} 回実行しました。`,
       totals: {
         completed: "最後まで終わった検証",
         unfinished: "終えられない検査があったページ",
-        unstable: "回によって状態が変わったページ",
-        median: "1 回の検証にかかる時間 (ページごとの中央値の中央値)",
+        unstable: "回によって結果が変わったページ",
+        median: "1 回の検証にかかった時間 (ページごとの中央値の、中央値)",
         slowest: "いちばん時間がかかった 1 回",
         memory: "メモリの最大値 (kikori とブラウザの合計)",
       },
       of: (done, all) => `${all} 回中 ${done} 回`,
+      pages: (count) => `${count} ページ`,
       seconds: (value) => `${value} 秒`,
       groups: {
         "W3C Before and After Demonstration": "W3C の Before and After Demonstration",
@@ -877,42 +922,42 @@ const ja: Content = {
         "kikori.dev": "kikori.dev",
       },
       groupNotes: {
-        "W3C Before and After Demonstration": "同じ 4 つのページが、問題をわざと作り込んだ版と、直した版で用意されています。",
-        "ARIA Authoring Practices Guide examples": "操作できる部品の実例です。キーボードとポインタでの動きが、スクリプトで作られています。",
-        "kikori.dev": "このサイトの、英語と日本語のページです。",
+        "W3C Before and After Demonstration": "Before and After Demonstration は、W3C が公開しているデモサイトです。4 つのページのそれぞれに、アクセシビリティの問題をわざと作り込んだ版 (before) と、問題を直した版 (after) があります。",
+        "ARIA Authoring Practices Guide examples": "ARIA Authoring Practices Guide は、W3C が公開している手引きです。メニューやタブなど、利用者が操作する部品の実例を載せています。どの実例も、キーボードやポインタで操作したときの動きを、スクリプトで実装しています。",
+        "kikori.dev": "このサイトのトップページ 2 つです。英語のページと日本語のページを測りました。",
       },
-      columns: ["ページ", "終わった回数", "時間の中央値 (秒)", "最長 (秒)", "メモリの最大値", "毎回同じ結果"],
+      columns: ["ページ", "終わった回数", "時間の中央値 (秒)", "最長の時間 (秒)", "メモリの最大値", "毎回同じ結果"],
       yes: "はい",
       no: "いいえ",
       machine: (version, date, chromium, node, cpus, memoryGb) =>
-        `kikori ${version} で、${date} に計測しました。Chromium ${chromium} と Node.js ${node.replace(/^v/, "")} を使い、CPU が ${cpus} 個、メモリが ${memoryGb} GB の Linux の機械で実行しています。時間にはネットワークの時間が含まれ、回によって変わります。`,
+        `「実際のページでの動作」の数字は、すべて kikori ${version} で、${date} に計測したものです。計測には Chromium ${chromium} と Node.js ${node.replace(/^v/, "")} を使い、CPU が ${cpus} 個、メモリが ${memoryGb} GB の Linux マシンで実行しました。検証にかかる時間は、通信にかかる時間を含むので、回によって変わります。`,
     },
     tokens: {
-      heading: "Claude Code で使うトークン",
+      heading: "Claude Code で検証に使うトークン",
       lead: (runs, kikori, current) =>
-        `エージェントに検証を頼むと、どのくらいかかるかを測りました。${kikori === current ? "" : `kikori ${kikori} で測ったもので、${current} では測り直していません。`}Claude Code に、1 ページを kikori で検証するよう頼んでいます。場合ごとに ${runs} 回、毎回新しいセッションで実行しました。表には中央の値を示し、そのあとに最小と最大を添えています。`,
-      caption: "Claude Code で 1 ページを 1 回検証したときの、トークン、やり取りの回数、時間",
+        `Claude Code に 1 ページの検証を頼むと、トークン、時間、費用がどのくらいかかるかを測りました。使ったページは、W3C の Before and After Demonstration のトップページ 2 つで、問題を直す前のページと、直した後のページです。それぞれのページで、頼み方を 2 通り測りました。1 つ目の頼み方では、kikori の自動検査を実行して、結果を報告するよう頼みました。2 つ目の頼み方では、kikori が集めた判断材料をもとにしたエージェント (Claude Code) の判断まで含めて、検証を終えるよう頼みました。ページと頼み方の組み合わせごとに ${runs} 回、毎回新しいセッションで実行しています。表の数字は中央値で、かっこの中は最小と最大です。${kikori === current ? "" : `kikori ${kikori} で測ったもので、${current} では測り直していません。`}`,
+      caption: "Claude Code で 1 ページを 1 回検証したときの、トークン、やり取りの回数、時間、費用",
       columns: ["ページと頼んだこと", "入力トークン", "出力トークン", "やり取りの回数", "時間", "定価での費用"],
-      pages: { before: "問題のあるページ", after: "問題を直したページ" },
+      pages: { before: "直す前のページ", after: "直した後のページ" },
       tasks: { checks: "自動検査をして、報告する", whole: "エージェントの判断まで含めて、検証を終える" },
       range: (median, min, max) => `${median} (${min}〜${max})`,
       seconds: (value) => `${value} 秒`,
       notes: [
-        "入力トークンは、セッションの間にモデルが読んだ量の合計です。やり取りのたびに、それまでの会話を読み直します。そのため、大半はキャッシュからの読み込みで、料金は低くなります。",
-        "今回のセッションでは、やり取り 1 回あたりの入力トークンのうち約 39,000 が、Claude Code 自身の指示とツールの分でした。計測した機械の設定によるもので、kikori とは関係なくかかります。設定が違えば、この量も変わります。",
-        "このページで audit_page と collect_evidence が返す結果は、Claude Code が一度に読める大きさを超えています。Claude Code は結果をファイルに保存し、エージェントが必要な部分を読みます。そのために、ファイルの読み取りとコマンドの実行を許可して測りました。",
-        "エージェントの進め方は毎回同じではないので、数字は回によって変わります。判断まで含めた検証では、材料の読み方をエージェントが決めるので、特に幅が出ます。",
+        "入力トークンは、セッションの間にモデルが読んだ量の合計です。モデルは、やり取りのたびに、それまでの会話を読み直します。そのため、入力トークンの大半はキャッシュからの読み込みで、その分は低い料金で計算されます。",
+        "今回の計測では、やり取り 1 回あたりの入力トークンのうち約 39,000 が、Claude Code 自身が持つ指示とツールの定義でした。約 39,000 という量は、計測したマシンの設定で決まるもので、kikori を使わなくてもかかります。設定が違えば、量も変わります。",
+        "計測に使ったページでは、audit_page と collect_evidence が返す結果が、Claude Code が一度に読める大きさを超えます。その場合、Claude Code は結果をファイルに保存し、必要な部分だけを読みます。これができるように、ファイルの読み取りとコマンドの実行を許可して測りました。",
+        "エージェントの進め方は毎回同じではないので、数字は回によって変わります。エージェントの判断まで含めた検証では、判断材料の読み方をエージェントが決めるので、特に幅が出ます。",
         "費用は、Claude Code が表示した、モデルの定価での金額です。定額のプランでは、検証のたびに料金がかかるわけではありません。",
       ],
-      measured: (kikori, claudeCode, model, date, current) => `kikori ${kikori}、Claude Code ${claudeCode}、モデル ${model} で、${date} に計測しました。${kikori === current ? "" : `kikori ${current} では測り直していません。`}ページは、W3C の Before and After Demonstration のトップページ 2 つです。`,
+      measured: (kikori, claudeCode, model, date) => `kikori ${kikori}、Claude Code ${claudeCode}、モデル ${model} で、${date} に計測しました。`,
     },
     limits: {
-      heading: "この数字から言えないこと",
+      heading: "計測の数字から言えないこと",
       items: [
-        "不適合が報告されなかったページが、WCAG に適合しているとは言えません。人の確認が要る達成基準は多く、kikori はそれを結果に示します。",
-        "ACT のルールが扱うのは、ほとんどが HTML から読み取れることです。リフロー、文字の間隔、ホバーで現れる表示のように、ページを操作して調べる検査は、ほとんど測れていません。",
-        "実際のページは、検査のために公開されているものを少数選んでいます。ほかのページでは、動きが変わったり、時間やメモリが多くかかったりすることがあります。",
-        "数字は、計測した版と日のものです。版と日は、それぞれの節に書いています。正確さと実際のページでの動作は、リリースのたびに測り直します。トークンの表は、測り直さないことがあります。どの版で測ったかは、表のところに書いています。",
+        "不適合が報告されなかったページが、WCAG に適合しているとは言えません。人が確かめなければ判定できない達成基準が、多くあるからです。kikori は、人の確認が要る達成基準を結果に示します。",
+        "リフロー、文字の間隔、ホバーで現れる表示など、ページを操作して調べる検査の正確さは、ACT Rules の数字からはほとんど分かりません。ACT のルールが扱うのは、ほとんどが HTML から読み取れることだからです。",
+        "ほかのページでも同じように動くとは言えません。計測に使った実際のページは、検査のために公開されているものから少数を選んだものです。ほかのページでは、動きが変わったり、時間やメモリが多くかかったりすることがあります。",
+        "ほかの版や、ほかの日に測った場合にも、同じ数字になるとは言えません。このページの数字は、計測した版と日付での値です。版と日付は、それぞれの節に書いています。正確さと実際のページでの動作は、リリースのたびに測り直します。トークンの表は、測り直さないことがあります。どの版で測ったかは、トークンの節に書いています。",
       ],
     },
   },

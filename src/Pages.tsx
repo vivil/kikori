@@ -17,6 +17,7 @@ export function How({ t }: { t: Content }) {
         <section className="band" aria-labelledby="beyond-title">
           <Container width="xl">
             <h2 id="beyond-title">{t.beyond.heading}</h2>
+            {t.beyond.intro ? <p className="lead">{t.beyond.intro}</p> : null}
             <ul className="grain">
               {t.beyond.items.map((item) => (
                 <li key={item.title}>
@@ -87,6 +88,18 @@ export function Tools({ t }: { t: Content }) {
             <p className="logs-more">
               {t.rings.axe.text} <a href="../axe/">{t.rings.axe.link}</a>
             </p>
+            {t.checks.experimental ? (
+              <div className="experimental">
+                <h2>{t.checks.experimental.heading}</h2>
+                <p>{t.checks.experimental.lead}</p>
+                <ul className="notes">
+                  {t.checks.experimental.items.map((item) => (
+                    <li key={item}>{item}</li>
+                  ))}
+                </ul>
+                <p>{t.checks.experimental.after}</p>
+              </div>
+            ) : null}
           </Container>
         </section>
       </main>
@@ -106,15 +119,16 @@ export function Start({ t }: { t: Content }) {
           </Container>
         </section>
 
-        <section className="band band--sap band--tight" aria-label={t.start.heading}>
+        <section className="band band--sap band--tight" aria-label={t.start.tabsLabel ?? t.start.heading}>
           <Container width="xl" className="start">
             <div>
+              {t.start.next ? <p>{t.start.next}</p> : null}
               <p>
                 {t.start.options} <Link href={LINKS.options(t.locale)}>{t.start.optionsLink}</Link>
               </p>
             </div>
             <Tabs
-              label={t.start.heading}
+              label={t.start.tabsLabel ?? t.start.heading}
               defaultValue={t.start.tabs[0]!.id}
               items={t.start.tabs.map((tab) => ({
                 id: tab.id,
@@ -122,7 +136,7 @@ export function Start({ t }: { t: Content }) {
                 content: (
                   <div className="start__panel">
                     <p>{tab.body}</p>
-                    <CodeBlock code={tab.code} language={tab.language} copyable copyLabel={t.hero.copy} copiedLabel={t.hero.copied} />
+                    <CodeBlock code={tab.code} language={tab.language} copyable copyLabel={tab.copy ?? t.hero.copy} copiedLabel={t.hero.copied} />
                   </div>
                 ),
               }))}
