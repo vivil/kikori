@@ -100,7 +100,12 @@ test("フォーカス: 別の要素へフォーカスを移す要素や、フォ
     ["#plain", "#landing"],
   );
   assert.deepEqual(result.data?.droppedFocus, []);
-  assert.ok(!result.findings.some((f) => f.sc.id === "3.2.1"), "3.2.1 の指摘を出さない");
+  assert.ok(!result.findings.some((f) => f.sc.id === "3.2.1" && f.severity === "fail"), "3.2.1 の不適合を出さない");
+  // 次の要素へフォーカスを送るだけなら、状況の変化かは決められないので、要確認にとどめる。
+  assert.deepEqual(
+    result.findings.filter((f) => f.sc.id === "3.2.1").map((f) => `${f.severity}:${f.selector}`),
+    ["review:#forward"],
+  );
   assert.ok(!result.findings.some((f) => f.details?.technique === "F55"), "F55 の指摘を出さない");
 });
 
