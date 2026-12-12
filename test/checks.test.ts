@@ -270,6 +270,9 @@ test("監査: 全達成基準の状態を返し、適合とは判定しない", 
   const aa = await auditPage({ url: fixture("good.html") });
   // 既定の対象は WCAG 2.2。レベル AA までで 55 件ある。
   assert.equal(aa.criteria.length, 55);
+  // かかった時間を、全体と検査ごとに返す。
+  assert.ok(aa.durationMs > 0);
+  assert.ok(aa.results.every((result) => typeof result.durationMs === "number" && result.durationMs <= aa.durationMs));
   assert.equal(aa.target, "WCAG 2.2 レベル AA");
   assert.equal(aa.conformance.verdict, "undetermined");
   assert.equal(aa.conformance.counts.fail, 0);
