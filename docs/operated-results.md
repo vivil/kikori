@@ -1,6 +1,6 @@
 # Pages that have to be operated
 
-Measured on 2026-12-11 with kikori 0.9.0 and axe-core 4.14.1.
+Measured on 2026-12-12 with kikori 0.9.0 and axe-core 4.14.1.
 
 The ACT Rules test cases can mostly be answered by reading a page's markup. These 174 pages cannot. Each one has to be resized, tabbed through, hovered, submitted or left alone for a while before it shows whether it meets its success criterion.
 
@@ -15,8 +15,8 @@ kikori runs axe-core as part of its own audit. The axe-core column therefore sho
 | | Reported as failing | Reported or flagged | Asks for a judgment | Missed | False alarms (of 90) |
 |---|---|---|---|---|---|
 | axe-core alone | 0 (0.0%) | 2 (2.5%) | 0 (0.0%) | 77 (97.5%) | 0 |
-| kikori | 18 (22.8%) | 39 (49.4%) | 4 (5.1%) | 36 (45.6%) | 1 |
-| kikori + experimental checks | 22 (27.8%) | 51 (64.6%) | 5 (6.3%) | 23 (29.1%) | 1 |
+| kikori | 18 (22.8%) | 41 (51.9%) | 4 (5.1%) | 34 (43.0%) | 0 |
+| kikori + experimental checks | 22 (27.8%) | 53 (67.1%) | 5 (6.3%) | 21 (26.6%) | 0 |
 
 "Flagged" means the tool pointed at the place and left the decision to a person. "Asks for a judgment" means kikori found no failure by itself and returned the criterion as `needs_judgment`, which hands the page to a model or a person without pointing at a place. Neither counts as right or wrong. The model's judgment was not measured here.
 
@@ -47,7 +47,7 @@ Each cell gives the pages expected to fail that the tool reported or flagged, ou
 | 2.5.7 | AA | 0 of 3 | 2 of 3 | 2 of 3 | **1** | 0 |
 | 2.5.8 | AA | 0 of 3 | 3 of 3 | 3 of 3 | 0 | 0 |
 | 3.2.1 | A | 0 of 3 | 0 of 3 | 0 of 3 | **3** | 0 |
-| 3.2.2 | A | 0 of 3 | 1 of 3 | 1 of 3 | **2** | **1** |
+| 3.2.2 | A | 0 of 3 | 3 of 3 | 3 of 3 | 0 | 0 |
 | 3.3.1 | A | 0 of 3 | 0 of 3 | 3 of 3 | 0 | 0 |
 | 3.3.3 | AA | 0 of 2 | 0 of 2 | 0 of 2 | 0 | 0 |
 | 3.3.4 | AA | 0 of 3 | 0 of 3 | 0 of 3 | **1** | 0 |
@@ -57,7 +57,7 @@ Each cell gives the pages expected to fail that the tool reported or flagged, ou
 
 ## Missed pages and false alarms
 
-The 37 counted pages where kikori, with or without the experimental checks, missed a failure or reported one that is not there.
+The 34 counted pages where kikori, with or without the experimental checks, missed a failure or reported one that is not there.
 
 | Page | Expected | axe-core alone | kikori | kikori + experimental checks |
 |---|---|---|---|---|
@@ -76,9 +76,6 @@ The 37 counted pages where kikori, with or without the experimental checks, miss
 | [3.2.1-fail-focus-opens-modal-dialog](../benchmarks/operated/cases/3-2-1/fail-focus-opens-modal-dialog.html): Help link that opens a modal dialog as soon as it is focused | fail | nothing (**missed**) | nothing (**missed**) | nothing (**missed**) |
 | [3.2.1-fail-form-submits-when-field-focused](../benchmarks/operated/cases/3-2-1/fail-form-submits-when-field-focused.html): Registration form that submits when the last field gets focus | fail | nothing (**missed**) | nothing (**missed**) | nothing (**missed**) |
 | [3.2.1-fail-section-link-navigates-on-focus](../benchmarks/operated/cases/3-2-1/fail-section-link-navigates-on-focus.html): Report section links that navigate when they receive focus | fail | nothing (**missed**) | nothing (**missed**) | nothing (**missed**) |
-| [3.2.2-fail-delivery-radio-advances-step](../benchmarks/operated/cases/3-2-2/fail-delivery-radio-advances-step.html): Delivery option radios that jump to the payment step | fail | nothing (**missed**) | nothing (**missed**) | nothing (**missed**) |
-| [3.2.2-fail-payment-submits-on-last-digit](../benchmarks/operated/cases/3-2-2/fail-payment-submits-on-last-digit.html): Payment form that submits when the security code is complete | fail | nothing (**missed**) | nothing (**missed**) | nothing (**missed**) |
-| [3.2.2-pass-country-select-advised-beforehand](../benchmarks/operated/cases/3-2-2/pass-country-select-advised-beforehand.html): Country selector that warns before the control that it reloads the page | pass | nothing (right) | reported (**false alarm**) | reported (**false alarm**) |
 | [3.3.1-fail-error-icon-without-text-on-blur](../benchmarks/operated/cases/3-3-1/fail-error-icon-without-text-on-blur.html): Warning icon with no text appears beside a field when it is left | fail | nothing (**missed**) | nothing (**missed**) | flagged (left open) |
 | [3.3.1-fail-error-shown-by-colour-only](../benchmarks/operated/cases/3-3-1/fail-error-shown-by-colour-only.html): Invalid fields are marked only by a red border | fail | nothing (**missed**) | nothing (**missed**) | flagged (left open) |
 | [3.3.1-fail-generic-message-field-not-identified](../benchmarks/operated/cases/3-3-1/fail-generic-message-field-not-identified.html): Only a generic failure message, the field in error is not identified | fail | nothing (**missed**) | nothing (**missed**) | flagged (left open) |
@@ -249,9 +246,9 @@ In the order of the success criteria. Only "missed" and "false alarm" are in bol
 | [3.2.1-pass-hint-shown-on-focus](../benchmarks/operated/cases/3-2-1/pass-hint-shown-on-focus.html): Form fields that show a help hint when focused | pass | nothing (right) | nothing (right) | nothing (right) |
 | [3.2.1-pass-tabs-activate-on-focus](../benchmarks/operated/cases/3-2-1/pass-tabs-activate-on-focus.html): Product tabs that show their panel when focused | pass | nothing (right) | nothing (right) | nothing (right) |
 | [3.2.2-fail-country-select-reloads-page](../benchmarks/operated/cases/3-2-2/fail-country-select-reloads-page.html): Country selector that reloads the page as soon as it changes | fail | nothing (**missed**) | reported (right) | reported (right) |
-| [3.2.2-fail-delivery-radio-advances-step](../benchmarks/operated/cases/3-2-2/fail-delivery-radio-advances-step.html): Delivery option radios that jump to the payment step | fail | nothing (**missed**) | nothing (**missed**) | nothing (**missed**) |
-| [3.2.2-fail-payment-submits-on-last-digit](../benchmarks/operated/cases/3-2-2/fail-payment-submits-on-last-digit.html): Payment form that submits when the security code is complete | fail | nothing (**missed**) | nothing (**missed**) | nothing (**missed**) |
-| [3.2.2-pass-country-select-advised-beforehand](../benchmarks/operated/cases/3-2-2/pass-country-select-advised-beforehand.html): Country selector that warns before the control that it reloads the page | pass | nothing (right) | reported (**false alarm**) | reported (**false alarm**) |
+| [3.2.2-fail-delivery-radio-advances-step](../benchmarks/operated/cases/3-2-2/fail-delivery-radio-advances-step.html): Delivery option radios that jump to the payment step | fail | nothing (**missed**) | flagged (left open) | flagged (left open) |
+| [3.2.2-fail-payment-submits-on-last-digit](../benchmarks/operated/cases/3-2-2/fail-payment-submits-on-last-digit.html): Payment form that submits when the security code is complete | fail | nothing (**missed**) | flagged (left open) | flagged (left open) |
+| [3.2.2-pass-country-select-advised-beforehand](../benchmarks/operated/cases/3-2-2/pass-country-select-advised-beforehand.html): Country selector that warns before the control that it reloads the page | pass | nothing (right) | flagged (left open) | flagged (left open) |
 | [3.2.2-pass-country-select-with-button](../benchmarks/operated/cases/3-2-2/pass-country-select-with-button.html): Country selector that only applies when its button is pressed | pass | nothing (right) | nothing (right) | nothing (right) |
 | [3.2.2-pass-filter-select-updates-list](../benchmarks/operated/cases/3-2-2/pass-filter-select-updates-list.html): Event filter that updates the list in place | pass | nothing (right) | nothing (right) | nothing (right) |
 | [3.3.1-fail-error-icon-without-text-on-blur](../benchmarks/operated/cases/3-3-1/fail-error-icon-without-text-on-blur.html): Warning icon with no text appears beside a field when it is left | fail | nothing (**missed**) | nothing (**missed**) | flagged (left open) |

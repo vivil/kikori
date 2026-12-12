@@ -1,5 +1,5 @@
 {
-  "generated": "2026-12-11",
+  "generated": "2026-12-12",
   "kikori": "0.9.0",
   "axeCore": "4.14.1",
   "experimental": [
@@ -3361,7 +3361,7 @@
         "finding": {
           "severity": "fail",
           "selector": "#store",
-          "message": "Merely changing the value tried to move the page to http://127.0.0.1:32823/cases/3-2-2/fail-country-select-reloads-page.html?store=ie. Run this when a submit button is pressed, or tell users beforehand that the change will happen."
+          "message": "Merely changing the value tried to move the page to http://127.0.0.1:41745/cases/3-2-2/fail-country-select-reloads-page.html?store=ie. Run this when a submit button is pressed, or tell users beforehand that the change will happen."
         }
       },
       "experimental": {
@@ -3373,7 +3373,7 @@
         "finding": {
           "severity": "fail",
           "selector": "#store",
-          "message": "Merely changing the value tried to move the page to http://127.0.0.1:32823/cases/3-2-2/fail-country-select-reloads-page.html?store=ie. Run this when a submit button is pressed, or tell users beforehand that the change will happen."
+          "message": "Merely changing the value tried to move the page to http://127.0.0.1:41745/cases/3-2-2/fail-country-select-reloads-page.html?store=ie. Run this when a submit button is pressed, or tell users beforehand that the change will happen."
         }
       }
     },
@@ -3393,18 +3393,28 @@
         "rules": []
       },
       "kikori": {
-        "status": "no_issue_found",
-        "outcome": "none",
+        "status": "review",
+        "outcome": "review",
         "checkedBy": [
           "interaction"
-        ]
+        ],
+        "finding": {
+          "severity": "review",
+          "selector": "#f > fieldset > label:nth-of-type(1) > input",
+          "message": "After the value was changed, the page stayed at the same address, but the page title changed from \"Checkout: delivery - Northwind Market\" to \"Checkout: payment - Northwind Market\"; the first heading changed from \"Checkout: delivery\" to \"Checkout: payment\"; the field that was changed disappeared from the page; focus was moved to #h. If the content of the page was replaced, that is a change of context. Run this when a submit button is pressed, or tell users beforehand that the change will happen."
+        }
       },
       "experimental": {
-        "status": "no_issue_found",
-        "outcome": "none",
+        "status": "review",
+        "outcome": "review",
         "checkedBy": [
           "interaction"
-        ]
+        ],
+        "finding": {
+          "severity": "review",
+          "selector": "#f > fieldset > label:nth-of-type(1) > input",
+          "message": "After the value was changed, the page stayed at the same address, but the page title changed from \"Checkout: delivery - Northwind Market\" to \"Checkout: payment - Northwind Market\"; the first heading changed from \"Checkout: delivery\" to \"Checkout: payment\"; the field that was changed disappeared from the page; focus was moved to #h. If the content of the page was replaced, that is a change of context. Run this when a submit button is pressed, or tell users beforehand that the change will happen."
+        }
       }
     },
     {
@@ -3423,18 +3433,28 @@
         "rules": []
       },
       "kikori": {
-        "status": "no_issue_found",
-        "outcome": "none",
+        "status": "review",
+        "outcome": "review",
         "checkedBy": [
           "interaction"
-        ]
+        ],
+        "finding": {
+          "severity": "review",
+          "selector": "#cv",
+          "message": "After the value was changed, the page stayed at the same address, but the page title changed from \"Pay for your order - Greenpeak Store\" to \"Payment successful - Greenpeak Store\"; the first heading changed from \"Pay for your order\" to \"Payment successful\"; the field that was changed disappeared from the page; focus was moved to #ok. If the content of the page was replaced, that is a change of context. Run this when a submit button is pressed, or tell users beforehand that the change will happen."
+        }
       },
       "experimental": {
-        "status": "no_issue_found",
-        "outcome": "none",
+        "status": "review",
+        "outcome": "review",
         "checkedBy": [
           "interaction"
-        ]
+        ],
+        "finding": {
+          "severity": "review",
+          "selector": "#cv",
+          "message": "After the value was changed, the page stayed at the same address, but the page title changed from \"Pay for your order - Greenpeak Store\" to \"Payment successful - Greenpeak Store\"; the first heading changed from \"Pay for your order\" to \"Payment successful\"; the field that was changed disappeared from the page; focus was moved to #ok. If the content of the page was replaced, that is a change of context. Run this when a submit button is pressed, or tell users beforehand that the change will happen."
+        }
       }
     },
     {
@@ -3453,27 +3473,27 @@
         "rules": []
       },
       "kikori": {
-        "status": "fail",
-        "outcome": "fail",
+        "status": "review",
+        "outcome": "review",
         "checkedBy": [
           "interaction"
         ],
         "finding": {
-          "severity": "fail",
+          "severity": "review",
           "selector": "#store",
-          "message": "Merely changing the value tried to move the page to http://127.0.0.1:32823/cases/3-2-2/pass-country-select-advised-beforehand.html?store=ie. Run this when a submit button is pressed, or tell users beforehand that the change will happen."
+          "message": "Merely changing the value tried to move the page to http://127.0.0.1:41745/cases/3-2-2/pass-country-select-advised-beforehand.html?store=ie. The field has this description tied to it: \"Choosing a different country reloads this page with that country's prices and delivery options.\". If it tells users beforehand what changing the value does, this conforms. If not, run this when a submit button is pressed."
         }
       },
       "experimental": {
-        "status": "fail",
-        "outcome": "fail",
+        "status": "review",
+        "outcome": "review",
         "checkedBy": [
           "interaction"
         ],
         "finding": {
-          "severity": "fail",
+          "severity": "review",
           "selector": "#store",
-          "message": "Merely changing the value tried to move the page to http://127.0.0.1:32823/cases/3-2-2/pass-country-select-advised-beforehand.html?store=ie. Run this when a submit button is pressed, or tell users beforehand that the change will happen."
+          "message": "Merely changing the value tried to move the page to http://127.0.0.1:41745/cases/3-2-2/pass-country-select-advised-beforehand.html?store=ie. The field has this description tied to it: \"Choosing a different country reloads this page with that country's prices and delivery options.\". If it tells users beforehand what changing the value does, this conforms. If not, run this when a submit button is pressed."
         }
       }
     },
@@ -4528,7 +4548,7 @@
         "finding": {
           "severity": "review",
           "selector": "html",
-          "message": "Within 60 seconds of loading, a script moves the page to http://127.0.0.1:32823/cases/2-2-1/fail-script-redirect-after-10-seconds.html?page=new. If this is a time limit, a way to turn it off, adjust it or extend it is required."
+          "message": "Within 60 seconds of loading, a script moves the page to http://127.0.0.1:41745/cases/2-2-1/fail-script-redirect-after-10-seconds.html?page=new. If this is a time limit, a way to turn it off, adjust it or extend it is required."
         }
       }
     },
@@ -5736,12 +5756,12 @@
       "kikori": {
         "expectedFail": 79,
         "reported": 18,
-        "flagged": 21,
+        "flagged": 23,
         "judgment": 4,
-        "missed": 36,
+        "missed": 34,
         "expectedPass": 90,
-        "falseAlarms": 1,
-        "flaggedOnPass": 9,
+        "falseAlarms": 0,
+        "flaggedOnPass": 10,
         "judgmentOnPass": 9,
         "quiet": 71,
         "errors": 0
@@ -5749,12 +5769,12 @@
       "experimental": {
         "expectedFail": 79,
         "reported": 22,
-        "flagged": 29,
+        "flagged": 31,
         "judgment": 5,
-        "missed": 23,
+        "missed": 21,
         "expectedPass": 90,
-        "falseAlarms": 1,
-        "flaggedOnPass": 12,
+        "falseAlarms": 0,
+        "flaggedOnPass": 13,
         "judgmentOnPass": 15,
         "quiet": 62,
         "errors": 0
@@ -6434,12 +6454,12 @@
         "kikori": {
           "expectedFail": 3,
           "reported": 1,
-          "flagged": 0,
+          "flagged": 2,
           "judgment": 0,
-          "missed": 2,
+          "missed": 0,
           "expectedPass": 3,
-          "falseAlarms": 1,
-          "flaggedOnPass": 0,
+          "falseAlarms": 0,
+          "flaggedOnPass": 1,
           "judgmentOnPass": 0,
           "quiet": 2,
           "errors": 0
@@ -6447,12 +6467,12 @@
         "experimental": {
           "expectedFail": 3,
           "reported": 1,
-          "flagged": 0,
+          "flagged": 2,
           "judgment": 0,
-          "missed": 2,
+          "missed": 0,
           "expectedPass": 3,
-          "falseAlarms": 1,
-          "flaggedOnPass": 0,
+          "falseAlarms": 0,
+          "flaggedOnPass": 1,
           "judgmentOnPass": 0,
           "quiet": 2,
           "errors": 0
