@@ -16,11 +16,23 @@ const MAX_REPORTED = 20;
 export async function findRolelessControls(page: Page, roots?: string[]): Promise<{ findings: Finding[]; delegated: boolean }> {
   const listeners = await collectListeners(page, ACTIVATION_EVENTS).catch(() => null);
   const selectors = [...new Set((listeners?.listeners ?? []).map((l) => l.selector))];
-  const found = await page.evaluate(rolelessIn, { selectors, roots: roots ?? null });
+  const clicks = [...new Set((listeners?.listeners ?? []).filter((l) => l.type === "click").map((l) => l.selector))];
+  const found = await page.evaluate(rolelessIn, { selectors, clicks, roots: roots ?? null });
   return {
     delegated: listeners?.delegated ?? false,
-    findings: found.slice(0, MAX_REPORTED).map(({ info, handledBy }) =>
-      handledBy === null
+    findings: found.slice(0, MAX_REPORTED).map(({ info, handledBy, keyOnly }) =>
+      handledBy === null && keyOnly
+        ? {
+            sc: criterion("4.1.2"),
+            severity: "review" as const,
+            selector: info.selector,
+            message: tr(
+              `tabindex でフォーカスできるようにし、キー操作の処理を付けていますが、役割 (role) がなく、クリックの処理もありません。矢印キーで動かす領域のように、部品ではないものかもしれません。操作できる部品なら、スクリーンリーダーはそれを伝えられないので、button などのネイティブの要素を使うか、合う role を付けてください (WCAG の失敗例 F59)。`,
+              `This element is made focusable with tabindex and has a key handler, but it has no role and no click handler. It may not be a control, such as an area moved with the arrow keys. If it is a control, screen readers cannot tell users so; use a native element such as button, or add a role that fits (WCAG failure F59).`,
+            ),
+            details: { text: info.text, tag: info.tag, technique: "F59", keyOnly: true },
+          }
+        : handledBy === null
         ? {
             sc: criterion("4.1.2"),
             severity: "fail" as const,
@@ -46,7 +58,7 @@ export async function findRolelessControls(page: Page, roots?: string[]): Promis
 }
 
 /** ブラウザ側で実行する。外側の変数は参照できない。 */
-function rolelessIn({ selectors, roots }: { selectors: string[]; roots: string[] | null }): { info: ElementInfo; handledBy: string | null }[] {
+function rolelessIn({ selectors, clicks, roots }: { selectors: string[]; clicks: string[]; roots: string[] | null }): { info: ElementInfo; handledBy: string | null; keyOnly: boolean }[] {
   const kikori = window.__kikori;
   const NATIVE = "a[href], button, input, select, textarea, summary, details, label, option, audio[controls], video[controls], [contenteditable]:not([contenteditable='false'])";
   const NO_ROLE = new Set(["", "generic", "presentation", "none"]);
@@ -57,6 +69,16 @@ function rolelessIn({ selectors, roots }: { selectors: string[]; roots: string[]
       if (el && el !== document.body && el !== document.documentElement) candidates.add(el);
     } catch {
       // セレクタとして使えない文字列 (document、window など) は対象外。
+    }
+  }
+  // クリックの処理を持つ要素。キー操作の処理だけの要素は、部品でないこともあるので、要確認にとどめる。
+  const clickable = new Set<Element>(document.querySelectorAll("[onclick]"));
+  for (const selector of clicks) {
+    try {
+      const el = document.querySelector(selector);
+      if (el) clickable.add(el);
+    } catch {
+      // セレクタとして使えない文字列は対象外。
     }
   }
   const scopes = roots ? roots.map((r) => document.querySelector(r)).filter((r): r is Element => r !== null) : null;
@@ -88,6 +110,6 @@ function rolelessIn({ selectors, roots }: { selectors: string[]; roots: string[]
     })
     .map((el) => {
       const above = candidates.has(el) ? null : handlerAbove(el);
-      return { info: kikori.describe(el), handledBy: above ? kikori.selector(above) : null };
+      return { info: kikori.describe(el), handledBy: above ? kikori.selector(above) : null, keyOnly: above === null && !clickable.has(el) };
     });
 }

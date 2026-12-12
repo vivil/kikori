@@ -33,6 +33,9 @@ test("キーボード: tabindex と処理だけで作った、役割のない部
   // 処理を親でまとめて受ける要素は、親の処理がこの要素を部品にしているとは確かめられないので、要確認にする。
   assert.equal(at("#first")?.severity, "review");
   assert.equal(at("#first")?.details?.handledBy, "#choices");
+  // キー操作の処理だけを持ち、クリックの処理がない要素は、部品でないこともあるので要確認にする。
+  assert.equal(at("#map")?.severity, "review");
+  assert.equal(at("#map")?.details?.keyOnly, true);
   // スクロールする領域の tabindex="0" と、ネイティブのボタンは報告しない。
   assert.equal(at("#log"), undefined);
   assert.equal(at("#native"), undefined);

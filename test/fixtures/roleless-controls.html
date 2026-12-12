@@ -19,6 +19,7 @@
     <div id="panel">
       <div id="log" tabindex="0"><p>1 行目</p><p>2 行目</p><p>3 行目</p><p>4 行目</p><p>5 行目</p><p>6 行目</p></div>
     </div>
+    <div id="map" tabindex="0">地図 (矢印キーで動かします)</div>
     <button id="native" type="button">取り消す</button>
     <p id="msg" role="status"></p>
   </main>
@@ -27,6 +28,7 @@
     document.getElementById('save').addEventListener('click', function () { msg.textContent = '保存しました。'; });
     document.getElementById('choices').addEventListener('click', function (e) { msg.textContent = e.target.textContent + 'を選びました。'; });
     document.getElementById('panel').addEventListener('keydown', function () {});
+    document.getElementById('map').addEventListener('keydown', function () {});
     document.getElementById('native').addEventListener('click', function () { msg.textContent = ''; });
   </script>
 </body>
