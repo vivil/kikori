@@ -17,6 +17,14 @@ test("操作: ホバーで現れる内容のうち、ポインタを載せられ
   assert.equal(result.data?.hoverContentFound, 2);
 });
 
+test("操作: ポインタを載せたままでも時間で消えるホバーの内容を、不適合にする", async () => {
+  const result = await checkInteraction({ url: fixture("hover-timeout.html") });
+  const timed = result.findings.find((f) => f.sc.id === "1.4.13" && f.selector === "#timed");
+  assert.equal(timed?.severity, "fail");
+  assert.ok(typeof timed?.details?.vanishedAfterMs === "number" && timed.details.vanishedAfterMs <= 2500);
+  assert.ok(!result.findings.some((f) => f.sc.id === "1.4.13" && f.severity === "fail" && f.selector === "#steady"));
+});
+
 test("操作: 文字キーのショートカットと、値を変えただけで移動する欄を報告する", async () => {
   const result = await checkInteraction({ url: fixture("interaction-bad.html") });
   const keys = result.findings.find((f) => f.sc.id === "2.1.4");

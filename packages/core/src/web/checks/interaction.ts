@@ -621,6 +621,22 @@ export async function probeCharacterKeys(page: Page, navigations: NavigationAtte
   return reacted;
 }
 
+/** ホバーで現れた内容を、ポインタを載せたまま見張る時間 */
+const HOVER_PERSIST_MS = 3000;
+const HOVER_PERSIST_STEP_MS = 500;
+
+/**
+ * ポインタを載せたまま待ち、内容が消えたら、消えるまでの時間を返す。最後まで見えていれば null を返す。
+ * 消えたかどうかは、約 0.5 秒ごとに確かめる。消えた時点で待つのをやめる。
+ */
+async function waitWhileVisible(page: Page, selector: string, stillVisible: (selector: string) => Promise<boolean>): Promise<number | null> {
+  for (let waited = HOVER_PERSIST_STEP_MS; waited <= HOVER_PERSIST_MS; waited += HOVER_PERSIST_STEP_MS) {
+    await page.waitForTimeout(HOVER_PERSIST_STEP_MS);
+    if (!(await stillVisible(selector))) return waited;
+  }
+  return null;
+}
+
 async function probeHover(page: Page): Promise<{ findings: Finding[]; found: number; truncated: boolean }> {
   const findings: Finding[] = [];
   const total = await page.evaluate((max) => {
@@ -705,6 +721,21 @@ async function probeHover(page: Page): Promise<{ findings: Finding[]; found: num
         selector: probe.trigger.selector,
         message: tr(`ホバーで現れる内容 (${probe.content.selector}) が、ポインタを載せようとすると消えます。内容の上にポインタを移しても表示が続くようにしてください。`, `Content shown on hover (${probe.content.selector}) disappears when the pointer moves onto it. Keep it visible while the pointer is over the content.`),
         details: { content: probe.content.selector, text: probe.content.text },
+      });
+      continue;
+    }
+    // ポインタを内容の上に置いたまま待っても、表示が続くか。時間がたつと消える内容は、ポインタを外すまで残る、という条件に合わない。
+    const vanishedAfter = await waitWhileVisible(page, probe.content.selector, stillVisible);
+    if (vanishedAfter !== null) {
+      findings.push({
+        sc: SC.hoverContent,
+        severity: "fail",
+        selector: probe.trigger.selector,
+        message: tr(
+          `ホバーで現れる内容 (${probe.content.selector}) が、ポインタを載せたままでも約 ${(vanishedAfter / 1000).toFixed(1)} 秒で消えます。ポインタを外すか、利用者が閉じるまで、表示が続くようにしてください。`,
+          `Content shown on hover (${probe.content.selector}) disappears after about ${(vanishedAfter / 1000).toFixed(1)} seconds while the pointer is still over it. Keep it visible until the pointer leaves or the user dismisses it.`,
+        ),
+        details: { content: probe.content.selector, text: probe.content.text, vanishedAfterMs: vanishedAfter },
       });
       continue;
     }
