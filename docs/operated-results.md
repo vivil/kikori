@@ -15,7 +15,7 @@ kikori runs axe-core as part of its own audit. The axe-core column therefore sho
 | | Reported as failing | Reported or flagged | Asks for a judgment | Missed | False alarms (of 90) |
 |---|---|---|---|---|---|
 | axe-core alone | 0 (0.0%) | 2 (2.5%) | 0 (0.0%) | 77 (97.5%) | 0 |
-| kikori | 22 (27.8%) | 46 (58.2%) | 4 (5.1%) | 29 (36.7%) | 0 |
+| kikori | 25 (31.6%) | 48 (60.8%) | 3 (3.8%) | 28 (35.4%) | 0 |
 | kikori + experimental checks | 26 (32.9%) | 59 (74.7%) | 5 (6.3%) | 15 (19.0%) | 0 |
 
 "Flagged" means the tool pointed at the place and left the decision to a person. "Asks for a judgment" means kikori found no failure by itself and returned the criterion as `needs_judgment`, which hands the page to a model or a person without pointing at a place. Neither counts as right or wrong. The model's judgment was not measured here.
@@ -37,7 +37,7 @@ Each cell gives the pages expected to fail that the tool reported or flagged, ou
 | 2.1.4 | A | 0 of 3 | 3 of 3 | 3 of 3 | 0 | 0 |
 | 2.2.1 | A | 0 of 3 | 0 of 3 | 2 of 3 | **1** | 0 |
 | 2.2.2 | A | 0 of 3 | 2 of 3 | 2 of 3 | **1** | 0 |
-| 2.3.1 | A | 0 of 3 | 1 of 3 | 3 of 3 | 0 | 0 |
+| 2.3.1 | A | 0 of 3 | 3 of 3 | 3 of 3 | 0 | 0 |
 | 2.3.3 | AAA | 0 of 3 | 0 of 3 | 2 of 3 | **1** | 0 |
 | 2.4.3 | A | 0 of 3 | 2 of 3 | 2 of 3 | **1** | 0 |
 | 2.4.7 | AA | 0 of 3 | 3 of 3 | 3 of 3 | 0 | 0 |
@@ -57,7 +57,7 @@ Each cell gives the pages expected to fail that the tool reported or flagged, ou
 
 ## Missed pages and false alarms
 
-The 29 counted pages where kikori, with or without the experimental checks, missed a failure or reported one that is not there.
+The 28 counted pages where kikori, with or without the experimental checks, missed a failure or reported one that is not there.
 
 | Page | Expected | axe-core alone | kikori | kikori + experimental checks |
 |---|---|---|---|---|
@@ -82,7 +82,6 @@ The 29 counted pages where kikori, with or without the experimental checks, miss
 | [2.2.1-fail-extend-warning-only-5-seconds-before-expiry](../benchmarks/operated/cases/2-2-1/fail-extend-warning-only-5-seconds-before-expiry.html): Seat hold can be extended, but the warning comes only 5 seconds before expiry | fail | nothing (**missed**) | nothing (**missed**) | nothing (**missed**) |
 | [2.2.1-fail-script-redirect-after-10-seconds](../benchmarks/operated/cases/2-2-1/fail-script-redirect-after-10-seconds.html): Script redirects to another page after 10 seconds with no way to stop it | fail | nothing (**missed**) | nothing (**missed**) | flagged (left open) |
 | [2.2.1-fail-session-ends-after-15-seconds-without-warning](../benchmarks/operated/cases/2-2-1/fail-session-ends-after-15-seconds-without-warning.html): Session ends 15 seconds after load with no warning and no way to extend | fail | nothing (**missed**) | nothing (**missed**) | flagged (left open) |
-| [2.3.1-fail-script-toggles-large-panel-yellow-navy](../benchmarks/operated/cases/2-3-1/fail-script-toggles-large-panel-yellow-navy.html): Script switches a large panel between yellow and navy every 100 ms | fail | nothing (**missed**) | nothing (**missed**) | reported (right) |
 | [2.3.3-fail-hover-card-zoom-and-tilt-ignores-reduced-motion](../benchmarks/operated/cases/2-3-3/fail-hover-card-zoom-and-tilt-ignores-reduced-motion.html): Cards lift, zoom and tilt on hover or focus with no way to disable it | fail | nothing (**missed**) | nothing (**missed**) | flagged (left open) |
 | [2.3.3-fail-parallax-scroll-ignores-reduced-motion](../benchmarks/operated/cases/2-3-3/fail-parallax-scroll-ignores-reduced-motion.html): Parallax layers move with scrolling and cannot be turned off | fail | nothing (**missed**) | nothing (**missed**) | nothing (**missed**) |
 | [2.3.3-fail-scroll-reveal-slide-in-ignores-reduced-motion](../benchmarks/operated/cases/2-3-3/fail-scroll-reveal-slide-in-ignores-reduced-motion.html): Sections fly in from the side as they scroll into view, with no way to disable it | fail | nothing (**missed**) | nothing (**missed**) | flagged (left open) |
@@ -179,12 +178,12 @@ In the order of the success criteria. Only "missed" and "false alarm" are in bol
 | [2.2.2-pass-animation-under-five-seconds](../benchmarks/operated/cases/2-2-2/pass-animation-under-five-seconds.html): Delivery van animation that plays once for 3 seconds | pass | nothing (right) | nothing (right) | nothing (right) |
 | [2.2.2-pass-carousel-with-pause](../benchmarks/operated/cases/2-2-2/pass-carousel-with-pause.html): Auto-advancing carousel with a Pause button | pass | nothing (right) | nothing (right) | nothing (right) |
 | [2.2.2-pass-live-prices-with-pause](../benchmarks/operated/cases/2-2-2/pass-live-prices-with-pause.html): Auto-updating price table with a Pause updates button | pass | nothing (right) | flagged (left open) | flagged (left open) |
-| [2.3.1-fail-canvas-strobe-white-on-dark](../benchmarks/operated/cases/2-3-1/fail-canvas-strobe-white-on-dark.html): Canvas redraws a full-width lightning strobe about six times a second | fail | nothing (**missed**) | asks for a judgment (left open) | reported (right) |
-| [2.3.1-fail-css-animation-large-banner-5-flashes-per-second](../benchmarks/operated/cases/2-3-1/fail-css-animation-large-banner-5-flashes-per-second.html): Large banner flashes black/white five times a second by CSS animation | fail | nothing (**missed**) | flagged (left open) | reported (right) |
-| [2.3.1-fail-script-toggles-large-panel-yellow-navy](../benchmarks/operated/cases/2-3-1/fail-script-toggles-large-panel-yellow-navy.html): Script switches a large panel between yellow and navy every 100 ms | fail | nothing (**missed**) | nothing (**missed**) | reported (right) |
+| [2.3.1-fail-canvas-strobe-white-on-dark](../benchmarks/operated/cases/2-3-1/fail-canvas-strobe-white-on-dark.html): Canvas redraws a full-width lightning strobe about six times a second | fail | nothing (**missed**) | reported (right) | reported (right) |
+| [2.3.1-fail-css-animation-large-banner-5-flashes-per-second](../benchmarks/operated/cases/2-3-1/fail-css-animation-large-banner-5-flashes-per-second.html): Large banner flashes black/white five times a second by CSS animation | fail | nothing (**missed**) | reported (right) | reported (right) |
+| [2.3.1-fail-script-toggles-large-panel-yellow-navy](../benchmarks/operated/cases/2-3-1/fail-script-toggles-large-panel-yellow-navy.html): Script switches a large panel between yellow and navy every 100 ms | fail | nothing (**missed**) | reported (right) | reported (right) |
 | [2.3.1-pass-canvas-low-contrast-flicker](../benchmarks/operated/cases/2-3-1/pass-canvas-low-contrast-flicker.html): Canvas flickers six times a second between two close greys | pass | nothing (right) | asks for a judgment (left open) | asks for a judgment (left open) |
 | [2.3.1-pass-css-animation-large-banner-2-flashes-per-second](../benchmarks/operated/cases/2-3-1/pass-css-animation-large-banner-2-flashes-per-second.html): Large banner flashes black/white twice a second by CSS animation | pass | nothing (right) | nothing (right) | nothing (right) |
-| [2.3.1-pass-small-indicator-flashes-fast](../benchmarks/operated/cases/2-3-1/pass-small-indicator-flashes-fast.html): A 12 by 12 pixel 'live' dot flashes five times a second | pass | nothing (right) | flagged (left open) | nothing (right) |
+| [2.3.1-pass-small-indicator-flashes-fast](../benchmarks/operated/cases/2-3-1/pass-small-indicator-flashes-fast.html): A 12 by 12 pixel 'live' dot flashes five times a second | pass | nothing (right) | nothing (right) | nothing (right) |
 | [2.3.3-fail-hover-card-zoom-and-tilt-ignores-reduced-motion](../benchmarks/operated/cases/2-3-3/fail-hover-card-zoom-and-tilt-ignores-reduced-motion.html): Cards lift, zoom and tilt on hover or focus with no way to disable it | fail | nothing (**missed**) | nothing (**missed**) | flagged (left open) |
 | [2.3.3-fail-parallax-scroll-ignores-reduced-motion](../benchmarks/operated/cases/2-3-3/fail-parallax-scroll-ignores-reduced-motion.html): Parallax layers move with scrolling and cannot be turned off | fail | nothing (**missed**) | nothing (**missed**) | nothing (**missed**) |
 | [2.3.3-fail-scroll-reveal-slide-in-ignores-reduced-motion](../benchmarks/operated/cases/2-3-3/fail-scroll-reveal-slide-in-ignores-reduced-motion.html): Sections fly in from the side as they scroll into view, with no way to disable it | fail | nothing (**missed**) | nothing (**missed**) | flagged (left open) |

@@ -3411,7 +3411,7 @@
         "finding": {
           "severity": "fail",
           "selector": "#store",
-          "message": "Merely changing the value tried to move the page to http://127.0.0.1:41793/cases/3-2-2/fail-country-select-reloads-page.html?store=ie. Run this when a submit button is pressed, or tell users beforehand that the change will happen."
+          "message": "Merely changing the value tried to move the page to http://127.0.0.1:32925/cases/3-2-2/fail-country-select-reloads-page.html?store=ie. Run this when a submit button is pressed, or tell users beforehand that the change will happen."
         }
       },
       "experimental": {
@@ -3423,7 +3423,7 @@
         "finding": {
           "severity": "fail",
           "selector": "#store",
-          "message": "Merely changing the value tried to move the page to http://127.0.0.1:41793/cases/3-2-2/fail-country-select-reloads-page.html?store=ie. Run this when a submit button is pressed, or tell users beforehand that the change will happen."
+          "message": "Merely changing the value tried to move the page to http://127.0.0.1:32925/cases/3-2-2/fail-country-select-reloads-page.html?store=ie. Run this when a submit button is pressed, or tell users beforehand that the change will happen."
         }
       }
     },
@@ -3531,7 +3531,7 @@
         "finding": {
           "severity": "review",
           "selector": "#store",
-          "message": "Merely changing the value tried to move the page to http://127.0.0.1:41793/cases/3-2-2/pass-country-select-advised-beforehand.html?store=ie. The field has this description tied to it: \"Choosing a different country reloads this page with that country's prices and delivery options.\". If it tells users beforehand what changing the value does, this conforms. If not, run this when a submit button is pressed."
+          "message": "Merely changing the value tried to move the page to http://127.0.0.1:32925/cases/3-2-2/pass-country-select-advised-beforehand.html?store=ie. The field has this description tied to it: \"Choosing a different country reloads this page with that country's prices and delivery options.\". If it tells users beforehand what changing the value does, this conforms. If not, run this when a submit button is pressed."
         }
       },
       "experimental": {
@@ -3543,7 +3543,7 @@
         "finding": {
           "severity": "review",
           "selector": "#store",
-          "message": "Merely changing the value tried to move the page to http://127.0.0.1:41793/cases/3-2-2/pass-country-select-advised-beforehand.html?store=ie. The field has this description tied to it: \"Choosing a different country reloads this page with that country's prices and delivery options.\". If it tells users beforehand what changing the value does, this conforms. If not, run this when a submit button is pressed."
+          "message": "Merely changing the value tried to move the page to http://127.0.0.1:32925/cases/3-2-2/pass-country-select-advised-beforehand.html?store=ie. The field has this description tied to it: \"Choosing a different country reloads this page with that country's prices and delivery options.\". If it tells users beforehand what changing the value does, this conforms. If not, run this when a submit button is pressed."
         }
       }
     },
@@ -4598,7 +4598,7 @@
         "finding": {
           "severity": "review",
           "selector": "html",
-          "message": "Within 60 seconds of loading, a script moves the page to http://127.0.0.1:41793/cases/2-2-1/fail-script-redirect-after-10-seconds.html?page=new. If this is a time limit, a way to turn it off, adjust it or extend it is required."
+          "message": "Within 60 seconds of loading, a script moves the page to http://127.0.0.1:32925/cases/2-2-1/fail-script-redirect-after-10-seconds.html?page=new. If this is a time limit, a way to turn it off, adjust it or extend it is required."
         }
       }
     },
@@ -4762,9 +4762,16 @@
         "rules": []
       },
       "kikori": {
-        "status": "needs_judgment",
-        "outcome": "judgment",
-        "checkedBy": []
+        "status": "fail",
+        "outcome": "fail",
+        "checkedBy": [
+          "interaction"
+        ],
+        "finding": {
+          "severity": "fail",
+          "selector": "#fx",
+          "message": "The frames drawn on screen show an area of 87040 square pixels flashing 6 times within one second. That is more than three times a second, over an area well above the threshold (21824 square pixels). Reduce it to three flashes or fewer, or make the area smaller."
+        }
       },
       "experimental": {
         "status": "fail",
@@ -4795,15 +4802,15 @@
         "rules": []
       },
       "kikori": {
-        "status": "review",
-        "outcome": "review",
+        "status": "fail",
+        "outcome": "fail",
         "checkedBy": [
           "interaction"
         ],
         "finding": {
-          "severity": "review",
+          "severity": "fail",
           "selector": "#fx",
-          "message": "Color or opacity changes repeatedly every 200 ms. Check its area and brightness difference to make sure it is not a flash occurring more than three times a second."
+          "message": "An area of 268800 square pixels flashes 5 times a second. That is more than three times a second, over an area well above the threshold (21824 square pixels). Reduce it to three flashes or fewer, or make the area smaller."
         }
       },
       "experimental": {
@@ -4835,9 +4842,16 @@
         "rules": []
       },
       "kikori": {
-        "status": "manual",
-        "outcome": "none",
-        "checkedBy": []
+        "status": "fail",
+        "outcome": "fail",
+        "checkedBy": [
+          "interaction"
+        ],
+        "finding": {
+          "severity": "fail",
+          "selector": "#fx",
+          "message": "The frames drawn on screen show an area of 87040 square pixels flashing 5 times within one second. That is more than three times a second, over an area well above the threshold (21824 square pixels). Reduce it to three flashes or fewer, or make the area smaller."
+        }
       },
       "experimental": {
         "status": "fail",
@@ -4894,9 +4908,11 @@
         "rules": []
       },
       "kikori": {
-        "status": "manual",
+        "status": "no_issue_found",
         "outcome": "none",
-        "checkedBy": []
+        "checkedBy": [
+          "interaction"
+        ]
       },
       "experimental": {
         "status": "no_issue_found",
@@ -4922,16 +4938,11 @@
         "rules": []
       },
       "kikori": {
-        "status": "review",
-        "outcome": "review",
+        "status": "no_issue_found",
+        "outcome": "none",
         "checkedBy": [
           "interaction"
-        ],
-        "finding": {
-          "severity": "review",
-          "selector": "#fx",
-          "message": "Color or opacity changes repeatedly every 200 ms. Check its area and brightness difference to make sure it is not a flash occurring more than three times a second."
-        }
+        ]
       },
       "experimental": {
         "status": "no_issue_found",
@@ -5811,15 +5822,15 @@
       },
       "kikori": {
         "expectedFail": 79,
-        "reported": 22,
-        "flagged": 24,
-        "judgment": 4,
-        "missed": 29,
+        "reported": 25,
+        "flagged": 23,
+        "judgment": 3,
+        "missed": 28,
         "expectedPass": 90,
         "falseAlarms": 0,
-        "flaggedOnPass": 10,
+        "flaggedOnPass": 9,
         "judgmentOnPass": 9,
-        "quiet": 71,
+        "quiet": 72,
         "errors": 0
       },
       "experimental": {
@@ -6796,15 +6807,15 @@
         },
         "kikori": {
           "expectedFail": 3,
-          "reported": 0,
-          "flagged": 1,
-          "judgment": 1,
-          "missed": 1,
+          "reported": 3,
+          "flagged": 0,
+          "judgment": 0,
+          "missed": 0,
           "expectedPass": 3,
           "falseAlarms": 0,
-          "flaggedOnPass": 1,
+          "flaggedOnPass": 0,
           "judgmentOnPass": 1,
-          "quiet": 1,
+          "quiet": 2,
           "errors": 0
         },
         "experimental": {
