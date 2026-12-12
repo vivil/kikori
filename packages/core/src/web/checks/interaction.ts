@@ -173,7 +173,7 @@ export async function checkInteraction(options: InteractionOptions): Promise<Che
     findings.push(...newWindowFindings(openedWindows(page), report.newWindowLinks));
     // 速い明滅は、アニメーションを 1 周期ぶん刻んで撮り、回数、面積、明るさの差を測る。
     // そのあと、描かれたコマを数秒ぶん受け取って、スクリプトによる明滅のように宣言のないものを測る。
-    const measuredFlashes = isExperimental("flashes") ? await measureAllFlashes(page).catch(() => null) : null;
+    const measuredFlashes = await measureAllFlashes(page).catch(() => null);
     const flashes = measuredFlashes?.declared ?? [];
     const sampledFlash = measuredFlashes?.sampled ?? null;
     await page.emulateMedia({ reducedMotion: "reduce" });
@@ -251,15 +251,13 @@ export async function checkInteraction(options: InteractionOptions): Promise<Che
         details: { method: "frames", flashesPerSecond: sampledFlash.flashesPerSecond, areaPx: sampledFlash.areaPx, safeAreaPx: SAFE_AREA_PX, luminanceSwing: sampledFlash.luminanceSwing, saturatedRed: sampledFlash.saturatedRed, region: sampledFlash.region, frames: sampledFlash.frames },
       });
     }
-    if (isExperimental("flashes") && sampledFlash === null) {
+    if (sampledFlash === null) {
       notes.push(tr("画面に描かれたコマを受け取れなかったため、スクリプトによる明滅は測っていません。", "The frames drawn on screen could not be received, so flashing made by scripts was not measured."));
     }
-    // 既定で見るのは、宣言されたアニメーションだけ。スクリプトが画面を書き換えて起こす明滅は、描かれたコマを測らないと分からない。
-    // 2.3.1 は、ウェブページにある明滅するものすべてを対象にする。スクリプトのあるページでは、見ていない範囲が残るので、調べたとは言わない。
+    // スクリプトが画面を書き換えて起こす明滅は、描かれたコマを測らないと分からない。
+    // 2.3.1 は、ウェブページにある明滅するものすべてを対象にする。スクリプトのあるページでコマを受け取れなかったときは、見ていない範囲が残るので、調べたとは言わない。
     // https://www.w3.org/WAI/WCAG22/Understanding/three-flashes-or-below-threshold.html
-    // flashes を有効にしていても、コマを受け取れなかったときは、同じく測っていない。
     const scriptsUnmeasured = report.hasScripts && sampledFlash === null;
-    if (scriptsUnmeasured) gaps.push(...unexamined("flashes", ["2.3.1"], "スクリプトが画面を書き換えて起こす明滅は、測っていません。", "Flashing made by scripts that rewrite the screen was not measured."));
     if (report.hasFlashingMedia) needsJudgment.push("2.3.1");
     else if (!scriptsUnmeasured) checked.push("2.3.1");
 

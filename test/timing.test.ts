@@ -257,7 +257,7 @@ test("時間制限と音声の制御: 判断材料を返し、監査では要確
   assert.ok(audit.results.some((result) => result.check === "time_limits"));
 });
 
-test("時間制限と閃光: 有効にしていなければ、時計は進めず、速い明滅は測らずに要確認にする", async () => {
+test("時間制限: 有効にしていなければ、時計は進めない。閃光は既定で測る", async () => {
   setWebSettings({ ...original, experimental: [] });
   try {
     const audit = await auditPage({ url: fixture("time-limit.html"), motion: false });
@@ -266,9 +266,11 @@ test("時間制限と閃光: 有効にしていなければ、時計は進めず
     assert.deepEqual(evidence.items, []);
     const flashes = (await checkInteraction({ url: fixture("flash-bad.html") })).findings.filter((f) => f.sc.id === "2.3.1");
     assert.ok(flashes.length > 0);
-    assert.ok(flashes.every((f) => f.severity === "review" && f.details?.flashesPerSecond === undefined));
-    // スクリプトによる明滅も、測らない。
-    assert.deepEqual((await checkInteraction({ url: fixture("flash-script-bad.html") })).findings.filter((f) => f.sc.id === "2.3.1"), []);
+    // 閃光は既定で測る。flashes の名前がなくても、明滅の回数を測って不適合にする。
+    assert.ok(flashes.some((f) => f.severity === "fail"));
+    // スクリプトによる明滅も測る。
+    const scripted = (await checkInteraction({ url: fixture("flash-script-bad.html") })).findings.filter((f) => f.sc.id === "2.3.1");
+    assert.ok(scripted.some((f) => f.severity === "fail"));
   } finally {
     setWebSettings({ ...original, experimental: ["time-limits", "flashes", "media"] });
   }
