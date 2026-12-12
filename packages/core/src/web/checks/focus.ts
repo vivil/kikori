@@ -5,6 +5,7 @@ import { changedOutsideMotion, decodePng, measureChange, type Bitmap, type Chang
 import { SC, summarize, type CheckResult, type Finding } from "../../types.js";
 import type { ElementInfo } from "../helpers.js";
 import { collectListeners, collectListenerTypes } from "../listeners.js";
+import { findRolelessControls } from "../roleless.js";
 import { movedOnBlur, movedOnFocus, pageAttemptedMove } from "./focusMoves.js";
 
 export interface FocusOptions {
@@ -419,6 +420,10 @@ export async function checkKeyboardFocus(options: FocusOptions): Promise<CheckRe
           details: { text: info.text },
         });
       }
+
+      // 4.1.2: tabindex と操作の処理だけで作った、役割のない部品 (失敗例 F59)。
+      const roleless = await findRolelessControls(page).catch(() => null);
+      if (roleless) findings.push(...roleless.findings);
 
       reportMoves();
       return {

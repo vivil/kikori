@@ -3,6 +3,7 @@ import { criterion, type Level, type WcagVersion } from "../criteria.js";
 import { tr } from "../i18n.js";
 import { SC, type Finding } from "../types.js";
 import { runAxe } from "./checks/axe.js";
+import { findRolelessControls } from "./roleless.js";
 import { freezeNetwork, getPlatform, withPage, type PageOptions } from "./page.js";
 import { getWebSettings } from "./settings.js";
 
@@ -230,6 +231,9 @@ async function openOne(page: Page, widget: Widget, options: { frozen: boolean; k
     // 現れた内容の中だけに axe をかける。もともと見えていた部分の指摘を、重ねて出さない。
     const axe = await runAxe(page, { level: options.level, wcag: options.wcag, include: after.revealed.map((root) => root.selector) }).catch(() => null);
     if (axe) report.findings = axe.findings;
+    // axe の WCAG のルールは、役割のない操作部品 (失敗例 F59) を見つけない。
+    const roleless = await findRolelessControls(page, after.revealed.map((root) => root.selector)).catch(() => null);
+    if (roleless) report.findings.push(...roleless.findings);
   }
   if (after.dialog) {
     const dialog: DialogReport = { ...after.dialog, tabStaysInside: null, closesOnEscape: null, focusReturns: null };

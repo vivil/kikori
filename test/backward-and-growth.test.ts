@@ -24,3 +24,16 @@ test("リフロー: 文字の大きさを画面の幅だけで決めたページ
   const plain = await checkReflow({ url: fixture("good.html") });
   assert.ok(!plain.findings.some((f) => f.sc.id === "1.4.4" && f.details?.smallestGrowth !== undefined));
 });
+
+test("キーボード: tabindex と処理だけで作った、役割のない部品を 4.1.2 として報告する", async () => {
+  const result = await checkKeyboardFocus({ url: fixture("roleless-controls.html") });
+  const at = (selector: string) => result.findings.find((f) => f.sc.id === "4.1.2" && f.selector === selector);
+  // 自分に処理がある要素は不適合 (失敗例 F59)。
+  assert.equal(at("#save")?.severity, "fail");
+  // 処理を親でまとめて受ける要素は、親の処理がこの要素を部品にしているとは確かめられないので、要確認にする。
+  assert.equal(at("#first")?.severity, "review");
+  assert.equal(at("#first")?.details?.handledBy, "#choices");
+  // スクロールする領域の tabindex="0" と、ネイティブのボタンは報告しない。
+  assert.equal(at("#log"), undefined);
+  assert.equal(at("#native"), undefined);
+});
