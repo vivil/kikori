@@ -16,9 +16,9 @@ kikori runs axe-core as part of its own audit. The axe-core column therefore sho
 |---|---|---|---|---|---|
 | axe-core alone | 0 (0.0%) | 2 (2.5%) | 0 (0.0%) | 77 (97.5%) | 0 |
 | kikori | 26 (32.9%) | 55 (69.6%) | 5 (6.3%) | 19 (24.1%) | 0 |
-| kikori + experimental checks | 27 (34.2%) | 67 (84.8%) | 6 (7.6%) | 6 (7.6%) | 0 |
+| kikori + experimental checks | 27 (34.2%) | 69 (87.3%) | 6 (7.6%) | 4 (5.1%) | 0 |
 
-Time for one `audit_page` call, in seconds (kikori: median 9 s, longest 22.4 s; kikori + experimental checks: median 22.3 s, longest 50.6 s). 3 pages were audited at the same time, so a page audited alone takes less.
+Time for one `audit_page` call, in seconds (kikori: median 8.9 s, longest 22.4 s; kikori + experimental checks: median 22.3 s, longest 50.5 s). 3 pages were audited at the same time, so a page audited alone takes less.
 
 "Flagged" means the tool pointed at the place and left the decision to a person. "Asks for a judgment" means kikori found no failure by itself and returned the criterion as `needs_judgment`, which hands the page to a model or a person without pointing at a place. Neither counts as right or wrong. The model's judgment was not measured here.
 
@@ -41,7 +41,7 @@ Each cell gives the pages expected to fail that the tool reported or flagged, ou
 | 2.2.2 | A | 0 of 3 | 3 of 3 | 3 of 3 | 0 | 0 |
 | 2.3.1 | A | 0 of 3 | 3 of 3 | 3 of 3 | 0 | 0 |
 | 2.3.3 | AAA | 0 of 3 | 0 of 3 | 2 of 3 | **1** | 0 |
-| 2.4.3 | A | 0 of 3 | 2 of 3 | 2 of 3 | **1** | 0 |
+| 2.4.3 | A | 0 of 3 | 2 of 3 | 3 of 3 | 0 | 0 |
 | 2.4.7 | AA | 0 of 3 | 3 of 3 | 3 of 3 | 0 | 0 |
 | 2.4.11 | AA | 0 of 3 | 3 of 3 | 3 of 3 | 0 | 0 |
 | 2.5.1 | A | 0 of 3 | 3 of 3 | 3 of 3 | 0 | 0 |
@@ -54,7 +54,7 @@ Each cell gives the pages expected to fail that the tool reported or flagged, ou
 | 3.3.3 | AA | 0 of 2 | 0 of 2 | 0 of 2 | 0 | 0 |
 | 3.3.4 | AA | 0 of 3 | 0 of 3 | 0 of 3 | 0 | 0 |
 | 3.3.8 | AA | 0 of 2 | 2 of 2 | 2 of 2 | 0 | 0 |
-| 4.1.2 | A | 0 of 3 | 0 of 3 | 2 of 3 | **1** | 0 |
+| 4.1.2 | A | 0 of 3 | 0 of 3 | 3 of 3 | 0 | 0 |
 | 4.1.3 | AA | 0 of 3 | 2 of 3 | 3 of 3 | 0 | 0 |
 
 ## Missed pages and false alarms
@@ -65,7 +65,7 @@ The 19 counted pages where kikori, with or without the experimental checks, miss
 |---|---|---|---|---|
 | [2.1.1-fail-hover-only-submenu](../benchmarks/operated/cases/2-1-1/fail-hover-only-submenu.html): Department links shown only on mouse hover | fail | nothing (**missed**) | nothing (**missed**) | nothing (**missed**) |
 | [2.1.1-fail-mousedown-only-handler](../benchmarks/operated/cases/2-1-1/fail-mousedown-only-handler.html): Buttons whose action is bound to mousedown only | fail | nothing (**missed**) | nothing (**missed**) | nothing (**missed**) |
-| [2.4.3-fail-dialog-not-adjacent-in-focus-order](../benchmarks/operated/cases/2-4-3/fail-dialog-not-adjacent-in-focus-order.html): Delivery dialog that opens at the end of the focus order | fail | nothing (**missed**) | nothing (**missed**) | nothing (**missed**) |
+| [2.4.3-fail-dialog-not-adjacent-in-focus-order](../benchmarks/operated/cases/2-4-3/fail-dialog-not-adjacent-in-focus-order.html): Delivery dialog that opens at the end of the focus order | fail | nothing (**missed**) | nothing (**missed**) | flagged (left open) |
 | [3.3.1-fail-error-icon-without-text-on-blur](../benchmarks/operated/cases/3-3-1/fail-error-icon-without-text-on-blur.html): Warning icon with no text appears beside a field when it is left | fail | nothing (**missed**) | nothing (**missed**) | flagged (left open) |
 | [3.3.1-fail-error-shown-by-colour-only](../benchmarks/operated/cases/3-3-1/fail-error-shown-by-colour-only.html): Invalid fields are marked only by a red border | fail | nothing (**missed**) | nothing (**missed**) | flagged (left open) |
 | [3.3.1-fail-generic-message-field-not-identified](../benchmarks/operated/cases/3-3-1/fail-generic-message-field-not-identified.html): Only a generic failure message, the field in error is not identified | fail | nothing (**missed**) | nothing (**missed**) | flagged (left open) |
@@ -81,7 +81,7 @@ The 19 counted pages where kikori, with or without the experimental checks, miss
 | [1.4.2-fail-script-plays-8-second-audio-on-load](../benchmarks/operated/cases/1-4-2/fail-script-plays-8-second-audio-on-load.html): Script creates and plays an 8 second sound on load with no control | fail | nothing (**missed**) | nothing (**missed**) | nothing (**missed**) |
 | [4.1.2-fail-dialog-icon-buttons-without-names](../benchmarks/operated/cases/4-1-2-opened/fail-dialog-icon-buttons-without-names.html): Dialog opened by a button contains icon-only buttons with no accessible name | fail | nothing (**missed**) | nothing (**missed**) | reported (right) |
 | [4.1.2-fail-opened-menu-items-are-divs-without-role](../benchmarks/operated/cases/4-1-2-opened/fail-opened-menu-items-are-divs-without-role.html): Menu opened by a button is built from focusable divs with no role | fail | nothing (**missed**) | nothing (**missed**) | flagged (left open) |
-| [4.1.2-fail-opened-switches-state-not-exposed](../benchmarks/operated/cases/4-1-2-opened/fail-opened-switches-state-not-exposed.html): Switches in a panel opened by a button never update aria-checked | fail | nothing (**missed**) | nothing (**missed**) | nothing (**missed**) |
+| [4.1.2-fail-opened-switches-state-not-exposed](../benchmarks/operated/cases/4-1-2-opened/fail-opened-switches-state-not-exposed.html): Switches in a panel opened by a button never update aria-checked | fail | nothing (**missed**) | nothing (**missed**) | flagged (left open) |
 
 ## Disputed pages
 
@@ -185,7 +185,7 @@ In the order of the success criteria. Only "missed" and "false alarm" are in bol
 | [2.3.3-pass-parallax-scroll-disabled-by-reduced-motion](../benchmarks/operated/cases/2-3-3/pass-parallax-scroll-disabled-by-reduced-motion.html): Parallax layers stop moving when prefers-reduced-motion is set | pass | nothing (right) | nothing (right) | nothing (right) |
 | [2.3.3-pass-scroll-reveal-with-on-page-off-switch](../benchmarks/operated/cases/2-3-3/pass-scroll-reveal-with-on-page-off-switch.html): Scroll slide-in ignores prefers-reduced-motion but an on-page checkbox turns it off | pass | nothing (right) | nothing (right) | flagged (left open) |
 | [2.4.3-fail-css-reversed-form-order](../benchmarks/operated/cases/2-4-3/fail-css-reversed-form-order.html): Form displayed top to bottom but focused bottom to top | fail | nothing (**missed**) | flagged (left open) | flagged (left open) |
-| [2.4.3-fail-dialog-not-adjacent-in-focus-order](../benchmarks/operated/cases/2-4-3/fail-dialog-not-adjacent-in-focus-order.html): Delivery dialog that opens at the end of the focus order | fail | nothing (**missed**) | nothing (**missed**) | nothing (**missed**) |
+| [2.4.3-fail-dialog-not-adjacent-in-focus-order](../benchmarks/operated/cases/2-4-3/fail-dialog-not-adjacent-in-focus-order.html): Delivery dialog that opens at the end of the focus order | fail | nothing (**missed**) | nothing (**missed**) | flagged (left open) |
 | [2.4.3-fail-positive-tabindex-checkout](../benchmarks/operated/cases/2-4-3/fail-positive-tabindex-checkout.html): Checkout form whose positive tabindex values scramble the order | fail | nothing (**missed**) | flagged (left open) | flagged (left open) |
 | [2.4.3-pass-dialog-moves-focus](../benchmarks/operated/cases/2-4-3/pass-dialog-moves-focus.html): Delivery dialog that receives focus when opened | pass | nothing (right) | nothing (right) | nothing (right) |
 | [2.4.3-pass-roving-tabindex-and-skip-target](../benchmarks/operated/cases/2-4-3/pass-roving-tabindex-and-skip-target.html): Tabs with roving tabindex and a skip link target with tabindex=-1 | pass | nothing (right) | nothing (right) | nothing (right) |
@@ -264,7 +264,7 @@ In the order of the success criteria. Only "missed" and "false alarm" are in bol
 | [3.3.8-pass-split-code-with-paste](../benchmarks/operated/cases/3-3-8/pass-split-code-with-paste.html): Six-box one-time code entry that accepts paste and autofill | pass | nothing (right) | nothing (right) | nothing (right) |
 | [4.1.2-fail-dialog-icon-buttons-without-names](../benchmarks/operated/cases/4-1-2-opened/fail-dialog-icon-buttons-without-names.html): Dialog opened by a button contains icon-only buttons with no accessible name | fail | nothing (**missed**) | nothing (**missed**) | reported (right) |
 | [4.1.2-fail-opened-menu-items-are-divs-without-role](../benchmarks/operated/cases/4-1-2-opened/fail-opened-menu-items-are-divs-without-role.html): Menu opened by a button is built from focusable divs with no role | fail | nothing (**missed**) | nothing (**missed**) | flagged (left open) |
-| [4.1.2-fail-opened-switches-state-not-exposed](../benchmarks/operated/cases/4-1-2-opened/fail-opened-switches-state-not-exposed.html): Switches in a panel opened by a button never update aria-checked | fail | nothing (**missed**) | nothing (**missed**) | nothing (**missed**) |
+| [4.1.2-fail-opened-switches-state-not-exposed](../benchmarks/operated/cases/4-1-2-opened/fail-opened-switches-state-not-exposed.html): Switches in a panel opened by a button never update aria-checked | fail | nothing (**missed**) | nothing (**missed**) | flagged (left open) |
 | [4.1.2-pass-dialog-icon-buttons-named](../benchmarks/operated/cases/4-1-2-opened/pass-dialog-icon-buttons-named.html): Dialog opened by a button contains icon-only buttons named with aria-label and hidden text | pass | nothing (right) | nothing (right) | nothing (right) |
 | [4.1.2-pass-opened-list-of-native-buttons-without-menu-roles](../benchmarks/operated/cases/4-1-2-opened/pass-opened-list-of-native-buttons-without-menu-roles.html): Disclosure opened by a button contains native buttons in a list, with no ARIA menu roles | pass | nothing (right) | nothing (right) | nothing (right) |
 | [4.1.2-pass-opened-switches-state-updated](../benchmarks/operated/cases/4-1-2-opened/pass-opened-switches-state-updated.html): Switches in a panel opened by a button keep aria-checked in step with the visual state | pass | nothing (right) | nothing (right) | nothing (right) |
