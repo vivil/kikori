@@ -22,7 +22,7 @@ export interface InteractionOptions {
   interactionMotion?: boolean;
 }
 
-const POINTER_EVENTS = ["dragstart", "touchmove", "gesturestart", "gesturechange", "gestureend", "mousedown", "pointerdown", "touchstart", "devicemotion", "deviceorientation"];
+const POINTER_EVENTS = ["dragstart", "touchmove", "gesturestart", "gesturechange", "gestureend", "mousedown", "pointerdown", "pointermove", "pointerup", "touchstart", "devicemotion", "deviceorientation"];
 
 /**
  * 認知機能のテストの候補。kind は見つけた手がかりの種類を表す。
@@ -300,6 +300,26 @@ export async function checkInteraction(options: InteractionOptions): Promise<Che
           message: tr(`${types.join("、")} のイベントを受け取っています。スワイプやピンチのような操作を使う場合は、1 回のタップやボタンでも同じことができるか確認してください。`, `Listens for ${types.join(", ")}. If gestures such as swipe or pinch are used, check that a single tap or a button can do the same.`),
           details: { events: types },
         });
+      }
+      // スワイプやピンチは、pointer 系のイベントでも作れる。touch-action でブラウザのスクロールや拡大を止め、
+      // pointerdown と、pointermove か pointerup を受け取る要素を、ジェスチャの候補にする。
+      // 近くにある前後や拡大のボタンは、代わりの手段の候補として伝える。同じ操作になるかは、押して確かめていない。
+      const followsPointer = direct.some((l) => l.type === "pointermove" || l.type === "pointerup");
+      const pressed = [...group(["pointerdown"]).keys()].filter((selector) => selector !== "document" && selector !== "window" && !report251.has(selector));
+      if (followsPointer && pressed.length > 0) {
+        const gestures = await page.evaluate(findPointerGestures, pressed.slice(0, 40)).catch(() => []);
+        for (const gesture of gestures.slice(0, MAX_REPORTED)) {
+          findings.push({
+            sc: SC.pointerGestures,
+            severity: "review",
+            selector: gesture.selector,
+            message: tr(
+              `pointer のイベントを受け取り、touch-action: ${gesture.touchAction} でブラウザのスクロールや拡大を止めています。スワイプやピンチのような操作を使う場合は、1 回のタップやボタンでも同じことができるか確認してください。${gesture.controls.length > 0 ? `近くにあるボタン: ${gesture.controls.join("、")}` : "近くに、代わりになりそうなボタンは見つかりませんでした。"}`,
+              `Listens for pointer events and stops the browser's scrolling or zooming with touch-action: ${gesture.touchAction}. If gestures such as swipe or pinch are used, check that a single tap or a button can do the same. ${gesture.controls.length > 0 ? `Buttons nearby: ${gesture.controls.join(", ")}` : "No button that could serve as an alternative was found nearby."}`,
+            ),
+            details: { events: ["pointerdown", "pointermove"], touchAction: gesture.touchAction, controls: gesture.controls },
+          });
+        }
       }
       const report252 = group(["mousedown", "pointerdown", "touchstart"]);
       for (const [selector, types] of [...report252].slice(0, MAX_REPORTED)) {
@@ -621,6 +641,38 @@ export async function probeCharacterKeys(page: Page, navigations: NavigationAtte
     }
   }
   return reacted;
+}
+
+/**
+ * ブラウザ側で実行する。pointerdown を受け取る要素のうち、touch-action でスクロールや拡大を止めているものと、近くのボタンの名前を返す。
+ * 近くとは、要素を含むいちばん内側の区画 (section、article、li など)。区画がなければ、親の親の範囲。ボタンや入力欄そのものは、押して実行する部品なので除く。
+ */
+function findPointerGestures(selectors: string[]): { selector: string; touchAction: string; controls: string[] }[] {
+  const kikori = window.__kikori;
+  const result: { selector: string; touchAction: string; controls: string[] }[] = [];
+  for (const selector of selectors) {
+    let el: Element | null = null;
+    try {
+      el = document.querySelector(selector);
+    } catch {
+      continue;
+    }
+    if (!el || !kikori.isVisible(el) || el.matches("button, input, select, textarea, a[href], [role='button'], [role='slider']")) continue;
+    const touchAction = getComputedStyle(el).touchAction;
+    if (!/^(none|pan-x|pan-y|pinch-zoom)$/.test(touchAction)) continue;
+    // 近くの範囲は、要素を含むいちばん内側の区画。区画がなければ、親の親までにする。ページ全体のボタンを拾わないため。
+    const scope = el.parentElement?.closest("section, article, figure, aside, li, form, [role='region'], [role='group']") ?? el.parentElement?.parentElement ?? el.parentElement ?? el;
+    const controls = [
+      ...new Set(
+        [...scope.querySelectorAll("button, [role='button']")]
+          .filter((b) => kikori.isVisible(b))
+          .map((b) => (b.getAttribute("aria-label") ?? b.textContent ?? "").replace(/\s+/g, " ").trim())
+          .filter((name) => name.length > 0),
+      ),
+    ].slice(0, 6);
+    result.push({ selector, touchAction, controls });
+  }
+  return result;
 }
 
 /** ホバーで現れた内容を、ポインタを載せたまま見張る時間 */

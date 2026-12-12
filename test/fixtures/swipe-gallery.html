@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>スワイプで切り替える写真</title>
+<style>
+  .gallery { width: 300px; height: 200px; overflow: hidden; touch-action: pan-y; background: #ddd; }
+</style>
+</head>
+<body>
+<main>
+  <h1>写真</h1>
+  <section>
+    <div id="swipe-only" class="gallery"><p>1 枚め</p></div>
+  </section>
+  <section>
+    <div id="swipe-with-buttons" class="gallery"><p>1 枚め</p></div>
+    <button type="button">前の写真</button>
+    <button type="button">次の写真</button>
+  </section>
+</main>
+<script>
+  for (const el of document.querySelectorAll(".gallery")) {
+    let startX = null;
+    el.addEventListener("pointerdown", (event) => { startX = event.clientX; });
+    el.addEventListener("pointerup", (event) => {
+      if (startX !== null && Math.abs(event.clientX - startX) > 50) el.querySelector("p").textContent = "2 枚め";
+      startX = null;
+    });
+  }
+</script>
+</body>
+</html>

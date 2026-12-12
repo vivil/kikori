@@ -25,6 +25,17 @@ test("操作: ポインタを載せたままでも時間で消えるホバーの
   assert.ok(!result.findings.some((f) => f.sc.id === "1.4.13" && f.severity === "fail" && f.selector === "#steady"));
 });
 
+test("操作: pointer のイベントと touch-action で作ったスワイプを、2.5.1 の要確認にし、近くのボタンを候補として書く", async () => {
+  const result = await checkInteraction({ url: fixture("swipe-gallery.html") });
+  const gestures = result.findings.filter((f) => f.sc.id === "2.5.1");
+  const only = gestures.find((f) => f.selector === "#swipe-only");
+  const withButtons = gestures.find((f) => f.selector === "#swipe-with-buttons");
+  assert.equal(only?.severity, "review");
+  assert.deepEqual(only?.details?.controls, []);
+  assert.equal(withButtons?.severity, "review");
+  assert.deepEqual(withButtons?.details?.controls, ["前の写真", "次の写真"]);
+});
+
 test("操作: 文字キーのショートカットと、値を変えただけで移動する欄を報告する", async () => {
   const result = await checkInteraction({ url: fixture("interaction-bad.html") });
   const keys = result.findings.find((f) => f.sc.id === "2.1.4");
