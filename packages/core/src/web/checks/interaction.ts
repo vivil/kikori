@@ -98,6 +98,8 @@ const MAX_REPORTED = 15;
 const MAX_DRAG_TARGETS = 8;
 /** 押したままポインタを動かす距離 (px) */
 const DRAG_PX = 40;
+/** 押したまま動かす距離。短いほうで何も動かなければ、長いほうで試し直す。 */
+const DRAG_DISTANCES = [DRAG_PX, DRAG_PX * 2];
 const PROBE_KEYS = [..."abcdefghijklmnopqrstuvwxyz0123456789", "?", "/"];
 const MAX_HOVER_TARGETS = 40;
 const MAX_INPUT_TARGETS = 10;
@@ -878,13 +880,21 @@ async function probeDragging(page: Page, candidates: Map<string, string[]>): Pro
       await page.mouse.down();
       try {
         let home = await measure();
-        await page.mouse.move(x + DRAG_PX, y + DRAG_PX, { steps: 4 });
-        stirred = shifted(home, await measure());
+        // 並べ替えの行のように、隣の要素の中ほどを越えるまで動かない作りがある。40 px で何も動かなければ、80 px でもう一度試す。
+        let distance = DRAG_PX;
+        for (const tryDistance of DRAG_DISTANCES) {
+          distance = tryDistance;
+          await page.mouse.move(x + distance, y + distance, { steps: 4 });
+          stirred = shifted(home, await measure());
+          if (stirred) break;
+          await page.mouse.move(x, y, { steps: 4 });
+          home = await measure();
+        }
         if (stirred) {
           await page.mouse.move(x, y, { steps: 4 });
           home = await measure();
           for (const [dx, dy] of DIRECTIONS) {
-            await page.mouse.move(x + dx * DRAG_PX, y + dy * DRAG_PX, { steps: 4 });
+            await page.mouse.move(x + dx * distance, y + dy * distance, { steps: 4 });
             const away = await measure();
             await page.mouse.move(x, y, { steps: 4 });
             const back = await measure();

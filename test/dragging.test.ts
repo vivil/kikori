@@ -65,6 +65,14 @@ test("2.5.7: 押したまま動かすとポインタに付いて動く要素を�
   assert.equal(audit.criteria.find((c) => c.id === "2.5.7")?.status, "review");
 });
 
+test("2.5.7: 40 px では動かず、さらに遠くへ動かすとポインタに付いて動く要素も、ドラッグ操作として要確認にする", async () => {
+  const result = await checkInteraction({ url: fixture("drag-far-reorder.html") });
+  const found = dragging(result.findings);
+  assert.ok(found.length > 0);
+  assert.ok(found.every((f) => f.severity === "review"));
+  assert.ok(found.some((f) => f.selector === "#first" || f.details?.["moved"] === "#first"));
+});
+
 test("2.5.7: そばにボタンがあれば、代わりの手段の候補として指摘に書く", async () => {
   const result = await checkInteraction({ url: fixture("drag-pointer-alt.html") });
   const found = dragging(result.findings);

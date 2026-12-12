@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>隣の行の中ほどを越えると動く並べ替え</title>
+<style>
+  ul { list-style: none; padding: 0; width: 300px; }
+  li { height: 60px; line-height: 60px; border: 1px solid #333; margin: 0; padding: 0 8px; background: #fff; cursor: grab; touch-action: none; position: relative; }
+</style>
+</head>
+<body>
+<main>
+  <h1>並べ替え</h1>
+  <ul id="list">
+    <li id="first">1 曲め</li>
+    <li>2 曲め</li>
+    <li>3 曲め</li>
+  </ul>
+</main>
+<script>
+  // 押したまま 60 px より遠くへ動かしたときだけ、項目がポインタに付いて動き始める。
+  let dragging = null;
+  let startY = 0;
+  let startX = 0;
+  document.querySelectorAll("li").forEach((item) => {
+    item.addEventListener("pointerdown", (event) => {
+      dragging = item;
+      startX = event.clientX;
+      startY = event.clientY;
+    });
+  });
+  document.addEventListener("pointermove", (event) => {
+    if (!dragging) return;
+    const dx = event.clientX - startX;
+    const dy = event.clientY - startY;
+    if (Math.hypot(dx, dy) < 60) {
+      dragging.style.transform = "";
+      return;
+    }
+    dragging.style.transform = `translate(${dx}px, ${dy}px)`;
+  });
+  document.addEventListener("pointerup", () => {
+    if (dragging) dragging.style.transform = "";
+    dragging = null;
+  });
+</script>
+</body>
+</html>
