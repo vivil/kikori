@@ -199,6 +199,14 @@ test("見た目: 宣言のない動きを、画面の撮り比べから見つけ
   assert.ok(!quiet.findings.some((f) => f.sc.id === "2.2.2"));
 });
 
+test("見た目: 撮り比べの間に変わらない、数秒おきのカルーセルの切り替わりを、要確認にする", async () => {
+  const result = await checkPresentation({ url: fixture("carousel-slow.html") });
+  const moving = result.findings.filter((f) => f.sc.id === "2.2.2");
+  assert.deepEqual(moving.map((f) => [f.severity, f.selector, f.details?.detectedBy]), [["review", "#slides", "switches"]]);
+  assert.ok((moving[0]?.details?.intervalMs as number) >= 3500 && (moving[0]?.details?.intervalMs as number) <= 4500);
+  assert.deepEqual(moving[0]?.details?.controls, ["前へ", "次へ"]);
+});
+
 test("見た目: 1 秒に 1 回だけ書き換わるカウントダウンを、書き換わる時刻がいつでも、5 回続けて見つける", async () => {
   // 書き換わる時刻が撮り比べの端に重なる場合 (0、20、980) と、中ほどに来る場合 (500) を、書き換え方を変えながら試す。
   const runs = [
