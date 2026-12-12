@@ -154,8 +154,10 @@ test("フォーム: 有効にしていなければ、監査で実行せず、材
     assert.ok(!audit.results.some((result) => result.check === "form_errors"));
     assert.equal(audit.criteria.find((row) => row.id === "3.3.3")?.status, "manual");
     const evidence = await collectEvidence({ url: fixture("form-good.html"), criteria: ["3.3.1", "3.3.3", "3.3.4"], screenshot: false });
-    assert.deepEqual(evidence.items.map((each) => each.id), ["3.3.1"]);
+    // 3.3.4 は、削除や支払いの操作を材料にできるので返す。フォームを送信した記録は入れない。
+    assert.deepEqual(evidence.items.map((each) => each.id), ["3.3.1", "3.3.4"]);
     assert.equal(evidence.items[0]?.evidence.forms, undefined);
+    assert.deepEqual(evidence.items[1]?.evidence.forms, []);
   } finally {
     setWebSettings({ ...original, experimental: ["form-errors"] });
   }

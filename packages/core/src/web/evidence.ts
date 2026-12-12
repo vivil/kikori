@@ -15,6 +15,7 @@ import { probeSensory } from "./sensory.js";
 import { probeWriting, writingCriteria } from "./writing.js";
 import { lang, tr } from "../i18n.js";
 import { criterion, type SuccessCriterion } from "../criteria.js";
+import { findConsequentialActions, type ConsequentialAction } from "./consequential.js";
 
 export interface EvidenceOptions {
   url: string;
@@ -408,12 +409,12 @@ function guides(): Record<string, { question: string; failWhen: string; unsureWh
     },
     "3.3.4": {
       question: tr(
-        "それぞれのフォーム (forms の name、submitLabel、purposes、fields) は、法的な義務や金銭の取引を生じさせる、利用者のデータを変更または削除する、試験の回答を送信する、のいずれかにあたりますか。あたる場合、送信を取り消せる、入力を確認して直せる、送信の前に見直して確定できる、のいずれかの手段がありますか。あたらない場合は inapplicable と答えてください。",
-        "Does each form (name, submitLabel, purposes and fields in forms) cause a legal commitment or a financial transaction, modify or delete the user's data, or submit test responses? If so, is submission reversible, is input checked with a chance to correct it, or can the user review and confirm before submitting? If not, answer inapplicable.",
+        "それぞれのフォーム (forms の name、submitLabel、purposes、fields) と操作 (actions の name) は、法的な義務や金銭の取引を生じさせる、利用者のデータを変更または削除する、試験の回答を送信する、のいずれかにあたりますか。あたる場合、送信を取り消せる、入力を確認して直せる、送信の前に見直して確定できる、のいずれかの手段がありますか。あたらない場合は inapplicable と答えてください。",
+        "Does each form (name, submitLabel, purposes and fields in forms) and each action (name in actions) cause a legal commitment or a financial transaction, modify or delete the user's data, or submit test responses? If so, is submission reversible, is input checked with a chance to correct it, or can the user review and confirm before submitting? If not, answer inapplicable.",
       ),
       failWhen: tr(
-        "上のいずれかにあたるフォームなのに、取り消し、確認と訂正、送信前の見直しのどれも用意されていない。",
-        "The form is one of the kinds above, and none of reversal, checking with correction, or review before submission is provided.",
+        "上のいずれかにあたるフォームや操作なのに、取り消し、確認と訂正、送信前の見直しのどれも用意されていない。",
+        "The form or action is one of the kinds above, and none of reversal, checking with correction, or review before submission is provided.",
       ),
       unsureWhen: tr(
         "何のフォームかを、name、submitLabel、欄の一覧から決められない。または、送信のあとに確認の画面が出るかどうかが、この材料からは分からない (通信を止めているので、送信のあとの画面は見ていない)。",
@@ -461,7 +462,8 @@ export const JUDGEABLE = ["1.1.1", "1.2.1", "1.2.2", "1.2.3", "1.2.5", "1.2.8", 
 /** 実験的な機能を有効にしたときだけ、材料を用意する達成基準 */
 const EXPERIMENTAL_CRITERIA = {
   media: ["1.2.1", "1.2.2", "1.2.3", "1.2.5", "1.2.8", "1.4.2"],
-  "form-errors": ["3.3.3", "3.3.4", "3.3.6"],
+  // 3.3.4 は、フォームを試さなくても、削除や支払いの操作を材料にできるので、ここに含めない。フォームの記録は form-errors のときだけ付く。
+  "form-errors": ["3.3.3", "3.3.6"],
   "time-limits": ["2.2.1", "2.2.3"],
   "ja-reading": ["3.1.6"],
 } as const;
@@ -501,7 +503,8 @@ export async function collectEvidence(options: EvidenceOptions): Promise<Evidenc
   const wantsForms = isExperimental("form-errors") && wanted.some((id) => FORM_CRITERIA.includes(id));
   const formsReport: FormsReport = wantsForms ? await probeForms(options) : { forms: [], skipped: 0 };
   // フォームのないページでは、求められていない限り、フォームだけに関わる項目を返さない。
-  if (!explicit && formsReport.forms.length === 0) wanted = wanted.filter((id) => !["3.3.3", "3.3.4", "3.3.6"].includes(id));
+  // 3.3.4 は、削除や支払いのような操作があれば、フォームがなくても材料を返す。その判断は、ページを開いたあとで行う。
+  if (!explicit && formsReport.forms.length === 0) wanted = wanted.filter((id) => !["3.3.3", "3.3.6"].includes(id));
   const formsNote = tr(
     "attempts は、フォームを空のまま (empty) と、形式の合わない値 (invalid) で送信してみた記録です。通信を止めて試したので、outcome が sent のときは、サーバー側の検証によるエラーは見えていません。",
     "attempts records what happened when the form was submitted empty and with wrongly formatted values (invalid). The network was blocked, so when outcome is sent, errors from validation on the server were not seen.",
@@ -524,6 +527,8 @@ export async function collectEvidence(options: EvidenceOptions): Promise<Evidenc
 
   return withPage({ ...options, viewport: { width: 1280, height: 720 }, ...(beforeLoad ? { beforeLoad } : {}) }, async (page) => {
     const raw = await page.evaluate(collectRaw, lang());
+    const actions = wanted.includes("3.3.4") ? await page.evaluate(findConsequentialActions).catch(() => [] as ConsequentialAction[]) : [];
+    if (!explicit && formsReport.forms.length === 0 && actions.length === 0) wanted = wanted.filter((id) => id !== "3.3.4");
     // スクリプトで移動するリンクの行き先を、属性に書かれた処理の文字から読む。読めなかったものは、条件を絞って、別に開いたページで押して確かめる。
     readScriptDestinations(raw.links, await page.evaluate(() => document.baseURI), page.url());
     for (const link of raw.links) delete link.scripts;
@@ -773,7 +778,15 @@ export async function collectEvidence(options: EvidenceOptions): Promise<Evidenc
         ),
       },
       "3.3.3": { forms: formsReport.forms, note: formsNote },
-      "3.3.4": { forms: formsReport.forms.map(({ attempts, ...form }) => ({ ...form, fields: attempts[0]?.fields.map((field) => ({ label: field.label, type: field.type })) ?? [] })), note: formsNote },
+      "3.3.4": {
+        forms: formsReport.forms.map(({ attempts, ...form }) => ({ ...form, fields: attempts[0]?.fields.map((field) => ({ label: field.label, type: field.type })) ?? [] })),
+        actions,
+        note: formsNote,
+        actionsNote: tr(
+          "actions は、削除、支払い、注文、送金、回答の送信のような名前を持つ、見えているボタンとリンクです。名前だけで拾ったので、関係のないものも含まれます。押していないので、確認や取り消しの手段が出るかは見ていません。",
+          "actions lists visible buttons and links whose names suggest deleting, paying, ordering, transferring money or submitting answers. They were picked by name alone, so unrelated ones may be included. They were not pressed, so whether a confirmation or a way to undo appears was not seen.",
+        ),
+      },
       "1.4.11": { note: tr("check_interaction が入力欄の境界のコントラストを測っています。ここではアイコンや図をスクリーンショットで確認してください。", "check_interaction measures the contrast of field boundaries. Use the screenshot here to check icons and graphics."), iconCount: raw.iconCount },
       "2.3.1": { media: raw.media },
       "2.4.4": { links: raw.links, ...destinationsNote, ...scriptLinksNote },

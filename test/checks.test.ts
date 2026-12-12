@@ -6,6 +6,7 @@ import { checkKeyboardFocus } from "../packages/core/src/web/checks/focus.js";
 import { checkPresentation } from "../packages/core/src/web/checks/presentation.js";
 import { checkReflow } from "../packages/core/src/web/checks/reflow.js";
 import { checkTextSpacing } from "../packages/core/src/web/checks/textSpacing.js";
+import { collectEvidence } from "../packages/core/src/web/evidence.js";
 import { assertAllowedUrl } from "../packages/core/src/web/page.js";
 import type { CheckResult, Severity } from "../packages/core/src/types.js";
 
@@ -264,6 +265,19 @@ test("見た目: 時間切れで読み込み直すページでは、止めた文
   const stays = await checkPresentation({ url: fixture("motion-ok.html") });
   assert.ok(!stays.notes?.some((note) => /2.2.2 の検査に含まれていません/.test(note)));
   assert.ok(stays.checked.includes("2.2.2"));
+});
+
+test("提示: 入力欄がなくても、削除や支払いの操作があるページでは、3.3.4 を該当なしにせず判断待ちにする", async () => {
+  const result = await checkPresentation({ url: fixture("saved-address-delete.html"), motion: false });
+  assert.ok(!result.inapplicable?.includes("3.3.4"));
+  assert.ok(result.needsJudgment?.includes("3.3.4"));
+  assert.deepEqual((result.data?.consequentialActions as { name: string }[]).map((a) => a.name), ["削除"]);
+  const evidence = await collectEvidence({ url: fixture("saved-address-delete.html"), criteria: ["3.3.4"], screenshot: false });
+  assert.deepEqual((evidence.items[0]?.evidence.actions as { name: string }[]).map((a) => a.name), ["削除"]);
+
+  // 操作も入力欄もないページでは、これまでどおり該当しないと推定する。
+  const plain = await checkPresentation({ url: fixture("carousel-slow.html"), motion: false });
+  assert.ok(plain.inapplicable?.includes("3.3.4"));
 });
 
 test("監査: 全達成基準の状態を返し、適合とは判定しない", async () => {

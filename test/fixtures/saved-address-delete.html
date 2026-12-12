@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>保存した住所</title>
+</head>
+<body>
+<main>
+  <h1>保存した住所</h1>
+  <ul id="addresses">
+    <li>東京都千代田区 1-1-1 <button type="button" id="delete-1">削除</button></li>
+  </ul>
+</main>
+<script>
+  document.getElementById("delete-1").addEventListener("click", (event) => event.target.closest("li").remove());
+</script>
+</body>
+</html>

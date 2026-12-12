@@ -13,6 +13,7 @@ import { probeWriting, writingCriteria } from "../writing.js";
 import { changedRegions, decodePng, type Bitmap, type Region } from "../pixels.js";
 import { SC, summarize, type CheckResult, type Finding } from "../../types.js";
 import type { ElementInfo } from "../helpers.js";
+import { findConsequentialActions, type ConsequentialAction } from "../consequential.js";
 
 export interface PresentationOptions {
   url: string;
@@ -315,6 +316,8 @@ export async function checkPresentation(options: PresentationOptions): Promise<C
     const findings: Finding[] = [];
     const notes: string[] = [];
     const report = await page.evaluate(collectStatic, MIN_TARGET);
+    // 3.3.4: 入力欄がなくても、保存したデータの削除や、支払いや注文を確定する操作は対象になる。
+    const consequential = await page.evaluate(findConsequentialActions).catch(() => [] as ConsequentialAction[]);
     // 1.3.1: 見出しのように目立たせてあるのに、見出しとしてマークアップされていない文字の候補。
     // 見出しかどうかは見た目だけでは決められないので、候補があるときだけ判断待ちにする。指摘にはしない。
     const pseudoHeadings = await probePseudoHeadings(page);
@@ -617,7 +620,7 @@ export async function checkPresentation(options: PresentationOptions): Promise<C
         : []),
     ];
     // 3.3.5: ラベルだけで入力のしかたが分かるか、ヘルプが足りているかも、内容を見て決める。値を入力する欄があるときに判断待ちにする。
-    const needsJudgment = [...(pseudoHeadings.total > 0 ? ["1.3.1"] : []), ...(report.hasInputFields ? ["3.3.2", "3.3.5"] : []), ...(media?.needsJudgment ?? []), ...fromContent];
+    const needsJudgment = [...(pseudoHeadings.total > 0 ? ["1.3.1"] : []), ...(report.hasInputFields ? ["3.3.2", "3.3.5"] : []), ...(consequential.length > 0 ? ["3.3.4"] : []), ...(media?.needsJudgment ?? []), ...fromContent];
     return {
       check: "presentation",
       url: options.url,
@@ -629,7 +632,7 @@ export async function checkPresentation(options: PresentationOptions): Promise<C
       // 1.4.2 は除く。スクリプトは、要素を置かずに音を鳴らせる (new Audio() や Web Audio API)。
       inapplicable: [
         ...(report.hasMedia ? (media?.inapplicable ?? []) : ["1.2.1", "1.2.2", "1.2.3", "1.2.4", "1.2.5", "1.2.6", "1.2.7", "1.2.8", "1.2.9", "1.4.7"]),
-        ...(report.hasFormControls ? [] : ["1.3.5", "3.3.1", "3.3.3", "3.3.4", "3.3.5", "3.3.6"]),
+        ...(report.hasFormControls ? [] : ["1.3.5", "3.3.1", "3.3.3", "3.3.5", ...(consequential.length > 0 ? [] : ["3.3.4", "3.3.6"])]),
         // 送信ボタンだけのように、値を入力する欄がなければ、ラベルや説明を求める欄もない。
         ...(report.hasInputFields ? [] : ["3.3.2"]),
       ],
@@ -639,6 +642,7 @@ export async function checkPresentation(options: PresentationOptions): Promise<C
         hasMedia: report.hasMedia,
         hasFormControls: report.hasFormControls,
         hasInputFields: report.hasInputFields,
+        ...(consequential.length > 0 ? { consequentialActions: consequential } : {}),
         ...(pseudoHeadings.total > 0 ? { headingCandidates: pseudoHeadings.candidates, headingCandidatesTotal: pseudoHeadings.total, bodyText: pseudoHeadings.baseline } : {}),
       },
       ...(notes.length > 0 ? { notes } : {}),
