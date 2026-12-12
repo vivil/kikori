@@ -71,20 +71,30 @@
         "rules": []
       },
       "kikori": {
-        "status": "no_issue_found",
-        "outcome": "none",
+        "status": "fail",
+        "outcome": "fail",
         "checkedBy": [
           "axe",
           "reflow"
-        ]
+        ],
+        "finding": {
+          "severity": "fail",
+          "selector": "body > header > a",
+          "message": "In 18 of the 19 elements measured, text does not grow when the page is zoomed to 200% (the smallest grows to 100%). Text sized only by the viewport width (vw and similar) does not grow with zoom (WCAG failure F94). Use rem or similar so the text grows with zoom."
+        }
       },
       "experimental": {
-        "status": "no_issue_found",
-        "outcome": "none",
+        "status": "fail",
+        "outcome": "fail",
         "checkedBy": [
           "axe",
           "reflow"
-        ]
+        ],
+        "finding": {
+          "severity": "fail",
+          "selector": "body > header > a",
+          "message": "In 18 of the 19 elements measured, text does not grow when the page is zoomed to 200% (the smallest grows to 100%). Text sized only by the viewport width (vw and similar) does not grow with zoom (WCAG failure F94). Use rem or similar so the text grows with zoom."
+        }
       }
     },
     {
@@ -2201,18 +2211,28 @@
         "rules": []
       },
       "kikori": {
-        "status": "no_issue_found",
-        "outcome": "none",
+        "status": "fail",
+        "outcome": "fail",
         "checkedBy": [
           "keyboard_focus"
-        ]
+        ],
+        "finding": {
+          "severity": "fail",
+          "selector": "#main > ul > li:nth-of-type(16) > button",
+          "message": "When focus moves back to this element with Shift+Tab, the element is entirely hidden behind another element (body > header > p). Adjust with scroll-padding-top or similar so it does not go under a fixed header."
+        }
       },
       "experimental": {
-        "status": "no_issue_found",
-        "outcome": "none",
+        "status": "fail",
+        "outcome": "fail",
         "checkedBy": [
           "keyboard_focus"
-        ]
+        ],
+        "finding": {
+          "severity": "fail",
+          "selector": "#main > ul > li:nth-of-type(16) > button",
+          "message": "When focus moves back to this element with Shift+Tab, the element is entirely hidden behind another element (body > header > p). Adjust with scroll-padding-top or similar so it does not go under a fixed header."
+        }
       }
     },
     {
@@ -3391,7 +3411,7 @@
         "finding": {
           "severity": "fail",
           "selector": "#store",
-          "message": "Merely changing the value tried to move the page to http://127.0.0.1:40475/cases/3-2-2/fail-country-select-reloads-page.html?store=ie. Run this when a submit button is pressed, or tell users beforehand that the change will happen."
+          "message": "Merely changing the value tried to move the page to http://127.0.0.1:37167/cases/3-2-2/fail-country-select-reloads-page.html?store=ie. Run this when a submit button is pressed, or tell users beforehand that the change will happen."
         }
       },
       "experimental": {
@@ -3403,7 +3423,7 @@
         "finding": {
           "severity": "fail",
           "selector": "#store",
-          "message": "Merely changing the value tried to move the page to http://127.0.0.1:40475/cases/3-2-2/fail-country-select-reloads-page.html?store=ie. Run this when a submit button is pressed, or tell users beforehand that the change will happen."
+          "message": "Merely changing the value tried to move the page to http://127.0.0.1:37167/cases/3-2-2/fail-country-select-reloads-page.html?store=ie. Run this when a submit button is pressed, or tell users beforehand that the change will happen."
         }
       }
     },
@@ -3511,7 +3531,7 @@
         "finding": {
           "severity": "review",
           "selector": "#store",
-          "message": "Merely changing the value tried to move the page to http://127.0.0.1:40475/cases/3-2-2/pass-country-select-advised-beforehand.html?store=ie. The field has this description tied to it: \"Choosing a different country reloads this page with that country's prices and delivery options.\". If it tells users beforehand what changing the value does, this conforms. If not, run this when a submit button is pressed."
+          "message": "Merely changing the value tried to move the page to http://127.0.0.1:37167/cases/3-2-2/pass-country-select-advised-beforehand.html?store=ie. The field has this description tied to it: \"Choosing a different country reloads this page with that country's prices and delivery options.\". If it tells users beforehand what changing the value does, this conforms. If not, run this when a submit button is pressed."
         }
       },
       "experimental": {
@@ -3523,7 +3543,7 @@
         "finding": {
           "severity": "review",
           "selector": "#store",
-          "message": "Merely changing the value tried to move the page to http://127.0.0.1:40475/cases/3-2-2/pass-country-select-advised-beforehand.html?store=ie. The field has this description tied to it: \"Choosing a different country reloads this page with that country's prices and delivery options.\". If it tells users beforehand what changing the value does, this conforms. If not, run this when a submit button is pressed."
+          "message": "Merely changing the value tried to move the page to http://127.0.0.1:37167/cases/3-2-2/pass-country-select-advised-beforehand.html?store=ie. The field has this description tied to it: \"Choosing a different country reloads this page with that country's prices and delivery options.\". If it tells users beforehand what changing the value does, this conforms. If not, run this when a submit button is pressed."
         }
       }
     },
@@ -4578,7 +4598,7 @@
         "finding": {
           "severity": "review",
           "selector": "html",
-          "message": "Within 60 seconds of loading, a script moves the page to http://127.0.0.1:40475/cases/2-2-1/fail-script-redirect-after-10-seconds.html?page=new. If this is a time limit, a way to turn it off, adjust it or extend it is required."
+          "message": "Within 60 seconds of loading, a script moves the page to http://127.0.0.1:37167/cases/2-2-1/fail-script-redirect-after-10-seconds.html?page=new. If this is a time limit, a way to turn it off, adjust it or extend it is required."
         }
       }
     },
@@ -5785,10 +5805,10 @@
       },
       "kikori": {
         "expectedFail": 79,
-        "reported": 20,
+        "reported": 22,
         "flagged": 24,
         "judgment": 4,
-        "missed": 31,
+        "missed": 29,
         "expectedPass": 90,
         "falseAlarms": 0,
         "flaggedOnPass": 10,
@@ -5798,10 +5818,10 @@
       },
       "experimental": {
         "expectedFail": 79,
-        "reported": 24,
+        "reported": 26,
         "flagged": 32,
         "judgment": 5,
-        "missed": 18,
+        "missed": 16,
         "expectedPass": 90,
         "falseAlarms": 0,
         "flaggedOnPass": 13,
@@ -5827,10 +5847,10 @@
         },
         "kikori": {
           "expectedFail": 2,
-          "reported": 0,
+          "reported": 1,
           "flagged": 1,
           "judgment": 0,
-          "missed": 1,
+          "missed": 0,
           "expectedPass": 3,
           "falseAlarms": 0,
           "flaggedOnPass": 0,
@@ -5840,10 +5860,10 @@
         },
         "experimental": {
           "expectedFail": 2,
-          "reported": 0,
+          "reported": 1,
           "flagged": 1,
           "judgment": 0,
-          "missed": 1,
+          "missed": 0,
           "expectedPass": 3,
           "falseAlarms": 0,
           "flaggedOnPass": 0,
@@ -6237,10 +6257,10 @@
         },
         "kikori": {
           "expectedFail": 3,
-          "reported": 2,
+          "reported": 3,
           "flagged": 0,
           "judgment": 0,
-          "missed": 1,
+          "missed": 0,
           "expectedPass": 3,
           "falseAlarms": 0,
           "flaggedOnPass": 0,
@@ -6250,10 +6270,10 @@
         },
         "experimental": {
           "expectedFail": 3,
-          "reported": 2,
+          "reported": 3,
           "flagged": 0,
           "judgment": 0,
-          "missed": 1,
+          "missed": 0,
           "expectedPass": 3,
           "falseAlarms": 0,
           "flaggedOnPass": 0,

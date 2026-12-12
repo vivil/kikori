@@ -15,8 +15,8 @@ kikori runs axe-core as part of its own audit. The axe-core column therefore sho
 | | Reported as failing | Reported or flagged | Asks for a judgment | Missed | False alarms (of 90) |
 |---|---|---|---|---|---|
 | axe-core alone | 0 (0.0%) | 2 (2.5%) | 0 (0.0%) | 77 (97.5%) | 0 |
-| kikori | 20 (25.3%) | 44 (55.7%) | 4 (5.1%) | 31 (39.2%) | 0 |
-| kikori + experimental checks | 24 (30.4%) | 56 (70.9%) | 5 (6.3%) | 18 (22.8%) | 0 |
+| kikori | 22 (27.8%) | 46 (58.2%) | 4 (5.1%) | 29 (36.7%) | 0 |
+| kikori + experimental checks | 26 (32.9%) | 58 (73.4%) | 5 (6.3%) | 16 (20.3%) | 0 |
 
 "Flagged" means the tool pointed at the place and left the decision to a person. "Asks for a judgment" means kikori found no failure by itself and returned the criterion as `needs_judgment`, which hands the page to a model or a person without pointing at a place. Neither counts as right or wrong. The model's judgment was not measured here.
 
@@ -28,7 +28,7 @@ Each cell gives the pages expected to fail that the tool reported or flagged, ou
 |---|---|---|---|---|---|---|
 | 1.3.2 | A | 0 of 2 | 0 of 2 | 1 of 2 | 0 | 0 |
 | 1.4.2 | A | 2 of 3 | 2 of 3 | 2 of 3 | **1** | 0 |
-| 1.4.4 | AA | 0 of 2 | 1 of 2 | 1 of 2 | **1** | 0 |
+| 1.4.4 | AA | 0 of 2 | 2 of 2 | 2 of 2 | 0 | 0 |
 | 1.4.10 | AA | 0 of 3 | 2 of 3 | 2 of 3 | **1** | 0 |
 | 1.4.12 | AA | 0 of 2 | 2 of 2 | 2 of 2 | 0 | 0 |
 | 1.4.13 | AA | 0 of 3 | 2 of 3 | 2 of 3 | **1** | 0 |
@@ -41,7 +41,7 @@ Each cell gives the pages expected to fail that the tool reported or flagged, ou
 | 2.3.3 | AAA | 0 of 3 | 0 of 3 | 2 of 3 | **1** | 0 |
 | 2.4.3 | A | 0 of 3 | 2 of 3 | 2 of 3 | **1** | 0 |
 | 2.4.7 | AA | 0 of 3 | 3 of 3 | 3 of 3 | 0 | 0 |
-| 2.4.11 | AA | 0 of 3 | 2 of 3 | 2 of 3 | **1** | 0 |
+| 2.4.11 | AA | 0 of 3 | 3 of 3 | 3 of 3 | 0 | 0 |
 | 2.5.1 | A | 0 of 3 | 0 of 3 | 0 of 3 | **3** | 0 |
 | 2.5.2 | A | 0 of 3 | 3 of 3 | 3 of 3 | 0 | 0 |
 | 2.5.7 | AA | 0 of 3 | 2 of 3 | 2 of 3 | **1** | 0 |
@@ -57,18 +57,16 @@ Each cell gives the pages expected to fail that the tool reported or flagged, ou
 
 ## Missed pages and false alarms
 
-The 31 counted pages where kikori, with or without the experimental checks, missed a failure or reported one that is not there.
+The 29 counted pages where kikori, with or without the experimental checks, missed a failure or reported one that is not there.
 
 | Page | Expected | axe-core alone | kikori | kikori + experimental checks |
 |---|---|---|---|---|
-| [1.4.4-fail-viewport-unit-font-sizes](../benchmarks/operated/cases/1-4-4/fail-viewport-unit-font-sizes.html): Article text sized only in viewport units | fail | nothing (**missed**) | nothing (**missed**) | nothing (**missed**) |
 | [1.4.10-fail-content-hidden-when-narrow](../benchmarks/operated/cases/1-4-10/fail-content-hidden-when-narrow.html): Features and delivery details removed in the narrow layout | fail | nothing (**missed**) | nothing (**missed**) | nothing (**missed**) |
 | [1.4.13-fail-tooltip-times-out](../benchmarks/operated/cases/1-4-13/fail-tooltip-times-out.html): Tooltip closes by itself after 1.5 seconds | fail | nothing (**missed**) | nothing (**missed**) | nothing (**missed**) |
 | [2.1.1-fail-hover-only-submenu](../benchmarks/operated/cases/2-1-1/fail-hover-only-submenu.html): Department links shown only on mouse hover | fail | nothing (**missed**) | nothing (**missed**) | nothing (**missed**) |
 | [2.1.1-fail-mousedown-only-handler](../benchmarks/operated/cases/2-1-1/fail-mousedown-only-handler.html): Buttons whose action is bound to mousedown only | fail | nothing (**missed**) | nothing (**missed**) | nothing (**missed**) |
 | [2.2.2-fail-carousel-no-pause](../benchmarks/operated/cases/2-2-2/fail-carousel-no-pause.html): Offers carousel that auto-advances every 4 seconds with no pause | fail | nothing (**missed**) | nothing (**missed**) | nothing (**missed**) |
 | [2.4.3-fail-dialog-not-adjacent-in-focus-order](../benchmarks/operated/cases/2-4-3/fail-dialog-not-adjacent-in-focus-order.html): Delivery dialog that opens at the end of the focus order | fail | nothing (**missed**) | nothing (**missed**) | nothing (**missed**) |
-| [2.4.11-fail-tall-fixed-header-covers-items](../benchmarks/operated/cases/2-4-11/fail-tall-fixed-header-covers-items.html): Tall fixed header hides items when moving focus backwards | fail | nothing (**missed**) | nothing (**missed**) | nothing (**missed**) |
 | [2.5.1-fail-pinch-only-floor-plan](../benchmarks/operated/cases/2-5-1/fail-pinch-only-floor-plan.html): Floor plan that zooms only with a two-finger pinch | fail | nothing (**missed**) | nothing (**missed**) | nothing (**missed**) |
 | [2.5.1-fail-swipe-only-photo-gallery](../benchmarks/operated/cases/2-5-1/fail-swipe-only-photo-gallery.html): Property photo gallery changed only by swiping | fail | nothing (**missed**) | nothing (**missed**) | nothing (**missed**) |
 | [2.5.1-fail-swipe-to-archive-only](../benchmarks/operated/cases/2-5-1/fail-swipe-to-archive-only.html): Notifications archived only by swiping left | fail | nothing (**missed**) | nothing (**missed**) | nothing (**missed**) |
@@ -127,7 +125,7 @@ In the order of the success criteria. Only "missed" and "false alarm" are in bol
 | [1.4.2-pass-muted-autoplay-video-with-audio-track](../benchmarks/operated/cases/1-4-2/pass-muted-autoplay-video-with-audio-track.html): Autoplaying video has an audio track but is muted | pass | nothing (right) | nothing (right) | nothing (right) |
 | [1.4.2-pass-script-audio-with-pause-button-first-on-page](../benchmarks/operated/cases/1-4-2/pass-script-audio-with-pause-button-first-on-page.html): Script-played looping sound with a 'Pause background sound' button as the first control | pass | nothing (right) | nothing (right) | nothing (right) |
 | [1.4.4-fail-clipped-recipe-cards](../benchmarks/operated/cases/1-4-4/fail-clipped-recipe-cards.html): Recipe cards with fixed pixel height clip text when zoomed | fail | nothing (**missed**) | flagged (left open) | flagged (left open) |
-| [1.4.4-fail-viewport-unit-font-sizes](../benchmarks/operated/cases/1-4-4/fail-viewport-unit-font-sizes.html): Article text sized only in viewport units | fail | nothing (**missed**) | nothing (**missed**) | nothing (**missed**) |
+| [1.4.4-fail-viewport-unit-font-sizes](../benchmarks/operated/cases/1-4-4/fail-viewport-unit-font-sizes.html): Article text sized only in viewport units | fail | nothing (**missed**) | reported (right) | reported (right) |
 | [1.4.4-fail-zoom-disabled-meta-viewport](../benchmarks/operated/cases/1-4-4/fail-zoom-disabled-meta-viewport.html): Meta viewport disables user scaling (disputed) | fail | reported (right) | reported (right) | reported (right) |
 | [1.4.4-pass-min-height-recipe-cards](../benchmarks/operated/cases/1-4-4/pass-min-height-recipe-cards.html): Recipe cards with a minimum height grow with zoomed text | pass | nothing (right) | nothing (right) | nothing (right) |
 | [1.4.4-pass-pixel-font-sizes](../benchmarks/operated/cases/1-4-4/pass-pixel-font-sizes.html): Article with font sizes in px and a fluid layout | pass | nothing (right) | nothing (right) | nothing (right) |
@@ -208,7 +206,7 @@ In the order of the success criteria. Only "missed" and "false alarm" are in bol
 | [2.4.7-pass-outline-on-focus-visible-only](../benchmarks/operated/cases/2-4-7/pass-outline-on-focus-visible-only.html): Switches and links that show an outline only for keyboard focus | pass | nothing (right) | nothing (right) | nothing (right) |
 | [2.4.11-fail-fixed-basket-bar-covers-items](../benchmarks/operated/cases/2-4-11/fail-fixed-basket-bar-covers-items.html): Fixed basket bar hides the products behind it | fail | nothing (**missed**) | reported (right) | reported (right) |
 | [2.4.11-fail-fixed-summary-panel-covers-column](../benchmarks/operated/cases/2-4-11/fail-fixed-summary-panel-covers-column.html): Fixed booking summary panel covers the Extras checkboxes | fail | nothing (**missed**) | reported (right) | reported (right) |
-| [2.4.11-fail-tall-fixed-header-covers-items](../benchmarks/operated/cases/2-4-11/fail-tall-fixed-header-covers-items.html): Tall fixed header hides items when moving focus backwards | fail | nothing (**missed**) | nothing (**missed**) | nothing (**missed**) |
+| [2.4.11-fail-tall-fixed-header-covers-items](../benchmarks/operated/cases/2-4-11/fail-tall-fixed-header-covers-items.html): Tall fixed header hides items when moving focus backwards | fail | nothing (**missed**) | reported (right) | reported (right) |
 | [2.4.11-pass-fixed-bar-with-scroll-padding](../benchmarks/operated/cases/2-4-11/pass-fixed-bar-with-scroll-padding.html): Fixed basket bar with scroll-padding that keeps focus clear of it | pass | nothing (right) | nothing (right) | nothing (right) |
 | [2.4.11-pass-short-sticky-header-partial-cover](../benchmarks/operated/cases/2-4-11/pass-short-sticky-header-partial-cover.html): 40 px sticky header can only partly cover the 96 px class cards | pass | nothing (right) | nothing (right) | nothing (right) |
 | [2.4.11-pass-sticky-summary-in-own-column](../benchmarks/operated/cases/2-4-11/pass-sticky-summary-in-own-column.html): Booking summary that sticks within its own grid column | pass | nothing (right) | nothing (right) | nothing (right) |
