@@ -35,6 +35,10 @@ interface OverflowReport {
 const BASELINE = { width: 1280, height: 720 };
 const TEXT_LIMIT = 3000;
 const MAX_REPORTED = 20;
+/** 200% に拡大したときの文字の大きさの倍率が、これ未満なら要確認にする */
+const RESIZE_REVIEW = 1.8;
+/** これ以下なら、拡大しても大きくならないとみなして不適合にする */
+const RESIZE_FAIL = 1.1;
 
 export async function checkReflow(options: ReflowOptions): Promise<CheckResult> {
   assertSupported("check_reflow");
@@ -44,11 +48,13 @@ export async function checkReflow(options: ReflowOptions): Promise<CheckResult> 
     // 広い画面での状態を基準にして、狭めたときに新しく切れた文字だけを拾う。
     await page.evaluate((limit) => window.__kikori.collectText(limit), TEXT_LIMIT);
     const before = await page.evaluate(() => window.__kikori.measureText());
+    const sizesBefore = await page.evaluate(fontSizes);
 
     // 1.4.4: 200% に拡大した状態 (幅 640px) で、文字が切れていないか。もとから切れているものも含めて拾う。
     await page.setViewportSize({ width: BASELINE.width / 2, height: BASELINE.height / 2 });
     await page.waitForTimeout(200);
     const zoomed = await page.evaluate(() => window.__kikori.measureText());
+    const sizesZoomed = await page.evaluate(fontSizes);
 
     await page.setViewportSize(viewport);
     await page.waitForTimeout(300);
@@ -153,6 +159,44 @@ export async function checkReflow(options: ReflowOptions): Promise<CheckResult> 
       }
     }
 
+    // 1.4.4: 幅を半分にして 200% の拡大の代わりにしているので、拡大で大きくなる文字は、ここでの大きさが変わらない。
+    // 実際の拡大率は 2 × (幅 640px での大きさ) ÷ (幅 1280px での大きさ) で、ビューポートの単位 (vw など) だけで決めた文字は 1 倍のままになる (失敗例 F94)。
+    // 見出しなどは、狭い画面向けの指定 (メディアクエリ) で小さくなることがある。それだけでは不適合と言えないので、
+    // 不適合にするのは、測った文字の半分以上が拡大しても大きくならないとき、つまりページ全体の文字を画面の幅で決めているときだけにする。
+    const shrinking: { index: number; ratio: number }[] = [];
+    let measured = 0;
+    sizesZoomed.forEach((size, i) => {
+      const base = sizesBefore[i];
+      if (!base || !size || !before[i]?.visible || !zoomed[i]?.visible) return;
+      measured++;
+      const ratio = (2 * size) / base;
+      if (ratio < RESIZE_REVIEW) shrinking.push({ index: i, ratio });
+    });
+    if (shrinking.length > 0) {
+      shrinking.sort((a, b) => a.ratio - b.ratio);
+      const worst = shrinking[0]!.ratio;
+      const sample = shrinking.slice(0, 5);
+      const infos = await page.evaluate((indexes) => indexes.map((i) => window.__kikori.describe(window.__kikori.textElement(i)!)), sample.map((each) => each.index));
+      const unscaled = shrinking.filter((each) => each.ratio <= RESIZE_FAIL).length;
+      const fail = unscaled >= 3 && unscaled * 2 >= measured;
+      const shown = (ratio: number): string => `${Math.round(ratio * 100)}%`;
+      findings.push({
+        sc: SC.resizeText,
+        severity: fail ? "fail" : "review",
+        selector: infos[0]!.selector,
+        message: fail
+          ? tr(
+              `測った ${measured} 個の要素のうち ${unscaled} 個で、200% に拡大しても文字が大きくなりません (最も小さいもので ${shown(worst)})。文字の大きさを画面の幅 (vw など) だけで決めていると、拡大しても大きくなりません (WCAG の失敗例 F94)。rem などを使い、拡大に合わせて大きくなるようにしてください。`,
+              `In ${unscaled} of the ${measured} elements measured, text does not grow when the page is zoomed to 200% (the smallest grows to ${shown(worst)}). Text sized only by the viewport width (vw and similar) does not grow with zoom (WCAG failure F94). Use rem or similar so the text grows with zoom.`,
+            )
+          : tr(
+              `${shrinking.length} 個の要素で、200% に拡大しても、文字が 2 倍まで大きくなりません (最も小さいもので ${shown(worst)})。文字の大きさに画面の幅 (vw など) を混ぜていると、拡大の効きが弱くなります。200% まで読める大きさになるか、確認してください。`,
+              `In ${shrinking.length} elements, text does not grow to twice its size when the page is zoomed to 200% (the smallest grows to ${shown(worst)}). Text sized partly by the viewport width (vw and similar) grows less with zoom. Check that the text can be read at 200%.`,
+            ),
+        details: { count: shrinking.length, smallestGrowth: Number(worst.toFixed(2)), elements: infos.map((info, i) => ({ selector: info.selector, text: info.text, growth: Number(sample[i]!.ratio.toFixed(2)) })) },
+      });
+    }
+
     const notes: string[] = [];
     if (clippedWhenZoomed.length > MAX_REPORTED) {
       notes.push(
@@ -180,6 +224,11 @@ export async function checkReflow(options: ReflowOptions): Promise<CheckResult> 
       ...(notes.length > 0 ? { notes } : {}),
     };
   });
+}
+
+/** ブラウザ側で実行する。collectText で集めた要素の文字の大きさ (px) を、同じ並びで返す。 */
+function fontSizes(): number[] {
+  return window.__kikori.textElements.map((el) => (el.isConnected ? parseFloat(getComputedStyle(el).fontSize) || 0 : 0));
 }
 
 /** ブラウザ側で実行する。外側の変数は参照できない。 */

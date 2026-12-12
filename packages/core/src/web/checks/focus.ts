@@ -81,6 +81,8 @@ interface SequenceEntry {
 }
 
 const MAX_REPORTED = 20;
+/** Shift+Tab で戻りながら 2.4.11 を調べる回数の上限 */
+const MAX_BACKWARD_STEPS = 60;
 const MAX_FRAME_STEPS = 50;
 /** ブラウザが中に Tab の停止位置を作る要素 (日付の欄など) で、同じ要素にとどまることを許す回数 */
 const MAX_INNER_STEPS = 12;
@@ -347,6 +349,31 @@ export async function checkKeyboardFocus(options: FocusOptions): Promise<CheckRe
         // 移動した先のページでは検査を続けられない。
         notes.push(tr("フォーカスによってページの状況が変わったため、以降の検査を打ち切りました。", "Focus changed the context of the page, so the rest of the check was skipped."));
         return cutShort(["3.2.1"]);
+      }
+
+      // 2.4.11: 前へ進む Tab では、要素は画面の下から現れるので、上に固定した要素には隠れない。
+      // 上に固定した要素があるページだけ、Shift+Tab で戻りながら、全体が隠れる要素がないかを調べる。
+      if (completed) {
+        try {
+          const already = new Set(findings.filter((f) => f.sc.id === SC.focusNotObscured.id).map((f) => f.selector));
+          for (const hidden of await walkBackward(page, Math.min(sequence.length, MAX_BACKWARD_STEPS))) {
+            if (already.has(hidden.selector) || already.size >= MAX_REPORTED) continue;
+            already.add(hidden.selector);
+            findings.push({
+              sc: SC.focusNotObscured,
+              severity: "fail",
+              selector: hidden.selector,
+              message: tr(
+                `Shift+Tab で戻ってこの要素にフォーカスしたとき、要素の全体が別の要素 (${hidden.by}) に隠れています。固定ヘッダーなどの裏に入らないよう、scroll-padding-top などで調整してください。`,
+                `When focus moves back to this element with Shift+Tab, the element is entirely hidden behind another element (${hidden.by}). Adjust with scroll-padding-top or similar so it does not go under a fixed header.`,
+              ),
+              details: { text: hidden.text, obscuredBy: hidden.by, direction: "backward" },
+            });
+          }
+        } catch (error) {
+          await becauseMoved(error);
+          notes.push(tr("Shift+Tab で戻る間にページが別の文書へ移ったため、戻る向きでの隠れは調べていません。", "The page moved to another document while focus was moved back with Shift+Tab, so hiding in that direction was not checked."));
+        }
       }
 
       // addEventListener やフレームワーク経由で付けたクリックの処理も、onclick 属性と同じように扱う。
@@ -656,6 +683,59 @@ function recordFocusin(): void {
     },
     true,
   );
+}
+
+/**
+ * 上に固定した要素 (position: fixed か sticky で、画面の上半分にあるもの) があれば、Shift+Tab で戻りながら、
+ * フォーカスした要素の全体が別の要素に隠れていないかを調べる。前へ進んだ一巡のあと、フォーカスは文書の外にある。
+ */
+async function walkBackward(page: Page, steps: number): Promise<{ selector: string; text: string; by: string }[]> {
+  const pinnedOnTop = await page.evaluate(() => {
+    const vw = document.documentElement.clientWidth;
+    const vh = document.documentElement.clientHeight;
+    return Array.from(document.body.querySelectorAll("*")).some((el) => {
+      const position = getComputedStyle(el).position;
+      if (position !== "fixed" && position !== "sticky") return false;
+      const rect = el.getBoundingClientRect();
+      return rect.width >= vw * 0.5 && rect.height > 0 && rect.height < vh * 0.6 && rect.top < vh * 0.5;
+    });
+  });
+  if (!pinnedOnTop) return [];
+  const hidden: { selector: string; text: string; by: string }[] = [];
+  for (let step = 0; step < steps; step++) {
+    await page.keyboard.press("Shift+Tab");
+    await page.waitForTimeout(30);
+    const state = await page.evaluate(() => {
+      const el = document.activeElement;
+      if (!el || el === document.body || el === document.documentElement) return { done: true as const };
+      // 固定した要素そのものの中にある部品は、隠れる側ではない。
+      for (let cur: Element | null = el; cur; cur = cur.parentElement) {
+        const position = getComputedStyle(cur).position;
+        if (position === "fixed" || position === "sticky") return { done: false as const, hidden: null };
+      }
+      const rect = el.getBoundingClientRect();
+      const vw = document.documentElement.clientWidth;
+      const vh = document.documentElement.clientHeight;
+      if (rect.width < 1 || rect.height < 1 || rect.bottom <= 0 || rect.top >= vh) return { done: false as const, hidden: null };
+      let by: Element | null = null;
+      for (const fx of [0.1, 0.5, 0.9]) {
+        for (const fy of [0.1, 0.5, 0.9]) {
+          const x = rect.left + rect.width * fx;
+          const y = rect.top + rect.height * fy;
+          if (x < 0 || y < 0 || x >= vw || y >= vh) continue;
+          const hit = document.elementFromPoint(x, y);
+          if (!hit || hit === el || el.contains(hit) || hit.contains(el)) return { done: false as const, hidden: null };
+          by ??= hit;
+        }
+      }
+      if (!by) return { done: false as const, hidden: null };
+      const info = window.__kikori.describe(el);
+      return { done: false as const, hidden: { selector: info.selector, text: info.text, by: window.__kikori.selector(by) } };
+    });
+    if (state.done) break;
+    if (state.hidden) hidden.push(state.hidden);
+  }
+  return hidden;
 }
 
 interface FocusJump {
