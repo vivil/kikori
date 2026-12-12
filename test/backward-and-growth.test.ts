@@ -37,3 +37,20 @@ test("キーボード: tabindex と処理だけで作った、役割のない部
   assert.equal(at("#log"), undefined);
   assert.equal(at("#native"), undefined);
 });
+
+test("リフロー: 狭い幅で消えた文字を要確認にし、メニューのボタンが開く内容は除く", async () => {
+  const result = await checkReflow({ url: fixture("reflow-hidden-narrow.html") });
+  const lost = result.findings.filter((f) => f.sc.id === "1.4.10" && Array.isArray(f.details?.texts));
+  assert.equal(lost.length, 1);
+  assert.equal(lost[0]?.severity, "review");
+  const texts = (lost[0]?.details?.texts as { text: string }[]).map((t) => t.text).join(" ");
+  // 表の中身は、この幅でどこからも読めない。
+  assert.match(texts, /容量|消費電力/);
+  // メニューのボタンが aria-controls で指すナビは、開けば読めるので含めない。
+  assert.doesNotMatch(texts, /会社案内/);
+  assert.deepEqual(lost[0]?.details?.controls, ["メニュー"]);
+
+  // 狭い幅でも何も消えないページには、出さない。
+  const plain = await checkReflow({ url: fixture("good.html") });
+  assert.ok(!plain.findings.some((f) => Array.isArray(f.details?.texts)));
+});

@@ -136,6 +136,29 @@ export async function checkReflow(options: ReflowOptions): Promise<CheckResult> 
       }
     }
 
+    // 幅 1280px で見えていた文字が、幅 320px で見えなくなったもの。display: none で隠した内容は、切れた文字としては拾えない。
+    // メニューにたたんだナビのように、開く部品から読める内容は除く。開く部品は、aria-controls でその内容を指すか、
+    // aria-expanded を持ち、その部品の親がその内容を含むもの。除いたあとに残った文字は、ほかの手段で読めるかを機械的には決められないので、要確認にする。
+    const vanished: number[] = [];
+    after.forEach((m, i) => {
+      if (!m.visible && before[i]?.visible) vanished.push(i);
+    });
+    if (vanished.length > 0) {
+      const lost = await page.evaluate(findLostText, vanished);
+      if (lost.texts.length > 0) {
+        findings.push({
+          sc: SC.reflow,
+          severity: "review",
+          selector: lost.texts[0]!.selector,
+          message: tr(
+            `幅 ${viewport.width}px にすると、幅 1280px で見えていた文字が ${lost.count} 件、見えなくなります (例: 「${lost.texts[0]!.text}」)。同じ内容をほかの手段で読めるか確認してください。${lost.controls.length > 0 ? `この幅で見えるボタン: ${lost.controls.join("、")}` : "この幅で見えるボタンは見つかりませんでした。"}`,
+            `At ${viewport.width}px wide, ${lost.count} pieces of text that were visible at 1280px are no longer shown (for example "${lost.texts[0]!.text}"). Check that the same content can be read some other way. ${lost.controls.length > 0 ? `Buttons shown at this width: ${lost.controls.join(", ")}` : "No button is shown at this width."}`,
+          ),
+          details: { count: lost.count, texts: lost.texts, controls: lost.controls },
+        });
+      }
+    }
+
     const clippedWhenZoomed: number[] = [];
     zoomed.forEach((m, i) => {
       if (m.visible && m.clipped) clippedWhenZoomed.push(i);
@@ -232,6 +255,43 @@ function fontSizes(): number[] {
 }
 
 /** ブラウザ側で実行する。外側の変数は参照できない。 */
+interface LostText {
+  count: number;
+  texts: { selector: string; text: string }[];
+  controls: string[];
+}
+
+/** ブラウザ側で実行する。見えなくなった文字のうち、開く部品から読めないものと、この幅で見えるボタンの名前を返す。 */
+function findLostText(indexes: number[]): LostText {
+  const kikori = window.__kikori;
+  const toggles = [...document.querySelectorAll("[aria-controls], [aria-expanded], summary")].filter((el) => kikori.isVisible(el));
+  const opens = (el: Element): boolean =>
+    toggles.some((toggle) => {
+      const ids = (toggle.getAttribute("aria-controls") ?? "").split(/\s+/).filter(Boolean);
+      if (ids.some((id) => document.getElementById(id)?.contains(el))) return true;
+      if (toggle.matches("summary")) return toggle.parentElement?.contains(el) === true;
+      return toggle.hasAttribute("aria-expanded") && toggle.parentElement !== null && toggle.parentElement !== document.body && toggle.parentElement.contains(el);
+    });
+  const lost: Element[] = [];
+  for (const i of indexes) {
+    const el = kikori.textElement(i);
+    if (!el || !el.isConnected || el.closest("[aria-hidden='true']")) continue;
+    if (opens(el)) continue;
+    // 同じ文字が、この幅でほかの場所に見えていれば、読めるので除く。狭い画面向けに別の場所へ出し直す作りがある。
+    const text = (el.textContent ?? "").replace(/\s+/g, " ").trim();
+    if (text.length === 0) continue;
+    lost.push(el);
+  }
+  const visibleText = (document.body.innerText ?? "").replace(/\s+/g, " ");
+  const kept = lost.filter((el) => !visibleText.includes((el.textContent ?? "").replace(/\s+/g, " ").trim()));
+  const controls = [...document.querySelectorAll("button, [role='button'], summary")]
+    .filter((el) => kikori.isVisible(el))
+    .map((el) => (el.getAttribute("aria-label") ?? el.textContent ?? "").replace(/\s+/g, " ").trim())
+    .filter((name) => name.length > 0)
+    .slice(0, 6);
+  return { count: kept.length, texts: kept.slice(0, 6).map((el) => ({ selector: kikori.describe(el).selector, text: (el.textContent ?? "").replace(/\s+/g, " ").trim().slice(0, 80) })), controls };
+}
+
 function collectOverflow(): OverflowReport {
   const kikori = window.__kikori;
   const viewportWidth = document.documentElement.clientWidth;
