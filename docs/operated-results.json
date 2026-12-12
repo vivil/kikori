@@ -3173,18 +3173,28 @@
         "rules": []
       },
       "kikori": {
-        "status": "no_issue_found",
-        "outcome": "none",
+        "status": "fail",
+        "outcome": "fail",
         "checkedBy": [
           "keyboard_focus"
-        ]
+        ],
+        "finding": {
+          "severity": "fail",
+          "selector": "#which",
+          "message": "Merely moving focus to #which with Tab moved focus on to #street. Focus went into a dialog that was not open before. Focus alone must not change the context; wait for the user to act."
+        }
       },
       "experimental": {
-        "status": "no_issue_found",
-        "outcome": "none",
+        "status": "fail",
+        "outcome": "fail",
         "checkedBy": [
           "keyboard_focus"
-        ]
+        ],
+        "finding": {
+          "severity": "fail",
+          "selector": "#which",
+          "message": "Merely moving focus to #which with Tab moved focus on to #street. Focus went into a dialog that was not open before. Focus alone must not change the context; wait for the user to act."
+        }
       }
     },
     {
@@ -3203,18 +3213,28 @@
         "rules": []
       },
       "kikori": {
-        "status": "no_issue_found",
-        "outcome": "none",
+        "status": "fail",
+        "outcome": "fail",
         "checkedBy": [
           "keyboard_focus"
-        ]
+        ],
+        "finding": {
+          "severity": "fail",
+          "selector": "#ec",
+          "message": "Merely moving focus to #ec with Tab moved focus on to #conf. #ec was then removed from the page. The page title also changed from \"Register for the 10k - Riverside Runners\" to \"Entry received - Riverside Runners\". Focus alone must not change the context; wait for the user to act."
+        }
       },
       "experimental": {
-        "status": "no_issue_found",
-        "outcome": "none",
+        "status": "fail",
+        "outcome": "fail",
         "checkedBy": [
           "keyboard_focus"
-        ]
+        ],
+        "finding": {
+          "severity": "fail",
+          "selector": "#ec",
+          "message": "Merely moving focus to #ec with Tab moved focus on to #conf. #ec was then removed from the page. The page title also changed from \"Register for the 10k - Riverside Runners\" to \"Entry received - Riverside Runners\". Focus alone must not change the context; wait for the user to act."
+        }
       }
     },
     {
@@ -3233,18 +3253,28 @@
         "rules": []
       },
       "kikori": {
-        "status": "no_issue_found",
-        "outcome": "none",
+        "status": "review",
+        "outcome": "review",
         "checkedBy": [
           "keyboard_focus"
-        ]
+        ],
+        "finding": {
+          "severity": "review",
+          "selector": "#main > nav > ul > li:nth-of-type(2) > a",
+          "message": "Moving focus to #main > nav > ul > li:nth-of-type(2) > a with Tab moved focus on to #h-finances. The page title also changed from \"Summary - Annual report 2025\" to \"Finances - Annual report 2025\". If the content of the page was replaced or the user was taken somewhere else, that is a change of context. Check that moving focus alone does not change the context."
+        }
       },
       "experimental": {
-        "status": "no_issue_found",
-        "outcome": "none",
+        "status": "review",
+        "outcome": "review",
         "checkedBy": [
           "keyboard_focus"
-        ]
+        ],
+        "finding": {
+          "severity": "review",
+          "selector": "#main > nav > ul > li:nth-of-type(2) > a",
+          "message": "Moving focus to #main > nav > ul > li:nth-of-type(2) > a with Tab moved focus on to #h-finances. The page title also changed from \"Summary - Annual report 2025\" to \"Finances - Annual report 2025\". If the content of the page was replaced or the user was taken somewhere else, that is a change of context. Check that moving focus alone does not change the context."
+        }
       }
     },
     {
@@ -3361,7 +3391,7 @@
         "finding": {
           "severity": "fail",
           "selector": "#store",
-          "message": "Merely changing the value tried to move the page to http://127.0.0.1:41745/cases/3-2-2/fail-country-select-reloads-page.html?store=ie. Run this when a submit button is pressed, or tell users beforehand that the change will happen."
+          "message": "Merely changing the value tried to move the page to http://127.0.0.1:40475/cases/3-2-2/fail-country-select-reloads-page.html?store=ie. Run this when a submit button is pressed, or tell users beforehand that the change will happen."
         }
       },
       "experimental": {
@@ -3373,7 +3403,7 @@
         "finding": {
           "severity": "fail",
           "selector": "#store",
-          "message": "Merely changing the value tried to move the page to http://127.0.0.1:41745/cases/3-2-2/fail-country-select-reloads-page.html?store=ie. Run this when a submit button is pressed, or tell users beforehand that the change will happen."
+          "message": "Merely changing the value tried to move the page to http://127.0.0.1:40475/cases/3-2-2/fail-country-select-reloads-page.html?store=ie. Run this when a submit button is pressed, or tell users beforehand that the change will happen."
         }
       }
     },
@@ -3481,7 +3511,7 @@
         "finding": {
           "severity": "review",
           "selector": "#store",
-          "message": "Merely changing the value tried to move the page to http://127.0.0.1:41745/cases/3-2-2/pass-country-select-advised-beforehand.html?store=ie. The field has this description tied to it: \"Choosing a different country reloads this page with that country's prices and delivery options.\". If it tells users beforehand what changing the value does, this conforms. If not, run this when a submit button is pressed."
+          "message": "Merely changing the value tried to move the page to http://127.0.0.1:40475/cases/3-2-2/pass-country-select-advised-beforehand.html?store=ie. The field has this description tied to it: \"Choosing a different country reloads this page with that country's prices and delivery options.\". If it tells users beforehand what changing the value does, this conforms. If not, run this when a submit button is pressed."
         }
       },
       "experimental": {
@@ -3493,7 +3523,7 @@
         "finding": {
           "severity": "review",
           "selector": "#store",
-          "message": "Merely changing the value tried to move the page to http://127.0.0.1:41745/cases/3-2-2/pass-country-select-advised-beforehand.html?store=ie. The field has this description tied to it: \"Choosing a different country reloads this page with that country's prices and delivery options.\". If it tells users beforehand what changing the value does, this conforms. If not, run this when a submit button is pressed."
+          "message": "Merely changing the value tried to move the page to http://127.0.0.1:40475/cases/3-2-2/pass-country-select-advised-beforehand.html?store=ie. The field has this description tied to it: \"Choosing a different country reloads this page with that country's prices and delivery options.\". If it tells users beforehand what changing the value does, this conforms. If not, run this when a submit button is pressed."
         }
       }
     },
@@ -4548,7 +4578,7 @@
         "finding": {
           "severity": "review",
           "selector": "html",
-          "message": "Within 60 seconds of loading, a script moves the page to http://127.0.0.1:41745/cases/2-2-1/fail-script-redirect-after-10-seconds.html?page=new. If this is a time limit, a way to turn it off, adjust it or extend it is required."
+          "message": "Within 60 seconds of loading, a script moves the page to http://127.0.0.1:40475/cases/2-2-1/fail-script-redirect-after-10-seconds.html?page=new. If this is a time limit, a way to turn it off, adjust it or extend it is required."
         }
       }
     },
@@ -5755,10 +5785,10 @@
       },
       "kikori": {
         "expectedFail": 79,
-        "reported": 18,
-        "flagged": 23,
+        "reported": 20,
+        "flagged": 24,
         "judgment": 4,
-        "missed": 34,
+        "missed": 31,
         "expectedPass": 90,
         "falseAlarms": 0,
         "flaggedOnPass": 10,
@@ -5768,10 +5798,10 @@
       },
       "experimental": {
         "expectedFail": 79,
-        "reported": 22,
-        "flagged": 31,
+        "reported": 24,
+        "flagged": 32,
         "judgment": 5,
-        "missed": 21,
+        "missed": 18,
         "expectedPass": 90,
         "falseAlarms": 0,
         "flaggedOnPass": 13,
@@ -6412,10 +6442,10 @@
         },
         "kikori": {
           "expectedFail": 3,
-          "reported": 0,
-          "flagged": 0,
+          "reported": 2,
+          "flagged": 1,
           "judgment": 0,
-          "missed": 3,
+          "missed": 0,
           "expectedPass": 3,
           "falseAlarms": 0,
           "flaggedOnPass": 0,
@@ -6425,10 +6455,10 @@
         },
         "experimental": {
           "expectedFail": 3,
-          "reported": 0,
-          "flagged": 0,
+          "reported": 2,
+          "flagged": 1,
           "judgment": 0,
-          "missed": 3,
+          "missed": 0,
           "expectedPass": 3,
           "falseAlarms": 0,
           "flaggedOnPass": 0,

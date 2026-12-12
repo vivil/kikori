@@ -15,8 +15,8 @@ kikori runs axe-core as part of its own audit. The axe-core column therefore sho
 | | Reported as failing | Reported or flagged | Asks for a judgment | Missed | False alarms (of 90) |
 |---|---|---|---|---|---|
 | axe-core alone | 0 (0.0%) | 2 (2.5%) | 0 (0.0%) | 77 (97.5%) | 0 |
-| kikori | 18 (22.8%) | 41 (51.9%) | 4 (5.1%) | 34 (43.0%) | 0 |
-| kikori + experimental checks | 22 (27.8%) | 53 (67.1%) | 5 (6.3%) | 21 (26.6%) | 0 |
+| kikori | 20 (25.3%) | 44 (55.7%) | 4 (5.1%) | 31 (39.2%) | 0 |
+| kikori + experimental checks | 24 (30.4%) | 56 (70.9%) | 5 (6.3%) | 18 (22.8%) | 0 |
 
 "Flagged" means the tool pointed at the place and left the decision to a person. "Asks for a judgment" means kikori found no failure by itself and returned the criterion as `needs_judgment`, which hands the page to a model or a person without pointing at a place. Neither counts as right or wrong. The model's judgment was not measured here.
 
@@ -46,7 +46,7 @@ Each cell gives the pages expected to fail that the tool reported or flagged, ou
 | 2.5.2 | A | 0 of 3 | 3 of 3 | 3 of 3 | 0 | 0 |
 | 2.5.7 | AA | 0 of 3 | 2 of 3 | 2 of 3 | **1** | 0 |
 | 2.5.8 | AA | 0 of 3 | 3 of 3 | 3 of 3 | 0 | 0 |
-| 3.2.1 | A | 0 of 3 | 0 of 3 | 0 of 3 | **3** | 0 |
+| 3.2.1 | A | 0 of 3 | 3 of 3 | 3 of 3 | 0 | 0 |
 | 3.2.2 | A | 0 of 3 | 3 of 3 | 3 of 3 | 0 | 0 |
 | 3.3.1 | A | 0 of 3 | 0 of 3 | 3 of 3 | 0 | 0 |
 | 3.3.3 | AA | 0 of 2 | 0 of 2 | 0 of 2 | 0 | 0 |
@@ -57,7 +57,7 @@ Each cell gives the pages expected to fail that the tool reported or flagged, ou
 
 ## Missed pages and false alarms
 
-The 34 counted pages where kikori, with or without the experimental checks, missed a failure or reported one that is not there.
+The 31 counted pages where kikori, with or without the experimental checks, missed a failure or reported one that is not there.
 
 | Page | Expected | axe-core alone | kikori | kikori + experimental checks |
 |---|---|---|---|---|
@@ -73,9 +73,6 @@ The 34 counted pages where kikori, with or without the experimental checks, miss
 | [2.5.1-fail-swipe-only-photo-gallery](../benchmarks/operated/cases/2-5-1/fail-swipe-only-photo-gallery.html): Property photo gallery changed only by swiping | fail | nothing (**missed**) | nothing (**missed**) | nothing (**missed**) |
 | [2.5.1-fail-swipe-to-archive-only](../benchmarks/operated/cases/2-5-1/fail-swipe-to-archive-only.html): Notifications archived only by swiping left | fail | nothing (**missed**) | nothing (**missed**) | nothing (**missed**) |
 | [2.5.7-fail-playlist-reorder-drag-only](../benchmarks/operated/cases/2-5-7/fail-playlist-reorder-drag-only.html): Playlist reordered only by dragging a handle | fail | nothing (**missed**) | nothing (**missed**) | nothing (**missed**) |
-| [3.2.1-fail-focus-opens-modal-dialog](../benchmarks/operated/cases/3-2-1/fail-focus-opens-modal-dialog.html): Help link that opens a modal dialog as soon as it is focused | fail | nothing (**missed**) | nothing (**missed**) | nothing (**missed**) |
-| [3.2.1-fail-form-submits-when-field-focused](../benchmarks/operated/cases/3-2-1/fail-form-submits-when-field-focused.html): Registration form that submits when the last field gets focus | fail | nothing (**missed**) | nothing (**missed**) | nothing (**missed**) |
-| [3.2.1-fail-section-link-navigates-on-focus](../benchmarks/operated/cases/3-2-1/fail-section-link-navigates-on-focus.html): Report section links that navigate when they receive focus | fail | nothing (**missed**) | nothing (**missed**) | nothing (**missed**) |
 | [3.3.1-fail-error-icon-without-text-on-blur](../benchmarks/operated/cases/3-3-1/fail-error-icon-without-text-on-blur.html): Warning icon with no text appears beside a field when it is left | fail | nothing (**missed**) | nothing (**missed**) | flagged (left open) |
 | [3.3.1-fail-error-shown-by-colour-only](../benchmarks/operated/cases/3-3-1/fail-error-shown-by-colour-only.html): Invalid fields are marked only by a red border | fail | nothing (**missed**) | nothing (**missed**) | flagged (left open) |
 | [3.3.1-fail-generic-message-field-not-identified](../benchmarks/operated/cases/3-3-1/fail-generic-message-field-not-identified.html): Only a generic failure message, the field in error is not identified | fail | nothing (**missed**) | nothing (**missed**) | flagged (left open) |
@@ -239,9 +236,9 @@ In the order of the success criteria. Only "missed" and "false alarm" are in bol
 | [2.5.8-pass-inline-links-in-text](../benchmarks/operated/cases/2-5-8/pass-inline-links-in-text.html): Help page with links inside sentences | pass | nothing (right) | nothing (right) | nothing (right) |
 | [2.5.8-pass-native-checkboxes-user-agent-size](../benchmarks/operated/cases/2-5-8/pass-native-checkboxes-user-agent-size.html): Unstyled native checkboxes at the browser's default size | pass | nothing (right) | nothing (right) | nothing (right) |
 | [2.5.8-pass-small-toolbar-buttons-spaced](../benchmarks/operated/cases/2-5-8/pass-small-toolbar-buttons-spaced.html): 20 px toolbar buttons with 8 px between them | pass | nothing (right) | nothing (right) | nothing (right) |
-| [3.2.1-fail-focus-opens-modal-dialog](../benchmarks/operated/cases/3-2-1/fail-focus-opens-modal-dialog.html): Help link that opens a modal dialog as soon as it is focused | fail | nothing (**missed**) | nothing (**missed**) | nothing (**missed**) |
-| [3.2.1-fail-form-submits-when-field-focused](../benchmarks/operated/cases/3-2-1/fail-form-submits-when-field-focused.html): Registration form that submits when the last field gets focus | fail | nothing (**missed**) | nothing (**missed**) | nothing (**missed**) |
-| [3.2.1-fail-section-link-navigates-on-focus](../benchmarks/operated/cases/3-2-1/fail-section-link-navigates-on-focus.html): Report section links that navigate when they receive focus | fail | nothing (**missed**) | nothing (**missed**) | nothing (**missed**) |
+| [3.2.1-fail-focus-opens-modal-dialog](../benchmarks/operated/cases/3-2-1/fail-focus-opens-modal-dialog.html): Help link that opens a modal dialog as soon as it is focused | fail | nothing (**missed**) | reported (right) | reported (right) |
+| [3.2.1-fail-form-submits-when-field-focused](../benchmarks/operated/cases/3-2-1/fail-form-submits-when-field-focused.html): Registration form that submits when the last field gets focus | fail | nothing (**missed**) | reported (right) | reported (right) |
+| [3.2.1-fail-section-link-navigates-on-focus](../benchmarks/operated/cases/3-2-1/fail-section-link-navigates-on-focus.html): Report section links that navigate when they receive focus | fail | nothing (**missed**) | flagged (left open) | flagged (left open) |
 | [3.2.1-pass-combobox-suggestions-on-focus](../benchmarks/operated/cases/3-2-1/pass-combobox-suggestions-on-focus.html): Station field that lists recent stations when focused | pass | nothing (right) | nothing (right) | nothing (right) |
 | [3.2.1-pass-hint-shown-on-focus](../benchmarks/operated/cases/3-2-1/pass-hint-shown-on-focus.html): Form fields that show a help hint when focused | pass | nothing (right) | nothing (right) | nothing (right) |
 | [3.2.1-pass-tabs-activate-on-focus](../benchmarks/operated/cases/3-2-1/pass-tabs-activate-on-focus.html): Product tabs that show their panel when focused | pass | nothing (right) | nothing (right) | nothing (right) |
