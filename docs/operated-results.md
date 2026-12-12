@@ -15,8 +15,10 @@ kikori runs axe-core as part of its own audit. The axe-core column therefore sho
 | | Reported as failing | Reported or flagged | Asks for a judgment | Missed | False alarms (of 90) |
 |---|---|---|---|---|---|
 | axe-core alone | 0 (0.0%) | 2 (2.5%) | 0 (0.0%) | 77 (97.5%) | 0 |
-| kikori | 25 (31.6%) | 48 (60.8%) | 3 (3.8%) | 28 (35.4%) | 0 |
-| kikori + experimental checks | 26 (32.9%) | 59 (74.7%) | 5 (6.3%) | 15 (19.0%) | 0 |
+| kikori | 26 (32.9%) | 50 (63.3%) | 3 (3.8%) | 26 (32.9%) | 0 |
+| kikori + experimental checks | 27 (34.2%) | 62 (78.5%) | 5 (6.3%) | 12 (15.2%) | 0 |
+
+Time for one `audit_page` call, in seconds (kikori: median 8.9 s, longest 22.4 s; kikori + experimental checks: median 22.3 s, longest 50.4 s). 3 pages were audited at the same time, so a page audited alone takes less.
 
 "Flagged" means the tool pointed at the place and left the decision to a person. "Asks for a judgment" means kikori found no failure by itself and returned the criterion as `needs_judgment`, which hands the page to a model or a person without pointing at a place. Neither counts as right or wrong. The model's judgment was not measured here.
 
@@ -31,12 +33,12 @@ Each cell gives the pages expected to fail that the tool reported or flagged, ou
 | 1.4.4 | AA | 0 of 2 | 2 of 2 | 2 of 2 | 0 | 0 |
 | 1.4.10 | AA | 0 of 3 | 2 of 3 | 2 of 3 | **1** | 0 |
 | 1.4.12 | AA | 0 of 2 | 2 of 2 | 2 of 2 | 0 | 0 |
-| 1.4.13 | AA | 0 of 3 | 2 of 3 | 2 of 3 | **1** | 0 |
+| 1.4.13 | AA | 0 of 3 | 3 of 3 | 3 of 3 | 0 | 0 |
 | 2.1.1 | A | 0 of 3 | 1 of 3 | 1 of 3 | **2** | 0 |
 | 2.1.2 | A | 0 of 3 | 3 of 3 | 3 of 3 | 0 | 0 |
 | 2.1.4 | A | 0 of 3 | 3 of 3 | 3 of 3 | 0 | 0 |
-| 2.2.1 | A | 0 of 3 | 0 of 3 | 2 of 3 | **1** | 0 |
-| 2.2.2 | A | 0 of 3 | 2 of 3 | 2 of 3 | **1** | 0 |
+| 2.2.1 | A | 0 of 3 | 0 of 3 | 3 of 3 | 0 | 0 |
+| 2.2.2 | A | 0 of 3 | 3 of 3 | 3 of 3 | 0 | 0 |
 | 2.3.1 | A | 0 of 3 | 3 of 3 | 3 of 3 | 0 | 0 |
 | 2.3.3 | AAA | 0 of 3 | 0 of 3 | 2 of 3 | **1** | 0 |
 | 2.4.3 | A | 0 of 3 | 2 of 3 | 2 of 3 | **1** | 0 |
@@ -57,15 +59,13 @@ Each cell gives the pages expected to fail that the tool reported or flagged, ou
 
 ## Missed pages and false alarms
 
-The 28 counted pages where kikori, with or without the experimental checks, missed a failure or reported one that is not there.
+The 26 counted pages where kikori, with or without the experimental checks, missed a failure or reported one that is not there.
 
 | Page | Expected | axe-core alone | kikori | kikori + experimental checks |
 |---|---|---|---|---|
 | [1.4.10-fail-content-hidden-when-narrow](../benchmarks/operated/cases/1-4-10/fail-content-hidden-when-narrow.html): Features and delivery details removed in the narrow layout | fail | nothing (**missed**) | nothing (**missed**) | nothing (**missed**) |
-| [1.4.13-fail-tooltip-times-out](../benchmarks/operated/cases/1-4-13/fail-tooltip-times-out.html): Tooltip closes by itself after 1.5 seconds | fail | nothing (**missed**) | nothing (**missed**) | nothing (**missed**) |
 | [2.1.1-fail-hover-only-submenu](../benchmarks/operated/cases/2-1-1/fail-hover-only-submenu.html): Department links shown only on mouse hover | fail | nothing (**missed**) | nothing (**missed**) | nothing (**missed**) |
 | [2.1.1-fail-mousedown-only-handler](../benchmarks/operated/cases/2-1-1/fail-mousedown-only-handler.html): Buttons whose action is bound to mousedown only | fail | nothing (**missed**) | nothing (**missed**) | nothing (**missed**) |
-| [2.2.2-fail-carousel-no-pause](../benchmarks/operated/cases/2-2-2/fail-carousel-no-pause.html): Offers carousel that auto-advances every 4 seconds with no pause | fail | nothing (**missed**) | nothing (**missed**) | nothing (**missed**) |
 | [2.4.3-fail-dialog-not-adjacent-in-focus-order](../benchmarks/operated/cases/2-4-3/fail-dialog-not-adjacent-in-focus-order.html): Delivery dialog that opens at the end of the focus order | fail | nothing (**missed**) | nothing (**missed**) | nothing (**missed**) |
 | [2.5.1-fail-pinch-only-floor-plan](../benchmarks/operated/cases/2-5-1/fail-pinch-only-floor-plan.html): Floor plan that zooms only with a two-finger pinch | fail | nothing (**missed**) | nothing (**missed**) | nothing (**missed**) |
 | [2.5.1-fail-swipe-only-photo-gallery](../benchmarks/operated/cases/2-5-1/fail-swipe-only-photo-gallery.html): Property photo gallery changed only by swiping | fail | nothing (**missed**) | nothing (**missed**) | nothing (**missed**) |
@@ -79,7 +79,7 @@ The 28 counted pages where kikori, with or without the experimental checks, miss
 | [3.3.4-fail-bank-transfer-sent-immediately](../benchmarks/operated/cases/3-3-4/fail-bank-transfer-sent-immediately.html): Bank payment is sent on a single submit with no check, review or undo | fail | nothing (**missed**) | nothing (**missed**) | asks for a judgment (left open) |
 | [3.3.4-fail-saved-address-deleted-on-one-click](../benchmarks/operated/cases/3-3-4/fail-saved-address-deleted-on-one-click.html): Stored address is deleted permanently by one click with no confirmation or undo | fail | nothing (**missed**) | nothing (**missed**) | nothing (**missed**) |
 | [3.3.4-fail-test-answers-submitted-with-no-review](../benchmarks/operated/cases/3-3-4/fail-test-answers-submitted-with-no-review.html): Test responses are recorded finally on one click, even when unanswered | fail | nothing (**missed**) | nothing (**missed**) | asks for a judgment (left open) |
-| [2.2.1-fail-extend-warning-only-5-seconds-before-expiry](../benchmarks/operated/cases/2-2-1/fail-extend-warning-only-5-seconds-before-expiry.html): Seat hold can be extended, but the warning comes only 5 seconds before expiry | fail | nothing (**missed**) | nothing (**missed**) | nothing (**missed**) |
+| [2.2.1-fail-extend-warning-only-5-seconds-before-expiry](../benchmarks/operated/cases/2-2-1/fail-extend-warning-only-5-seconds-before-expiry.html): Seat hold can be extended, but the warning comes only 5 seconds before expiry | fail | nothing (**missed**) | nothing (**missed**) | flagged (left open) |
 | [2.2.1-fail-script-redirect-after-10-seconds](../benchmarks/operated/cases/2-2-1/fail-script-redirect-after-10-seconds.html): Script redirects to another page after 10 seconds with no way to stop it | fail | nothing (**missed**) | nothing (**missed**) | flagged (left open) |
 | [2.2.1-fail-session-ends-after-15-seconds-without-warning](../benchmarks/operated/cases/2-2-1/fail-session-ends-after-15-seconds-without-warning.html): Session ends 15 seconds after load with no warning and no way to extend | fail | nothing (**missed**) | nothing (**missed**) | flagged (left open) |
 | [2.3.3-fail-hover-card-zoom-and-tilt-ignores-reduced-motion](../benchmarks/operated/cases/2-3-3/fail-hover-card-zoom-and-tilt-ignores-reduced-motion.html): Cards lift, zoom and tilt on hover or focus with no way to disable it | fail | nothing (**missed**) | nothing (**missed**) | flagged (left open) |
@@ -143,7 +143,7 @@ In the order of the success criteria. Only "missed" and "false alarm" are in bol
 | [1.4.12-pass-rounded-cards-overflow-hidden](../benchmarks/operated/cases/1-4-12/pass-rounded-cards-overflow-hidden.html): Rounded cards that use overflow: hidden with automatic height | pass | nothing (right) | nothing (right) | nothing (right) |
 | [1.4.13-fail-tooltip-not-dismissible](../benchmarks/operated/cases/1-4-13/fail-tooltip-not-dismissible.html): Tooltip covering the next field cannot be dismissed with Escape | fail | nothing (**missed**) | flagged (left open) | flagged (left open) |
 | [1.4.13-fail-tooltip-not-hoverable](../benchmarks/operated/cases/1-4-13/fail-tooltip-not-hoverable.html): Tooltip disappears when the pointer moves onto it | fail | nothing (**missed**) | reported (right) | reported (right) |
-| [1.4.13-fail-tooltip-times-out](../benchmarks/operated/cases/1-4-13/fail-tooltip-times-out.html): Tooltip closes by itself after 1.5 seconds | fail | nothing (**missed**) | nothing (**missed**) | nothing (**missed**) |
+| [1.4.13-fail-tooltip-times-out](../benchmarks/operated/cases/1-4-13/fail-tooltip-times-out.html): Tooltip closes by itself after 1.5 seconds | fail | nothing (**missed**) | reported (right) | reported (right) |
 | [1.4.13-pass-dropdown-menu-compliant](../benchmarks/operated/cases/1-4-13/pass-dropdown-menu-compliant.html): Navigation dropdowns that open on hover and focus and close with Escape | pass | nothing (right) | nothing (right) | nothing (right) |
 | [1.4.13-pass-native-title-tooltips](../benchmarks/operated/cases/1-4-13/pass-native-title-tooltips.html): Abbreviations with browser title tooltips | pass | nothing (right) | nothing (right) | nothing (right) |
 | [1.4.13-pass-tooltip-compliant](../benchmarks/operated/cases/1-4-13/pass-tooltip-compliant.html): Tooltip that is dismissible, hoverable and persistent | pass | nothing (right) | nothing (right) | nothing (right) |
@@ -165,18 +165,18 @@ In the order of the success criteria. Only "missed" and "false alarm" are in bol
 | [2.1.4-pass-inbox-shortcuts-can-be-turned-off](../benchmarks/operated/cases/2-1-4/pass-inbox-shortcuts-can-be-turned-off.html): Mail shortcuts that a setting turns off | pass | nothing (right) | flagged (left open) | flagged (left open) |
 | [2.1.4-pass-listbox-type-ahead-on-focus](../benchmarks/operated/cases/2-1-4/pass-listbox-type-ahead-on-focus.html): Country list with letter type-ahead only while it has focus | pass | nothing (right) | nothing (right) | nothing (right) |
 | [2.1.4-pass-modifier-key-shortcuts](../benchmarks/operated/cases/2-1-4/pass-modifier-key-shortcuts.html): Compose form with Ctrl+Enter and Ctrl+S shortcuts | pass | nothing (right) | nothing (right) | nothing (right) |
-| [2.2.1-fail-extend-warning-only-5-seconds-before-expiry](../benchmarks/operated/cases/2-2-1/fail-extend-warning-only-5-seconds-before-expiry.html): Seat hold can be extended, but the warning comes only 5 seconds before expiry | fail | nothing (**missed**) | nothing (**missed**) | nothing (**missed**) |
+| [2.2.1-fail-extend-warning-only-5-seconds-before-expiry](../benchmarks/operated/cases/2-2-1/fail-extend-warning-only-5-seconds-before-expiry.html): Seat hold can be extended, but the warning comes only 5 seconds before expiry | fail | nothing (**missed**) | nothing (**missed**) | flagged (left open) |
 | [2.2.1-fail-script-redirect-after-10-seconds](../benchmarks/operated/cases/2-2-1/fail-script-redirect-after-10-seconds.html): Script redirects to another page after 10 seconds with no way to stop it | fail | nothing (**missed**) | nothing (**missed**) | flagged (left open) |
 | [2.2.1-fail-session-ends-after-15-seconds-without-warning](../benchmarks/operated/cases/2-2-1/fail-session-ends-after-15-seconds-without-warning.html): Session ends 15 seconds after load with no warning and no way to extend | fail | nothing (**missed**) | nothing (**missed**) | flagged (left open) |
 | [2.2.1-pass-live-auction-countdown-real-time-exception](../benchmarks/operated/cases/2-2-1/pass-live-auction-countdown-real-time-exception.html): Live auction lot closes after a 20 second countdown (real-time exception) | pass | nothing (right) | nothing (right) | nothing (right) |
 | [2.2.1-pass-session-warning-with-extend-25-seconds](../benchmarks/operated/cases/2-2-1/pass-session-warning-with-extend-25-seconds.html): Session timeout warns 25 seconds before expiry and can be extended without limit | pass | nothing (right) | nothing (right) | flagged (left open) |
 | [2.2.1-pass-sign-out-after-21-hours](../benchmarks/operated/cases/2-2-1/pass-sign-out-after-21-hours.html): Script signs the user out after 21 hours (20 hour exception) | pass | nothing (right) | nothing (right) | nothing (right) |
 | [2.2.1-pass-timer-can-be-turned-off-before-starting](../benchmarks/operated/cases/2-2-1/pass-timer-can-be-turned-off-before-starting.html): Quiz time limit can be turned off before the quiz starts | pass | nothing (right) | nothing (right) | nothing (right) |
-| [2.2.2-fail-carousel-no-pause](../benchmarks/operated/cases/2-2-2/fail-carousel-no-pause.html): Offers carousel that auto-advances every 4 seconds with no pause | fail | nothing (**missed**) | nothing (**missed**) | nothing (**missed**) |
+| [2.2.2-fail-carousel-no-pause](../benchmarks/operated/cases/2-2-2/fail-carousel-no-pause.html): Offers carousel that auto-advances every 4 seconds with no pause | fail | nothing (**missed**) | flagged (left open) | flagged (left open) |
 | [2.2.2-fail-live-prices-no-pause](../benchmarks/operated/cases/2-2-2/fail-live-prices-no-pause.html): Share price table that refreshes every 2 seconds with no pause | fail | nothing (**missed**) | flagged (left open) | flagged (left open) |
 | [2.2.2-fail-scrolling-news-ticker](../benchmarks/operated/cases/2-2-2/fail-scrolling-news-ticker.html): Headline ticker that scrolls forever with no pause | fail | nothing (**missed**) | flagged (left open) | flagged (left open) |
 | [2.2.2-pass-animation-under-five-seconds](../benchmarks/operated/cases/2-2-2/pass-animation-under-five-seconds.html): Delivery van animation that plays once for 3 seconds | pass | nothing (right) | nothing (right) | nothing (right) |
-| [2.2.2-pass-carousel-with-pause](../benchmarks/operated/cases/2-2-2/pass-carousel-with-pause.html): Auto-advancing carousel with a Pause button | pass | nothing (right) | nothing (right) | nothing (right) |
+| [2.2.2-pass-carousel-with-pause](../benchmarks/operated/cases/2-2-2/pass-carousel-with-pause.html): Auto-advancing carousel with a Pause button | pass | nothing (right) | flagged (left open) | flagged (left open) |
 | [2.2.2-pass-live-prices-with-pause](../benchmarks/operated/cases/2-2-2/pass-live-prices-with-pause.html): Auto-updating price table with a Pause updates button | pass | nothing (right) | flagged (left open) | flagged (left open) |
 | [2.3.1-fail-canvas-strobe-white-on-dark](../benchmarks/operated/cases/2-3-1/fail-canvas-strobe-white-on-dark.html): Canvas redraws a full-width lightning strobe about six times a second | fail | nothing (**missed**) | reported (right) | reported (right) |
 | [2.3.1-fail-css-animation-large-banner-5-flashes-per-second](../benchmarks/operated/cases/2-3-1/fail-css-animation-large-banner-5-flashes-per-second.html): Large banner flashes black/white five times a second by CSS animation | fail | nothing (**missed**) | reported (right) | reported (right) |
