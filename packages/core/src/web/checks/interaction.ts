@@ -1026,6 +1026,73 @@ export function newWindowFindings(openedOnLoad: { url: string }[], links: (Eleme
   return findings;
 }
 
+interface InputTarget {
+  kind: string;
+  info: ElementInfo;
+  mark: string;
+  /** 文字の欄に入れる値 */
+  value: string;
+  /** aria-describedby などで欄に結び付いた説明 */
+  described: string;
+}
+
+/** 値を変える前と後で比べる、ページの様子 */
+interface Scene {
+  title: string;
+  heading: string;
+  controlPresent: boolean;
+  /** フォーカスがある要素。操作した欄か、ページの本体なら null */
+  focus: ElementInfo | null;
+}
+
+async function sceneOf(page: Page, mark: string): Promise<Scene> {
+  return page.evaluate((mark) => {
+    const control = document.querySelector(`[data-kikori-probe="${mark}"]`);
+    const active = document.activeElement;
+    const focusElsewhere = active && active !== document.body && active !== document.documentElement && active !== control && !(control?.contains(active) ?? false);
+    return {
+      title: document.title.trim(),
+      heading: (document.querySelector("h1")?.textContent ?? "").replace(/\s+/g, " ").trim(),
+      controlPresent: control !== null,
+      focus: focusElsewhere ? window.__kikori.describe(active) : null,
+    };
+  }, mark);
+}
+
+/**
+ * ページの内容が入れ替わったことを示す変化。タイトル、最初の h1、操作した欄があるか、のどれかが変わったときだけ返す。
+ * フォーカスが動いただけの場合は返さない。次の欄へ自動で進む入力欄などで、要確認が増えすぎるため。
+ */
+function sceneChange(before: Scene, after: Scene): { ja: string; en: string; controlGone: boolean; details: Record<string, unknown> } | null {
+  const ja: string[] = [];
+  const en: string[] = [];
+  if (before.title !== after.title) {
+    ja.push(`ページのタイトルが「${before.title}」から「${after.title}」に変わりました`);
+    en.push(`the page title changed from "${before.title}" to "${after.title}"`);
+  }
+  if (before.heading !== after.heading) {
+    ja.push(after.heading ? `最初の見出しが「${before.heading}」から「${after.heading}」に変わりました` : `見出し「${before.heading}」がなくなりました`);
+    en.push(after.heading ? `the first heading changed from "${before.heading}" to "${after.heading}"` : `the heading "${before.heading}" disappeared`);
+  }
+  const controlGone = before.controlPresent && !after.controlPresent;
+  if (controlGone) {
+    ja.push("操作した欄がページから消えました");
+    en.push("the field that was changed disappeared from the page");
+  }
+  if (ja.length === 0) return null;
+  const moved = after.focus && after.focus.selector !== before.focus?.selector ? after.focus : null;
+  if (moved) {
+    ja.push(`フォーカスが ${moved.selector} へ移されました`);
+    en.push(`focus was moved to ${moved.selector}`);
+  }
+  return {
+    ja: ja.join("。また、"),
+    en: en.join("; "),
+    controlGone,
+    details: { titleBefore: before.title, titleAfter: after.title, headingBefore: before.heading, headingAfter: after.heading, controlGone, ...(moved ? { focusMovedTo: moved.selector } : {}) },
+  };
+}
+
 /** 値を変えた処理が受けるイベント。チェックボックスは押して切り替えるので、click も含める。 */
 const VALUE_EVENTS = new Set(["input", "change", "click", "keydown", "keypress", "keyup"]);
 
@@ -1033,17 +1100,46 @@ async function probeInputs(page: Page, hold: NavigationHold, popupCount: () => n
   const navigations: NavigationAttempt[] = hold.attempts;
   const findings: Finding[] = [];
   const notes: string[] = [];
-  const mark = (): Promise<{ kind: string; info: ElementInfo; mark: string }[]> =>
+  const mark = (): Promise<InputTarget[]> =>
     page.evaluate((max) => {
       const kikori = window.__kikori;
-      const pick = (selector: string, kind: string): { kind: string; info: ElementInfo; mark: string }[] =>
+      const clean = (text: string | null | undefined): string => (text ?? "").replace(/\s+/g, " ").trim();
+      /** aria-describedby と aria-description で欄に結び付いた説明。ラジオボタンなどは、まとめる fieldset や radiogroup の説明も含める。 */
+      const described = (el: Element): string => {
+        const owners = [el, el.closest("fieldset, [role='radiogroup'], [role='group']")].filter((each): each is Element => each !== null);
+        const texts: string[] = [];
+        for (const owner of owners) {
+          for (const id of (owner.getAttribute("aria-describedby") ?? "").split(/\s+/).filter(Boolean)) texts.push(clean(document.getElementById(id)?.textContent));
+          texts.push(clean(owner.getAttribute("aria-description")));
+        }
+        return texts.filter(Boolean).join(" ");
+      };
+      /**
+       * 文字の欄に入れる値。欄の種類、inputmode、autocomplete、maxlength、pattern から、欄が受け付けそうな値を決める。
+       * 受け付ける値でなければ、値が決まったときに動く処理 (最後の桁で送信するなど) が動かない。
+       */
+      const fit = (el: HTMLInputElement): string => {
+        const type = (el.getAttribute("type") ?? "text").toLowerCase();
+        const auto = (el.getAttribute("autocomplete") ?? "").toLowerCase();
+        const mode = (el.getAttribute("inputmode") ?? "").toLowerCase();
+        const pattern = el.getAttribute("pattern") ?? "";
+        if (type === "email" || /\bemail\b/.test(auto)) return "name@example.com";
+        if (type === "url" || /\burl\b/.test(auto)) return "https://example.com/";
+        if (/\bcc-exp\b/.test(auto)) return "12/30";
+        const counted = /^(?:\\d|\[0-9\])\{(\d+)(?:,(\d*))?\}$/.exec(pattern);
+        const numeric = counted !== null || type === "number" || type === "tel" || ["numeric", "decimal", "tel"].includes(mode) || /\bcc-(?:number|csc)\b|\btel\b|postal-code|one-time-code/.test(auto);
+        if (!numeric) return "a";
+        const length = el.maxLength > 0 ? el.maxLength : counted ? Number(counted[1]) : /\bcc-number\b/.test(auto) ? 16 : /\bcc-csc\b/.test(auto) ? 3 : /\btel\b/.test(auto) || type === "tel" ? 10 : 4;
+        return "1234567890".repeat(Math.ceil(length / 10)).slice(0, Math.min(length, 32));
+      };
+      const pick = (selector: string, kind: string): InputTarget[] =>
         Array.from(document.querySelectorAll<HTMLInputElement>(selector))
           .filter((el) => !el.disabled && (kikori.isVisible(el) || (el.labels?.length ?? 0) > 0))
           .slice(0, max)
           .map((el, i) => {
             const mark = `${kind}-${i}`;
             el.setAttribute("data-kikori-probe", mark);
-            return { kind, info: kikori.describe(el), mark };
+            return { kind, info: kikori.describe(el), mark, value: kind === "text" ? fit(el) : "", described: described(el) };
           });
       return [
         ...pick("select", "select"),
@@ -1083,6 +1179,7 @@ async function probeInputs(page: Page, hold: NavigationHold, popupCount: () => n
     const popupBefore = popupCount();
     const documentsBefore = documents;
     const urlBefore = page.url();
+    const scene = await sceneOf(page, target.mark).catch(() => null);
     let destroyed = false;
     let acted = false;
     let focusMoved = { navigated: false, opened: false, left: false };
@@ -1117,9 +1214,13 @@ async function probeInputs(page: Page, hold: NavigationHold, popupCount: () => n
         focusMoved = moved(navBefore, popupBefore, documentsBefore);
         urlOnFocus = page.url();
         if (!any(focusMoved)) {
-          await page.keyboard.type("a");
+          await page.keyboard.type(target.value);
           // 多くの入力欄は、フォーカスが外れた時点で change イベントを出す。
-          await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+          // 入力の処理がフォーカスを別の要素へ移していたら、その移動を残すため、外さない。
+          await page.evaluate((mark) => {
+            const active = document.activeElement as HTMLElement | null;
+            if (active?.getAttribute("data-kikori-probe") === mark) active.blur();
+          }, target.mark);
         }
       }
     } catch (error) {
@@ -1154,13 +1255,29 @@ async function probeInputs(page: Page, hold: NavigationHold, popupCount: () => n
     if (onBlur) findings.push(...movedOnBlur(target.info, onBlur.url, urlBefore));
     const openedOnValue = after.opened && !focusMoved.opened;
     if (onValue || openedOnValue) {
-      findings.push({
-        sc: SC.onInput,
-        severity: "fail",
-        selector: target.info.selector,
-        message: tr(`値を変えただけで、${openedOnValue ? "新しいウィンドウが開きました" : `ページが ${onValue!.url} へ移動しようとしました`}。送信ボタンを押したときに実行するか、変化が起きることを事前に知らせてください。`, `Merely changing the value ${openedOnValue ? "opened a new window" : `tried to move the page to ${onValue!.url}`}. Run this when a submit button is pressed, or tell users beforehand that the change will happen.`),
-        details: { text: target.info.text, ...(onValue ? { movedTo: onValue } : {}) },
-      });
+      const whatJa = openedOnValue ? "新しいウィンドウが開きました" : `ページが ${onValue!.url} へ移動しようとしました`;
+      const whatEn = openedOnValue ? "opened a new window" : `tried to move the page to ${onValue!.url}`;
+      // 欄に説明が結び付いていれば、変化を事前に知らせているかもしれない (達成方法 G13)。説明の中身は機械では確かめられないので、要確認にする。
+      findings.push(
+        target.described
+          ? {
+              sc: SC.onInput,
+              severity: "review",
+              selector: target.info.selector,
+              message: tr(
+                `値を変えただけで、${whatJa}。この欄には「${target.described}」という説明が結び付いています。この説明が、値を変えると何が起きるかを事前に知らせていれば、適合します。知らせていなければ、送信ボタンを押したときに実行してください。`,
+                `Merely changing the value ${whatEn}. The field has this description tied to it: "${target.described}". If it tells users beforehand what changing the value does, this conforms. If not, run this when a submit button is pressed.`,
+              ),
+              details: { text: target.info.text, description: target.described, ...(onValue ? { movedTo: onValue } : {}) },
+            }
+          : {
+              sc: SC.onInput,
+              severity: "fail",
+              selector: target.info.selector,
+              message: tr(`値を変えただけで、${whatJa}。送信ボタンを押したときに実行するか、変化が起きることを事前に知らせてください。`, `Merely changing the value ${whatEn}. Run this when a submit button is pressed, or tell users beforehand that the change will happen.`),
+              details: { text: target.info.text, ...(onValue ? { movedTo: onValue } : {}) },
+            },
+      );
     }
     const explained = focusMoved.opened || onFocus !== undefined || onBlur !== undefined || onValue !== undefined || openedOnValue;
     if (!explained && (attempts.length > 0 || left)) {
@@ -1202,10 +1319,34 @@ async function probeInputs(page: Page, hold: NavigationHold, popupCount: () => n
         details: { text: target.info.text, url: page.url() },
       });
     }
+    // ページを移らずに、内容だけを入れ替えた場合。段階を進める入力や、最後の桁での送信がこれにあたる。
+    let replaced = false;
+    if (!explained && attempts.length === 0 && !left && scene) {
+      const now = await sceneOf(page, target.mark).catch(() => null);
+      const change = now ? sceneChange(scene, now) : null;
+      if (change) {
+        replaced = change.controlGone;
+        findings.push({
+          sc: SC.onInput,
+          severity: "review",
+          selector: target.info.selector,
+          message: tr(
+            `値を変えたあと、ページは移動しないまま、${change.ja}。画面の内容が入れ替わったなら、状況の変化にあたります。送信ボタンを押したときに実行するか、変化が起きることを事前に知らせてください。${target.described ? `この欄には「${target.described}」という説明が結び付いています。` : ""}`,
+            `After the value was changed, the page stayed at the same address, but ${change.en}. If the content of the page was replaced, that is a change of context. Run this when a submit button is pressed, or tell users beforehand that the change will happen.${target.described ? ` The field has this description tied to it: "${target.described}".` : ""}`,
+          ),
+          details: { text: target.info.text, ...change.details, ...(target.described ? { description: target.described } : {}) },
+        });
+      }
+    }
     // 止められずに別のページへ移ってしまったら、元のページを開き直して、残りの欄を続ける。
-    if (left) {
+    // 内容が入れ替わって操作した欄が消えた場合も、残りの欄は消えているかもしれないので、開き直す。
+    if (left || replaced) {
       if (!(await recover())) {
-        notes.push(tr("入力欄を試している間にページが移動し、元のページを開き直せなかったため、残りの欄は試していません。", "The page moved away while fields were being tried and could not be reopened, so the remaining fields were not tried."));
+        notes.push(
+          left
+            ? tr("入力欄を試している間にページが移動し、元のページを開き直せなかったため、残りの欄は試していません。", "The page moved away while fields were being tried and could not be reopened, so the remaining fields were not tried.")
+            : tr("入力欄を試している間にページの内容が入れ替わり、元のページを開き直せなかったため、残りの欄は試していません。", "The content of the page was replaced while fields were being tried and the page could not be reopened, so the remaining fields were not tried."),
+        );
         complete &&= targets.indexOf(target) === targets.length - 1;
         break;
       }

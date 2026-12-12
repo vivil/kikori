@@ -25,6 +25,20 @@ test("操作: 文字キーのショートカットと、値を変えただけで
   assert.ok(!result.findings.some((f) => f.selector === "#quiet"));
 });
 
+test("操作: 事前の説明がある欄の移動と、ページ内の入れ替えは要確認にする", async () => {
+  const result = await checkInteraction({ url: fixture("interaction-change.html") });
+  // 説明が結び付いた欄の移動は、説明が変化を知らせているかを機械では確かめられないので、要確認にする (達成方法 G13)。
+  assert.ok(has(result, "3.2.2", "review", "#region"));
+  assert.ok(!has(result, "3.2.2", "fail", "#region"));
+  // 3 桁を入れると、移動しないまま内容を入れ替える。欄に合った値を入れなければ、この処理は動かない。
+  const replaced = result.findings.find((f) => f.sc.id === "3.2.2" && f.selector === "#code");
+  assert.equal(replaced?.severity, "review");
+  assert.equal(replaced?.details?.controlGone, true);
+  assert.equal(replaced?.details?.focusMovedTo, "#done");
+  // 一覧を絞り込むだけの欄は、タイトルも見出しも変えないので、報告しない。
+  assert.ok(!result.findings.some((f) => f.selector === "#filter"));
+});
+
 test("操作: イベントリスナー、境界のコントラスト、ステータスの領域を報告する", async () => {
   const result = await checkInteraction({ url: fixture("interaction-bad.html") });
   assert.ok(has(result, "2.5.1", "review", "#drag-area"));

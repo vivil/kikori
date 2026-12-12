@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <title>支払い - テストの店</title>
+</head>
+<body>
+  <main id="main">
+    <h1>注文の支払い</h1>
+    <p><label for="region">地域</label> <span id="region-note">地域を選ぶと、その地域の価格でこのページを開き直します。</span>
+      <select id="region" aria-describedby="region-note" onchange="location.href = 'good.html?region=' + this.value"><option value="east">東日本</option><option value="west">西日本</option></select></p>
+    <p><label for="filter">表示</label> <select id="filter" onchange="document.getElementById('list').textContent = this.value"><option>すべて</option><option>未発送</option></select></p>
+    <p id="list">すべて</p>
+    <p><label for="code">セキュリティコード (3 桁)</label> <input id="code" type="text" inputmode="numeric" maxlength="3"></p>
+  </main>
+  <script>
+    document.getElementById('code').addEventListener('input', function () {
+      if (!/^\d{3}$/.test(this.value)) return;
+      document.getElementById('main').innerHTML = '<h1 tabindex="-1" id="done">支払いが完了しました</h1>';
+      document.title = '支払い完了 - テストの店';
+      document.getElementById('done').focus();
+    });
+  </script>
+</body>
+</html>
