@@ -33,8 +33,14 @@ export interface TimeReport {
   advancedSeconds: number;
 }
 
-/** 時計を進める刻み (読み込みからの秒数)。1 分から 2 時間まで。細かく刻むほど、起きた時刻が正確に分かる。 */
-const JUMPS = [60, 120, 300, 600, 900, 1200, 1800, 2700, 3600, 5400, 7200];
+/**
+ * 時計を進める刻み (読み込みからの秒数)。5 秒から 2 時間まで。細かく刻むほど、起きた時刻が正確に分かる。
+ * 最初の 2 分は、その間のタイマーをすべて順に動かす (runFor)。1 秒ごとに数を減らすカウントダウンも、最後まで進む。
+ * それより後は、時計を一気に進める (fastForward)。その間に予約されたタイマーは、1 回ずつしか動かない。
+ */
+const JUMPS = [5, 10, 20, 30, 45, 60, 90, 120, 300, 600, 900, 1200, 1800, 2700, 3600, 5400, 7200];
+/** この秒数までは、タイマーをすべて動かしながら進める */
+const RUN_UNTIL = 120;
 /** 進めたあと、ページの処理が終わるのを待つ時間 (ミリ秒) */
 const SETTLE_MS = 200;
 const MAX_EVENTS = 10;
@@ -75,7 +81,8 @@ export async function probeTimeLimits(options: Omit<PageOptions, "viewport" | "b
 
       for (const jump of JUMPS) {
         reaching = jump;
-        await page.clock.fastForward((jump - now) * 1000);
+        if (jump <= RUN_UNTIL) await page.clock.runFor((jump - now) * 1000);
+        else await page.clock.fastForward((jump - now) * 1000);
         now = jump;
         await page.waitForTimeout(SETTLE_MS);
         const notices = await drain(page);
@@ -146,14 +153,15 @@ export function judgeTimeLimits(report: TimeReport): TimeVerdict {
 /** ブラウザ側で実行する。現れたダイアログと、時間切れを知らせる文章を記録しはじめる。 */
 function watchNotices(): void {
   const kikori = window.__kikori;
-  const TIMEOUT = /time(d)?\s?out|session|expire|inactiv|logged out|log you out|タイムアウト|セッション|有効期限|時間切れ|一定時間|自動的にログアウト|操作がない/i;
+  const TIMEOUT =
+    /time(d)?\s?out|session|expire|inactiv|logged out|log you out|ran out|run(s)? out|time('s| is) up|time left|time remaining|\d+\s*(seconds?|minutes?|secs?|mins?)\s*(left|remaining)|will be released|be released in|extend (my |your )?(time|session)|タイムアウト|セッション|有効期限|時間切れ|一定時間|自動的にログアウト|操作がない|残り時間|残り\s*\d+\s*(秒|分)|解放されます|時間を延長/i;
   const state: NonNullable<Window["__kikoriNotices"]> = { found: [], seen: new Set() };
   const consider = (el: Element): void => {
     if (state.seen.has(el) || !el.isConnected || !kikori.isVisible(el)) return;
     const text = (el.textContent ?? "").replace(/\s+/g, " ").trim();
     if (text.length === 0) return;
-    const dialog = el.matches('dialog[open], [role="dialog"], [role="alertdialog"]');
-    // ダイアログは文面を問わず記録する。それ以外は、時間切れを知らせる文面だけを記録する。
+    // 知らせとして現れる要素 (ダイアログと role="alert") は、文面を問わず記録する。それ以外は、時間切れを知らせる文面だけを記録する。
+    const dialog = el.matches('dialog[open], [role="dialog"], [role="alertdialog"], [role="alert"]');
     if (!dialog && !(text.length <= 300 && TIMEOUT.test(text))) return;
     // 同じ知らせを、外側と内側の要素で二重に数えない。
     for (const seen of state.seen) if (seen.contains(el) || el.contains(seen)) return;
@@ -167,11 +175,11 @@ function watchNotices(): void {
         record.addedNodes.forEach((node) => {
           const el = node instanceof Element ? node : node.parentElement;
           if (!el) return;
-          const dialog = el.closest('dialog[open], [role="dialog"], [role="alertdialog"]') ?? el.querySelector('dialog[open], [role="dialog"], [role="alertdialog"]');
+          const dialog = el.closest('dialog[open], [role="dialog"], [role="alertdialog"], [role="alert"]') ?? el.querySelector('dialog[open], [role="dialog"], [role="alertdialog"], [role="alert"]');
           consider(dialog ?? el);
         });
       } else if (target) {
-        consider(target.closest('dialog[open], [role="dialog"], [role="alertdialog"]') ?? target);
+        consider(target.closest('dialog[open], [role="dialog"], [role="alertdialog"], [role="alert"]') ?? target);
       }
     }
   }).observe(document.documentElement, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ["open", "hidden", "class", "style", "aria-hidden"] });

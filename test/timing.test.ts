@@ -238,6 +238,17 @@ test("時間制限: 時計を進めて、スクリプトによる移動と時間
   assert.deepEqual([quiet.findings, quiet.needsJudgment, quiet.data?.events, quiet.data?.advancedSeconds], [[], undefined, [], 7200]);
 });
 
+test("時間制限: 1 秒ごとに進むカウントダウンも最後まで進め、役割 alert の知らせを記録する", async () => {
+  const result = await checkTimeLimits({ url: fixture("time-limit-countdown.html") });
+  const events = (result.data?.events ?? []) as TimeEvent[];
+  // 知らせは 15 秒の時点で出て、20 秒の時点で移動する。どちらも、20 秒まで進めた刻みの中で記録される。
+  assert.deepEqual(events.map((event) => [event.kind, event.withinSeconds]).sort(), [
+    ["navigation", 20],
+    ["notice", 20],
+  ]);
+  assert.match(events.find((event) => event.kind === "notice")!.detail, /released soon/);
+});
+
 test("時間制限と音声の制御: 判断材料を返し、監査では要確認になる", async () => {
   const evidence = await collectEvidence({ url: fixture("time-limit.html"), screenshot: false });
   const limits = evidence.items.find((item) => item.id === "2.2.1");
