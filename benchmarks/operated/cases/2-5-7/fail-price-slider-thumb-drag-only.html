@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lake District cottages - Fellstay</title>
+<style>
+*,*::before,*::after{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;line-height:1.5;color:#1b1b1b;background:#fff}
+.site-header{background:#14365e;color:#fff;padding:.75rem 1rem}
+.site-header .brand{color:#fff;font-weight:700;font-size:1.25rem;text-decoration:none;display:inline-block;padding:.25rem 0}
+.site-header nav ul{list-style:none;margin:.25rem 0 0;padding:0;display:flex;flex-wrap:wrap;gap:.25rem 1rem}
+.site-header nav a{color:#fff;display:inline-block;padding:.25rem .25rem}
+.site-header :focus-visible{outline:3px solid #fff;outline-offset:2px}
+main{display:block;max-width:60rem;margin:0 auto;padding:1rem}
+footer.site-footer{border-top:1px solid #767676;padding:1rem;color:#3d3d3d;font-size:.9rem}
+footer.site-footer p{max-width:60rem;margin:0 auto}
+a{color:#0b57d0}
+li > a{display:inline-block;padding:.15rem 0}
+:focus-visible{outline:3px solid #0b57d0;outline-offset:2px}
+h1{font-size:1.75rem;line-height:1.25;margin:.5rem 0 1rem}
+h2{font-size:1.3rem;line-height:1.3;margin:1.5rem 0 .5rem}
+img,svg{max-width:100%}
+button,input,select,textarea{font:inherit}
+.btn,button{min-height:2.75rem;padding:.5rem 1rem;border:2px solid #0b57d0;background:#0b57d0;color:#fff;border-radius:4px;cursor:pointer}
+.btn-secondary{background:#fff;color:#0b57d0}
+label{font-weight:600}
+fieldset{min-width:0}
+.field{margin:0 0 1rem}
+.field label{display:block;margin-bottom:.25rem}
+input[type=text],input[type=email],input[type=password],input[type=tel],input[type=number],input[type=search],input:not([type]),select,textarea{min-height:2.75rem;padding:.4rem .5rem;border:1px solid #555;border-radius:4px;max-width:100%;width:22rem;background:#fff;color:#1b1b1b}
+.hint{color:#4a4a4a;font-size:.95rem;margin:.25rem 0 0}
+.muted{color:#4a4a4a}
+.visually-hidden{position:absolute!important;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+.status{margin-top:1rem;padding:.75rem;border-left:4px solid #1d6b2f;background:#eef7ef}
+
+.lab{font-weight:600;margin:0 0 .5rem}
+.slider-row{display:flex;align-items:center;gap:1rem;flex-wrap:wrap}
+.track{position:relative;flex:1 1 12rem;max-width:26rem;height:2.75rem;cursor:pointer;touch-action:none}
+.track::before{content:"";position:absolute;left:0;right:0;top:50%;height:6px;margin-top:-3px;background:#767676;border-radius:3px}
+.fill{position:absolute;left:0;top:50%;height:6px;margin-top:-3px;background:#0b57d0;border-radius:3px}
+.thumb{position:absolute;top:50%;width:1.75rem;height:1.75rem;margin:-.875rem 0 0 -.875rem;background:#fff;border:3px solid #0b57d0;border-radius:50%;cursor:grab}
+.step{width:2.75rem;padding:0;font-size:1.3rem}
+output{font-weight:700;min-width:3.5rem}
+.results{list-style:none;padding:0}
+.results li{border-bottom:1px solid #767676;padding:.5rem 0;display:flex;justify-content:space-between;gap:1rem;flex-wrap:wrap}
+</style>
+</head>
+<body>
+<header class="site-header"><a class="brand" href="#">Fellstay</a><nav aria-label="Main"><ul><li><a href="#">Cottages</a></li><li><a href="#">Offers</a></li><li><a href="#">Contact</a></li></ul></nav></header>
+<main id="main">
+<h1>Holiday cottages in the Lake District</h1>
+<form id="filters" class="filters" aria-label="Filters">
+<p class="lab" id="price-l">Maximum price per night</p>
+<div class="slider-row">
+
+<div class="track" id="track"><div class="fill" id="fill"></div><div class="thumb" id="thumb" role="slider" tabindex="0" aria-labelledby="price-l" aria-valuemin="50" aria-valuemax="400" aria-valuenow="250" aria-valuetext="&pound;250"></div></div>
+
+<output id="val" for="thumb">&pound;250</output>
+</div>
+</form>
+<p id="count" role="status">8 cottages match</p>
+<ul class="results" id="results"></ul>
+</main>
+<footer class="site-footer"><p>&copy; 2026 Fellstay. All rights reserved.</p></footer>
+<script>
+var COT = [['Beck Side Cottage', 95], ['The Old Dairy', 120], ['Fell View Barn', 145], ['Larch How', 180], ['Mill Race House', 210], ['Brackenrigg', 240], ['High Close', 250], ['Tarn Edge Lodge', 320], ['Skelwith Hall', 390]];
+var MIN = 50, MAX = 400, STEP = 10, val = 250;
+var track = document.getElementById('track'), thumb = document.getElementById('thumb');
+function set(v) {
+  val = Math.max(MIN, Math.min(MAX, Math.round(v / STEP) * STEP));
+  var pct = (val - MIN) / (MAX - MIN) * 100;
+  thumb.style.left = pct + '%'; document.getElementById('fill').style.width = pct + '%';
+  thumb.setAttribute('aria-valuenow', val); thumb.setAttribute('aria-valuetext', '\u00a3' + val);
+  document.getElementById('val').textContent = '\u00a3' + val;
+  var list = COT.filter(function (c) { return c[1] <= val; });
+  document.getElementById('results').innerHTML = list.map(function (c) { return '<li><span>' + c[0] + '</span><span>\u00a3' + c[1] + ' a night</span></li>'; }).join('');
+  document.getElementById('count').textContent = list.length + ' cottages match';
+}
+function fromX(x) { var r = track.getBoundingClientRect(); return MIN + (x - r.left) / r.width * (MAX - MIN); }
+var dragging = false;
+thumb.addEventListener('pointerdown', function (e) { dragging = true; thumb.setPointerCapture(e.pointerId); e.stopPropagation(); });
+thumb.addEventListener('pointermove', function (e) { if (dragging) set(fromX(e.clientX)); });
+thumb.addEventListener('pointerup', function () { dragging = false; });
+thumb.addEventListener('keydown', function (e) {
+  var d = { ArrowRight: STEP, ArrowUp: STEP, ArrowLeft: -STEP, ArrowDown: -STEP, PageUp: 50, PageDown: -50 }[e.key];
+  if (e.key === 'Home') { e.preventDefault(); set(MIN); } else if (e.key === 'End') { e.preventDefault(); set(MAX); }
+  else if (d) { e.preventDefault(); set(val + d); }
+});
+set(val);
+</script>
+</body>
+</html>

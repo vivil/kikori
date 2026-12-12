@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Trailhead 2 hiking boot - Fellside Outfitters</title>
+<style>
+*,*::before,*::after{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;line-height:1.5;color:#1b1b1b;background:#fff}
+.site-header{background:#14365e;color:#fff;padding:.75rem 1rem}
+.site-header .brand{color:#fff;font-weight:700;font-size:1.25rem;text-decoration:none;display:inline-block;padding:.25rem 0}
+.site-header nav ul{list-style:none;margin:.25rem 0 0;padding:0;display:flex;flex-wrap:wrap;gap:.25rem 1rem}
+.site-header nav a{color:#fff;display:inline-block;padding:.25rem .25rem}
+.site-header :focus-visible{outline:3px solid #fff;outline-offset:2px}
+main{display:block;max-width:60rem;margin:0 auto;padding:1rem}
+footer.site-footer{border-top:1px solid #767676;padding:1rem;color:#3d3d3d;font-size:.9rem}
+footer.site-footer p{max-width:60rem;margin:0 auto}
+a{color:#0b57d0}
+li > a{display:inline-block;padding:.15rem 0}
+:focus-visible{outline:3px solid #0b57d0;outline-offset:2px}
+h1{font-size:1.75rem;line-height:1.25;margin:.5rem 0 1rem}
+h2{font-size:1.3rem;line-height:1.3;margin:1.5rem 0 .5rem}
+img,svg{max-width:100%}
+button,input,select,textarea{font:inherit}
+.btn,button{min-height:2.75rem;padding:.5rem 1rem;border:2px solid #0b57d0;background:#0b57d0;color:#fff;border-radius:4px;cursor:pointer}
+.btn-secondary{background:#fff;color:#0b57d0}
+label{font-weight:600}
+fieldset{min-width:0}
+.field{margin:0 0 1rem}
+.field label{display:block;margin-bottom:.25rem}
+input[type=text],input[type=email],input[type=password],input[type=tel],input[type=number],input[type=search],input:not([type]),select,textarea{min-height:2.75rem;padding:.4rem .5rem;border:1px solid #555;border-radius:4px;max-width:100%;width:22rem;background:#fff;color:#1b1b1b}
+.hint{color:#4a4a4a;font-size:.95rem;margin:.25rem 0 0}
+.muted{color:#4a4a4a}
+.visually-hidden{position:absolute!important;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+.status{margin-top:1rem;padding:.75rem;border-left:4px solid #1d6b2f;background:#eef7ef}
+
+.price{font-size:1.5rem;font-weight:700;margin:.25rem 0 1rem}
+select{width:100%}
+
+html,body{overflow-x:hidden}
+main{max-width:none;width:960px}
+.layout{display:grid;grid-template-columns:600px 300px;gap:28px}
+</style>
+</head>
+<body>
+<header class="site-header"><a class="brand" href="#">Fellside Outfitters</a><nav aria-label="Main"><ul><li><a href="#">Men</a></li><li><a href="#">Women</a></li><li><a href="#">Kids</a></li><li><a href="#">Sale</a></li></ul></nav></header>
+<main id="main">
+<h1>Trailhead 2 hiking boot</h1>
+<div class="layout">
+<section class="main-col" aria-labelledby="desc-h">
+<svg viewBox="0 0 400 220" role="img" aria-label="Brown leather hiking boot, side view" width="400" height="220"><rect width="400" height="220" fill="#eae3d6"/><path d="M90 60h120l20 70 90 25c20 6 30 18 30 35H70z" fill="#7a4b26"/><rect x="70" y="180" width="260" height="18" fill="#2b2b2b"/></svg>
+<h2 id="desc-h">Description</h2>
+<p>A waterproof leather boot for day hikes and long weekends on the trail. The cushioned midsole and grippy outsole keep you steady on wet rock and loose gravel.</p>
+<h2>Features</h2>
+<ul><li>Waterproof, breathable membrane</li><li>Padded collar and tongue</li><li>Recycled rubber outsole</li></ul>
+</section>
+<aside class="side-col" aria-labelledby="buy-h">
+<h2 id="buy-h">Buy</h2>
+<p class="price">&pound;129.00</p>
+<div class="field"><label for="size">Size (UK)</label><select id="size"><option>6</option><option>7</option><option>8</option><option>9</option><option>10</option><option>11</option></select></div>
+<button type="button" id="add">Add to basket</button>
+<p id="msg" role="status"></p>
+<h2>Delivery</h2>
+<p>Free standard delivery in 3 to 5 working days. Free returns within 60 days.</p>
+</aside>
+</div>
+</main>
+<footer class="site-footer"><p>&copy; 2026 Fellside Outfitters. All rights reserved.</p></footer>
+<script>
+document.getElementById('add').addEventListener('click', function () {
+  document.getElementById('msg').textContent = 'Added to basket.';
+});
+</script>
+</body>
+</html>

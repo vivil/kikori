@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Write a review - Moorland Gear</title>
+<style>
+*,*::before,*::after{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;line-height:1.5;color:#1b1b1b;background:#fff}
+.site-header{background:#14365e;color:#fff;padding:.75rem 1rem}
+.site-header .brand{color:#fff;font-weight:700;font-size:1.25rem;text-decoration:none;display:inline-block;padding:.25rem 0}
+.site-header nav ul{list-style:none;margin:.25rem 0 0;padding:0;display:flex;flex-wrap:wrap;gap:.25rem 1rem}
+.site-header nav a{color:#fff;display:inline-block;padding:.25rem .25rem}
+.site-header :focus-visible{outline:3px solid #fff;outline-offset:2px}
+main{display:block;max-width:60rem;margin:0 auto;padding:1rem}
+footer.site-footer{border-top:1px solid #767676;padding:1rem;color:#3d3d3d;font-size:.9rem}
+footer.site-footer p{max-width:60rem;margin:0 auto}
+a{color:#0b57d0}
+li > a{display:inline-block;padding:.15rem 0}
+:focus-visible{outline:3px solid #0b57d0;outline-offset:2px}
+h1{font-size:1.75rem;line-height:1.25;margin:.5rem 0 1rem}
+h2{font-size:1.3rem;line-height:1.3;margin:1.5rem 0 .5rem}
+img,svg{max-width:100%}
+button,input,select,textarea{font:inherit}
+.btn,button{min-height:2.75rem;padding:.5rem 1rem;border:2px solid #0b57d0;background:#0b57d0;color:#fff;border-radius:4px;cursor:pointer}
+.btn-secondary{background:#fff;color:#0b57d0}
+label{font-weight:600}
+fieldset{min-width:0}
+.field{margin:0 0 1rem}
+.field label{display:block;margin-bottom:.25rem}
+input[type=text],input[type=email],input[type=password],input[type=tel],input[type=number],input[type=search],input:not([type]),select,textarea{min-height:2.75rem;padding:.4rem .5rem;border:1px solid #555;border-radius:4px;max-width:100%;width:22rem;background:#fff;color:#1b1b1b}
+.hint{color:#4a4a4a;font-size:.95rem;margin:.25rem 0 0}
+.muted{color:#4a4a4a}
+.visually-hidden{position:absolute!important;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+.status{margin-top:1rem;padding:.75rem;border-left:4px solid #1d6b2f;background:#eef7ef}
+
+.lab{font-weight:600;margin:0 0 .25rem}
+.toolbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:6px;border:1px solid #767676;border-bottom:0;border-radius:4px 4px 0 0;max-width:36rem}
+.tb{width:20px;height:20px;min-height:0;padding:0;display:inline-flex;align-items:center;justify-content:center;background:#fff;color:#1b1b1b;border:1px solid #555;border-radius:3px}
+.tb[aria-pressed=true]{background:#14365e;color:#fff}
+.editor{min-height:8rem;border:1px solid #555;border-radius:0 0 4px 4px;padding:.25rem .75rem;max-width:36rem}
+</style>
+</head>
+<body>
+<header class="site-header"><a class="brand" href="#">Moorland Gear</a><nav aria-label="Main"><ul><li><a href="#">Men</a></li><li><a href="#">Women</a></li><li><a href="#">Kids</a></li></ul></nav></header>
+<main id="main">
+<h1>Write a review</h1>
+<p>Tell other customers what you thought of the Trailhead 2 hiking boot.</p>
+<div class="field"><label for="rt">Review title</label><input id="rt" type="text"></div>
+<p class="lab" id="body-l">Your review</p>
+<div role="toolbar" aria-label="Formatting" class="toolbar"><button type="button" class="tb" aria-label="Bold" title="Bold"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false"><path d="M4 2h5a3 3 0 010 6H4zM4 8h6a3 3 0 010 6H4z" fill="none" stroke="currentColor" stroke-width="2"/></svg></button><button type="button" class="tb" aria-label="Italic" title="Italic"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false"><path d="M10 2H6M10 14H6M9 2L7 14" stroke="currentColor" stroke-width="2" fill="none"/></svg></button><button type="button" class="tb" aria-label="Underline" title="Underline"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false"><path d="M4 2v6a4 4 0 008 0V2M3 15h10" stroke="currentColor" stroke-width="2" fill="none"/></svg></button><button type="button" class="tb" aria-label="Bulleted list" title="Bulleted list"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false"><path d="M6 4h8M6 8h8M6 12h8" stroke="currentColor" stroke-width="2"/><circle cx="2.5" cy="4" r="1.5" fill="currentColor"/><circle cx="2.5" cy="8" r="1.5" fill="currentColor"/><circle cx="2.5" cy="12" r="1.5" fill="currentColor"/></svg></button><button type="button" class="tb" aria-label="Numbered list" title="Numbered list"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false"><path d="M6 4h8M6 8h8M6 12h8" stroke="currentColor" stroke-width="2"/><path d="M1 2h2v4M1 10h3l-3 4h3" stroke="currentColor" stroke-width="1.2" fill="none"/></svg></button><button type="button" class="tb" aria-label="Insert link" title="Insert link"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false"><path d="M7 9a3 3 0 004 0l2-2a3 3 0 00-4-4l-1 1M9 7a3 3 0 00-4 0L3 9a3 3 0 004 4l1-1" stroke="currentColor" stroke-width="2" fill="none"/></svg></button><button type="button" class="tb" aria-label="Undo" title="Undo"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false"><path d="M5 3L2 6l3 3M2 6h7a4 4 0 010 8H6" stroke="currentColor" stroke-width="2" fill="none"/></svg></button></div>
+<div id="ed" class="editor" contenteditable="true" role="textbox" aria-multiline="true" aria-labelledby="body-l"><p>Comfortable from the first walk.</p></div>
+<p><button type="button" id="post">Post review</button></p>
+<p id="msg" role="status"></p>
+</main>
+<footer class="site-footer"><p>&copy; 2026 Moorland Gear. All rights reserved.</p></footer>
+<script>
+document.querySelectorAll('.tb').forEach(function (b) {
+  b.addEventListener('mousedown', function (e) { e.preventDefault(); });
+  b.addEventListener('click', function () {
+    var cmd = { 'Bold': 'bold', 'Italic': 'italic', 'Underline': 'underline', 'Bulleted list': 'insertUnorderedList', 'Numbered list': 'insertOrderedList', 'Undo': 'undo' }[b.getAttribute('aria-label')];
+    if (cmd) document.execCommand(cmd);
+    if (b.getAttribute('aria-label') === 'Insert link') document.getElementById('msg').textContent = 'Select some text first to add a link.';
+  });
+});
+document.getElementById('post').addEventListener('click', function () { document.getElementById('msg').textContent = 'Thanks, your review has been posted.'; });
+</script>
+</body>
+</html>

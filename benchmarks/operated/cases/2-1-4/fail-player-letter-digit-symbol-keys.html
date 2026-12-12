@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Episode 42 - The Coastal Hour</title>
+<style>
+*,*::before,*::after{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;line-height:1.5;color:#1b1b1b;background:#fff}
+.site-header{background:#14365e;color:#fff;padding:.75rem 1rem}
+.site-header .brand{color:#fff;font-weight:700;font-size:1.25rem;text-decoration:none;display:inline-block;padding:.25rem 0}
+.site-header nav ul{list-style:none;margin:.25rem 0 0;padding:0;display:flex;flex-wrap:wrap;gap:.25rem 1rem}
+.site-header nav a{color:#fff;display:inline-block;padding:.25rem .25rem}
+.site-header :focus-visible{outline:3px solid #fff;outline-offset:2px}
+main{display:block;max-width:60rem;margin:0 auto;padding:1rem}
+footer.site-footer{border-top:1px solid #767676;padding:1rem;color:#3d3d3d;font-size:.9rem}
+footer.site-footer p{max-width:60rem;margin:0 auto}
+a{color:#0b57d0}
+li > a{display:inline-block;padding:.15rem 0}
+:focus-visible{outline:3px solid #0b57d0;outline-offset:2px}
+h1{font-size:1.75rem;line-height:1.25;margin:.5rem 0 1rem}
+h2{font-size:1.3rem;line-height:1.3;margin:1.5rem 0 .5rem}
+img,svg{max-width:100%}
+button,input,select,textarea{font:inherit}
+.btn,button{min-height:2.75rem;padding:.5rem 1rem;border:2px solid #0b57d0;background:#0b57d0;color:#fff;border-radius:4px;cursor:pointer}
+.btn-secondary{background:#fff;color:#0b57d0}
+label{font-weight:600}
+fieldset{min-width:0}
+.field{margin:0 0 1rem}
+.field label{display:block;margin-bottom:.25rem}
+input[type=text],input[type=email],input[type=password],input[type=tel],input[type=number],input[type=search],input:not([type]),select,textarea{min-height:2.75rem;padding:.4rem .5rem;border:1px solid #555;border-radius:4px;max-width:100%;width:22rem;background:#fff;color:#1b1b1b}
+.hint{color:#4a4a4a;font-size:.95rem;margin:.25rem 0 0}
+.muted{color:#4a4a4a}
+.visually-hidden{position:absolute!important;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+.status{margin-top:1rem;padding:.75rem;border-left:4px solid #1d6b2f;background:#eef7ef}
+
+.player{border:1px solid #767676;border-radius:8px;padding:1rem;display:flex;flex-wrap:wrap;gap:.5rem;align-items:flex-end}
+.player p{flex-basis:100%;margin:.25rem 0 0}
+.player .field{margin:0}
+select{width:6rem}
+textarea{width:100%}
+</style>
+</head>
+<body>
+<header class="site-header"><a class="brand" href="#">The Coastal Hour</a><nav aria-label="Main"><ul><li><a href="#">Episodes</a></li><li><a href="#">About</a></li><li><a href="#">Subscribe</a></li></ul></nav></header>
+<main id="main">
+<h1>Episode 42: The history of the lighthouse</h1>
+<p class="muted">The Coastal Hour &middot; 48 minutes &middot; 2 December 2026</p>
+<div class="player" aria-label="Audio player" role="group">
+<button type="button" id="play">Play</button>
+<button type="button" id="back" class="btn-secondary">Back 10 seconds</button>
+<button type="button" id="fwd" class="btn-secondary">Forward 10 seconds</button>
+<button type="button" id="mute" class="btn-secondary" aria-pressed="false">Mute</button>
+<div class="field"><label for="speed">Speed</label><select id="speed"><option>0.75</option><option selected>1</option><option>1.25</option><option>1.5</option><option>2</option></select></div>
+<p id="time" aria-live="off">0:00 / 48:00</p>
+<p id="state" role="status" class="muted">Paused</p>
+</div>
+<h2>Show notes</h2>
+<p>We trace the story of the lighthouse from the fire beacons of the ancient world to the automated lights of today, and hear from one of the last keepers to live on a rock station.</p>
+<h2>Leave a comment</h2>
+<form id="cf"><div class="field"><label for="cm">Comment</label><textarea id="cm" rows="4"></textarea></div><button type="submit">Post comment</button></form>
+</main>
+<footer class="site-footer"><p>&copy; 2026 The Coastal Hour. All rights reserved.</p></footer>
+<script>
+var pos = 0, len = 48 * 60, playing = false, muted = false, speeds = [0.75, 1, 1.25, 1.5, 2];
+function fmt(s) { return Math.floor(s / 60) + ':' + ('0' + Math.floor(s % 60)).slice(-2); }
+function show() {
+  document.getElementById('time').textContent = fmt(pos) + ' / ' + fmt(len);
+  document.getElementById('state').textContent = (playing ? 'Playing' : 'Paused') + (muted ? ', muted' : '') + ', speed ' + document.getElementById('speed').value + 'x';
+  document.getElementById('play').textContent = playing ? 'Pause' : 'Play';
+}
+function toggle() { playing = !playing; show(); }
+function seek(d) { pos = Math.max(0, Math.min(len, pos + d)); show(); }
+function mute() { muted = !muted; document.getElementById('mute').setAttribute('aria-pressed', String(muted)); show(); }
+function speed(d) { var s = document.getElementById('speed'); s.selectedIndex = Math.max(0, Math.min(speeds.length - 1, s.selectedIndex + d)); show(); }
+document.getElementById('play').addEventListener('click', toggle);
+document.getElementById('back').addEventListener('click', function () { seek(-10); });
+document.getElementById('fwd').addEventListener('click', function () { seek(10); });
+document.getElementById('mute').addEventListener('click', mute);
+document.getElementById('speed').addEventListener('change', show);
+document.getElementById('cf').addEventListener('submit', function (e) { e.preventDefault(); document.getElementById('state').textContent = 'Comment posted.'; });
+document.addEventListener('keydown', function (e) {
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  if (e.target.matches('input,textarea,select')) return;
+  if (e.key === 'k') toggle();
+  else if (e.key === 'j') seek(-10);
+  else if (e.key === 'l') seek(10);
+  else if (e.key === 'm') mute();
+  else if (e.key === '<') speed(-1);
+  else if (e.key === '>') speed(1);
+  else if (/^[0-9]$/.test(e.key)) { pos = len * (+e.key) / 10; show(); }
+});
+show();
+</script>
+</body>
+</html>

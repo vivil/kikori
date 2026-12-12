@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Python playground - Scriptbox</title>
+<style>
+*,*::before,*::after{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;line-height:1.5;color:#1b1b1b;background:#fff}
+.site-header{background:#14365e;color:#fff;padding:.75rem 1rem}
+.site-header .brand{color:#fff;font-weight:700;font-size:1.25rem;text-decoration:none;display:inline-block;padding:.25rem 0}
+.site-header nav ul{list-style:none;margin:.25rem 0 0;padding:0;display:flex;flex-wrap:wrap;gap:.25rem 1rem}
+.site-header nav a{color:#fff;display:inline-block;padding:.25rem .25rem}
+.site-header :focus-visible{outline:3px solid #fff;outline-offset:2px}
+main{display:block;max-width:60rem;margin:0 auto;padding:1rem}
+footer.site-footer{border-top:1px solid #767676;padding:1rem;color:#3d3d3d;font-size:.9rem}
+footer.site-footer p{max-width:60rem;margin:0 auto}
+a{color:#0b57d0}
+li > a{display:inline-block;padding:.15rem 0}
+:focus-visible{outline:3px solid #0b57d0;outline-offset:2px}
+h1{font-size:1.75rem;line-height:1.25;margin:.5rem 0 1rem}
+h2{font-size:1.3rem;line-height:1.3;margin:1.5rem 0 .5rem}
+img,svg{max-width:100%}
+button,input,select,textarea{font:inherit}
+.btn,button{min-height:2.75rem;padding:.5rem 1rem;border:2px solid #0b57d0;background:#0b57d0;color:#fff;border-radius:4px;cursor:pointer}
+.btn-secondary{background:#fff;color:#0b57d0}
+label{font-weight:600}
+fieldset{min-width:0}
+.field{margin:0 0 1rem}
+.field label{display:block;margin-bottom:.25rem}
+input[type=text],input[type=email],input[type=password],input[type=tel],input[type=number],input[type=search],input:not([type]),select,textarea{min-height:2.75rem;padding:.4rem .5rem;border:1px solid #555;border-radius:4px;max-width:100%;width:22rem;background:#fff;color:#1b1b1b}
+.hint{color:#4a4a4a;font-size:.95rem;margin:.25rem 0 0}
+.muted{color:#4a4a4a}
+.visually-hidden{position:absolute!important;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+.status{margin-top:1rem;padding:.75rem;border-left:4px solid #1d6b2f;background:#eef7ef}
+
+textarea{width:100%;font-family:ui-monospace,Menlo,Consolas,monospace;tab-size:4;border:1px solid #555;border-radius:4px;padding:.5rem}
+.output{background:#f3f3f3;border:1px solid #767676;padding:.75rem;white-space:pre-wrap;overflow-wrap:anywhere}
+.kbd-note{background:#fff8e1;border-left:4px solid #8a5a00;padding:.5rem .75rem}
+</style>
+</head>
+<body>
+<header class="site-header"><a class="brand" href="#">Scriptbox</a><nav aria-label="Main"><ul><li><a href="#">Learn</a></li><li><a href="#">Playground</a></li><li><a href="#">Community</a></li></ul></nav></header>
+<main id="main">
+<h1>Python playground</h1>
+<p>Write a short Python snippet and run it in your browser. Your code is saved in this tab only.</p>
+<div class="field"><label for="title">Snippet title</label><input id="title" type="text" value="FizzBuzz"></div>
+<p class="kbd-note" id="kbd">In the code field, Tab inserts an indent. To move out of the field with the keyboard, press Escape and then Tab.</p>
+<div class="field"><label for="code">Code</label>
+<textarea id="code" rows="10" spellcheck="false" aria-describedby="kbd">for i in range(1, 16):
+	if i % 15 == 0:
+		print("FizzBuzz")
+	elif i % 3 == 0:
+		print("Fizz")
+	else:
+		print(i)</textarea></div>
+<p><button type="button" id="run">Run</button> <button type="button" id="share" class="btn-secondary">Copy share link</button></p>
+<pre id="out" aria-live="polite" class="output">Output will appear here.</pre>
+</main>
+<footer class="site-footer"><p>&copy; 2026 Scriptbox. All rights reserved.</p></footer>
+<script>
+function indent(e) {
+  var t = e.target, s = t.selectionStart, en = t.selectionEnd, v = t.value;
+  if (e.shiftKey) {
+    var ls = v.lastIndexOf('\n', s - 1) + 1;
+    if (v.charAt(ls) === '\t') { t.value = v.slice(0, ls) + v.slice(ls + 1); t.selectionStart = t.selectionEnd = Math.max(ls, s - 1); }
+  } else {
+    t.value = v.slice(0, s) + '\t' + v.slice(en); t.selectionStart = t.selectionEnd = s + 1;
+  }
+}
+
+var code = document.getElementById('code'), released = false;
+code.addEventListener('focus', function () { released = false; });
+code.addEventListener('keydown', function (e) {
+  if (e.key === 'Escape') { released = true; return; }
+  if (e.key === 'Tab' && !released) { e.preventDefault(); indent(e); }
+});
+
+document.getElementById('run').addEventListener('click', function () {
+  document.getElementById('out').textContent = '1\n2\nFizz\n4\n5\nFizz\n7\n8\nFizz\n10\n11\nFizz\n13\n14\nFizzBuzz';
+});
+document.getElementById('share').addEventListener('click', function () {
+  document.getElementById('out').textContent = 'Share link copied.';
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Upcoming events - Millbrook Library</title>
+<style>
+*,*::before,*::after{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;line-height:1.5;color:#1b1b1b;background:#fff}
+.site-header{background:#14365e;color:#fff;padding:.75rem 1rem}
+.site-header .brand{color:#fff;font-weight:700;font-size:1.25rem;text-decoration:none;display:inline-block;padding:.25rem 0}
+.site-header nav ul{list-style:none;margin:.25rem 0 0;padding:0;display:flex;flex-wrap:wrap;gap:.25rem 1rem}
+.site-header nav a{color:#fff;display:inline-block;padding:.25rem .25rem}
+.site-header :focus-visible{outline:3px solid #fff;outline-offset:2px}
+main{display:block;max-width:60rem;margin:0 auto;padding:1rem}
+footer.site-footer{border-top:1px solid #767676;padding:1rem;color:#3d3d3d;font-size:.9rem}
+footer.site-footer p{max-width:60rem;margin:0 auto}
+a{color:#0b57d0}
+li > a{display:inline-block;padding:.15rem 0}
+:focus-visible{outline:3px solid #0b57d0;outline-offset:2px}
+h1{font-size:1.75rem;line-height:1.25;margin:.5rem 0 1rem}
+h2{font-size:1.3rem;line-height:1.3;margin:1.5rem 0 .5rem}
+img,svg{max-width:100%}
+button,input,select,textarea{font:inherit}
+.btn,button{min-height:2.75rem;padding:.5rem 1rem;border:2px solid #0b57d0;background:#0b57d0;color:#fff;border-radius:4px;cursor:pointer}
+.btn-secondary{background:#fff;color:#0b57d0}
+label{font-weight:600}
+fieldset{min-width:0}
+.field{margin:0 0 1rem}
+.field label{display:block;margin-bottom:.25rem}
+input[type=text],input[type=email],input[type=password],input[type=tel],input[type=number],input[type=search],input:not([type]),select,textarea{min-height:2.75rem;padding:.4rem .5rem;border:1px solid #555;border-radius:4px;max-width:100%;width:22rem;background:#fff;color:#1b1b1b}
+.hint{color:#4a4a4a;font-size:.95rem;margin:.25rem 0 0}
+.muted{color:#4a4a4a}
+.visually-hidden{position:absolute!important;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+.status{margin-top:1rem;padding:.75rem;border-left:4px solid #1d6b2f;background:#eef7ef}
+.events li{padding:.4rem 0;border-bottom:1px solid #767676}</style>
+</head>
+<body>
+<header class="site-header"><a class="brand" href="#">Millbrook Library</a><nav aria-label="Main"><ul><li><a href="#">Books</a></li><li><a href="#">Events</a></li><li><a href="#">Visit</a></li></ul></nav></header>
+<main id="main">
+<h1>Upcoming events</h1>
+<div class="field"><label for="cat">Show</label><select id="cat"><option value="all">All events</option><option value="music">Music</option><option value="family">Family</option><option value="talks">Talks</option></select></div>
+<p id="count" role="status">6 events</p>
+<ul id="list" class="events"></ul>
+</main>
+<footer class="site-footer"><p>&copy; 2026 Millbrook Library. All rights reserved.</p></footer>
+<script>
+var EV = [['Jazz on the terrace', 'music', 'Fri 12 Dec'], ['Story time', 'family', 'Sat 13 Dec'], ['The history of maps', 'talks', 'Sun 14 Dec'],
+          ['Carol singalong', 'music', 'Wed 17 Dec'], ['Lantern making', 'family', 'Sat 20 Dec'], ['Life on the canal', 'talks', 'Tue 23 Dec']];
+function render() {
+  var v = document.getElementById('cat').value, list = EV.filter(function (e) { return v === 'all' || e[1] === v; });
+  document.getElementById('list').innerHTML = list.map(function (e) { return '<li><strong>' + e[0] + '</strong>, ' + e[2] + '</li>'; }).join('');
+  document.getElementById('count').textContent = list.length + (list.length === 1 ? ' event' : ' events');
+}
+document.getElementById('cat').addEventListener('change', render);
+render();
+</script>
+</body>
+</html>

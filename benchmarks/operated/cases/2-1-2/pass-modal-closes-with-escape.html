@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Your basket - Hearth &amp; Loom</title>
+<style>
+*,*::before,*::after{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;line-height:1.5;color:#1b1b1b;background:#fff}
+.site-header{background:#14365e;color:#fff;padding:.75rem 1rem}
+.site-header .brand{color:#fff;font-weight:700;font-size:1.25rem;text-decoration:none;display:inline-block;padding:.25rem 0}
+.site-header nav ul{list-style:none;margin:.25rem 0 0;padding:0;display:flex;flex-wrap:wrap;gap:.25rem 1rem}
+.site-header nav a{color:#fff;display:inline-block;padding:.25rem .25rem}
+.site-header :focus-visible{outline:3px solid #fff;outline-offset:2px}
+main{display:block;max-width:60rem;margin:0 auto;padding:1rem}
+footer.site-footer{border-top:1px solid #767676;padding:1rem;color:#3d3d3d;font-size:.9rem}
+footer.site-footer p{max-width:60rem;margin:0 auto}
+a{color:#0b57d0}
+li > a{display:inline-block;padding:.15rem 0}
+:focus-visible{outline:3px solid #0b57d0;outline-offset:2px}
+h1{font-size:1.75rem;line-height:1.25;margin:.5rem 0 1rem}
+h2{font-size:1.3rem;line-height:1.3;margin:1.5rem 0 .5rem}
+img,svg{max-width:100%}
+button,input,select,textarea{font:inherit}
+.btn,button{min-height:2.75rem;padding:.5rem 1rem;border:2px solid #0b57d0;background:#0b57d0;color:#fff;border-radius:4px;cursor:pointer}
+.btn-secondary{background:#fff;color:#0b57d0}
+label{font-weight:600}
+fieldset{min-width:0}
+.field{margin:0 0 1rem}
+.field label{display:block;margin-bottom:.25rem}
+input[type=text],input[type=email],input[type=password],input[type=tel],input[type=number],input[type=search],input:not([type]),select,textarea{min-height:2.75rem;padding:.4rem .5rem;border:1px solid #555;border-radius:4px;max-width:100%;width:22rem;background:#fff;color:#1b1b1b}
+.hint{color:#4a4a4a;font-size:.95rem;margin:.25rem 0 0}
+.muted{color:#4a4a4a}
+.visually-hidden{position:absolute!important;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+.status{margin-top:1rem;padding:.75rem;border-left:4px solid #1d6b2f;background:#eef7ef}
+
+.basket{border-collapse:collapse;width:100%}
+.basket th,.basket td{border-bottom:1px solid #767676;padding:.5rem;text-align:left}
+.backdrop{position:fixed;inset:0;background:rgba(0,0,0,.55)}
+.dialog{position:fixed;z-index:10;top:50%;left:50%;transform:translate(-50%,-50%);width:min(26rem,calc(100vw - 2rem));max-height:calc(100vh - 2rem);overflow:auto;background:#fff;border-radius:8px;padding:1rem 1.25rem}
+.dialog h2{margin-top:0;padding-right:2.5rem}
+.close{position:absolute;top:.5rem;right:.5rem;width:2.75rem;padding:0;font-size:1.5rem;line-height:1;background:#fff;color:#1b1b1b;border-color:#555}
+</style>
+</head>
+<body>
+<header class="site-header"><a class="brand" href="#">Hearth &amp; Loom</a><nav aria-label="Main"><ul><li><a href="#">Home</a></li><li><a href="#">Living</a></li><li><a href="#">Basket</a></li></ul></nav></header>
+<main id="main">
+<h1>Your basket</h1>
+<table class="basket"><caption class="visually-hidden">Items in your basket</caption>
+<thead><tr><th scope="col">Item</th><th scope="col">Qty</th><th scope="col">Price</th></tr></thead>
+<tbody><tr><td>Wool throw, slate grey</td><td>1</td><td>&pound;65.00</td></tr><tr><td>Linen cushion cover</td><td>2</td><td>&pound;36.00</td></tr></tbody></table>
+<p><button type="button" id="open">Apply a gift card</button></p>
+<p><a href="#">Continue shopping</a></p>
+<div id="backdrop" class="backdrop" hidden></div>
+<div id="dlg" class="dialog" role="dialog" aria-modal="true" aria-labelledby="dlg-h" hidden>
+<h2 id="dlg-h">Apply a gift card</h2>
+<div class="field"><label for="gc">Gift card number</label><input id="gc" type="text" inputmode="numeric" autocomplete="off"></div>
+<div class="field"><label for="pin">PIN</label><input id="pin" type="text" inputmode="numeric" autocomplete="off"></div>
+<p class="actions"><button type="button" id="apply">Apply</button> <button type="button" id="cancel" class="btn-secondary">Cancel</button></p>
+<button type="button" id="x" class="close" aria-label="Close">&times;</button>
+</div>
+</main>
+<footer class="site-footer"><p>&copy; 2026 Hearth &amp; Loom. All rights reserved.</p></footer>
+<script>
+var dlg = document.getElementById('dlg'), bd = document.getElementById('backdrop'), opener = document.getElementById('open');
+function focusables() { return [].slice.call(dlg.querySelectorAll('input,button')); }
+function openDlg() { dlg.hidden = false; bd.hidden = false; document.getElementById('gc').focus(); }
+function closeDlg() { dlg.hidden = true; bd.hidden = true; opener.focus(); }
+opener.addEventListener('click', openDlg);
+document.getElementById('cancel').addEventListener('click', closeDlg);
+document.getElementById('x').addEventListener('click', closeDlg);
+document.getElementById('apply').addEventListener('click', function () { closeDlg(); });
+dlg.addEventListener('keydown', function (e) {
+  if (e.key === 'Escape') { e.preventDefault(); closeDlg(); return; }
+  if (e.key !== 'Tab') return;
+  var f = focusables(), first = f[0], last = f[f.length - 1];
+  if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+  else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+});
+</script>
+</body>
+</html>

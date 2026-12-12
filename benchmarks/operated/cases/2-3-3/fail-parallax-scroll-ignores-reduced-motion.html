@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Three days on the coast path - Wayfarer</title>
+<style>*{box-sizing:border-box}
+html{font-family:system-ui,-apple-system,"Segoe UI",Roboto,"Hiragino Sans","Noto Sans JP",sans-serif;line-height:1.5;color:#1a1a1a;background:#fff}
+body{margin:0}
+.site{background:#1f2a44;color:#fff;padding:12px 16px}
+.site p{margin:0;max-width:44rem;margin-inline:auto}
+.brand{font-weight:700;font-size:1.1rem}
+main{max-width:44rem;margin:0 auto;padding:16px}
+h1{font-size:1.6rem;line-height:1.25;margin:16px 0}
+h2{font-size:1.25rem;line-height:1.3;margin:24px 0 8px}
+p,li,dd,dt{overflow-wrap:anywhere}
+label,legend{display:block;font-weight:600;margin-top:16px}
+fieldset{border:1px solid #555;border-radius:4px;margin:16px 0;padding:8px 12px;min-width:0}
+legend{margin-top:0;padding:0 4px}
+.hint{color:#454545;margin:2px 0 4px;font-weight:400}
+input[type=text],input[type=email],input[type=password],input[type=tel],input[type=number],select,textarea{display:block;width:100%;max-width:26rem;min-height:44px;padding:8px;font:inherit;border:2px solid #555;border-radius:4px;background:#fff;color:#1a1a1a}
+input[type=checkbox],input[type=radio]{width:24px;height:24px;margin:0 8px 0 0;vertical-align:middle;accent-color:#1f4fa3}
+.choice{display:flex;align-items:center;min-height:44px;font-weight:400;margin-top:4px}
+button{min-height:44px;padding:8px 16px;font:inherit;font-weight:600;border:2px solid #1f4fa3;background:#1f4fa3;color:#fff;border-radius:4px;cursor:pointer}
+button.secondary{background:#fff;color:#1f4fa3}
+.actions{margin-top:24px;display:flex;flex-wrap:wrap;gap:12px}
+a{color:#1f4fa3}
+main p>a{display:inline-block;padding:6px 0}
+:focus-visible{outline:3px solid #b35900;outline-offset:2px}
+.site :focus-visible{outline-color:#ffd24d}
+.error{color:#a4001d;font-weight:600;margin:4px 0}
+.notice{border-left:6px solid #1f6f3d;background:#eef7f0;padding:12px;margin:16px 0}
+.notice:empty{display:none}
+.panel{border:1px solid #555;border-radius:6px;padding:12px 16px;margin:16px 0}
+table{border-collapse:collapse;width:100%}
+th,td{border:1px solid #555;padding:8px;text-align:left}
+[hidden]{display:none!important}
+dialog{border:2px solid #1f2a44;border-radius:8px;padding:20px;max-width:min(30rem,calc(100vw - 32px));color:#1a1a1a;background:#fff}
+dialog::backdrop{background:rgba(0,0,0,.6)}
+.hero{position:relative;height:320px;overflow:hidden;background:#cfe6f5;border-radius:6px}.layer{position:absolute;left:0;right:0;bottom:-80px;will-change:transform}.l1{height:300px;background:#8fb3c9;clip-path:polygon(0 60%,20% 20%,40% 55%,60% 10%,80% 50%,100% 25%,100% 100%,0 100%)}.l2{height:240px;background:#4f7f8f;clip-path:polygon(0 40%,25% 60%,45% 25%,70% 65%,100% 30%,100% 100%,0 100%)}.l3{height:170px;background:#274b3a;clip-path:polygon(0 70%,30% 35%,55% 70%,80% 40%,100% 60%,100% 100%,0 100%)}
+</style>
+</head>
+<body>
+<header class="site"><p class="brand">Wayfarer</p></header>
+<main>
+<h1>Three days on the coast path</h1>
+<div class="hero" aria-hidden="true">
+  <div class="layer l1" id="l1"></div><div class="layer l2" id="l2"></div><div class="layer l3" id="l3"></div>
+</div>
+
+<h2>Day one: the coast path</h2>
+<p>The walk begins at the lighthouse car park and follows the cliff edge north for six miles. Allow three hours, and carry water: there is nowhere to refill before the village.</p>
+<p>At low tide you can drop down to the beach at Sandy Cove and rejoin the path by the steps at the far end.</p>
+<h2>Day two: over the moor</h2>
+<p>From the village the route climbs steadily to the ridge. The path is clear in good weather but a compass is essential in mist. The stone shelter at the top is a good place for lunch.</p>
+<p>The descent on the far side is steep and can be slippery after rain. Walking poles are useful here.</p>
+<h2>Day three: the river valley</h2>
+<p>The last day is the easiest: nine flat miles beside the river, ending at the old mill, where the bus back to the start leaves every hour.</p>
+<p>Look out for kingfishers along the stretch below the weir, and for the heronry in the tall pines opposite the mill.</p>
+<h2>Getting there</h2>
+<p>Trains run hourly to the town station. From there the 14 bus reaches the lighthouse in twenty minutes. Parking at the lighthouse costs four pounds a day.</p>
+</main>
+<footer class="site"><p>&copy; 2026 Wayfarer</p></footer>
+<script>
+(function () {
+var layers = [['l1', 0.15], ['l2', 0.3], ['l3', 0.5]];
+window.addEventListener('scroll', function () {
+  var y = window.scrollY;
+  layers.forEach(function (l) { document.getElementById(l[0]).style.transform = 'translateY(' + (-y * l[1]) + 'px)'; });
+}, { passive: true });
+})();
+</script>
+</body>
+</html>
