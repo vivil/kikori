@@ -275,6 +275,11 @@ test("提示: 入力欄がなくても、削除や支払いの操作があるペ
   const evidence = await collectEvidence({ url: fixture("saved-address-delete.html"), criteria: ["3.3.4"], screenshot: false });
   assert.deepEqual((evidence.items[0]?.evidence.actions as { name: string }[]).map((a) => a.name), ["削除"]);
 
+  // 「Send payment」のように、payment という名詞で書かれた支払いの操作も拾う。複数形の案内のリンクは拾わない。
+  const payment = await checkPresentation({ url: fixture("send-payment.html"), motion: false });
+  assert.ok(payment.needsJudgment?.includes("3.3.4"));
+  assert.deepEqual((payment.data?.consequentialActions as { name: string }[]).map((a) => a.name), ["Send payment"]);
+
   // 操作も入力欄もないページでは、これまでどおり該当しないと推定する。
   const plain = await checkPresentation({ url: fixture("carousel-slow.html"), motion: false });
   assert.ok(plain.inapplicable?.includes("3.3.4"));

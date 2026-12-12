@@ -13,7 +13,7 @@ export interface ConsequentialAction {
 export function findConsequentialActions(): ConsequentialAction[] {
   const kikori = window.__kikori;
   const WORDS =
-    /\b(delete|remove|erase|discard|pay|purchase|buy now|place (my |your )?order|checkout|transfer|send money|confirm (payment|order|purchase|transfer)|submit (answers|assessment|test|exam|application)|cancel (my |your )?(subscription|account|order|booking))\b|削除|消去|取り消し|解約|退会|支払|購入|注文を確定|注文する|送金|振り込|振込|申し込みを確定|回答を送信|解答を送信/i;
+    /\b(delete|remove|erase|discard|pay|pay now|payment|purchase|buy now|place (my |your )?order|checkout|transfer|send money|confirm (payment|order|purchase|transfer)|submit (answers|assessment|test|exam|application)|cancel (my |your )?(subscription|account|order|booking))\b|削除|消去|解約|退会|支払|決済|購入|注文を確定|注文する|送金|振り込|振込|申し込みを確定|申込を確定|回答を送信|解答を送信/i;
   const found: ConsequentialAction[] = [];
   for (const el of document.querySelectorAll("button, input[type='submit'], input[type='button'], [role='button'], a[href]")) {
     if (!kikori.isVisible(el)) continue;
