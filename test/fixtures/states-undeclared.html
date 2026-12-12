@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>宣言のないボタンと切り替えスイッチ</title>
+<style>
+body { font-family: sans-serif; margin: 2rem; }
+.panel { border: 1px solid #555; padding: 1rem; margin-top: 1rem; }
+.sw { min-width: 4rem; min-height: 44px; border: 2px solid #555; background: #fff; color: #1a1a1a; }
+.sw.on { background: #1f4fa3; color: #fff; }
+</style>
+</head>
+<body>
+<main>
+<h1>配送の設定</h1>
+<p><button type="button" id="dates">配送日を確かめる</button></p>
+<p><button type="button" id="delete">住所を削除</button></p>
+<form action="/never" method="post"><p><label for="memo">メモ</label> <input id="memo"> <button id="save">保存</button></p></form>
+<p><button type="button" id="prefs" aria-expanded="false" aria-controls="panel">通知の設定</button></p>
+<div id="panel" class="panel" hidden>
+  <p><span id="l1">メール</span> <button type="button" id="sw-stale" class="sw" role="switch" aria-checked="false" aria-labelledby="l1">オフ</button></p>
+  <p><span id="l2">SMS</span> <button type="button" id="sw-good" class="sw" role="switch" aria-checked="false" aria-labelledby="l2">オフ</button></p>
+</div>
+</main>
+<div id="dlg" role="dialog" aria-labelledby="dlg-h" hidden>
+  <h2 id="dlg-h">配送日</h2>
+  <p><label for="pc">郵便番号</label> <input id="pc"></p>
+  <p><button type="button" id="close">閉じる</button></p>
+</div>
+<script>
+var dlg = document.getElementById("dlg");
+document.getElementById("dates").addEventListener("click", function () { dlg.hidden = false; });
+document.getElementById("close").addEventListener("click", function () { dlg.hidden = true; });
+document.getElementById("delete").addEventListener("click", function () { document.title = "削除しました"; });
+var prefs = document.getElementById("prefs"), panel = document.getElementById("panel");
+prefs.addEventListener("click", function () { panel.hidden = !panel.hidden; prefs.setAttribute("aria-expanded", String(!panel.hidden)); });
+panel.addEventListener("click", function (e) {
+  var sw = e.target.closest(".sw"); if (!sw) return;
+  var on = sw.classList.toggle("on");
+  sw.textContent = on ? "オン" : "オフ";
+  if (sw.id === "sw-good") sw.setAttribute("aria-checked", String(on));
+});
+</script>
+</body>
+</html>

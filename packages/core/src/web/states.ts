@@ -12,7 +12,10 @@ import { getWebSettings } from "./settings.js";
  * ページを開いただけでは見えないので、ほかの検査は調べていない。
  *
  * ページを操作する検査なので、次の決まりを守る。
- * - 押すのは、開閉することをマークアップが宣言している部品だけ。名前から推し量って押すことはしない。
+ * - 押すのは、開閉することをマークアップが宣言している部品。名前から推し量って押すことはしない。
+ * - 例外として、ページに隠れたダイアログかメニューがあるときだけ、宣言のないボタンも押す。
+ *   送信ボタンと、取り消せないことを思わせる名前のボタンは押さない。押したボタンは、結果に kind: "undeclared" として残る。
+ * - 開いた中に切り替えスイッチ (role="switch" など) があれば、1 つずつ押して、状態の宣言が見た目と一緒に変わるかを見る。
  * - 押す部品は、ここで決める。呼び出し側は指定できない。
  * - 部品ごとに、専用のページを開き直して 1 つだけ押す。入れ子は開かない。
  * - 押す前に、GET 以外の通信を止める。ログイン状態を読み込んでいるときは、通信をすべて止める。
@@ -26,8 +29,9 @@ import { getWebSettings } from "./settings.js";
  * - tab: role="tab" で、選ばれていない
  * - details: 閉じている details の summary
  * - popover: popovertarget か commandfor で、ポップオーバーや dialog を開く
+ * - undeclared: 開閉の宣言がないボタン。ページに隠れたダイアログかメニューがあるときだけ押す
  */
-export type WidgetKind = "disclosure" | "popup" | "tab" | "details" | "popover";
+export type WidgetKind = "disclosure" | "popup" | "tab" | "details" | "popover" | "undeclared";
 
 /**
  * 押した結果。
@@ -71,14 +75,27 @@ export interface StateReport extends Widget {
   dialog?: DialogReport;
   /** 現れた内容に axe をかけて見つかった指摘 */
   findings: Finding[];
+  /** 現れた内容の中で押した切り替えスイッチ */
+  switches?: SwitchReport[];
+}
+
+export interface SwitchReport {
+  selector: string;
+  name: string;
+  /** 宣言している属性 (aria-checked か aria-pressed) */
+  attribute: string;
+  before: string | null;
+  after: string | null;
+  /** class、style 属性、文字のどれかが変わったか */
+  lookChanged: boolean;
 }
 
 export interface StatesReport {
   states: StateReport[];
   /** 押さなかった部品の数と、その理由 */
   skipped: Record<SkipReason, number>;
-  /** メニューらしい名前を持つのに、開閉を宣言していないボタン */
-  undeclared: { selector: string; name: string }[];
+  /** メニューらしい名前を持つのに、開閉を宣言していないボタン。pressed は、押して中身を確かめたか */
+  undeclared: { selector: string; name: string; pressed?: boolean }[];
   frozen: boolean;
   /** キーボードの操作を試したか。試せないブラウザでは false */
   keyboard: boolean;
@@ -109,6 +126,10 @@ const MAX_TABS = 25;
 /** 1 つの部品について報告する、現れた内容の数の上限 */
 const MAX_REVEALED = 5;
 const MAX_UNDECLARED = 5;
+/** 宣言のないボタンを押す数の上限 */
+const MAX_UNDECLARED_PRESS = 3;
+/** 開いた中で押す切り替えスイッチの数の上限 */
+const MAX_SWITCHES = 3;
 /** 1 つの部品について残す、押したあとの要求の宛先の数の上限 */
 const MAX_REQUESTS = 10;
 
@@ -133,7 +154,7 @@ export async function probeStates(options: StatesOptions): Promise<StatesReport>
   // キーボードの検査ができないブラウザでは、Tab と Escape を試さない。
   const keyboard = !getPlatform().unsupported.has("check_keyboard_focus");
 
-  const plan = await withPage(pageOptions, (page) => page.evaluate(planStates, { max: MAX_WIDGETS, perGroup: PER_GROUP, maxUndeclared: MAX_UNDECLARED }));
+  const plan = await withPage(pageOptions, (page) => page.evaluate(planStates, { max: MAX_WIDGETS, perGroup: PER_GROUP, maxUndeclared: MAX_UNDECLARED, maxUndeclaredPress: MAX_UNDECLARED_PRESS }));
   const states: StateReport[] = [];
   for (const widget of plan.widgets) {
     const state = await withPage(pageOptions, (page) => openOne(page, widget, { frozen, keyboard, level: options.level, wcag: options.wcag })).catch(
@@ -141,7 +162,9 @@ export async function probeStates(options: StatesOptions): Promise<StatesReport>
     );
     states.push(state);
   }
-  return { states, skipped: plan.skipped, undeclared: plan.undeclared, frozen, keyboard };
+  const pressed = new Set(states.filter((state) => state.kind === "undeclared" && state.outcome !== "could-not-press").map((state) => state.selector));
+  const undeclared = plan.undeclared.map((button) => ({ ...button, pressed: pressed.has(button.selector) }));
+  return { states, skipped: plan.skipped, undeclared, frozen, keyboard };
 }
 
 const sameDocument = (before: string, after: string): boolean => {
@@ -234,6 +257,8 @@ async function openOne(page: Page, widget: Widget, options: { frozen: boolean; k
     // axe の WCAG のルールは、役割のない操作部品 (失敗例 F59) を見つけない。
     const roleless = await findRolelessControls(page, after.revealed.map((root) => root.selector)).catch(() => null);
     if (roleless) report.findings.push(...roleless.findings);
+    const switches = await pressSwitches(page, after.revealed.map((root) => root.selector)).catch(() => []);
+    if (switches.length > 0) report.switches = switches;
   }
   if (after.dialog) {
     const dialog: DialogReport = { ...after.dialog, tabStaysInside: null, closesOnEscape: null, focusReturns: null };
@@ -252,6 +277,74 @@ async function openOne(page: Page, widget: Widget, options: { frozen: boolean; k
     report.dialog = dialog;
   }
   return report;
+}
+
+/** 押すと取り消せないことが起きそうな、切り替えスイッチの名前。 */
+const RISKY_SWITCH = /削除|購入|注文|決済|支払|送信|公開|退会|解約|\b(delete|remove|buy|purchase|order|pay|payment|submit|send|publish|unsubscribe|cancel)\b/i;
+
+interface SwitchLook {
+  selector: string;
+  name: string;
+  attribute: string;
+  value: string | null;
+  look: string;
+}
+
+/**
+ * 開いた内容の中の切り替えスイッチを、上限の数まで 1 つずつ押す。
+ * 見た目 (class、style 属性、文字) が変わったのに、aria-checked や aria-pressed が変わらないものを見つけるための記録を返す。
+ */
+async function pressSwitches(page: Page, roots: string[]): Promise<SwitchReport[]> {
+  const read = (input: { roots: string[]; only: string | null }): SwitchLook[] => {
+    const kikori = window.__kikori;
+    const SWITCH = '[role="switch"], [role="checkbox"]:not(input), [role="menuitemcheckbox"], button[aria-pressed], [role="button"][aria-pressed]';
+    const nameOf = (el: Element): string => {
+      const labelledBy = (el.getAttribute("aria-labelledby") ?? "")
+        .split(/\s+/)
+        .map((id) => document.getElementById(id)?.textContent ?? "")
+        .join(" ");
+      return (el.getAttribute("aria-label") || labelledBy.trim() || (el as HTMLElement).innerText || "").replace(/\s+/g, " ").trim().slice(0, 80);
+    };
+    const lookOf = (el: Element): string => {
+      // 計算後のスタイルは見ない。押すとフォーカスが当たり、:focus の見た目だけが変わることがある。
+      const parts: string[] = [];
+      for (const node of [el, ...el.querySelectorAll("*")].slice(0, 6)) {
+        parts.push(typeof node.className === "string" ? node.className : (node.getAttribute("class") ?? ""), node.getAttribute("style") ?? "");
+      }
+      return `${parts.join("|")}|${((el as HTMLElement).innerText ?? "").trim()}`;
+    };
+    const found: SwitchLook[] = [];
+    const seen = new Set<Element>();
+    for (const selector of input.roots) {
+      const root = document.querySelector(selector);
+      if (!root) continue;
+      for (const el of root.querySelectorAll(SWITCH)) {
+        if (seen.has(el) || !kikori.isVisible(el)) continue;
+        seen.add(el);
+        const own = kikori.selector(el);
+        if (input.only !== null && own !== input.only) continue;
+        const attribute = el.hasAttribute("aria-pressed") && !el.hasAttribute("aria-checked") ? "aria-pressed" : "aria-checked";
+        found.push({ selector: own, name: nameOf(el), attribute, value: el.getAttribute(attribute), look: lookOf(el) });
+      }
+    }
+    return found;
+  };
+  const candidates = (await page.evaluate(read, { roots, only: null })).filter((one) => !RISKY_SWITCH.test(one.name)).slice(0, MAX_SWITCHES);
+  const reports: SwitchReport[] = [];
+  for (const before of candidates) {
+    const pressed = await page
+      .locator(before.selector)
+      .first()
+      .click({ timeout: 2000 })
+      .then(() => true)
+      .catch(() => false);
+    if (!pressed) continue;
+    await page.waitForTimeout(250);
+    const [again] = await page.evaluate(read, { roots, only: before.selector }).catch((): SwitchLook[] => []);
+    if (!again) continue;
+    reports.push({ selector: before.selector, name: before.name, attribute: before.attribute, before: before.value, after: again.value, lookChanged: again.look !== before.look });
+  }
+  return reports;
 }
 
 /**
@@ -345,6 +438,19 @@ export function judgeStates(report: StatesReport): { findings: Finding[]; notes:
         details: { ...context },
       });
     }
+    for (const one of state.switches ?? []) {
+      if (!one.lookChanged || one.before !== one.after) continue;
+      findings.push({
+        sc: nameValueRole,
+        severity: "review",
+        selector: one.selector,
+        message: tr(
+          `「${label(state)}」で開いた中の「${one.name || one.selector}」を押すと、見た目は変わりましたが、${one.attribute} は ${one.before ?? "なし"} のままでした。オンとオフが支援技術に伝わっているか確認してください。`,
+          `In what "${label(state)}" opened, pressing "${one.name || one.selector}" changed how it looks, but ${one.attribute} stayed ${one.before ?? "absent"}. Check that assistive technology is told whether it is on or off.`,
+        ),
+        details: { ...context, switch: one },
+      });
+    }
     const dialog = state.dialog;
     if (!dialog) continue;
     if (!dialog.focusInside) {
@@ -390,11 +496,16 @@ export function judgeStates(report: StatesReport): { findings: Finding[]; notes:
       sc: nameValueRole,
       severity: "review",
       selector: button.selector,
-      message: tr(
-        `「${button.name || button.selector}」は、メニューなどを開く部品に見えますが、aria-expanded も aria-haspopup もありません。開閉の宣言がないので、押しておらず、中身は確かめていません。`,
-        `"${button.name || button.selector}" looks like it opens a menu or the like, but has neither aria-expanded nor aria-haspopup. Since it does not declare that it opens something, it was not pressed and what it opens was not checked.`,
-      ),
-      details: { undeclared: true },
+      message: button.pressed
+        ? tr(
+            `「${button.name || button.selector}」は、メニューなどを開く部品に見えますが、aria-expanded も aria-haspopup もありません。開いているかどうかが、支援技術に伝わっているか確認してください。`,
+            `"${button.name || button.selector}" looks like it opens a menu or the like, but has neither aria-expanded nor aria-haspopup. Check that assistive technology is told whether it is open.`,
+          )
+        : tr(
+            `「${button.name || button.selector}」は、メニューなどを開く部品に見えますが、aria-expanded も aria-haspopup もありません。開閉の宣言がないので、押しておらず、中身は確かめていません。`,
+            `"${button.name || button.selector}" looks like it opens a menu or the like, but has neither aria-expanded nor aria-haspopup. Since it does not declare that it opens something, it was not pressed and what it opens was not checked.`,
+          ),
+      details: { undeclared: true, pressed: button.pressed === true },
     });
   }
 
@@ -406,6 +517,15 @@ export function judgeStates(report: StatesReport): { findings: Finding[]; notes:
       tr(
         `${report.states.length} 個の部品を押しました。開いたものが ${count("opened")}、変化がなかったものが ${count("no-change")}、ページが移動しようとしたものが ${count("navigated")}、押せなかったものが ${count("could-not-press")} です。開いた状態で調べたのは、現れた内容への axe と、ダイアログのフォーカスだけです。開いた中身については、内容を見て判断するための材料を集めていません。リンクの文言や代替テキストが適切かどうかは、この結果からは判断できません。`,
         `${report.states.length} control(s) were pressed: ${count("opened")} opened, ${count("no-change")} did not change anything, ${count("navigated")} tried to move to another page, and ${count("could-not-press")} could not be pressed. In the opened state, only axe on the revealed content and focus in dialogs were checked. No material was gathered for judging what the opened content means, so whether its link text or text alternatives fit cannot be judged from this result.`,
+      ),
+    );
+  }
+  const undeclaredPressed = report.states.filter((state) => state.kind === "undeclared");
+  if (undeclaredPressed.length > 0) {
+    notes.push(
+      tr(
+        `ページに隠れたダイアログかメニューがあったので、開閉の宣言がないボタンも ${undeclaredPressed.length} 個押しました (${undeclaredPressed.map(label).join("、")})。送信ボタンと、削除や購入などを思わせる名前のボタンは押していません。`,
+        `The page has a hidden dialog or menu, so ${undeclaredPressed.length} button(s) without an open/close declaration were pressed too (${undeclaredPressed.map(label).join(", ")}). Submit buttons and buttons whose names suggest deleting, buying and the like were not pressed.`,
       ),
     );
   }
@@ -441,7 +561,7 @@ export function judgeStates(report: StatesReport): { findings: Finding[]; notes:
 }
 
 /** ブラウザ側で実行する。外側の変数は参照できない。押す部品を選ぶ。 */
-function planStates(limits: { max: number; perGroup: number; maxUndeclared: number }): Plan {
+function planStates(limits: { max: number; perGroup: number; maxUndeclared: number; maxUndeclaredPress: number }): Plan {
   const kikori = window.__kikori;
   // 押すと取り消せないことが起きそうな名前。宣言があっても押さない。
   // 「登録」「保存」は、それをする部品の言い方だけを拾う。「登録情報」「並び順」のような、開いて確かめたい部品を巻き込まない。
@@ -548,11 +668,43 @@ function planStates(limits: { max: number; perGroup: number; maxUndeclared: numb
     widgets.push({ selector: kikori.selector(el), name: nameOf(el), kind });
   }
 
-  // 宣言のないボタンは押さない。メニューらしい名前のものだけ、確かめられなかったことを伝える。
+  // ページに隠れたダイアログかメニューがあるときだけ、開閉の宣言がないボタンも押す。
+  // 宣言がなくても、押すとダイアログが開くページは多く、押さないとフォーカスの移り方を確かめられない。
+  const declared = new Set(seen);
+  const hiddenTarget = [...document.querySelectorAll('dialog:not([open]), [role="dialog"], [role="alertdialog"], [role="menu"]')].some((el) => !kikori.isVisible(el));
+  if (hiddenTarget) {
+    let pressedUndeclared = 0;
+    for (const el of document.querySelectorAll('button, [role="button"], input[type="button"]')) {
+      if (pressedUndeclared >= limits.maxUndeclaredPress) break;
+      if (seen.has(el)) continue;
+      if (["aria-expanded", "aria-haspopup", "popovertarget", "commandfor", "aria-pressed", "aria-checked"].some((attribute) => el.hasAttribute(attribute))) continue;
+      seen.add(el);
+      const reason = reasonToSkip(el, "undeclared");
+      if (reason) {
+        skipped[reason]++;
+        continue;
+      }
+      const group = groupOf(el, "undeclared");
+      const used = perGroup.get(group) ?? 0;
+      if (used >= limits.perGroup) {
+        skipped["same-group"]++;
+        continue;
+      }
+      if (widgets.length >= limits.max) {
+        skipped["over-limit"]++;
+        break;
+      }
+      perGroup.set(group, used + 1);
+      widgets.push({ selector: kikori.selector(el), name: nameOf(el), kind: "undeclared" });
+      pressedUndeclared++;
+    }
+  }
+
+  // メニューらしい名前なのに開閉を宣言していないボタンを伝える。上で押したものも含める。
   const undeclared: Plan["undeclared"] = [];
   for (const el of document.querySelectorAll('button, [role="button"]')) {
     if (undeclared.length >= limits.maxUndeclared) break;
-    if (seen.has(el) || el.hasAttribute("aria-expanded") || el.hasAttribute("aria-haspopup") || el.hasAttribute("popovertarget") || el.hasAttribute("commandfor")) continue;
+    if (declared.has(el) || el.hasAttribute("aria-expanded") || el.hasAttribute("aria-haspopup") || el.hasAttribute("popovertarget") || el.hasAttribute("commandfor")) continue;
     if (!kikori.isVisible(el)) continue;
     const name = nameOf(el);
     if (!MENU.test(`${name} ${el.id} ${typeof el.className === "string" ? el.className : ""}`)) continue;
