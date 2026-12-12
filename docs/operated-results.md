@@ -15,10 +15,10 @@ kikori runs axe-core as part of its own audit. The axe-core column therefore sho
 | | Reported as failing | Reported or flagged | Asks for a judgment | Missed | False alarms (of 90) |
 |---|---|---|---|---|---|
 | axe-core alone | 0 (0.0%) | 2 (2.5%) | 0 (0.0%) | 77 (97.5%) | 0 |
-| kikori | 26 (32.9%) | 50 (63.3%) | 3 (3.8%) | 26 (32.9%) | 0 |
-| kikori + experimental checks | 27 (34.2%) | 62 (78.5%) | 5 (6.3%) | 12 (15.2%) | 0 |
+| kikori | 26 (32.9%) | 55 (69.6%) | 5 (6.3%) | 19 (24.1%) | 0 |
+| kikori + experimental checks | 27 (34.2%) | 67 (84.8%) | 6 (7.6%) | 6 (7.6%) | 0 |
 
-Time for one `audit_page` call, in seconds (kikori: median 8.9 s, longest 22.4 s; kikori + experimental checks: median 22.3 s, longest 50.4 s). 3 pages were audited at the same time, so a page audited alone takes less.
+Time for one `audit_page` call, in seconds (kikori: median 9 s, longest 22.4 s; kikori + experimental checks: median 22.3 s, longest 50.6 s). 3 pages were audited at the same time, so a page audited alone takes less.
 
 "Flagged" means the tool pointed at the place and left the decision to a person. "Asks for a judgment" means kikori found no failure by itself and returned the criterion as `needs_judgment`, which hands the page to a model or a person without pointing at a place. Neither counts as right or wrong. The model's judgment was not measured here.
 
@@ -31,7 +31,7 @@ Each cell gives the pages expected to fail that the tool reported or flagged, ou
 | 1.3.2 | A | 0 of 2 | 0 of 2 | 1 of 2 | 0 | 0 |
 | 1.4.2 | A | 2 of 3 | 2 of 3 | 2 of 3 | **1** | 0 |
 | 1.4.4 | AA | 0 of 2 | 2 of 2 | 2 of 2 | 0 | 0 |
-| 1.4.10 | AA | 0 of 3 | 2 of 3 | 2 of 3 | **1** | 0 |
+| 1.4.10 | AA | 0 of 3 | 3 of 3 | 3 of 3 | 0 | 0 |
 | 1.4.12 | AA | 0 of 2 | 2 of 2 | 2 of 2 | 0 | 0 |
 | 1.4.13 | AA | 0 of 3 | 3 of 3 | 3 of 3 | 0 | 0 |
 | 2.1.1 | A | 0 of 3 | 1 of 3 | 1 of 3 | **2** | 0 |
@@ -44,41 +44,34 @@ Each cell gives the pages expected to fail that the tool reported or flagged, ou
 | 2.4.3 | A | 0 of 3 | 2 of 3 | 2 of 3 | **1** | 0 |
 | 2.4.7 | AA | 0 of 3 | 3 of 3 | 3 of 3 | 0 | 0 |
 | 2.4.11 | AA | 0 of 3 | 3 of 3 | 3 of 3 | 0 | 0 |
-| 2.5.1 | A | 0 of 3 | 0 of 3 | 0 of 3 | **3** | 0 |
+| 2.5.1 | A | 0 of 3 | 3 of 3 | 3 of 3 | 0 | 0 |
 | 2.5.2 | A | 0 of 3 | 3 of 3 | 3 of 3 | 0 | 0 |
-| 2.5.7 | AA | 0 of 3 | 2 of 3 | 2 of 3 | **1** | 0 |
+| 2.5.7 | AA | 0 of 3 | 3 of 3 | 3 of 3 | 0 | 0 |
 | 2.5.8 | AA | 0 of 3 | 3 of 3 | 3 of 3 | 0 | 0 |
 | 3.2.1 | A | 0 of 3 | 3 of 3 | 3 of 3 | 0 | 0 |
 | 3.2.2 | A | 0 of 3 | 3 of 3 | 3 of 3 | 0 | 0 |
 | 3.3.1 | A | 0 of 3 | 0 of 3 | 3 of 3 | 0 | 0 |
 | 3.3.3 | AA | 0 of 2 | 0 of 2 | 0 of 2 | 0 | 0 |
-| 3.3.4 | AA | 0 of 3 | 0 of 3 | 0 of 3 | **1** | 0 |
+| 3.3.4 | AA | 0 of 3 | 0 of 3 | 0 of 3 | 0 | 0 |
 | 3.3.8 | AA | 0 of 2 | 2 of 2 | 2 of 2 | 0 | 0 |
 | 4.1.2 | A | 0 of 3 | 0 of 3 | 2 of 3 | **1** | 0 |
 | 4.1.3 | AA | 0 of 3 | 2 of 3 | 3 of 3 | 0 | 0 |
 
 ## Missed pages and false alarms
 
-The 26 counted pages where kikori, with or without the experimental checks, missed a failure or reported one that is not there.
+The 19 counted pages where kikori, with or without the experimental checks, missed a failure or reported one that is not there.
 
 | Page | Expected | axe-core alone | kikori | kikori + experimental checks |
 |---|---|---|---|---|
-| [1.4.10-fail-content-hidden-when-narrow](../benchmarks/operated/cases/1-4-10/fail-content-hidden-when-narrow.html): Features and delivery details removed in the narrow layout | fail | nothing (**missed**) | nothing (**missed**) | nothing (**missed**) |
 | [2.1.1-fail-hover-only-submenu](../benchmarks/operated/cases/2-1-1/fail-hover-only-submenu.html): Department links shown only on mouse hover | fail | nothing (**missed**) | nothing (**missed**) | nothing (**missed**) |
 | [2.1.1-fail-mousedown-only-handler](../benchmarks/operated/cases/2-1-1/fail-mousedown-only-handler.html): Buttons whose action is bound to mousedown only | fail | nothing (**missed**) | nothing (**missed**) | nothing (**missed**) |
 | [2.4.3-fail-dialog-not-adjacent-in-focus-order](../benchmarks/operated/cases/2-4-3/fail-dialog-not-adjacent-in-focus-order.html): Delivery dialog that opens at the end of the focus order | fail | nothing (**missed**) | nothing (**missed**) | nothing (**missed**) |
-| [2.5.1-fail-pinch-only-floor-plan](../benchmarks/operated/cases/2-5-1/fail-pinch-only-floor-plan.html): Floor plan that zooms only with a two-finger pinch | fail | nothing (**missed**) | nothing (**missed**) | nothing (**missed**) |
-| [2.5.1-fail-swipe-only-photo-gallery](../benchmarks/operated/cases/2-5-1/fail-swipe-only-photo-gallery.html): Property photo gallery changed only by swiping | fail | nothing (**missed**) | nothing (**missed**) | nothing (**missed**) |
-| [2.5.1-fail-swipe-to-archive-only](../benchmarks/operated/cases/2-5-1/fail-swipe-to-archive-only.html): Notifications archived only by swiping left | fail | nothing (**missed**) | nothing (**missed**) | nothing (**missed**) |
-| [2.5.7-fail-playlist-reorder-drag-only](../benchmarks/operated/cases/2-5-7/fail-playlist-reorder-drag-only.html): Playlist reordered only by dragging a handle | fail | nothing (**missed**) | nothing (**missed**) | nothing (**missed**) |
 | [3.3.1-fail-error-icon-without-text-on-blur](../benchmarks/operated/cases/3-3-1/fail-error-icon-without-text-on-blur.html): Warning icon with no text appears beside a field when it is left | fail | nothing (**missed**) | nothing (**missed**) | flagged (left open) |
 | [3.3.1-fail-error-shown-by-colour-only](../benchmarks/operated/cases/3-3-1/fail-error-shown-by-colour-only.html): Invalid fields are marked only by a red border | fail | nothing (**missed**) | nothing (**missed**) | flagged (left open) |
 | [3.3.1-fail-generic-message-field-not-identified](../benchmarks/operated/cases/3-3-1/fail-generic-message-field-not-identified.html): Only a generic failure message, the field in error is not identified | fail | nothing (**missed**) | nothing (**missed**) | flagged (left open) |
 | [3.3.3-fail-quantity-range-not-suggested](../benchmarks/operated/cases/3-3-3/fail-quantity-range-not-suggested.html): Out-of-range quantity rejected without saying the allowed range | fail | nothing (**missed**) | nothing (**missed**) | asks for a judgment (left open) |
 | [3.3.3-fail-unavailable-time-without-alternatives](../benchmarks/operated/cases/3-3-3/fail-unavailable-time-without-alternatives.html): Time outside collection hours rejected without saying which hours are available | fail | nothing (**missed**) | nothing (**missed**) | asks for a judgment (left open) |
 | [3.3.4-fail-bank-transfer-sent-immediately](../benchmarks/operated/cases/3-3-4/fail-bank-transfer-sent-immediately.html): Bank payment is sent on a single submit with no check, review or undo | fail | nothing (**missed**) | nothing (**missed**) | asks for a judgment (left open) |
-| [3.3.4-fail-saved-address-deleted-on-one-click](../benchmarks/operated/cases/3-3-4/fail-saved-address-deleted-on-one-click.html): Stored address is deleted permanently by one click with no confirmation or undo | fail | nothing (**missed**) | nothing (**missed**) | nothing (**missed**) |
-| [3.3.4-fail-test-answers-submitted-with-no-review](../benchmarks/operated/cases/3-3-4/fail-test-answers-submitted-with-no-review.html): Test responses are recorded finally on one click, even when unanswered | fail | nothing (**missed**) | nothing (**missed**) | asks for a judgment (left open) |
 | [2.2.1-fail-extend-warning-only-5-seconds-before-expiry](../benchmarks/operated/cases/2-2-1/fail-extend-warning-only-5-seconds-before-expiry.html): Seat hold can be extended, but the warning comes only 5 seconds before expiry | fail | nothing (**missed**) | nothing (**missed**) | flagged (left open) |
 | [2.2.1-fail-script-redirect-after-10-seconds](../benchmarks/operated/cases/2-2-1/fail-script-redirect-after-10-seconds.html): Script redirects to another page after 10 seconds with no way to stop it | fail | nothing (**missed**) | nothing (**missed**) | flagged (left open) |
 | [2.2.1-fail-session-ends-after-15-seconds-without-warning](../benchmarks/operated/cases/2-2-1/fail-session-ends-after-15-seconds-without-warning.html): Session ends 15 seconds after load with no warning and no way to extend | fail | nothing (**missed**) | nothing (**missed**) | flagged (left open) |
@@ -130,7 +123,7 @@ In the order of the success criteria. Only "missed" and "false alarm" are in bol
 | [1.4.4-pass-pixel-font-sizes](../benchmarks/operated/cases/1-4-4/pass-pixel-font-sizes.html): Article with font sizes in px and a fluid layout | pass | nothing (right) | nothing (right) | nothing (right) |
 | [1.4.4-pass-repair-form-wraps](../benchmarks/operated/cases/1-4-4/pass-repair-form-wraps.html): Booking form whose labels and controls wrap at 200% | pass | nothing (right) | nothing (right) | nothing (right) |
 | [1.4.10-fail-clipped-by-overflow-hidden](../benchmarks/operated/cases/1-4-10/fail-clipped-by-overflow-hidden.html): Fixed-width layout cut off by overflow-x: hidden | fail | nothing (**missed**) | reported (right) | reported (right) |
-| [1.4.10-fail-content-hidden-when-narrow](../benchmarks/operated/cases/1-4-10/fail-content-hidden-when-narrow.html): Features and delivery details removed in the narrow layout | fail | nothing (**missed**) | nothing (**missed**) | nothing (**missed**) |
+| [1.4.10-fail-content-hidden-when-narrow](../benchmarks/operated/cases/1-4-10/fail-content-hidden-when-narrow.html): Features and delivery details removed in the narrow layout | fail | nothing (**missed**) | flagged (left open) | flagged (left open) |
 | [1.4.10-fail-fixed-width-layout](../benchmarks/operated/cases/1-4-10/fail-fixed-width-layout.html): Product page with a 960 px fixed-width layout | fail | nothing (**missed**) | reported (right) | reported (right) |
 | [1.4.10-pass-data-table-scroll-region](../benchmarks/operated/cases/1-4-10/pass-data-table-scroll-region.html): Wide data table scrolls inside its own region | pass | nothing (right) | nothing (right) | nothing (right) |
 | [1.4.10-pass-long-strings-wrap](../benchmarks/operated/cases/1-4-10/pass-long-strings-wrap.html): Order confirmation with long email, reference and URL that wrap | pass | nothing (right) | nothing (right) | nothing (right) |
@@ -209,12 +202,12 @@ In the order of the success criteria. Only "missed" and "false alarm" are in bol
 | [2.4.11-pass-fixed-bar-with-scroll-padding](../benchmarks/operated/cases/2-4-11/pass-fixed-bar-with-scroll-padding.html): Fixed basket bar with scroll-padding that keeps focus clear of it | pass | nothing (right) | nothing (right) | nothing (right) |
 | [2.4.11-pass-short-sticky-header-partial-cover](../benchmarks/operated/cases/2-4-11/pass-short-sticky-header-partial-cover.html): 40 px sticky header can only partly cover the 96 px class cards | pass | nothing (right) | nothing (right) | nothing (right) |
 | [2.4.11-pass-sticky-summary-in-own-column](../benchmarks/operated/cases/2-4-11/pass-sticky-summary-in-own-column.html): Booking summary that sticks within its own grid column | pass | nothing (right) | nothing (right) | nothing (right) |
-| [2.5.1-fail-pinch-only-floor-plan](../benchmarks/operated/cases/2-5-1/fail-pinch-only-floor-plan.html): Floor plan that zooms only with a two-finger pinch | fail | nothing (**missed**) | nothing (**missed**) | nothing (**missed**) |
-| [2.5.1-fail-swipe-only-photo-gallery](../benchmarks/operated/cases/2-5-1/fail-swipe-only-photo-gallery.html): Property photo gallery changed only by swiping | fail | nothing (**missed**) | nothing (**missed**) | nothing (**missed**) |
-| [2.5.1-fail-swipe-to-archive-only](../benchmarks/operated/cases/2-5-1/fail-swipe-to-archive-only.html): Notifications archived only by swiping left | fail | nothing (**missed**) | nothing (**missed**) | nothing (**missed**) |
-| [2.5.1-pass-pinch-floor-plan-with-zoom-buttons](../benchmarks/operated/cases/2-5-1/pass-pinch-floor-plan-with-zoom-buttons.html): Pinch-zoom floor plan with Zoom in and Zoom out buttons | pass | nothing (right) | nothing (right) | nothing (right) |
-| [2.5.1-pass-swipe-gallery-with-buttons](../benchmarks/operated/cases/2-5-1/pass-swipe-gallery-with-buttons.html): Swipeable photo gallery with Previous and Next buttons | pass | nothing (right) | nothing (right) | nothing (right) |
-| [2.5.1-pass-swipe-list-with-archive-buttons](../benchmarks/operated/cases/2-5-1/pass-swipe-list-with-archive-buttons.html): Swipe-to-archive notifications that also have Archive buttons | pass | nothing (right) | nothing (right) | nothing (right) |
+| [2.5.1-fail-pinch-only-floor-plan](../benchmarks/operated/cases/2-5-1/fail-pinch-only-floor-plan.html): Floor plan that zooms only with a two-finger pinch | fail | nothing (**missed**) | flagged (left open) | flagged (left open) |
+| [2.5.1-fail-swipe-only-photo-gallery](../benchmarks/operated/cases/2-5-1/fail-swipe-only-photo-gallery.html): Property photo gallery changed only by swiping | fail | nothing (**missed**) | flagged (left open) | flagged (left open) |
+| [2.5.1-fail-swipe-to-archive-only](../benchmarks/operated/cases/2-5-1/fail-swipe-to-archive-only.html): Notifications archived only by swiping left | fail | nothing (**missed**) | flagged (left open) | flagged (left open) |
+| [2.5.1-pass-pinch-floor-plan-with-zoom-buttons](../benchmarks/operated/cases/2-5-1/pass-pinch-floor-plan-with-zoom-buttons.html): Pinch-zoom floor plan with Zoom in and Zoom out buttons | pass | nothing (right) | flagged (left open) | flagged (left open) |
+| [2.5.1-pass-swipe-gallery-with-buttons](../benchmarks/operated/cases/2-5-1/pass-swipe-gallery-with-buttons.html): Swipeable photo gallery with Previous and Next buttons | pass | nothing (right) | flagged (left open) | flagged (left open) |
+| [2.5.1-pass-swipe-list-with-archive-buttons](../benchmarks/operated/cases/2-5-1/pass-swipe-list-with-archive-buttons.html): Swipe-to-archive notifications that also have Archive buttons | pass | nothing (right) | flagged (left open) | flagged (left open) |
 | [2.5.2-fail-delete-on-pointerdown](../benchmarks/operated/cases/2-5-2/fail-delete-on-pointerdown.html): File Delete buttons that act on pointerdown | fail | nothing (**missed**) | flagged (left open) | flagged (left open) |
 | [2.5.2-fail-place-order-on-mousedown](../benchmarks/operated/cases/2-5-2/fail-place-order-on-mousedown.html): Place order button that charges the card on mousedown | fail | nothing (**missed**) | flagged (left open) | flagged (left open) |
 | [2.5.2-fail-send-on-pointerdown](../benchmarks/operated/cases/2-5-2/fail-send-on-pointerdown.html): Message Send button that sends on pointerdown | fail | nothing (**missed**) | flagged (left open) | flagged (left open) |
@@ -222,10 +215,10 @@ In the order of the success criteria. Only "missed" and "false alarm" are in bol
 | [2.5.2-pass-piano-keys-essential](../benchmarks/operated/cases/2-5-2/pass-piano-keys-essential.html): Piano keyboard that plays notes on pointerdown | pass | nothing (right) | flagged (left open) | flagged (left open) |
 | [2.5.2-pass-pointerdown-for-pressed-style-only](../benchmarks/operated/cases/2-5-2/pass-pointerdown-for-pressed-style-only.html): Delete buttons with pressed styling on pointerdown and action on click | pass | nothing (right) | flagged (left open) | flagged (left open) |
 | [2.5.7-fail-kanban-drag-only](../benchmarks/operated/cases/2-5-7/fail-kanban-drag-only.html): Task board where cards move between columns only by dragging | fail | nothing (**missed**) | flagged (left open) | flagged (left open) |
-| [2.5.7-fail-playlist-reorder-drag-only](../benchmarks/operated/cases/2-5-7/fail-playlist-reorder-drag-only.html): Playlist reordered only by dragging a handle | fail | nothing (**missed**) | nothing (**missed**) | nothing (**missed**) |
+| [2.5.7-fail-playlist-reorder-drag-only](../benchmarks/operated/cases/2-5-7/fail-playlist-reorder-drag-only.html): Playlist reordered only by dragging a handle | fail | nothing (**missed**) | flagged (left open) | flagged (left open) |
 | [2.5.7-fail-price-slider-thumb-drag-only](../benchmarks/operated/cases/2-5-7/fail-price-slider-thumb-drag-only.html): Price slider that changes only by dragging its thumb | fail | nothing (**missed**) | flagged (left open) | flagged (left open) |
 | [2.5.7-pass-kanban-drag-with-move-menu](../benchmarks/operated/cases/2-5-7/pass-kanban-drag-with-move-menu.html): Draggable task cards that also have a Move to menu | pass | nothing (right) | nothing (right) | nothing (right) |
-| [2.5.7-pass-playlist-reorder-with-buttons](../benchmarks/operated/cases/2-5-7/pass-playlist-reorder-with-buttons.html): Playlist with drag handles and Move up / Move down buttons | pass | nothing (right) | nothing (right) | nothing (right) |
+| [2.5.7-pass-playlist-reorder-with-buttons](../benchmarks/operated/cases/2-5-7/pass-playlist-reorder-with-buttons.html): Playlist with drag handles and Move up / Move down buttons | pass | nothing (right) | flagged (left open) | flagged (left open) |
 | [2.5.7-pass-price-slider-track-click-and-buttons](../benchmarks/operated/cases/2-5-7/pass-price-slider-track-click-and-buttons.html): Price slider that also responds to track clicks and step buttons | pass | nothing (right) | flagged (left open) | flagged (left open) |
 | [2.5.8-fail-cramped-pagination-links](../benchmarks/operated/cases/2-5-8/fail-cramped-pagination-links.html): Pagination with 18 px page links 2 px apart | fail | nothing (**missed**) | reported (right) | reported (right) |
 | [2.5.8-fail-small-adjacent-rating-stars](../benchmarks/operated/cases/2-5-8/fail-small-adjacent-rating-stars.html): Star rating whose 18 px stars touch each other | fail | nothing (**missed**) | reported (right) | reported (right) |
@@ -258,11 +251,11 @@ In the order of the success criteria. Only "missed" and "false alarm" are in bol
 | [3.3.3-pass-quantity-range-suggested](../benchmarks/operated/cases/3-3-3/pass-quantity-range-suggested.html): Out-of-range quantity error states the allowed range | pass | nothing (right) | nothing (right) | asks for a judgment (left open) |
 | [3.3.3-pass-sign-in-failure-withholds-hint-for-security](../benchmarks/operated/cases/3-3-3/pass-sign-in-failure-withholds-hint-for-security.html): Failed sign-in does not say which credential is wrong (security exception) | pass | nothing (right) | nothing (right) | asks for a judgment (left open) |
 | [3.3.4-fail-bank-transfer-sent-immediately](../benchmarks/operated/cases/3-3-4/fail-bank-transfer-sent-immediately.html): Bank payment is sent on a single submit with no check, review or undo | fail | nothing (**missed**) | nothing (**missed**) | asks for a judgment (left open) |
-| [3.3.4-fail-saved-address-deleted-on-one-click](../benchmarks/operated/cases/3-3-4/fail-saved-address-deleted-on-one-click.html): Stored address is deleted permanently by one click with no confirmation or undo | fail | nothing (**missed**) | nothing (**missed**) | nothing (**missed**) |
-| [3.3.4-fail-test-answers-submitted-with-no-review](../benchmarks/operated/cases/3-3-4/fail-test-answers-submitted-with-no-review.html): Test responses are recorded finally on one click, even when unanswered | fail | nothing (**missed**) | nothing (**missed**) | asks for a judgment (left open) |
+| [3.3.4-fail-saved-address-deleted-on-one-click](../benchmarks/operated/cases/3-3-4/fail-saved-address-deleted-on-one-click.html): Stored address is deleted permanently by one click with no confirmation or undo | fail | nothing (**missed**) | asks for a judgment (left open) | asks for a judgment (left open) |
+| [3.3.4-fail-test-answers-submitted-with-no-review](../benchmarks/operated/cases/3-3-4/fail-test-answers-submitted-with-no-review.html): Test responses are recorded finally on one click, even when unanswered | fail | nothing (**missed**) | asks for a judgment (left open) | asks for a judgment (left open) |
 | [3.3.4-pass-bank-transfer-review-and-confirm-step](../benchmarks/operated/cases/3-3-4/pass-bank-transfer-review-and-confirm-step.html): Bank payment has a review step with Change and Confirm before it is sent | pass | nothing (right) | nothing (right) | asks for a judgment (left open) |
-| [3.3.4-pass-saved-address-delete-can-be-restored](../benchmarks/operated/cases/3-3-4/pass-saved-address-delete-can-be-restored.html): Deleted address moves to a 'Recently deleted' list where it can be restored | pass | nothing (right) | nothing (right) | nothing (right) |
-| [3.3.4-pass-test-answers-confirm-dialog-before-submit](../benchmarks/operated/cases/3-3-4/pass-test-answers-confirm-dialog-before-submit.html): Test responses are shown in a confirmation dialog before final submission | pass | nothing (right) | nothing (right) | asks for a judgment (left open) |
+| [3.3.4-pass-saved-address-delete-can-be-restored](../benchmarks/operated/cases/3-3-4/pass-saved-address-delete-can-be-restored.html): Deleted address moves to a 'Recently deleted' list where it can be restored | pass | nothing (right) | asks for a judgment (left open) | asks for a judgment (left open) |
+| [3.3.4-pass-test-answers-confirm-dialog-before-submit](../benchmarks/operated/cases/3-3-4/pass-test-answers-confirm-dialog-before-submit.html): Test responses are shown in a confirmation dialog before final submission | pass | nothing (right) | asks for a judgment (left open) | asks for a judgment (left open) |
 | [3.3.8-fail-arithmetic-security-check](../benchmarks/operated/cases/3-3-8/fail-arithmetic-security-check.html): Sign-in form with an arithmetic puzzle | fail | nothing (**missed**) | flagged (left open) | flagged (left open) |
 | [3.3.8-fail-memorable-word-characters](../benchmarks/operated/cases/3-3-8/fail-memorable-word-characters.html): Sign-in step asking for the 2nd, 5th and 7th characters of a memorable word (disputed) | fail | nothing (**missed**) | flagged (left open) | flagged (left open) |
 | [3.3.8-fail-password-paste-blocked](../benchmarks/operated/cases/3-3-8/fail-password-paste-blocked.html): Sign-in form that blocks pasting into the password field | fail | nothing (**missed**) | reported (right) | reported (right) |
