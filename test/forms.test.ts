@@ -147,6 +147,17 @@ test("フォーム: 監査では、エラーの文面と、誤りを防ぐ手段
   assert.ok(bad.criteria.find((row) => row.id === "3.3.1")?.checkedBy.includes("form_errors"));
 });
 
+test("フォーム: 数を入れる欄には、範囲の外の数を入れて送信する", async () => {
+  const result = await checkFormErrors({ url: fixture("form-quantity.html") });
+  const forms = result.data?.forms as FormReport[];
+  const invalid = forms[0]?.attempts.find((attempt) => attempt.attempt === "invalid");
+  const entered = Object.fromEntries((invalid?.fields ?? []).map((field) => [field.selector, field.entered]));
+  // 範囲の属性がない欄には大きな数を、max のある欄には max より 1 大きい数を入れる。
+  assert.equal(entered["#qty"], "9999");
+  assert.equal(entered["#seats"], "5");
+  assert.ok(invalid?.appeared.some((item) => /1 から 10/.test(item.text)));
+});
+
 test("フォーム: 有効にしていなければ、監査で実行せず、材料にも送信の記録を入れない", async () => {
   setWebSettings({ ...original, experimental: [] });
   try {
