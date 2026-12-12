@@ -16,7 +16,7 @@ kikori runs axe-core as part of its own audit. The axe-core column therefore sho
 |---|---|---|---|---|---|
 | axe-core alone | 0 (0.0%) | 2 (2.5%) | 0 (0.0%) | 77 (97.5%) | 0 |
 | kikori | 22 (27.8%) | 46 (58.2%) | 4 (5.1%) | 29 (36.7%) | 0 |
-| kikori + experimental checks | 26 (32.9%) | 58 (73.4%) | 5 (6.3%) | 16 (20.3%) | 0 |
+| kikori + experimental checks | 26 (32.9%) | 59 (74.7%) | 5 (6.3%) | 15 (19.0%) | 0 |
 
 "Flagged" means the tool pointed at the place and left the decision to a person. "Asks for a judgment" means kikori found no failure by itself and returned the criterion as `needs_judgment`, which hands the page to a model or a person without pointing at a place. Neither counts as right or wrong. The model's judgment was not measured here.
 
@@ -52,7 +52,7 @@ Each cell gives the pages expected to fail that the tool reported or flagged, ou
 | 3.3.3 | AA | 0 of 2 | 0 of 2 | 0 of 2 | 0 | 0 |
 | 3.3.4 | AA | 0 of 3 | 0 of 3 | 0 of 3 | **1** | 0 |
 | 3.3.8 | AA | 0 of 2 | 2 of 2 | 2 of 2 | 0 | 0 |
-| 4.1.2 | A | 0 of 3 | 0 of 3 | 1 of 3 | **2** | 0 |
+| 4.1.2 | A | 0 of 3 | 0 of 3 | 2 of 3 | **1** | 0 |
 | 4.1.3 | AA | 0 of 3 | 2 of 3 | 3 of 3 | 0 | 0 |
 
 ## Missed pages and false alarms
@@ -88,7 +88,7 @@ The 29 counted pages where kikori, with or without the experimental checks, miss
 | [2.3.3-fail-scroll-reveal-slide-in-ignores-reduced-motion](../benchmarks/operated/cases/2-3-3/fail-scroll-reveal-slide-in-ignores-reduced-motion.html): Sections fly in from the side as they scroll into view, with no way to disable it | fail | nothing (**missed**) | nothing (**missed**) | flagged (left open) |
 | [1.4.2-fail-script-plays-8-second-audio-on-load](../benchmarks/operated/cases/1-4-2/fail-script-plays-8-second-audio-on-load.html): Script creates and plays an 8 second sound on load with no control | fail | nothing (**missed**) | nothing (**missed**) | nothing (**missed**) |
 | [4.1.2-fail-dialog-icon-buttons-without-names](../benchmarks/operated/cases/4-1-2-opened/fail-dialog-icon-buttons-without-names.html): Dialog opened by a button contains icon-only buttons with no accessible name | fail | nothing (**missed**) | nothing (**missed**) | reported (right) |
-| [4.1.2-fail-opened-menu-items-are-divs-without-role](../benchmarks/operated/cases/4-1-2-opened/fail-opened-menu-items-are-divs-without-role.html): Menu opened by a button is built from focusable divs with no role | fail | nothing (**missed**) | nothing (**missed**) | nothing (**missed**) |
+| [4.1.2-fail-opened-menu-items-are-divs-without-role](../benchmarks/operated/cases/4-1-2-opened/fail-opened-menu-items-are-divs-without-role.html): Menu opened by a button is built from focusable divs with no role | fail | nothing (**missed**) | nothing (**missed**) | flagged (left open) |
 | [4.1.2-fail-opened-switches-state-not-exposed](../benchmarks/operated/cases/4-1-2-opened/fail-opened-switches-state-not-exposed.html): Switches in a panel opened by a button never update aria-checked | fail | nothing (**missed**) | nothing (**missed**) | nothing (**missed**) |
 
 ## Disputed pages
@@ -271,7 +271,7 @@ In the order of the success criteria. Only "missed" and "false alarm" are in bol
 | [3.3.8-pass-password-allows-paste-and-autofill](../benchmarks/operated/cases/3-3-8/pass-password-allows-paste-and-autofill.html): Username and password form that allows paste and password managers | pass | nothing (right) | nothing (right) | nothing (right) |
 | [3.3.8-pass-split-code-with-paste](../benchmarks/operated/cases/3-3-8/pass-split-code-with-paste.html): Six-box one-time code entry that accepts paste and autofill | pass | nothing (right) | nothing (right) | nothing (right) |
 | [4.1.2-fail-dialog-icon-buttons-without-names](../benchmarks/operated/cases/4-1-2-opened/fail-dialog-icon-buttons-without-names.html): Dialog opened by a button contains icon-only buttons with no accessible name | fail | nothing (**missed**) | nothing (**missed**) | reported (right) |
-| [4.1.2-fail-opened-menu-items-are-divs-without-role](../benchmarks/operated/cases/4-1-2-opened/fail-opened-menu-items-are-divs-without-role.html): Menu opened by a button is built from focusable divs with no role | fail | nothing (**missed**) | nothing (**missed**) | nothing (**missed**) |
+| [4.1.2-fail-opened-menu-items-are-divs-without-role](../benchmarks/operated/cases/4-1-2-opened/fail-opened-menu-items-are-divs-without-role.html): Menu opened by a button is built from focusable divs with no role | fail | nothing (**missed**) | nothing (**missed**) | flagged (left open) |
 | [4.1.2-fail-opened-switches-state-not-exposed](../benchmarks/operated/cases/4-1-2-opened/fail-opened-switches-state-not-exposed.html): Switches in a panel opened by a button never update aria-checked | fail | nothing (**missed**) | nothing (**missed**) | nothing (**missed**) |
 | [4.1.2-pass-dialog-icon-buttons-named](../benchmarks/operated/cases/4-1-2-opened/pass-dialog-icon-buttons-named.html): Dialog opened by a button contains icon-only buttons named with aria-label and hidden text | pass | nothing (right) | nothing (right) | nothing (right) |
 | [4.1.2-pass-opened-list-of-native-buttons-without-menu-roles](../benchmarks/operated/cases/4-1-2-opened/pass-opened-list-of-native-buttons-without-menu-roles.html): Disclosure opened by a button contains native buttons in a list, with no ARIA menu roles | pass | nothing (right) | nothing (right) | nothing (right) |
