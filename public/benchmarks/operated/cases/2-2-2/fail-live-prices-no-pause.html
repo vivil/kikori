@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Market overview - Ledgerline</title>
+<style>
+*,*::before,*::after{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;line-height:1.5;color:#1b1b1b;background:#fff}
+.site-header{background:#14365e;color:#fff;padding:.75rem 1rem}
+.site-header .brand{color:#fff;font-weight:700;font-size:1.25rem;text-decoration:none;display:inline-block;padding:.25rem 0}
+.site-header nav ul{list-style:none;margin:.25rem 0 0;padding:0;display:flex;flex-wrap:wrap;gap:.25rem 1rem}
+.site-header nav a{color:#fff;display:inline-block;padding:.25rem .25rem}
+.site-header :focus-visible{outline:3px solid #fff;outline-offset:2px}
+main{display:block;max-width:60rem;margin:0 auto;padding:1rem}
+footer.site-footer{border-top:1px solid #767676;padding:1rem;color:#3d3d3d;font-size:.9rem}
+footer.site-footer p{max-width:60rem;margin:0 auto}
+a{color:#0b57d0}
+li > a{display:inline-block;padding:.15rem 0}
+:focus-visible{outline:3px solid #0b57d0;outline-offset:2px}
+h1{font-size:1.75rem;line-height:1.25;margin:.5rem 0 1rem}
+h2{font-size:1.3rem;line-height:1.3;margin:1.5rem 0 .5rem}
+img,svg{max-width:100%}
+button,input,select,textarea{font:inherit}
+.btn,button{min-height:2.75rem;padding:.5rem 1rem;border:2px solid #0b57d0;background:#0b57d0;color:#fff;border-radius:4px;cursor:pointer}
+.btn-secondary{background:#fff;color:#0b57d0}
+label{font-weight:600}
+fieldset{min-width:0}
+.field{margin:0 0 1rem}
+.field label{display:block;margin-bottom:.25rem}
+input[type=text],input[type=email],input[type=password],input[type=tel],input[type=number],input[type=search],input:not([type]),select,textarea{min-height:2.75rem;padding:.4rem .5rem;border:1px solid #555;border-radius:4px;max-width:100%;width:22rem;background:#fff;color:#1b1b1b}
+.hint{color:#4a4a4a;font-size:.95rem;margin:.25rem 0 0}
+.muted{color:#4a4a4a}
+.visually-hidden{position:absolute!important;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+.status{margin-top:1rem;padding:.75rem;border-left:4px solid #1d6b2f;background:#eef7ef}
+
+.prices{border-collapse:collapse;width:100%}
+.prices caption{text-align:left;font-weight:700;padding:.25rem 0}
+.prices th,.prices td{border-bottom:1px solid #767676;padding:.45rem .5rem;text-align:left}
+.prices td{text-align:right;font-variant-numeric:tabular-nums}
+.up{color:#1d6b2f}.down{color:#b3261e}
+abbr{text-decoration:none;font-weight:700}
+</style>
+</head>
+<body>
+<header class="site-header"><a class="brand" href="#">Ledgerline</a><nav aria-label="Main"><ul><li><a href="#">Markets</a></li><li><a href="#">News</a></li><li><a href="#">Portfolio</a></li></ul></nav></header>
+<main id="main">
+<h1>Market overview</h1>
+<p>Prices update every two seconds during market hours. Prices are indicative and delayed by up to 15 minutes.</p>
+
+<table class="prices"><caption>FTSE Small Cap watchlist</caption>
+<thead><tr><th scope="col">Company</th><th scope="col">Price (p)</th><th scope="col">Change</th></tr></thead>
+<tbody id="tb"><tr><th scope="row"><abbr title="Northwind Mining">NWM</abbr> <span class="muted">Northwind Mining</span></th><td class="p">412.30</td><td class="c">0.00</td></tr><tr><th scope="row"><abbr title="Baltic Logistics">BLT</abbr> <span class="muted">Baltic Logistics</span></th><td class="p">88.15</td><td class="c">0.00</td></tr><tr><th scope="row"><abbr title="Sunrise Energy">SRE</abbr> <span class="muted">Sunrise Energy</span></th><td class="p">156.70</td><td class="c">0.00</td></tr><tr><th scope="row"><abbr title="Harbour Grain Foods">HGF</abbr> <span class="muted">Harbour Grain Foods</span></th><td class="p">64.05</td><td class="c">0.00</td></tr><tr><th scope="row"><abbr title="Quantix Systems">QTX</abbr> <span class="muted">Quantix Systems</span></th><td class="p">1210.00</td><td class="c">0.00</td></tr></tbody></table>
+<p class="muted" id="upd">Last updated 09:30:00</p>
+<h2>Today's commentary</h2>
+<p>Shares in logistics firms rose in early trading after better than expected freight volumes, while energy stocks slipped as oil prices eased.</p>
+</main>
+<footer class="site-footer"><p>&copy; 2026 Ledgerline. All rights reserved.</p></footer>
+<script>
+var deltas = [0.35, -0.2, 0.15, -0.4, 0.25, 0.1, -0.15, 0.3], tick = 0, timer = null, sec = 0;
+var rows = [].slice.call(document.querySelectorAll('#tb tr'));
+var base = rows.map(function (r) { return parseFloat(r.querySelector('.p').textContent); });
+function update() {
+  tick++; sec += 2;
+  rows.forEach(function (r, i) {
+    var d = deltas[(tick + i * 3) % deltas.length] * (1 + i * 0.5);
+    var p = parseFloat(r.querySelector('.p').textContent) + d;
+    r.querySelector('.p').textContent = p.toFixed(2);
+    var c = p - base[i], cell = r.querySelector('.c');
+    cell.textContent = (c >= 0 ? '+' : '') + c.toFixed(2);
+    cell.className = 'c ' + (c >= 0 ? 'up' : 'down');
+  });
+  var m = Math.floor(sec / 60), s = sec % 60;
+  document.getElementById('upd').textContent = 'Last updated 09:' + ('0' + (30 + m)).slice(-2) + ':' + ('0' + s).slice(-2);
+}
+function start() { timer = setInterval(update, 2000); }
+start();
+</script>
+</body>
+</html>

@@ -1590,3 +1590,402 @@ h3 + .lily-code-block :is(pre, code) {
   margin-top: 1rem;
   max-width: 75ch;
 }
+
+/* The first screen of the measurements page: both measurements as logs, side by side on a wide screen. */
+.page-top--results .lead {
+  max-width: 62ch;
+}
+
+.measures {
+  display: grid;
+  gap: clamp(2rem, 4vw, 3.5rem);
+  margin-top: clamp(1.75rem, 3vw, 2.5rem);
+}
+
+.measures > * {
+  margin: 0;
+}
+
+@media (min-width: 60rem) {
+  .measures {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.measures__panel {
+  display: flex;
+  flex-direction: column;
+}
+
+.band .measures__panel h2 {
+  margin-top: 0;
+  font-size: 1.375rem;
+}
+
+.band .measures__lead {
+  margin-top: 0.5rem;
+  font-size: 0.9375rem;
+  color: var(--lily-color-fg-muted);
+  max-width: 60ch;
+}
+
+.logs--compact {
+  margin-top: 1.25rem;
+  gap: 1.1rem;
+}
+
+.logs--compact .log__label {
+  font-size: 1rem;
+}
+
+.logs--compact .log__value {
+  font-size: clamp(1.5rem, 1.2rem + 1vw, 2rem);
+}
+
+.logs--compact .log__bar {
+  block-size: 1.25rem;
+}
+
+.logs--compact .log__split,
+.logs--compact .log__gain {
+  font-size: 0.875rem;
+}
+
+/* On the narrow panels the share and the gain sit under the bar, one after the other. */
+.logs--compact .log__split,
+.logs--compact .log__gain {
+  grid-column: 1 / -1;
+  text-align: start;
+}
+
+.band .measures__more {
+  margin-top: auto;
+  padding-top: 1.25rem;
+  font-weight: 700;
+}
+
+/* The sections of the page, as a list of links under the summary. */
+.contents {
+  margin-top: clamp(2rem, 4vw, 2.75rem);
+  padding-top: 1.25rem;
+  border-top: 1px solid var(--lily-color-border-default);
+}
+
+.band .contents__title {
+  font-size: 1rem;
+  margin: 0;
+}
+
+.contents ul {
+  list-style: none;
+  margin: 0.75rem 0 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1.75rem;
+}
+
+.contents a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+}
+
+.band .prose {
+  max-width: 75ch;
+  margin-top: 1rem;
+}
+
+.band h3 + .prose {
+  margin-top: 0.5rem;
+}
+
+.numbers--criteria thead th:first-child,
+.numbers--cases thead th,
+.numbers--cases td {
+  text-align: left;
+}
+
+@media (min-width: 48rem) {
+  .numbers--stack tbody th {
+    min-width: 11rem;
+  }
+}
+
+@media (min-width: 60rem) {
+  .numbers--stack-wide tbody th {
+    min-width: 11rem;
+  }
+}
+
+/*
+ * A table that stacks on a narrow screen: each row becomes a block, the row header on top, and each cell
+ * shows its column header beside the value. The column headers stay in the markup for screen readers, and the
+ * role attributes keep the table semantics when the display changes.
+ */
+@media (max-width: 47.99rem) {
+  .numbers--stack {
+    min-width: 0;
+    width: 100%;
+  }
+
+  .numbers--stack thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .numbers--stack,
+  .numbers--stack tbody,
+  .numbers--stack tr,
+  .numbers--stack tbody th,
+  .numbers--stack td {
+    display: block;
+  }
+
+  .numbers--stack tbody tr {
+    padding-block: 0.75rem;
+    border-top: 1px solid var(--lily-color-border-default);
+  }
+
+  .numbers--stack tbody tr:last-child {
+    border-bottom: 1px solid var(--lily-color-border-default);
+  }
+
+  .numbers--stack tbody th,
+  .numbers--stack td {
+    padding: 0;
+    border: 0;
+  }
+
+  .numbers--stack tbody th {
+    padding-bottom: 0.35rem;
+    white-space: normal;
+  }
+
+  .numbers--stack td {
+    display: flex;
+    justify-content: space-between;
+    gap: 1rem;
+    padding-block: 0.15rem;
+    white-space: normal;
+  }
+
+  .numbers--stack td::before {
+    content: attr(data-label);
+    text-align: start;
+    color: var(--lily-color-fg-muted);
+    font-weight: 400;
+  }
+
+  .numbers--stack td:empty {
+    display: none;
+  }
+
+  .numbers--stack caption {
+    display: block;
+    width: auto;
+  }
+
+  .numbers--stack .task {
+    display: block;
+    margin: 0.25rem 0 0;
+  }
+}
+
+/* Tables with many columns stack on a tablet too. */
+@media (max-width: 59.99rem) {
+  .numbers--stack-wide {
+    min-width: 0;
+    width: 100%;
+  }
+
+  .numbers--stack-wide thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .numbers--stack-wide,
+  .numbers--stack-wide tbody,
+  .numbers--stack-wide tr,
+  .numbers--stack-wide tbody th,
+  .numbers--stack-wide td {
+    display: block;
+  }
+
+  .numbers--stack-wide tbody tr {
+    padding-block: 0.75rem;
+    border-top: 1px solid var(--lily-color-border-default);
+  }
+
+  .numbers--stack-wide tbody tr:last-child {
+    border-bottom: 1px solid var(--lily-color-border-default);
+  }
+
+  .numbers--stack-wide tbody th,
+  .numbers--stack-wide td {
+    padding: 0;
+    border: 0;
+  }
+
+  .numbers--stack-wide tbody th {
+    padding-bottom: 0.35rem;
+    white-space: normal;
+  }
+
+  .numbers--stack-wide td {
+    display: flex;
+    justify-content: space-between;
+    gap: 1rem;
+    padding-block: 0.15rem;
+    white-space: normal;
+  }
+
+  .numbers--stack-wide td::before {
+    content: attr(data-label);
+    text-align: start;
+    color: var(--lily-color-fg-muted);
+    font-weight: 400;
+  }
+
+  .numbers--stack-wide td:empty {
+    display: none;
+  }
+
+  .numbers--stack-wide caption {
+    display: block;
+    width: auto;
+  }
+
+  .numbers--stack-wide .task {
+    display: block;
+    margin: 0.25rem 0 0;
+  }
+}
+
+/* On a narrow screen the results of one success criterion sit two to a line, kikori with the experimental checks on a line of its own. */
+@media (max-width: 59.99rem) {
+  .numbers--criteria tbody tr {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 1.25rem;
+  }
+
+  .numbers--criteria tbody th,
+  .numbers--criteria td:nth-of-type(5) {
+    grid-column: 1 / -1;
+  }
+
+  .numbers--criteria td {
+    font-size: 0.9375rem;
+  }
+}
+
+/* A success criterion where kikori with the experimental checks missed a page or raised a false alarm. */
+.numbers--criteria tr.is-weak > th {
+  box-shadow: inset 4px 0 0 var(--resin);
+  padding-inline-start: 0.75rem;
+}
+
+@media (min-width: 48rem) {
+  .numbers--criteria tbody th {
+    white-space: normal;
+    min-width: 14rem;
+  }
+
+  .numbers--cases tbody th {
+    white-space: normal;
+    min-width: 16rem;
+  }
+
+  .numbers--cases td {
+    white-space: nowrap;
+  }
+}
+
+.numbers .wrong {
+  font-weight: 800;
+}
+
+/* The disputed pages, each with the reason in its own words. */
+.disputed {
+  list-style: none;
+  margin: 1.25rem 0 0;
+  padding: 0;
+  display: grid;
+  gap: 1.25rem;
+  max-width: 80ch;
+}
+
+.disputed li {
+  padding-top: 1rem;
+  border-top: 1px solid var(--lily-color-border-default);
+}
+
+.band .disputed__page {
+  font-weight: 700;
+}
+
+.band .disputed__page .task {
+  font-weight: 400;
+}
+
+.band .disputed__reason {
+  margin-top: 0.4rem;
+}
+
+.disputed__label {
+  font-weight: 700;
+}
+
+/* Every page of the operated measurement, one disclosure per success criterion. */
+.operated-pages {
+  margin-top: 1rem;
+  border-top: 1px solid var(--lily-color-border-default);
+}
+
+.operated-pages details {
+  border-bottom: 1px solid var(--lily-color-border-default);
+}
+
+.operated-pages summary {
+  cursor: pointer;
+  font-weight: 700;
+  padding: 0.6rem 0;
+  min-height: 2.75rem;
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.operated-pages summary::-webkit-details-marker {
+  display: none;
+}
+
+.operated-pages summary::before {
+  content: "+";
+  flex: none;
+  width: 1ch;
+  font-weight: 800;
+}
+
+.operated-pages details[open] summary::before {
+  content: "−";
+}
+
+.operated-pages summary:focus-visible {
+  outline: 3px solid var(--lily-color-focus-ring);
+  outline-offset: 2px;
+}
+
+.operated-pages .scroll {
+  margin-block: 0.25rem 1rem;
+}
+

@@ -58,7 +58,15 @@ Do this for each kikori release, after the release is published.
    node scripts/import-data.mjs --act <act-results.json> --sites <site-results.json> --example <directory>
    ```
 
-5. For the token table, run Claude Code without a prompt window on the two demonstration pages, three times for each task, and save each session's JSON as `{before,after}-{checks,whole}-{1,2,3}.json`. Then copy the numbers in:
+5. For the pages that have to be operated, run `npm run benchmark:operated` in a kikori checkout, then copy the results and the test pages in:
+
+   ```sh
+   node scripts/import-data.mjs --operated <kikori checkout>
+   ```
+
+   The test pages are copied into `public/benchmarks/operated/` and served under `/benchmarks/operated/` with `X-Robots-Tag: noindex`, so that each result links to the page it was measured on. The names of the success criteria in `src/content.ts` are typed by hand; add one when a page for a new criterion appears.
+
+6. For the token table, run Claude Code without a prompt window on the two demonstration pages, three times for each task, and save each session's JSON as `{before,after}-{checks,whole}-{1,2,3}.json`. Then copy the numbers in:
 
    ```sh
    node scripts/import-data.mjs --tokens <directory> --kikori <version> --claude-code <version>

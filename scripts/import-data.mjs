@@ -12,8 +12,12 @@
 //            session, named {before,after}-{checks,whole}-<n>.json. Pass --kikori and --claude-code
 //            with the versions that were used.
 //
+// --operated  kikori's directory holding docs/operated-results.json and benchmarks/operated
+//             (`npm run benchmark:operated`). The test pages are copied into public/benchmarks/operated,
+//             so that each result on the site links to the page it was measured on.
+//
 // Each option is optional; only the files that are given are rewritten.
-import { readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { cpSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
 const args = process.argv.slice(2);
@@ -194,4 +198,54 @@ if (tokens) {
     }
   }
   write("tokens.json", { generated: new Date().toISOString().slice(0, 10), kikori: option("--kikori"), claudeCode: option("--claude-code"), models: [...models], cases });
+}
+
+const operated = option("--operated");
+if (operated) {
+  const source = read(path.join(operated, "docs/operated-results.json"));
+  const TOOLS = ["axe", "kikori", "experimental"];
+  // The counts are kikori's own (`totals`), which leave the disputed pages out. Shares are worked out on the page.
+  const counts = (entry) => ({
+    reported: entry.reported,
+    flagged: entry.flagged,
+    judgment: entry.judgment,
+    missed: entry.missed,
+    falseAlarms: entry.falseAlarms,
+  });
+  const all = source.totals.all;
+  const criteria = Object.keys(source.totals.byCriterion).sort((a, b) => a.localeCompare(b, "en", { numeric: true }));
+  write("operated.json", {
+    generated: source.generated,
+    kikori: source.kikori,
+    axeCore: source.axeCore,
+    pages: source.cases.length,
+    expectedFail: all.axe.expectedFail,
+    expectedPass: all.axe.expectedPass,
+    disputed: source.cases.filter((entry) => entry.disputed).length,
+    columns: Object.fromEntries(TOOLS.map((tool) => [tool, counts(all[tool])])),
+    criteria: criteria.map((id) => {
+      const entry = source.totals.byCriterion[id];
+      return {
+        id,
+        level: source.cases.find((each) => each.criterion === id).level,
+        fail: entry.axe.expectedFail,
+        pass: entry.axe.expectedPass,
+        columns: Object.fromEntries(TOOLS.map((tool) => [tool, counts(entry[tool])])),
+      };
+    }),
+    cases: source.cases.map((entry) => ({
+      id: entry.id,
+      criterion: entry.criterion,
+      expected: entry.expected,
+      title: entry.title,
+      file: entry.file,
+      basis: entry.basis,
+      disputed: entry.disputed || null,
+      outcomes: Object.fromEntries(TOOLS.map((tool) => [tool, entry[tool].outcome])),
+    })),
+  });
+  const target = new URL("../public/benchmarks/operated/", import.meta.url);
+  rmSync(target, { recursive: true, force: true });
+  cpSync(path.join(operated, "benchmarks/operated"), target, { recursive: true });
+  console.log("copied the test pages into public/benchmarks/operated/");
 }

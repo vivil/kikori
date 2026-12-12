@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Account settings - Tallyhub</title>
+<style>
+*,*::before,*::after{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;line-height:1.5;color:#1b1b1b;background:#fff}
+.site-header{background:#14365e;color:#fff;padding:.75rem 1rem}
+.site-header .brand{color:#fff;font-weight:700;font-size:1.25rem;text-decoration:none;display:inline-block;padding:.25rem 0}
+.site-header nav ul{list-style:none;margin:.25rem 0 0;padding:0;display:flex;flex-wrap:wrap;gap:.25rem 1rem}
+.site-header nav a{color:#fff;display:inline-block;padding:.25rem .25rem}
+.site-header :focus-visible{outline:3px solid #fff;outline-offset:2px}
+main{display:block;max-width:60rem;margin:0 auto;padding:1rem}
+footer.site-footer{border-top:1px solid #767676;padding:1rem;color:#3d3d3d;font-size:.9rem}
+footer.site-footer p{max-width:60rem;margin:0 auto}
+a{color:#0b57d0}
+li > a{display:inline-block;padding:.15rem 0}
+:focus-visible{outline:3px solid #0b57d0;outline-offset:2px}
+h1{font-size:1.75rem;line-height:1.25;margin:.5rem 0 1rem}
+h2{font-size:1.3rem;line-height:1.3;margin:1.5rem 0 .5rem}
+img,svg{max-width:100%}
+button,input,select,textarea{font:inherit}
+.btn,button{min-height:2.75rem;padding:.5rem 1rem;border:2px solid #0b57d0;background:#0b57d0;color:#fff;border-radius:4px;cursor:pointer}
+.btn-secondary{background:#fff;color:#0b57d0}
+label{font-weight:600}
+fieldset{min-width:0}
+.field{margin:0 0 1rem}
+.field label{display:block;margin-bottom:.25rem}
+input[type=text],input[type=email],input[type=password],input[type=tel],input[type=number],input[type=search],input:not([type]),select,textarea{min-height:2.75rem;padding:.4rem .5rem;border:1px solid #555;border-radius:4px;max-width:100%;width:22rem;background:#fff;color:#1b1b1b}
+.hint{color:#4a4a4a;font-size:.95rem;margin:.25rem 0 0}
+.muted{color:#4a4a4a}
+.visually-hidden{position:absolute!important;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+.status{margin-top:1rem;padding:.75rem;border-left:4px solid #1d6b2f;background:#eef7ef}
+
+.tabs{display:flex;flex-wrap:wrap;gap:.5rem;border-bottom:2px solid #14365e;padding-bottom:.5rem;margin-bottom:1rem}
+.tabs [role=tab]{width:7.75rem;padding:.5rem .4rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;background:#fff;color:#14365e;border:2px solid #14365e}
+.tabs [role=tab][aria-selected=true]{background:#14365e;color:#fff}
+</style>
+</head>
+<body>
+<header class="site-header"><a class="brand" href="#">Tallyhub</a><nav aria-label="Main"><ul><li><a href="#">Dashboard</a></li><li><a href="#">Reports</a></li><li><a href="#">Settings</a></li></ul></nav></header>
+<main id="main">
+<h1>Account settings</h1>
+<div class="tabs" role="tablist" aria-label="Settings sections">
+<button role="tab" id="t1" aria-selected="true" aria-controls="p1">Profile</button>
+<button role="tab" id="t2" aria-selected="false" aria-controls="p2" tabindex="-1">Notifications</button>
+<button role="tab" id="t3" aria-selected="false" aria-controls="p3" tabindex="-1">Privacy</button>
+<button role="tab" id="t4" aria-selected="false" aria-controls="p4" tabindex="-1">Billing</button>
+</div>
+<section role="tabpanel" id="p1" aria-labelledby="t1"><h2>Profile</h2><p>Your name and photo are shown to people you message.</p><div class="field"><label for="dn">Display name</label><input id="dn" type="text" value="Sam Patel" autocomplete="name"></div></section>
+<section role="tabpanel" id="p2" aria-labelledby="t2" hidden><h2>Notifications</h2><p>Choose when we email you about activity on your account.</p></section>
+<section role="tabpanel" id="p3" aria-labelledby="t3" hidden><h2>Privacy</h2><p>Control who can see your profile and activity.</p></section>
+<section role="tabpanel" id="p4" aria-labelledby="t4" hidden><h2>Billing</h2><p>Your plan renews on 1 January 2027.</p></section>
+</main>
+<footer class="site-footer"><p>&copy; 2026 Tallyhub. All rights reserved.</p></footer>
+<script>
+var tabs = [].slice.call(document.querySelectorAll('[role=tab]'));
+function select(t) {
+  tabs.forEach(function (x) {
+    var on = x === t;
+    x.setAttribute('aria-selected', on ? 'true' : 'false');
+    x.tabIndex = on ? 0 : -1;
+    document.getElementById(x.getAttribute('aria-controls')).hidden = !on;
+  });
+}
+tabs.forEach(function (t, i) {
+  t.addEventListener('click', function () { select(t); });
+  t.addEventListener('keydown', function (e) {
+    var j = null;
+    if (e.key === 'ArrowRight') j = (i + 1) % tabs.length;
+    if (e.key === 'ArrowLeft') j = (i - 1 + tabs.length) % tabs.length;
+    if (e.key === 'Home') j = 0;
+    if (e.key === 'End') j = tabs.length - 1;
+    if (j !== null) { e.preventDefault(); select(tabs[j]); tabs[j].focus(); }
+  });
+});
+</script>
+</body>
+</html>
