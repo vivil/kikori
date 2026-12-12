@@ -531,9 +531,9 @@ const en: Content = {
         more: "Results on the ACT Rules test cases",
       },
       operated: {
-        heading: "Pages that have to be operated",
+        heading: "Our own test pages that have to be operated",
         lead: (pages, fail) => `${pages} test pages written by this project, which show a failure only once they are resized, tabbed through, hovered or submitted. The share of the ${fail} expected failures that each tool reported or flagged.`,
-        more: "Results on the pages that have to be operated",
+        more: "Results on our own test pages",
       },
       tools: {
         axe: "axe-core alone",
@@ -600,11 +600,11 @@ const en: Content = {
       },
     },
     operated: {
-      heading: "Accuracy on pages that have to be operated",
+      heading: "Accuracy on our own test pages that have to be operated",
       lead: (pages, fail, pass) => `The ACT Rules test cases can mostly be answered by reading the HTML. So ${pages} more test pages were written, each of which has to be resized, tabbed through, hovered, submitted or left alone for a while before it shows whether it meets one success criterion. ${fail} are expected to fail their criterion and ${pass} to pass it.`,
       axeNote:
         "kikori runs axe-core as part of its own audit. So the axe-core column shows what the same audit finds without the checks that operate the page, and the difference between the columns is what operating the page adds. These pages were chosen because they cannot be judged without operating them, so axe-core finding almost nothing here says nothing about how axe-core does on other pages.",
-      caption: "Results on the pages that have to be operated",
+      caption: "Results on our own test pages that have to be operated",
       tools: { axe: "axe-core alone", kikori: "kikori", experimental: "kikori + experimental checks" },
       columns: { reported: "Reported as failing", surfaced: "Reported or flagged", judgment: "Asks for a judgment", missed: "Missed", falseAlarms: "False alarms" },
       count: (count, share) => `${count} (${share}%)`,
@@ -700,7 +700,7 @@ const en: Content = {
       heading: "What these numbers do not say",
       items: [
         "They do not say that a page with no reported failure conforms to WCAG. Many criteria need a person, and kikori marks them as such.",
-        "Most ACT test cases can be answered by reading a page's markup. Few of them need the page to be operated. So the checks in which kikori operates the page, such as reflow, text spacing and hover content, are hardly exercised by this benchmark. They are measured on separate pages, in the section on pages that have to be operated.",
+        "Most ACT test cases can be answered by reading a page's markup. Few of them need the page to be operated. So the checks in which kikori operates the page, such as reflow, text spacing and hover content, are hardly exercised by this benchmark. They are measured on separate pages, in the section on our own test pages.",
         "The live pages are a small set chosen because they are published to be tested. Other pages can behave differently, take longer or need more memory.",
         "The numbers belong to the version and the day they were measured, which each section names. The accuracy and the runs on live pages are measured again for each release. The token table is not always: it says which version it was measured with.",
       ],
@@ -1019,9 +1019,9 @@ const ja: Content = {
         more: "ACT Rules のテストケースでの結果",
       },
       operated: {
-        heading: "操作が必要なページ",
+        heading: "操作が必要な自作テストページ",
         lead: (pages, fail) => `このプロジェクトで作ったテストページ ${pages} 件で測りました。どのページも、画面の幅を変える、Tab キーで移動するといった操作をしないと、不適合かどうかが分かりません。割合は、不適合の見込みの ${fail} 件のうち、報告したか要確認として指摘したものです。`,
-        more: "操作が必要なページでの結果",
+        more: "自作テストページでの結果",
       },
       tools: {
         axe: "axe-core 単体",
@@ -1088,11 +1088,11 @@ const ja: Content = {
       link: "計測方法と限界、ルールごとの結果 (英語)",
     },
     operated: {
-      heading: "操作が必要なページで測った正確さ",
+      heading: "操作が必要な自作テストページで測った正確さ",
       lead: (pages, fail, pass) => `ACT Rules のテストケースは、大半が HTML を読めば答えが出るものです。そこで、操作しないと結果が分からないテストページを ${pages} 件用意して測りました。どのページも、画面の幅を変える、Tab キーで移動する、ポインタを載せる、フォームを送信する、しばらく待つといった操作をして初めて、1 つの達成基準を満たすかどうかが分かります。不適合の見込みのページが ${fail} 件、適合の見込みのページが ${pass} 件です。`,
       axeNote:
         "kikori は、検査の中で axe-core を動かしています。そのため、axe-core 単体の列は、同じ検査からページを操作する検査を除いたときに見つかるものです。列の差が、ページを操作することで増えた分です。ここに集めたのは操作しないと判断できないページなので、axe-core 単体がほとんど見つけないのは当然です。ほかのページでの axe-core の性能を示すものではありません。",
-      caption: "操作が必要なページでの結果",
+      caption: "操作が必要な自作テストページでの結果",
       tools: { axe: "axe-core 単体", kikori: "kikori", experimental: "kikori + 実験的な検査" },
       columns: { reported: "不適合と報告", surfaced: "報告または要確認", judgment: "判断待ち", missed: "見逃し", falseAlarms: "誤検出" },
       count: (count, share) => `${count} 件 (${share}%)`,
@@ -1192,7 +1192,7 @@ const ja: Content = {
       heading: "計測の数値から言えないこと",
       items: [
         "不適合が報告されなかったページが、WCAG に適合しているとは言えません。人が確かめなければ判定できない達成基準が、多くあるからです。kikori は、人の確認が要る達成基準を結果に示します。",
-        "ACT Rules のテストケースは、大半が HTML を読めば答えが出るものです。ページを操作しないと確かめられないテストケースは、少ししかありません。そのため、kikori がページを操作して調べる検査 (リフロー、文字の間隔、ホバーで現れる表示など) は、この計測ではほとんど試されていません。これらの検査は、「操作が必要なページで測った正確さ」の節で、別のページを使って測っています。",
+        "ACT Rules のテストケースは、大半が HTML を読めば答えが出るものです。ページを操作しないと確かめられないテストケースは、少ししかありません。そのため、kikori がページを操作して調べる検査 (リフロー、文字の間隔、ホバーで現れる表示など) は、この計測ではほとんど試されていません。これらの検査は、「操作が必要な自作テストページで測った正確さ」の節で、別のページを使って測っています。",
         "ほかのページでも同じように動くとは言えません。計測に使った実際のページは、検査のために公開されているものから少数を選んだものです。ほかのページでは、動きが変わったり、時間やメモリが多くかかったりすることがあります。",
         "ほかの版や、ほかの日に測った場合にも、同じ数値になるとは言えません。このページの数値は、計測した版と日付での値です。版と日付は、それぞれの節に書いています。正確さと実際のページでの動作は、リリースのたびに測り直します。トークンの表は、測り直さないことがあります。どの版で測ったかは、トークンの節に書いています。",
       ],
