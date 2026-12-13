@@ -1455,6 +1455,17 @@ function collectRaw(language: "ja" | "en") {
     return found.size > 0 ? [...found] : null;
   };
   /** 文脈になる要素の文字を、リンクの前後 80 字ずつの窓で切る。長い段落でも、リンクの周りの文が残るようにする。 */
+  // 段落の要素がないとき (<div><a>…</a> の説明</div> など) は、リンクを囲む一番近いブロックの要素を、段落にあたる入れ物として読む。
+  // 自分で文字を持ち、中に別のブロックの要素 (段落、リスト、見出し、表など) を含まない、末端のブロックに限る。大きな囲みから、別の段落の文字を拾わないため。
+  const NESTED_BLOCKS = "p, div, ul, ol, li, dl, h1, h2, h3, h4, h5, h6, table, section, article, aside, nav, header, footer, main, blockquote, pre, form, fieldset, figure";
+  const textBlockOf = (a: Element): HTMLElement | null => {
+    let el = a.parentElement;
+    while (el && el !== document.body && getComputedStyle(el).display.startsWith("inline")) el = el.parentElement;
+    if (!el || el === document.body || el === document.documentElement) return null;
+    if (el.querySelector(NESTED_BLOCKS)) return null;
+    const ownText = Array.from(el.childNodes).some((node) => node.nodeType === Node.TEXT_NODE && (node.textContent ?? "").trim() !== "");
+    return ownText ? (el as HTMLElement) : null;
+  };
   const linkWindow = (container: HTMLElement | null, link: HTMLElement): string => {
     if (!container) return "";
     const whole = (container.innerText ?? "").replace(/\s+/g, " ").trim();
@@ -1485,7 +1496,7 @@ function collectRaw(language: "ja" | "en") {
     // 文字がないリンクは、中の画像の代替テキスト (alt、aria-label、svg の title) を名前にする。
     const name = referencedText(a, "aria-labelledby") || clean(a.getAttribute("aria-label") ?? a.innerText ?? a.textContent) || contentText(a, { forAssistiveTech: true });
     // 文脈として認められるのは、同じ文、段落、リスト項目、表のセルと、それに結び付いた見出し。
-    const container = a.closest("p, li, td, th, dd, figcaption, [role='paragraph'], [role='listitem'], [role='cell'], [role='gridcell']") as HTMLElement | null;
+    const container = (a.closest("p, li, td, th, dd, figcaption, [role='paragraph'], [role='listitem'], [role='cell'], [role='gridcell']") as HTMLElement | null) ?? textBlockOf(a);
     const context = linkWindow(container, a);
     return {
       selector: kikori.selector(a),

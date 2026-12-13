@@ -33,6 +33,10 @@ const pages: Record<string, string> = {
     <span aria-hidden="true"><img id="tucked" src="${gif}" width="40" height="40" alt="Opening hours"></span>
     <svg id="bare-svg" width="40" height="40"><circle cx="20" cy="20" r="18"></circle></svg>
     <svg id="named-svg" role="img" aria-label="Star" width="40" height="40"><circle cx="20" cy="20" r="18"></circle></svg>`),
+  "/div-context": page(`
+    <div><a id="wai" href="#wai-page">Read more</a> about the W3C WAI</div>
+    <div id="wrapper">Latest news <a id="wrapped" href="#n">Read more</a><p>Another paragraph about something else.</p></div>
+    <div><span><a id="bare" href="#b">Read more</a></span></div>`),
   "/window": page(`
     <p id="long">${"Earlier sentences that are far from the link. ".repeat(6)}Read the <a id="far" href="#x">annual report</a> for this year.${" Later sentences that are also far from the link.".repeat(6)}</p>
     <div role="listitem">Prices for 2026: <a id="in-item" href="#y">details</a></div>`),
@@ -291,4 +295,15 @@ test("判断材料: リンクの context は、リンクの前後の窓で切り
   assert.ok(far.length < 200, String(far.length));
   assert.match(links["#in-item"]!.context ?? "", /Prices for 2026/);
   assert.match(result.items[0]!.failWhen ?? "", /href/);
+});
+
+test("判断材料: 段落の要素がないときは、文字を持つ末端の div をリンクの入れ物として読む", async () => {
+  const result = await collectEvidence({ url: `${origin}/div-context`, criteria: ["2.4.4"], screenshot: false });
+  type Link = { selector: string; context?: string | null };
+  const links = Object.fromEntries((result.items[0]!.evidence.links as Link[]).map((link) => [link.selector, link]));
+  assert.equal(links["#wai"]!.context, "Read more about the W3C WAI");
+  // 中に別の段落を含む囲みは、入れ物にしない。別の段落の文字が文脈に入るため。
+  assert.equal(links["#wrapped"]!.context ?? null, null);
+  // リンクのほかに文字のない囲みも、入れ物にしない。
+  assert.equal(links["#bare"]!.context ?? null, null);
 });
