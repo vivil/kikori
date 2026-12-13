@@ -18,7 +18,7 @@ import { auditUrls, listSiteUrls } from "./checks/urls.js";
 import { captureScreenshot, collectEvidence, judgeable } from "./evidence.js";
 import { tr } from "../i18n.js";
 import { allowingErrorPages, getPlatform } from "./page.js";
-import { isExperimental, type Experimental } from "./settings.js";
+import { configNotices, isExperimental, type Experimental } from "./settings.js";
 
 const annotations = { readOnlyHint: true, openWorldHint: true } as const;
 
@@ -27,9 +27,16 @@ type Content =
   | { type: "image"; data: string; mimeType: string };
 type ToolResponse = { content: Content[]; isError?: boolean };
 
+/** 起動時の設定についての知らせを、応答の最後に添える。標準エラーは、クライアントの AI からは見えないことが多いため。 */
+function withNotices(response: ToolResponse): ToolResponse {
+  const notices = configNotices();
+  if (notices.length === 0) return response;
+  return { ...response, content: [...response.content, ...notices.map((text) => ({ type: "text" as const, text }))] };
+}
+
 function failure(error: unknown): ToolResponse {
   const message = error instanceof Error ? error.message : String(error);
-  return {
+  return withNotices({
     content: [
       {
         type: "text",
@@ -40,14 +47,14 @@ function failure(error: unknown): ToolResponse {
       },
     ],
     isError: true,
-  };
+  });
 }
 
 async function respond(run: () => Promise<unknown>): Promise<ToolResponse> {
   try {
-    return {
+    return withNotices({
       content: [{ type: "text", text: JSON.stringify(await run(), null, 2) }],
-    };
+    });
   } catch (error) {
     return failure(error);
   }
@@ -76,7 +83,7 @@ async function respondWithImages(
         { type: "image", data: image.data, mimeType: image.mimeType },
       );
     }
-    return { content };
+    return withNotices({ content });
   } catch (error) {
     return failure(error);
   }

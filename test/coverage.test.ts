@@ -5,7 +5,7 @@ import type { AddressInfo } from "node:net";
 import { after, before, test } from "node:test";
 import { auditPage, summarizeCriteria, type AuditResult, type CriterionRow } from "../packages/core/src/web/checks/audit.js";
 import { checkInteraction } from "../packages/core/src/web/checks/interaction.js";
-import { EXPERIMENTAL, getWebSettings, setWebSettings, type Experimental } from "../packages/core/src/web/settings.js";
+import { enableOption, EXPERIMENTAL, getWebSettings, setWebSettings, type Experimental } from "../packages/core/src/web/settings.js";
 import type { CheckResult } from "../packages/core/src/types.js";
 import { configure, getSettings } from "../src/config.js";
 
@@ -41,7 +41,7 @@ after(() => {
 
 const row = (result: AuditResult, id: string): CriterionRow => result.criteria.find((c) => c.id === id)!;
 /** 補足が、その実験的な検査の名前を挙げているか */
-const names = (result: AuditResult, id: string, feature: Experimental): boolean => (row(result, id).note ?? "").includes(`--experimental ${feature}`);
+const names = (result: AuditResult, id: string, feature: Experimental): boolean => (row(result, id).note ?? "").includes(`(${enableOption(feature)})`);
 /** 補足が実験的な検査を挙げている達成基準の番号 */
 const hinted = (result: AuditResult): string[] => result.criteria.filter((c) => (c.note ?? "").includes("--experimental")).map((c) => c.id);
 
