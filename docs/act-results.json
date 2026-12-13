@@ -1,6 +1,6 @@
 {
-  "generated": "2026-12-11",
-  "kikori": "0.9.0",
+  "generated": "2026-12-13",
+  "kikori": "0.10.0",
   "axeCore": "4.14.1",
   "source": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases.json",
   "testcasesInSource": 1211,
@@ -288,9 +288,9 @@
           "judgedExperimental": "passed"
         },
         {
-          "id": "feb06eece7b158ab66a25bfa2c47a196309f0d93",
-          "title": "Passed Example 3",
-          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/23a2a8/feb06eece7b158ab66a25bfa2c47a196309f0d93.html",
+          "id": "38cc6a87fcc81fcc2248f0cd74ca48396b7aa432",
+          "title": "Passed Example 2",
+          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/23a2a8/38cc6a87fcc81fcc2248f0cd74ca48396b7aa432.html",
           "approved": true,
           "expected": "passed",
           "procedures": {
@@ -303,9 +303,9 @@
           "judgedExperimental": "passed"
         },
         {
-          "id": "38cc6a87fcc81fcc2248f0cd74ca48396b7aa432",
-          "title": "Passed Example 2",
-          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/23a2a8/38cc6a87fcc81fcc2248f0cd74ca48396b7aa432.html",
+          "id": "feb06eece7b158ab66a25bfa2c47a196309f0d93",
+          "title": "Passed Example 3",
+          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/23a2a8/feb06eece7b158ab66a25bfa2c47a196309f0d93.html",
           "approved": true,
           "expected": "passed",
           "procedures": {
@@ -378,24 +378,24 @@
           "judgedExperimental": "passed"
         },
         {
-          "id": "ba9cdf6d0c336f0abf7cd2992c4a2a62c6c719fd",
-          "title": "Passed Example 8",
-          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/23a2a8/ba9cdf6d0c336f0abf7cd2992c4a2a62c6c719fd.html",
-          "approved": true,
-          "expected": "passed",
-          "procedures": {
-            "kikori:axe:image-alt+role-img-alt": "passed"
-          },
-          "axe": "passed",
-          "kikori": "passed",
-          "judged": "passed",
-          "kikoriExperimental": "passed",
-          "judgedExperimental": "passed"
-        },
-        {
           "id": "496963cfd35d4873c010469c47c84d4358fba035",
           "title": "Failed Example 2",
           "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/23a2a8/496963cfd35d4873c010469c47c84d4358fba035.html",
+          "approved": true,
+          "expected": "failed",
+          "procedures": {
+            "kikori:axe:image-alt+role-img-alt": "failed"
+          },
+          "axe": "failed",
+          "kikori": "failed",
+          "judged": "failed",
+          "kikoriExperimental": "failed",
+          "judgedExperimental": "failed"
+        },
+        {
+          "id": "fef9a3ad8b2f2a6beeaf44ef7dafce08e743ea67",
+          "title": "Failed Example 3",
+          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/23a2a8/fef9a3ad8b2f2a6beeaf44ef7dafce08e743ea67.html",
           "approved": true,
           "expected": "failed",
           "procedures": {
@@ -423,19 +423,19 @@
           "judgedExperimental": "failed"
         },
         {
-          "id": "fef9a3ad8b2f2a6beeaf44ef7dafce08e743ea67",
-          "title": "Failed Example 3",
-          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/23a2a8/fef9a3ad8b2f2a6beeaf44ef7dafce08e743ea67.html",
+          "id": "ba9cdf6d0c336f0abf7cd2992c4a2a62c6c719fd",
+          "title": "Passed Example 8",
+          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/23a2a8/ba9cdf6d0c336f0abf7cd2992c4a2a62c6c719fd.html",
           "approved": true,
-          "expected": "failed",
+          "expected": "passed",
           "procedures": {
-            "kikori:axe:image-alt+role-img-alt": "failed"
+            "kikori:axe:image-alt+role-img-alt": "passed"
           },
-          "axe": "failed",
-          "kikori": "failed",
-          "judged": "failed",
-          "kikoriExperimental": "failed",
-          "judgedExperimental": "failed"
+          "axe": "passed",
+          "kikori": "passed",
+          "judged": "passed",
+          "kikoriExperimental": "passed",
+          "judgedExperimental": "passed"
         },
         {
           "id": "b0348c1e6fced2df1ebd93caef4d383f6c7a0461",
@@ -498,9 +498,9 @@
           "judgedExperimental": "inapplicable"
         },
         {
-          "id": "e15b9aca4aaa53cb3a96ae48e78e1af064b9a01d",
-          "title": "Inapplicable Example 3",
-          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/23a2a8/e15b9aca4aaa53cb3a96ae48e78e1af064b9a01d.html",
+          "id": "7d696551efaafa0da33bb6e56b8b43707c7c7de9",
+          "title": "Inapplicable Example 4",
+          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/23a2a8/7d696551efaafa0da33bb6e56b8b43707c7c7de9.html",
           "approved": true,
           "expected": "inapplicable",
           "procedures": {
@@ -513,9 +513,9 @@
           "judgedExperimental": "inapplicable"
         },
         {
-          "id": "7d696551efaafa0da33bb6e56b8b43707c7c7de9",
-          "title": "Inapplicable Example 4",
-          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/23a2a8/7d696551efaafa0da33bb6e56b8b43707c7c7de9.html",
+          "id": "e15b9aca4aaa53cb3a96ae48e78e1af064b9a01d",
+          "title": "Inapplicable Example 3",
+          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/23a2a8/e15b9aca4aaa53cb3a96ae48e78e1af064b9a01d.html",
           "approved": true,
           "expected": "inapplicable",
           "procedures": {
@@ -834,21 +834,6 @@
           "judgedExperimental": "passed"
         },
         {
-          "id": "7d97d6b2f3fa16760bf66026691281a8179f3260",
-          "title": "Passed Example 4",
-          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/59796f/7d97d6b2f3fa16760bf66026691281a8179f3260.html",
-          "approved": true,
-          "expected": "passed",
-          "procedures": {
-            "kikori:axe:input-image-alt": "passed"
-          },
-          "axe": "passed",
-          "kikori": "passed",
-          "judged": "passed",
-          "kikoriExperimental": "passed",
-          "judgedExperimental": "passed"
-        },
-        {
           "id": "04342a3834e0003f3057807937d617e432e83d33",
           "title": "Failed Example 1",
           "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/59796f/04342a3834e0003f3057807937d617e432e83d33.html",
@@ -877,6 +862,21 @@
           "judged": "failed",
           "kikoriExperimental": "failed",
           "judgedExperimental": "failed"
+        },
+        {
+          "id": "7d97d6b2f3fa16760bf66026691281a8179f3260",
+          "title": "Passed Example 4",
+          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/59796f/7d97d6b2f3fa16760bf66026691281a8179f3260.html",
+          "approved": true,
+          "expected": "passed",
+          "procedures": {
+            "kikori:axe:input-image-alt": "passed"
+          },
+          "axe": "passed",
+          "kikori": "passed",
+          "judged": "passed",
+          "kikoriExperimental": "passed",
+          "judgedExperimental": "passed"
         },
         {
           "id": "0bbd55ba8e418361f99f717418206a37d57fd978",
@@ -1314,9 +1314,9 @@
           "judgedExperimental": "inapplicable"
         },
         {
-          "id": "b3c602b7aa172611a22304666dd8d81d6ce8d214",
-          "title": "Inapplicable Example 2",
-          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/7d6734/b3c602b7aa172611a22304666dd8d81d6ce8d214.html",
+          "id": "ec2a7a47c3850e8aacd971a445b90390b2ab73bb",
+          "title": "Inapplicable Example 3",
+          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/7d6734/ec2a7a47c3850e8aacd971a445b90390b2ab73bb.html",
           "approved": true,
           "expected": "inapplicable",
           "procedures": {
@@ -1329,9 +1329,9 @@
           "judgedExperimental": "inapplicable"
         },
         {
-          "id": "ec2a7a47c3850e8aacd971a445b90390b2ab73bb",
-          "title": "Inapplicable Example 3",
-          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/7d6734/ec2a7a47c3850e8aacd971a445b90390b2ab73bb.html",
+          "id": "b3c602b7aa172611a22304666dd8d81d6ce8d214",
+          "title": "Inapplicable Example 2",
+          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/7d6734/b3c602b7aa172611a22304666dd8d81d6ce8d214.html",
           "approved": true,
           "expected": "inapplicable",
           "procedures": {
@@ -1584,9 +1584,9 @@
           "judgedExperimental": "passed"
         },
         {
-          "id": "1b172036f8e219ef9b6f591d7f5df26e4ba11327",
-          "title": "Passed Example 3",
-          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/8fc3b6/1b172036f8e219ef9b6f591d7f5df26e4ba11327.html",
+          "id": "dd651de8f984bc2bc5d791eceedf16e70cca0cdc",
+          "title": "Passed Example 2",
+          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/8fc3b6/dd651de8f984bc2bc5d791eceedf16e70cca0cdc.html",
           "approved": true,
           "expected": "passed",
           "procedures": {
@@ -1599,9 +1599,9 @@
           "judgedExperimental": "passed"
         },
         {
-          "id": "dd651de8f984bc2bc5d791eceedf16e70cca0cdc",
-          "title": "Passed Example 2",
-          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/8fc3b6/dd651de8f984bc2bc5d791eceedf16e70cca0cdc.html",
+          "id": "1b172036f8e219ef9b6f591d7f5df26e4ba11327",
+          "title": "Passed Example 3",
+          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/8fc3b6/1b172036f8e219ef9b6f591d7f5df26e4ba11327.html",
           "approved": true,
           "expected": "passed",
           "procedures": {
@@ -3863,26 +3863,6 @@
       },
       "cases": [
         {
-          "id": "67da88481f2c979c57d48e085146a39938d6221a",
-          "title": "Failed Example 1",
-          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/eac66b/67da88481f2c979c57d48e085146a39938d6221a.html",
-          "approved": false,
-          "expected": "failed",
-          "procedures": {
-            "kikori:axe:video-caption": "cantTell",
-            "kikori:presentation:1.2.2": "passed"
-          },
-          "axe": "cantTell",
-          "kikori": "cantTell",
-          "judged": "cantTell",
-          "kikoriExperimental": "cantTell",
-          "judgedExperimental": "failed",
-          "judgment": {
-            "answer": "fail",
-            "reason": "The video has an audio track with sound, tracks is empty, alternatives is empty, there is no surrounding text, and none of the three frames (1.7s, 8.3s, 14.9s) shows burnt-in captions."
-          }
-        },
-        {
           "id": "47dd719ce35a9aef8dddd58fc3b1c08956d92889",
           "title": "Passed Example 2",
           "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/eac66b/47dd719ce35a9aef8dddd58fc3b1c08956d92889.html",
@@ -3900,6 +3880,26 @@
           "judgment": {
             "answer": "pass",
             "reason": "The text before the video gives the full content in prose and states that the video repeats the same information in video form. The video is therefore a media alternative to text on the page, which the question says does not count."
+          }
+        },
+        {
+          "id": "67da88481f2c979c57d48e085146a39938d6221a",
+          "title": "Failed Example 1",
+          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/eac66b/67da88481f2c979c57d48e085146a39938d6221a.html",
+          "approved": false,
+          "expected": "failed",
+          "procedures": {
+            "kikori:axe:video-caption": "cantTell",
+            "kikori:presentation:1.2.2": "passed"
+          },
+          "axe": "cantTell",
+          "kikori": "cantTell",
+          "judged": "cantTell",
+          "kikoriExperimental": "cantTell",
+          "judgedExperimental": "failed",
+          "judgment": {
+            "answer": "fail",
+            "reason": "The video has an audio track with sound, tracks is empty, alternatives is empty, there is no surrounding text, and none of the three frames (1.7s, 8.3s, 14.9s) shows burnt-in captions."
           }
         },
         {
@@ -3943,26 +3943,6 @@
           }
         },
         {
-          "id": "4663502bcb6da984af2f46bbc105cb5b70d5a2b2",
-          "title": "Inapplicable Example 2",
-          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/eac66b/4663502bcb6da984af2f46bbc105cb5b70d5a2b2.html",
-          "approved": false,
-          "expected": "inapplicable",
-          "procedures": {
-            "kikori:axe:video-caption": "cantTell",
-            "kikori:presentation:1.2.2": "inapplicable"
-          },
-          "axe": "cantTell",
-          "kikori": "cantTell",
-          "judged": "cantTell",
-          "kikoriExperimental": "cantTell",
-          "judgedExperimental": "cantTell",
-          "judgment": {
-            "answer": "pass",
-            "reason": "The media list is empty, so no video of kind video-with-audio-track is reported on the page. The video visible in the screenshot and frames is not listed as having an audio track, and its control bar shows no volume control."
-          }
-        },
-        {
           "id": "13431678b898bf6d148b326375b719f4234cb741",
           "title": "Inapplicable Example 1",
           "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/eac66b/13431678b898bf6d148b326375b719f4234cb741.html",
@@ -3980,6 +3960,26 @@
           "judgment": {
             "answer": "review",
             "reason": "The video has an audio track with sound, no caption track and no listed alternatives, but the material holds no frames for this case and the screenshot is blank. Whether captions are burnt into the frames cannot be checked, so a fail would be a guess."
+          }
+        },
+        {
+          "id": "4663502bcb6da984af2f46bbc105cb5b70d5a2b2",
+          "title": "Inapplicable Example 2",
+          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/eac66b/4663502bcb6da984af2f46bbc105cb5b70d5a2b2.html",
+          "approved": false,
+          "expected": "inapplicable",
+          "procedures": {
+            "kikori:axe:video-caption": "cantTell",
+            "kikori:presentation:1.2.2": "inapplicable"
+          },
+          "axe": "cantTell",
+          "kikori": "cantTell",
+          "judged": "cantTell",
+          "kikoriExperimental": "cantTell",
+          "judgedExperimental": "cantTell",
+          "judgment": {
+            "answer": "pass",
+            "reason": "The media list is empty, so no video of kind video-with-audio-track is reported on the page. The video visible in the screenshot and frames is not listed as having an audio track, and its control bar shows no volume control."
           }
         }
       ],
@@ -5437,21 +5437,6 @@
           "judgedExperimental": "passed"
         },
         {
-          "id": "7f2be26b42fa5846a09019bb949c44be95586e0d",
-          "title": "Failed Example 1",
-          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/a25f45/7f2be26b42fa5846a09019bb949c44be95586e0d.html",
-          "approved": true,
-          "expected": "failed",
-          "procedures": {
-            "kikori:axe:td-headers-attr": "failed"
-          },
-          "axe": "failed",
-          "kikori": "failed",
-          "judged": "failed",
-          "kikoriExperimental": "failed",
-          "judgedExperimental": "failed"
-        },
-        {
           "id": "7291b4b36dfa21e666a765a51c01e777d40a5174",
           "title": "Passed Example 8",
           "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/a25f45/7291b4b36dfa21e666a765a51c01e777d40a5174.html",
@@ -5465,6 +5450,21 @@
           "judged": "passed",
           "kikoriExperimental": "passed",
           "judgedExperimental": "passed"
+        },
+        {
+          "id": "7f2be26b42fa5846a09019bb949c44be95586e0d",
+          "title": "Failed Example 1",
+          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/a25f45/7f2be26b42fa5846a09019bb949c44be95586e0d.html",
+          "approved": true,
+          "expected": "failed",
+          "procedures": {
+            "kikori:axe:td-headers-attr": "failed"
+          },
+          "axe": "failed",
+          "kikori": "failed",
+          "judged": "failed",
+          "kikoriExperimental": "failed",
+          "judgedExperimental": "failed"
         },
         {
           "id": "cd25fd6cc4fde1734fc90c2f11e71886e3458007",
@@ -5527,21 +5527,6 @@
           "judgedExperimental": "passed"
         },
         {
-          "id": "76b79146e3be6b8ea6920df93b68352b8b9d3c8b",
-          "title": "Inapplicable Example 3",
-          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/a25f45/76b79146e3be6b8ea6920df93b68352b8b9d3c8b.html",
-          "approved": true,
-          "expected": "inapplicable",
-          "procedures": {
-            "kikori:axe:td-headers-attr": "passed"
-          },
-          "axe": "passed",
-          "kikori": "passed",
-          "judged": "passed",
-          "kikoriExperimental": "passed",
-          "judgedExperimental": "passed"
-        },
-        {
           "id": "09d9fb1862a6f579a948259a44e1117af595d937",
           "title": "Inapplicable Example 2",
           "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/a25f45/09d9fb1862a6f579a948259a44e1117af595d937.html",
@@ -5555,6 +5540,21 @@
           "judged": "inapplicable",
           "kikoriExperimental": "inapplicable",
           "judgedExperimental": "inapplicable"
+        },
+        {
+          "id": "76b79146e3be6b8ea6920df93b68352b8b9d3c8b",
+          "title": "Inapplicable Example 3",
+          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/a25f45/76b79146e3be6b8ea6920df93b68352b8b9d3c8b.html",
+          "approved": true,
+          "expected": "inapplicable",
+          "procedures": {
+            "kikori:axe:td-headers-attr": "passed"
+          },
+          "axe": "passed",
+          "kikori": "passed",
+          "judged": "passed",
+          "kikoriExperimental": "passed",
+          "judgedExperimental": "passed"
         },
         {
           "id": "57382c6bd42af05f3b9836a95bee672d1b9330d7",
@@ -5977,21 +5977,6 @@
           "judgedExperimental": "inapplicable"
         },
         {
-          "id": "81104ca788ec9b7f87446a4665932812471952fa",
-          "title": "Passed Example 10",
-          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/bc4a75/81104ca788ec9b7f87446a4665932812471952fa.html",
-          "approved": false,
-          "expected": "passed",
-          "procedures": {
-            "kikori:axe:aria-required-children+list": "passed"
-          },
-          "axe": "passed",
-          "kikori": "passed",
-          "judged": "passed",
-          "kikoriExperimental": "passed",
-          "judgedExperimental": "passed"
-        },
-        {
           "id": "dd4d60acdda2a92253d4fc09cff248e9e0e3eb74",
           "title": "Failed Example 1",
           "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/bc4a75/dd4d60acdda2a92253d4fc09cff248e9e0e3eb74.html",
@@ -6005,6 +5990,21 @@
           "judged": "failed",
           "kikoriExperimental": "failed",
           "judgedExperimental": "failed"
+        },
+        {
+          "id": "81104ca788ec9b7f87446a4665932812471952fa",
+          "title": "Passed Example 10",
+          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/bc4a75/81104ca788ec9b7f87446a4665932812471952fa.html",
+          "approved": false,
+          "expected": "passed",
+          "procedures": {
+            "kikori:axe:aria-required-children+list": "passed"
+          },
+          "axe": "passed",
+          "kikori": "passed",
+          "judged": "passed",
+          "kikoriExperimental": "passed",
+          "judgedExperimental": "passed"
         },
         {
           "id": "0763ce51664b522eb3ed2c5479e11f4ed91e871c",
@@ -6529,9 +6529,9 @@
           "judgedExperimental": "passed"
         },
         {
-          "id": "6bb6ca5dcdbd1fef063561f61de88740db24bd5d",
-          "title": "Failed Example 2",
-          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/d0f69e/6bb6ca5dcdbd1fef063561f61de88740db24bd5d.html",
+          "id": "664972feaac1097f9365d73aac844c81fa927fa2",
+          "title": "Failed Example 1",
+          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/d0f69e/664972feaac1097f9365d73aac844c81fa927fa2.html",
           "approved": false,
           "expected": "failed",
           "procedures": {
@@ -6545,9 +6545,9 @@
           "judgedExperimental": "cantTell"
         },
         {
-          "id": "664972feaac1097f9365d73aac844c81fa927fa2",
-          "title": "Failed Example 1",
-          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/d0f69e/664972feaac1097f9365d73aac844c81fa927fa2.html",
+          "id": "6bb6ca5dcdbd1fef063561f61de88740db24bd5d",
+          "title": "Failed Example 2",
+          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/d0f69e/6bb6ca5dcdbd1fef063561f61de88740db24bd5d.html",
           "approved": false,
           "expected": "failed",
           "procedures": {
@@ -6657,9 +6657,9 @@
           "judgedExperimental": "passed"
         },
         {
-          "id": "8177b424b0a57eecc5f80cc6a30d1073493e16b3",
-          "title": "Inapplicable Example 6",
-          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/d0f69e/8177b424b0a57eecc5f80cc6a30d1073493e16b3.html",
+          "id": "0c53e1a110f5191e74bd97da2c92c79c40d76eb2",
+          "title": "Inapplicable Example 7",
+          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/d0f69e/0c53e1a110f5191e74bd97da2c92c79c40d76eb2.html",
           "approved": false,
           "expected": "inapplicable",
           "procedures": {
@@ -6673,9 +6673,9 @@
           "judgedExperimental": "inapplicable"
         },
         {
-          "id": "0c53e1a110f5191e74bd97da2c92c79c40d76eb2",
-          "title": "Inapplicable Example 7",
-          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/d0f69e/0c53e1a110f5191e74bd97da2c92c79c40d76eb2.html",
+          "id": "8177b424b0a57eecc5f80cc6a30d1073493e16b3",
+          "title": "Inapplicable Example 6",
+          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/d0f69e/8177b424b0a57eecc5f80cc6a30d1073493e16b3.html",
           "approved": false,
           "expected": "inapplicable",
           "procedures": {
@@ -6974,9 +6974,9 @@
           "judgedExperimental": "passed"
         },
         {
-          "id": "1acc47f25d4931c25fe3efbb676af6fd4e2ee57e",
-          "title": "Passed Example 6",
-          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/ff89c9/1acc47f25d4931c25fe3efbb676af6fd4e2ee57e.html",
+          "id": "2ffe7d6cfa547dc8b107922a6bd7542ea36c96d6",
+          "title": "Passed Example 5",
+          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/ff89c9/2ffe7d6cfa547dc8b107922a6bd7542ea36c96d6.html",
           "approved": false,
           "expected": "passed",
           "procedures": {
@@ -7004,6 +7004,21 @@
           "judgedExperimental": "failed"
         },
         {
+          "id": "1acc47f25d4931c25fe3efbb676af6fd4e2ee57e",
+          "title": "Passed Example 6",
+          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/ff89c9/1acc47f25d4931c25fe3efbb676af6fd4e2ee57e.html",
+          "approved": false,
+          "expected": "passed",
+          "procedures": {
+            "kikori:axe:aria-required-children+aria-required-parent": "passed"
+          },
+          "axe": "passed",
+          "kikori": "passed",
+          "judged": "passed",
+          "kikoriExperimental": "passed",
+          "judgedExperimental": "passed"
+        },
+        {
           "id": "2fb70cb7f44a01a2d75f4ef7ca7992cf3fb4fe1d",
           "title": "Failed Example 2",
           "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/ff89c9/2fb70cb7f44a01a2d75f4ef7ca7992cf3fb4fe1d.html",
@@ -7019,24 +7034,9 @@
           "judgedExperimental": "failed"
         },
         {
-          "id": "2ffe7d6cfa547dc8b107922a6bd7542ea36c96d6",
-          "title": "Passed Example 5",
-          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/ff89c9/2ffe7d6cfa547dc8b107922a6bd7542ea36c96d6.html",
-          "approved": false,
-          "expected": "passed",
-          "procedures": {
-            "kikori:axe:aria-required-children+aria-required-parent": "passed"
-          },
-          "axe": "passed",
-          "kikori": "passed",
-          "judged": "passed",
-          "kikoriExperimental": "passed",
-          "judgedExperimental": "passed"
-        },
-        {
-          "id": "f8e3dbe601969ab54954447e04ae384eb52d7082",
-          "title": "Failed Example 4",
-          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/ff89c9/f8e3dbe601969ab54954447e04ae384eb52d7082.html",
+          "id": "52508dc0ac389108301d7cbd7f931be45a45741f",
+          "title": "Failed Example 3",
+          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/ff89c9/52508dc0ac389108301d7cbd7f931be45a45741f.html",
           "approved": false,
           "expected": "failed",
           "procedures": {
@@ -7049,9 +7049,9 @@
           "judgedExperimental": "failed"
         },
         {
-          "id": "52508dc0ac389108301d7cbd7f931be45a45741f",
-          "title": "Failed Example 3",
-          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/ff89c9/52508dc0ac389108301d7cbd7f931be45a45741f.html",
+          "id": "f8e3dbe601969ab54954447e04ae384eb52d7082",
+          "title": "Failed Example 4",
+          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/ff89c9/f8e3dbe601969ab54954447e04ae384eb52d7082.html",
           "approved": false,
           "expected": "failed",
           "procedures": {
@@ -7370,25 +7370,6 @@
       },
       "cases": [
         {
-          "id": "6edd8b8ec9bb14d8f35763e549f01cc21b3ef161",
-          "title": "Passed Example 1",
-          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/9bd38c/6edd8b8ec9bb14d8f35763e549f01cc21b3ef161.html",
-          "approved": false,
-          "expected": "passed",
-          "procedures": {
-            "kikori:presentation:1.3.3": "passed"
-          },
-          "axe": "untested",
-          "kikori": "passed",
-          "judged": "passed",
-          "kikoriExperimental": "passed",
-          "judgedExperimental": "passed",
-          "judgment": {
-            "answer": "pass",
-            "reason": "The sentence gives a position but also the label \"howdy\", which matches the button named Howdy."
-          }
-        },
-        {
           "id": "e871d671f9e22112d76505e07c6297f1605a844d",
           "title": "Passed Example 2",
           "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/9bd38c/e871d671f9e22112d76505e07c6297f1605a844d.html",
@@ -7405,6 +7386,25 @@
           "judgment": {
             "answer": "pass",
             "reason": "The sentence gives a position, but it also says \"the button\" and the page has exactly one button, so the target can be picked out without the position. The sentence does not give the button's name, so this is a weaker pass."
+          }
+        },
+        {
+          "id": "6edd8b8ec9bb14d8f35763e549f01cc21b3ef161",
+          "title": "Passed Example 1",
+          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/9bd38c/6edd8b8ec9bb14d8f35763e549f01cc21b3ef161.html",
+          "approved": false,
+          "expected": "passed",
+          "procedures": {
+            "kikori:presentation:1.3.3": "passed"
+          },
+          "axe": "untested",
+          "kikori": "passed",
+          "judged": "passed",
+          "kikoriExperimental": "passed",
+          "judgedExperimental": "passed",
+          "judgment": {
+            "answer": "pass",
+            "reason": "The sentence gives a position but also the label \"howdy\", which matches the button named Howdy."
           }
         },
         {
@@ -7541,6 +7541,25 @@
           }
         },
         {
+          "id": "dcc4ce96f7930eae43e20af69cb33038b64a2f4d",
+          "title": "Passed Example 11",
+          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/9bd38c/dcc4ce96f7930eae43e20af69cb33038b64a2f4d.html",
+          "approved": false,
+          "expected": "passed",
+          "procedures": {
+            "kikori:presentation:1.3.3": "passed"
+          },
+          "axe": "untested",
+          "kikori": "passed",
+          "judged": "passed",
+          "kikoriExperimental": "passed",
+          "judgedExperimental": "passed",
+          "judgment": {
+            "answer": "pass",
+            "reason": "The sentence gives the label \"howdy\", which matches the button named Howdy, so it does not rely on position alone. The paragraph is not visible in the screenshot, but the sentence itself names the target."
+          }
+        },
+        {
           "id": "f435059abb93ebf8727962b7601eae3cacad532b",
           "title": "Passed Example 10",
           "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/9bd38c/f435059abb93ebf8727962b7601eae3cacad532b.html",
@@ -7576,25 +7595,6 @@
           "judgment": {
             "answer": "pass",
             "reason": "The sentence mentions the color green but also gives the label \"howdy\", which matches the only button, named Howdy."
-          }
-        },
-        {
-          "id": "dcc4ce96f7930eae43e20af69cb33038b64a2f4d",
-          "title": "Passed Example 11",
-          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/9bd38c/dcc4ce96f7930eae43e20af69cb33038b64a2f4d.html",
-          "approved": false,
-          "expected": "passed",
-          "procedures": {
-            "kikori:presentation:1.3.3": "passed"
-          },
-          "axe": "untested",
-          "kikori": "passed",
-          "judged": "passed",
-          "kikoriExperimental": "passed",
-          "judgedExperimental": "passed",
-          "judgment": {
-            "answer": "pass",
-            "reason": "The sentence gives the label \"howdy\", which matches the button named Howdy, so it does not rely on position alone. The paragraph is not visible in the screenshot, but the sentence itself names the target."
           }
         },
         {
@@ -7636,25 +7636,6 @@
           }
         },
         {
-          "id": "e25c4256ff639ea16f196a9b9fedcdabba540125",
-          "title": "Failed Example 1",
-          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/9bd38c/e25c4256ff639ea16f196a9b9fedcdabba540125.html",
-          "approved": false,
-          "expected": "failed",
-          "procedures": {
-            "kikori:presentation:1.3.3": "cantTell"
-          },
-          "axe": "untested",
-          "kikori": "cantTell",
-          "judged": "failed",
-          "kikoriExperimental": "cantTell",
-          "judgedExperimental": "failed",
-          "judgment": {
-            "answer": "fail",
-            "reason": "The sentence points to \"the menu on the right\", but nothing on the page is named or exposed as a menu; the targets are only two links, Contact and Help and FAQ. Only the position identifies the target."
-          }
-        },
-        {
           "id": "d76ef447c5266fed36f05cbe00cf2a11b649f652",
           "title": "Passed Example 15",
           "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/9bd38c/d76ef447c5266fed36f05cbe00cf2a11b649f652.html",
@@ -7671,6 +7652,25 @@
           "judgment": {
             "answer": "pass",
             "reason": "There are no candidate sentences; the French text uses \"square\" as a place, not as a pointer to an element."
+          }
+        },
+        {
+          "id": "e25c4256ff639ea16f196a9b9fedcdabba540125",
+          "title": "Failed Example 1",
+          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/9bd38c/e25c4256ff639ea16f196a9b9fedcdabba540125.html",
+          "approved": false,
+          "expected": "failed",
+          "procedures": {
+            "kikori:presentation:1.3.3": "cantTell"
+          },
+          "axe": "untested",
+          "kikori": "cantTell",
+          "judged": "failed",
+          "kikoriExperimental": "cantTell",
+          "judgedExperimental": "failed",
+          "judgment": {
+            "answer": "fail",
+            "reason": "The sentence points to \"the menu on the right\", but nothing on the page is named or exposed as a menu; the targets are only two links, Contact and Help and FAQ. Only the position identifies the target."
           }
         },
         {
@@ -7994,6 +7994,21 @@
       },
       "cases": [
         {
+          "id": "3b2f386c66ccb9c1a9a848017dab9b074afbf858",
+          "title": "Failed Example 1",
+          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/b33eff/3b2f386c66ccb9c1a9a848017dab9b074afbf858.html",
+          "approved": true,
+          "expected": "failed",
+          "procedures": {
+            "kikori:axe:css-orientation-lock": "failed"
+          },
+          "axe": "untested",
+          "kikori": "failed",
+          "judged": "failed",
+          "kikoriExperimental": "failed",
+          "judgedExperimental": "failed"
+        },
+        {
           "id": "0b392e6774d063a24241c3629113909e98c98607",
           "title": "Passed Example 1",
           "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/b33eff/0b392e6774d063a24241c3629113909e98c98607.html",
@@ -8037,21 +8052,6 @@
           "judged": "passed",
           "kikoriExperimental": "passed",
           "judgedExperimental": "passed"
-        },
-        {
-          "id": "3b2f386c66ccb9c1a9a848017dab9b074afbf858",
-          "title": "Failed Example 1",
-          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/b33eff/3b2f386c66ccb9c1a9a848017dab9b074afbf858.html",
-          "approved": true,
-          "expected": "failed",
-          "procedures": {
-            "kikori:axe:css-orientation-lock": "failed"
-          },
-          "axe": "untested",
-          "kikori": "failed",
-          "judged": "failed",
-          "kikoriExperimental": "failed",
-          "judgedExperimental": "failed"
         },
         {
           "id": "388f97562ae3b7e3aec7ad6305df36a91b68cf77",
@@ -8114,9 +8114,9 @@
           "judgedExperimental": "cantTell"
         },
         {
-          "id": "b8d71ae629b704bd374b0a2dcde569bd108c848e",
-          "title": "Inapplicable Example 2",
-          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/b33eff/b8d71ae629b704bd374b0a2dcde569bd108c848e.html",
+          "id": "5cde20e2acab8991c299a317825201af48bf5736",
+          "title": "Inapplicable Example 3",
+          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/b33eff/5cde20e2acab8991c299a317825201af48bf5736.html",
           "approved": true,
           "expected": "inapplicable",
           "procedures": {
@@ -8129,9 +8129,9 @@
           "judgedExperimental": "passed"
         },
         {
-          "id": "5cde20e2acab8991c299a317825201af48bf5736",
-          "title": "Inapplicable Example 3",
-          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/b33eff/5cde20e2acab8991c299a317825201af48bf5736.html",
+          "id": "b8d71ae629b704bd374b0a2dcde569bd108c848e",
+          "title": "Inapplicable Example 2",
+          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/b33eff/b8d71ae629b704bd374b0a2dcde569bd108c848e.html",
           "approved": true,
           "expected": "inapplicable",
           "procedures": {
@@ -8429,9 +8429,9 @@
           "judgedExperimental": "passed"
         },
         {
-          "id": "93ac216a885112ab9882b119a62532c7f6b6c528",
-          "title": "Passed Example 2",
-          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/73f2c2/93ac216a885112ab9882b119a62532c7f6b6c528.html",
+          "id": "d64a0231dbcc95b21aafe3b554b9fdcbc9855301",
+          "title": "Passed Example 3",
+          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/73f2c2/d64a0231dbcc95b21aafe3b554b9fdcbc9855301.html",
           "approved": true,
           "expected": "passed",
           "procedures": {
@@ -8444,9 +8444,9 @@
           "judgedExperimental": "passed"
         },
         {
-          "id": "d64a0231dbcc95b21aafe3b554b9fdcbc9855301",
-          "title": "Passed Example 3",
-          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/73f2c2/d64a0231dbcc95b21aafe3b554b9fdcbc9855301.html",
+          "id": "93ac216a885112ab9882b119a62532c7f6b6c528",
+          "title": "Passed Example 2",
+          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/73f2c2/93ac216a885112ab9882b119a62532c7f6b6c528.html",
           "approved": true,
           "expected": "passed",
           "procedures": {
@@ -8534,9 +8534,9 @@
           "judgedExperimental": "passed"
         },
         {
-          "id": "512d17179ce05f1d10bccf46b7e294864bfa308d",
-          "title": "Failed Example 2",
-          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/73f2c2/512d17179ce05f1d10bccf46b7e294864bfa308d.html",
+          "id": "2ed049a75aaa549c0ba477c5048f7f2bb34cb160",
+          "title": "Failed Example 1",
+          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/73f2c2/2ed049a75aaa549c0ba477c5048f7f2bb34cb160.html",
           "approved": true,
           "expected": "failed",
           "procedures": {
@@ -8549,9 +8549,9 @@
           "judgedExperimental": "failed"
         },
         {
-          "id": "2ed049a75aaa549c0ba477c5048f7f2bb34cb160",
-          "title": "Failed Example 1",
-          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/73f2c2/2ed049a75aaa549c0ba477c5048f7f2bb34cb160.html",
+          "id": "512d17179ce05f1d10bccf46b7e294864bfa308d",
+          "title": "Failed Example 2",
+          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/73f2c2/512d17179ce05f1d10bccf46b7e294864bfa308d.html",
           "approved": true,
           "expected": "failed",
           "procedures": {
@@ -8609,9 +8609,9 @@
           "judgedExperimental": "failed"
         },
         {
-          "id": "b08efeaf52bbd436d492213c3843894ce4e1151f",
-          "title": "Inapplicable Example 1",
-          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/73f2c2/b08efeaf52bbd436d492213c3843894ce4e1151f.html",
+          "id": "b3ca8290eb74aa794ffbfd3e338facc52e675746",
+          "title": "Inapplicable Example 2",
+          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/73f2c2/b3ca8290eb74aa794ffbfd3e338facc52e675746.html",
           "approved": true,
           "expected": "inapplicable",
           "procedures": {
@@ -8624,9 +8624,9 @@
           "judgedExperimental": "inapplicable"
         },
         {
-          "id": "b3ca8290eb74aa794ffbfd3e338facc52e675746",
-          "title": "Inapplicable Example 2",
-          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/73f2c2/b3ca8290eb74aa794ffbfd3e338facc52e675746.html",
+          "id": "b08efeaf52bbd436d492213c3843894ce4e1151f",
+          "title": "Inapplicable Example 1",
+          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/73f2c2/b08efeaf52bbd436d492213c3843894ce4e1151f.html",
           "approved": true,
           "expected": "inapplicable",
           "procedures": {
@@ -8684,21 +8684,6 @@
           "judgedExperimental": "inapplicable"
         },
         {
-          "id": "4700b31c9114050fe08d832c6a634d9e54ac78ee",
-          "title": "Inapplicable Example 6",
-          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/73f2c2/4700b31c9114050fe08d832c6a634d9e54ac78ee.html",
-          "approved": true,
-          "expected": "inapplicable",
-          "procedures": {
-            "kikori:axe:autocomplete-valid": "inapplicable"
-          },
-          "axe": "inapplicable",
-          "kikori": "inapplicable",
-          "judged": "inapplicable",
-          "kikoriExperimental": "inapplicable",
-          "judgedExperimental": "inapplicable"
-        },
-        {
           "id": "3a6b86ed813d4c34e566641e9fcd571e16aeae6f",
           "title": "Inapplicable Example 7",
           "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/73f2c2/3a6b86ed813d4c34e566641e9fcd571e16aeae6f.html",
@@ -8712,6 +8697,21 @@
           "judged": "passed",
           "kikoriExperimental": "passed",
           "judgedExperimental": "passed"
+        },
+        {
+          "id": "4700b31c9114050fe08d832c6a634d9e54ac78ee",
+          "title": "Inapplicable Example 6",
+          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/73f2c2/4700b31c9114050fe08d832c6a634d9e54ac78ee.html",
+          "approved": true,
+          "expected": "inapplicable",
+          "procedures": {
+            "kikori:axe:autocomplete-valid": "inapplicable"
+          },
+          "axe": "inapplicable",
+          "kikori": "inapplicable",
+          "judged": "inapplicable",
+          "kikoriExperimental": "inapplicable",
+          "judgedExperimental": "inapplicable"
         },
         {
           "id": "2512c24c9a793fa8a30958e203090f955a3fc262",
@@ -9142,22 +9142,6 @@
           "judgedExperimental": "failed"
         },
         {
-          "id": "0d2dcde8931a9083e590034768ae2e0af747491c",
-          "title": "Passed Example 1",
-          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/80f0bf/0d2dcde8931a9083e590034768ae2e0af747491c.html",
-          "approved": false,
-          "expected": "passed",
-          "procedures": {
-            "kikori:axe:no-autoplay-audio": "passed",
-            "kikori:presentation:1.4.2": "passed"
-          },
-          "axe": "passed",
-          "kikori": "passed",
-          "judged": "passed",
-          "kikoriExperimental": "passed",
-          "judgedExperimental": "passed"
-        },
-        {
           "id": "29ea904ef03f14401a7b43a5ffc9b30271697bc7",
           "title": "Passed Example 3",
           "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/80f0bf/29ea904ef03f14401a7b43a5ffc9b30271697bc7.html",
@@ -9172,6 +9156,22 @@
           "judged": "cantTell",
           "kikoriExperimental": "cantTell",
           "judgedExperimental": "cantTell"
+        },
+        {
+          "id": "0d2dcde8931a9083e590034768ae2e0af747491c",
+          "title": "Passed Example 1",
+          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/80f0bf/0d2dcde8931a9083e590034768ae2e0af747491c.html",
+          "approved": false,
+          "expected": "passed",
+          "procedures": {
+            "kikori:axe:no-autoplay-audio": "passed",
+            "kikori:presentation:1.4.2": "passed"
+          },
+          "axe": "passed",
+          "kikori": "passed",
+          "judged": "passed",
+          "kikoriExperimental": "passed",
+          "judgedExperimental": "passed"
         },
         {
           "id": "e4d78b5074773ab0cbd8c72732e948c4608f5c9d",
@@ -9482,21 +9482,6 @@
       },
       "cases": [
         {
-          "id": "fd406bedf0bb3bdc4c2a718f49a3dd0f7aaa7556",
-          "title": "Passed Example 1",
-          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/afw4f7/fd406bedf0bb3bdc4c2a718f49a3dd0f7aaa7556.html",
-          "approved": true,
-          "expected": "passed",
-          "procedures": {
-            "kikori:axe:color-contrast": "passed"
-          },
-          "axe": "passed",
-          "kikori": "passed",
-          "judged": "passed",
-          "kikoriExperimental": "passed",
-          "judgedExperimental": "passed"
-        },
-        {
           "id": "ab4691ef474d6263e9ceec824f07faa51a30112e",
           "title": "Passed Example 2",
           "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/afw4f7/ab4691ef474d6263e9ceec824f07faa51a30112e.html",
@@ -9510,6 +9495,21 @@
           "judged": "cantTell",
           "kikoriExperimental": "cantTell",
           "judgedExperimental": "cantTell"
+        },
+        {
+          "id": "fd406bedf0bb3bdc4c2a718f49a3dd0f7aaa7556",
+          "title": "Passed Example 1",
+          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/afw4f7/fd406bedf0bb3bdc4c2a718f49a3dd0f7aaa7556.html",
+          "approved": true,
+          "expected": "passed",
+          "procedures": {
+            "kikori:axe:color-contrast": "passed"
+          },
+          "axe": "passed",
+          "kikori": "passed",
+          "judged": "passed",
+          "kikoriExperimental": "passed",
+          "judgedExperimental": "passed"
         },
         {
           "id": "dc170fd015758b62d8e0141e086893a116ee724e",
@@ -9632,21 +9632,6 @@
           "judgedExperimental": "passed"
         },
         {
-          "id": "668856825e6d3b4e480005acf97723c7b1004ba3",
-          "title": "Passed Example 11",
-          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/afw4f7/668856825e6d3b4e480005acf97723c7b1004ba3.html",
-          "approved": true,
-          "expected": "passed",
-          "procedures": {
-            "kikori:axe:color-contrast": "passed"
-          },
-          "axe": "passed",
-          "kikori": "passed",
-          "judged": "passed",
-          "kikoriExperimental": "passed",
-          "judgedExperimental": "passed"
-        },
-        {
           "id": "eaf0a926896f045a498073da42ea6263a4d6d36c",
           "title": "Failed Example 1",
           "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/afw4f7/eaf0a926896f045a498073da42ea6263a4d6d36c.html",
@@ -9660,6 +9645,21 @@
           "judged": "failed",
           "kikoriExperimental": "failed",
           "judgedExperimental": "failed"
+        },
+        {
+          "id": "668856825e6d3b4e480005acf97723c7b1004ba3",
+          "title": "Passed Example 11",
+          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/afw4f7/668856825e6d3b4e480005acf97723c7b1004ba3.html",
+          "approved": true,
+          "expected": "passed",
+          "procedures": {
+            "kikori:axe:color-contrast": "passed"
+          },
+          "axe": "passed",
+          "kikori": "passed",
+          "judged": "passed",
+          "kikoriExperimental": "passed",
+          "judgedExperimental": "passed"
         },
         {
           "id": "e8f3acb1dc814b8b815c69b7150cdea67d5bd98e",
@@ -9692,6 +9692,21 @@
           "judgedExperimental": "cantTell"
         },
         {
+          "id": "7507c8139cfda2c482c394fe00aaaf69e15acabb",
+          "title": "Failed Example 5",
+          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/afw4f7/7507c8139cfda2c482c394fe00aaaf69e15acabb.html",
+          "approved": true,
+          "expected": "failed",
+          "procedures": {
+            "kikori:axe:color-contrast": "failed"
+          },
+          "axe": "failed",
+          "kikori": "failed",
+          "judged": "failed",
+          "kikoriExperimental": "failed",
+          "judgedExperimental": "failed"
+        },
+        {
           "id": "7b27adc8d5a8f07dca43b0f90806f40bc2a1b15b",
           "title": "Failed Example 4",
           "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/afw4f7/7b27adc8d5a8f07dca43b0f90806f40bc2a1b15b.html",
@@ -9707,9 +9722,9 @@
           "judgedExperimental": "failed"
         },
         {
-          "id": "7507c8139cfda2c482c394fe00aaaf69e15acabb",
-          "title": "Failed Example 5",
-          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/afw4f7/7507c8139cfda2c482c394fe00aaaf69e15acabb.html",
+          "id": "b1a65bd18381a1ea4ad3077fd98c50368947012c",
+          "title": "Failed Example 6",
+          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/afw4f7/b1a65bd18381a1ea4ad3077fd98c50368947012c.html",
           "approved": true,
           "expected": "failed",
           "procedures": {
@@ -9752,21 +9767,6 @@
           "judgedExperimental": "failed"
         },
         {
-          "id": "b1a65bd18381a1ea4ad3077fd98c50368947012c",
-          "title": "Failed Example 6",
-          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/afw4f7/b1a65bd18381a1ea4ad3077fd98c50368947012c.html",
-          "approved": true,
-          "expected": "failed",
-          "procedures": {
-            "kikori:axe:color-contrast": "failed"
-          },
-          "axe": "failed",
-          "kikori": "failed",
-          "judged": "failed",
-          "kikoriExperimental": "failed",
-          "judgedExperimental": "failed"
-        },
-        {
           "id": "a7d34d6d1dad765c7e444d3c3f63b18ca4742e9e",
           "title": "Failed Example 9",
           "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/afw4f7/a7d34d6d1dad765c7e444d3c3f63b18ca4742e9e.html",
@@ -9795,6 +9795,21 @@
           "judged": "failed",
           "kikoriExperimental": "failed",
           "judgedExperimental": "failed"
+        },
+        {
+          "id": "fc92e273e09ad225227f488e3a016fd8d4aad10c",
+          "title": "Inapplicable Example 3",
+          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/afw4f7/fc92e273e09ad225227f488e3a016fd8d4aad10c.html",
+          "approved": true,
+          "expected": "inapplicable",
+          "procedures": {
+            "kikori:axe:color-contrast": "cantTell"
+          },
+          "axe": "cantTell",
+          "kikori": "cantTell",
+          "judged": "cantTell",
+          "kikoriExperimental": "cantTell",
+          "judgedExperimental": "cantTell"
         },
         {
           "id": "2347a45232c34aa309087ed099f4781cd70b5b1e",
@@ -9827,21 +9842,6 @@
           "judgedExperimental": "inapplicable"
         },
         {
-          "id": "fc92e273e09ad225227f488e3a016fd8d4aad10c",
-          "title": "Inapplicable Example 3",
-          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/afw4f7/fc92e273e09ad225227f488e3a016fd8d4aad10c.html",
-          "approved": true,
-          "expected": "inapplicable",
-          "procedures": {
-            "kikori:axe:color-contrast": "cantTell"
-          },
-          "axe": "cantTell",
-          "kikori": "cantTell",
-          "judged": "cantTell",
-          "kikoriExperimental": "cantTell",
-          "judgedExperimental": "cantTell"
-        },
-        {
           "id": "881897444deae644139c4b799b8eeb4b4b764c2a",
           "title": "Inapplicable Example 4",
           "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/afw4f7/881897444deae644139c4b799b8eeb4b4b764c2a.html",
@@ -9855,21 +9855,6 @@
           "judged": "cantTell",
           "kikoriExperimental": "cantTell",
           "judgedExperimental": "cantTell"
-        },
-        {
-          "id": "7c7d6412dae7381d90517a6f3c0a30104d63062a",
-          "title": "Inapplicable Example 7",
-          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/afw4f7/7c7d6412dae7381d90517a6f3c0a30104d63062a.html",
-          "approved": true,
-          "expected": "inapplicable",
-          "procedures": {
-            "kikori:axe:color-contrast": "inapplicable"
-          },
-          "axe": "inapplicable",
-          "kikori": "inapplicable",
-          "judged": "inapplicable",
-          "kikoriExperimental": "inapplicable",
-          "judgedExperimental": "inapplicable"
         },
         {
           "id": "20f9cd78dd0fa87ee8d40ea3ed35a1fe3ff66508",
@@ -9902,6 +9887,21 @@
           "judgedExperimental": "inapplicable"
         },
         {
+          "id": "7c7d6412dae7381d90517a6f3c0a30104d63062a",
+          "title": "Inapplicable Example 7",
+          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/afw4f7/7c7d6412dae7381d90517a6f3c0a30104d63062a.html",
+          "approved": true,
+          "expected": "inapplicable",
+          "procedures": {
+            "kikori:axe:color-contrast": "inapplicable"
+          },
+          "axe": "inapplicable",
+          "kikori": "inapplicable",
+          "judged": "inapplicable",
+          "kikoriExperimental": "inapplicable",
+          "judgedExperimental": "inapplicable"
+        },
+        {
           "id": "53386f68326a53798e776b48e81b32659424d6d3",
           "title": "Inapplicable Example 8",
           "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/afw4f7/53386f68326a53798e776b48e81b32659424d6d3.html",
@@ -9917,9 +9917,9 @@
           "judgedExperimental": "inapplicable"
         },
         {
-          "id": "b4fcc1ea76d19ae86033ed687613f78297ee6069",
-          "title": "Inapplicable Example 10",
-          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/afw4f7/b4fcc1ea76d19ae86033ed687613f78297ee6069.html",
+          "id": "9e3383a60ab67d5988ac2144fec58a34677c52b2",
+          "title": "Inapplicable Example 9",
+          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/afw4f7/9e3383a60ab67d5988ac2144fec58a34677c52b2.html",
           "approved": true,
           "expected": "inapplicable",
           "procedures": {
@@ -9932,9 +9932,9 @@
           "judgedExperimental": "inapplicable"
         },
         {
-          "id": "9e3383a60ab67d5988ac2144fec58a34677c52b2",
-          "title": "Inapplicable Example 9",
-          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/afw4f7/9e3383a60ab67d5988ac2144fec58a34677c52b2.html",
+          "id": "b4fcc1ea76d19ae86033ed687613f78297ee6069",
+          "title": "Inapplicable Example 10",
+          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/afw4f7/b4fcc1ea76d19ae86033ed687613f78297ee6069.html",
           "approved": true,
           "expected": "inapplicable",
           "procedures": {
@@ -10232,21 +10232,6 @@
           "judgedExperimental": "cantTell"
         },
         {
-          "id": "f6c5d3bf4a33699dfa4d53d1949c262df1021735",
-          "title": "Passed Example 3",
-          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/59br37/f6c5d3bf4a33699dfa4d53d1949c262df1021735.html",
-          "approved": false,
-          "expected": "passed",
-          "procedures": {
-            "kikori:reflow:1.4.4": "cantTell"
-          },
-          "axe": "untested",
-          "kikori": "cantTell",
-          "judged": "cantTell",
-          "kikoriExperimental": "cantTell",
-          "judgedExperimental": "cantTell"
-        },
-        {
           "id": "bf6c2877d53f69c82720898bfe0417e37a01cd53",
           "title": "Passed Example 1",
           "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/59br37/bf6c2877d53f69c82720898bfe0417e37a01cd53.html",
@@ -10262,19 +10247,19 @@
           "judgedExperimental": "passed"
         },
         {
-          "id": "b17a15385fc63a75363c56ea30ff402056c1da8f",
-          "title": "Passed Example 4",
-          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/59br37/b17a15385fc63a75363c56ea30ff402056c1da8f.html",
+          "id": "f6c5d3bf4a33699dfa4d53d1949c262df1021735",
+          "title": "Passed Example 3",
+          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/59br37/f6c5d3bf4a33699dfa4d53d1949c262df1021735.html",
           "approved": false,
           "expected": "passed",
           "procedures": {
-            "kikori:reflow:1.4.4": "passed"
+            "kikori:reflow:1.4.4": "cantTell"
           },
           "axe": "untested",
-          "kikori": "passed",
-          "judged": "passed",
-          "kikoriExperimental": "passed",
-          "judgedExperimental": "passed"
+          "kikori": "cantTell",
+          "judged": "cantTell",
+          "kikoriExperimental": "cantTell",
+          "judgedExperimental": "cantTell"
         },
         {
           "id": "c5cd793a4f7c929182a1302f1bb8c1e43508de1b",
@@ -10305,6 +10290,21 @@
           "judged": "cantTell",
           "kikoriExperimental": "cantTell",
           "judgedExperimental": "cantTell"
+        },
+        {
+          "id": "b17a15385fc63a75363c56ea30ff402056c1da8f",
+          "title": "Passed Example 4",
+          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/59br37/b17a15385fc63a75363c56ea30ff402056c1da8f.html",
+          "approved": false,
+          "expected": "passed",
+          "procedures": {
+            "kikori:reflow:1.4.4": "passed"
+          },
+          "axe": "untested",
+          "kikori": "passed",
+          "judged": "passed",
+          "kikoriExperimental": "passed",
+          "judgedExperimental": "passed"
         },
         {
           "id": "ef39fe61d9b0093a3a886c3482d69adc7aeabd52",
@@ -10667,21 +10667,6 @@
           "judgedExperimental": "passed"
         },
         {
-          "id": "accc6adf094723693593ca3c6308f81945930dae",
-          "title": "Failed Example 1",
-          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/b4f0c3/accc6adf094723693593ca3c6308f81945930dae.html",
-          "approved": true,
-          "expected": "failed",
-          "procedures": {
-            "kikori:axe:meta-viewport": "failed"
-          },
-          "axe": "failed",
-          "kikori": "failed",
-          "judged": "failed",
-          "kikoriExperimental": "failed",
-          "judgedExperimental": "failed"
-        },
-        {
           "id": "d143bfe343ecf75bceb92b6fc9807cc5f453b319",
           "title": "Passed Example 2",
           "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/b4f0c3/d143bfe343ecf75bceb92b6fc9807cc5f453b319.html",
@@ -10695,6 +10680,21 @@
           "judged": "passed",
           "kikoriExperimental": "passed",
           "judgedExperimental": "passed"
+        },
+        {
+          "id": "accc6adf094723693593ca3c6308f81945930dae",
+          "title": "Failed Example 1",
+          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/b4f0c3/accc6adf094723693593ca3c6308f81945930dae.html",
+          "approved": true,
+          "expected": "failed",
+          "procedures": {
+            "kikori:axe:meta-viewport": "failed"
+          },
+          "axe": "failed",
+          "kikori": "failed",
+          "judged": "failed",
+          "kikoriExperimental": "failed",
+          "judgedExperimental": "failed"
         },
         {
           "id": "4ade33e41dda291c9078e56ca2a95c4825dbc1fe",
@@ -10772,9 +10772,9 @@
           "judgedExperimental": "inapplicable"
         },
         {
-          "id": "3a2c170ad31b2c0c387e06c8a3bf7e5409dcdb60",
-          "title": "Inapplicable Example 3",
-          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/b4f0c3/3a2c170ad31b2c0c387e06c8a3bf7e5409dcdb60.html",
+          "id": "fe4a93d2631e7c54f1c00e3c56e04c927b5144c1",
+          "title": "Inapplicable Example 2",
+          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/b4f0c3/fe4a93d2631e7c54f1c00e3c56e04c927b5144c1.html",
           "approved": true,
           "expected": "inapplicable",
           "procedures": {
@@ -10787,9 +10787,9 @@
           "judgedExperimental": "passed"
         },
         {
-          "id": "fe4a93d2631e7c54f1c00e3c56e04c927b5144c1",
-          "title": "Inapplicable Example 2",
-          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/b4f0c3/fe4a93d2631e7c54f1c00e3c56e04c927b5144c1.html",
+          "id": "3a2c170ad31b2c0c387e06c8a3bf7e5409dcdb60",
+          "title": "Inapplicable Example 3",
+          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/b4f0c3/3a2c170ad31b2c0c387e06c8a3bf7e5409dcdb60.html",
           "approved": true,
           "expected": "inapplicable",
           "procedures": {
@@ -11652,6 +11652,21 @@
           "judgedExperimental": "cantTell"
         },
         {
+          "id": "7768acdf84efd498cc557368e73aa9da495727c9",
+          "title": "Passed Example 5",
+          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/09o5cg/7768acdf84efd498cc557368e73aa9da495727c9.html",
+          "approved": true,
+          "expected": "passed",
+          "procedures": {
+            "kikori:axe:color-contrast-enhanced+color-contrast": "passed"
+          },
+          "axe": "passed",
+          "kikori": "passed",
+          "judged": "passed",
+          "kikoriExperimental": "passed",
+          "judgedExperimental": "passed"
+        },
+        {
           "id": "e94522843ec1985d5c8b25e059e95c845e28b4fe",
           "title": "Passed Example 4",
           "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/09o5cg/e94522843ec1985d5c8b25e059e95c845e28b4fe.html",
@@ -11680,21 +11695,6 @@
           "judged": "inapplicable",
           "kikoriExperimental": "inapplicable",
           "judgedExperimental": "inapplicable"
-        },
-        {
-          "id": "7768acdf84efd498cc557368e73aa9da495727c9",
-          "title": "Passed Example 5",
-          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/09o5cg/7768acdf84efd498cc557368e73aa9da495727c9.html",
-          "approved": true,
-          "expected": "passed",
-          "procedures": {
-            "kikori:axe:color-contrast-enhanced+color-contrast": "passed"
-          },
-          "axe": "passed",
-          "kikori": "passed",
-          "judged": "passed",
-          "kikoriExperimental": "passed",
-          "judgedExperimental": "passed"
         },
         {
           "id": "c7c09c1019dcf1d1c67183001b4d459dee7a87ff",
@@ -11727,21 +11727,6 @@
           "judgedExperimental": "passed"
         },
         {
-          "id": "67fe402a5de9743bf9882d7d52deb9749005d16c",
-          "title": "Failed Example 1",
-          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/09o5cg/67fe402a5de9743bf9882d7d52deb9749005d16c.html",
-          "approved": true,
-          "expected": "failed",
-          "procedures": {
-            "kikori:axe:color-contrast-enhanced+color-contrast": "failed"
-          },
-          "axe": "passed",
-          "kikori": "failed",
-          "judged": "failed",
-          "kikoriExperimental": "failed",
-          "judgedExperimental": "failed"
-        },
-        {
           "id": "173cb00f20c52f35970c322dedf7bc11450b70c1",
           "title": "Passed Example 9",
           "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/09o5cg/173cb00f20c52f35970c322dedf7bc11450b70c1.html",
@@ -11755,6 +11740,21 @@
           "judged": "passed",
           "kikoriExperimental": "passed",
           "judgedExperimental": "passed"
+        },
+        {
+          "id": "67fe402a5de9743bf9882d7d52deb9749005d16c",
+          "title": "Failed Example 1",
+          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/09o5cg/67fe402a5de9743bf9882d7d52deb9749005d16c.html",
+          "approved": true,
+          "expected": "failed",
+          "procedures": {
+            "kikori:axe:color-contrast-enhanced+color-contrast": "failed"
+          },
+          "axe": "passed",
+          "kikori": "failed",
+          "judged": "failed",
+          "kikoriExperimental": "failed",
+          "judgedExperimental": "failed"
         },
         {
           "id": "668856825e6d3b4e480005acf97723c7b1004ba3",
@@ -11772,21 +11772,6 @@
           "judgedExperimental": "passed"
         },
         {
-          "id": "c318e865be58b889fb35b875c76759928082b548",
-          "title": "Failed Example 2",
-          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/09o5cg/c318e865be58b889fb35b875c76759928082b548.html",
-          "approved": true,
-          "expected": "failed",
-          "procedures": {
-            "kikori:axe:color-contrast-enhanced+color-contrast": "cantTell"
-          },
-          "axe": "cantTell",
-          "kikori": "cantTell",
-          "judged": "cantTell",
-          "kikoriExperimental": "cantTell",
-          "judgedExperimental": "cantTell"
-        },
-        {
           "id": "04344f745bd9bad51292748e7893f146c045aae4",
           "title": "Failed Example 3",
           "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/09o5cg/04344f745bd9bad51292748e7893f146c045aae4.html",
@@ -11800,6 +11785,21 @@
           "judged": "failed",
           "kikoriExperimental": "failed",
           "judgedExperimental": "failed"
+        },
+        {
+          "id": "c318e865be58b889fb35b875c76759928082b548",
+          "title": "Failed Example 2",
+          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/09o5cg/c318e865be58b889fb35b875c76759928082b548.html",
+          "approved": true,
+          "expected": "failed",
+          "procedures": {
+            "kikori:axe:color-contrast-enhanced+color-contrast": "cantTell"
+          },
+          "axe": "cantTell",
+          "kikori": "cantTell",
+          "judged": "cantTell",
+          "kikoriExperimental": "cantTell",
+          "judgedExperimental": "cantTell"
         },
         {
           "id": "eaf0a926896f045a498073da42ea6263a4d6d36c",
@@ -11907,9 +11907,9 @@
           "judgedExperimental": "cantTell"
         },
         {
-          "id": "316b0c7fccdbe8a47716447a9fe2ca197c8358af",
-          "title": "Failed Example 12",
-          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/09o5cg/316b0c7fccdbe8a47716447a9fe2ca197c8358af.html",
+          "id": "a34d15d4bb754339339996802d1bc32d464643da",
+          "title": "Failed Example 11",
+          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/09o5cg/a34d15d4bb754339339996802d1bc32d464643da.html",
           "approved": true,
           "expected": "failed",
           "procedures": {
@@ -11922,9 +11922,9 @@
           "judgedExperimental": "failed"
         },
         {
-          "id": "a34d15d4bb754339339996802d1bc32d464643da",
-          "title": "Failed Example 11",
-          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/09o5cg/a34d15d4bb754339339996802d1bc32d464643da.html",
+          "id": "316b0c7fccdbe8a47716447a9fe2ca197c8358af",
+          "title": "Failed Example 12",
+          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/09o5cg/316b0c7fccdbe8a47716447a9fe2ca197c8358af.html",
           "approved": true,
           "expected": "failed",
           "procedures": {
@@ -11967,21 +11967,6 @@
           "judgedExperimental": "inapplicable"
         },
         {
-          "id": "fc92e273e09ad225227f488e3a016fd8d4aad10c",
-          "title": "Inapplicable Example 3",
-          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/09o5cg/fc92e273e09ad225227f488e3a016fd8d4aad10c.html",
-          "approved": true,
-          "expected": "inapplicable",
-          "procedures": {
-            "kikori:axe:color-contrast-enhanced+color-contrast": "cantTell"
-          },
-          "axe": "cantTell",
-          "kikori": "cantTell",
-          "judged": "cantTell",
-          "kikoriExperimental": "cantTell",
-          "judgedExperimental": "cantTell"
-        },
-        {
           "id": "dbd2374952b96375369afe2a012bfbadd182bf6b",
           "title": "Inapplicable Example 2",
           "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/09o5cg/dbd2374952b96375369afe2a012bfbadd182bf6b.html",
@@ -11995,6 +11980,21 @@
           "judged": "inapplicable",
           "kikoriExperimental": "inapplicable",
           "judgedExperimental": "inapplicable"
+        },
+        {
+          "id": "fc92e273e09ad225227f488e3a016fd8d4aad10c",
+          "title": "Inapplicable Example 3",
+          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/09o5cg/fc92e273e09ad225227f488e3a016fd8d4aad10c.html",
+          "approved": true,
+          "expected": "inapplicable",
+          "procedures": {
+            "kikori:axe:color-contrast-enhanced+color-contrast": "cantTell"
+          },
+          "axe": "cantTell",
+          "kikori": "cantTell",
+          "judged": "cantTell",
+          "kikoriExperimental": "cantTell",
+          "judgedExperimental": "cantTell"
         },
         {
           "id": "881897444deae644139c4b799b8eeb4b4b764c2a",
@@ -12012,9 +12012,9 @@
           "judgedExperimental": "cantTell"
         },
         {
-          "id": "8df570a7bb69487e5f3b5d07a7af45cc881dc449",
-          "title": "Inapplicable Example 5",
-          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/09o5cg/8df570a7bb69487e5f3b5d07a7af45cc881dc449.html",
+          "id": "328b967c5b544b48f7acd8e42f2f05d355501f2a",
+          "title": "Inapplicable Example 6",
+          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/09o5cg/328b967c5b544b48f7acd8e42f2f05d355501f2a.html",
           "approved": true,
           "expected": "inapplicable",
           "procedures": {
@@ -12027,9 +12027,9 @@
           "judgedExperimental": "inapplicable"
         },
         {
-          "id": "328b967c5b544b48f7acd8e42f2f05d355501f2a",
-          "title": "Inapplicable Example 6",
-          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/09o5cg/328b967c5b544b48f7acd8e42f2f05d355501f2a.html",
+          "id": "8df570a7bb69487e5f3b5d07a7af45cc881dc449",
+          "title": "Inapplicable Example 5",
+          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/09o5cg/8df570a7bb69487e5f3b5d07a7af45cc881dc449.html",
           "approved": true,
           "expected": "inapplicable",
           "procedures": {
@@ -12417,21 +12417,6 @@
           "judgedExperimental": "passed"
         },
         {
-          "id": "8383685465c6a417cb86e192d1e9157bd5feee99",
-          "title": "Failed Example 1",
-          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/24afc2/8383685465c6a417cb86e192d1e9157bd5feee99.html",
-          "approved": true,
-          "expected": "failed",
-          "procedures": {
-            "kikori:axe:avoid-inline-spacing": "failed"
-          },
-          "axe": "failed",
-          "kikori": "failed",
-          "judged": "failed",
-          "kikoriExperimental": "failed",
-          "judgedExperimental": "failed"
-        },
-        {
           "id": "cabfcae45afac141b38fd9cac2e07a64fb6b9896",
           "title": "Passed Example 5",
           "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/24afc2/cabfcae45afac141b38fd9cac2e07a64fb6b9896.html",
@@ -12447,19 +12432,19 @@
           "judgedExperimental": "passed"
         },
         {
-          "id": "d6d5bf7c081939e64d10022dd29f5e31d2153d50",
-          "title": "Passed Example 6",
-          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/24afc2/d6d5bf7c081939e64d10022dd29f5e31d2153d50.html",
+          "id": "8383685465c6a417cb86e192d1e9157bd5feee99",
+          "title": "Failed Example 1",
+          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/24afc2/8383685465c6a417cb86e192d1e9157bd5feee99.html",
           "approved": true,
-          "expected": "passed",
+          "expected": "failed",
           "procedures": {
-            "kikori:axe:avoid-inline-spacing": "passed"
+            "kikori:axe:avoid-inline-spacing": "failed"
           },
-          "axe": "passed",
-          "kikori": "passed",
-          "judged": "passed",
-          "kikoriExperimental": "passed",
-          "judgedExperimental": "passed"
+          "axe": "failed",
+          "kikori": "failed",
+          "judged": "failed",
+          "kikoriExperimental": "failed",
+          "judgedExperimental": "failed"
         },
         {
           "id": "b5a8fe74fbbea40e8bbee407f167ae808e14ea49",
@@ -12477,9 +12462,24 @@
           "judgedExperimental": "failed"
         },
         {
-          "id": "9788de86b8a4e7a685d356347cc4059874ae6a38",
-          "title": "Failed Example 4",
-          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/24afc2/9788de86b8a4e7a685d356347cc4059874ae6a38.html",
+          "id": "d6d5bf7c081939e64d10022dd29f5e31d2153d50",
+          "title": "Passed Example 6",
+          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/24afc2/d6d5bf7c081939e64d10022dd29f5e31d2153d50.html",
+          "approved": true,
+          "expected": "passed",
+          "procedures": {
+            "kikori:axe:avoid-inline-spacing": "passed"
+          },
+          "axe": "passed",
+          "kikori": "passed",
+          "judged": "passed",
+          "kikoriExperimental": "passed",
+          "judgedExperimental": "passed"
+        },
+        {
+          "id": "d8e379c210cdb651d28985c883fea21a4529ed59",
+          "title": "Failed Example 3",
+          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/24afc2/d8e379c210cdb651d28985c883fea21a4529ed59.html",
           "approved": true,
           "expected": "failed",
           "procedures": {
@@ -12492,9 +12492,9 @@
           "judgedExperimental": "failed"
         },
         {
-          "id": "d8e379c210cdb651d28985c883fea21a4529ed59",
-          "title": "Failed Example 3",
-          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/24afc2/d8e379c210cdb651d28985c883fea21a4529ed59.html",
+          "id": "9788de86b8a4e7a685d356347cc4059874ae6a38",
+          "title": "Failed Example 4",
+          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/24afc2/9788de86b8a4e7a685d356347cc4059874ae6a38.html",
           "approved": true,
           "expected": "failed",
           "procedures": {
@@ -12567,9 +12567,9 @@
           "judgedExperimental": "passed"
         },
         {
-          "id": "1877242970bb7a92b5c8ee7bc5c5e5ec87877890",
-          "title": "Inapplicable Example 7",
-          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/24afc2/1877242970bb7a92b5c8ee7bc5c5e5ec87877890.html",
+          "id": "9608b535262c655f523314958f8ca3019a0968fe",
+          "title": "Inapplicable Example 6",
+          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/24afc2/9608b535262c655f523314958f8ca3019a0968fe.html",
           "approved": true,
           "expected": "inapplicable",
           "procedures": {
@@ -12582,9 +12582,9 @@
           "judgedExperimental": "passed"
         },
         {
-          "id": "9608b535262c655f523314958f8ca3019a0968fe",
-          "title": "Inapplicable Example 6",
-          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/24afc2/9608b535262c655f523314958f8ca3019a0968fe.html",
+          "id": "1877242970bb7a92b5c8ee7bc5c5e5ec87877890",
+          "title": "Inapplicable Example 7",
+          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/24afc2/1877242970bb7a92b5c8ee7bc5c5e5ec87877890.html",
           "approved": true,
           "expected": "inapplicable",
           "procedures": {
@@ -12942,6 +12942,21 @@
           "judgedExperimental": "passed"
         },
         {
+          "id": "78034759a1086c7ffa8037b6e6e2327ece4a19d7",
+          "title": "Passed Example 7",
+          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/78fd32/78034759a1086c7ffa8037b6e6e2327ece4a19d7.html",
+          "approved": true,
+          "expected": "passed",
+          "procedures": {
+            "kikori:axe:avoid-inline-spacing": "passed"
+          },
+          "axe": "passed",
+          "kikori": "passed",
+          "judged": "passed",
+          "kikoriExperimental": "passed",
+          "judgedExperimental": "passed"
+        },
+        {
           "id": "c8c447e4e9065a1f8676c78dd937486e074026f7",
           "title": "Failed Example 1",
           "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/78fd32/c8c447e4e9065a1f8676c78dd937486e074026f7.html",
@@ -12972,21 +12987,6 @@
           "judgedExperimental": "passed"
         },
         {
-          "id": "78034759a1086c7ffa8037b6e6e2327ece4a19d7",
-          "title": "Passed Example 7",
-          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/78fd32/78034759a1086c7ffa8037b6e6e2327ece4a19d7.html",
-          "approved": true,
-          "expected": "passed",
-          "procedures": {
-            "kikori:axe:avoid-inline-spacing": "passed"
-          },
-          "axe": "passed",
-          "kikori": "passed",
-          "judged": "passed",
-          "kikoriExperimental": "passed",
-          "judgedExperimental": "passed"
-        },
-        {
           "id": "67159173d21bc9cf00d1bb5a7ec817696ccee05c",
           "title": "Failed Example 2",
           "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/78fd32/67159173d21bc9cf00d1bb5a7ec817696ccee05c.html",
@@ -13002,9 +13002,9 @@
           "judgedExperimental": "failed"
         },
         {
-          "id": "53e5a389ebf46db82a931674636809b95d2de74c",
-          "title": "Failed Example 3",
-          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/78fd32/53e5a389ebf46db82a931674636809b95d2de74c.html",
+          "id": "38a347130bce99ee98d09fbefa18adb372f4563f",
+          "title": "Failed Example 4",
+          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/78fd32/38a347130bce99ee98d09fbefa18adb372f4563f.html",
           "approved": true,
           "expected": "failed",
           "procedures": {
@@ -13017,9 +13017,9 @@
           "judgedExperimental": "failed"
         },
         {
-          "id": "38a347130bce99ee98d09fbefa18adb372f4563f",
-          "title": "Failed Example 4",
-          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/78fd32/38a347130bce99ee98d09fbefa18adb372f4563f.html",
+          "id": "53e5a389ebf46db82a931674636809b95d2de74c",
+          "title": "Failed Example 3",
+          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/78fd32/53e5a389ebf46db82a931674636809b95d2de74c.html",
           "approved": true,
           "expected": "failed",
           "procedures": {
@@ -13062,9 +13062,9 @@
           "judgedExperimental": "failed"
         },
         {
-          "id": "0128de1beb7862298366680f6920bd3b3874d752",
-          "title": "Inapplicable Example 2",
-          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/78fd32/0128de1beb7862298366680f6920bd3b3874d752.html",
+          "id": "6e034188bb709c8e0011612448b6244427bd8d4f",
+          "title": "Inapplicable Example 3",
+          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/78fd32/6e034188bb709c8e0011612448b6244427bd8d4f.html",
           "approved": true,
           "expected": "inapplicable",
           "procedures": {
@@ -13077,9 +13077,9 @@
           "judgedExperimental": "inapplicable"
         },
         {
-          "id": "6e034188bb709c8e0011612448b6244427bd8d4f",
-          "title": "Inapplicable Example 3",
-          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/78fd32/6e034188bb709c8e0011612448b6244427bd8d4f.html",
+          "id": "0128de1beb7862298366680f6920bd3b3874d752",
+          "title": "Inapplicable Example 2",
+          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/78fd32/0128de1beb7862298366680f6920bd3b3874d752.html",
           "approved": true,
           "expected": "inapplicable",
           "procedures": {
@@ -13422,9 +13422,9 @@
       },
       "cases": [
         {
-          "id": "2a2a14cc9bcb3fa7983e22f160ce9eeb6b832a8c",
-          "title": "Passed Example 2",
-          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/9e45ec/2a2a14cc9bcb3fa7983e22f160ce9eeb6b832a8c.html",
+          "id": "45e5a588c3e8977fa0e83074d7f7c89738e8ec42",
+          "title": "Passed Example 1",
+          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/9e45ec/45e5a588c3e8977fa0e83074d7f7c89738e8ec42.html",
           "approved": true,
           "expected": "passed",
           "procedures": {
@@ -13437,9 +13437,9 @@
           "judgedExperimental": "passed"
         },
         {
-          "id": "45e5a588c3e8977fa0e83074d7f7c89738e8ec42",
-          "title": "Passed Example 1",
-          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/9e45ec/45e5a588c3e8977fa0e83074d7f7c89738e8ec42.html",
+          "id": "2a2a14cc9bcb3fa7983e22f160ce9eeb6b832a8c",
+          "title": "Passed Example 2",
+          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/9e45ec/2a2a14cc9bcb3fa7983e22f160ce9eeb6b832a8c.html",
           "approved": true,
           "expected": "passed",
           "procedures": {
@@ -13512,21 +13512,6 @@
           "judgedExperimental": "failed"
         },
         {
-          "id": "8d2baed183149375922c23a9a5f42b52b627d713",
-          "title": "Passed Example 6",
-          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/9e45ec/8d2baed183149375922c23a9a5f42b52b627d713.html",
-          "approved": true,
-          "expected": "passed",
-          "procedures": {
-            "kikori:axe:avoid-inline-spacing": "passed"
-          },
-          "axe": "passed",
-          "kikori": "passed",
-          "judged": "passed",
-          "kikoriExperimental": "passed",
-          "judgedExperimental": "passed"
-        },
-        {
           "id": "1134eadf72b2a40c03b8bbf486ebfd3bb34cf986",
           "title": "Failed Example 2",
           "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/9e45ec/1134eadf72b2a40c03b8bbf486ebfd3bb34cf986.html",
@@ -13542,9 +13527,24 @@
           "judgedExperimental": "failed"
         },
         {
-          "id": "d9fe2bdf199d96c133830ded7907a28c4c33efcc",
-          "title": "Failed Example 4",
-          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/9e45ec/d9fe2bdf199d96c133830ded7907a28c4c33efcc.html",
+          "id": "8d2baed183149375922c23a9a5f42b52b627d713",
+          "title": "Passed Example 6",
+          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/9e45ec/8d2baed183149375922c23a9a5f42b52b627d713.html",
+          "approved": true,
+          "expected": "passed",
+          "procedures": {
+            "kikori:axe:avoid-inline-spacing": "passed"
+          },
+          "axe": "passed",
+          "kikori": "passed",
+          "judged": "passed",
+          "kikoriExperimental": "passed",
+          "judgedExperimental": "passed"
+        },
+        {
+          "id": "830c047a178145d69fb7dd3fb21abae5a84f1830",
+          "title": "Failed Example 3",
+          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/9e45ec/830c047a178145d69fb7dd3fb21abae5a84f1830.html",
           "approved": true,
           "expected": "failed",
           "procedures": {
@@ -13557,9 +13557,9 @@
           "judgedExperimental": "failed"
         },
         {
-          "id": "830c047a178145d69fb7dd3fb21abae5a84f1830",
-          "title": "Failed Example 3",
-          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/9e45ec/830c047a178145d69fb7dd3fb21abae5a84f1830.html",
+          "id": "d9fe2bdf199d96c133830ded7907a28c4c33efcc",
+          "title": "Failed Example 4",
+          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/9e45ec/d9fe2bdf199d96c133830ded7907a28c4c33efcc.html",
           "approved": true,
           "expected": "failed",
           "procedures": {
@@ -13662,9 +13662,9 @@
           "judgedExperimental": "passed"
         },
         {
-          "id": "fa119442cf663c73bf332488f3965b427b024009",
-          "title": "Inapplicable Example 8",
-          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/9e45ec/fa119442cf663c73bf332488f3965b427b024009.html",
+          "id": "edaf06132468eccf5fd90551151252a364b44b7b",
+          "title": "Inapplicable Example 9",
+          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/9e45ec/edaf06132468eccf5fd90551151252a364b44b7b.html",
           "approved": true,
           "expected": "inapplicable",
           "procedures": {
@@ -13677,9 +13677,9 @@
           "judgedExperimental": "passed"
         },
         {
-          "id": "edaf06132468eccf5fd90551151252a364b44b7b",
-          "title": "Inapplicable Example 9",
-          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/9e45ec/edaf06132468eccf5fd90551151252a364b44b7b.html",
+          "id": "fa119442cf663c73bf332488f3965b427b024009",
+          "title": "Inapplicable Example 8",
+          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/9e45ec/fa119442cf663c73bf332488f3965b427b024009.html",
           "approved": true,
           "expected": "inapplicable",
           "procedures": {
@@ -13932,21 +13932,6 @@
       },
       "cases": [
         {
-          "id": "5fa34d0a7eea03109cd12c0e7c21fce793c268db",
-          "title": "Failed Example 1",
-          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/0ssw9k/5fa34d0a7eea03109cd12c0e7c21fce793c268db.html",
-          "approved": true,
-          "expected": "failed",
-          "procedures": {
-            "kikori:axe:scrollable-region-focusable": "failed"
-          },
-          "axe": "failed",
-          "kikori": "failed",
-          "judged": "failed",
-          "kikoriExperimental": "failed",
-          "judgedExperimental": "failed"
-        },
-        {
           "id": "89302c4f9eaf142418751a45e6dd025d5d294591",
           "title": "Passed Example 1",
           "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/0ssw9k/89302c4f9eaf142418751a45e6dd025d5d294591.html",
@@ -13960,6 +13945,21 @@
           "judged": "passed",
           "kikoriExperimental": "passed",
           "judgedExperimental": "passed"
+        },
+        {
+          "id": "5fa34d0a7eea03109cd12c0e7c21fce793c268db",
+          "title": "Failed Example 1",
+          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/0ssw9k/5fa34d0a7eea03109cd12c0e7c21fce793c268db.html",
+          "approved": true,
+          "expected": "failed",
+          "procedures": {
+            "kikori:axe:scrollable-region-focusable": "failed"
+          },
+          "axe": "failed",
+          "kikori": "failed",
+          "judged": "failed",
+          "kikoriExperimental": "failed",
+          "judgedExperimental": "failed"
         },
         {
           "id": "305891f137b5927d99e74aa1efe9997e4a8a2803",
@@ -14426,6 +14426,22 @@
           "judgedExperimental": "passed"
         },
         {
+          "id": "62673162e22ee1e95e962522b1d1c3b549dbfc49",
+          "title": "Failed Example 1",
+          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/akn7bn/62673162e22ee1e95e962522b1d1c3b549dbfc49.html",
+          "approved": true,
+          "expected": "failed",
+          "procedures": {
+            "kikori:axe:frame-focusable-content": "inapplicable",
+            "kikori:extra_reviews:2.1.1": "cantTell"
+          },
+          "axe": "inapplicable",
+          "kikori": "inapplicable",
+          "judged": "inapplicable",
+          "kikoriExperimental": "cantTell",
+          "judgedExperimental": "cantTell"
+        },
+        {
           "id": "033e04cced5973596d9aa724feacb027d23b4c53",
           "title": "Inapplicable Example 2",
           "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/akn7bn/033e04cced5973596d9aa724feacb027d23b4c53.html",
@@ -14456,22 +14472,6 @@
           "judged": "inapplicable",
           "kikoriExperimental": "inapplicable",
           "judgedExperimental": "inapplicable"
-        },
-        {
-          "id": "62673162e22ee1e95e962522b1d1c3b549dbfc49",
-          "title": "Failed Example 1",
-          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/akn7bn/62673162e22ee1e95e962522b1d1c3b549dbfc49.html",
-          "approved": true,
-          "expected": "failed",
-          "procedures": {
-            "kikori:axe:frame-focusable-content": "inapplicable",
-            "kikori:extra_reviews:2.1.1": "cantTell"
-          },
-          "axe": "inapplicable",
-          "kikori": "inapplicable",
-          "judged": "inapplicable",
-          "kikoriExperimental": "cantTell",
-          "judgedExperimental": "cantTell"
         },
         {
           "id": "17a371c470316dc29e424101065ebfe9f7b2e990",
@@ -14957,21 +14957,6 @@
           "judgedExperimental": "cantTell"
         },
         {
-          "id": "6e3dcc2f3612826dd3d8589c4e2951ad7a3e4dd7",
-          "title": "Inapplicable Example 2",
-          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/80af7b/6e3dcc2f3612826dd3d8589c4e2951ad7a3e4dd7.html",
-          "approved": false,
-          "expected": "inapplicable",
-          "procedures": {
-            "kikori:keyboard_focus:2.1.2": "inapplicable"
-          },
-          "axe": "untested",
-          "kikori": "inapplicable",
-          "judged": "inapplicable",
-          "kikoriExperimental": "inapplicable",
-          "judgedExperimental": "inapplicable"
-        },
-        {
           "id": "8fba3918b361f251dab4c19bec8eddc5624218ee",
           "title": "Failed Example 4",
           "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/80af7b/8fba3918b361f251dab4c19bec8eddc5624218ee.html",
@@ -14985,6 +14970,21 @@
           "judged": "cantTell",
           "kikoriExperimental": "cantTell",
           "judgedExperimental": "cantTell"
+        },
+        {
+          "id": "6e3dcc2f3612826dd3d8589c4e2951ad7a3e4dd7",
+          "title": "Inapplicable Example 2",
+          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/80af7b/6e3dcc2f3612826dd3d8589c4e2951ad7a3e4dd7.html",
+          "approved": false,
+          "expected": "inapplicable",
+          "procedures": {
+            "kikori:keyboard_focus:2.1.2": "inapplicable"
+          },
+          "axe": "untested",
+          "kikori": "inapplicable",
+          "judged": "inapplicable",
+          "kikoriExperimental": "inapplicable",
+          "judgedExperimental": "inapplicable"
         },
         {
           "id": "62fd24e73ea55f55ad45de392128a816a6f03526",
@@ -15375,22 +15375,6 @@
           "judgedExperimental": "cantTell"
         },
         {
-          "id": "7310b8cc841e92ccd85c6cf2899a460290da881f",
-          "title": "Inapplicable Example 1",
-          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/ffbc54/7310b8cc841e92ccd85c6cf2899a460290da881f.html",
-          "approved": false,
-          "expected": "inapplicable",
-          "procedures": {
-            "kikori:interaction:2.1.4": "passed",
-            "kikori:extra_reviews:2.1.4": "passed"
-          },
-          "axe": "untested",
-          "kikori": "passed",
-          "judged": "passed",
-          "kikoriExperimental": "passed",
-          "judgedExperimental": "passed"
-        },
-        {
           "id": "bd5c8ee943fe77cf5cd46ce0e810bd949b537050",
           "title": "Failed Example 2",
           "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/ffbc54/bd5c8ee943fe77cf5cd46ce0e810bd949b537050.html",
@@ -15405,6 +15389,22 @@
           "judged": "passed",
           "kikoriExperimental": "cantTell",
           "judgedExperimental": "cantTell"
+        },
+        {
+          "id": "7310b8cc841e92ccd85c6cf2899a460290da881f",
+          "title": "Inapplicable Example 1",
+          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/ffbc54/7310b8cc841e92ccd85c6cf2899a460290da881f.html",
+          "approved": false,
+          "expected": "inapplicable",
+          "procedures": {
+            "kikori:interaction:2.1.4": "passed",
+            "kikori:extra_reviews:2.1.4": "passed"
+          },
+          "axe": "untested",
+          "kikori": "passed",
+          "judged": "passed",
+          "kikoriExperimental": "passed",
+          "judgedExperimental": "passed"
         },
         {
           "id": "25d6f835f76fe661574145391bb1286b063a5c84",
@@ -15704,21 +15704,6 @@
           "judgedExperimental": "passed"
         },
         {
-          "id": "96c7657d21888cd05edd297d44a8fd554b21c908",
-          "title": "Failed Example 2",
-          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/bc659a/96c7657d21888cd05edd297d44a8fd554b21c908.html",
-          "approved": true,
-          "expected": "failed",
-          "procedures": {
-            "kikori:axe:meta-refresh": "failed"
-          },
-          "axe": "failed",
-          "kikori": "failed",
-          "judged": "failed",
-          "kikoriExperimental": "failed",
-          "judgedExperimental": "failed"
-        },
-        {
           "id": "49d79a4e4e4a994a8eb7cf2eaf59c99d2251cac5",
           "title": "Passed Example 1",
           "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/bc659a/49d79a4e4e4a994a8eb7cf2eaf59c99d2251cac5.html",
@@ -15733,6 +15718,21 @@
           "axeError": "page.addScriptTag: Execution context was destroyed, most likely because of a navigation",
           "kikoriExperimental": "passed",
           "judgedExperimental": "passed"
+        },
+        {
+          "id": "96c7657d21888cd05edd297d44a8fd554b21c908",
+          "title": "Failed Example 2",
+          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/bc659a/96c7657d21888cd05edd297d44a8fd554b21c908.html",
+          "approved": true,
+          "expected": "failed",
+          "procedures": {
+            "kikori:axe:meta-refresh": "failed"
+          },
+          "axe": "failed",
+          "kikori": "failed",
+          "judged": "failed",
+          "kikoriExperimental": "failed",
+          "judgedExperimental": "failed"
         },
         {
           "id": "b2e7f3e00ffce0a2a1078f860452814e6445445d",
@@ -15763,6 +15763,22 @@
           "judged": "failed",
           "kikoriExperimental": "failed",
           "judgedExperimental": "failed"
+        },
+        {
+          "id": "d48be8e9b638b9c27714cb3118a335376ed65f0f",
+          "title": "Passed Example 2",
+          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/bc659a/d48be8e9b638b9c27714cb3118a335376ed65f0f.html",
+          "approved": true,
+          "expected": "passed",
+          "procedures": {
+            "kikori:axe:meta-refresh": "passed"
+          },
+          "axe": "error",
+          "kikori": "passed",
+          "judged": "passed",
+          "axeError": "page.addScriptTag: Execution context was destroyed, most likely because of a navigation",
+          "kikoriExperimental": "passed",
+          "judgedExperimental": "passed"
         },
         {
           "id": "48a600254c0883cd5a72471420b1ac5a532ca6c3",
@@ -15855,25 +15871,9 @@
           "judgedExperimental": "passed"
         },
         {
-          "id": "d48be8e9b638b9c27714cb3118a335376ed65f0f",
-          "title": "Passed Example 2",
-          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/bc659a/d48be8e9b638b9c27714cb3118a335376ed65f0f.html",
-          "approved": true,
-          "expected": "passed",
-          "procedures": {
-            "kikori:axe:meta-refresh": "passed"
-          },
-          "axe": "error",
-          "kikori": "passed",
-          "judged": "passed",
-          "axeError": "page.addScriptTag: Execution context was destroyed, most likely because of a navigation",
-          "kikoriExperimental": "passed",
-          "judgedExperimental": "passed"
-        },
-        {
-          "id": "8ce8198a1e6907ae25eb957eb0a5a99e719131a1",
-          "title": "Inapplicable Example 8",
-          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/bc659a/8ce8198a1e6907ae25eb957eb0a5a99e719131a1.html",
+          "id": "0bf30cdf02ff26dfca5aa705b7023227da221e05",
+          "title": "Inapplicable Example 7",
+          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/bc659a/0bf30cdf02ff26dfca5aa705b7023227da221e05.html",
           "approved": true,
           "expected": "inapplicable",
           "procedures": {
@@ -15886,9 +15886,9 @@
           "judgedExperimental": "passed"
         },
         {
-          "id": "0bf30cdf02ff26dfca5aa705b7023227da221e05",
-          "title": "Inapplicable Example 7",
-          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/bc659a/0bf30cdf02ff26dfca5aa705b7023227da221e05.html",
+          "id": "8ce8198a1e6907ae25eb957eb0a5a99e719131a1",
+          "title": "Inapplicable Example 8",
+          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/bc659a/8ce8198a1e6907ae25eb957eb0a5a99e719131a1.html",
           "approved": true,
           "expected": "inapplicable",
           "procedures": {
@@ -16602,6 +16602,22 @@
           "judgedExperimental": "inapplicable"
         },
         {
+          "id": "6a414a1455a58e4505d7c550486d628f0fd80fdd",
+          "title": "Passed Example 1",
+          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/bisz58/6a414a1455a58e4505d7c550486d628f0fd80fdd.html",
+          "approved": true,
+          "expected": "passed",
+          "procedures": {
+            "kikori:axe:meta-refresh-no-exceptions+meta-refresh": "passed"
+          },
+          "axe": "error",
+          "kikori": "passed",
+          "judged": "passed",
+          "axeError": "page.addScriptTag: Execution context was destroyed, most likely because of a navigation",
+          "kikoriExperimental": "passed",
+          "judgedExperimental": "passed"
+        },
+        {
           "id": "c73e036ba88dbbedf6b6a90b69328208eb1e14d0",
           "title": "Inapplicable Example 2",
           "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/bisz58/c73e036ba88dbbedf6b6a90b69328208eb1e14d0.html",
@@ -16632,6 +16648,21 @@
           "judgedExperimental": "passed"
         },
         {
+          "id": "e6e51895cab42ee6adf2ade5b654808d830e673b",
+          "title": "Inapplicable Example 4",
+          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/bisz58/e6e51895cab42ee6adf2ade5b654808d830e673b.html",
+          "approved": true,
+          "expected": "inapplicable",
+          "procedures": {
+            "kikori:axe:meta-refresh-no-exceptions+meta-refresh": "passed"
+          },
+          "axe": "passed",
+          "kikori": "passed",
+          "judged": "passed",
+          "kikoriExperimental": "passed",
+          "judgedExperimental": "passed"
+        },
+        {
           "id": "24a98a3ff6a69e073f768bb198671ea6a1c4568a",
           "title": "Passed Example 2",
           "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/bisz58/24a98a3ff6a69e073f768bb198671ea6a1c4568a.html",
@@ -16648,9 +16679,9 @@
           "judgedExperimental": "passed"
         },
         {
-          "id": "e6e51895cab42ee6adf2ade5b654808d830e673b",
-          "title": "Inapplicable Example 4",
-          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/bisz58/e6e51895cab42ee6adf2ade5b654808d830e673b.html",
+          "id": "a32834c94a9dd1869e22ccfb0b7b753648c8d469",
+          "title": "Inapplicable Example 5",
+          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/bisz58/a32834c94a9dd1869e22ccfb0b7b753648c8d469.html",
           "approved": true,
           "expected": "inapplicable",
           "procedures": {
@@ -16663,25 +16694,9 @@
           "judgedExperimental": "passed"
         },
         {
-          "id": "6a414a1455a58e4505d7c550486d628f0fd80fdd",
-          "title": "Passed Example 1",
-          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/bisz58/6a414a1455a58e4505d7c550486d628f0fd80fdd.html",
-          "approved": true,
-          "expected": "passed",
-          "procedures": {
-            "kikori:axe:meta-refresh-no-exceptions+meta-refresh": "passed"
-          },
-          "axe": "error",
-          "kikori": "passed",
-          "judged": "passed",
-          "axeError": "page.addScriptTag: Execution context was destroyed, most likely because of a navigation",
-          "kikoriExperimental": "passed",
-          "judgedExperimental": "passed"
-        },
-        {
-          "id": "a32834c94a9dd1869e22ccfb0b7b753648c8d469",
-          "title": "Inapplicable Example 5",
-          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/bisz58/a32834c94a9dd1869e22ccfb0b7b753648c8d469.html",
+          "id": "0dcdacefc963adfbb2d3493e5468f8f12f0ac6de",
+          "title": "Inapplicable Example 8",
+          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/bisz58/0dcdacefc963adfbb2d3493e5468f8f12f0ac6de.html",
           "approved": true,
           "expected": "inapplicable",
           "procedures": {
@@ -16712,21 +16727,6 @@
           "id": "1846b9116a8563e653cee40753b4c904696851f9",
           "title": "Inapplicable Example 7",
           "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/bisz58/1846b9116a8563e653cee40753b4c904696851f9.html",
-          "approved": true,
-          "expected": "inapplicable",
-          "procedures": {
-            "kikori:axe:meta-refresh-no-exceptions+meta-refresh": "passed"
-          },
-          "axe": "passed",
-          "kikori": "passed",
-          "judged": "passed",
-          "kikoriExperimental": "passed",
-          "judgedExperimental": "passed"
-        },
-        {
-          "id": "0dcdacefc963adfbb2d3493e5468f8f12f0ac6de",
-          "title": "Inapplicable Example 8",
-          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/bisz58/0dcdacefc963adfbb2d3493e5468f8f12f0ac6de.html",
           "approved": true,
           "expected": "inapplicable",
           "procedures": {
@@ -17024,9 +17024,9 @@
           "judgedExperimental": "passed"
         },
         {
-          "id": "9eb0cf411e23f4457a013123e3066e2bfa4652da",
-          "title": "Passed Example 3",
-          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/cf77f2/9eb0cf411e23f4457a013123e3066e2bfa4652da.html",
+          "id": "235a899f291a8dbcd536b439728c2af509c8f1d6",
+          "title": "Passed Example 4",
+          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/cf77f2/235a899f291a8dbcd536b439728c2af509c8f1d6.html",
           "approved": false,
           "expected": "passed",
           "procedures": {
@@ -17039,9 +17039,9 @@
           "judgedExperimental": "passed"
         },
         {
-          "id": "235a899f291a8dbcd536b439728c2af509c8f1d6",
-          "title": "Passed Example 4",
-          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/cf77f2/235a899f291a8dbcd536b439728c2af509c8f1d6.html",
+          "id": "9eb0cf411e23f4457a013123e3066e2bfa4652da",
+          "title": "Passed Example 3",
+          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/cf77f2/9eb0cf411e23f4457a013123e3066e2bfa4652da.html",
           "approved": false,
           "expected": "passed",
           "procedures": {
@@ -17069,21 +17069,6 @@
           "judgedExperimental": "passed"
         },
         {
-          "id": "c039d5c0794751aa5944724b45df214c0e8cc827",
-          "title": "Passed Example 7",
-          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/cf77f2/c039d5c0794751aa5944724b45df214c0e8cc827.html",
-          "approved": false,
-          "expected": "passed",
-          "procedures": {
-            "kikori:axe:bypass": "cantTell"
-          },
-          "axe": "cantTell",
-          "kikori": "cantTell",
-          "judged": "cantTell",
-          "kikoriExperimental": "cantTell",
-          "judgedExperimental": "cantTell"
-        },
-        {
           "id": "1d5d46b8e4ca30cf0683a417dc4edd57887b9889",
           "title": "Passed Example 6",
           "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/cf77f2/1d5d46b8e4ca30cf0683a417dc4edd57887b9889.html",
@@ -17099,9 +17084,9 @@
           "judgedExperimental": "passed"
         },
         {
-          "id": "1c8d17ef6a69be1bbc5b28f432d2b7192e0f65c9",
-          "title": "Passed Example 8",
-          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/cf77f2/1c8d17ef6a69be1bbc5b28f432d2b7192e0f65c9.html",
+          "id": "c039d5c0794751aa5944724b45df214c0e8cc827",
+          "title": "Passed Example 7",
+          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/cf77f2/c039d5c0794751aa5944724b45df214c0e8cc827.html",
           "approved": false,
           "expected": "passed",
           "procedures": {
@@ -17114,9 +17099,9 @@
           "judgedExperimental": "cantTell"
         },
         {
-          "id": "f937af9c794522e5f421d5cfc3937d34fad2a9e7",
-          "title": "Passed Example 11",
-          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/cf77f2/f937af9c794522e5f421d5cfc3937d34fad2a9e7.html",
+          "id": "1c8d17ef6a69be1bbc5b28f432d2b7192e0f65c9",
+          "title": "Passed Example 8",
+          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/cf77f2/1c8d17ef6a69be1bbc5b28f432d2b7192e0f65c9.html",
           "approved": false,
           "expected": "passed",
           "procedures": {
@@ -17159,11 +17144,11 @@
           "judgedExperimental": "passed"
         },
         {
-          "id": "55a6cc3efc35180844d75a9f207b456373b1435c",
-          "title": "Failed Example 1",
-          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/cf77f2/55a6cc3efc35180844d75a9f207b456373b1435c.html",
+          "id": "f937af9c794522e5f421d5cfc3937d34fad2a9e7",
+          "title": "Passed Example 11",
+          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/cf77f2/f937af9c794522e5f421d5cfc3937d34fad2a9e7.html",
           "approved": false,
-          "expected": "failed",
+          "expected": "passed",
           "procedures": {
             "kikori:axe:bypass": "cantTell"
           },
@@ -17187,6 +17172,21 @@
           "judged": "passed",
           "kikoriExperimental": "passed",
           "judgedExperimental": "passed"
+        },
+        {
+          "id": "55a6cc3efc35180844d75a9f207b456373b1435c",
+          "title": "Failed Example 1",
+          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/cf77f2/55a6cc3efc35180844d75a9f207b456373b1435c.html",
+          "approved": false,
+          "expected": "failed",
+          "procedures": {
+            "kikori:axe:bypass": "cantTell"
+          },
+          "axe": "cantTell",
+          "kikori": "cantTell",
+          "judged": "cantTell",
+          "kikoriExperimental": "cantTell",
+          "judgedExperimental": "cantTell"
         }
       ],
       "axe": {
@@ -17516,6 +17516,21 @@
           "judgedExperimental": "failed"
         },
         {
+          "id": "64771c390e57375a822a7223362ea7bb859c0a96",
+          "title": "Passed Example 2",
+          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/2779a5/64771c390e57375a822a7223362ea7bb859c0a96.html",
+          "approved": true,
+          "expected": "passed",
+          "procedures": {
+            "kikori:axe:document-title": "passed"
+          },
+          "axe": "passed",
+          "kikori": "passed",
+          "judged": "passed",
+          "kikoriExperimental": "passed",
+          "judgedExperimental": "passed"
+        },
+        {
           "id": "a14968698b0e95b6624f187d4538e320e4fa8952",
           "title": "Failed Example 4",
           "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/2779a5/a14968698b0e95b6624f187d4538e320e4fa8952.html",
@@ -17544,21 +17559,6 @@
           "judged": "failed",
           "kikoriExperimental": "failed",
           "judgedExperimental": "failed"
-        },
-        {
-          "id": "64771c390e57375a822a7223362ea7bb859c0a96",
-          "title": "Passed Example 2",
-          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/2779a5/64771c390e57375a822a7223362ea7bb859c0a96.html",
-          "approved": true,
-          "expected": "passed",
-          "procedures": {
-            "kikori:axe:document-title": "passed"
-          },
-          "axe": "passed",
-          "kikori": "passed",
-          "judged": "passed",
-          "kikoriExperimental": "passed",
-          "judgedExperimental": "passed"
         },
         {
           "id": "5fd6fda771cf8810eef5166464622d6979e0406e",
@@ -18178,25 +18178,6 @@
           }
         },
         {
-          "id": "9863e3ea603a1bdde28e5b94f8675579e33a16d7",
-          "title": "Passed Example 2",
-          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/5effbb/9863e3ea603a1bdde28e5b94f8675579e33a16d7.html",
-          "approved": false,
-          "expected": "passed",
-          "procedures": {
-            "kikori:link_purpose:2.4.4": "passed"
-          },
-          "axe": "untested",
-          "kikori": "passed",
-          "judged": "passed",
-          "kikoriExperimental": "passed",
-          "judgedExperimental": "passed",
-          "judgment": {
-            "answer": "pass",
-            "reason": "The link's name 'Go to the main content' states its destination and it points to #main."
-          }
-        },
-        {
           "id": "771c36b9967faec9926af86041d834b4a108a52e",
           "title": "Passed Example 3",
           "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/5effbb/771c36b9967faec9926af86041d834b4a108a52e.html",
@@ -18213,6 +18194,25 @@
           "judgment": {
             "answer": "pass",
             "reason": "The link 'this product' sits in the sentence 'See the description of this product.', which makes the destination clear."
+          }
+        },
+        {
+          "id": "9863e3ea603a1bdde28e5b94f8675579e33a16d7",
+          "title": "Passed Example 2",
+          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/5effbb/9863e3ea603a1bdde28e5b94f8675579e33a16d7.html",
+          "approved": false,
+          "expected": "passed",
+          "procedures": {
+            "kikori:link_purpose:2.4.4": "passed"
+          },
+          "axe": "untested",
+          "kikori": "passed",
+          "judged": "passed",
+          "kikoriExperimental": "passed",
+          "judgedExperimental": "passed",
+          "judgment": {
+            "answer": "pass",
+            "reason": "The link's name 'Go to the main content' states its destination and it points to #main."
           }
         },
         {
@@ -18330,25 +18330,6 @@
           }
         },
         {
-          "id": "b2a671d96ac510ccc6e34dd58a141d13bb196508",
-          "title": "Failed Example 1",
-          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/5effbb/b2a671d96ac510ccc6e34dd58a141d13bb196508.html",
-          "approved": false,
-          "expected": "failed",
-          "procedures": {
-            "kikori:link_purpose:2.4.4": "failed"
-          },
-          "axe": "untested",
-          "kikori": "failed",
-          "judged": "failed",
-          "kikoriExperimental": "failed",
-          "judgedExperimental": "failed",
-          "judgment": {
-            "answer": "fail",
-            "reason": "The link text is only 'More', flagged generic, and there is no sentence, paragraph, list item, table cell or description around it that says what it leads to."
-          }
-        },
-        {
           "id": "bf3ba787eb7a6819ea1a6adccdfd1f30842ed788",
           "title": "Failed Example 2",
           "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/5effbb/bf3ba787eb7a6819ea1a6adccdfd1f30842ed788.html",
@@ -18365,6 +18346,25 @@
           "judgment": {
             "answer": "fail",
             "reason": "The script link's text is only 'More', flagged generic, with no context of any kind, so the destination is unclear."
+          }
+        },
+        {
+          "id": "b2a671d96ac510ccc6e34dd58a141d13bb196508",
+          "title": "Failed Example 1",
+          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/5effbb/b2a671d96ac510ccc6e34dd58a141d13bb196508.html",
+          "approved": false,
+          "expected": "failed",
+          "procedures": {
+            "kikori:link_purpose:2.4.4": "failed"
+          },
+          "axe": "untested",
+          "kikori": "failed",
+          "judged": "failed",
+          "kikoriExperimental": "failed",
+          "judgedExperimental": "failed",
+          "judgment": {
+            "answer": "fail",
+            "reason": "The link text is only 'More', flagged generic, and there is no sentence, paragraph, list item, table cell or description around it that says what it leads to."
           }
         },
         {
@@ -18406,25 +18406,6 @@
           }
         },
         {
-          "id": "43730455b69439980b95151be477ca594e0d7556",
-          "title": "Failed Example 5",
-          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/5effbb/43730455b69439980b95151be477ca594e0d7556.html",
-          "approved": false,
-          "expected": "failed",
-          "procedures": {
-            "kikori:link_purpose:2.4.4": "passed"
-          },
-          "axe": "untested",
-          "kikori": "passed",
-          "judged": "failed",
-          "kikoriExperimental": "passed",
-          "judgedExperimental": "failed",
-          "judgment": {
-            "answer": "fail",
-            "reason": "The link texts are only format names (HTML, EPUB, Plain text) and each list item holds nothing else; no context, list item parent, heading or description is recorded. 'Ulysses' is in a separate paragraph outside the list items, so the destination stays unclear within the same sentence, paragraph or list item."
-          }
-        },
-        {
           "id": "45d884e81c4ef8234cfbd85d259dd6a64685c9d2",
           "title": "Failed Example 6",
           "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/5effbb/45d884e81c4ef8234cfbd85d259dd6a64685c9d2.html",
@@ -18444,22 +18425,22 @@
           }
         },
         {
-          "id": "e64416f9e9792cd76b77ee209a26269d47c3ff97",
-          "title": "Inapplicable Example 1",
-          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/5effbb/e64416f9e9792cd76b77ee209a26269d47c3ff97.html",
+          "id": "43730455b69439980b95151be477ca594e0d7556",
+          "title": "Failed Example 5",
+          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/5effbb/43730455b69439980b95151be477ca594e0d7556.html",
           "approved": false,
-          "expected": "inapplicable",
+          "expected": "failed",
           "procedures": {
-            "kikori:link_purpose:2.4.4": "inapplicable"
+            "kikori:link_purpose:2.4.4": "passed"
           },
           "axe": "untested",
-          "kikori": "inapplicable",
-          "judged": "inapplicable",
-          "kikoriExperimental": "inapplicable",
-          "judgedExperimental": "inapplicable",
+          "kikori": "passed",
+          "judged": "failed",
+          "kikoriExperimental": "passed",
+          "judgedExperimental": "failed",
           "judgment": {
-            "answer": "pass",
-            "reason": "The link text 'Web Accessibility Initiative (WAI)' names its destination, https://www.w3.org/WAI."
+            "answer": "fail",
+            "reason": "The link texts are only format names (HTML, EPUB, Plain text) and each list item holds nothing else; no context, list item parent, heading or description is recorded. 'Ulysses' is in a separate paragraph outside the list items, so the destination stays unclear within the same sentence, paragraph or list item."
           }
         },
         {
@@ -18479,6 +18460,25 @@
           "judgment": {
             "answer": "pass",
             "reason": "The evidence lists no links and the screenshot shows an empty page."
+          }
+        },
+        {
+          "id": "e64416f9e9792cd76b77ee209a26269d47c3ff97",
+          "title": "Inapplicable Example 1",
+          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/5effbb/e64416f9e9792cd76b77ee209a26269d47c3ff97.html",
+          "approved": false,
+          "expected": "inapplicable",
+          "procedures": {
+            "kikori:link_purpose:2.4.4": "inapplicable"
+          },
+          "axe": "untested",
+          "kikori": "inapplicable",
+          "judged": "inapplicable",
+          "kikoriExperimental": "inapplicable",
+          "judgedExperimental": "inapplicable",
+          "judgment": {
+            "answer": "pass",
+            "reason": "The link text 'Web Accessibility Initiative (WAI)' names its destination, https://www.w3.org/WAI."
           }
         },
         {
@@ -18778,21 +18778,6 @@
           "judgedExperimental": "inapplicable"
         },
         {
-          "id": "d13a75a2a0b539a39063eb946505e3d3dd5aeef1",
-          "title": "Passed Example 4",
-          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/c487ae/d13a75a2a0b539a39063eb946505e3d3dd5aeef1.html",
-          "approved": true,
-          "expected": "passed",
-          "procedures": {
-            "kikori:axe:area-alt+link-name": "passed"
-          },
-          "axe": "passed",
-          "kikori": "passed",
-          "judged": "passed",
-          "kikoriExperimental": "passed",
-          "judgedExperimental": "passed"
-        },
-        {
           "id": "ada7438401aba500eb03f678b05b9821a758336a",
           "title": "Passed Example 3",
           "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/c487ae/ada7438401aba500eb03f678b05b9821a758336a.html",
@@ -18806,6 +18791,21 @@
           "judged": "inapplicable",
           "kikoriExperimental": "inapplicable",
           "judgedExperimental": "inapplicable"
+        },
+        {
+          "id": "d13a75a2a0b539a39063eb946505e3d3dd5aeef1",
+          "title": "Passed Example 4",
+          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/c487ae/d13a75a2a0b539a39063eb946505e3d3dd5aeef1.html",
+          "approved": true,
+          "expected": "passed",
+          "procedures": {
+            "kikori:axe:area-alt+link-name": "passed"
+          },
+          "axe": "passed",
+          "kikori": "passed",
+          "judged": "passed",
+          "kikoriExperimental": "passed",
+          "judgedExperimental": "passed"
         },
         {
           "id": "4493c4b542c8e059e8423c77945ce5895428ab88",
@@ -18838,9 +18838,9 @@
           "judgedExperimental": "passed"
         },
         {
-          "id": "e277de30edb9e550d8f9d5a72e1e3adde961d01d",
-          "title": "Passed Example 8",
-          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/c487ae/e277de30edb9e550d8f9d5a72e1e3adde961d01d.html",
+          "id": "dee6c55162904cfb77c7f65614c4e6ae2baacea2",
+          "title": "Passed Example 9",
+          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/c487ae/dee6c55162904cfb77c7f65614c4e6ae2baacea2.html",
           "approved": true,
           "expected": "passed",
           "procedures": {
@@ -18868,9 +18868,9 @@
           "judgedExperimental": "passed"
         },
         {
-          "id": "dee6c55162904cfb77c7f65614c4e6ae2baacea2",
-          "title": "Passed Example 9",
-          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/c487ae/dee6c55162904cfb77c7f65614c4e6ae2baacea2.html",
+          "id": "e277de30edb9e550d8f9d5a72e1e3adde961d01d",
+          "title": "Passed Example 8",
+          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/c487ae/e277de30edb9e550d8f9d5a72e1e3adde961d01d.html",
           "approved": true,
           "expected": "passed",
           "procedures": {
@@ -19018,9 +19018,9 @@
           "judgedExperimental": "failed"
         },
         {
-          "id": "c1570fd31970f22abcca6f32d75c1906058c1535",
-          "title": "Failed Example 9",
-          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/c487ae/c1570fd31970f22abcca6f32d75c1906058c1535.html",
+          "id": "cc73351605ff3dc9766ad28a1a267a96976ad77b",
+          "title": "Failed Example 10",
+          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/c487ae/cc73351605ff3dc9766ad28a1a267a96976ad77b.html",
           "approved": true,
           "expected": "failed",
           "procedures": {
@@ -19033,9 +19033,9 @@
           "judgedExperimental": "failed"
         },
         {
-          "id": "cc73351605ff3dc9766ad28a1a267a96976ad77b",
-          "title": "Failed Example 10",
-          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/c487ae/cc73351605ff3dc9766ad28a1a267a96976ad77b.html",
+          "id": "c1570fd31970f22abcca6f32d75c1906058c1535",
+          "title": "Failed Example 9",
+          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/c487ae/c1570fd31970f22abcca6f32d75c1906058c1535.html",
           "approved": true,
           "expected": "failed",
           "procedures": {
@@ -19453,25 +19453,6 @@
           }
         },
         {
-          "id": "91abed1247fb6c9314457a6738343493056fe3bb",
-          "title": "Passed Example 3",
-          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/fd3a94/91abed1247fb6c9314457a6738343493056fe3bb.html",
-          "approved": false,
-          "expected": "passed",
-          "procedures": {
-            "kikori:axe:identical-links-same-purpose": "passed"
-          },
-          "axe": "untested",
-          "kikori": "passed",
-          "judged": "passed",
-          "kikoriExperimental": "passed",
-          "judgedExperimental": "passed",
-          "judgment": {
-            "answer": "pass",
-            "reason": "The two \"About us\" links go to different URLs whose title, heading and main content are identical."
-          }
-        },
-        {
           "id": "b55973d2f813b2fa7d0841202c13f65e41ca8823",
           "title": "Passed Example 5",
           "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/fd3a94/b55973d2f813b2fa7d0841202c13f65e41ca8823.html",
@@ -19491,22 +19472,22 @@
           }
         },
         {
-          "id": "fb1e5016cd1630a2839dc7d70d503babd2ccfefc",
-          "title": "Passed Example 7",
-          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/fd3a94/fb1e5016cd1630a2839dc7d70d503babd2ccfefc.html",
+          "id": "91abed1247fb6c9314457a6738343493056fe3bb",
+          "title": "Passed Example 3",
+          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/fd3a94/91abed1247fb6c9314457a6738343493056fe3bb.html",
           "approved": false,
           "expected": "passed",
           "procedures": {
-            "kikori:axe:identical-links-same-purpose": "cantTell"
+            "kikori:axe:identical-links-same-purpose": "passed"
           },
           "axe": "untested",
-          "kikori": "cantTell",
-          "judged": "cantTell",
-          "kikoriExperimental": "cantTell",
-          "judgedExperimental": "cantTell",
+          "kikori": "passed",
+          "judged": "passed",
+          "kikoriExperimental": "passed",
+          "judgedExperimental": "passed",
           "judgment": {
             "answer": "pass",
-            "reason": "Both \"My university\" script links have the same url (from onclick), so they go to the same place."
+            "reason": "The two \"About us\" links go to different URLs whose title, heading and main content are identical."
           }
         },
         {
@@ -19526,6 +19507,25 @@
           "judgment": {
             "answer": "pass",
             "reason": "The two \"Contact us\" links lead to different URLs, but title, heading and main content are identical (\"Get in touch Call us: (541) 754-3010\")."
+          }
+        },
+        {
+          "id": "fb1e5016cd1630a2839dc7d70d503babd2ccfefc",
+          "title": "Passed Example 7",
+          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/fd3a94/fb1e5016cd1630a2839dc7d70d503babd2ccfefc.html",
+          "approved": false,
+          "expected": "passed",
+          "procedures": {
+            "kikori:axe:identical-links-same-purpose": "cantTell"
+          },
+          "axe": "untested",
+          "kikori": "cantTell",
+          "judged": "cantTell",
+          "kikoriExperimental": "cantTell",
+          "judgedExperimental": "cantTell",
+          "judgment": {
+            "answer": "pass",
+            "reason": "Both \"My university\" script links have the same url (from onclick), so they go to the same place."
           }
         },
         {
@@ -19567,25 +19567,6 @@
           }
         },
         {
-          "id": "8dc58c481c594488a331cd267974a324b97c9c98",
-          "title": "Failed Example 2",
-          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/fd3a94/8dc58c481c594488a331cd267974a324b97c9c98.html",
-          "approved": false,
-          "expected": "failed",
-          "procedures": {
-            "kikori:axe:identical-links-same-purpose": "cantTell"
-          },
-          "axe": "untested",
-          "kikori": "cantTell",
-          "judged": "cantTell",
-          "kikoriExperimental": "cantTell",
-          "judgedExperimental": "cantTell",
-          "judgment": {
-            "answer": "review",
-            "reason": "Two \"ACT rules\" links go to different URLs and there are no destination entries, so the destinations cannot be compared. The preceding paragraphs differ, but they are outside each link's own paragraph."
-          }
-        },
-        {
           "id": "9ceacbea5df44a14dc17df2089edb134f22decd3",
           "title": "Failed Example 1",
           "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/fd3a94/9ceacbea5df44a14dc17df2089edb134f22decd3.html",
@@ -19602,6 +19583,25 @@
           "judgment": {
             "answer": "fail",
             "reason": "Two \"contact us\" links sit in the same sentence, so they share their context, and they lead to different ways of contacting: a chat page and a phone page."
+          }
+        },
+        {
+          "id": "8dc58c481c594488a331cd267974a324b97c9c98",
+          "title": "Failed Example 2",
+          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/fd3a94/8dc58c481c594488a331cd267974a324b97c9c98.html",
+          "approved": false,
+          "expected": "failed",
+          "procedures": {
+            "kikori:axe:identical-links-same-purpose": "cantTell"
+          },
+          "axe": "untested",
+          "kikori": "cantTell",
+          "judged": "cantTell",
+          "kikoriExperimental": "cantTell",
+          "judgedExperimental": "cantTell",
+          "judgment": {
+            "answer": "review",
+            "reason": "Two \"ACT rules\" links go to different URLs and there are no destination entries, so the destinations cannot be compared. The preceding paragraphs differ, but they are outside each link's own paragraph."
           }
         },
         {
@@ -19757,25 +19757,6 @@
           }
         },
         {
-          "id": "3d342b4c04e69cdfaa26d6258275ec9807903d56",
-          "title": "Inapplicable Example 3",
-          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/fd3a94/3d342b4c04e69cdfaa26d6258275ec9807903d56.html",
-          "approved": false,
-          "expected": "inapplicable",
-          "procedures": {
-            "kikori:axe:identical-links-same-purpose": "passed"
-          },
-          "axe": "untested",
-          "kikori": "passed",
-          "judged": "passed",
-          "kikoriExperimental": "passed",
-          "judgedExperimental": "passed",
-          "judgment": {
-            "answer": "pass",
-            "reason": "Both \"Contact us\" links have the same url, so they go to the same place."
-          }
-        },
-        {
           "id": "ea07736554f372e47c098f3cb946d0bbbbd22d82",
           "title": "Inapplicable Example 4",
           "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/fd3a94/ea07736554f372e47c098f3cb946d0bbbbd22d82.html",
@@ -19795,22 +19776,22 @@
           }
         },
         {
-          "id": "58087cbeb108ebf723ffc232c9996123a6eb168b",
-          "title": "Inapplicable Example 6",
-          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/fd3a94/58087cbeb108ebf723ffc232c9996123a6eb168b.html",
+          "id": "3d342b4c04e69cdfaa26d6258275ec9807903d56",
+          "title": "Inapplicable Example 3",
+          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/fd3a94/3d342b4c04e69cdfaa26d6258275ec9807903d56.html",
           "approved": false,
           "expected": "inapplicable",
           "procedures": {
-            "kikori:axe:identical-links-same-purpose": "cantTell"
+            "kikori:axe:identical-links-same-purpose": "passed"
           },
           "axe": "untested",
-          "kikori": "cantTell",
-          "judged": "cantTell",
-          "kikoriExperimental": "cantTell",
-          "judgedExperimental": "cantTell",
+          "kikori": "passed",
+          "judged": "passed",
+          "kikoriExperimental": "passed",
+          "judgedExperimental": "passed",
           "judgment": {
             "answer": "pass",
-            "reason": "The \"Read more\" links are generic, but each sits in its own line whose text names the destination (\"about the W3C WAI\", \"about the W3C internationalization\"), so the contexts differ and each destination is clear."
+            "reason": "Both \"Contact us\" links have the same url, so they go to the same place."
           }
         },
         {
@@ -19830,6 +19811,25 @@
           "judgment": {
             "answer": "pass",
             "reason": "Both \"Contact us\" links have the same url, so they go to the same place."
+          }
+        },
+        {
+          "id": "58087cbeb108ebf723ffc232c9996123a6eb168b",
+          "title": "Inapplicable Example 6",
+          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/fd3a94/58087cbeb108ebf723ffc232c9996123a6eb168b.html",
+          "approved": false,
+          "expected": "inapplicable",
+          "procedures": {
+            "kikori:axe:identical-links-same-purpose": "cantTell"
+          },
+          "axe": "untested",
+          "kikori": "cantTell",
+          "judged": "cantTell",
+          "kikoriExperimental": "cantTell",
+          "judgedExperimental": "cantTell",
+          "judgment": {
+            "answer": "pass",
+            "reason": "The \"Read more\" links are generic, but each sits in its own line whose text names the destination (\"about the W3C WAI\", \"about the W3C internationalization\"), so the contexts differ and each destination is clear."
           }
         },
         {
@@ -21813,25 +21813,6 @@
           }
         },
         {
-          "id": "9ccf7853c269dfcc3832333ee3785257fa7b9018",
-          "title": "Passed Example 1",
-          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/b20e66/9ccf7853c269dfcc3832333ee3785257fa7b9018.html",
-          "approved": false,
-          "expected": "passed",
-          "procedures": {
-            "kikori:axe:identical-links-same-purpose": "passed"
-          },
-          "axe": "untested",
-          "kikori": "passed",
-          "judged": "passed",
-          "kikoriExperimental": "passed",
-          "judgedExperimental": "passed",
-          "judgment": {
-            "answer": "pass",
-            "reason": "Both \"Contact us\" links have the same url with no differing fragment, so they go to the same place."
-          }
-        },
-        {
           "id": "6f97807f5525832037d676099a26cde32e519776",
           "title": "Passed Example 4",
           "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/b20e66/6f97807f5525832037d676099a26cde32e519776.html",
@@ -21848,6 +21829,25 @@
           "judgment": {
             "answer": "pass",
             "reason": "Both \"Contact us\" destinations have the same title, heading and identical main content with the same phone number."
+          }
+        },
+        {
+          "id": "9ccf7853c269dfcc3832333ee3785257fa7b9018",
+          "title": "Passed Example 1",
+          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/b20e66/9ccf7853c269dfcc3832333ee3785257fa7b9018.html",
+          "approved": false,
+          "expected": "passed",
+          "procedures": {
+            "kikori:axe:identical-links-same-purpose": "passed"
+          },
+          "axe": "untested",
+          "kikori": "passed",
+          "judged": "passed",
+          "kikoriExperimental": "passed",
+          "judgedExperimental": "passed",
+          "judgment": {
+            "answer": "pass",
+            "reason": "Both \"Contact us\" links have the same url with no differing fragment, so they go to the same place."
           }
         },
         {
@@ -21889,25 +21889,6 @@
           }
         },
         {
-          "id": "4b5fcfab90a85fabcfffb143e0c886236f360d6c",
-          "title": "Passed Example 7",
-          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/b20e66/4b5fcfab90a85fabcfffb143e0c886236f360d6c.html",
-          "approved": false,
-          "expected": "passed",
-          "procedures": {
-            "kikori:axe:identical-links-same-purpose": "cantTell"
-          },
-          "axe": "untested",
-          "kikori": "cantTell",
-          "judged": "cantTell",
-          "kikoriExperimental": "cantTell",
-          "judgedExperimental": "cantTell",
-          "judgment": {
-            "answer": "pass",
-            "reason": "Both \"Contact us\" destinations have the same title, heading and identical main content with the same phone number."
-          }
-        },
-        {
           "id": "11e8780590560ae2acdf79d708b541ca0666def5",
           "title": "Passed Example 6",
           "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/b20e66/11e8780590560ae2acdf79d708b541ca0666def5.html",
@@ -21927,6 +21908,25 @@
           }
         },
         {
+          "id": "4b5fcfab90a85fabcfffb143e0c886236f360d6c",
+          "title": "Passed Example 7",
+          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/b20e66/4b5fcfab90a85fabcfffb143e0c886236f360d6c.html",
+          "approved": false,
+          "expected": "passed",
+          "procedures": {
+            "kikori:axe:identical-links-same-purpose": "cantTell"
+          },
+          "axe": "untested",
+          "kikori": "cantTell",
+          "judged": "cantTell",
+          "kikoriExperimental": "cantTell",
+          "judgedExperimental": "cantTell",
+          "judgment": {
+            "answer": "pass",
+            "reason": "Both \"Contact us\" destinations have the same title, heading and identical main content with the same phone number."
+          }
+        },
+        {
           "id": "39078d73e0c274100c3518259a3e30fe52ecd3b3",
           "title": "Passed Example 8",
           "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/b20e66/39078d73e0c274100c3518259a3e30fe52ecd3b3.html",
@@ -21943,6 +21943,25 @@
           "judgment": {
             "answer": "fail",
             "reason": "Both links share one url, so the same-text part is satisfied, but the text \"Link text\" is a placeholder that names nothing, so the destination (index.html) cannot be determined from the link text alone."
+          }
+        },
+        {
+          "id": "b9f1dad8a8d15e046de4628e8d4e29d31b950048",
+          "title": "Passed Example 10",
+          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/b20e66/b9f1dad8a8d15e046de4628e8d4e29d31b950048.html",
+          "approved": false,
+          "expected": "passed",
+          "procedures": {
+            "kikori:axe:identical-links-same-purpose": "passed"
+          },
+          "axe": "untested",
+          "kikori": "passed",
+          "judged": "passed",
+          "kikoriExperimental": "passed",
+          "judgedExperimental": "passed",
+          "judgment": {
+            "answer": "pass",
+            "reason": "Both \"ACT rules\" links (HTML and SVG) have the same url, so they go to the same place."
           }
         },
         {
@@ -21984,25 +22003,6 @@
           }
         },
         {
-          "id": "b9f1dad8a8d15e046de4628e8d4e29d31b950048",
-          "title": "Passed Example 10",
-          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/b20e66/b9f1dad8a8d15e046de4628e8d4e29d31b950048.html",
-          "approved": false,
-          "expected": "passed",
-          "procedures": {
-            "kikori:axe:identical-links-same-purpose": "passed"
-          },
-          "axe": "untested",
-          "kikori": "passed",
-          "judged": "passed",
-          "kikoriExperimental": "passed",
-          "judgedExperimental": "passed",
-          "judgment": {
-            "answer": "pass",
-            "reason": "Both \"ACT rules\" links (HTML and SVG) have the same url, so they go to the same place."
-          }
-        },
-        {
           "id": "f34241fb3e5b4e23fa3813f2f29ddb7227a79c65",
           "title": "Failed Example 1",
           "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/b20e66/f34241fb3e5b4e23fa3813f2f29ddb7227a79c65.html",
@@ -22019,25 +22019,6 @@
           "judgment": {
             "answer": "review",
             "reason": "The two \"ACT rules\" links have different urls and there is no destination entry for either, so what they lead to cannot be compared."
-          }
-        },
-        {
-          "id": "578b693f3a1818b17b0bd678b75750e2824dff09",
-          "title": "Failed Example 3",
-          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/b20e66/578b693f3a1818b17b0bd678b75750e2824dff09.html",
-          "approved": false,
-          "expected": "failed",
-          "procedures": {
-            "kikori:axe:identical-links-same-purpose": "cantTell"
-          },
-          "axe": "untested",
-          "kikori": "cantTell",
-          "judged": "failed",
-          "kikoriExperimental": "cantTell",
-          "judgedExperimental": "failed",
-          "judgment": {
-            "answer": "fail",
-            "reason": "The two \"Link text\" links lead to pages with different phone numbers, (541) 754-3010 and (541) 754-3011, and the text \"Link text\" itself does not name a destination."
           }
         },
         {
@@ -22060,9 +22041,66 @@
           }
         },
         {
+          "id": "578b693f3a1818b17b0bd678b75750e2824dff09",
+          "title": "Failed Example 3",
+          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/b20e66/578b693f3a1818b17b0bd678b75750e2824dff09.html",
+          "approved": false,
+          "expected": "failed",
+          "procedures": {
+            "kikori:axe:identical-links-same-purpose": "cantTell"
+          },
+          "axe": "untested",
+          "kikori": "cantTell",
+          "judged": "failed",
+          "kikoriExperimental": "cantTell",
+          "judgedExperimental": "failed",
+          "judgment": {
+            "answer": "fail",
+            "reason": "The two \"Link text\" links lead to pages with different phone numbers, (541) 754-3010 and (541) 754-3011, and the text \"Link text\" itself does not name a destination."
+          }
+        },
+        {
+          "id": "e339e9e7b77f88ce8041dba8e672a618f515df84",
+          "title": "Passed Example 12",
+          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/b20e66/e339e9e7b77f88ce8041dba8e672a618f515df84.html",
+          "approved": false,
+          "expected": "passed",
+          "procedures": {
+            "kikori:axe:identical-links-same-purpose": "passed"
+          },
+          "axe": "untested",
+          "kikori": "passed",
+          "judged": "cantTell",
+          "kikoriExperimental": "passed",
+          "judgedExperimental": "cantTell",
+          "judgment": {
+            "answer": "review",
+            "reason": "The evidence lists one \"Contact us\" link, but the screenshot shows a second \"Contact us\" link inside an iframe whose destination is not in the material, so the two cannot be compared."
+          }
+        },
+        {
           "id": "71d6745fb37e3348784179c751be9af0b997fa5b",
           "title": "Failed Example 4",
           "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/b20e66/71d6745fb37e3348784179c751be9af0b997fa5b.html",
+          "approved": false,
+          "expected": "failed",
+          "procedures": {
+            "kikori:axe:identical-links-same-purpose": "cantTell"
+          },
+          "axe": "untested",
+          "kikori": "cantTell",
+          "judged": "cantTell",
+          "kikoriExperimental": "cantTell",
+          "judgedExperimental": "cantTell",
+          "judgment": {
+            "answer": "review",
+            "reason": "The two \"ACT rules\" links have different urls and there is no destination entry for either, so what they lead to cannot be compared."
+          }
+        },
+        {
+          "id": "a9c292b40ed314545cf73b58a2496f47a268592e",
+          "title": "Failed Example 5",
+          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/b20e66/a9c292b40ed314545cf73b58a2496f47a268592e.html",
           "approved": false,
           "expected": "failed",
           "procedures": {
@@ -22095,44 +22133,6 @@
           "judgment": {
             "answer": "fail",
             "reason": "The second \"Contact us\" link leads to a page titled \"Redirecting to another page\" with no heading and no content whose finalUrl stays its own, while the first leads to the My University welcome page."
-          }
-        },
-        {
-          "id": "a9c292b40ed314545cf73b58a2496f47a268592e",
-          "title": "Failed Example 5",
-          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/b20e66/a9c292b40ed314545cf73b58a2496f47a268592e.html",
-          "approved": false,
-          "expected": "failed",
-          "procedures": {
-            "kikori:axe:identical-links-same-purpose": "cantTell"
-          },
-          "axe": "untested",
-          "kikori": "cantTell",
-          "judged": "cantTell",
-          "kikoriExperimental": "cantTell",
-          "judgedExperimental": "cantTell",
-          "judgment": {
-            "answer": "review",
-            "reason": "The two \"ACT rules\" links have different urls and there is no destination entry for either, so what they lead to cannot be compared."
-          }
-        },
-        {
-          "id": "e339e9e7b77f88ce8041dba8e672a618f515df84",
-          "title": "Passed Example 12",
-          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/b20e66/e339e9e7b77f88ce8041dba8e672a618f515df84.html",
-          "approved": false,
-          "expected": "passed",
-          "procedures": {
-            "kikori:axe:identical-links-same-purpose": "passed"
-          },
-          "axe": "untested",
-          "kikori": "passed",
-          "judged": "cantTell",
-          "kikoriExperimental": "passed",
-          "judgedExperimental": "cantTell",
-          "judgment": {
-            "answer": "review",
-            "reason": "The evidence lists one \"Contact us\" link, but the screenshot shows a second \"Contact us\" link inside an iframe whose destination is not in the material, so the two cannot be compared."
           }
         },
         {
@@ -22424,9 +22424,9 @@
       },
       "cases": [
         {
-          "id": "326f6768ecbf60ca31149e65ab2853c138095fd7",
-          "title": "Passed Example 1",
-          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/2ee8b8/326f6768ecbf60ca31149e65ab2853c138095fd7.html",
+          "id": "02f6608c4242efccba3ceeb8b73cc6b1255e362d",
+          "title": "Passed Example 2",
+          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/2ee8b8/02f6608c4242efccba3ceeb8b73cc6b1255e362d.html",
           "approved": false,
           "expected": "passed",
           "procedures": {
@@ -22439,9 +22439,9 @@
           "judgedExperimental": "passed"
         },
         {
-          "id": "02f6608c4242efccba3ceeb8b73cc6b1255e362d",
-          "title": "Passed Example 2",
-          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/2ee8b8/02f6608c4242efccba3ceeb8b73cc6b1255e362d.html",
+          "id": "326f6768ecbf60ca31149e65ab2853c138095fd7",
+          "title": "Passed Example 1",
+          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/2ee8b8/326f6768ecbf60ca31149e65ab2853c138095fd7.html",
           "approved": false,
           "expected": "passed",
           "procedures": {
@@ -22514,9 +22514,9 @@
           "judgedExperimental": "passed"
         },
         {
-          "id": "537a6e1314457e7f38f7a63e961da308d976df78",
-          "title": "Passed Example 8",
-          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/2ee8b8/537a6e1314457e7f38f7a63e961da308d976df78.html",
+          "id": "5fccc3aa980834bf0889dbd79fba656eeb208fe4",
+          "title": "Passed Example 9",
+          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/2ee8b8/5fccc3aa980834bf0889dbd79fba656eeb208fe4.html",
           "approved": false,
           "expected": "passed",
           "procedures": {
@@ -22529,9 +22529,9 @@
           "judgedExperimental": "passed"
         },
         {
-          "id": "5fccc3aa980834bf0889dbd79fba656eeb208fe4",
-          "title": "Passed Example 9",
-          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/2ee8b8/5fccc3aa980834bf0889dbd79fba656eeb208fe4.html",
+          "id": "537a6e1314457e7f38f7a63e961da308d976df78",
+          "title": "Passed Example 8",
+          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/2ee8b8/537a6e1314457e7f38f7a63e961da308d976df78.html",
           "approved": false,
           "expected": "passed",
           "procedures": {
@@ -22574,6 +22574,21 @@
           "judgedExperimental": "passed"
         },
         {
+          "id": "fab659b02c1edb4f2c8f0bda524b1076abab7df6",
+          "title": "Passed Example 11",
+          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/2ee8b8/fab659b02c1edb4f2c8f0bda524b1076abab7df6.html",
+          "approved": false,
+          "expected": "passed",
+          "procedures": {
+            "kikori:axe:label-content-name-mismatch": "passed"
+          },
+          "axe": "passed",
+          "kikori": "passed",
+          "judged": "passed",
+          "kikoriExperimental": "passed",
+          "judgedExperimental": "passed"
+        },
+        {
           "id": "2c5fa101415fbeeb8802044427d3f8762a63f1b1",
           "title": "Passed Example 12",
           "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/2ee8b8/2c5fa101415fbeeb8802044427d3f8762a63f1b1.html",
@@ -22589,9 +22604,9 @@
           "judgedExperimental": "passed"
         },
         {
-          "id": "fab659b02c1edb4f2c8f0bda524b1076abab7df6",
-          "title": "Passed Example 11",
-          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/2ee8b8/fab659b02c1edb4f2c8f0bda524b1076abab7df6.html",
+          "id": "567f59f87c0a01a4446019cc77b1fd40b1fd649e",
+          "title": "Passed Example 13",
+          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/2ee8b8/567f59f87c0a01a4446019cc77b1fd40b1fd649e.html",
           "approved": false,
           "expected": "passed",
           "procedures": {
@@ -22619,19 +22634,19 @@
           "judgedExperimental": "passed"
         },
         {
-          "id": "567f59f87c0a01a4446019cc77b1fd40b1fd649e",
-          "title": "Passed Example 13",
-          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/2ee8b8/567f59f87c0a01a4446019cc77b1fd40b1fd649e.html",
+          "id": "4ee91039726503da19c9bc58e08e800464d94d82",
+          "title": "Failed Example 1",
+          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/2ee8b8/4ee91039726503da19c9bc58e08e800464d94d82.html",
           "approved": false,
-          "expected": "passed",
+          "expected": "failed",
           "procedures": {
-            "kikori:axe:label-content-name-mismatch": "passed"
+            "kikori:axe:label-content-name-mismatch": "failed"
           },
-          "axe": "passed",
-          "kikori": "passed",
-          "judged": "passed",
-          "kikoriExperimental": "passed",
-          "judgedExperimental": "passed"
+          "axe": "failed",
+          "kikori": "failed",
+          "judged": "failed",
+          "kikoriExperimental": "failed",
+          "judgedExperimental": "failed"
         },
         {
           "id": "c9b81bf076633f3d7c2c52b75e11ca89f921bf29",
@@ -22664,21 +22679,6 @@
           "judgedExperimental": "passed"
         },
         {
-          "id": "4ee91039726503da19c9bc58e08e800464d94d82",
-          "title": "Failed Example 1",
-          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/2ee8b8/4ee91039726503da19c9bc58e08e800464d94d82.html",
-          "approved": false,
-          "expected": "failed",
-          "procedures": {
-            "kikori:axe:label-content-name-mismatch": "failed"
-          },
-          "axe": "failed",
-          "kikori": "failed",
-          "judged": "failed",
-          "kikoriExperimental": "failed",
-          "judgedExperimental": "failed"
-        },
-        {
           "id": "8db20b5fa0a59906a7b182c5698d6a9ce7e85f10",
           "title": "Failed Example 2",
           "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/2ee8b8/8db20b5fa0a59906a7b182c5698d6a9ce7e85f10.html",
@@ -22709,6 +22709,21 @@
           "judgedExperimental": "failed"
         },
         {
+          "id": "2d84f4a814eeb0765868126ab9ff8ce678101e01",
+          "title": "Failed Example 5",
+          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/2ee8b8/2d84f4a814eeb0765868126ab9ff8ce678101e01.html",
+          "approved": false,
+          "expected": "failed",
+          "procedures": {
+            "kikori:axe:label-content-name-mismatch": "failed"
+          },
+          "axe": "failed",
+          "kikori": "failed",
+          "judged": "failed",
+          "kikoriExperimental": "failed",
+          "judgedExperimental": "failed"
+        },
+        {
           "id": "b6d8143aab885efb58369d4b86b2e32be5a66cfb",
           "title": "Failed Example 4",
           "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/2ee8b8/b6d8143aab885efb58369d4b86b2e32be5a66cfb.html",
@@ -22727,21 +22742,6 @@
           "id": "20a5e321fc6a5cb2bfcd520acb8cda21e6925254",
           "title": "Failed Example 6",
           "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/2ee8b8/20a5e321fc6a5cb2bfcd520acb8cda21e6925254.html",
-          "approved": false,
-          "expected": "failed",
-          "procedures": {
-            "kikori:axe:label-content-name-mismatch": "failed"
-          },
-          "axe": "failed",
-          "kikori": "failed",
-          "judged": "failed",
-          "kikoriExperimental": "failed",
-          "judgedExperimental": "failed"
-        },
-        {
-          "id": "2d84f4a814eeb0765868126ab9ff8ce678101e01",
-          "title": "Failed Example 5",
-          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/2ee8b8/2d84f4a814eeb0765868126ab9ff8ce678101e01.html",
           "approved": false,
           "expected": "failed",
           "procedures": {
@@ -22814,21 +22814,6 @@
           "judgedExperimental": "failed"
         },
         {
-          "id": "d2054fb7aaf3f6f34ec2b146add8e3cfce3409ff",
-          "title": "Failed Example 11",
-          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/2ee8b8/d2054fb7aaf3f6f34ec2b146add8e3cfce3409ff.html",
-          "approved": false,
-          "expected": "failed",
-          "procedures": {
-            "kikori:axe:label-content-name-mismatch": "failed"
-          },
-          "axe": "failed",
-          "kikori": "failed",
-          "judged": "failed",
-          "kikoriExperimental": "failed",
-          "judgedExperimental": "failed"
-        },
-        {
           "id": "8303bfbcf99b4b105928ee3ccd2bb90225cd5361",
           "title": "Failed Example 12",
           "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/2ee8b8/8303bfbcf99b4b105928ee3ccd2bb90225cd5361.html",
@@ -22844,9 +22829,9 @@
           "judgedExperimental": "failed"
         },
         {
-          "id": "dd8d7419bca332d96b15ca14b9ba46e5233ab676",
-          "title": "Failed Example 14",
-          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/2ee8b8/dd8d7419bca332d96b15ca14b9ba46e5233ab676.html",
+          "id": "d2054fb7aaf3f6f34ec2b146add8e3cfce3409ff",
+          "title": "Failed Example 11",
+          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/2ee8b8/d2054fb7aaf3f6f34ec2b146add8e3cfce3409ff.html",
           "approved": false,
           "expected": "failed",
           "procedures": {
@@ -22874,9 +22859,9 @@
           "judgedExperimental": "failed"
         },
         {
-          "id": "f5c9811c984987443476760a1c5b91b1067f7e19",
-          "title": "Failed Example 15",
-          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/2ee8b8/f5c9811c984987443476760a1c5b91b1067f7e19.html",
+          "id": "dd8d7419bca332d96b15ca14b9ba46e5233ab676",
+          "title": "Failed Example 14",
+          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/2ee8b8/dd8d7419bca332d96b15ca14b9ba46e5233ab676.html",
           "approved": false,
           "expected": "failed",
           "procedures": {
@@ -22892,6 +22877,21 @@
           "id": "40838e577307be46e8de7e090faf04da7787f8b0",
           "title": "Failed Example 16",
           "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/2ee8b8/40838e577307be46e8de7e090faf04da7787f8b0.html",
+          "approved": false,
+          "expected": "failed",
+          "procedures": {
+            "kikori:axe:label-content-name-mismatch": "failed"
+          },
+          "axe": "failed",
+          "kikori": "failed",
+          "judged": "failed",
+          "kikoriExperimental": "failed",
+          "judgedExperimental": "failed"
+        },
+        {
+          "id": "f5c9811c984987443476760a1c5b91b1067f7e19",
+          "title": "Failed Example 15",
+          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/2ee8b8/f5c9811c984987443476760a1c5b91b1067f7e19.html",
           "approved": false,
           "expected": "failed",
           "procedures": {
@@ -23810,21 +23810,6 @@
       },
       "cases": [
         {
-          "id": "0fac26928e2bf6b7db6c7f46a1e0ab50aaa8a7c1",
-          "title": "Passed Example 1",
-          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/b5c3f8/0fac26928e2bf6b7db6c7f46a1e0ab50aaa8a7c1.html",
-          "approved": true,
-          "expected": "passed",
-          "procedures": {
-            "kikori:axe:html-has-lang": "passed"
-          },
-          "axe": "passed",
-          "kikori": "passed",
-          "judged": "passed",
-          "kikoriExperimental": "passed",
-          "judgedExperimental": "passed"
-        },
-        {
           "id": "473352935acf2463b14dbd8e38073e913eeb5c08",
           "title": "Failed Example 1",
           "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/b5c3f8/473352935acf2463b14dbd8e38073e913eeb5c08.html",
@@ -23840,9 +23825,24 @@
           "judgedExperimental": "failed"
         },
         {
-          "id": "4ea0280617a1b71dcc327356484f8767919b0f40",
-          "title": "Failed Example 3",
-          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/b5c3f8/4ea0280617a1b71dcc327356484f8767919b0f40.html",
+          "id": "0fac26928e2bf6b7db6c7f46a1e0ab50aaa8a7c1",
+          "title": "Passed Example 1",
+          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/b5c3f8/0fac26928e2bf6b7db6c7f46a1e0ab50aaa8a7c1.html",
+          "approved": true,
+          "expected": "passed",
+          "procedures": {
+            "kikori:axe:html-has-lang": "passed"
+          },
+          "axe": "passed",
+          "kikori": "passed",
+          "judged": "passed",
+          "kikoriExperimental": "passed",
+          "judgedExperimental": "passed"
+        },
+        {
+          "id": "98681b2a7949e49b2da1b353f70e688528fe7ddc",
+          "title": "Failed Example 2",
+          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/b5c3f8/98681b2a7949e49b2da1b353f70e688528fe7ddc.html",
           "approved": true,
           "expected": "failed",
           "procedures": {
@@ -23855,9 +23855,9 @@
           "judgedExperimental": "failed"
         },
         {
-          "id": "98681b2a7949e49b2da1b353f70e688528fe7ddc",
-          "title": "Failed Example 2",
-          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/b5c3f8/98681b2a7949e49b2da1b353f70e688528fe7ddc.html",
+          "id": "4ea0280617a1b71dcc327356484f8767919b0f40",
+          "title": "Failed Example 3",
+          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/b5c3f8/4ea0280617a1b71dcc327356484f8767919b0f40.html",
           "approved": true,
           "expected": "failed",
           "procedures": {
@@ -24131,21 +24131,6 @@
           "judgedExperimental": "passed"
         },
         {
-          "id": "a49f11c86ad81c4d42700dfca58a7eeec377f02e",
-          "title": "Passed Example 2",
-          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/bf051a/a49f11c86ad81c4d42700dfca58a7eeec377f02e.html",
-          "approved": true,
-          "expected": "passed",
-          "procedures": {
-            "kikori:axe:html-lang-valid": "passed"
-          },
-          "axe": "passed",
-          "kikori": "passed",
-          "judged": "passed",
-          "kikoriExperimental": "passed",
-          "judgedExperimental": "passed"
-        },
-        {
           "id": "b7a35f8080e756776877bca013a910dafde8ef73",
           "title": "Failed Example 1",
           "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/bf051a/b7a35f8080e756776877bca013a910dafde8ef73.html",
@@ -24159,6 +24144,21 @@
           "judged": "failed",
           "kikoriExperimental": "failed",
           "judgedExperimental": "failed"
+        },
+        {
+          "id": "a49f11c86ad81c4d42700dfca58a7eeec377f02e",
+          "title": "Passed Example 2",
+          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/bf051a/a49f11c86ad81c4d42700dfca58a7eeec377f02e.html",
+          "approved": true,
+          "expected": "passed",
+          "procedures": {
+            "kikori:axe:html-lang-valid": "passed"
+          },
+          "axe": "passed",
+          "kikori": "passed",
+          "judged": "passed",
+          "kikoriExperimental": "passed",
+          "judgedExperimental": "passed"
         },
         {
           "id": "5c998eef8cb13a8f577dade1a3b9fe591bc69204",
@@ -24892,21 +24892,6 @@
       },
       "cases": [
         {
-          "id": "034e1e1a46cfa6d3fe3bcc69ac45ffb6c5d55148",
-          "title": "Passed Example 3",
-          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/de46e4/034e1e1a46cfa6d3fe3bcc69ac45ffb6c5d55148.html",
-          "approved": true,
-          "expected": "passed",
-          "procedures": {
-            "kikori:axe:valid-lang": "passed"
-          },
-          "axe": "passed",
-          "kikori": "passed",
-          "judged": "passed",
-          "kikoriExperimental": "passed",
-          "judgedExperimental": "passed"
-        },
-        {
           "id": "a746b387d13dc61266d1fcde19b91b89441b1be7",
           "title": "Passed Example 1",
           "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/de46e4/a746b387d13dc61266d1fcde19b91b89441b1be7.html",
@@ -24937,6 +24922,21 @@
           "judgedExperimental": "passed"
         },
         {
+          "id": "034e1e1a46cfa6d3fe3bcc69ac45ffb6c5d55148",
+          "title": "Passed Example 3",
+          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/de46e4/034e1e1a46cfa6d3fe3bcc69ac45ffb6c5d55148.html",
+          "approved": true,
+          "expected": "passed",
+          "procedures": {
+            "kikori:axe:valid-lang": "passed"
+          },
+          "axe": "passed",
+          "kikori": "passed",
+          "judged": "passed",
+          "kikoriExperimental": "passed",
+          "judgedExperimental": "passed"
+        },
+        {
           "id": "1583a11fb07127fb3315fa19f3baaf876aa42aa4",
           "title": "Passed Example 2",
           "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/de46e4/1583a11fb07127fb3315fa19f3baaf876aa42aa4.html",
@@ -24950,21 +24950,6 @@
           "judged": "passed",
           "kikoriExperimental": "passed",
           "judgedExperimental": "passed"
-        },
-        {
-          "id": "49b66676ed867c75368e31c1e06b28255df8089e",
-          "title": "Failed Example 2",
-          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/de46e4/49b66676ed867c75368e31c1e06b28255df8089e.html",
-          "approved": true,
-          "expected": "failed",
-          "procedures": {
-            "kikori:axe:valid-lang": "failed"
-          },
-          "axe": "failed",
-          "kikori": "failed",
-          "judged": "failed",
-          "kikoriExperimental": "failed",
-          "judgedExperimental": "failed"
         },
         {
           "id": "b1765660b28464b5a73e502ef30b7370ba294ff5",
@@ -24997,6 +24982,21 @@
           "judgedExperimental": "failed"
         },
         {
+          "id": "49b66676ed867c75368e31c1e06b28255df8089e",
+          "title": "Failed Example 2",
+          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/de46e4/49b66676ed867c75368e31c1e06b28255df8089e.html",
+          "approved": true,
+          "expected": "failed",
+          "procedures": {
+            "kikori:axe:valid-lang": "failed"
+          },
+          "axe": "failed",
+          "kikori": "failed",
+          "judged": "failed",
+          "kikoriExperimental": "failed",
+          "judgedExperimental": "failed"
+        },
+        {
           "id": "cecfce83c949d20c816a0e43cbc4c26a3468754b",
           "title": "Passed Example 5",
           "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/de46e4/cecfce83c949d20c816a0e43cbc4c26a3468754b.html",
@@ -25010,6 +25010,21 @@
           "judged": "passed",
           "kikoriExperimental": "passed",
           "judgedExperimental": "passed"
+        },
+        {
+          "id": "795698c08fc5d404b649d0c367bedc3e83462d43",
+          "title": "Failed Example 4",
+          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/de46e4/795698c08fc5d404b649d0c367bedc3e83462d43.html",
+          "approved": true,
+          "expected": "failed",
+          "procedures": {
+            "kikori:axe:valid-lang": "failed"
+          },
+          "axe": "failed",
+          "kikori": "failed",
+          "judged": "failed",
+          "kikoriExperimental": "failed",
+          "judgedExperimental": "failed"
         },
         {
           "id": "d8ba52b5fa5e123def1f778821219aaec20ca0fe",
@@ -25030,21 +25045,6 @@
           "id": "61f81c57325a77a89481f036e4e2116399fb6714",
           "title": "Failed Example 6",
           "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/de46e4/61f81c57325a77a89481f036e4e2116399fb6714.html",
-          "approved": true,
-          "expected": "failed",
-          "procedures": {
-            "kikori:axe:valid-lang": "failed"
-          },
-          "axe": "failed",
-          "kikori": "failed",
-          "judged": "failed",
-          "kikoriExperimental": "failed",
-          "judgedExperimental": "failed"
-        },
-        {
-          "id": "795698c08fc5d404b649d0c367bedc3e83462d43",
-          "title": "Failed Example 4",
-          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/de46e4/795698c08fc5d404b649d0c367bedc3e83462d43.html",
           "approved": true,
           "expected": "failed",
           "procedures": {
@@ -25102,21 +25102,6 @@
           "judgedExperimental": "failed"
         },
         {
-          "id": "5b58b483fa53a6ff228c89a7fe57997664845663",
-          "title": "Inapplicable Example 1",
-          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/de46e4/5b58b483fa53a6ff228c89a7fe57997664845663.html",
-          "approved": true,
-          "expected": "inapplicable",
-          "procedures": {
-            "kikori:axe:valid-lang": "inapplicable"
-          },
-          "axe": "inapplicable",
-          "kikori": "inapplicable",
-          "judged": "inapplicable",
-          "kikoriExperimental": "inapplicable",
-          "judgedExperimental": "inapplicable"
-        },
-        {
           "id": "d6606eb2863e2176f9beb914e5cfe70bce2d905e",
           "title": "Inapplicable Example 2",
           "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/de46e4/d6606eb2863e2176f9beb914e5cfe70bce2d905e.html",
@@ -25130,6 +25115,21 @@
           "judged": "passed",
           "kikoriExperimental": "passed",
           "judgedExperimental": "passed"
+        },
+        {
+          "id": "5b58b483fa53a6ff228c89a7fe57997664845663",
+          "title": "Inapplicable Example 1",
+          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/de46e4/5b58b483fa53a6ff228c89a7fe57997664845663.html",
+          "approved": true,
+          "expected": "inapplicable",
+          "procedures": {
+            "kikori:axe:valid-lang": "inapplicable"
+          },
+          "axe": "inapplicable",
+          "kikori": "inapplicable",
+          "judged": "inapplicable",
+          "kikoriExperimental": "inapplicable",
+          "judgedExperimental": "inapplicable"
         },
         {
           "id": "a44f5e11d20feec4ae39e2db0336ddef0a8e04ec",
@@ -26234,21 +26234,6 @@
           "judgedExperimental": "passed"
         },
         {
-          "id": "61d7129d076b8cc168168d92734e1ae6ec72cf59",
-          "title": "Passed Example 3",
-          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/2t702h/61d7129d076b8cc168168d92734e1ae6ec72cf59.html",
-          "approved": true,
-          "expected": "passed",
-          "procedures": {
-            "kikori:axe:summary-name": "passed"
-          },
-          "axe": "passed",
-          "kikori": "passed",
-          "judged": "passed",
-          "kikoriExperimental": "passed",
-          "judgedExperimental": "passed"
-        },
-        {
           "id": "b1c41028fa588755e96a256917da173183aafeca",
           "title": "Passed Example 4",
           "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/2t702h/b1c41028fa588755e96a256917da173183aafeca.html",
@@ -26264,9 +26249,9 @@
           "judgedExperimental": "passed"
         },
         {
-          "id": "d165641d4faa4b52b97ef661f94b9f7d039c63f7",
-          "title": "Passed Example 5",
-          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/2t702h/d165641d4faa4b52b97ef661f94b9f7d039c63f7.html",
+          "id": "61d7129d076b8cc168168d92734e1ae6ec72cf59",
+          "title": "Passed Example 3",
+          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/2t702h/61d7129d076b8cc168168d92734e1ae6ec72cf59.html",
           "approved": true,
           "expected": "passed",
           "procedures": {
@@ -26324,19 +26309,19 @@
           "judgedExperimental": "failed"
         },
         {
-          "id": "eb98ae3dbf17cb6ca91f27b0ae8d9d05f81cbb4d",
-          "title": "Inapplicable Example 2",
-          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/2t702h/eb98ae3dbf17cb6ca91f27b0ae8d9d05f81cbb4d.html",
+          "id": "d165641d4faa4b52b97ef661f94b9f7d039c63f7",
+          "title": "Passed Example 5",
+          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/2t702h/d165641d4faa4b52b97ef661f94b9f7d039c63f7.html",
           "approved": true,
-          "expected": "inapplicable",
+          "expected": "passed",
           "procedures": {
-            "kikori:axe:summary-name": "inapplicable"
+            "kikori:axe:summary-name": "passed"
           },
-          "axe": "inapplicable",
-          "kikori": "inapplicable",
-          "judged": "inapplicable",
-          "kikoriExperimental": "inapplicable",
-          "judgedExperimental": "inapplicable"
+          "axe": "passed",
+          "kikori": "passed",
+          "judged": "passed",
+          "kikoriExperimental": "passed",
+          "judgedExperimental": "passed"
         },
         {
           "id": "d0f1dd469c5e48feec2db9ef84a98e143212f574",
@@ -26354,9 +26339,9 @@
           "judgedExperimental": "inapplicable"
         },
         {
-          "id": "2fb5a6c2e2e4f6c70ac9e26f2d0617892972cd56",
-          "title": "Inapplicable Example 4",
-          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/2t702h/2fb5a6c2e2e4f6c70ac9e26f2d0617892972cd56.html",
+          "id": "eb98ae3dbf17cb6ca91f27b0ae8d9d05f81cbb4d",
+          "title": "Inapplicable Example 2",
+          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/2t702h/eb98ae3dbf17cb6ca91f27b0ae8d9d05f81cbb4d.html",
           "approved": true,
           "expected": "inapplicable",
           "procedures": {
@@ -26382,6 +26367,21 @@
           "judged": "passed",
           "kikoriExperimental": "passed",
           "judgedExperimental": "passed"
+        },
+        {
+          "id": "2fb5a6c2e2e4f6c70ac9e26f2d0617892972cd56",
+          "title": "Inapplicable Example 4",
+          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/2t702h/2fb5a6c2e2e4f6c70ac9e26f2d0617892972cd56.html",
+          "approved": true,
+          "expected": "inapplicable",
+          "procedures": {
+            "kikori:axe:summary-name": "inapplicable"
+          },
+          "axe": "inapplicable",
+          "kikori": "inapplicable",
+          "judged": "inapplicable",
+          "kikoriExperimental": "inapplicable",
+          "judgedExperimental": "inapplicable"
         }
       ],
       "axe": {
@@ -26729,21 +26729,6 @@
           "judgedExperimental": "failed"
         },
         {
-          "id": "ede992d9573d350db7cd0cb8685de5b96460fbc1",
-          "title": "Passed Example 4",
-          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/307n5z/ede992d9573d350db7cd0cb8685de5b96460fbc1.html",
-          "approved": false,
-          "expected": "passed",
-          "procedures": {
-            "kikori:axe:nested-interactive": "passed"
-          },
-          "axe": "passed",
-          "kikori": "passed",
-          "judged": "passed",
-          "kikoriExperimental": "passed",
-          "judgedExperimental": "passed"
-        },
-        {
           "id": "ad7e2441b992318debdeec5a07f92b0241f80a14",
           "title": "Failed Example 5",
           "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/307n5z/ad7e2441b992318debdeec5a07f92b0241f80a14.html",
@@ -26759,9 +26744,24 @@
           "judgedExperimental": "failed"
         },
         {
-          "id": "837f998533e07e309d5f9a587b7a5ff013a73c7a",
-          "title": "Inapplicable Example 1",
-          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/307n5z/837f998533e07e309d5f9a587b7a5ff013a73c7a.html",
+          "id": "ede992d9573d350db7cd0cb8685de5b96460fbc1",
+          "title": "Passed Example 4",
+          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/307n5z/ede992d9573d350db7cd0cb8685de5b96460fbc1.html",
+          "approved": false,
+          "expected": "passed",
+          "procedures": {
+            "kikori:axe:nested-interactive": "passed"
+          },
+          "axe": "passed",
+          "kikori": "passed",
+          "judged": "passed",
+          "kikoriExperimental": "passed",
+          "judgedExperimental": "passed"
+        },
+        {
+          "id": "e687f56e16c718c737b2ebc096ab768bd9d87d50",
+          "title": "Inapplicable Example 2",
+          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/307n5z/e687f56e16c718c737b2ebc096ab768bd9d87d50.html",
           "approved": false,
           "expected": "inapplicable",
           "procedures": {
@@ -26774,9 +26774,9 @@
           "judgedExperimental": "inapplicable"
         },
         {
-          "id": "e687f56e16c718c737b2ebc096ab768bd9d87d50",
-          "title": "Inapplicable Example 2",
-          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/307n5z/e687f56e16c718c737b2ebc096ab768bd9d87d50.html",
+          "id": "837f998533e07e309d5f9a587b7a5ff013a73c7a",
+          "title": "Inapplicable Example 1",
+          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/307n5z/837f998533e07e309d5f9a587b7a5ff013a73c7a.html",
           "approved": false,
           "expected": "inapplicable",
           "procedures": {
@@ -27650,21 +27650,6 @@
           "judgedExperimental": "passed"
         },
         {
-          "id": "d343bc6a2877b62d80153453c3781debc33e0b1d",
-          "title": "Passed Example 4",
-          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/6cfa84/d343bc6a2877b62d80153453c3781debc33e0b1d.html",
-          "approved": true,
-          "expected": "passed",
-          "procedures": {
-            "kikori:axe:aria-hidden-focus": "cantTell"
-          },
-          "axe": "cantTell",
-          "kikori": "cantTell",
-          "judged": "cantTell",
-          "kikoriExperimental": "cantTell",
-          "judgedExperimental": "cantTell"
-        },
-        {
           "id": "3c48f0e596f96b4bb701943356b6c179f41d383c",
           "title": "Passed Example 3",
           "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/6cfa84/3c48f0e596f96b4bb701943356b6c179f41d383c.html",
@@ -27680,9 +27665,24 @@
           "judgedExperimental": "passed"
         },
         {
-          "id": "2dcf10cb4314dd7964dd38c2afe7d399bfcbcfac",
-          "title": "Passed Example 6",
-          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/6cfa84/2dcf10cb4314dd7964dd38c2afe7d399bfcbcfac.html",
+          "id": "d343bc6a2877b62d80153453c3781debc33e0b1d",
+          "title": "Passed Example 4",
+          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/6cfa84/d343bc6a2877b62d80153453c3781debc33e0b1d.html",
+          "approved": true,
+          "expected": "passed",
+          "procedures": {
+            "kikori:axe:aria-hidden-focus": "cantTell"
+          },
+          "axe": "cantTell",
+          "kikori": "cantTell",
+          "judged": "cantTell",
+          "kikoriExperimental": "cantTell",
+          "judgedExperimental": "cantTell"
+        },
+        {
+          "id": "85a2d2ea8aeb1eddb5a6576edb958c2d1597ddfc",
+          "title": "Passed Example 5",
+          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/6cfa84/85a2d2ea8aeb1eddb5a6576edb958c2d1597ddfc.html",
           "approved": true,
           "expected": "passed",
           "procedures": {
@@ -27695,9 +27695,9 @@
           "judgedExperimental": "passed"
         },
         {
-          "id": "85a2d2ea8aeb1eddb5a6576edb958c2d1597ddfc",
-          "title": "Passed Example 5",
-          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/6cfa84/85a2d2ea8aeb1eddb5a6576edb958c2d1597ddfc.html",
+          "id": "2dcf10cb4314dd7964dd38c2afe7d399bfcbcfac",
+          "title": "Passed Example 6",
+          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/6cfa84/2dcf10cb4314dd7964dd38c2afe7d399bfcbcfac.html",
           "approved": true,
           "expected": "passed",
           "procedures": {
@@ -27740,21 +27740,6 @@
           "judgedExperimental": "failed"
         },
         {
-          "id": "d0b1b435bb2757bab5f644e53a273a9f50c8bc2c",
-          "title": "Failed Example 4",
-          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/6cfa84/d0b1b435bb2757bab5f644e53a273a9f50c8bc2c.html",
-          "approved": true,
-          "expected": "failed",
-          "procedures": {
-            "kikori:axe:aria-hidden-focus": "failed"
-          },
-          "axe": "failed",
-          "kikori": "failed",
-          "judged": "failed",
-          "kikoriExperimental": "failed",
-          "judgedExperimental": "failed"
-        },
-        {
           "id": "7d1d269e9ff9a8f396b2d638103379b6cf937225",
           "title": "Failed Example 3",
           "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/6cfa84/7d1d269e9ff9a8f396b2d638103379b6cf937225.html",
@@ -27785,6 +27770,21 @@
           "judgedExperimental": "failed"
         },
         {
+          "id": "d0b1b435bb2757bab5f644e53a273a9f50c8bc2c",
+          "title": "Failed Example 4",
+          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/6cfa84/d0b1b435bb2757bab5f644e53a273a9f50c8bc2c.html",
+          "approved": true,
+          "expected": "failed",
+          "procedures": {
+            "kikori:axe:aria-hidden-focus": "failed"
+          },
+          "axe": "failed",
+          "kikori": "failed",
+          "judged": "failed",
+          "kikoriExperimental": "failed",
+          "judgedExperimental": "failed"
+        },
+        {
           "id": "9812d828fef2da32081f4c0acce0c58912f071cb",
           "title": "Failed Example 6",
           "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/6cfa84/9812d828fef2da32081f4c0acce0c58912f071cb.html",
@@ -27798,21 +27798,6 @@
           "judged": "cantTell",
           "kikoriExperimental": "cantTell",
           "judgedExperimental": "cantTell"
-        },
-        {
-          "id": "4d71a1ad253efab083f05dc558656d94eb430ca7",
-          "title": "Inapplicable Example 3",
-          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/6cfa84/4d71a1ad253efab083f05dc558656d94eb430ca7.html",
-          "approved": true,
-          "expected": "inapplicable",
-          "procedures": {
-            "kikori:axe:aria-hidden-focus": "inapplicable"
-          },
-          "axe": "inapplicable",
-          "kikori": "inapplicable",
-          "judged": "inapplicable",
-          "kikoriExperimental": "inapplicable",
-          "judgedExperimental": "inapplicable"
         },
         {
           "id": "afb819d4c7cfdf8fc468bb2297da3247fb5ac056",
@@ -27833,6 +27818,21 @@
           "id": "22d7a78f0d6680f70dae9cc412f496450a2acf4e",
           "title": "Inapplicable Example 2",
           "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/6cfa84/22d7a78f0d6680f70dae9cc412f496450a2acf4e.html",
+          "approved": true,
+          "expected": "inapplicable",
+          "procedures": {
+            "kikori:axe:aria-hidden-focus": "inapplicable"
+          },
+          "axe": "inapplicable",
+          "kikori": "inapplicable",
+          "judged": "inapplicable",
+          "kikoriExperimental": "inapplicable",
+          "judgedExperimental": "inapplicable"
+        },
+        {
+          "id": "4d71a1ad253efab083f05dc558656d94eb430ca7",
+          "title": "Inapplicable Example 3",
+          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/6cfa84/4d71a1ad253efab083f05dc558656d94eb430ca7.html",
           "approved": true,
           "expected": "inapplicable",
           "procedures": {
@@ -28280,21 +28280,6 @@
           "judgedExperimental": "inapplicable"
         },
         {
-          "id": "b6b0eec01fc2759e3335fa4e448e5772161a9da6",
-          "title": "Inapplicable Example 4",
-          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/97a4e1/b6b0eec01fc2759e3335fa4e448e5772161a9da6.html",
-          "approved": true,
-          "expected": "inapplicable",
-          "procedures": {
-            "kikori:axe:aria-command-name+button-name+input-button-name": "inapplicable"
-          },
-          "axe": "inapplicable",
-          "kikori": "inapplicable",
-          "judged": "inapplicable",
-          "kikoriExperimental": "inapplicable",
-          "judgedExperimental": "inapplicable"
-        },
-        {
           "id": "096bf1e8eeb0b5633861389cb3fa3267649e396c",
           "title": "Inapplicable Example 3",
           "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/97a4e1/096bf1e8eeb0b5633861389cb3fa3267649e396c.html",
@@ -28308,6 +28293,21 @@
           "judged": "passed",
           "kikoriExperimental": "passed",
           "judgedExperimental": "passed"
+        },
+        {
+          "id": "b6b0eec01fc2759e3335fa4e448e5772161a9da6",
+          "title": "Inapplicable Example 4",
+          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/97a4e1/b6b0eec01fc2759e3335fa4e448e5772161a9da6.html",
+          "approved": true,
+          "expected": "inapplicable",
+          "procedures": {
+            "kikori:axe:aria-command-name+button-name+input-button-name": "inapplicable"
+          },
+          "axe": "inapplicable",
+          "kikori": "inapplicable",
+          "judged": "inapplicable",
+          "kikoriExperimental": "inapplicable",
+          "judgedExperimental": "inapplicable"
         },
         {
           "id": "21bbd170c05cd535fd5096f9c7eebc54eb72d936",
@@ -28610,21 +28610,6 @@
           "judgedExperimental": "failed"
         },
         {
-          "id": "ee525eaa03d462065eabd24ad6fbe0ab78fdb04e",
-          "title": "Inapplicable Example 1",
-          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/cae760/ee525eaa03d462065eabd24ad6fbe0ab78fdb04e.html",
-          "approved": false,
-          "expected": "inapplicable",
-          "procedures": {
-            "kikori:axe:frame-title": "inapplicable"
-          },
-          "axe": "inapplicable",
-          "kikori": "inapplicable",
-          "judged": "inapplicable",
-          "kikoriExperimental": "inapplicable",
-          "judgedExperimental": "inapplicable"
-        },
-        {
           "id": "c7e0fce611f126d32f7e10200fdffd4cb5b5ceec",
           "title": "Failed Example 2",
           "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/cae760/c7e0fce611f126d32f7e10200fdffd4cb5b5ceec.html",
@@ -28640,9 +28625,39 @@
           "judgedExperimental": "failed"
         },
         {
+          "id": "ee525eaa03d462065eabd24ad6fbe0ab78fdb04e",
+          "title": "Inapplicable Example 1",
+          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/cae760/ee525eaa03d462065eabd24ad6fbe0ab78fdb04e.html",
+          "approved": false,
+          "expected": "inapplicable",
+          "procedures": {
+            "kikori:axe:frame-title": "inapplicable"
+          },
+          "axe": "inapplicable",
+          "kikori": "inapplicable",
+          "judged": "inapplicable",
+          "kikoriExperimental": "inapplicable",
+          "judgedExperimental": "inapplicable"
+        },
+        {
           "id": "5090c2468b8947fdab34a7537029658f022e983b",
           "title": "Failed Example 3",
           "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/cae760/5090c2468b8947fdab34a7537029658f022e983b.html",
+          "approved": false,
+          "expected": "failed",
+          "procedures": {
+            "kikori:axe:frame-title": "failed"
+          },
+          "axe": "failed",
+          "kikori": "failed",
+          "judged": "failed",
+          "kikoriExperimental": "failed",
+          "judgedExperimental": "failed"
+        },
+        {
+          "id": "0a18c94e7b8bd8d0a54c14acbc56958918fcad2b",
+          "title": "Failed Example 4",
+          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/cae760/0a18c94e7b8bd8d0a54c14acbc56958918fcad2b.html",
           "approved": false,
           "expected": "failed",
           "procedures": {
@@ -28668,21 +28683,6 @@
           "judged": "inapplicable",
           "kikoriExperimental": "inapplicable",
           "judgedExperimental": "inapplicable"
-        },
-        {
-          "id": "0a18c94e7b8bd8d0a54c14acbc56958918fcad2b",
-          "title": "Failed Example 4",
-          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/cae760/0a18c94e7b8bd8d0a54c14acbc56958918fcad2b.html",
-          "approved": false,
-          "expected": "failed",
-          "procedures": {
-            "kikori:axe:frame-title": "failed"
-          },
-          "axe": "failed",
-          "kikori": "failed",
-          "judged": "failed",
-          "kikoriExperimental": "failed",
-          "judgedExperimental": "failed"
         },
         {
           "id": "77075e0f50c9b77457d90450bc31c0fae372dbaf",
@@ -28955,21 +28955,6 @@
           "judgedExperimental": "passed"
         },
         {
-          "id": "6726b79b0534d80f567c3e5fd7174962d411be95",
-          "title": "Passed Example 3",
-          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/e086e5/6726b79b0534d80f567c3e5fd7174962d411be95.html",
-          "approved": true,
-          "expected": "passed",
-          "procedures": {
-            "kikori:axe:aria-input-field-name+aria-toggle-field-name+label+select-name": "passed"
-          },
-          "axe": "passed",
-          "kikori": "passed",
-          "judged": "passed",
-          "kikoriExperimental": "passed",
-          "judgedExperimental": "passed"
-        },
-        {
           "id": "366e62d83ede9df9fdad86cf7040600916bb065a",
           "title": "Passed Example 2",
           "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/e086e5/366e62d83ede9df9fdad86cf7040600916bb065a.html",
@@ -28985,9 +28970,9 @@
           "judgedExperimental": "passed"
         },
         {
-          "id": "3aa8f45d7e358655c39708e2656a2c2d97e7dfa6",
-          "title": "Passed Example 5",
-          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/e086e5/3aa8f45d7e358655c39708e2656a2c2d97e7dfa6.html",
+          "id": "6726b79b0534d80f567c3e5fd7174962d411be95",
+          "title": "Passed Example 3",
+          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/e086e5/6726b79b0534d80f567c3e5fd7174962d411be95.html",
           "approved": true,
           "expected": "passed",
           "procedures": {
@@ -29018,6 +29003,21 @@
           "id": "ca41ec5f1dba602b8b6e332ad524cbfc5cd1505e",
           "title": "Passed Example 6",
           "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/e086e5/ca41ec5f1dba602b8b6e332ad524cbfc5cd1505e.html",
+          "approved": true,
+          "expected": "passed",
+          "procedures": {
+            "kikori:axe:aria-input-field-name+aria-toggle-field-name+label+select-name": "passed"
+          },
+          "axe": "passed",
+          "kikori": "passed",
+          "judged": "passed",
+          "kikoriExperimental": "passed",
+          "judgedExperimental": "passed"
+        },
+        {
+          "id": "3aa8f45d7e358655c39708e2656a2c2d97e7dfa6",
+          "title": "Passed Example 5",
+          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/e086e5/3aa8f45d7e358655c39708e2656a2c2d97e7dfa6.html",
           "approved": true,
           "expected": "passed",
           "procedures": {
@@ -29165,21 +29165,6 @@
           "judgedExperimental": "inapplicable"
         },
         {
-          "id": "16a907322625e3b82c25f571eb9dd8fe897444f8",
-          "title": "Inapplicable Example 3",
-          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/e086e5/16a907322625e3b82c25f571eb9dd8fe897444f8.html",
-          "approved": true,
-          "expected": "inapplicable",
-          "procedures": {
-            "kikori:axe:aria-input-field-name+aria-toggle-field-name+label+select-name": "passed"
-          },
-          "axe": "passed",
-          "kikori": "passed",
-          "judged": "passed",
-          "kikoriExperimental": "passed",
-          "judgedExperimental": "passed"
-        },
-        {
           "id": "43b93bc71597fdc7152a7920a78f27a3b27cf639",
           "title": "Inapplicable Example 2",
           "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/e086e5/43b93bc71597fdc7152a7920a78f27a3b27cf639.html",
@@ -29195,19 +29180,19 @@
           "judgedExperimental": "inapplicable"
         },
         {
-          "id": "bd816c3ef10b8982f18411e1623887d2444d7311",
-          "title": "Failed Example 8",
-          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/e086e5/bd816c3ef10b8982f18411e1623887d2444d7311.html",
+          "id": "16a907322625e3b82c25f571eb9dd8fe897444f8",
+          "title": "Inapplicable Example 3",
+          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/e086e5/16a907322625e3b82c25f571eb9dd8fe897444f8.html",
           "approved": true,
-          "expected": "failed",
+          "expected": "inapplicable",
           "procedures": {
-            "kikori:axe:aria-input-field-name+aria-toggle-field-name+label+select-name": "failed"
+            "kikori:axe:aria-input-field-name+aria-toggle-field-name+label+select-name": "passed"
           },
-          "axe": "failed",
-          "kikori": "failed",
-          "judged": "failed",
-          "kikoriExperimental": "failed",
-          "judgedExperimental": "failed"
+          "axe": "passed",
+          "kikori": "passed",
+          "judged": "passed",
+          "kikoriExperimental": "passed",
+          "judgedExperimental": "passed"
         },
         {
           "id": "d9ee6c2ae6da41521bd4ba0bf25c4b6bcd253f37",
@@ -29225,9 +29210,39 @@
           "judgedExperimental": "passed"
         },
         {
+          "id": "bd816c3ef10b8982f18411e1623887d2444d7311",
+          "title": "Failed Example 8",
+          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/e086e5/bd816c3ef10b8982f18411e1623887d2444d7311.html",
+          "approved": true,
+          "expected": "failed",
+          "procedures": {
+            "kikori:axe:aria-input-field-name+aria-toggle-field-name+label+select-name": "failed"
+          },
+          "axe": "failed",
+          "kikori": "failed",
+          "judged": "failed",
+          "kikoriExperimental": "failed",
+          "judgedExperimental": "failed"
+        },
+        {
           "id": "cfb1790405bb1ff793ed15a73372d53e79d2d7e0",
           "title": "Passed Example 8",
           "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/e086e5/cfb1790405bb1ff793ed15a73372d53e79d2d7e0.html",
+          "approved": false,
+          "expected": "passed",
+          "procedures": {
+            "kikori:axe:aria-input-field-name+aria-toggle-field-name+label+select-name": "passed"
+          },
+          "axe": "passed",
+          "kikori": "passed",
+          "judged": "passed",
+          "kikoriExperimental": "passed",
+          "judgedExperimental": "passed"
+        },
+        {
+          "id": "2243d6e9d1eb6938aff03536125ebc582440fbe7",
+          "title": "Passed Example 9",
+          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/e086e5/2243d6e9d1eb6938aff03536125ebc582440fbe7.html",
           "approved": false,
           "expected": "passed",
           "procedures": {
@@ -29253,21 +29268,6 @@
           "judged": "failed",
           "kikoriExperimental": "failed",
           "judgedExperimental": "failed"
-        },
-        {
-          "id": "2243d6e9d1eb6938aff03536125ebc582440fbe7",
-          "title": "Passed Example 9",
-          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/e086e5/2243d6e9d1eb6938aff03536125ebc582440fbe7.html",
-          "approved": false,
-          "expected": "passed",
-          "procedures": {
-            "kikori:axe:aria-input-field-name+aria-toggle-field-name+label+select-name": "passed"
-          },
-          "axe": "passed",
-          "kikori": "passed",
-          "judged": "passed",
-          "kikoriExperimental": "passed",
-          "judgedExperimental": "passed"
         }
       ],
       "axe": {
@@ -29510,9 +29510,9 @@
           "judgedExperimental": "passed"
         },
         {
-          "id": "83a0c030f9172c3d8d862d01138e75ec7aaf4f4e",
-          "title": "Passed Example 3",
-          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/m6b1q3/83a0c030f9172c3d8d862d01138e75ec7aaf4f4e.html",
+          "id": "78c41b8461997477cb7b6a9d163ba8a387ad56b8",
+          "title": "Passed Example 2",
+          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/m6b1q3/78c41b8461997477cb7b6a9d163ba8a387ad56b8.html",
           "approved": true,
           "expected": "passed",
           "procedures": {
@@ -29525,9 +29525,9 @@
           "judgedExperimental": "passed"
         },
         {
-          "id": "78c41b8461997477cb7b6a9d163ba8a387ad56b8",
-          "title": "Passed Example 2",
-          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/m6b1q3/78c41b8461997477cb7b6a9d163ba8a387ad56b8.html",
+          "id": "83a0c030f9172c3d8d862d01138e75ec7aaf4f4e",
+          "title": "Passed Example 3",
+          "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/m6b1q3/83a0c030f9172c3d8d862d01138e75ec7aaf4f4e.html",
           "approved": true,
           "expected": "passed",
           "procedures": {
