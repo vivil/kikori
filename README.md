@@ -51,14 +51,14 @@ Do this for each kikori release, after the release is published.
 
 1. On kikori's `main` branch, `docs/act-results.json` holds the ACT numbers of the release.
 2. Run kikori's live-page benchmark with the released version. It writes `site-results.json`.
-3. For the example page, call `audit_page` on the two home pages of the [W3C Before and After Demonstration](https://www.w3.org/WAI/demos/bad/) and `collect_evidence` on the one with barriers, once with `KIKORI_LANG=en` and once with `ja`, and save the results as `audit-{before,after}-{en,ja}.json` (an object with `seconds` and `audit`) and `evidence-before-{en,ja}.json`.
+3. For the example page, call `audit_page` on the two home pages of the [W3C Before and After Demonstration](https://www.w3.org/WAI/demos/bad/) and `collect_evidence` on the one with barriers, once with `KIKORI_LANG=en` and once with `ja`, and save the results as `audit-{before,after}-{en,ja}.json` (an object with `seconds` and `audit`) and `evidence-before-{en,ja}.json`. The audit results carry no date, so the page shows the day of the import as the day of the run: import them on the day they were made.
 4. Copy the numbers in:
 
    ```sh
-   node scripts/import-data.mjs --act <act-results.json> --sites <site-results.json> --example <directory>
+   node scripts/import-data.mjs --act <act-results.json> --sites <site-results.json> --example <directory> --kikori <version>
    ```
 
-5. For the pages that have to be operated, run `npm run benchmark:operated` in a kikori checkout, then copy the results and the test pages in:
+5. For the pages that have to be operated, run `npm run benchmark:operated` in a kikori checkout of the released version, then copy the results and the test pages in. The result file records the version in kikori's `package.json` when the benchmark ran, so run it after the version bump:
 
    ```sh
    node scripts/import-data.mjs --operated <kikori checkout>
@@ -76,9 +76,9 @@ Do this for each kikori release, after the release is published.
 
    Each session is `claude -p "<task>" --output-format json --model sonnet --strict-mcp-config --mcp-config <file with kikori only>`, started in an empty directory, with the kikori tools, file reading and commands allowed. This uses the account's Claude usage.
 
-6. Read "The false alarms, one by one" on the measurements page against the new results. The reasons are copied from the result file, but the texts for what is on the page, what ACT expects and where the difference comes from are written by hand for each ACT rule, in `results.act.alarms.rules` of `src/content.ts`, in English and in Japanese. Review them whenever the set of false alarms changes: write an entry for a new rule, change an entry whose test cases changed, and remove the entry of a rule that has none left. A rule without an entry shows only its test cases, the answer and the reasons.
-7. In `src/content.ts`, set `JUDGED` to the day the model made its judgments and `JUDGED_RULES` to the number of rules it judged, and rewrite the note in `results.act.notes` that says how the judgments were made.
-8. Run `npm run build`, then `node scripts/og-image.mjs` for the shared images, and read every page once. The text around the numbers is written to stay true when they change, but a sentence can still go stale, for example when a criterion stops failing on the example page.
+7. Read "The false alarms, one by one" on the measurements page against the new results. The reasons are copied from the result file, but the texts for what is on the page, what ACT expects and where the difference comes from are written by hand for each ACT rule, in `results.act.alarms.rules` of `src/content.ts`, in English and in Japanese. Review them whenever the set of false alarms changes: write an entry for a new rule, change an entry whose test cases changed, and remove the entry of a rule that has none left. A rule without an entry shows only its test cases, the answer and the reasons.
+8. In `src/content.ts`, set `JUDGED` to the day the model made its judgments and `JUDGED_RULES` to the number of rules it judged, and rewrite the note in `results.act.notes` that says how the judgments were made. When kikori's material for the judged rules has been made again with the new release and found identical to the material that was judged, set `MATERIAL_CHECKED` to that version.
+9. Run `npm run build`, then `node scripts/og-image.mjs` for the shared images, and read every page once. The text around the numbers is written to stay true when they change, but a sentence can still go stale, for example when a criterion stops failing on the example page.
 
 ## Publish
 

@@ -18,7 +18,7 @@ export function Compare({ t }: { t: Content }) {
         return (
           <li key={key} className={`log log--${key}`}>
             <span className="log__label">{item.label}</span>
-            <span className="log__value">{item.value}%</span>
+            <span className="log__value">{item.value.toFixed(1)}%</span>
             <span className="log__bar" aria-hidden="true">
               <span className="log__part log__part--soft" style={{ inlineSize: `${item.value}%` }} />
               <span className="log__part log__part--solid" style={{ inlineSize: `${item.reported}%` }} />

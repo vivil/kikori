@@ -1,13 +1,14 @@
 {
-  "generated": "2026-12-11",
-  "coreVersion": "1.11.0",
+  "generated": "2026-12-13",
+  "kikori": "0.10.0",
+  "coreVersion": "1.12.0",
   "urls": {
     "before": "https://www.w3.org/WAI/demos/bad/before/home.html",
     "after": "https://www.w3.org/WAI/demos/bad/after/home.html"
   },
   "seconds": {
-    "before": 29.9,
-    "after": 29.4
+    "before": 33.3,
+    "after": 32.7
   },
   "en": {
     "target": "WCAG 2.2 Level AA",
@@ -28,9 +29,9 @@
         "fail": 2,
         "review": 3,
         "needs_judgment": 11,
-        "no_issue_found": 21,
+        "no_issue_found": 22,
         "inapplicable": 5,
-        "manual": 13
+        "manual": 12
       }
     },
     "findings": {
@@ -220,13 +221,15 @@
         "id": "1.4.10",
         "name": "Reflow",
         "level": "AA",
-        "count": 17
+        "count": 17,
+        "since": "2.1"
       },
       {
         "id": "2.5.8",
         "name": "Target Size (Minimum)",
         "level": "AA",
-        "count": 6
+        "count": 6,
+        "since": "2.2"
       }
     ],
     "row": {
@@ -312,9 +315,9 @@
         "fail": 2,
         "review": 3,
         "needs_judgment": 11,
-        "no_issue_found": 21,
+        "no_issue_found": 22,
         "inapplicable": 5,
-        "manual": 13
+        "manual": 12
       }
     },
     "findings": {
@@ -504,13 +507,15 @@
         "id": "1.4.10",
         "name": "リフロー",
         "level": "AA",
-        "count": 17
+        "count": 17,
+        "since": "2.1"
       },
       {
         "id": "2.5.8",
         "name": "ターゲットのサイズ (最低限)",
         "level": "AA",
-        "count": 6
+        "count": 6,
+        "since": "2.2"
       }
     ],
     "row": {

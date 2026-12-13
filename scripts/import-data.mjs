@@ -1,12 +1,13 @@
 // Copies the numbers the site shows out of kikori's own result files, so that no number on the
 // site is typed by hand.
 //
-//   node scripts/import-data.mjs --act <act-results.json> --sites <site-results.json> --example <dir> --tokens <dir>
+//   node scripts/import-data.mjs --act <act-results.json> --sites <site-results.json> --example <dir> --kikori <version>
 //
 // --act      docs/act-results.json on kikori's main branch (`npm run benchmark:act`)
 // --sites    site-results.json written by kikori's live-page benchmark
 // --example  a directory holding what audit_page and collect_evidence returned for the example
-//            page: audit-{before,after}-{en,ja}.json and evidence-before-{en,ja}.json
+//            page: audit-{before,after}-{en,ja}.json and evidence-before-{en,ja}.json. Pass --kikori with the
+//            version that was used.
 //
 // --tokens   a directory holding what `claude -p ... --output-format json` printed for each measured
 //            session, named {before,after}-{checks,whole}-<n>.json. Pass --kikori and --claude-code
@@ -22,6 +23,8 @@ import path from "node:path";
 
 const args = process.argv.slice(2);
 const option = (name) => (args.includes(name) ? args[args.indexOf(name) + 1] : null);
+// Checked before anything is written, so that a missing flag leaves every data file as it was.
+if (option("--example") && !option("--kikori")) throw new Error("--example needs --kikori <version>, the kikori version the example was audited with");
 const read = (file) => JSON.parse(readFileSync(file, "utf8"));
 const write = (name, data) => {
   writeFileSync(new URL(`../src/data/${name}`, import.meta.url), `${JSON.stringify(data, null, 2)}\n`);
@@ -113,7 +116,8 @@ if (example) {
   const SAMPLE = { row: "1.4.10", check: "reflow", evidence: "1.3.1" };
   const STATUSES = ["fail", "review", "needs_judgment", "no_issue_found", "inapplicable", "manual"];
   const load = (name) => read(path.join(example, name));
-  const out = { generated: new Date().toISOString().slice(0, 10) };
+  const kikori = option("--kikori");
+  const out = { generated: new Date().toISOString().slice(0, 10), kikori };
   for (const lang of ["en", "ja"]) {
     const before = load(`audit-before-${lang}.json`);
     const after = load(`audit-after-${lang}.json`);
@@ -148,7 +152,16 @@ if (example) {
           };
         }),
       // The criteria that still fail on the page with the barriers fixed.
-      afterFailed: after.audit.criteria.filter((row) => row.status === "fail").map((row) => ({ id: row.id, name: row.name, level: row.level, count: row.fail })),
+      // `since` is the WCAG version that added the criterion, taken from a finding; null when no finding names it.
+      afterFailed: after.audit.criteria
+        .filter((row) => row.status === "fail")
+        .map((row) => ({
+          id: row.id,
+          name: row.name,
+          level: row.level,
+          count: row.fail,
+          since: after.audit.results.flatMap((result) => result.findings).find((finding) => finding.sc.id === row.id)?.sc.since ?? null,
+        })),
       // One row of `criteria` and one finding, as they are returned.
       row: before.audit.criteria.find((row) => row.id === SAMPLE.row),
       finding: strip(findings.find((finding) => finding.check === SAMPLE.check && finding.severity === "fail")),

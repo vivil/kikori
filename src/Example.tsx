@@ -1,20 +1,27 @@
 import { Button, CodeBlock, Container, Link, Table } from "@lily-ui/react";
 import { Layout, placeOf } from "./App";
 import type { Content, StatusKey } from "./content";
-import act from "./data/act.json";
 import example from "./data/example.json";
 
 const STATUSES: StatusKey[] = ["fail", "review", "needs_judgment", "no_issue_found", "inapplicable", "manual"];
 const json = (value: unknown) => JSON.stringify(value, null, 2);
 
 /** What audit_page and collect_evidence returned for a page that W3C publishes to be tested. */
+// Joins criterion names into one phrase. Japanese puts a half-width space only after an item that
+// ends in an ASCII character, such as ")", so that no space falls between two Japanese words.
+function listCriteria(locale: string, names: string[]): string {
+  if (locale !== "ja") return new Intl.ListFormat("en", { style: "long", type: "conjunction" }).format(names);
+  const [first = "", second = ""] = names;
+  if (names.length === 2) return `${first}${/[\x21-\x7e]$/.test(first) ? " " : ""}と ${second}`;
+  return names.join("、");
+}
+
 export function Example({ t }: { t: Content }) {
   const e = t.example;
   const data = example[t.locale];
   const place = placeOf(t.locale, "example");
   const total = STATUSES.reduce((sum, status) => sum + data.counts.before[status], 0);
   const open = data.counts.after.review + data.counts.after.needs_judgment;
-  const separator = t.locale === "ja" ? "と " : " and ";
   // The copy buttons of the returned data keep their own labels unless the language gives one.
   const copyLabels = t.hero.copyCode ? { copyLabel: t.hero.copyCode, copiedLabel: t.hero.copied } : {};
   return (
@@ -24,7 +31,7 @@ export function Example({ t }: { t: Content }) {
           <Container width="xl">
             <h1 id="example-title">{e.title}</h1>
             <p className="lead">{e.lead}</p>
-            <p className="measured">{e.measured(act.kikori, example.generated)}</p>
+            <p className="measured">{e.measured(example.kikori, example.generated)}</p>
           </Container>
         </section>
 
@@ -146,7 +153,15 @@ export function Example({ t }: { t: Content }) {
                 ))}
               </tbody>
             </Table>
-            {data.afterFailed.length > 0 ? <p className="still">{e.failed.still(data.afterFailed.map((row) => `${row.id} ${row.name}`).join(separator))}</p> : null}
+            {data.afterFailed.length > 0 ? (
+              <p className="still">
+                {e.failed.still(
+                  listCriteria(t.locale, data.afterFailed.map((row) => `${row.id} ${row.name}`)),
+                  data.afterFailed.length,
+                  data.afterFailed.every((row) => row.since !== null && row.since !== "2.0"),
+                )}
+              </p>
+            ) : null}
           </Container>
         </section>
 

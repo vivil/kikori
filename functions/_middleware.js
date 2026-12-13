@@ -27,6 +27,9 @@ export async function onRequest(context) {
     const found = await env.ASSETS.fetch(new Request(markdown, { method: request.method }));
     if (found.ok) {
       const headers = new Headers(found.headers);
+      // public/_headers keeps the index.md files out of search indexes. This answer is for the page's own address, so it
+      // must not carry that rule.
+      headers.delete("X-Robots-Tag");
       headers.set("Content-Type", "text/markdown; charset=utf-8");
       headers.set("Vary", "Accept");
       return new Response(found.body, { status: 200, headers });
