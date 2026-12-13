@@ -127,9 +127,10 @@ if (example) {
     const strip = ({ check: _check, ...finding }) => finding;
     out.coreVersion = before.audit.coreVersion;
     out.urls = { before: before.audit.url, after: after.audit.url };
-    out.seconds = { before: before.seconds, after: after.seconds };
     out[lang] = {
       target: before.audit.target,
+      // Each language was audited on its own, so each page shows its own time.
+      seconds: { before: before.seconds, after: after.seconds },
       explanation: { before: before.audit.conformance.explanation, after: after.audit.conformance.explanation },
       counts: Object.fromEntries(
         ["before", "after"].map((state) => [state, Object.fromEntries(STATUSES.map((status) => [status, (state === "before" ? before : after).audit.conformance.counts[status] ?? 0]))]),

@@ -57,7 +57,7 @@ export function Example({ t }: { t: Content }) {
               <blockquote className="prompt">
                 <p>{e.ask.prompt}</p>
               </blockquote>
-              <p>{e.ask.took(Math.round(example.seconds.after / 5) * 5)}</p>
+              <p>{e.ask.took(Math.round(data.seconds.before / 5) * 5)}</p>
             </div>
           </Container>
         </section>
