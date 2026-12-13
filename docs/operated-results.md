@@ -1,6 +1,6 @@
 # Pages that have to be operated
 
-Measured on 2026-12-12 with kikori 0.9.0 and axe-core 4.14.1.
+Measured on 2026-12-13 with kikori 0.9.0 and axe-core 4.14.1.
 
 The ACT Rules test cases can mostly be answered by reading a page's markup. These 174 pages cannot. Each one has to be resized, tabbed through, hovered, submitted or left alone for a while before it shows whether it meets its success criterion.
 
@@ -15,10 +15,10 @@ kikori runs axe-core as part of its own audit. The axe-core column therefore sho
 | | Reported as failing | Reported or flagged | Asks for a judgment | Missed | False alarms (of 90) |
 |---|---|---|---|---|---|
 | axe-core alone | 0 (0.0%) | 2 (2.5%) | 0 (0.0%) | 77 (97.5%) | 0 |
-| kikori | 26 (32.9%) | 55 (69.6%) | 5 (6.3%) | 19 (24.1%) | 0 |
+| kikori | 26 (32.9%) | 55 (69.6%) | 6 (7.6%) | 18 (22.8%) | 0 |
 | kikori + experimental checks | 27 (34.2%) | 69 (87.3%) | 6 (7.6%) | 4 (5.1%) | 0 |
 
-Time for one `audit_page` call, in seconds (kikori: median 8.9 s, longest 22.4 s; kikori + experimental checks: median 22.3 s, longest 50.5 s). 3 pages were audited at the same time, so a page audited alone takes less.
+Time for one `audit_page` call, in seconds (kikori: median 9.7 s, longest 23.1 s; kikori + experimental checks: median 24.4 s, longest 53.5 s). 3 pages were audited at the same time, so a page audited alone takes less.
 
 "Flagged" means the tool pointed at the place and left the decision to a person. "Asks for a judgment" means kikori found no failure by itself and returned the criterion as `needs_judgment`, which hands the page to a model or a person without pointing at a place. Neither counts as right or wrong. The model's judgment was not measured here.
 
@@ -59,7 +59,7 @@ Each cell gives the pages expected to fail that the tool reported or flagged, ou
 
 ## Missed pages and false alarms
 
-The 19 counted pages where kikori, with or without the experimental checks, missed a failure or reported one that is not there.
+The 18 counted pages where kikori, with or without the experimental checks, missed a failure or reported one that is not there.
 
 | Page | Expected | axe-core alone | kikori | kikori + experimental checks |
 |---|---|---|---|---|
@@ -71,7 +71,6 @@ The 19 counted pages where kikori, with or without the experimental checks, miss
 | [3.3.1-fail-generic-message-field-not-identified](../benchmarks/operated/cases/3-3-1/fail-generic-message-field-not-identified.html): Only a generic failure message, the field in error is not identified | fail | nothing (**missed**) | nothing (**missed**) | flagged (left open) |
 | [3.3.3-fail-quantity-range-not-suggested](../benchmarks/operated/cases/3-3-3/fail-quantity-range-not-suggested.html): Out-of-range quantity rejected without saying the allowed range | fail | nothing (**missed**) | nothing (**missed**) | asks for a judgment (left open) |
 | [3.3.3-fail-unavailable-time-without-alternatives](../benchmarks/operated/cases/3-3-3/fail-unavailable-time-without-alternatives.html): Time outside collection hours rejected without saying which hours are available | fail | nothing (**missed**) | nothing (**missed**) | asks for a judgment (left open) |
-| [3.3.4-fail-bank-transfer-sent-immediately](../benchmarks/operated/cases/3-3-4/fail-bank-transfer-sent-immediately.html): Bank payment is sent on a single submit with no check, review or undo | fail | nothing (**missed**) | nothing (**missed**) | asks for a judgment (left open) |
 | [2.2.1-fail-extend-warning-only-5-seconds-before-expiry](../benchmarks/operated/cases/2-2-1/fail-extend-warning-only-5-seconds-before-expiry.html): Seat hold can be extended, but the warning comes only 5 seconds before expiry | fail | nothing (**missed**) | nothing (**missed**) | flagged (left open) |
 | [2.2.1-fail-script-redirect-after-10-seconds](../benchmarks/operated/cases/2-2-1/fail-script-redirect-after-10-seconds.html): Script redirects to another page after 10 seconds with no way to stop it | fail | nothing (**missed**) | nothing (**missed**) | flagged (left open) |
 | [2.2.1-fail-session-ends-after-15-seconds-without-warning](../benchmarks/operated/cases/2-2-1/fail-session-ends-after-15-seconds-without-warning.html): Session ends 15 seconds after load with no warning and no way to extend | fail | nothing (**missed**) | nothing (**missed**) | flagged (left open) |
@@ -250,7 +249,7 @@ In the order of the success criteria. Only "missed" and "false alarm" are in bol
 | [3.3.3-pass-date-error-gives-format-and-example](../benchmarks/operated/cases/3-3-3/pass-date-error-gives-format-and-example.html): Date error explains the expected format with an example | pass | nothing (right) | nothing (right) | asks for a judgment (left open) |
 | [3.3.3-pass-quantity-range-suggested](../benchmarks/operated/cases/3-3-3/pass-quantity-range-suggested.html): Out-of-range quantity error states the allowed range | pass | nothing (right) | nothing (right) | asks for a judgment (left open) |
 | [3.3.3-pass-sign-in-failure-withholds-hint-for-security](../benchmarks/operated/cases/3-3-3/pass-sign-in-failure-withholds-hint-for-security.html): Failed sign-in does not say which credential is wrong (security exception) | pass | nothing (right) | nothing (right) | asks for a judgment (left open) |
-| [3.3.4-fail-bank-transfer-sent-immediately](../benchmarks/operated/cases/3-3-4/fail-bank-transfer-sent-immediately.html): Bank payment is sent on a single submit with no check, review or undo | fail | nothing (**missed**) | nothing (**missed**) | asks for a judgment (left open) |
+| [3.3.4-fail-bank-transfer-sent-immediately](../benchmarks/operated/cases/3-3-4/fail-bank-transfer-sent-immediately.html): Bank payment is sent on a single submit with no check, review or undo | fail | nothing (**missed**) | asks for a judgment (left open) | asks for a judgment (left open) |
 | [3.3.4-fail-saved-address-deleted-on-one-click](../benchmarks/operated/cases/3-3-4/fail-saved-address-deleted-on-one-click.html): Stored address is deleted permanently by one click with no confirmation or undo | fail | nothing (**missed**) | asks for a judgment (left open) | asks for a judgment (left open) |
 | [3.3.4-fail-test-answers-submitted-with-no-review](../benchmarks/operated/cases/3-3-4/fail-test-answers-submitted-with-no-review.html): Test responses are recorded finally on one click, even when unanswered | fail | nothing (**missed**) | asks for a judgment (left open) | asks for a judgment (left open) |
 | [3.3.4-pass-bank-transfer-review-and-confirm-step](../benchmarks/operated/cases/3-3-4/pass-bank-transfer-review-and-confirm-step.html): Bank payment has a review step with Change and Confirm before it is sent | pass | nothing (right) | nothing (right) | asks for a judgment (left open) |
