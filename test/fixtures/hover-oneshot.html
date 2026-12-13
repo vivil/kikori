@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>1 回だけ現れる通知と、時間で消える説明</title>
+<style>
+  .tip, .toast { display: none; position: absolute; padding: 8px; background: #fff; border: 1px solid #333; }
+  .tip.shown, .toast.shown { display: block; }
+  .wrap { position: relative; display: inline-block; margin: 40px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>1 回だけ現れる通知と、時間で消える説明</h1>
+  <span class="wrap"><button id="oneshot" type="button">初めて載せたときだけ通知が出る</button><span id="oneshot-toast" class="toast">ようこそ。この通知は 1 回だけ表示されます</span></span>
+  <span class="wrap"><button id="timed" type="button">時間で消える説明</button><span id="timed-tip" class="tip">1.5 秒で消える説明</span></span>
+</main>
+<script>
+  // 1 回限りの通知。ホバーで現れる説明ではなく、もう一度載せても現れない。
+  const oneshot = document.getElementById("oneshot").parentElement;
+  const toast = document.getElementById("oneshot-toast");
+  let shown = false;
+  oneshot.addEventListener("mouseenter", () => {
+    if (shown) return;
+    shown = true;
+    toast.classList.add("shown");
+    setTimeout(() => toast.classList.remove("shown"), 1200);
+  });
+  // 載せるたびに現れ、1.5 秒で消える説明。
+  const timed = document.getElementById("timed").parentElement;
+  const tip = document.getElementById("timed-tip");
+  let timer;
+  timed.addEventListener("mouseenter", () => {
+    tip.classList.add("shown");
+    timer = setTimeout(() => tip.classList.remove("shown"), 1500);
+  });
+  timed.addEventListener("mouseleave", () => { clearTimeout(timer); tip.classList.remove("shown"); });
+</script>
+</body>
+</html>
