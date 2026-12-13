@@ -5,8 +5,11 @@
 // For every test case of the rule it prints the evidence that kikori's collect_evidence returns, under
 // a case number. The expected outcomes are written to a separate key file and are not printed. Page
 // titles such as "Failed Example 1" give the answer away and are replaced. With --sheet it also
-// writes one image that shows a screenshot of every case. With --frames it writes a second image
-// with the video frames that collect_evidence attaches, which the media criteria are judged from.
+// writes the screenshot of the page that collect_evidence attaches to its evidence, one file per case.
+// With --frames it writes the video frames that collect_evidence attaches, which the media criteria
+// are judged from, one file per frame. The images are written as collect_evidence took them, without
+// scaling or combining, so they show what the evidence was collected from. <ruleId>-images.json lists
+// every image file with its case number and the description that collect_evidence gives it.
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
@@ -21,9 +24,8 @@ const out = path.resolve(option("--out", ".act-judging"));
 const dist = new URL("../dist/src/", import.meta.url);
 const { configure, getSettings } = await import(new URL("config.js", dist).href);
 const { useDesktop } = await import(new URL("desktop.js", dist).href);
-const { collectEvidence, captureScreenshot } = await import(new URL("../packages/core/src/web/evidence.js", dist).href);
+const { collectEvidence } = await import(new URL("../packages/core/src/web/evidence.js", dist).href);
 useDesktop();
-const { chromium } = await import("playwright");
 
 const TYPES = { ".html": "text/html; charset=utf-8", ".png": "image/png", ".jpg": "image/jpeg", ".gif": "image/gif", ".svg": "image/svg+xml", ".css": "text/css", ".js": "text/javascript", ".mp4": "video/mp4", ".mp3": "audio/mpeg", ".webm": "video/webm" };
 const server = createServer((req, res) => {
@@ -58,41 +60,40 @@ const index = JSON.parse(readFileSync(path.join(cache, "WAI/content-assets/wcag-
 // Order by test case id, a hash that has nothing to do with the expected outcome.
 const cases = index.testcases.filter((t) => t.ruleId === ruleId && /\.x?html$/.test(new URL(t.url).pathname)).sort((a, b) => a.testcaseId.localeCompare(b.testcaseId));
 
+const wantsPage = args.includes("--sheet");
+const wantsFrames = args.includes("--frames");
+const imageDir = `${ruleId}-images`;
+mkdirSync(out, { recursive: true });
+if (wantsPage || wantsFrames) mkdirSync(path.join(out, imageDir), { recursive: true });
+const pad = (n) => String(n).padStart(2, "0");
+const extension = (mimeType) => (mimeType === "image/png" ? "png" : "jpg");
+
 const key = {};
-const shots = [];
-const frames = [];
+const images = [];
 const evidence = [];
 for (const [i, testcase] of cases.entries()) {
   const number = i + 1;
   key[number] = { id: testcase.testcaseId, expected: testcase.expected, title: testcase.testcaseTitle };
   const url = base + new URL(testcase.url).pathname;
-  const collected = await collectEvidence({ url, criteria: [criterion], screenshot: args.includes("--frames") });
+  const collected = await collectEvidence({ url, criteria: [criterion], screenshot: wantsPage || wantsFrames });
   // The first screenshot is the page. The rest are frames taken partway through each video.
-  for (const frame of collected.screenshots.slice(1)) frames.push({ number, data: frame.data, description: frame.description });
+  const written = [];
+  for (const [j, shot] of collected.screenshots.entries()) {
+    const kind = j === 0 ? "page" : "frame";
+    if ((kind === "page" && !wantsPage) || (kind === "frame" && !wantsFrames)) continue;
+    const file = path.join(imageDir, kind === "page" ? `case-${pad(number)}.${extension(shot.mimeType)}` : `case-${pad(number)}-frame-${j}.${extension(shot.mimeType)}`);
+    writeFileSync(path.join(out, file), Buffer.from(shot.data, "base64"));
+    images.push({ case: number, kind, file, description: shot.description });
+    written.push(file);
+  }
   const item = collected.items[0];
   if (number === 1) console.log(`INSTRUCTIONS: ${collected.instructions}\n\nQUESTION: ${item.question}\nFAIL WHEN: ${item.failWhen}\nUNSURE WHEN: ${item.unsureWhen ?? "-"}\n`);
   console.log(`Case ${number}: ${JSON.stringify(item.evidence)}`);
+  if (written.length > 0) console.log(`Case ${number} images: ${written.join(", ")}`);
   evidence.push({ case: number, evidence: item.evidence });
-  if (args.includes("--sheet")) shots.push((await captureScreenshot({ url, width: 480, height: 300 })).data);
 }
 server.close();
 
-mkdirSync(out, { recursive: true });
 writeFileSync(path.join(out, `${ruleId}-key.json`), `${JSON.stringify(key, null, 2)}\n`);
 writeFileSync(path.join(out, `${ruleId}-evidence.json`), `${JSON.stringify(evidence, null, 2)}\n`);
-if (frames.length > 0) {
-  const cells = frames.map((frame) => `<figure style="margin:0;border:2px solid #333"><figcaption style="font:bold 13px sans-serif;background:#333;color:#fff;padding:2px 6px">Case ${frame.number}: ${frame.description.replace(/</g, "&lt;")}</figcaption><img src="data:image/jpeg;base64,${frame.data}" style="display:block;width:360px"></figure>`);
-  const browser = await chromium.launch();
-  const page = await browser.newPage({ viewport: { width: 1480, height: 800 } });
-  await page.setContent(`<body style="margin:8px;display:grid;grid-template-columns:repeat(4,364px);gap:8px">${cells.join("")}</body>`);
-  await page.screenshot({ path: path.join(out, `${ruleId}-frames.png`), fullPage: true });
-  await browser.close();
-}
-if (shots.length > 0) {
-  const cells = shots.map((data, i) => `<figure style="margin:0;border:2px solid #333"><figcaption style="font:bold 16px sans-serif;background:#333;color:#fff;padding:2px 6px">Case ${i + 1}</figcaption><img src="data:image/jpeg;base64,${data}" width="480"></figure>`);
-  const browser = await chromium.launch();
-  const page = await browser.newPage({ viewport: { width: 1480, height: 800 } });
-  await page.setContent(`<body style="margin:8px;display:grid;grid-template-columns:repeat(3,484px);gap:8px">${cells.join("")}</body>`);
-  await page.screenshot({ path: path.join(out, `${ruleId}-sheet.png`), fullPage: true });
-  await browser.close();
-}
+if (images.length > 0) writeFileSync(path.join(out, `${ruleId}-images.json`), `${JSON.stringify(images, null, 2)}\n`);
