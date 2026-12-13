@@ -63,8 +63,8 @@ function guides(): Record<string, { question: string; failWhen: string; unsureWh
     "1.1.1": {
       question: tr("それぞれの画像の代替テキストは、画像が伝えている情報や役割を表していますか。", "Does each image's text alternative convey the information or function of the image?"),
       failWhen: tr(
-        "代替テキストがファイル名や「画像」のような意味のない語である、内容と食い違っている、または装飾でない画像の代替テキストが空である。リンクやボタンの中の画像では、linkOrButton がその部品の名前で、linkOrButtonNameFrom が名前の出どころ (aria-labelledby、aria-label、text、image-alternative、title) である。部品に名前があり、その名前が画像の役割を伝えているなら、画像そのものの代替テキストが空でも、支援技術から隠されていても、不適合にしない。linkOrButton が「(名前なし)」のときは、部品にも画像にも名前がない。",
-        "The text alternative is a file name or a meaningless word such as \"image\", contradicts the image, or is empty on an image that is not decorative. For an image inside a link or a button, linkOrButton is the accessible name of that component and linkOrButtonNameFrom says where the name comes from (aria-labelledby, aria-label, text, image-alternative or title). When the component has a name that conveys what the image is for, the image does not fail for having an empty text alternative of its own or for being hidden from assistive technology. When linkOrButton is \"(no accessible name)\", neither the component nor the image has a name.",
+        "まず exposure を見る。exposed は支援技術に伝わる画像、decorative-by-author は作者が装飾の印を付けた画像 (alt が空、role が presentation か none)、hidden は aria-hidden などで支援技術から隠された画像、unnamed-svg-canvas は名前のない svg か canvas である。exposed なら、name が画像の情報や役割を表しているかを見る。それ以外なら、画像が情報を伝えているかを見る。伝えていて、同じ情報がそばの文字にも、画像を含む部品の名前にもなければ不適合にする。伝えていない装飾の画像は不適合にしない。hidden の画像の name は null で、作者が書いた名前は unexposedName にある。この名前は支援技術に伝わらないので、名前が適切でも、それだけで適合にしない。exposed の画像では、代替テキストがファイル名や「画像」のような意味のない語である、内容と食い違っている、または装飾でない画像の代替テキストが空である場合に不適合にする。リンクやボタンの中の画像では、linkOrButton がその部品の名前で、linkOrButtonNameFrom が名前の出どころ (aria-labelledby、aria-label、text、image-alternative、title) である。部品に名前があり、その名前が画像の役割を伝えているなら、画像そのものの代替テキストが空でも、支援技術から隠されていても、不適合にしない。linkOrButton が「(名前なし)」のときは、部品にも画像にも名前がない。",
+        "Look at exposure first. exposed: the image reaches assistive technology. decorative-by-author: the author marked it as decoration (empty alt, or role presentation or none). hidden: it is hidden from assistive technology, by aria-hidden for example. unnamed-svg-canvas: an svg or canvas without a name. For an exposed image, ask whether name conveys the information or function of the image. For any other image, ask whether the image conveys information. When it does, and neither the text beside it nor the name of the component that contains it gives the same information, it fails. A decorative image that conveys nothing does not fail. A hidden image has name null, and the name the author wrote is in unexposedName. That name does not reach assistive technology, so a fitting name alone does not make it pass. An exposed image fails when its text alternative is a file name or a meaningless word such as \"image\", contradicts the image, or is empty on an image that is not decorative. For an image inside a link or a button, linkOrButton is the accessible name of that component and linkOrButtonNameFrom says where the name comes from (aria-labelledby, aria-label, text, image-alternative or title). When the component has a name that conveys what the image is for, the image does not fail for having an empty text alternative of its own or for being hidden from assistive technology. When linkOrButton is \"(no accessible name)\", neither the component nor the image has a name.",
       ),
       unsureWhen: tr("画像の中身を自分の目で確かめられないまま、代替テキストだけを見て決めようとしている。", "You would be deciding from the text alternative alone, without having seen what the image shows."),
     },
@@ -74,8 +74,8 @@ function guides(): Record<string, { question: string; failWhen: string; unsureWh
         "Does each audio-only or video-only media (kind audio-only or video-only in media) have an alternative that conveys the same content? A transcript for audio-only; a text or audio description for video-only.",
       ),
       failWhen: tr(
-        "内容のあるメディアなのに、alternatives にも textAfter にも、スクリーンショットにも、内容を伝える代替が見当たらない。kind が descriptions のトラックは、ブラウザが利用者に示さないので、それだけでは代替に数えない。メディアそのものが、ページの文章の代替として置かれている場合は該当しない。",
-        "The media has content, but no alternative that conveys it is found in alternatives, in textAfter or in the screenshots. A track of kind descriptions does not count on its own, because browsers do not present it to users. Media that is itself an alternative to text on the page does not count.",
+        "利用者が再生できないメディアは対象にせず、inapplicable と答える。userCanStart が false (autoplay がなく、controls があっても見えていない) で、ページに再生の部品も見当たらない場合である。再生の部品らしい独自のボタンがあり、スクリプトで再生できるかもしれないときは、fail にせず unsure と答える。内容のあるメディアなのに、alternatives にも textAfter にも、スクリーンショットにも、内容を伝える代替が見当たらない。kind が descriptions のトラックは、ブラウザが利用者に示さないので、それだけでは代替に数えない。メディアそのものが、ページの文章の代替として置かれている場合は該当しない。",
+        "Media that users cannot play is out of scope: answer inapplicable when userCanStart is false (no autoplay, and controls are absent or not visible) and the page shows no control to play it. When a custom button that looks like a play control exists and a script may start the media, answer unsure, not fail. The media has content, but no alternative that conveys it is found in alternatives, in textAfter or in the screenshots. A track of kind descriptions does not count on its own, because browsers do not present it to users. Media that is itself an alternative to text on the page does not count.",
       ),
       unsureWhen: tr(
         "nearbyMedia があるのは、音のない動画と、音声だけのメディアが、すぐ隣に並んでいるときである。その音声は動画の説明、つまり動画の代替かもしれないが、音声を聞けないので確かめられない。このときは、文章による代替が見当たらなくても、その動画と音声を fail にせず unsure にする。nearbyMedia がなければ、ページにほかのメディアがあっても、答えは変わらない。音声だけのメディアで、書き起こしらしい文章はあるが、音声を聞けないので内容が合っているか分からない。映像だけのメディアで、コマからは何を伝えているか分からない。映像だけのメディアで、近くに同じ話題の文章 (textBefore、textAfter) はあるが、映像が伝えていることをすべて伝えているかを、数コマからは確かめられない。近くの文章がメディアの内容と一致していても、その文章がメディアの説明であること、またはメディアが文章の代わりであることを、ページが示していない。装飾の動画かどうかを決められない。",
@@ -102,12 +102,12 @@ function guides(): Record<string, { question: string; failWhen: string; unsureWh
         "Does each video with an audio track (kind video-with-audio-track in media) have captions? Look at the caption tracks in tracks, at captions burnt into the frames, and at alternatives.",
       ),
       failWhen: tr(
-        "字幕トラック (kind が captions か subtitles) がなく、どのコマにも焼き込みの字幕が見えず、alternatives にも代替がない。メディアそのものが、ページの文章の代替として置かれている場合は該当しない。streams に captions か subtitles のトラックの宣言があるときは、トラックがないことを理由に fail としない。配信には字幕があり、動画の要素に現れていないだけで、中身は読んでいない。pass にできるのは、字幕トラックがあり、キューがメディアの長さ全体にわたっていて (firstCueStart と lastCueEnd)、最初、途中、最後のキュー (firstCues、middleCues、lastCues) が台詞や音の説明として読める場合だけ。",
-        "There is no caption track (kind captions or subtitles), no captions are burnt into any frame, and alternatives lists nothing. Media that is itself an alternative to text on the page does not count. When streams declares a captions or subtitles track, do not answer fail for lack of a track: the stream has captions that the video element does not expose, and their content was not read. Answer pass only when a caption track exists, its cues span the whole duration (firstCueStart and lastCueEnd), and the first, middle and last cues (firstCues, middleCues, lastCues) read like speech or descriptions of sound.",
+        "見えていないメディア (visible が false) と、omittedByKind に挙がったメディアは、この達成基準の対象にせず inapplicable と答える。omittedByKind は、種類がこの達成基準に当たらないので media から外したメディアで、スクリーンショットやコマに写っていても対象ではない。字幕トラック (kind が captions か subtitles) がなく、どのコマにも焼き込みの字幕が見えず、alternatives にも代替がない。メディアそのものが、ページの文章の代替として置かれている場合は該当しない。streams に captions か subtitles のトラックの宣言があるときは、トラックがないことを理由に fail としない。配信には字幕があり、動画の要素に現れていないだけで、中身は読んでいない。pass にできるのは、字幕トラックがあり、キューがメディアの長さ全体にわたっていて (firstCueStart と lastCueEnd)、最初、途中、最後のキュー (firstCues、middleCues、lastCues) が台詞や音の説明として読める場合だけ。",
+        "Media that is not visible (visible is false) and media listed in omittedByKind are out of scope for this criterion: answer inapplicable for them. omittedByKind lists media left out of media because their kind does not fall under this criterion; they are out of scope even when they appear in the screenshots or frames. There is no caption track (kind captions or subtitles), no captions are burnt into any frame, and alternatives lists nothing. Media that is itself an alternative to text on the page does not count. When streams declares a captions or subtitles track, do not answer fail for lack of a track: the stream has captions that the video element does not expose, and their content was not read. Answer pass only when a caption track exists, its cues span the whole duration (firstCueStart and lastCueEnd), and the first, middle and last cues (firstCues, middleCues, lastCues) read like speech or descriptions of sound.",
       ),
       unsureWhen: tr(
-        "音を聞かないと決められない場合。たとえば、字幕が途中で終わっている (lastCueEnd が durationSeconds よりかなり短い)、キューが [音楽] のような説明ばかりで台詞があるかどうか分からない、字幕トラックを読み込めなかった (cueCount が null)、streams に字幕の宣言はあるが tracks に現れず、中身を確かめられない、hasAudioTrack が null、音声トラックが無音かもしれない (audioSilent が null で、ミュートで自動再生して繰り返す動画など)。",
-        "When hearing the audio is needed to decide: the captions stop partway (lastCueEnd is well short of durationSeconds), the cues are only descriptions such as [music] and you cannot tell whether there is speech, the caption track could not be loaded (cueCount is null), streams declares captions that do not appear in tracks, so their content cannot be checked, hasAudioTrack is null, or the audio track may be silent (audioSilent is null and the video is muted, looping and autoplaying, for example).",
+        "音を聞かないと決められない場合は、fail にせず unsure と答える。たとえば、字幕が途中で終わっている (lastCueEnd が durationSeconds よりかなり短い)、キューが [音楽] のような説明ばかりで台詞があるかどうか分からない、字幕トラックを読み込めなかった (cueCount が null)、streams に字幕の宣言はあるが tracks に現れず、中身を確かめられない、hasAudioTrack が null、音声トラックが無音かもしれない (audioSilent が null で、ミュートで自動再生して繰り返す動画など)。",
+        "When hearing the audio is needed to decide, answer unsure, not fail: the captions stop partway (lastCueEnd is well short of durationSeconds), the cues are only descriptions such as [music] and you cannot tell whether there is speech, the caption track could not be loaded (cueCount is null), streams declares captions that do not appear in tracks, so their content cannot be checked, hasAudioTrack is null, or the audio track may be silent (audioSilent is null and the video is muted, looping and autoplaying, for example).",
       ),
     },
     "1.2.3": {
@@ -116,12 +116,12 @@ function guides(): Record<string, { question: string; failWhen: string; unsureWh
         "Does each video with an audio track have an audio description, or a text alternative that conveys both what is seen and what is heard? If nothing is conveyed only visually (on-screen text, diagrams, actions), the criterion does not apply.",
       ),
       failWhen: tr(
-        "コマに、映像だけで伝えている情報が写っている。かつ、解説つきの版へのリンクも、映像の内容まで書いた書き起こしも見当たらない。tracks の中の kind が descriptions のトラックは、ブラウザが利用者に示さないので、それだけでは音声解説にも代替にも数えない。streams の中の descriptions は、音声解説の入った音声トラックの宣言なので、音声解説がある手がかりになる。",
-        "The frames show information conveyed only visually, and there is neither a link to a described version nor a transcript that also covers what is seen. A track of kind descriptions in tracks does not count on its own as an audio description or an alternative, because browsers do not present it to users. A descriptions entry in streams declares an audio track that carries audio description, so it is a sign that one exists.",
+        "見えていないメディア (visible が false) と、omittedByKind に挙がったメディアは、この達成基準の対象にせず inapplicable と答える。omittedByKind は、種類がこの達成基準に当たらないので media から外したメディアで、スクリーンショットやコマに写っていても対象ではない。コマに、映像だけで伝えている情報が写っている。かつ、解説つきの版へのリンクも、映像の内容まで書いた書き起こしも見当たらない。tracks の中の kind が descriptions のトラックは、ブラウザが利用者に示さないので、それだけでは音声解説にも代替にも数えない。streams の中の descriptions は、音声解説の入った音声トラックの宣言なので、音声解説がある手がかりになる。",
+        "Media that is not visible (visible is false) and media listed in omittedByKind are out of scope for this criterion: answer inapplicable for them. omittedByKind lists media left out of media because their kind does not fall under this criterion; they are out of scope even when they appear in the screenshots or frames. The frames show information conveyed only visually, and there is neither a link to a described version nor a transcript that also covers what is seen. A track of kind descriptions in tracks does not count on its own as an audio description or an alternative, because browsers do not present it to users. A descriptions entry in streams declares an audio track that carries audio description, so it is a sign that one exists.",
       ),
       unsureWhen: tr(
-        "コマからは、映像だけで伝えている情報があるかどうか分からない。または、音声がその情報を言葉で説明しているかもしれないが、聞けないので決められない。",
-        "The frames do not show whether information is conveyed only visually. Or the audio may already describe that information in words, and you cannot hear it to decide.",
+        "音声の中身を聞かないと決められない場合は、fail にせず unsure と答える。コマからは、映像だけで伝えている情報があるかどうか分からない。または、音声がその情報を言葉で説明しているかもしれないが、聞けないので決められない。",
+        "When deciding would require hearing what the audio says, answer unsure, not fail. The frames do not show whether information is conveyed only visually. Or the audio may already describe that information in words, and you cannot hear it to decide.",
       ),
     },
     "1.2.5": {
@@ -130,12 +130,12 @@ function guides(): Record<string, { question: string; failWhen: string; unsureWh
         "Does each video with an audio track have an audio description? Unlike 1.2.3, a text alternative alone does not satisfy this. If nothing is conveyed only visually, the criterion does not apply.",
       ),
       failWhen: tr(
-        "コマに、映像だけで伝えている情報が写っている。かつ、解説つきの版へのリンクが見当たらない。tracks の中の kind が descriptions のトラックは、ブラウザが利用者に示さないので、それだけでは音声解説に数えない。streams の中の descriptions は、音声解説の入った音声トラックの宣言なので、音声解説がある手がかりになる。",
-        "The frames show information conveyed only visually, and there is no link to a described version. A track of kind descriptions in tracks does not count on its own as an audio description, because browsers do not present it to users. A descriptions entry in streams declares an audio track that carries audio description, so it is a sign that one exists.",
+        "見えていないメディア (visible が false) と、omittedByKind に挙がったメディアは、この達成基準の対象にせず inapplicable と答える。omittedByKind は、種類がこの達成基準に当たらないので media から外したメディアで、スクリーンショットやコマに写っていても対象ではない。コマに、映像だけで伝えている情報が写っている。かつ、解説つきの版へのリンクが見当たらない。tracks の中の kind が descriptions のトラックは、ブラウザが利用者に示さないので、それだけでは音声解説に数えない。streams の中の descriptions は、音声解説の入った音声トラックの宣言なので、音声解説がある手がかりになる。",
+        "Media that is not visible (visible is false) and media listed in omittedByKind are out of scope for this criterion: answer inapplicable for them. omittedByKind lists media left out of media because their kind does not fall under this criterion; they are out of scope even when they appear in the screenshots or frames. The frames show information conveyed only visually, and there is no link to a described version. A track of kind descriptions in tracks does not count on its own as an audio description, because browsers do not present it to users. A descriptions entry in streams declares an audio track that carries audio description, so it is a sign that one exists.",
       ),
       unsureWhen: tr(
-        "コマからは、映像だけで伝えている情報があるかどうか分からない。または、音声がその情報を言葉で説明しているかもしれないが、聞けないので決められない。",
-        "The frames do not show whether information is conveyed only visually. Or the audio may already describe that information in words, and you cannot hear it to decide.",
+        "音声の中身を聞かないと決められない場合は、fail にせず unsure と答える。コマからは、映像だけで伝えている情報があるかどうか分からない。または、音声がその情報を言葉で説明しているかもしれないが、聞けないので決められない。",
+        "When deciding would require hearing what the audio says, answer unsure, not fail. The frames do not show whether information is conveyed only visually. Or the audio may already describe that information in words, and you cannot hear it to decide.",
       ),
     },
     "1.3.1": {
@@ -164,7 +164,10 @@ function guides(): Record<string, { question: string; failWhen: string; unsureWh
     },
     "1.3.3": {
       question: tr("候補の文章は、形、色、大きさ、位置、音だけを頼りに説明していませんか。", "Do the candidate sentences rely only on shape, color, size, position or sound?"),
-      failWhen: tr("「右のボタン」「赤い項目」のように、感覚的な特徴だけで対象を示している。かつ、文章の中の名前などから namedTargets のどれを指すのかを特定できない。", "The target is identified only by a sensory characteristic, such as \"the button on the right\" or \"the red item\", and nothing in the sentence, such as a name, lets you pick the target out of namedTargets."),
+      failWhen: tr(
+        "操作や内容の理解のための指示が、「右のボタン」「赤い項目」のように、形、色、大きさ、位置、音だけで対象を示している。次のどれかに当たるときは、感覚的な特徴だけで示していることにならないので、不適合にしない。同じ文に名前などの手がかりもあり、namedTargets のどれを指すかを特定できる。「下記のとおり」「上で述べたように」のように、読む順序の中での位置を示しているだけである。「ボタン」「ナビゲーション」のような役割の語が添えてあり、roleCounts でその役割の要素が 1 つだけなので、役割の語で対象を 1 つに絞れる。同じ役割の要素が 2 つ以上あれば、役割の語だけでは絞れない。対象の見えている文字や名前が文の中にある。文が指示ではない。",
+        "An instruction for operating or understanding the content identifies its target only by shape, color, size, position or sound, such as \"the button on the right\" or \"the red item\". It does not fail when any of these holds, because then the target is not identified by a sensory characteristic alone: the same sentence also has a name or another clue that picks the target out of namedTargets; the words only refer to a place in the reading order, such as \"as shown below\" or \"as stated above\"; a role word such as \"button\" or \"navigation\" comes with it and roleCounts shows only one element with that role, so the role word alone picks out one target (with two or more elements of that role, it does not); the visible text or the name of the target appears in the sentence; or the sentence is not an instruction.",
+      ),
       unsureWhen: tr("namedTargets やスクリーンショットを見ても、文章が指している対象を特定できない。または、文章が別のページにある対象を指していて、この材料ではそのページを確かめられない。", "You cannot tell which element the sentence refers to, even with namedTargets and the screenshot. Or the sentence points to something on another page, which this material does not show."),
     },
     "1.3.6": {
@@ -197,7 +200,14 @@ function guides(): Record<string, { question: string; failWhen: string; unsureWh
     },
     "1.4.5": {
       question: tr("スクリーンショットを見て、文章を画像にしている箇所はありませんか。", "Looking at the screenshot, is any text presented as an image?"),
-      failWhen: tr("ロゴ以外で、文字として書ける内容を画像で表示している。", "Content that could be written as text is shown as an image, other than a logo."),
+      failWhen: tr(
+        "人間の言語を表す文字を、画像で表示している。次の順に確かめる。画像の中の文字は人間の言語を表しているか (記号や図案だけなら該当しない)。文字は画像の主な部分か (写真の中にたまたま写った看板などは該当しない)。その見た目が欠かせないか (ロゴや商標の一部である文字と、書体の見本のように特定の見た目でないと情報が伝わらない文字は、例外として不適合にしない)。純粋な装飾で、情報を伝えていないか (装飾なら不適合にしない)。利用者が文字の書体、大きさ、色、背景を好みに変えられる画像も、例外として不適合にしない。",
+        "Text that expresses human language is shown as an image. Check in this order. Does the text in the image express human language (symbols or graphic shapes alone do not count)? Is the text a main part of the image (a sign that happens to appear in a photo does not count)? Is that particular presentation essential (text that is part of a logo or brand name, and text that only conveys its information in that presentation, such as a font sample, are exceptions and do not fail)? Is it pure decoration that conveys no information (decoration does not fail)? An image whose font, size, color and background the user can change to their own needs is also an exception and does not fail.",
+      ),
+      unsureWhen: tr(
+        "画像の中の文字が、言葉としてではなく記号のように使われているかもしれず、人間の言語を表しているかを決められない。または、スクリーンショットからは、画像の中に文字があるかどうか分からない。",
+        "The text in the image may be used as a symbol rather than as words, so you cannot tell whether it expresses human language. Or the screenshot does not show whether the image contains text.",
+      ),
     },
     "1.4.9": {
       question: tr("スクリーンショットを見て、文章を画像にしている箇所はありませんか。ロゴは除きます。", "Looking at the screenshot, is any text presented as an image, other than a logo?"),
@@ -250,10 +260,10 @@ function guides(): Record<string, { question: string; failWhen: string; unsureWh
     "2.4.4": {
       question: tr("それぞれのリンクは、リンクの文言と前後の文脈から行き先が分かりますか。同じ文言で同じ文脈のリンクは、利用者に同じものを与える行き先に行き着きますか。", "Can the destination of each link be determined from its text together with its context? Do links with the same text and the same context lead to destinations that give the user the same thing?"),
       failWhen: tr(
-        "「こちら」「詳細」のような文言だけで、同じ文、段落、リスト項目、表のセルを読んでも行き先が分からない。または、文言も文脈も同じリンクの行き先が、利用者に同じものを与えない。行き先が利用者に同じものを与えるかどうかは、destination の title、heading、mainContent を読んで判断する。リンクの文言が指すものが行き先によって違えば、不適合にする。事実が違う場合 (電話番号、住所、部署、製品、記事、文書が別のもの)、手段が違う場合 (一方はチャット、もう一方は電話)、一方の行き先がそれを与えない場合 (別の内容のページ、エラーのページ、finalUrl が変わらないまま「移動します」のような知らせだけを表示して内容のないページ) がこれにあたる。どの行き先も、リンクの文言が指すものについて同じ事実を与えるなら、言い回し、ナビゲーション、体裁、付け加えた情報が違っても不適合にしない。mainTextComparedWithOthers の wording-differs は、行き先の文字が違うことを表すだけで、このどちらであるかは表さない。抜粋を読んで決める。href がなくスクリプトで移動するリンクには urlFrom があり、url をどこから得たかを表す (onclick と href-script は属性に書かれたスクリプトの文字、click-probe は移動を取り消しながらリンクを押した結果、not-found は行き先が見つからなかったことを表す)。同じ文言のリンクの url が同じで、href や fragment が指すページ内の位置も違わなければ、行き先は同じなので、同じ文言のリンクの行き先についての部分では不適合にしない。同じ文や段落の中に並ぶ同じ文言のリンクは、文脈も同じものとして扱う。支援技術から隠されたリンクは対象にしない。",
-        "The text is only something like \"here\" or \"details\", and the destination is still unclear after reading the same sentence, paragraph, list item or table cell. Or links with the same text and the same context lead to destinations that do not give the user the same thing. Whether the destinations give the user the same thing is judged from title, heading and mainContent in their destination entries. They fail when what the link text names differs between the destinations: different facts (another phone number, address, department, product, article or document), a different way of doing it (a chat at one, a phone number at the other), or a destination that does not offer it (a page about something else, an error page, or a page that shows only a notice such as \"redirecting\" and no content while its finalUrl stays its own). They do not fail when every destination gives the same facts for what the link text names, even if wording, navigation, layout or additional information differs. wording-differs in mainTextComparedWithOthers only says that the text of the destinations is not the same; it does not say which of the two this is, so read the excerpts. A link that has no href and navigates by script has urlFrom, which says where its url came from (onclick and href-script: the script text in the attribute; click-probe: clicking the link with the navigation cancelled; not-found: the destination could not be found). When links with the same text have the same url, and their href or fragment does not point to different places within that page, they go to the same place, so they do not fail the part about the destinations of links with the same text. Links with the same text that sit in the same sentence or paragraph share that context, so it does not tell them apart. Links hidden from assistive technology do not count.",
+        "文脈に数えるのは、リンクと同じ文、段落、リスト項目、表のセルの文字 (context)、親のリスト項目 (parentListItem)、セルに結び付いた見出しのセル (tableHeaders)、aria-describedby で結び付けた文字 (describedBy)、リンクの直前の見出し (headingBefore、W3C の達成方法 H80) だけである。別の段落の文字、画面の上で近くに見えるだけの文字、href と url は文脈に数えない。context が null なら、リンクの文言と、ほかの文脈の欄だけで判断する。「こちら」「詳細」のような語に限らず、リンクの文言と文脈から行き先や目的を特定できなければ不適合にする。または、文言も文脈も同じリンクの行き先が、利用者に同じものを与えない。行き先が利用者に同じものを与えるかどうかは、destination の title、heading、mainContent を読んで判断する。リンクの文言が指すものが行き先によって違えば、不適合にする。事実が違う場合 (電話番号、住所、部署、製品、記事、文書が別のもの)、手段が違う場合 (一方はチャット、もう一方は電話)、一方の行き先がそれを与えない場合 (別の内容のページ、エラーのページ、finalUrl が変わらないまま「移動します」のような知らせだけを表示して内容のないページ) がこれにあたる。どの行き先でも、リンクの文言が指すものについて利用者が得る情報が同じなら、言い回し、ナビゲーション、体裁、付け加えた情報が違っても不適合にしない。mainTextComparedWithOthers の wording-differs は、行き先の文字が違うことを表すだけで、このどちらであるかは表さない。抜粋を読んで決める。href がなくスクリプトで移動するリンクには urlFrom があり、url をどこから得たかを表す (onclick と href-script は属性に書かれたスクリプトの文字、click-probe は移動を取り消しながらリンクを押した結果、not-found は行き先が見つからなかったことを表す)。同じ文言のリンクの url が同じで、href や fragment が指すページ内の位置も違わなければ、行き先は同じなので、同じ文言のリンクの行き先についての部分では不適合にしない。同じ文や段落の中に並ぶ同じ文言のリンクは、文脈も同じものとして扱う。支援技術から隠されたリンクは対象にしない。",
+        "Only these count as context: the text of the same sentence, paragraph, list item or table cell as the link (context), the parent list item (parentListItem), the header cells associated with the cell (tableHeaders), text tied to the link by aria-describedby (describedBy), and the heading right before the link (headingBefore, W3C technique H80). Text in another paragraph, text that only appears near the link on screen, and href and url do not count. When context is null, judge from the link text and the other context fields alone. It fails when the link text together with its context does not identify the destination or purpose, whether or not the text is a generic word such as \"here\" or \"details\". Or links with the same text and the same context lead to destinations that do not give the user the same thing. Whether the destinations give the user the same thing is judged from title, heading and mainContent in their destination entries. They fail when what the link text names differs between the destinations: different facts (another phone number, address, department, product, article or document), a different way of doing it (a chat at one, a phone number at the other), or a destination that does not offer it (a page about something else, an error page, or a page that shows only a notice such as \"redirecting\" and no content while its finalUrl stays its own). They do not fail when the user gets the same information about what the link text names at every destination, even if wording, navigation, layout or additional information differs. wording-differs in mainTextComparedWithOthers only says that the text of the destinations is not the same; it does not say which of the two this is, so read the excerpts. A link that has no href and navigates by script has urlFrom, which says where its url came from (onclick and href-script: the script text in the attribute; click-probe: clicking the link with the navigation cancelled; not-found: the destination could not be found). When links with the same text have the same url, and their href or fragment does not point to different places within that page, they go to the same place, so they do not fail the part about the destinations of links with the same text. Links with the same text that sit in the same sentence or paragraph share that context, so it does not tell them apart. Links hidden from assistive technology do not count.",
       ),
-      unsureWhen: tr("同じ文言のリンクの行き先が違うが、destination がなく、行き先の内容を確かめられない。または、destination はあるが、抜粋からは、行き先が同じ事実を与えるかどうかを決められない。抜粋が決め手になる部分の前で切れている (mainContentTruncated)。または、title も heading も mainContent もない行き先があり、読み込みが終わっていなかったのかもしれない。または、同じ文言のリンクがほかにあるリンクの urlFrom が not-found で、行き先が分からない。このときは、同じ文言のリンクのうち、行き先の分かっているものを先に比べる。それらの行き先が利用者に同じものを与えないと分かれば、不適合にする。そう分からなければ、同じ文言のリンクの行き先についての部分を、適合でも不適合でもなく unsure にする。", "Links with the same text have different destinations, but there is no destination entry, so you cannot tell what they lead to. Or there are destination entries, but the excerpts do not show whether the destinations give the same facts: they are cut off (mainContentTruncated) before the part that would settle it, or a destination has no title, no heading and no mainContent, so it may not have finished loading when it was read. Or a link that shares its text with another link has urlFrom not-found, so its destination is not known. In that case, first compare the links with that text whose destinations are known: when those already lead to destinations that do not give the user the same thing, answer fail. Otherwise, for the part about the destinations of links with the same text, answer unsure, neither pass nor fail."),
+      unsureWhen: tr("同じ文言のリンクの行き先が違うが、destination がなく、行き先の内容を確かめられない。または、destination はあるが、抜粋からは、リンクの文言が指すものについて利用者が得る情報が同じかどうかを決められない。抜粋が決め手になる部分の前で切れている (mainContentTruncated)。または、title も heading も mainContent もない行き先があり、読み込みが終わっていなかったのかもしれない。または、同じ文言のリンクがほかにあるリンクの urlFrom が not-found で、行き先が分からない。このときは、同じ文言のリンクのうち、行き先の分かっているものを先に比べる。それらの行き先が利用者に同じものを与えないと分かれば、不適合にする。そう分からなければ、同じ文言のリンクの行き先についての部分を、適合でも不適合でもなく unsure にする。", "Links with the same text have different destinations, but there is no destination entry, so you cannot tell what they lead to. Or there are destination entries, but the excerpts do not show whether the user gets the same information about what the link text names: they are cut off (mainContentTruncated) before the part that would settle it, or a destination has no title, no heading and no mainContent, so it may not have finished loading when it was read. Or a link that shares its text with another link has urlFrom not-found, so its destination is not known. In that case, first compare the links with that text whose destinations are known: when those already lead to destinations that do not give the user the same thing, answer fail. Otherwise, for the part about the destinations of links with the same text, answer unsure, neither pass nor fail."),
     },
     "2.4.6": {
       question: tr("見出しとラベルは、続く内容や入力欄の目的を表していますか。", "Do headings and labels describe the content that follows or the purpose of the field?"),
@@ -269,10 +279,10 @@ function guides(): Record<string, { question: string; failWhen: string; unsureWh
     "2.4.9": {
       question: tr("それぞれのリンクは、リンクの文言だけで行き先が分かりますか。同じ文言のリンクは、利用者に同じものを与える行き先に行き着きますか。", "Can the destination of each link be determined from its text alone? Do links with the same text lead to destinations that give the user the same thing?"),
       failWhen: tr(
-        "リンクの文言だけでは行き先が分からない。または、同じ文言のリンクの行き先が、利用者に同じものを与えない。行き先が利用者に同じものを与えるかどうかは、destination の title、heading、mainContent を読んで判断する。リンクの文言が指すものが行き先によって違えば、不適合にする。事実が違う場合 (電話番号、住所、部署、製品、記事、文書が別のもの)、手段が違う場合 (一方はチャット、もう一方は電話)、一方の行き先がそれを与えない場合 (別の内容のページ、エラーのページ、finalUrl が変わらないまま「移動します」のような知らせだけを表示して内容のないページ) がこれにあたる。どの行き先も、リンクの文言が指すものについて同じ事実を与えるなら、言い回し、ナビゲーション、体裁、付け加えた情報が違っても不適合にしない。mainTextComparedWithOthers の wording-differs は、行き先の文字が違うことを表すだけで、このどちらであるかは表さない。抜粋を読んで決める。href がなくスクリプトで移動するリンクには urlFrom があり、url をどこから得たかを表す (onclick と href-script は属性に書かれたスクリプトの文字、click-probe は移動を取り消しながらリンクを押した結果、not-found は行き先が見つからなかったことを表す)。同じ文言のリンクの url が同じで、href や fragment が指すページ内の位置も違わなければ、行き先は同じなので、同じ文言のリンクの行き先についての部分では不適合にしない。前後の文脈は考慮しない。支援技術から隠されたリンクは対象にしない。",
-        "The destination cannot be determined from the link text alone. Or links with the same text lead to destinations that do not give the user the same thing. Whether the destinations give the user the same thing is judged from title, heading and mainContent in their destination entries. They fail when what the link text names differs between the destinations: different facts (another phone number, address, department, product, article or document), a different way of doing it (a chat at one, a phone number at the other), or a destination that does not offer it (a page about something else, an error page, or a page that shows only a notice such as \"redirecting\" and no content while its finalUrl stays its own). They do not fail when every destination gives the same facts for what the link text names, even if wording, navigation, layout or additional information differs. wording-differs in mainTextComparedWithOthers only says that the text of the destinations is not the same; it does not say which of the two this is, so read the excerpts. A link that has no href and navigates by script has urlFrom, which says where its url came from (onclick and href-script: the script text in the attribute; click-probe: clicking the link with the navigation cancelled; not-found: the destination could not be found). When links with the same text have the same url, and their href or fragment does not point to different places within that page, they go to the same place, so they do not fail the part about the destinations of links with the same text. Surrounding context does not count. Links hidden from assistive technology do not count.",
+        "リンクの文言だけでは行き先が分からない。または、同じ文言のリンクの行き先が、利用者に同じものを与えない。行き先が利用者に同じものを与えるかどうかは、destination の title、heading、mainContent を読んで判断する。リンクの文言が指すものが行き先によって違えば、不適合にする。事実が違う場合 (電話番号、住所、部署、製品、記事、文書が別のもの)、手段が違う場合 (一方はチャット、もう一方は電話)、一方の行き先がそれを与えない場合 (別の内容のページ、エラーのページ、finalUrl が変わらないまま「移動します」のような知らせだけを表示して内容のないページ) がこれにあたる。どの行き先でも、リンクの文言が指すものについて利用者が得る情報が同じなら、言い回し、ナビゲーション、体裁、付け加えた情報が違っても不適合にしない。mainTextComparedWithOthers の wording-differs は、行き先の文字が違うことを表すだけで、このどちらであるかは表さない。抜粋を読んで決める。href がなくスクリプトで移動するリンクには urlFrom があり、url をどこから得たかを表す (onclick と href-script は属性に書かれたスクリプトの文字、click-probe は移動を取り消しながらリンクを押した結果、not-found は行き先が見つからなかったことを表す)。同じ文言のリンクの url が同じで、href や fragment が指すページ内の位置も違わなければ、行き先は同じなので、同じ文言のリンクの行き先についての部分では不適合にしない。前後の文脈は考慮しない。支援技術から隠されたリンクは対象にしない。",
+        "The destination cannot be determined from the link text alone. Or links with the same text lead to destinations that do not give the user the same thing. Whether the destinations give the user the same thing is judged from title, heading and mainContent in their destination entries. They fail when what the link text names differs between the destinations: different facts (another phone number, address, department, product, article or document), a different way of doing it (a chat at one, a phone number at the other), or a destination that does not offer it (a page about something else, an error page, or a page that shows only a notice such as \"redirecting\" and no content while its finalUrl stays its own). They do not fail when the user gets the same information about what the link text names at every destination, even if wording, navigation, layout or additional information differs. wording-differs in mainTextComparedWithOthers only says that the text of the destinations is not the same; it does not say which of the two this is, so read the excerpts. A link that has no href and navigates by script has urlFrom, which says where its url came from (onclick and href-script: the script text in the attribute; click-probe: clicking the link with the navigation cancelled; not-found: the destination could not be found). When links with the same text have the same url, and their href or fragment does not point to different places within that page, they go to the same place, so they do not fail the part about the destinations of links with the same text. Surrounding context does not count. Links hidden from assistive technology do not count.",
       ),
-      unsureWhen: tr("同じ文言のリンクの行き先が違うが、destination がなく、行き先の内容を確かめられない。または、destination はあるが、抜粋からは、行き先が同じ事実を与えるかどうかを決められない。抜粋が決め手になる部分の前で切れている (mainContentTruncated)。または、title も heading も mainContent もない行き先があり、読み込みが終わっていなかったのかもしれない。または、同じ文言のリンクがほかにあるリンクの urlFrom が not-found で、行き先が分からない。このときは、同じ文言のリンクのうち、行き先の分かっているものを先に比べる。それらの行き先が利用者に同じものを与えないと分かれば、不適合にする。そう分からなければ、同じ文言のリンクの行き先についての部分を、適合でも不適合でもなく unsure にする。", "Links with the same text have different destinations, but there is no destination entry, so you cannot tell what they lead to. Or there are destination entries, but the excerpts do not show whether the destinations give the same facts: they are cut off (mainContentTruncated) before the part that would settle it, or a destination has no title, no heading and no mainContent, so it may not have finished loading when it was read. Or a link that shares its text with another link has urlFrom not-found, so its destination is not known. In that case, first compare the links with that text whose destinations are known: when those already lead to destinations that do not give the user the same thing, answer fail. Otherwise, for the part about the destinations of links with the same text, answer unsure, neither pass nor fail."),
+      unsureWhen: tr("同じ文言のリンクの行き先が違うが、destination がなく、行き先の内容を確かめられない。または、destination はあるが、抜粋からは、リンクの文言が指すものについて利用者が得る情報が同じかどうかを決められない。抜粋が決め手になる部分の前で切れている (mainContentTruncated)。または、title も heading も mainContent もない行き先があり、読み込みが終わっていなかったのかもしれない。または、同じ文言のリンクがほかにあるリンクの urlFrom が not-found で、行き先が分からない。このときは、同じ文言のリンクのうち、行き先の分かっているものを先に比べる。それらの行き先が利用者に同じものを与えないと分かれば、不適合にする。そう分からなければ、同じ文言のリンクの行き先についての部分を、適合でも不適合でもなく unsure にする。", "Links with the same text have different destinations, but there is no destination entry, so you cannot tell what they lead to. Or there are destination entries, but the excerpts do not show whether the user gets the same information about what the link text names: they are cut off (mainContentTruncated) before the part that would settle it, or a destination has no title, no heading and no mainContent, so it may not have finished loading when it was read. Or a link that shares its text with another link has urlFrom not-found, so its destination is not known. In that case, first compare the links with that text whose destinations are known: when those already lead to destinations that do not give the user the same thing, answer fail. Otherwise, for the part about the destinations of links with the same text, answer unsure, neither pass nor fail."),
     },
     "2.4.10": {
       question: tr(
@@ -491,6 +501,14 @@ const WRITING_CRITERIA = ["2.4.10", "3.1.3", "3.1.4", "3.1.5"];
 const MEDIA_CRITERIA = ["1.2.1", "1.2.2", "1.2.3", "1.2.5", "1.2.8"];
 /** コマを撮る動画の本数の上限と、撮る位置 (長さに対する割合) */
 const MAX_FRAMED_VIDEOS = 2;
+/** 達成基準ごとに、コマを撮る動画の種類。材料の media に入れる種類と同じにする */
+const FRAMED_KINDS: Record<string, MediaInfo["kind"][]> = {
+  "1.2.1": ["video-only"],
+  "1.2.2": ["video-with-audio-track"],
+  "1.2.3": ["video-with-audio-track"],
+  "1.2.5": ["video-with-audio-track"],
+  "1.2.8": ["video-with-audio-track", "video-only"],
+};
 const FRAME_POSITIONS = [0.1, 0.5, 0.9];
 
 export async function collectEvidence(options: EvidenceOptions): Promise<EvidenceResult> {
@@ -543,7 +561,7 @@ export async function collectEvidence(options: EvidenceOptions): Promise<Evidenc
         }
       : {};
     // 1.3.3 の候補は、検査と同じ関数で集める。名前でも対象を指しているかの判定が、要確認とずれないようにするため。
-    const sensory = wanted.includes("1.3.3") ? await page.evaluate(probeSensory) : { candidates: [], namedTargets: [], review: [] };
+    const sensory = wanted.includes("1.3.3") ? await page.evaluate(probeSensory) : { candidates: [], namedTargets: [], review: [], roleCounts: {} };
     // 行き先を比べるために開いた URL。開いたことを、材料と一緒に返す。
     let destinationsNote: { openedDestinations: string[]; note: string } | Record<string, never> = {};
     if (wantsLinks) {
@@ -593,6 +611,8 @@ export async function collectEvidence(options: EvidenceOptions): Promise<Evidenc
     );
     const mediaEvidence = (kinds: MediaInfo["kind"][]): Record<string, unknown> => ({
       media: report.media.filter((item) => kinds.includes(item.kind) || item.kind === "unknown"),
+      // 種類が違うので media から外した要素。ページにメディアがないわけではないことを、判断する側に伝える。
+      omittedByKind: report.media.filter((item) => !kinds.includes(item.kind) && item.kind !== "unknown").map((item) => ({ selector: item.selector, kind: item.kind })),
       embeddedPlayers: report.embeds,
       streams: report.streams,
       note: mediaNote,
@@ -760,7 +780,7 @@ export async function collectEvidence(options: EvidenceOptions): Promise<Evidenc
         })),
         note: formsNote,
       },
-      "1.3.3": { candidates: sensory.candidates, namedTargets: sensory.namedTargets },
+      "1.3.3": { candidates: sensory.candidates, namedTargets: sensory.namedTargets, roleCounts: sensory.roleCounts },
       "1.4.5": { images: raw.images, backgroundImages: raw.backgroundImages },
       "1.4.9": { images: raw.images, backgroundImages: raw.backgroundImages },
       "2.4.2": { title: raw.title, headings: raw.headings.slice(0, 5), textSample: raw.textSample, ...titleComparison },
@@ -838,7 +858,12 @@ export async function collectEvidence(options: EvidenceOptions): Promise<Evidenc
 
     // 動画の途中のコマ。焼き込みの字幕や、映像だけで伝えている内容を見るために付ける。
     if (options.screenshot !== false && options.mediaFrames !== false && wantsMedia) {
-      const videos = report.media.filter((item) => item.tag === "video" && item.kind !== "audio-only" && item.durationSeconds !== null).slice(0, MAX_FRAMED_VIDEOS);
+      // 求められた達成基準が対象にする種類の動画だけを撮る。対象外の動画のコマが、材料の media と食い違わないようにする。
+      const framedKinds = new Set<MediaInfo["kind"]>(["unknown"]);
+      for (const id of wanted) for (const kind of FRAMED_KINDS[id] ?? []) framedKinds.add(kind);
+      const videos = report.media
+        .filter((item) => item.tag === "video" && item.kind !== "audio-only" && framedKinds.has(item.kind) && item.durationSeconds !== null)
+        .slice(0, MAX_FRAMED_VIDEOS);
       for (const video of videos) {
         for (const fraction of FRAME_POSITIONS) {
           if (!(await seekMedia(page, video.selector, fraction))) break;
@@ -1174,10 +1199,22 @@ function collectRaw(language: "ja" | "en") {
       // 画像を含むリンクやボタン。画像に名前がなくても、部品に名前が付いていれば、利用者には部品の目的が伝わる。
       const control = el.closest("a, button, [role='link'], [role='button']");
       const named = control ? controlName(control) : null;
+      // 支援技術への伝わり方。hidden の画像の名前は読み上げられないので、name には入れず unexposedName に分けて入れる。
+      const tag = el.tagName.toLowerCase();
+      const exposure =
+        el.closest("[aria-hidden='true']") !== null
+          ? "hidden"
+          : role === "presentation" || role === "none" || el.getAttribute("alt") === ""
+            ? "decorative-by-author"
+            : (tag === "svg" || tag === "canvas") && !name && role !== "img"
+              ? "unnamed-svg-canvas"
+              : "exposed";
       return {
         selector: kikori.selector(el),
-        tag: el.tagName.toLowerCase(),
-        name: name || null,
+        tag,
+        exposure,
+        name: exposure === "hidden" ? null : name || null,
+        ...(exposure === "hidden" && name ? { unexposedName: name } : {}),
         alt: el.hasAttribute("alt") ? el.getAttribute("alt") : null,
         ariaLabel: el.getAttribute("aria-label"),
         // 支援技術から隠されている画像は、装飾として扱われる。名前があっても読み上げられない。
@@ -1417,6 +1454,18 @@ function collectRaw(language: "ja" | "en") {
     found.delete("");
     return found.size > 0 ? [...found] : null;
   };
+  /** 文脈になる要素の文字を、リンクの前後 80 字ずつの窓で切る。長い段落でも、リンクの周りの文が残るようにする。 */
+  const linkWindow = (container: HTMLElement | null, link: HTMLElement): string => {
+    if (!container) return "";
+    const whole = (container.innerText ?? "").replace(/\s+/g, " ").trim();
+    if (whole.length <= 160) return whole;
+    const own = (link.innerText ?? "").replace(/\s+/g, " ").trim();
+    const at = own ? whole.indexOf(own) : -1;
+    if (at < 0) return clean(whole, 160);
+    const start = Math.max(0, at - 80);
+    const end = Math.min(whole.length, at + own.length + 80);
+    return `${start > 0 ? "…" : ""}${whole.slice(start, end)}${end < whole.length ? "…" : ""}`;
+  };
   const links = visible<HTMLElement>("a[href], [role='link']", 80).map((a) => {
     const rawHref = a.getAttribute("href");
     let url: string | null = null;
@@ -1436,8 +1485,8 @@ function collectRaw(language: "ja" | "en") {
     // 文字がないリンクは、中の画像の代替テキスト (alt、aria-label、svg の title) を名前にする。
     const name = referencedText(a, "aria-labelledby") || clean(a.getAttribute("aria-label") ?? a.innerText ?? a.textContent) || contentText(a, { forAssistiveTech: true });
     // 文脈として認められるのは、同じ文、段落、リスト項目、表のセルと、それに結び付いた見出し。
-    const container = a.closest("p, li, td, th, dd, figcaption");
-    const context = clean((container as HTMLElement | null)?.innerText, 160);
+    const container = a.closest("p, li, td, th, dd, figcaption, [role='paragraph'], [role='listitem'], [role='cell'], [role='gridcell']") as HTMLElement | null;
+    const context = linkWindow(container, a);
     return {
       selector: kikori.selector(a),
       name,
