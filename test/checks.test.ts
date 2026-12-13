@@ -110,6 +110,17 @@ test("フォーカス: 別の要素へフォーカスを移す要素や、フォ
   assert.ok(!result.findings.some((f) => f.details?.technique === "F55"), "F55 の指摘を出さない");
 });
 
+test("フォーカス: 当て直してもまた外れるときだけ F55 にし、一度だけ外れたものや、無効になったか隠れたものは不適合にしない", async () => {
+  const result = await checkKeyboardFocus({ url: fixture("focus-drop-flaky.html") });
+  assert.deepEqual(result.data?.droppedFocus, ["#always"]);
+  assert.ok(has(result, "2.1.1", "fail", "#always"));
+  assert.ok(has(result, "3.2.1", "fail", "#always"));
+  for (const selector of ["#once", "#comes-back", "#disables", "#hides"]) {
+    assert.ok(!result.findings.some((f) => f.selector === selector && f.severity === "fail"), `${selector} を不適合にしない`);
+  }
+  assert.deepEqual([...(result.data?.droppedFocusNotRepeated as string[])].sort(), ["#comes-back", "#disables", "#hides", "#once"]);
+});
+
 test("フォーカス: キーボードで届かない操作部品を報告する", async () => {
   const result = await checkKeyboardFocus({ url: fixture("focus-bad.html") });
   assert.ok(has(result, "2.1.1", "fail", "#fake-button"));

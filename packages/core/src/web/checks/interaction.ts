@@ -744,19 +744,35 @@ async function probeHover(page: Page): Promise<{ findings: Finding[]; found: num
       }
     }, selector);
 
+  /** 部品の中心の位置を返す。setBaseline が true なら、その時点で見えている要素を基準として覚える。 */
+  const hoverTarget = (index: number, setBaseline: boolean): Promise<{ x: number; y: number } | null> =>
+    page.evaluate(
+      ([i, baseline]) => {
+        const store = (window as unknown as { __kikoriHover: { targets: Element[]; baseline: Set<Element>; visibleNow(): Set<Element> } }).__kikoriHover;
+        if (baseline) store.baseline = store.visibleNow();
+        const el = store.targets[i];
+        if (!el || !el.isConnected) return null;
+        const r = el.getBoundingClientRect();
+        return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+      },
+      [index, setBaseline] as const,
+    );
+
   let found = 0;
   for (let i = 0; i < total.picked; i++) {
     await page.mouse.move(0, 0);
     await page.waitForTimeout(60);
-    const box = await page.evaluate((index) => {
-      const store = (window as unknown as { __kikoriHover: { targets: Element[]; baseline: Set<Element>; visibleNow(): Set<Element> } }).__kikoriHover;
-      store.baseline = store.visibleNow();
+    const scrolled = await page.evaluate((index) => {
+      const store = (window as unknown as { __kikoriHover: { targets: Element[] } }).__kikoriHover;
       const el = store.targets[index];
-      if (!el || !el.isConnected) return null;
+      if (!el || !el.isConnected) return false;
       el.scrollIntoView({ block: "center", inline: "center" });
-      const r = el.getBoundingClientRect();
-      return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+      return true;
     }, i);
+    if (!scrolled) continue;
+    // スクロールで遅れて現れる内容 (画像の遅延読み込みなど) をホバーの内容と取り違えないよう、落ち着いてから基準を取る。
+    await page.waitForTimeout(100);
+    const box = await hoverTarget(i, true);
     if (!box) continue;
     await page.mouse.move(box.x, box.y);
     await page.waitForTimeout(250);
@@ -781,6 +797,15 @@ async function probeHover(page: Page): Promise<{ findings: Finding[]; found: num
     // ポインタを内容の上に置いたまま待っても、表示が続くか。時間がたつと消える内容は、ポインタを外すまで残る、という条件に合わない。
     const vanishedAfter = await waitWhileVisible(page, probe.content.selector, stillVisible);
     if (vanishedAfter !== null) {
+      // ホバーと関係なく切り替わった内容 (カルーセルや 1 回限りの通知など) かもしれない。ポインタを外してから同じ部品にもう一度載せ、
+      // 同じ内容がまた現れるときだけ、ホバーで現れて時間で消える内容とみなす。
+      await page.mouse.move(0, 0);
+      await page.waitForTimeout(60);
+      const again = await hoverTarget(i, false);
+      if (!again) continue;
+      await page.mouse.move(again.x, again.y);
+      await page.waitForTimeout(250);
+      if (!(await stillVisible(probe.content.selector))) continue;
       findings.push({
         sc: SC.hoverContent,
         severity: "fail",

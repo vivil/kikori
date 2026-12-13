@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Focus that leaves once, and focus that always leaves</title>
+<style>
+  body { font: 16px/1.5 sans-serif; margin: 2rem; }
+  button { display: inline-block; margin: 0.5rem; padding: 0.5rem; }
+  button:focus { outline: 3px solid #1d4a5c; outline-offset: 2px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Focus that leaves once, and focus that always leaves</h1>
+  <p><button id="always" type="button" onfocus="this.blur();">Always drops focus</button></p>
+  <p><button id="once" type="button">Drops focus the first time only</button></p>
+  <p><button id="comes-back" type="button">Drops focus and takes it back</button></p>
+  <p><button id="disables" type="button">Becomes disabled on focus</button></p>
+  <p><button id="hides" type="button">Hides itself on focus</button></p>
+  <p><button id="last" type="button">Keeps focus</button></p>
+</main>
+<script>
+  // 部品の作り直しなどで、最初の 1 回だけフォーカスが外れる。
+  const once = document.getElementById("once");
+  let first = true;
+  once.addEventListener("focus", () => { if (first) { first = false; once.blur(); } });
+  // 一瞬外れて、すぐに自分でフォーカスを取り戻す。
+  const back = document.getElementById("comes-back");
+  let returned = false;
+  back.addEventListener("focus", () => {
+    if (returned) return;
+    returned = true;
+    back.blur();
+    setTimeout(() => back.focus(), 60);
+  });
+  // フォーカスを受けると無効になる。無効な要素はフォーカスを保てない。
+  const disables = document.getElementById("disables");
+  disables.addEventListener("focus", () => { disables.disabled = true; });
+  // フォーカスを受けると見えなくなる。
+  const hides = document.getElementById("hides");
+  hides.addEventListener("focus", () => { hides.style.visibility = "hidden"; hides.blur(); });
+</script>
+</body>
+</html>

@@ -25,6 +25,12 @@ test("操作: ポインタを載せたままでも時間で消えるホバーの
   assert.ok(!result.findings.some((f) => f.sc.id === "1.4.13" && f.severity === "fail" && f.selector === "#steady"));
 });
 
+test("操作: 一度だけ現れて消えた内容は 1.4.13 の不適合にせず、載せるたびに時間で消える内容は不適合にする", async () => {
+  const result = await checkInteraction({ url: fixture("hover-oneshot.html") });
+  assert.ok(!result.findings.some((f) => f.sc.id === "1.4.13" && f.severity === "fail" && f.selector === "#oneshot"), "1 回限りの通知を不適合にしない");
+  assert.equal(result.findings.find((f) => f.sc.id === "1.4.13" && f.selector === "#timed")?.severity, "fail");
+});
+
 test("操作: pointer のイベントと touch-action で作ったスワイプを、2.5.1 の要確認にし、近くのボタンを候補として書く", async () => {
   const result = await checkInteraction({ url: fixture("swipe-gallery.html") });
   const gestures = result.findings.filter((f) => f.sc.id === "2.5.1");

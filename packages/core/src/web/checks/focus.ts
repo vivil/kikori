@@ -100,6 +100,8 @@ export async function checkKeyboardFocus(options: FocusOptions): Promise<CheckRe
     /** sequence の各要素の、ページ内で記憶している番号 */
     const indexes: number[] = [];
     const dropped = new Set<string>();
+    /** フォーカスを一度手放したが、確かめ直すと手放す作りとは言えなかった要素 (フォーカスが戻った、当て直すと留まった、取り除かれた、無効になった)。不適合にしない。 */
+    const notRepeated = new Set<string>();
     const startUrl = withoutHash(page.url());
     // フォーカスの処理でページが別の文書へ移ると、移った先では検査を続けられない。移動は止めて、あとで指摘にする。
     const hold = await holdNavigations(page);
@@ -139,7 +141,7 @@ export async function checkKeyboardFocus(options: FocusOptions): Promise<CheckRe
         summary: summarize(findings),
         findings,
         checked,
-        data: { completedCycle: false, focusableCount: sequence.length, sequence, droppedFocus: [...dropped] },
+        data: { completedCycle: false, focusableCount: sequence.length, sequence, droppedFocus: [...dropped], ...(notRepeated.size > 0 ? { droppedFocusNotRepeated: [...notRepeated] } : {}) },
         notes,
       };
     };
@@ -265,9 +267,15 @@ export async function checkKeyboardFocus(options: FocusOptions): Promise<CheckRe
               break;
             }
             // 要素がフォーカスを受けた直後に外した。ブラウザは外れた位置から次の Tab を続けるので、走査は止めない。
-            if (!dropped.has(lost.selector)) {
-              dropped.add(lost.selector);
-              if (dropped.size <= MAX_REPORTED) findings.push(...droppedFocusFindings(lost));
+            // 1 回見ただけでは、部品の作り直しなどで一瞬外れただけのこともある。もう一度フォーカスを当てて、また外れるときだけ不適合にする。
+            if (!dropped.has(lost.selector) && !notRepeated.has(lost.selector)) {
+              const verdict = await page.evaluate(confirmDroppedFocus, DROP_CONFIRM_MS).catch(() => "unclear" as const);
+              if (verdict === "repeated") {
+                dropped.add(lost.selector);
+                if (dropped.size <= MAX_REPORTED) findings.push(...droppedFocusFindings(lost));
+              } else {
+                notRepeated.add(lost.selector);
+              }
             }
             continue;
           }
@@ -433,7 +441,7 @@ export async function checkKeyboardFocus(options: FocusOptions): Promise<CheckRe
         summary: summarize(findings),
         findings,
         checked: ["2.1.1", "2.1.2", "2.4.3", "2.4.7", "2.4.11", "2.4.12", "2.4.13", "3.2.1"],
-        data: { completedCycle: completed, focusableCount: sequence.length, sequence, droppedFocus: [...dropped] },
+        data: { completedCycle: completed, focusableCount: sequence.length, sequence, droppedFocus: [...dropped], ...(notRepeated.size > 0 ? { droppedFocusNotRepeated: [...notRepeated] } : {}) },
         ...(notes.length > 0 ? { notes } : {}),
       };
     };
@@ -799,6 +807,36 @@ function focusJumpFinding(jump: FocusJump, step: number, titleBefore: string, ti
         ),
     details: { tabCount: step, trigger: "focus-jump", from: jump.from.selector, to: jump.to.selector, removed: jump.removed, intoDialog: jump.intoDialog, ...(titleAfter !== titleBefore ? { titleBefore, titleAfter } : {}) },
   };
+}
+
+/** フォーカスが外れたあと、戻ってこないかを待つ時間と、当て直したあとに外れるかを待つ時間 */
+const DROP_CONFIRM_MS = 80;
+
+/**
+ * ブラウザ側で実行する。フォーカスを受けてすぐ手放した要素が、本当にフォーカスを手放す作りかを確かめる。
+ * - 少し待つ間にフォーカスが戻れば、一瞬外れただけとみなす ("returned")。
+ * - 要素が取り除かれた、見えなくなった、無効になったときは、フォーカスを保てなくて当然なので、決めない ("unclear")。
+ * - もう一度フォーカスを当てて、また外れたら "repeated"。留まったら "stayed"。
+ */
+async function confirmDroppedFocus(waitMs: number): Promise<"repeated" | "stayed" | "returned" | "unclear"> {
+  const pause = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, waitMs));
+  const log = window.__kikoriFocusin ?? [];
+  let el: Element | null = null;
+  for (let i = log.length - 1; i >= 0; i--) {
+    const candidate = log[i];
+    if (candidate && candidate.isConnected && candidate !== document.body && candidate !== document.documentElement && candidate !== document.activeElement) {
+      el = candidate;
+      break;
+    }
+  }
+  if (!el) return "unclear";
+  await pause();
+  const now = document.activeElement;
+  if (now && now !== document.body && now !== document.documentElement) return "returned";
+  if (!el.isConnected || !window.__kikori.isVisible(el) || el.matches(":disabled")) return "unclear";
+  (el as HTMLElement).focus();
+  await pause();
+  return document.activeElement === el ? "stayed" : "repeated";
 }
 
 /** ブラウザ側で実行する。直前の Tab でフォーカスを受け、もう手放している要素があれば、その情報を返す。 */
