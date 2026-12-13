@@ -90,6 +90,18 @@ before(async () => {
       res.write("#EXTM3U\n");
       return;
     }
+    if (path === "/mixed") {
+      // 映像だけの動画、隠れた動画、音声つきの動画。1.2.2 では、種類の違う動画を omittedByKind に回し、コマも撮らない。
+      res.writeHead(200, { "content-type": TYPES[".html"] });
+      res.end(
+        html(
+          `<video id="quiet" controls width="160" height="90" src="/media/video-only.webm"></video>
+           <video id="hidden" controls width="160" height="90" style="display:none" src="/media/av.webm"></video>
+           <video id="bare" width="160" height="90" src="/media/av.webm"></video>`,
+        ),
+      );
+      return;
+    }
     if (path === "/plain") {
       res.writeHead(200, { "content-type": TYPES[".html"] });
       res.end(html("<p>文章だけのページです。</p>"));
@@ -599,4 +611,21 @@ test("メディア: 手がかりのあるライブ配信は、手がかりを添
     ["1.2.4", "review", "#venue", "media-stream"],
   ]);
   assert.ok(!check.inapplicable?.includes("1.2.4") && !check.inapplicable?.includes("1.2.9"));
+});
+
+test("メディア: 種類で外した要素を omittedByKind に残し、見えているか、利用者が再生を始められるかを返す", async () => {
+  const result = await collectEvidence({ url: `${base}/mixed`, criteria: ["1.2.2"] });
+  const evidence = result.items.find((i) => i.id === "1.2.2")!.evidence;
+  assert.deepEqual(evidence.omittedByKind, [{ selector: "#quiet", kind: "video-only" }]);
+  const media = Object.fromEntries((evidence.media as MediaInfo[]).map((m) => [m.selector, m]));
+  assert.deepEqual([media["#hidden"]!.rendered, media["#hidden"]!.visible, media["#hidden"]!.userCanStart], [false, false, false]);
+  // controls も autoplay もない動画は、ページの部品では再生を始められない。
+  assert.deepEqual([media["#bare"]!.visible, media["#bare"]!.userCanStart, media["#bare"]!.size], [true, false, "160x90"]);
+  // コマは、1.2.2 の対象になる音声つきの動画だけから撮る。映像だけの #quiet は撮らない。
+  assert.ok(result.screenshots.length > 1);
+  assert.ok(result.screenshots.slice(1).every((shot) => !shot.description.includes("#quiet")));
+
+  const quiet = await collectEvidence({ url: `${base}/mixed`, criteria: ["1.2.1"], screenshot: false });
+  const only = quiet.items.find((i) => i.id === "1.2.1")!.evidence;
+  assert.deepEqual((only.media as MediaInfo[]).map((m) => [m.selector, m.visible, m.userCanStart]), [["#quiet", true, true]]);
 });

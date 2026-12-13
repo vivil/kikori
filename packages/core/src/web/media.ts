@@ -69,6 +69,17 @@ export interface MediaInfo {
   muted: boolean;
   loop: boolean;
   controls: boolean;
+  /** 要素に表示の箱があるか (幅と高さがあり、display が none でない)。音声の要素は、controls がなければ箱を持たない */
+  rendered?: boolean;
+  /** 画面に見えているか (rendered で、visibility や透明度で隠されていない) */
+  visible?: boolean;
+  /** 表示の大きさ (幅x高さ、px) */
+  size?: string;
+  /**
+   * 利用者がページの部品で再生を始められるか。autoplay か、見えている controls があるとき true。
+   * スクリプトで再生する独自のボタンは見ていないので、false でも再生の手段がないとは限らない。
+   */
+  userCanStart?: boolean;
   tracks: MediaTrack[];
   /** 近くにある、書き起こしや代替らしいリンクと文章 */
   alternatives: MediaAlternative[];
@@ -369,7 +380,14 @@ export async function seekMedia(page: Page, selector: string, fraction: number):
         el.currentTime = el.duration * at;
         setTimeout(done, 3000);
       });
-      // 動かした先のコマが描かれるのを待つ。
+      // 動かした先のコマが描かれるのを待つ。動画では、そのコマが合成されたことを requestVideoFrameCallback で確かめる。
+      const video = el as HTMLVideoElement & { requestVideoFrameCallback?: (callback: () => void) => number };
+      if (typeof video.requestVideoFrameCallback === "function") {
+        await new Promise<void>((resolve) => {
+          video.requestVideoFrameCallback!(() => resolve());
+          setTimeout(resolve, 1000);
+        });
+      }
       await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
       return true;
     },
@@ -569,6 +587,9 @@ async function collectMedia({ limit, only }: { limit: number; only: string[] | n
   const targets = Array.from(document.querySelectorAll<HTMLMediaElement>("video, audio")).filter((el) => wanted === null || wanted.includes(el));
   for (const el of targets.slice(0, limit)) {
     const tag = el.tagName.toLowerCase() as "video" | "audio";
+    const box = el.getBoundingClientRect();
+    const rendered = box.width > 0 && box.height > 0 && getComputedStyle(el).display !== "none";
+    const shown = rendered && kikori.isVisible(el);
     const base = {
       selector: kikori.selector(el),
       tag,
@@ -576,6 +597,10 @@ async function collectMedia({ limit, only }: { limit: number; only: string[] | n
       muted: el.muted,
       loop: el.loop,
       controls: el.controls,
+      rendered,
+      visible: shown,
+      size: `${Math.round(box.width)}x${Math.round(box.height)}`,
+      userCanStart: el.autoplay || (el.controls && shown),
       ...alternativesNear(el),
     };
     if (mediaNear(el).length > 0) neighbours.set(base.selector, mediaNear(el));

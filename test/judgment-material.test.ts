@@ -26,6 +26,20 @@ const contact = (section: string): string =>
 const filler = "The office is open on weekdays and closed on public holidays. ".repeat(8);
 
 const pages: Record<string, string> = {
+  "/exposure": page(`
+    <img id="shown" src="${gif}" width="40" height="40" alt="Map of the park">
+    <img id="empty" src="${gif}" width="40" height="40" alt="">
+    <img id="none-role" src="${gif}" width="40" height="40" role="none" alt="Logo">
+    <span aria-hidden="true"><img id="tucked" src="${gif}" width="40" height="40" alt="Opening hours"></span>
+    <svg id="bare-svg" width="40" height="40"><circle cx="20" cy="20" r="18"></circle></svg>
+    <svg id="named-svg" role="img" aria-label="Star" width="40" height="40"><circle cx="20" cy="20" r="18"></circle></svg>`),
+  "/div-context": page(`
+    <div><a id="wai" href="#wai-page">Read more</a> about the W3C WAI</div>
+    <div id="wrapper">Latest news <a id="wrapped" href="#n">Read more</a><p>Another paragraph about something else.</p></div>
+    <div><span><a id="bare" href="#b">Read more</a></span></div>`),
+  "/window": page(`
+    <p id="long">${"Earlier sentences that are far from the link. ".repeat(6)}Read the <a id="far" href="#x">annual report</a> for this year.${" Later sentences that are also far from the link.".repeat(6)}</p>
+    <div role="listitem">Prices for 2026: <a id="in-item" href="#y">details</a></div>`),
   "/same": page(`<p><a id="a" href="/about/contact">Contact us</a> and <a id="b" href="/careers/contact">Contact us</a></p>`),
   "/about/contact": contact("About"),
   "/careers/contact": contact("Careers"),
@@ -147,7 +161,7 @@ test("判断材料: 本当に行き先の違う同じ文言のリンクは、抜
     }
     // 文字の違いだけでは不適合にしないことと、決められないときの答えを、問いに書く。
     assert.match(item.failWhen ?? "", /wording-differs/);
-    assert.match(item.failWhen ?? "", /同じ事実/);
+    assert.match(item.failWhen ?? "", /利用者が得る情報が同じ/);
     assert.match(item.unsureWhen ?? "", /mainContent/);
     assert.match((item.evidence as { note: string }).note, /wording-differs/);
   }
@@ -255,4 +269,41 @@ test("判断材料: 見出しとラベルの文字に、中の画像の代替テ
   const plain = await collectEvidence({ url: `${origin}/plain-headings`, criteria: ["2.4.6"], screenshot: false });
   assert.deepEqual(Object.keys(plain.items[0]!.evidence), ["headings", "labels"]);
   assert.deepEqual((plain.items[0]!.evidence.headings as Heading[]).map(({ selector: _selector, following: _following, ...rest }) => rest), [{ level: "1", text: "Plain" }]);
+});
+
+test("判断材料: 画像が支援技術に届いているかを exposure で伝え、隠れた画像の代替テキストは name に入れない", async () => {
+  const result = await collectEvidence({ url: `${origin}/exposure`, criteria: ["1.1.1"], screenshot: false });
+  const item = result.items[0]!;
+  type Image = { selector: string; exposure: string; name: string | null; unexposedName?: string };
+  const images = Object.fromEntries((item.evidence.images as Image[]).map((image) => [image.selector, image]));
+  assert.deepEqual([images["#shown"]!.exposure, images["#shown"]!.name], ["exposed", "Map of the park"]);
+  assert.equal(images["#empty"]!.exposure, "decorative-by-author");
+  assert.equal(images["#none-role"]!.exposure, "decorative-by-author");
+  assert.deepEqual([images["#tucked"]!.exposure, images["#tucked"]!.name, images["#tucked"]!.unexposedName], ["hidden", null, "Opening hours"]);
+  assert.equal(images["#bare-svg"]!.exposure, "unnamed-svg-canvas");
+  assert.deepEqual([images["#named-svg"]!.exposure, images["#named-svg"]!.name], ["exposed", "Star"]);
+  assert.match(item.failWhen ?? "", /exposure/);
+});
+
+test("判断材料: リンクの context は、リンクの前後の窓で切り、listitem の役割を持つ要素も入れ物として読む", async () => {
+  const result = await collectEvidence({ url: `${origin}/window`, criteria: ["2.4.4"], screenshot: false });
+  type Link = { selector: string; context?: string | null };
+  const links = Object.fromEntries((result.items[0]!.evidence.links as Link[]).map((link) => [link.selector, link]));
+  const far = links["#far"]!.context ?? "";
+  assert.match(far, /Read the annual report for this year/);
+  assert.ok(far.startsWith("…") && far.endsWith("…"), far);
+  assert.ok(far.length < 200, String(far.length));
+  assert.match(links["#in-item"]!.context ?? "", /Prices for 2026/);
+  assert.match(result.items[0]!.failWhen ?? "", /href/);
+});
+
+test("判断材料: 段落の要素がないときは、文字を持つ末端の div をリンクの入れ物として読む", async () => {
+  const result = await collectEvidence({ url: `${origin}/div-context`, criteria: ["2.4.4"], screenshot: false });
+  type Link = { selector: string; context?: string | null };
+  const links = Object.fromEntries((result.items[0]!.evidence.links as Link[]).map((link) => [link.selector, link]));
+  assert.equal(links["#wai"]!.context, "Read more about the W3C WAI");
+  // 中に別の段落を含む囲みは、入れ物にしない。別の段落の文字が文脈に入るため。
+  assert.equal(links["#wrapped"]!.context ?? null, null);
+  // リンクのほかに文字のない囲みも、入れ物にしない。
+  assert.equal(links["#bare"]!.context ?? null, null);
 });

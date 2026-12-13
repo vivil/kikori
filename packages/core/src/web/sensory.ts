@@ -22,6 +22,11 @@ export interface SensoryReport {
    */
   review: SensoryCandidate[];
   namedTargets: SensoryTarget[];
+  /**
+   * 見えている対象の、役割ごとの数。「ボタン」「ナビゲーション」のような役割の語で対象を 1 つに絞れるかを見るのに使う。
+   * namedTargets と違い、40 件で切らずに数える。
+   */
+  roleCounts: Record<string, number>;
 }
 
 /**
@@ -71,6 +76,23 @@ export function probeSensory(): SensoryReport {
   // 判断材料の namedTargets と同じく、見えているもののうち先頭の 40 件。
   const targets = Array.from(document.querySelectorAll<HTMLElement>(TARGETS)).filter((el) => kikori.isVisible(el)).slice(0, 40);
   const namedTargets = targets.map((el) => ({ kind: el.getAttribute("role") ?? el.tagName.toLowerCase(), name: targetName(el) }));
+  // 役割の語と結び付けやすいように、要素の名前と role をまとめて数える。
+  const roleOf = (el: HTMLElement): string => {
+    const role = el.getAttribute("role");
+    if (role) return role;
+    const tag = el.tagName.toLowerCase();
+    if (tag === "a") return "link";
+    if (tag === "nav") return "navigation";
+    if (tag === "input") return "button";
+    if (/^h[1-6]$/.test(tag)) return "heading";
+    return tag;
+  };
+  const roleCounts: Record<string, number> = {};
+  for (const el of document.querySelectorAll<HTMLElement>(TARGETS)) {
+    if (!kikori.isVisible(el)) continue;
+    const role = roleOf(el);
+    roleCounts[role] = (roleCounts[role] ?? 0) + 1;
+  }
 
   const reliableName = (name: string): boolean => {
     if (!name) return false;
@@ -104,7 +126,7 @@ export function probeSensory(): SensoryReport {
     candidates.push(item);
     if (!namesTarget(el, own)) review.push(item);
   }
-  return { candidates, review, namedTargets };
+  return { candidates, review, namedTargets, roleCounts };
 }
 
 /** 1.3.3 の要確認。不適合にはしない。感覚的な特徴だけで対象を示しているかは、人が文章を見て決める。 */
