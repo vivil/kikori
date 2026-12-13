@@ -238,6 +238,17 @@ test("時間制限: 時計を進めて、スクリプトによる移動と時間
   assert.deepEqual([quiet.findings, quiet.needsJudgment, quiet.data?.events, quiet.data?.advancedSeconds], [[], undefined, [], 7200]);
 });
 
+test("時間制限: 1 秒ごとに進むカウントダウンも最後まで進め、役割 alert の知らせを記録する", async () => {
+  const result = await checkTimeLimits({ url: fixture("time-limit-countdown.html") });
+  const events = (result.data?.events ?? []) as TimeEvent[];
+  // 知らせは 15 秒の時点で出て、20 秒の時点で移動する。どちらも、20 秒まで進めた刻みの中で記録される。
+  assert.deepEqual(events.map((event) => [event.kind, event.withinSeconds]).sort(), [
+    ["navigation", 20],
+    ["notice", 20],
+  ]);
+  assert.match(events.find((event) => event.kind === "notice")!.detail, /released soon/);
+});
+
 test("時間制限と音声の制御: 判断材料を返し、監査では要確認になる", async () => {
   const evidence = await collectEvidence({ url: fixture("time-limit.html"), screenshot: false });
   const limits = evidence.items.find((item) => item.id === "2.2.1");
@@ -257,7 +268,7 @@ test("時間制限と音声の制御: 判断材料を返し、監査では要確
   assert.ok(audit.results.some((result) => result.check === "time_limits"));
 });
 
-test("時間制限と閃光: 有効にしていなければ、時計は進めず、速い明滅は測らずに要確認にする", async () => {
+test("時間制限: 有効にしていなければ、時計は進めない。閃光は既定で測る", async () => {
   setWebSettings({ ...original, experimental: [] });
   try {
     const audit = await auditPage({ url: fixture("time-limit.html"), motion: false });
@@ -266,9 +277,11 @@ test("時間制限と閃光: 有効にしていなければ、時計は進めず
     assert.deepEqual(evidence.items, []);
     const flashes = (await checkInteraction({ url: fixture("flash-bad.html") })).findings.filter((f) => f.sc.id === "2.3.1");
     assert.ok(flashes.length > 0);
-    assert.ok(flashes.every((f) => f.severity === "review" && f.details?.flashesPerSecond === undefined));
-    // スクリプトによる明滅も、測らない。
-    assert.deepEqual((await checkInteraction({ url: fixture("flash-script-bad.html") })).findings.filter((f) => f.sc.id === "2.3.1"), []);
+    // 閃光は既定で測る。flashes の名前がなくても、明滅の回数を測って不適合にする。
+    assert.ok(flashes.some((f) => f.severity === "fail"));
+    // スクリプトによる明滅も測る。
+    const scripted = (await checkInteraction({ url: fixture("flash-script-bad.html") })).findings.filter((f) => f.sc.id === "2.3.1");
+    assert.ok(scripted.some((f) => f.severity === "fail"));
   } finally {
     setWebSettings({ ...original, experimental: ["time-limits", "flashes", "media"] });
   }

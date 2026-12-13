@@ -135,6 +135,40 @@ test("操作のあと: ダイアログでは、フォーカスの移り方を見
   assert.equal(stateOf(data, "#window-button").outcome, "navigated");
 });
 
+test("操作のあと: 隠れたダイアログがあれば宣言のないボタンも押し、開いた中のスイッチの状態を見る", async () => {
+  const result = await checkStates({ url: fixture("states-undeclared.html") });
+  const data = result.data as Data;
+  const pressed = data.states.map((state) => state.selector).join("\n");
+
+  // 隠れたダイアログがあるので、宣言のないボタンも押す。押したことは kind で分かる。
+  const dates = stateOf(data, "#dates");
+  assert.equal(dates.kind, "undeclared");
+  assert.equal(dates.outcome, "opened");
+  assert.equal(dates.dialog?.focusInside, false);
+  const focus = result.findings.find((finding) => finding.sc.id === "2.4.3" && /配送日を確かめる/.test(finding.message));
+  assert.ok(focus, "フォーカスが中へ移らないダイアログが報告されていない");
+  assert.equal(focus.severity, "review");
+
+  // 削除を思わせる名前のボタンと、送信ボタンは押さない。
+  for (const id of ["#delete", "#save"]) assert.ok(!pressed.includes(id), `${id} を押している`);
+  assert.match((result.notes ?? []).join("\n"), /開閉の宣言がないボタンも 1 個押しました/);
+
+  // 開いた中のスイッチを押し、見た目だけが変わって aria-checked が変わらないものを要確認にする。
+  const prefs = stateOf(data, "#prefs");
+  const switches = prefs.switches ?? [];
+  assert.deepEqual(
+    switches.map((one) => [one.name, one.before, one.after, one.lookChanged]),
+    [
+      ["メール", "false", "false", true],
+      ["SMS", "false", "true", true],
+    ],
+  );
+  const stale = result.findings.filter((finding) => finding.sc.id === "4.1.2" && /aria-checked は false のまま/.test(finding.message));
+  assert.equal(stale.length, 1);
+  assert.equal(stale[0]?.severity, "review");
+  assert.match(stale[0]?.selector ?? "", /sw-stale/);
+});
+
 test("操作のあと: 記録から決めるのは要確認までで、開かなかった部品には何も言わない", () => {
   const skipped = { "risky-name": 0, toggle: 0, link: 0, submit: 0, "not-a-button": 0, disabled: 0, hidden: 0, "same-group": 0, "over-limit": 0 };
   const state = (overrides: Partial<StateReport>): StateReport => ({ selector: "#b", name: "部品", kind: "disclosure", outcome: "opened", stateChanged: true, revealed: [{ selector: "#p", role: "div", text: "" }], requests: [], findings: [], ...overrides });

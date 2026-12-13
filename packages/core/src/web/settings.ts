@@ -32,10 +32,12 @@ export interface WebSettings {
  * - media: 動画と音声の字幕、音声解説、代替の判断材料 (1.2.1、1.2.2、1.2.3、1.2.5、1.4.2)
  * - form-errors: フォームを誤った内容で送信して、エラーの示し方を調べる (3.3.1、3.3.3、3.3.4、4.1.3)
  * - time-limits: 時計を進めて、スクリプトによる時間制限を探す (2.2.1)
- * - flashes: 宣言されたアニメーションと、画面に描かれたコマから、明滅を測る (2.3.1)
+ * - flashes: 既定の検査になったので、指定しても何も変わらない。以前の設定がエラーにならないよう、名前だけ受け付ける
  * - interaction-motion: スクロールとホバーで始まる動きが、動きを減らす設定で止まるかを調べる (2.3.3)
  * - ja-reading: 日本語の文章で、スクリーンリーダーが誤って読みそうな箇所を探す (1.3.2、3.1.6)
- * - states: 開閉を宣言している部品を押して、現れた内容を調べる (4.1.2、2.4.3 と、axe が調べる達成基準)
+ * - states: 開閉を宣言している部品を押して、現れた内容を調べる (4.1.2、2.4.3 と、axe が調べる達成基準)。
+ *   実験的な検査ではなくなり、--states で有効にする。ここに名前を残すのは、内部で有効かどうかを持つためと、
+ *   --experimental states を次のメジャーバージョンまで受け付けるため。
  * - extra-reviews: 既定の検査が見ていない形を調べて、要確認として返す (4.1.2、2.1.1、1.3.1、2.2.2、2.1.4)
  * - site-scope: 検査する URL の候補を集め、決まった URL だけを 1 つずつ検査して、URL ごとの結果を返す
  */
@@ -53,6 +55,56 @@ export function getWebSettings(): WebSettings {
 
 export function setWebSettings(settings: WebSettings): void {
   current = settings;
+}
+
+/**
+ * 実験的な検査から外れ、専用のオプションで有効にするようになった検査と、そのオプション。
+ * ページを操作するので既定では動かさず、指定したときだけ動かす。
+ * --experimental でも受け付けるが、次のメジャーバージョン (1.0.0) で受け付けなくなる。
+ */
+export const PROMOTED: Partial<Record<Experimental, string>> = { states: "--states" };
+
+/** その検査を有効にするオプションの書き方。 */
+export function enableOption(name: Experimental): string {
+  return PROMOTED[name] ?? `--experimental ${name}`;
+}
+
+/**
+ * --experimental で指定された名前のうち、専用のオプションに移ったものについての知らせ。
+ * ほかの起動時の文面と同じく、--lang の言語で書く。
+ * 標準エラーは MCP クライアントの AI からは見えないことが多いので、同じ文をツールの応答にも添える。
+ * AI が利用者に設定の変え方を伝えられるよう、何をどう書き換えるかまで書く。
+ * 作業の途中で割り込まないよう、利用者の依頼に答え終えたところで伝えるよう頼む。
+ */
+export function promotedNotices(names: string[], lang: "ja" | "en"): string[] {
+  return names
+    .filter((name) => name in PROMOTED)
+    .map((name) => {
+      const option = PROMOTED[name as Experimental]!;
+      const env = `KIKORI_${name.toUpperCase().replace(/-/g, "_")}=1`;
+      return lang === "ja"
+        ? `kikori の設定についての知らせ (利用者の依頼に答え終えたら、その返答の最後で利用者に伝えてください): このサーバーは「--experimental ${name}」(または ${name} を含む KIKORI_EXPERIMENTAL) で起動されています。` +
+            `${name} は実験的な検査ではなくなり、「${option}」(または ${env}) で有効にするようになりました。` +
+            `「--experimental ${name}」はまだ動きますが、kikori 1.0.0 で使えなくなります。` +
+            `MCP クライアントの設定にある kikori の項目で、--experimental (または KIKORI_EXPERIMENTAL) から ${name} を外し、「${option}」(または ${env}) を足すよう伝えてください。` +
+            `この検査の結果には影響しません。`
+        : `kikori configuration notice (when you have finished the user's request, mention this to the user at the end of your reply): this server was started with "--experimental ${name}" (or KIKORI_EXPERIMENTAL containing "${name}"). ` +
+            `"${name}" is no longer experimental and is now turned on with "${option}" (or ${env}). ` +
+            `"--experimental ${name}" still works for now, but it will stop working in kikori 1.0.0. ` +
+            `Tell the user to update the kikori server entry in their MCP client configuration: remove "${name}" from --experimental (or KIKORI_EXPERIMENTAL) and add "${option}" (or ${env}). ` +
+            `The results of this audit are not affected.`;
+    });
+}
+
+let notices: string[] = [];
+
+/** 起動時の設定についての知らせを覚える。ツールの応答とサーバーの説明に添える。 */
+export function setConfigNotices(list: string[]): void {
+  notices = [...list];
+}
+
+export function configNotices(): string[] {
+  return notices;
 }
 
 /** 実験的な機能が、起動時に有効にされているか。 */

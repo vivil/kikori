@@ -99,6 +99,7 @@ async function kikori(url, entry) {
       status: row.status,
       outcome: row.status === "fail" ? "fail" : row.status === "review" ? "review" : row.status === "needs_judgment" ? "judgment" : "none",
       checkedBy: row.checkedBy,
+      seconds: Math.round(result.durationMs / 100) / 10,
       finding: first ? { severity: first.severity, selector: first.selector, message: first.message } : undefined,
       notes: result.notes?.length ? result.notes : undefined,
     };
@@ -151,12 +152,18 @@ const data = {
 };
 // Pages whose expected outcome reviewers can disagree on are listed, but left out of the totals.
 data.totals = totals(data.cases.filter((entry) => !entry.disputed));
+data.timing = timing(data.cases);
 writeFileSync(path.join(out, "operated-results.json"), `${JSON.stringify(data, null, 2)}\n`);
 writeFileSync(path.join(out, "operated-results.md"), report(data));
 console.log(JSON.stringify(data.totals, null, 2));
 process.exit(0);
 
 /** Counts per tool. On a page expected to fail: reported, flagged for review, asked for a judgment, or missed. */
+function timingLine(timing) {
+  const part = (name, t) => (t ? `${name}: median ${t.median} s, longest ${t.max} s` : `${name}: not recorded`);
+  return `Time for one \`audit_page\` call, in seconds (${part("kikori", timing?.kikori)}; ${part("kikori + experimental checks", timing?.experimental)}). ${jobs} pages were audited at the same time, so a page audited alone takes less.`;
+}
+
 function totals(list) {
   const count = (tool, subset) => {
     const failing = subset.filter((entry) => entry.expected === "fail");
@@ -182,6 +189,18 @@ function totals(list) {
     all: Object.fromEntries(tools.map((tool) => [tool, count(tool, list)])),
     byCriterion: Object.fromEntries(criteria.map((criterion) => [criterion, Object.fromEntries(tools.map((tool) => [tool, count(tool, list.filter((entry) => entry.criterion === criterion))]))])),
   };
+}
+
+/** How long one audit_page call took, per configuration, over every page that finished. */
+function timing(list) {
+  const of = (tool) => {
+    const seconds = list.map((entry) => entry[tool].seconds).filter((value) => typeof value === "number").sort((a, b) => a - b);
+    if (seconds.length === 0) return null;
+    const middle = Math.floor(seconds.length / 2);
+    const median = seconds.length % 2 === 1 ? seconds[middle] : Math.round(((seconds[middle - 1] + seconds[middle]) / 2) * 10) / 10;
+    return { pages: seconds.length, median, max: seconds[seconds.length - 1] };
+  };
+  return { kikori: of("kikori"), experimental: of("experimental") };
 }
 
 function report(data) {
@@ -235,6 +254,8 @@ ${TOOLS.map(([tool, name]) => {
   const t = all[tool];
   return `| ${name} | ${t.reported} (${percent(t.reported, fail)}) | ${surfaced(t)} (${percent(surfaced(t), fail)}) | ${t.judgment} (${percent(t.judgment, fail)}) | ${t.missed} (${percent(t.missed, fail)}) | ${t.falseAlarms} |`;
 }).join("\n")}
+
+${timingLine(data.timing)}
 
 "Flagged" means the tool pointed at the place and left the decision to a person. "Asks for a judgment" means kikori found no failure by itself and returned the criterion as \`needs_judgment\`, which hands the page to a model or a person without pointing at a place. Neither counts as right or wrong. The model's judgment was not measured here.
 

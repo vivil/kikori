@@ -5,7 +5,7 @@ import type { AddressInfo } from "node:net";
 import { after, before, test } from "node:test";
 import { auditPage, summarizeCriteria, type AuditResult, type CriterionRow } from "../packages/core/src/web/checks/audit.js";
 import { checkInteraction } from "../packages/core/src/web/checks/interaction.js";
-import { EXPERIMENTAL, getWebSettings, setWebSettings, type Experimental } from "../packages/core/src/web/settings.js";
+import { enableOption, EXPERIMENTAL, getWebSettings, setWebSettings, type Experimental } from "../packages/core/src/web/settings.js";
 import type { CheckResult } from "../packages/core/src/types.js";
 import { configure, getSettings } from "../src/config.js";
 
@@ -41,7 +41,7 @@ after(() => {
 
 const row = (result: AuditResult, id: string): CriterionRow => result.criteria.find((c) => c.id === id)!;
 /** 補足が、その実験的な検査の名前を挙げているか */
-const names = (result: AuditResult, id: string, feature: Experimental): boolean => (row(result, id).note ?? "").includes(`--experimental ${feature}`);
+const names = (result: AuditResult, id: string, feature: Experimental): boolean => (row(result, id).note ?? "").includes(`(${enableOption(feature)})`);
 /** 補足が実験的な検査を挙げている達成基準の番号 */
 const hinted = (result: AuditResult): string[] => result.criteria.filter((c) => (c.note ?? "").includes("--experimental")).map((c) => c.id);
 
@@ -56,14 +56,14 @@ async function withExperimental<T>(experimental: Experimental[], run: () => Prom
   }
 }
 
-test("スクリプトのあるページでは、明滅を測っていない 2.3.1 を「問題なし」にせず、flashes で調べられると伝える", async () => {
+test("スクリプトによる明滅は、既定で画面に描かれたコマから測り、2.3.1 の不適合にする", async () => {
   const result = await auditPage({ url: `${base}flash-script-bad.html`, level: "AAA" });
-  assert.equal(row(result, "2.3.1").status, "manual");
-  assert.ok(names(result, "2.3.1", "flashes"));
+  assert.equal(row(result, "2.3.1").status, "fail");
+  assert.ok(!names(result, "2.3.1", "flashes"));
 
   const interaction = await checkInteraction({ url: `${base}flash-script-bad.html` });
-  assert.ok(!interaction.checked.includes("2.3.1"));
-  assert.deepEqual(interaction.unexamined?.filter((u) => u.id === "2.3.1").map((u) => u.feature), ["flashes"]);
+  assert.ok(interaction.findings.some((f) => f.sc.id === "2.3.1" && f.severity === "fail" && f.details?.method === "frames"));
+  assert.deepEqual(interaction.unexamined?.filter((u) => u.id === "2.3.1") ?? [], []);
 });
 
 test("スクリプトのないページでは、2.3.1 は「問題なし」のままで、実験的な検査の補足も付かない", async () => {
@@ -107,8 +107,6 @@ test("既定の検査が見ていない範囲があるページでは、その�
     ["1.3.2", "ja-reading"],
     ["2.1.4", "extra-reviews"],
     ["2.2.2", "extra-reviews"],
-    // 動画があるので、2.3.1 は判断待ちになる。描かれたコマを測っていないことは、補足で伝える。
-    ["2.3.1", "flashes"],
     ["2.4.3", "states"],
     ["4.1.2", "states"],
     ["4.1.2", "extra-reviews"],

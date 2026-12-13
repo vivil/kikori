@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { configure, getSettings, parseArgs, usage } from "./config.js";
+import { setConfigNotices } from "../packages/core/src/web/settings.js";
 import { useDesktop } from "./desktop.js";
 import { installBrowser } from "./install.js";
 import { createServer } from "./server.js";
@@ -12,7 +13,9 @@ if (process.argv[2] === "install") {
 
 // 標準出力は MCP の通信に使うので、人に向けた文章は標準エラーに出す。
 try {
-  const { settings, help } = parseArgs(process.argv.slice(2));
+  const { settings, help, warnings } = parseArgs(process.argv.slice(2));
+  for (const warning of warnings) console.error(warning);
+  setConfigNotices(warnings);
   if (help) {
     console.error(usage(settings.lang));
     process.exit(0);

@@ -13,6 +13,7 @@ import { probeWriting, writingCriteria } from "../writing.js";
 import { changedRegions, decodePng, type Bitmap, type Region } from "../pixels.js";
 import { SC, summarize, type CheckResult, type Finding } from "../../types.js";
 import type { ElementInfo } from "../helpers.js";
+import { findConsequentialActions, type ConsequentialAction } from "../consequential.js";
 
 export interface PresentationOptions {
   url: string;
@@ -172,6 +173,128 @@ async function watchMotion(page: Page): Promise<Region[]> {
   return regions;
 }
 
+/** 間隔の長い切り替わりを、読み込みからこの時間まで待って探す (ミリ秒) */
+const SWITCH_WAIT_UNTIL_MS = 10_000;
+
+/**
+ * 要素の表示を切り替える書き換え (hidden、class、style、aria-hidden、子要素の入れ替え) を、時刻とともに記録し始める。
+ * 記録するのは、書き換えられた要素の親。カルーセルでは、切り替わるのは個々のスライドで、親は同じになる。
+ */
+function watchSwitches(): void {
+  // 親ごとに、0.5 秒以上離れた切り替わりの時刻だけを残す。続けて書き換わる部分で、記録が膨らまないようにする。
+  const log = new Map<Element, number[]>();
+  const state = { log, paused: false };
+  const started = Date.now();
+  const observer = new MutationObserver((records) => {
+    if (state.paused) return;
+    const at = Date.now() - started;
+    for (const record of records) {
+      // 同じ値を書き直しただけの書き換えは、切り替わりに数えない。1 秒ごとに同じ数字を書き直す表示がある。
+      if (record.type === "characterData" && record.oldValue === record.target.nodeValue) continue;
+      if (record.type === "attributes" && record.target instanceof Element && record.oldValue === record.target.getAttribute(record.attributeName ?? "")) continue;
+      if (record.type === "childList") {
+        const text = (nodes: NodeList): string => [...nodes].map((n) => n.textContent ?? "").join("");
+        if (text(record.addedNodes) === text(record.removedNodes)) continue;
+      }
+      const target = record.target instanceof Element ? record.target : record.target.parentElement;
+      const parent = record.type === "childList" ? target : target?.parentElement;
+      if (!parent || parent === document.body || parent === document.documentElement) continue;
+      const times = log.get(parent);
+      if (!times) {
+        if (log.size < 500) log.set(parent, [at]);
+      } else if (at - times[times.length - 1]! >= 500 && times.length < 20) {
+        times.push(at);
+      }
+    }
+  });
+  observer.observe(document.body, { subtree: true, childList: true, characterData: true, characterDataOldValue: true, attributes: true, attributeOldValue: true, attributeFilter: ["hidden", "class", "style", "aria-hidden"] });
+  (window as unknown as { __kikoriSwitches: typeof state }).__kikoriSwitches = state;
+}
+
+async function pauseSwitches(page: Page, paused: boolean): Promise<void> {
+  await page
+    .evaluate((value) => {
+      const state = (window as unknown as { __kikoriSwitches?: { paused: boolean } }).__kikoriSwitches;
+      if (state) state.paused = value;
+    }, paused)
+    .catch(() => undefined);
+}
+
+interface SwitchGroup {
+  selector: string;
+  text: string;
+  times: number[];
+  intervalMs: number;
+  controls: string[];
+}
+
+/**
+ * 記録した書き換えから、5 秒を過ぎても繰り返し切り替わる部分を返す。
+ * 1.5 秒より後に切り替わった部分があり、5 秒より後の切り替わりがまだ見えていなければ、読み込みから 10 秒まで待つ。
+ * 同じ親で、0.5 秒以上離れた 2 回以上の切り替わりがあり、そのうち 1 回が 5 秒より後のものだけを数える。
+ * 撮り比べですでに報告した部分と重なるものは除く。見えていない部分も除く。
+ */
+async function findSwitching(page: Page, loadedAt: number, offset: number, reported: string[]): Promise<SwitchGroup[]> {
+  const collect = (): Promise<{ candidates: boolean; groups: SwitchGroup[] }> =>
+    page.evaluate(
+      ({ offset, reported }) => {
+        const state = (window as unknown as { __kikoriSwitches?: { log: Map<Element, number[]> } }).__kikoriSwitches;
+        if (!state) return { candidates: false, groups: [] };
+        const kikori = window.__kikori;
+        const byParent = new Map<Element, number[]>();
+        for (const [el, raw] of state.log) {
+          const times = raw.map((t) => t + offset).filter((t) => t >= 1500);
+          if (times.length > 0) byParent.set(el, times);
+        }
+        const reportedEls = reported.flatMap((sel) => {
+          try {
+            const el = document.querySelector(sel);
+            return el ? [el] : [];
+          } catch {
+            return [];
+          }
+        });
+        let candidates = false;
+        const groups: SwitchGroup[] = [];
+        const seen = new Set<Element>();
+        for (const [el, times] of byParent) {
+          if (!el.isConnected || !kikori.isVisible(el)) continue;
+          if (reportedEls.some((r) => r.contains(el) || el.contains(r))) continue;
+          const late = times.filter((t) => t >= 5000);
+          if (times.length >= 2 && late.length >= 1) {
+            if ([...seen].some((other) => other.contains(el) || el.contains(other))) continue;
+            seen.add(el);
+            const gaps = times.slice(1).map((t, i) => t - times[i]!);
+            const region = el.closest("section, [role='region'], [aria-roledescription], aside, figure") ?? el;
+            const controls = [...region.querySelectorAll("button, [role='button']")]
+              .filter((b) => kikori.isVisible(b))
+              .map((b) => (b.getAttribute("aria-label") ?? b.textContent ?? "").trim().replace(/\s+/g, " "))
+              .filter((name) => name.length > 0)
+              .slice(0, 6);
+            groups.push({
+              selector: kikori.describe(el).selector,
+              text: (el.textContent ?? "").trim().replace(/\s+/g, " ").slice(0, 80),
+              times: times.slice(0, 6).map((t) => Math.round(t)),
+              intervalMs: Math.round(gaps.reduce((a, b) => a + b, 0) / gaps.length),
+              controls,
+            });
+          } else if (times.length >= 1) {
+            candidates = true;
+          }
+        }
+        return { candidates, groups };
+      },
+      { offset, reported },
+    );
+  let result = await collect().catch(() => ({ candidates: false, groups: [] as SwitchGroup[] }));
+  // まだ 1 回しか切り替わっていない部分があれば、もう 1 回切り替わるかを待つ。
+  while (result.candidates && Date.now() - loadedAt < SWITCH_WAIT_UNTIL_MS) {
+    await page.waitForTimeout(Math.min(1000, SWITCH_WAIT_UNTIL_MS - (Date.now() - loadedAt)));
+    result = await collect().catch(() => ({ candidates: false, groups: [] as SwitchGroup[] }));
+  }
+  return result.groups.slice(0, MAX_REPORTED);
+}
+
 /** 2 つの範囲が重なるか、升目 1 つ分より近くにあるか。同じ内容でも、書き換わるたびに変わる範囲は少しずれる。 */
 function sameSpot(a: Region, b: Region, margin = 16): boolean {
   return a.x < b.x + b.width + margin && b.x < a.x + a.width + margin && a.y < b.y + b.height + margin && b.y < a.y + a.height + margin;
@@ -186,9 +309,15 @@ export async function checkPresentation(options: PresentationOptions): Promise<C
 
   return withPage({ ...options, viewport, mustStay: true, holdMoves: "note", ...(beforeLoad ? { beforeLoad } : {}) }, async (page) => {
     const loadedAt = Date.now();
+    // 画面の撮り比べは 5 秒から 6.3 秒の間しか見ない。数秒おきに切り替わるカルーセルは、その間に変わらないことがある。
+    // そこで、読み込みの直後から、要素の表示を切り替える書き換えを記録しておく。
+    const switchesFrom = Date.now() - loadedAt;
+    if (options.motion !== false) await page.evaluate(watchSwitches).catch(() => undefined);
     const findings: Finding[] = [];
     const notes: string[] = [];
     const report = await page.evaluate(collectStatic, MIN_TARGET);
+    // 3.3.4: 入力欄がなくても、保存したデータの削除や、支払いや注文を確定する操作は対象になる。
+    const consequential = await page.evaluate(findConsequentialActions).catch(() => [] as ConsequentialAction[]);
     // 1.3.1: 見出しのように目立たせてあるのに、見出しとしてマークアップされていない文字の候補。
     // 見出しかどうかは見た目だけでは決められないので、候補があるときだけ判断待ちにする。指摘にはしない。
     const pseudoHeadings = await probePseudoHeadings(page);
@@ -357,6 +486,8 @@ export async function checkPresentation(options: PresentationOptions): Promise<C
       );
     } else {
       await page.waitForTimeout(Math.max(0, MOTION_AFTER_MS - (Date.now() - loadedAt)));
+      // 画面を撮る間は、撮影のためにページへ加える書き換えが混ざるので、切り替わりの記録を止める。この間の切り替わりは、撮り比べが見る。
+      await pauseSwitches(page, true);
       const first = { regions: await watchMotion(page) };
       // 1 回変わっただけでは、動き続けているとは言えない。遅れて出る通知や、遅れて読み込まれる書体は、1 回変わって止まる。
       // 変わった範囲があるときだけ、同じ長さでもう一度見て、同じ場所がまた変わるかを確かめる。変わらないページでは、時間は延びない。
@@ -370,6 +501,7 @@ export async function checkPresentation(options: PresentationOptions): Promise<C
       for (const region of first.regions) regions.push({ region, repeated: again.some((later) => sameSpot(region, later)) });
       // 同じ要素に両方の範囲があるときは、繰り返し変わったほうを報告する。
       regions.sort((a, b) => Number(b.repeated) - Number(a.repeated));
+      await pauseSwitches(page, false);
       // 時間切れで読み込み直すページのように、ここまでに移動を止めていたら、利用者が見る動きとは違うものを撮っている。
       // 止めた文書で動きが止まっていれば、指摘は出ない。それを「問題なし」とは言えないので、2.2.2 を調べた達成基準に数えず、補足に残す。
       heldWhileWatching = (await holdNavigations(page)).attempts.length > 0;
@@ -401,6 +533,23 @@ export async function checkPresentation(options: PresentationOptions): Promise<C
             ),
         details: { detectedBy: "frames", repeated, tag: el.tag, region: el.region, text: el.text },
       });
+    }
+
+    // 撮り比べで見つからなかった、間隔の長い切り替わり。
+    if (options.motion !== false && !heldWhileWatching) {
+      const reported = findings.filter((f) => f.sc.id === "2.2.2").map((f) => f.selector);
+      for (const group of await findSwitching(page, loadedAt, switchesFrom, reported)) {
+        findings.push({
+          sc: SC.pauseStopHide,
+          severity: "review",
+          selector: group.selector,
+          message: tr(
+            `この部分の中身が、読み込みから 5 秒を過ぎても、約 ${(group.intervalMs / 1000).toFixed(1)} 秒ごとに切り替わっています。ほかの内容と並んで表示される場合は、一時停止、停止、非表示のいずれかの手段があるか確認してください。${group.controls.length > 0 ? `近くにある操作: ${group.controls.join("、")}` : ""}`,
+            `The content of this part is still switching about every ${(group.intervalMs / 1000).toFixed(1)} seconds more than 5 seconds after load. If it is shown alongside other content, check that it can be paused, stopped or hidden.${group.controls.length > 0 ? ` Controls nearby: ${group.controls.join(", ")}` : ""}`,
+          ),
+          details: { detectedBy: "switches", switchesAtMs: group.times, intervalMs: group.intervalMs, controls: group.controls, text: group.text },
+        });
+      }
     }
 
     await page.emulateMedia({ reducedMotion: "reduce" });
@@ -471,7 +620,7 @@ export async function checkPresentation(options: PresentationOptions): Promise<C
         : []),
     ];
     // 3.3.5: ラベルだけで入力のしかたが分かるか、ヘルプが足りているかも、内容を見て決める。値を入力する欄があるときに判断待ちにする。
-    const needsJudgment = [...(pseudoHeadings.total > 0 ? ["1.3.1"] : []), ...(report.hasInputFields ? ["3.3.2", "3.3.5"] : []), ...(media?.needsJudgment ?? []), ...fromContent];
+    const needsJudgment = [...(pseudoHeadings.total > 0 ? ["1.3.1"] : []), ...(report.hasInputFields ? ["3.3.2", "3.3.5"] : []), ...(consequential.length > 0 ? ["3.3.4"] : []), ...(media?.needsJudgment ?? []), ...fromContent];
     return {
       check: "presentation",
       url: options.url,
@@ -483,7 +632,7 @@ export async function checkPresentation(options: PresentationOptions): Promise<C
       // 1.4.2 は除く。スクリプトは、要素を置かずに音を鳴らせる (new Audio() や Web Audio API)。
       inapplicable: [
         ...(report.hasMedia ? (media?.inapplicable ?? []) : ["1.2.1", "1.2.2", "1.2.3", "1.2.4", "1.2.5", "1.2.6", "1.2.7", "1.2.8", "1.2.9", "1.4.7"]),
-        ...(report.hasFormControls ? [] : ["1.3.5", "3.3.1", "3.3.3", "3.3.4", "3.3.5", "3.3.6"]),
+        ...(report.hasFormControls ? [] : ["1.3.5", "3.3.1", "3.3.3", "3.3.5", ...(consequential.length > 0 ? [] : ["3.3.4", "3.3.6"])]),
         // 送信ボタンだけのように、値を入力する欄がなければ、ラベルや説明を求める欄もない。
         ...(report.hasInputFields ? [] : ["3.3.2"]),
       ],
@@ -493,6 +642,7 @@ export async function checkPresentation(options: PresentationOptions): Promise<C
         hasMedia: report.hasMedia,
         hasFormControls: report.hasFormControls,
         hasInputFields: report.hasInputFields,
+        ...(consequential.length > 0 ? { consequentialActions: consequential } : {}),
         ...(pseudoHeadings.total > 0 ? { headingCandidates: pseudoHeadings.candidates, headingCandidatesTotal: pseudoHeadings.total, bodyText: pseudoHeadings.baseline } : {}),
       },
       ...(notes.length > 0 ? { notes } : {}),

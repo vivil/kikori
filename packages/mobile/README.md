@@ -23,7 +23,7 @@ kikori-mobile is not affiliated with Deque Systems, axe-core or Google.
 | `check_form_errors` | 3.3.1 / 3.3.3 / 3.3.4 / 4.1.3 | Experimental (`form-errors`). Submits each form empty and with wrongly formatted values, with the network blocked, and records how errors are shown, tied to fields and announced |
 | `check_time_limits` | 2.2.1 | Experimental (`time-limits`). Advances the page's clock by two hours and looks for script-driven moves to another page, dialogs and notices of expiry |
 | `check_ja_reading` | 1.3.2 / 3.1.6 | Experimental (`ja-reading`). Finds Japanese text that a screen reader is likely to read differently from what the author meant |
-| `check_states` | 4.1.2 / 2.4.3 and what axe covers | Experimental (`states`). Presses controls that declare they open something, such as menus, dialogs, tabs and accordions, and checks the content that appears |
+| `check_states` | 4.1.2 / 2.4.3 and what axe covers | Available only with `--states`. Presses controls that declare they open something, such as menus, dialogs, tabs and accordions, and checks the content that appears |
 | `check_extra_reviews` | 4.1.2 / 2.1.1 / 1.3.1 / 2.2.2 / 2.1.4 | Experimental (`extra-reviews`). Looks at patterns the default checks leave out and returns them for review: iframes that share a name, iframes taken out of the tab order, header cells with no cell assigned, text that keeps being rewritten, and shortcuts on symbol keys |
 | `collect_evidence` | Criteria that need a judgment about content | Returns the question to answer, the condition for a failure, the material to judge from, and a screenshot of the viewport |
 | `capture_screenshot` | - | Returns a screenshot of the viewport. With a selector, it scrolls to that element first |
@@ -79,7 +79,8 @@ Which browser is used and which hosts are checked are decided by a person at sta
 | `--allow-host <host>` | `KIKORI_ALLOWED_HOSTS` | Host that may be opened. Repeatable, or comma-separated. When omitted, only `localhost` and `127.0.0.1` may be opened. `*` means every host |
 | `--allow-frame-host <host>` | `KIKORI_ALLOWED_FRAME_HOSTS` | Host that iframes in the page may load. `self` means the host of the audited page, `*` means any host. When omitted, every iframe load is blocked |
 | `--storage-state <path>` | `KIKORI_STORAGE_STATE` | File holding a logged-in state (Playwright storageState format) |
-| `--experimental <name>` | `KIKORI_EXPERIMENTAL` | Turns on an experimental check: `media`, `form-errors`, `time-limits`, `flashes`, `ja-reading`, `states`, `site-scope` or `extra-reviews`. Repeatable, or comma-separated. They are described in the [kikori README](https://github.com/vivil/kikori/blob/main/README.md#experimental-checks), and none of them has been run on a device yet |
+| `--experimental <name>` | `KIKORI_EXPERIMENTAL` | Turns on an experimental check: `media`, `form-errors`, `time-limits`, `flashes`, `ja-reading`, `site-scope` or `extra-reviews`. Repeatable, or comma-separated. They are described in the [kikori README](https://github.com/vivil/kikori/blob/main/README.md#experimental-checks), and none of them has been run on a device yet |
+| `--states` | `KIKORI_STATES=1` | Turns on the check `states`, which presses controls that declare they open something and checks what appears. It is described in the [kikori README](https://github.com/vivil/kikori/blob/main/README.md#checks-that-run-only-when-asked), and has not been run on a device yet |
 
 Options take precedence over environment variables.
 

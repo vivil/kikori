@@ -9,6 +9,10 @@ import { assertAllowedUrl, withPage } from "../packages/core/src/web/page.js";
 import { checkReflow } from "../packages/core/src/web/checks/reflow.js";
 import { auditSite } from "../packages/core/src/web/checks/site.js";
 import { checkInteraction } from "../packages/core/src/web/checks/interaction.js";
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
+import { configNotices, setConfigNotices } from "../packages/core/src/web/settings.js";
+import { createServer as createMcpServer } from "../src/server.js";
 import { configure, filterStorageState, getSettings, isHostAllowed, LOOPBACK_HOSTS, parseArgs, type Settings } from "../src/config.js";
 
 const settings = (hosts: string[] | null, frames: string[] = []): Settings => ({ lang: "ja", allowedHosts: hosts, allowedFrameHosts: frames, fileRoot: null, allowFile: true, autoInstall: true, storageState: null, experimental: [] });
@@ -126,6 +130,25 @@ test("起動時の引数: ホストの一覧、file: の範囲、無効化を読
   assert.deepEqual(parseArgs([], { KIKORI_EXPERIMENTAL: "time-limits, flashes" }).settings.experimental, ["time-limits", "flashes"]);
   assert.deepEqual(parseArgs(["--experimental", "media"], { KIKORI_EXPERIMENTAL: "flashes" }).settings.experimental, ["media"]);
   assert.throws(() => parseArgs(["--experimental", "videos"], { KIKORI_LANG: "ja" }), /知らない実験的な機能です: videos/);
+  // states は --states に移った。--experimental states も受け付けるが、次のメジャーバージョンで使えなくなると警告する。
+  const viaFlag = parseArgs(["--states"], { KIKORI_LANG: "ja" });
+  assert.deepEqual(viaFlag.settings.experimental, ["states"]);
+  assert.deepEqual(viaFlag.warnings, []);
+  assert.deepEqual(parseArgs([], { KIKORI_STATES: "1" }).settings.experimental, ["states"]);
+  assert.deepEqual(parseArgs(["--states", "--experimental", "media"], {}).settings.experimental, ["media", "states"]);
+  const viaOld = parseArgs(["--experimental", "states,media"], { KIKORI_LANG: "ja" });
+  assert.deepEqual(viaOld.settings.experimental, ["states", "media"]);
+  assert.equal(viaOld.warnings.length, 1);
+  // 知らせは --lang の言語で書き、利用者に伝える書き換えの中身まで含める。
+  assert.match(viaOld.warnings[0]!, /kikori 1\.0\.0 で使えなくなります。/);
+  // 作業に割り込まず、依頼に答え終えたところで伝えるよう頼む。
+  assert.match(viaOld.warnings[0]!, /^kikori の設定についての知らせ \(利用者の依頼に答え終えたら、その返答の最後で利用者に伝えてください\):/);
+  assert.match(viaOld.warnings[0]!, /--experimental \(または KIKORI_EXPERIMENTAL\) から states を外し、「--states」\(または KIKORI_STATES=1\) を足すよう伝えてください。/);
+  const english = parseArgs([], { KIKORI_EXPERIMENTAL: "states", KIKORI_LANG: "en" }).warnings[0]!;
+  assert.match(english, /will stop working in kikori 1\.0\.0\./);
+  assert.match(english, /^kikori configuration notice \(when you have finished the user's request, mention this to the user at the end of your reply\):/);
+  assert.match(english, /Tell the user to update the kikori server entry in their MCP client configuration: remove "states" from --experimental \(or KIKORI_EXPERIMENTAL\) and add "--states" \(or KIKORI_STATES=1\)\./);
+  assert.deepEqual(parseArgs(["--states", "--experimental", "states"], {}).settings.experimental, ["states"]);
   assert.equal(parseArgs([], { KIKORI_NO_AUTO_INSTALL: "1" }).settings.autoInstall, false);
   assert.deepEqual(parseArgs([], {}).settings, { lang: "en", allowedHosts: LOOPBACK_HOSTS, allowedFrameHosts: [], fileRoot: null, allowFile: true, autoInstall: true, storageState: null, experimental: [] });
   // * を指定したときだけ、すべてのホストを開く。
@@ -372,4 +395,34 @@ test("宛先の制限: file: の URL を無効にできる", () => {
   assert.throws(() => assertAllowedUrl(fixture), /受け付けない設定/);
   configure(original);
   assert.equal(assertAllowedUrl(fixture).protocol, "file:");
+});
+
+test("--experimental states で起動したときは、サーバーの説明とツールの応答に、利用者へ伝える知らせが入る", async () => {
+  const { warnings } = parseArgs(["--experimental", "states"], { KIKORI_LANG: "ja" });
+  setConfigNotices(warnings);
+  try {
+    const server = createMcpServer();
+    const client = new Client({ name: "test", version: "0.0.0" });
+    const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();
+    await Promise.all([server.connect(serverSide), client.connect(clientSide)]);
+    assert.equal(client.getInstructions(), warnings[0]);
+    // 失敗した呼び出しにも添える。設定を直すきっかけは、どの応答からでも得られるようにする。
+    const failed = (await client.callTool({ name: "check_reflow", arguments: { url: "https://not-allowed.example/" } })) as { content: { type: string; text?: string }[]; isError?: boolean };
+    assert.equal(failed.isError, true);
+    assert.equal(failed.content.at(-1)?.text, warnings[0]);
+    await client.close();
+  } finally {
+    setConfigNotices([]);
+  }
+  assert.deepEqual(configNotices(), []);
+
+  // 知らせがないときは、何も添えない。
+  const server = createMcpServer();
+  const client = new Client({ name: "test", version: "0.0.0" });
+  const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();
+  await Promise.all([server.connect(serverSide), client.connect(clientSide)]);
+  assert.equal(client.getInstructions(), undefined);
+  const plain = (await client.callTool({ name: "check_reflow", arguments: { url: "https://not-allowed.example/" } })) as { content: { type: string; text?: string }[] };
+  assert.equal(plain.content.length, 1);
+  await client.close();
 });

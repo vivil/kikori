@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>時間で消えるホバーの説明</title>
+<style>
+  .tip { display: none; position: absolute; padding: 8px; background: #fff; border: 1px solid #333; }
+  .tip.shown { display: block; }
+  .wrap { position: relative; display: inline-block; margin: 40px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>時間で消えるホバーの説明</h1>
+  <span class="wrap"><button id="timed" type="button">時間で消える説明</button><span id="timed-tip" class="tip">1.5 秒で消える説明</span></span>
+  <span class="wrap"><button id="steady" type="button">残る説明</button><span id="steady-tip" class="tip">ポインタを外すまで残る説明</span></span>
+</main>
+<script>
+  for (const [id, timeout] of [["timed", 1500], ["steady", 0]]) {
+    const wrap = document.getElementById(id).parentElement;
+    const tip = document.getElementById(id + "-tip");
+    let timer;
+    wrap.addEventListener("mouseenter", () => {
+      tip.classList.add("shown");
+      if (timeout) timer = setTimeout(() => tip.classList.remove("shown"), timeout);
+    });
+    wrap.addEventListener("mouseleave", () => { clearTimeout(timer); tip.classList.remove("shown"); });
+  }
+</script>
+</body>
+</html>

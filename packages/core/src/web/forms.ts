@@ -101,7 +101,7 @@ interface FormPlan {
   submitSelector: string | null;
   purposes: string[];
   safeguards: string[];
-  fields: { selector: string; type: string; hasPattern: boolean; fillable: boolean }[];
+  fields: { selector: string; type: string; hasPattern: boolean; outOfRange: string | null; fillable: boolean }[];
 }
 
 /** フォームごとに、空のままと、形式の合わない値での送信を試す。フォームのないページでは、空の結果を返す。 */
@@ -122,7 +122,7 @@ export async function probeForms(options: Omit<PageOptions, "viewport"> & { view
     for (const attempt of ["empty", "invalid"] as const) {
       if (index === 0 && attempt === "empty") continue;
       // 形式の合わない値を入れられる欄がなければ、2 回めは 1 回めと同じになるので試さない。
-      if (attempt === "invalid" && !plan.fields.some((field) => field.type in INVALID_VALUES || field.hasPattern)) continue;
+      if (attempt === "invalid" && !plan.fields.some((field) => field.type in INVALID_VALUES || field.hasPattern || field.outOfRange !== null)) continue;
       const result = await withPage({ ...options, viewport }, (page) => attemptOn(page, plan, attempt)).catch(() => null);
       if (result) forms[index]!.attempts.push(result);
     }
@@ -142,7 +142,7 @@ async function attemptOn(page: Page, plan: FormPlan, attempt: Attempt): Promise<
   if (attempt === "invalid") {
     for (const field of plan.fields) {
       if (!field.fillable) continue;
-      const value = INVALID_VALUES[field.type] ?? (field.hasPattern ? "!" : FILLER);
+      const value = field.outOfRange ?? INVALID_VALUES[field.type] ?? (field.hasPattern ? "!" : FILLER);
       const done = await page
         .locator(field.selector)
         .first()
@@ -345,7 +345,24 @@ function planForms(limit: number): { plans: FormPlan[]; skipped: number } {
         .slice(0, 5),
       fields: fields.slice(0, 30).map((el) => {
         const type = el instanceof HTMLInputElement ? el.type : el.tagName.toLowerCase();
-        return { selector: kikori.selector(el), type, hasPattern: el instanceof HTMLInputElement && el.hasAttribute("pattern"), fillable: (el instanceof HTMLInputElement && TEXT_LIKE.has(type) && !el.readOnly) || (el instanceof HTMLTextAreaElement && !el.readOnly) };
+        // 数を入れる欄には、範囲の外の数を入れる。範囲は、max と min の属性から決める。属性がなければ、大きな数を入れる。
+        // 範囲が文章でしか書かれていない欄は、その範囲を読み取らない。
+        const numeric = el instanceof HTMLInputElement && !el.readOnly && (type === "number" || /^(numeric|decimal)$/.test(el.inputMode));
+        const bound = (name: "max" | "min"): number | null => {
+          const raw = el.getAttribute(name);
+          const value = raw === null ? NaN : Number(raw);
+          return Number.isFinite(value) ? value : null;
+        };
+        const max = numeric ? bound("max") : null;
+        const min = numeric ? bound("min") : null;
+        const outOfRange = !numeric ? null : max !== null ? String(max + 1) : min !== null ? String(min - 1) : "9999";
+        return {
+          selector: kikori.selector(el),
+          type,
+          hasPattern: el instanceof HTMLInputElement && el.hasAttribute("pattern"),
+          outOfRange,
+          fillable: (el instanceof HTMLInputElement && (TEXT_LIKE.has(type) || (type === "number" && outOfRange !== null)) && !el.readOnly) || (el instanceof HTMLTextAreaElement && !el.readOnly),
+        };
       }),
     });
   }

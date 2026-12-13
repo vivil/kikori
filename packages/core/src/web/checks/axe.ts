@@ -240,8 +240,8 @@ export async function checkAxe(options: AxeOptions): Promise<CheckResult> {
     if (facts.openers > 0 && !isExperimental("states")) {
       notes.push(
         tr(
-          `開閉を宣言している部品が ${facts.openers} 個あります。押すと現れる内容には、axe をかけていません。実験的な検査 states を有効にすると、部品を押して調べます (--experimental states)。`,
-          `${facts.openers} control(s) declare that they open something. axe was not run on the content they reveal. The experimental check states presses them and looks at it (--experimental states).`,
+          `開閉を宣言している部品が ${facts.openers} 個あります。押すと現れる内容には、axe をかけていません。検査 states を有効にすると、部品を押して調べます (--states)。`,
+          `${facts.openers} control(s) declare that they open something. axe was not run on the content they reveal. The check states presses them and looks at it (--states).`,
         ),
       );
     }
@@ -262,7 +262,7 @@ export async function checkAxe(options: AxeOptions): Promise<CheckResult> {
 
 /**
  * ブラウザ側で実行する。外側の変数は参照できない。
- * 実験的な検査 states と extra-reviews が調べる対象が、ページにいくつあるかを数える。
+ * 検査 states と、実験的な検査 extra-reviews が調べる対象が、ページにいくつあるかを数える。
  */
 function collectFacts(): { openers: number; framesSharingName: number; framesOutOfTabOrder: number; ariaHeaders: number } {
   // states が押すのは、開閉を宣言している部品。その条件は states.ts の候補の集め方に合わせる。

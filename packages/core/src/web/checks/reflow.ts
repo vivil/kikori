@@ -35,6 +35,10 @@ interface OverflowReport {
 const BASELINE = { width: 1280, height: 720 };
 const TEXT_LIMIT = 3000;
 const MAX_REPORTED = 20;
+/** 200% に拡大したときの文字の大きさの倍率が、これ未満なら要確認にする */
+const RESIZE_REVIEW = 1.8;
+/** これ以下なら、拡大しても大きくならないとみなして不適合にする */
+const RESIZE_FAIL = 1.1;
 
 export async function checkReflow(options: ReflowOptions): Promise<CheckResult> {
   assertSupported("check_reflow");
@@ -44,11 +48,13 @@ export async function checkReflow(options: ReflowOptions): Promise<CheckResult> 
     // 広い画面での状態を基準にして、狭めたときに新しく切れた文字だけを拾う。
     await page.evaluate((limit) => window.__kikori.collectText(limit), TEXT_LIMIT);
     const before = await page.evaluate(() => window.__kikori.measureText());
+    const sizesBefore = await page.evaluate(fontSizes);
 
     // 1.4.4: 200% に拡大した状態 (幅 640px) で、文字が切れていないか。もとから切れているものも含めて拾う。
     await page.setViewportSize({ width: BASELINE.width / 2, height: BASELINE.height / 2 });
     await page.waitForTimeout(200);
     const zoomed = await page.evaluate(() => window.__kikori.measureText());
+    const sizesZoomed = await page.evaluate(fontSizes);
 
     await page.setViewportSize(viewport);
     await page.waitForTimeout(300);
@@ -130,6 +136,29 @@ export async function checkReflow(options: ReflowOptions): Promise<CheckResult> 
       }
     }
 
+    // 幅 1280px で見えていた文字が、幅 320px で見えなくなったもの。display: none で隠した内容は、切れた文字としては拾えない。
+    // メニューにたたんだナビのように、開く部品から読める内容は除く。開く部品は、aria-controls でその内容を指すか、
+    // aria-expanded を持ち、その部品の親がその内容を含むもの。除いたあとに残った文字は、ほかの手段で読めるかを機械的には決められないので、要確認にする。
+    const vanished: number[] = [];
+    after.forEach((m, i) => {
+      if (!m.visible && before[i]?.visible) vanished.push(i);
+    });
+    if (vanished.length > 0) {
+      const lost = await page.evaluate(findLostText, vanished);
+      if (lost.texts.length > 0) {
+        findings.push({
+          sc: SC.reflow,
+          severity: "review",
+          selector: lost.texts[0]!.selector,
+          message: tr(
+            `幅 ${viewport.width}px にすると、幅 1280px で見えていた文字が ${lost.count} 件、見えなくなります (例: 「${lost.texts[0]!.text}」)。同じ内容をほかの手段で読めるか確認してください。${lost.controls.length > 0 ? `この幅で見えるボタン: ${lost.controls.join("、")}` : "この幅で見えるボタンは見つかりませんでした。"}`,
+            `At ${viewport.width}px wide, ${lost.count} pieces of text that were visible at 1280px are no longer shown (for example "${lost.texts[0]!.text}"). Check that the same content can be read some other way. ${lost.controls.length > 0 ? `Buttons shown at this width: ${lost.controls.join(", ")}` : "No button is shown at this width."}`,
+          ),
+          details: { count: lost.count, texts: lost.texts, controls: lost.controls },
+        });
+      }
+    }
+
     const clippedWhenZoomed: number[] = [];
     zoomed.forEach((m, i) => {
       if (m.visible && m.clipped) clippedWhenZoomed.push(i);
@@ -151,6 +180,44 @@ export async function checkReflow(options: ReflowOptions): Promise<CheckResult> 
           details: { text: info.text },
         });
       }
+    }
+
+    // 1.4.4: 幅を半分にして 200% の拡大の代わりにしているので、拡大で大きくなる文字は、ここでの大きさが変わらない。
+    // 実際の拡大率は 2 × (幅 640px での大きさ) ÷ (幅 1280px での大きさ) で、ビューポートの単位 (vw など) だけで決めた文字は 1 倍のままになる (失敗例 F94)。
+    // 見出しなどは、狭い画面向けの指定 (メディアクエリ) で小さくなることがある。それだけでは不適合と言えないので、
+    // 不適合にするのは、測った文字の半分以上が拡大しても大きくならないとき、つまりページ全体の文字を画面の幅で決めているときだけにする。
+    const shrinking: { index: number; ratio: number }[] = [];
+    let measured = 0;
+    sizesZoomed.forEach((size, i) => {
+      const base = sizesBefore[i];
+      if (!base || !size || !before[i]?.visible || !zoomed[i]?.visible) return;
+      measured++;
+      const ratio = (2 * size) / base;
+      if (ratio < RESIZE_REVIEW) shrinking.push({ index: i, ratio });
+    });
+    if (shrinking.length > 0) {
+      shrinking.sort((a, b) => a.ratio - b.ratio);
+      const worst = shrinking[0]!.ratio;
+      const sample = shrinking.slice(0, 5);
+      const infos = await page.evaluate((indexes) => indexes.map((i) => window.__kikori.describe(window.__kikori.textElement(i)!)), sample.map((each) => each.index));
+      const unscaled = shrinking.filter((each) => each.ratio <= RESIZE_FAIL).length;
+      const fail = unscaled >= 3 && unscaled * 2 >= measured;
+      const shown = (ratio: number): string => `${Math.round(ratio * 100)}%`;
+      findings.push({
+        sc: SC.resizeText,
+        severity: fail ? "fail" : "review",
+        selector: infos[0]!.selector,
+        message: fail
+          ? tr(
+              `測った ${measured} 個の要素のうち ${unscaled} 個で、200% に拡大しても文字が大きくなりません (最も小さいもので ${shown(worst)})。文字の大きさを画面の幅 (vw など) だけで決めていると、拡大しても大きくなりません (WCAG の失敗例 F94)。rem などを使い、拡大に合わせて大きくなるようにしてください。`,
+              `In ${unscaled} of the ${measured} elements measured, text does not grow when the page is zoomed to 200% (the smallest grows to ${shown(worst)}). Text sized only by the viewport width (vw and similar) does not grow with zoom (WCAG failure F94). Use rem or similar so the text grows with zoom.`,
+            )
+          : tr(
+              `${shrinking.length} 個の要素で、200% に拡大しても、文字が 2 倍まで大きくなりません (最も小さいもので ${shown(worst)})。文字の大きさに画面の幅 (vw など) を混ぜていると、拡大の効きが弱くなります。200% まで読める大きさになるか、確認してください。`,
+              `In ${shrinking.length} elements, text does not grow to twice its size when the page is zoomed to 200% (the smallest grows to ${shown(worst)}). Text sized partly by the viewport width (vw and similar) grows less with zoom. Check that the text can be read at 200%.`,
+            ),
+        details: { count: shrinking.length, smallestGrowth: Number(worst.toFixed(2)), elements: infos.map((info, i) => ({ selector: info.selector, text: info.text, growth: Number(sample[i]!.ratio.toFixed(2)) })) },
+      });
     }
 
     const notes: string[] = [];
@@ -182,7 +249,49 @@ export async function checkReflow(options: ReflowOptions): Promise<CheckResult> 
   });
 }
 
+/** ブラウザ側で実行する。collectText で集めた要素の文字の大きさ (px) を、同じ並びで返す。 */
+function fontSizes(): number[] {
+  return window.__kikori.textElements.map((el) => (el.isConnected ? parseFloat(getComputedStyle(el).fontSize) || 0 : 0));
+}
+
 /** ブラウザ側で実行する。外側の変数は参照できない。 */
+interface LostText {
+  count: number;
+  texts: { selector: string; text: string }[];
+  controls: string[];
+}
+
+/** ブラウザ側で実行する。見えなくなった文字のうち、開く部品から読めないものと、この幅で見えるボタンの名前を返す。 */
+function findLostText(indexes: number[]): LostText {
+  const kikori = window.__kikori;
+  const toggles = [...document.querySelectorAll("[aria-controls], [aria-expanded], summary")].filter((el) => kikori.isVisible(el));
+  const opens = (el: Element): boolean =>
+    toggles.some((toggle) => {
+      const ids = (toggle.getAttribute("aria-controls") ?? "").split(/\s+/).filter(Boolean);
+      if (ids.some((id) => document.getElementById(id)?.contains(el))) return true;
+      if (toggle.matches("summary")) return toggle.parentElement?.contains(el) === true;
+      return toggle.hasAttribute("aria-expanded") && toggle.parentElement !== null && toggle.parentElement !== document.body && toggle.parentElement.contains(el);
+    });
+  const lost: Element[] = [];
+  for (const i of indexes) {
+    const el = kikori.textElement(i);
+    if (!el || !el.isConnected || el.closest("[aria-hidden='true']")) continue;
+    if (opens(el)) continue;
+    // 同じ文字が、この幅でほかの場所に見えていれば、読めるので除く。狭い画面向けに別の場所へ出し直す作りがある。
+    const text = (el.textContent ?? "").replace(/\s+/g, " ").trim();
+    if (text.length === 0) continue;
+    lost.push(el);
+  }
+  const visibleText = (document.body.innerText ?? "").replace(/\s+/g, " ");
+  const kept = lost.filter((el) => !visibleText.includes((el.textContent ?? "").replace(/\s+/g, " ").trim()));
+  const controls = [...document.querySelectorAll("button, [role='button'], summary")]
+    .filter((el) => kikori.isVisible(el))
+    .map((el) => (el.getAttribute("aria-label") ?? el.textContent ?? "").replace(/\s+/g, " ").trim())
+    .filter((name) => name.length > 0)
+    .slice(0, 6);
+  return { count: kept.length, texts: kept.slice(0, 6).map((el) => ({ selector: kikori.describe(el).selector, text: (el.textContent ?? "").replace(/\s+/g, " ").trim().slice(0, 80) })), controls };
+}
+
 function collectOverflow(): OverflowReport {
   const kikori = window.__kikori;
   const viewportWidth = document.documentElement.clientWidth;

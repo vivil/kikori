@@ -6,6 +6,7 @@ import { checkKeyboardFocus } from "../packages/core/src/web/checks/focus.js";
 import { checkPresentation } from "../packages/core/src/web/checks/presentation.js";
 import { checkReflow } from "../packages/core/src/web/checks/reflow.js";
 import { checkTextSpacing } from "../packages/core/src/web/checks/textSpacing.js";
+import { collectEvidence } from "../packages/core/src/web/evidence.js";
 import { assertAllowedUrl } from "../packages/core/src/web/page.js";
 import type { CheckResult, Severity } from "../packages/core/src/types.js";
 
@@ -100,7 +101,12 @@ test("フォーカス: 別の要素へフォーカスを移す要素や、フォ
     ["#plain", "#landing"],
   );
   assert.deepEqual(result.data?.droppedFocus, []);
-  assert.ok(!result.findings.some((f) => f.sc.id === "3.2.1"), "3.2.1 の指摘を出さない");
+  assert.ok(!result.findings.some((f) => f.sc.id === "3.2.1" && f.severity === "fail"), "3.2.1 の不適合を出さない");
+  // 次の要素へフォーカスを送るだけなら、状況の変化かは決められないので、要確認にとどめる。
+  assert.deepEqual(
+    result.findings.filter((f) => f.sc.id === "3.2.1").map((f) => `${f.severity}:${f.selector}`),
+    ["review:#forward"],
+  );
   assert.ok(!result.findings.some((f) => f.details?.technique === "F55"), "F55 の指摘を出さない");
 });
 
@@ -194,6 +200,14 @@ test("見た目: 宣言のない動きを、画面の撮り比べから見つけ
   assert.ok(!quiet.findings.some((f) => f.sc.id === "2.2.2"));
 });
 
+test("見た目: 撮り比べの間に変わらない、数秒おきのカルーセルの切り替わりを、要確認にする", async () => {
+  const result = await checkPresentation({ url: fixture("carousel-slow.html") });
+  const moving = result.findings.filter((f) => f.sc.id === "2.2.2");
+  assert.deepEqual(moving.map((f) => [f.severity, f.selector, f.details?.detectedBy]), [["review", "#slides", "switches"]]);
+  assert.ok((moving[0]?.details?.intervalMs as number) >= 3500 && (moving[0]?.details?.intervalMs as number) <= 4500);
+  assert.deepEqual(moving[0]?.details?.controls, ["前へ", "次へ"]);
+});
+
 test("見た目: 1 秒に 1 回だけ書き換わるカウントダウンを、書き換わる時刻がいつでも、5 回続けて見つける", async () => {
   // 書き換わる時刻が撮り比べの端に重なる場合 (0、20、980) と、中ほどに来る場合 (500) を、書き換え方を変えながら試す。
   const runs = [
@@ -253,10 +267,31 @@ test("見た目: 時間切れで読み込み直すページでは、止めた文
   assert.ok(stays.checked.includes("2.2.2"));
 });
 
+test("提示: 入力欄がなくても、削除や支払いの操作があるページでは、3.3.4 を該当なしにせず判断待ちにする", async () => {
+  const result = await checkPresentation({ url: fixture("saved-address-delete.html"), motion: false });
+  assert.ok(!result.inapplicable?.includes("3.3.4"));
+  assert.ok(result.needsJudgment?.includes("3.3.4"));
+  assert.deepEqual((result.data?.consequentialActions as { name: string }[]).map((a) => a.name), ["削除"]);
+  const evidence = await collectEvidence({ url: fixture("saved-address-delete.html"), criteria: ["3.3.4"], screenshot: false });
+  assert.deepEqual((evidence.items[0]?.evidence.actions as { name: string }[]).map((a) => a.name), ["削除"]);
+
+  // 「Send payment」のように、payment という名詞で書かれた支払いの操作も拾う。複数形の案内のリンクは拾わない。
+  const payment = await checkPresentation({ url: fixture("send-payment.html"), motion: false });
+  assert.ok(payment.needsJudgment?.includes("3.3.4"));
+  assert.deepEqual((payment.data?.consequentialActions as { name: string }[]).map((a) => a.name), ["Send payment"]);
+
+  // 操作も入力欄もないページでは、これまでどおり該当しないと推定する。
+  const plain = await checkPresentation({ url: fixture("carousel-slow.html"), motion: false });
+  assert.ok(plain.inapplicable?.includes("3.3.4"));
+});
+
 test("監査: 全達成基準の状態を返し、適合とは判定しない", async () => {
   const aa = await auditPage({ url: fixture("good.html") });
   // 既定の対象は WCAG 2.2。レベル AA までで 55 件ある。
   assert.equal(aa.criteria.length, 55);
+  // かかった時間を、全体と検査ごとに返す。
+  assert.ok(aa.durationMs > 0);
+  assert.ok(aa.results.every((result) => typeof result.durationMs === "number" && result.durationMs <= aa.durationMs));
   assert.equal(aa.target, "WCAG 2.2 レベル AA");
   assert.equal(aa.conformance.verdict, "undetermined");
   assert.equal(aa.conformance.counts.fail, 0);

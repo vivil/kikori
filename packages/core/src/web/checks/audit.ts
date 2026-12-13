@@ -191,6 +191,8 @@ export interface AuditResult {
   /** wcag が 2.1 のとき、2.2 で追加された達成基準のうち検査したもの。判定には含めない。 */
   beyondTarget: CriterionRow[];
   results: CheckResult[];
+  /** 検証の全体にかかった時間 (ミリ秒)。検査の多くは並行して動くので、各検査の時間の合計とは一致しない。 */
+  durationMs: number;
   /**
    * 結果の全体にかかわる注意。途中でページが自分から別の文書へ移り、終えられなかった検査があるときに付く。
    * その検査が調べる達成基準は確かめていないので、不適合の数は実際より少ないかもしれない。
@@ -209,12 +211,14 @@ async function unlessMoved(
   unfinished: string[],
   run: () => Promise<CheckResult>,
 ): Promise<CheckResult> {
+  const started = Date.now();
   try {
-    return await run();
+    return { ...(await run()), durationMs: Date.now() - started };
   } catch (error) {
     if (!(error instanceof PageMovedError)) throw error;
     unfinished.push(check);
     return {
+      durationMs: Date.now() - started,
       check,
       url: options.url,
       viewport: { width: 1280, height: 720 },
@@ -295,6 +299,7 @@ export function withoutRepeatedMoves(
 
 /** すべての検査を順に実行し、達成基準ごとの状態にまとめる。 */
 export async function auditPage(options: AuditOptions): Promise<AuditResult> {
+  const startedAt = Date.now();
   const level = options.level ?? "AA";
   const version = options.wcag ?? "2.2";
   /** 途中でページが移り、終えられなかった検査 */
@@ -415,6 +420,7 @@ export async function auditPage(options: AuditOptions): Promise<AuditResult> {
   return {
     url: options.url,
     coreVersion: CORE_VERSION,
+    durationMs: Date.now() - startedAt,
     target: tr(
       `WCAG ${version} レベル ${level}`,
       `WCAG ${version} Level ${level}`,

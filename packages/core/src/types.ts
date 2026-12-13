@@ -95,6 +95,8 @@ export interface CheckResult {
   notes?: string[];
   /** 検査の間にページの URL が変わったときの、前と後。URL ごとの検査 (audit_urls) でだけ付く。 */
   urlChanged?: { from: string; to: string };
+  /** この検査にかかった時間 (ミリ秒)。audit_page の中で実行した検査にだけ付く。 */
+  durationMs?: number;
 }
 
 export function summarize(findings: Finding[]): { fail: number; review: number } {

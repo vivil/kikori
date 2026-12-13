@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Seat hold countdown</title>
+</head>
+<body>
+<main>
+  <h1>Choose your seats</h1>
+  <p>Seats are held for you for <span id="left">20</span> seconds.</p>
+  <div id="warning"></div>
+</main>
+<script>
+  let left = 20;
+  const id = setInterval(() => {
+    left--;
+    document.getElementById("left").textContent = String(left);
+    if (left === 5) {
+      const box = document.getElementById("warning");
+      box.setAttribute("role", "alert");
+      box.textContent = "Your seats will be released soon.";
+    }
+    if (left <= 0) {
+      clearInterval(id);
+      location.href = "good.html?released=1";
+    }
+  }, 1000);
+</script>
+</body>
+</html>

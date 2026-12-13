@@ -1,5 +1,5 @@
 {
-  "generated": "2026-12-11",
+  "generated": "2026-12-13",
   "kikori": "0.9.0",
   "axeCore": "4.14.1",
   "experimental": [
@@ -35,6 +35,7 @@
           "axe",
           "reflow"
         ],
+        "seconds": 11.5,
         "finding": {
           "severity": "review",
           "selector": "#main > ul > li:nth-of-type(1) > p",
@@ -48,6 +49,7 @@
           "axe",
           "reflow"
         ],
+        "seconds": 24.5,
         "finding": {
           "severity": "review",
           "selector": "#main > ul > li:nth-of-type(1) > p",
@@ -71,20 +73,32 @@
         "rules": []
       },
       "kikori": {
-        "status": "no_issue_found",
-        "outcome": "none",
+        "status": "fail",
+        "outcome": "fail",
         "checkedBy": [
           "axe",
           "reflow"
-        ]
+        ],
+        "seconds": 9.5,
+        "finding": {
+          "severity": "fail",
+          "selector": "body > header > a",
+          "message": "In 18 of the 19 elements measured, text does not grow when the page is zoomed to 200% (the smallest grows to 100%). Text sized only by the viewport width (vw and similar) does not grow with zoom (WCAG failure F94). Use rem or similar so the text grows with zoom."
+        }
       },
       "experimental": {
-        "status": "no_issue_found",
-        "outcome": "none",
+        "status": "fail",
+        "outcome": "fail",
         "checkedBy": [
           "axe",
           "reflow"
-        ]
+        ],
+        "seconds": 22.7,
+        "finding": {
+          "severity": "fail",
+          "selector": "body > header > a",
+          "message": "In 18 of the 19 elements measured, text does not grow when the page is zoomed to 200% (the smallest grows to 100%). Text sized only by the viewport width (vw and similar) does not grow with zoom (WCAG failure F94). Use rem or similar so the text grows with zoom."
+        }
       }
     },
     {
@@ -112,6 +126,7 @@
           "axe",
           "reflow"
         ],
+        "seconds": 9,
         "finding": {
           "severity": "fail",
           "selector": "meta[name=\"viewport\"]",
@@ -125,6 +140,7 @@
           "axe",
           "reflow"
         ],
+        "seconds": 22.5,
         "finding": {
           "severity": "fail",
           "selector": "meta[name=\"viewport\"]",
@@ -153,7 +169,8 @@
         "checkedBy": [
           "axe",
           "reflow"
-        ]
+        ],
+        "seconds": 11.1
       },
       "experimental": {
         "status": "no_issue_found",
@@ -161,7 +178,8 @@
         "checkedBy": [
           "axe",
           "reflow"
-        ]
+        ],
+        "seconds": 24.2
       }
     },
     {
@@ -185,7 +203,8 @@
         "checkedBy": [
           "axe",
           "reflow"
-        ]
+        ],
+        "seconds": 8.7
       },
       "experimental": {
         "status": "no_issue_found",
@@ -193,7 +212,8 @@
         "checkedBy": [
           "axe",
           "reflow"
-        ]
+        ],
+        "seconds": 21.7
       }
     },
     {
@@ -217,7 +237,8 @@
         "checkedBy": [
           "axe",
           "reflow"
-        ]
+        ],
+        "seconds": 10.8
       },
       "experimental": {
         "status": "no_issue_found",
@@ -225,7 +246,8 @@
         "checkedBy": [
           "axe",
           "reflow"
-        ]
+        ],
+        "seconds": 25.9
       }
     },
     {
@@ -249,6 +271,7 @@
         "checkedBy": [
           "reflow"
         ],
+        "seconds": 9.6,
         "finding": {
           "severity": "fail",
           "selector": "#main > h1",
@@ -261,6 +284,7 @@
         "checkedBy": [
           "reflow"
         ],
+        "seconds": 22.6,
         "finding": {
           "severity": "fail",
           "selector": "#main > h1",
@@ -284,18 +308,30 @@
         "rules": []
       },
       "kikori": {
-        "status": "no_issue_found",
-        "outcome": "none",
+        "status": "review",
+        "outcome": "review",
         "checkedBy": [
           "reflow"
-        ]
+        ],
+        "seconds": 9.6,
+        "finding": {
+          "severity": "review",
+          "selector": "#main > div > section > div > h2",
+          "message": "At 320px wide, 6 pieces of text that were visible at 1280px are no longer shown (for example \"Features\"). Check that the same content can be read some other way. Buttons shown at this width: Add to basket"
+        }
       },
       "experimental": {
-        "status": "no_issue_found",
-        "outcome": "none",
+        "status": "review",
+        "outcome": "review",
         "checkedBy": [
           "reflow"
-        ]
+        ],
+        "seconds": 22.7,
+        "finding": {
+          "severity": "review",
+          "selector": "#main > div > section > div > h2",
+          "message": "At 320px wide, 6 pieces of text that were visible at 1280px are no longer shown (for example \"Features\"). Check that the same content can be read some other way. Buttons shown at this width: Add to basket"
+        }
       }
     },
     {
@@ -319,6 +355,7 @@
         "checkedBy": [
           "reflow"
         ],
+        "seconds": 9.7,
         "finding": {
           "severity": "fail",
           "selector": "#main > h1",
@@ -331,6 +368,7 @@
         "checkedBy": [
           "reflow"
         ],
+        "seconds": 23.3,
         "finding": {
           "severity": "fail",
           "selector": "#main > h1",
@@ -358,14 +396,16 @@
         "outcome": "none",
         "checkedBy": [
           "reflow"
-        ]
+        ],
+        "seconds": 9.1
       },
       "experimental": {
         "status": "no_issue_found",
         "outcome": "none",
         "checkedBy": [
           "reflow"
-        ]
+        ],
+        "seconds": 22.1
       }
     },
     {
@@ -388,14 +428,16 @@
         "outcome": "none",
         "checkedBy": [
           "reflow"
-        ]
+        ],
+        "seconds": 8.8
       },
       "experimental": {
         "status": "no_issue_found",
         "outcome": "none",
         "checkedBy": [
           "reflow"
-        ]
+        ],
+        "seconds": 21.8
       }
     },
     {
@@ -418,14 +460,16 @@
         "outcome": "none",
         "checkedBy": [
           "reflow"
-        ]
+        ],
+        "seconds": 9.7
       },
       "experimental": {
         "status": "no_issue_found",
         "outcome": "none",
         "checkedBy": [
           "reflow"
-        ]
+        ],
+        "seconds": 22.8
       }
     },
     {
@@ -449,6 +493,7 @@
         "checkedBy": [
           "text_spacing"
         ],
+        "seconds": 11.5,
         "finding": {
           "severity": "fail",
           "selector": "#main > ul > li:nth-of-type(1) > p:nth-of-type(1)",
@@ -461,6 +506,7 @@
         "checkedBy": [
           "text_spacing"
         ],
+        "seconds": 24.6,
         "finding": {
           "severity": "fail",
           "selector": "#main > ul > li:nth-of-type(1) > p:nth-of-type(1)",
@@ -489,6 +535,7 @@
         "checkedBy": [
           "text_spacing"
         ],
+        "seconds": 10.2,
         "finding": {
           "severity": "fail",
           "selector": "#main > ul > li:nth-of-type(1) > p:nth-of-type(2)",
@@ -501,6 +548,7 @@
         "checkedBy": [
           "text_spacing"
         ],
+        "seconds": 23.4,
         "finding": {
           "severity": "fail",
           "selector": "#main > ul > li:nth-of-type(1) > p:nth-of-type(2)",
@@ -530,6 +578,7 @@
         "checkedBy": [
           "text_spacing"
         ],
+        "seconds": 10.4,
         "finding": {
           "severity": "fail",
           "selector": "#t2",
@@ -542,6 +591,7 @@
         "checkedBy": [
           "text_spacing"
         ],
+        "seconds": 24.7,
         "finding": {
           "severity": "fail",
           "selector": "#t2",
@@ -569,14 +619,16 @@
         "outcome": "none",
         "checkedBy": [
           "text_spacing"
-        ]
+        ],
+        "seconds": 11.4
       },
       "experimental": {
         "status": "no_issue_found",
         "outcome": "none",
         "checkedBy": [
           "text_spacing"
-        ]
+        ],
+        "seconds": 24.6
       }
     },
     {
@@ -599,14 +651,16 @@
         "outcome": "none",
         "checkedBy": [
           "text_spacing"
-        ]
+        ],
+        "seconds": 10.2
       },
       "experimental": {
         "status": "no_issue_found",
         "outcome": "none",
         "checkedBy": [
           "text_spacing"
-        ]
+        ],
+        "seconds": 23.3
       }
     },
     {
@@ -629,14 +683,16 @@
         "outcome": "none",
         "checkedBy": [
           "text_spacing"
-        ]
+        ],
+        "seconds": 8.4
       },
       "experimental": {
         "status": "no_issue_found",
         "outcome": "none",
         "checkedBy": [
           "text_spacing"
-        ]
+        ],
+        "seconds": 21.5
       }
     },
     {
@@ -660,6 +716,7 @@
         "checkedBy": [
           "interaction"
         ],
+        "seconds": 23,
         "finding": {
           "severity": "review",
           "selector": "#calc > div:nth-of-type(1) > div > span > button",
@@ -672,6 +729,7 @@
         "checkedBy": [
           "interaction"
         ],
+        "seconds": 37.9,
         "finding": {
           "severity": "review",
           "selector": "#calc > div:nth-of-type(1) > div > span > button",
@@ -700,6 +758,7 @@
         "checkedBy": [
           "interaction"
         ],
+        "seconds": 12.8,
         "finding": {
           "severity": "fail",
           "selector": "#calc > div:nth-of-type(1) > div > span > button",
@@ -712,6 +771,7 @@
         "checkedBy": [
           "interaction"
         ],
+        "seconds": 27.7,
         "finding": {
           "severity": "fail",
           "selector": "#calc > div:nth-of-type(1) > div > span > button",
@@ -735,18 +795,30 @@
         "rules": []
       },
       "kikori": {
-        "status": "no_issue_found",
-        "outcome": "none",
+        "status": "fail",
+        "outcome": "fail",
         "checkedBy": [
           "interaction"
-        ]
+        ],
+        "seconds": 15.8,
+        "finding": {
+          "severity": "fail",
+          "selector": "#calc > div:nth-of-type(1) > div > span > button",
+          "message": "Content shown on hover (#tip-amt) disappears after about 1.0 seconds while the pointer is still over it. Keep it visible until the pointer leaves or the user dismisses it."
+        }
       },
       "experimental": {
-        "status": "no_issue_found",
-        "outcome": "none",
+        "status": "fail",
+        "outcome": "fail",
         "checkedBy": [
           "interaction"
-        ]
+        ],
+        "seconds": 30.9,
+        "finding": {
+          "severity": "fail",
+          "selector": "#calc > div:nth-of-type(1) > div > span > button",
+          "message": "Content shown on hover (#tip-amt) disappears after about 1.0 seconds while the pointer is still over it. Keep it visible until the pointer leaves or the user dismisses it."
+        }
       }
     },
     {
@@ -769,14 +841,16 @@
         "outcome": "none",
         "checkedBy": [
           "interaction"
-        ]
+        ],
+        "seconds": 20.6
       },
       "experimental": {
         "status": "no_issue_found",
         "outcome": "none",
         "checkedBy": [
           "interaction"
-        ]
+        ],
+        "seconds": 35
       }
     },
     {
@@ -799,14 +873,16 @@
         "outcome": "none",
         "checkedBy": [
           "interaction"
-        ]
+        ],
+        "seconds": 8.9
       },
       "experimental": {
         "status": "no_issue_found",
         "outcome": "none",
         "checkedBy": [
           "interaction"
-        ]
+        ],
+        "seconds": 22.1
       }
     },
     {
@@ -829,14 +905,16 @@
         "outcome": "none",
         "checkedBy": [
           "interaction"
-        ]
+        ],
+        "seconds": 23
       },
       "experimental": {
         "status": "no_issue_found",
         "outcome": "none",
         "checkedBy": [
           "interaction"
-        ]
+        ],
+        "seconds": 37.9
       }
     },
     {
@@ -860,6 +938,7 @@
         "checkedBy": [
           "keyboard_focus"
         ],
+        "seconds": 9.6,
         "finding": {
           "severity": "fail",
           "selector": "#main > ul > li:nth-of-type(1) > div",
@@ -872,6 +951,7 @@
         "checkedBy": [
           "keyboard_focus"
         ],
+        "seconds": 22.7,
         "finding": {
           "severity": "fail",
           "selector": "#main > ul > li:nth-of-type(1) > div",
@@ -899,14 +979,16 @@
         "outcome": "none",
         "checkedBy": [
           "keyboard_focus"
-        ]
+        ],
+        "seconds": 19.6
       },
       "experimental": {
         "status": "no_issue_found",
         "outcome": "none",
         "checkedBy": [
           "keyboard_focus"
-        ]
+        ],
+        "seconds": 32.9
       }
     },
     {
@@ -929,14 +1011,16 @@
         "outcome": "none",
         "checkedBy": [
           "keyboard_focus"
-        ]
+        ],
+        "seconds": 10.1
       },
       "experimental": {
         "status": "no_issue_found",
         "outcome": "none",
         "checkedBy": [
           "keyboard_focus"
-        ]
+        ],
+        "seconds": 23.3
       }
     },
     {
@@ -959,14 +1043,16 @@
         "outcome": "none",
         "checkedBy": [
           "keyboard_focus"
-        ]
+        ],
+        "seconds": 10.2
       },
       "experimental": {
         "status": "no_issue_found",
         "outcome": "none",
         "checkedBy": [
           "keyboard_focus"
-        ]
+        ],
+        "seconds": 23.5
       }
     },
     {
@@ -989,14 +1075,16 @@
         "outcome": "none",
         "checkedBy": [
           "keyboard_focus"
-        ]
+        ],
+        "seconds": 11.4
       },
       "experimental": {
         "status": "no_issue_found",
         "outcome": "none",
         "checkedBy": [
           "keyboard_focus"
-        ]
+        ],
+        "seconds": 24.7
       }
     },
     {
@@ -1019,14 +1107,16 @@
         "outcome": "none",
         "checkedBy": [
           "keyboard_focus"
-        ]
+        ],
+        "seconds": 20
       },
       "experimental": {
         "status": "no_issue_found",
         "outcome": "none",
         "checkedBy": [
           "keyboard_focus"
-        ]
+        ],
+        "seconds": 33.5
       }
     },
     {
@@ -1050,6 +1140,7 @@
         "checkedBy": [
           "keyboard_focus"
         ],
+        "seconds": 14.9,
         "finding": {
           "severity": "review",
           "selector": "#chatmsg",
@@ -1062,6 +1153,7 @@
         "checkedBy": [
           "keyboard_focus"
         ],
+        "seconds": 29,
         "finding": {
           "severity": "review",
           "selector": "#chatmsg",
@@ -1090,6 +1182,7 @@
         "checkedBy": [
           "keyboard_focus"
         ],
+        "seconds": 12.3,
         "finding": {
           "severity": "review",
           "selector": "#code",
@@ -1102,6 +1195,7 @@
         "checkedBy": [
           "keyboard_focus"
         ],
+        "seconds": 25.8,
         "finding": {
           "severity": "review",
           "selector": "#code",
@@ -1130,6 +1224,7 @@
         "checkedBy": [
           "keyboard_focus"
         ],
+        "seconds": 13.8,
         "finding": {
           "severity": "review",
           "selector": "#plans > button:nth-of-type(1)",
@@ -1142,6 +1237,7 @@
         "checkedBy": [
           "keyboard_focus"
         ],
+        "seconds": 27.1,
         "finding": {
           "severity": "review",
           "selector": "#plans > button:nth-of-type(1)",
@@ -1170,6 +1266,7 @@
         "checkedBy": [
           "keyboard_focus"
         ],
+        "seconds": 11,
         "finding": {
           "severity": "review",
           "selector": "#code",
@@ -1182,6 +1279,7 @@
         "checkedBy": [
           "keyboard_focus"
         ],
+        "seconds": 24.4,
         "finding": {
           "severity": "review",
           "selector": "#code",
@@ -1209,14 +1307,16 @@
         "outcome": "none",
         "checkedBy": [
           "keyboard_focus"
-        ]
+        ],
+        "seconds": 9.9
       },
       "experimental": {
         "status": "no_issue_found",
         "outcome": "none",
         "checkedBy": [
           "keyboard_focus"
-        ]
+        ],
+        "seconds": 24.2
       }
     },
     {
@@ -1239,14 +1339,16 @@
         "outcome": "none",
         "checkedBy": [
           "keyboard_focus"
-        ]
+        ],
+        "seconds": 11.8
       },
       "experimental": {
         "status": "no_issue_found",
         "outcome": "none",
         "checkedBy": [
           "keyboard_focus"
-        ]
+        ],
+        "seconds": 24.7
       }
     },
     {
@@ -1270,6 +1372,7 @@
         "checkedBy": [
           "interaction"
         ],
+        "seconds": 13.7,
         "finding": {
           "severity": "review",
           "selector": "html",
@@ -1282,6 +1385,7 @@
         "checkedBy": [
           "interaction"
         ],
+        "seconds": 27.6,
         "finding": {
           "severity": "review",
           "selector": "html",
@@ -1310,6 +1414,7 @@
         "checkedBy": [
           "interaction"
         ],
+        "seconds": 11.9,
         "finding": {
           "severity": "review",
           "selector": "html",
@@ -1323,6 +1428,7 @@
           "interaction",
           "extra_reviews"
         ],
+        "seconds": 26,
         "finding": {
           "severity": "review",
           "selector": "html",
@@ -1351,6 +1457,7 @@
         "checkedBy": [
           "interaction"
         ],
+        "seconds": 9.3,
         "finding": {
           "severity": "review",
           "selector": "html",
@@ -1363,6 +1470,7 @@
         "checkedBy": [
           "interaction"
         ],
+        "seconds": 23.4,
         "finding": {
           "severity": "review",
           "selector": "html",
@@ -1391,6 +1499,7 @@
         "checkedBy": [
           "interaction"
         ],
+        "seconds": 14.1,
         "finding": {
           "severity": "review",
           "selector": "html",
@@ -1403,6 +1512,7 @@
         "checkedBy": [
           "interaction"
         ],
+        "seconds": 28.9,
         "finding": {
           "severity": "review",
           "selector": "html",
@@ -1430,14 +1540,16 @@
         "outcome": "none",
         "checkedBy": [
           "interaction"
-        ]
+        ],
+        "seconds": 9.7
       },
       "experimental": {
         "status": "no_issue_found",
         "outcome": "none",
         "checkedBy": [
           "interaction"
-        ]
+        ],
+        "seconds": 23.2
       }
     },
     {
@@ -1460,14 +1572,16 @@
         "outcome": "none",
         "checkedBy": [
           "interaction"
-        ]
+        ],
+        "seconds": 10.8
       },
       "experimental": {
         "status": "no_issue_found",
         "outcome": "none",
         "checkedBy": [
           "interaction"
-        ]
+        ],
+        "seconds": 26.3
       }
     },
     {
@@ -1486,18 +1600,30 @@
         "rules": []
       },
       "kikori": {
-        "status": "no_issue_found",
-        "outcome": "none",
+        "status": "review",
+        "outcome": "review",
         "checkedBy": [
           "presentation"
-        ]
+        ],
+        "seconds": 11.5,
+        "finding": {
+          "severity": "review",
+          "selector": "#slides",
+          "message": "The content of this part is still switching about every 4.0 seconds more than 5 seconds after load. If it is shown alongside other content, check that it can be paused, stopped or hidden. Controls nearby: Previous, Next"
+        }
       },
       "experimental": {
-        "status": "no_issue_found",
-        "outcome": "none",
+        "status": "review",
+        "outcome": "review",
         "checkedBy": [
           "presentation"
-        ]
+        ],
+        "seconds": 24.8,
+        "finding": {
+          "severity": "review",
+          "selector": "#slides",
+          "message": "The content of this part is still switching about every 4.0 seconds more than 5 seconds after load. If it is shown alongside other content, check that it can be paused, stopped or hidden. Controls nearby: Previous, Next"
+        }
       }
     },
     {
@@ -1521,6 +1647,7 @@
         "checkedBy": [
           "presentation"
         ],
+        "seconds": 8.5,
         "finding": {
           "severity": "review",
           "selector": "#tb > tr:nth-of-type(1) > td:nth-of-type(1)",
@@ -1534,6 +1661,7 @@
           "presentation",
           "extra_reviews"
         ],
+        "seconds": 20.7,
         "finding": {
           "severity": "review",
           "selector": "#tb > tr:nth-of-type(1) > td:nth-of-type(1)",
@@ -1562,6 +1690,7 @@
         "checkedBy": [
           "presentation"
         ],
+        "seconds": 8.4,
         "finding": {
           "severity": "review",
           "selector": "#main > div > p",
@@ -1574,6 +1703,7 @@
         "checkedBy": [
           "presentation"
         ],
+        "seconds": 21.7,
         "finding": {
           "severity": "review",
           "selector": "#main > div > p",
@@ -1601,14 +1731,16 @@
         "outcome": "none",
         "checkedBy": [
           "presentation"
-        ]
+        ],
+        "seconds": 9.9
       },
       "experimental": {
         "status": "no_issue_found",
         "outcome": "none",
         "checkedBy": [
           "presentation"
-        ]
+        ],
+        "seconds": 23.1
       }
     },
     {
@@ -1627,18 +1759,30 @@
         "rules": []
       },
       "kikori": {
-        "status": "no_issue_found",
-        "outcome": "none",
+        "status": "review",
+        "outcome": "review",
         "checkedBy": [
           "presentation"
-        ]
+        ],
+        "seconds": 15.5,
+        "finding": {
+          "severity": "review",
+          "selector": "#slides",
+          "message": "The content of this part is still switching about every 4.0 seconds more than 5 seconds after load. If it is shown alongside other content, check that it can be paused, stopped or hidden. Controls nearby: Pause, Previous, Next"
+        }
       },
       "experimental": {
-        "status": "no_issue_found",
-        "outcome": "none",
+        "status": "review",
+        "outcome": "review",
         "checkedBy": [
           "presentation"
-        ]
+        ],
+        "seconds": 29,
+        "finding": {
+          "severity": "review",
+          "selector": "#slides",
+          "message": "The content of this part is still switching about every 4.0 seconds more than 5 seconds after load. If it is shown alongside other content, check that it can be paused, stopped or hidden. Controls nearby: Pause, Previous, Next"
+        }
       }
     },
     {
@@ -1662,6 +1806,7 @@
         "checkedBy": [
           "presentation"
         ],
+        "seconds": 10.3,
         "finding": {
           "severity": "review",
           "selector": "#tb > tr:nth-of-type(2) > td:nth-of-type(1)",
@@ -1675,6 +1820,7 @@
           "presentation",
           "extra_reviews"
         ],
+        "seconds": 21.1,
         "finding": {
           "severity": "review",
           "selector": "#tb > tr:nth-of-type(2) > td:nth-of-type(1)",
@@ -1706,6 +1852,7 @@
         "checkedBy": [
           "keyboard_focus"
         ],
+        "seconds": 12.5,
         "finding": {
           "severity": "review",
           "selector": "#exp",
@@ -1718,6 +1865,7 @@
         "checkedBy": [
           "keyboard_focus"
         ],
+        "seconds": 27.7,
         "finding": {
           "severity": "review",
           "selector": "#exp",
@@ -1745,14 +1893,22 @@
         "outcome": "none",
         "checkedBy": [
           "keyboard_focus"
-        ]
+        ],
+        "seconds": 11.2
       },
       "experimental": {
-        "status": "no_issue_found",
-        "outcome": "none",
+        "status": "review",
+        "outcome": "review",
         "checkedBy": [
-          "keyboard_focus"
-        ]
+          "keyboard_focus",
+          "states"
+        ],
+        "seconds": 25.8,
+        "finding": {
+          "severity": "review",
+          "selector": "#dlg",
+          "message": "\"Check delivery dates\" opened a dialog, but focus did not move into it. Check that a keyboard user can go on to operate it."
+        }
       }
     },
     {
@@ -1776,6 +1932,7 @@
         "checkedBy": [
           "keyboard_focus"
         ],
+        "seconds": 13.3,
         "finding": {
           "severity": "review",
           "selector": "#email",
@@ -1788,6 +1945,7 @@
         "checkedBy": [
           "keyboard_focus"
         ],
+        "seconds": 28.6,
         "finding": {
           "severity": "review",
           "selector": "#email",
@@ -1815,14 +1973,16 @@
         "outcome": "none",
         "checkedBy": [
           "keyboard_focus"
-        ]
+        ],
+        "seconds": 11.1
       },
       "experimental": {
         "status": "no_issue_found",
         "outcome": "none",
         "checkedBy": [
           "keyboard_focus"
-        ]
+        ],
+        "seconds": 25.8
       }
     },
     {
@@ -1845,14 +2005,16 @@
         "outcome": "none",
         "checkedBy": [
           "keyboard_focus"
-        ]
+        ],
+        "seconds": 10.6
       },
       "experimental": {
         "status": "no_issue_found",
         "outcome": "none",
         "checkedBy": [
           "keyboard_focus"
-        ]
+        ],
+        "seconds": 25.6
       }
     },
     {
@@ -1876,6 +2038,7 @@
         "checkedBy": [
           "keyboard_focus"
         ],
+        "seconds": 11.6,
         "finding": {
           "severity": "review",
           "selector": "#main > div > aside > p:nth-of-type(1) > a",
@@ -1888,6 +2051,7 @@
         "checkedBy": [
           "keyboard_focus"
         ],
+        "seconds": 26.8,
         "finding": {
           "severity": "review",
           "selector": "#main > div > aside > p:nth-of-type(1) > a",
@@ -1916,6 +2080,7 @@
         "checkedBy": [
           "keyboard_focus"
         ],
+        "seconds": 10.9,
         "finding": {
           "severity": "fail",
           "selector": "#main > ul > li:nth-of-type(1) > span:nth-of-type(2)",
@@ -1928,6 +2093,7 @@
         "checkedBy": [
           "keyboard_focus"
         ],
+        "seconds": 24.4,
         "finding": {
           "severity": "fail",
           "selector": "#main > ul > li:nth-of-type(1) > span:nth-of-type(2)",
@@ -1956,6 +2122,7 @@
         "checkedBy": [
           "keyboard_focus"
         ],
+        "seconds": 11.3,
         "finding": {
           "severity": "fail",
           "selector": "#main > ul > li:nth-of-type(1) > div:nth-of-type(2) > button:nth-of-type(1)",
@@ -1968,6 +2135,7 @@
         "checkedBy": [
           "keyboard_focus"
         ],
+        "seconds": 25,
         "finding": {
           "severity": "fail",
           "selector": "#main > ul > li:nth-of-type(1) > div:nth-of-type(2) > button:nth-of-type(1)",
@@ -1996,6 +2164,7 @@
         "checkedBy": [
           "keyboard_focus"
         ],
+        "seconds": 12.3,
         "finding": {
           "severity": "fail",
           "selector": "body > header > a",
@@ -2008,6 +2177,7 @@
         "checkedBy": [
           "keyboard_focus"
         ],
+        "seconds": 26.7,
         "finding": {
           "severity": "fail",
           "selector": "body > header > a",
@@ -2035,14 +2205,16 @@
         "outcome": "none",
         "checkedBy": [
           "keyboard_focus"
-        ]
+        ],
+        "seconds": 11.3
       },
       "experimental": {
         "status": "no_issue_found",
         "outcome": "none",
         "checkedBy": [
           "keyboard_focus"
-        ]
+        ],
+        "seconds": 25.7
       }
     },
     {
@@ -2065,14 +2237,16 @@
         "outcome": "none",
         "checkedBy": [
           "keyboard_focus"
-        ]
+        ],
+        "seconds": 12.4
       },
       "experimental": {
         "status": "no_issue_found",
         "outcome": "none",
         "checkedBy": [
           "keyboard_focus"
-        ]
+        ],
+        "seconds": 27.2
       }
     },
     {
@@ -2095,14 +2269,16 @@
         "outcome": "none",
         "checkedBy": [
           "keyboard_focus"
-        ]
+        ],
+        "seconds": 10
       },
       "experimental": {
         "status": "no_issue_found",
         "outcome": "none",
         "checkedBy": [
           "keyboard_focus"
-        ]
+        ],
+        "seconds": 24.5
       }
     },
     {
@@ -2126,6 +2302,7 @@
         "checkedBy": [
           "keyboard_focus"
         ],
+        "seconds": 19.8,
         "finding": {
           "severity": "fail",
           "selector": "#main > ul > li:nth-of-type(8) > button",
@@ -2138,6 +2315,7 @@
         "checkedBy": [
           "keyboard_focus"
         ],
+        "seconds": 34.9,
         "finding": {
           "severity": "fail",
           "selector": "#main > ul > li:nth-of-type(8) > button",
@@ -2166,6 +2344,7 @@
         "checkedBy": [
           "keyboard_focus"
         ],
+        "seconds": 11.5,
         "finding": {
           "severity": "fail",
           "selector": "#main > div > section:nth-of-type(2) > ul > li:nth-of-type(1) > label > input",
@@ -2178,6 +2357,7 @@
         "checkedBy": [
           "keyboard_focus"
         ],
+        "seconds": 26.2,
         "finding": {
           "severity": "fail",
           "selector": "#main > div > section:nth-of-type(2) > ul > li:nth-of-type(1) > label > input",
@@ -2201,18 +2381,30 @@
         "rules": []
       },
       "kikori": {
-        "status": "no_issue_found",
-        "outcome": "none",
+        "status": "fail",
+        "outcome": "fail",
         "checkedBy": [
           "keyboard_focus"
-        ]
+        ],
+        "seconds": 20.1,
+        "finding": {
+          "severity": "fail",
+          "selector": "#main > ul > li:nth-of-type(16) > button",
+          "message": "When focus moves back to this element with Shift+Tab, the element is entirely hidden behind another element (body > header > p). Adjust with scroll-padding-top or similar so it does not go under a fixed header."
+        }
       },
       "experimental": {
-        "status": "no_issue_found",
-        "outcome": "none",
+        "status": "fail",
+        "outcome": "fail",
         "checkedBy": [
           "keyboard_focus"
-        ]
+        ],
+        "seconds": 35.1,
+        "finding": {
+          "severity": "fail",
+          "selector": "#main > ul > li:nth-of-type(16) > button",
+          "message": "When focus moves back to this element with Shift+Tab, the element is entirely hidden behind another element (body > header > p). Adjust with scroll-padding-top or similar so it does not go under a fixed header."
+        }
       }
     },
     {
@@ -2235,14 +2427,16 @@
         "outcome": "none",
         "checkedBy": [
           "keyboard_focus"
-        ]
+        ],
+        "seconds": 19.7
       },
       "experimental": {
         "status": "no_issue_found",
         "outcome": "none",
         "checkedBy": [
           "keyboard_focus"
-        ]
+        ],
+        "seconds": 33.7
       }
     },
     {
@@ -2265,14 +2459,16 @@
         "outcome": "none",
         "checkedBy": [
           "keyboard_focus"
-        ]
+        ],
+        "seconds": 14.5
       },
       "experimental": {
         "status": "no_issue_found",
         "outcome": "none",
         "checkedBy": [
           "keyboard_focus"
-        ]
+        ],
+        "seconds": 28.6
       }
     },
     {
@@ -2295,14 +2491,16 @@
         "outcome": "none",
         "checkedBy": [
           "keyboard_focus"
-        ]
+        ],
+        "seconds": 11.4
       },
       "experimental": {
         "status": "no_issue_found",
         "outcome": "none",
         "checkedBy": [
           "keyboard_focus"
-        ]
+        ],
+        "seconds": 25.3
       }
     },
     {
@@ -2321,18 +2519,30 @@
         "rules": []
       },
       "kikori": {
-        "status": "no_issue_found",
-        "outcome": "none",
+        "status": "review",
+        "outcome": "review",
         "checkedBy": [
           "interaction"
-        ]
+        ],
+        "seconds": 10.4,
+        "finding": {
+          "severity": "review",
+          "selector": "#plan",
+          "message": "Listens for pointer events and stops the browser's scrolling or zooming with touch-action: none. If gestures such as swipe or pinch are used, check that a single tap or a button can do the same. No button that could serve as an alternative was found nearby."
+        }
       },
       "experimental": {
-        "status": "no_issue_found",
-        "outcome": "none",
+        "status": "review",
+        "outcome": "review",
         "checkedBy": [
           "interaction"
-        ]
+        ],
+        "seconds": 24.1,
+        "finding": {
+          "severity": "review",
+          "selector": "#plan",
+          "message": "Listens for pointer events and stops the browser's scrolling or zooming with touch-action: none. If gestures such as swipe or pinch are used, check that a single tap or a button can do the same. No button that could serve as an alternative was found nearby."
+        }
       }
     },
     {
@@ -2351,18 +2561,30 @@
         "rules": []
       },
       "kikori": {
-        "status": "no_issue_found",
-        "outcome": "none",
+        "status": "review",
+        "outcome": "review",
         "checkedBy": [
           "interaction"
-        ]
+        ],
+        "seconds": 10.1,
+        "finding": {
+          "severity": "review",
+          "selector": "#frame",
+          "message": "Listens for pointer events and stops the browser's scrolling or zooming with touch-action: pan-y. If gestures such as swipe or pinch are used, check that a single tap or a button can do the same. No button that could serve as an alternative was found nearby."
+        }
       },
       "experimental": {
-        "status": "no_issue_found",
-        "outcome": "none",
+        "status": "review",
+        "outcome": "review",
         "checkedBy": [
           "interaction"
-        ]
+        ],
+        "seconds": 23.5,
+        "finding": {
+          "severity": "review",
+          "selector": "#frame",
+          "message": "Listens for pointer events and stops the browser's scrolling or zooming with touch-action: pan-y. If gestures such as swipe or pinch are used, check that a single tap or a button can do the same. No button that could serve as an alternative was found nearby."
+        }
       }
     },
     {
@@ -2381,18 +2603,30 @@
         "rules": []
       },
       "kikori": {
-        "status": "no_issue_found",
-        "outcome": "none",
+        "status": "review",
+        "outcome": "review",
         "checkedBy": [
           "interaction"
-        ]
+        ],
+        "seconds": 14.7,
+        "finding": {
+          "severity": "review",
+          "selector": "#notes > li:nth-of-type(1) > article",
+          "message": "Listens for pointer events and stops the browser's scrolling or zooming with touch-action: pan-y. If gestures such as swipe or pinch are used, check that a single tap or a button can do the same. No button that could serve as an alternative was found nearby."
+        }
       },
       "experimental": {
-        "status": "no_issue_found",
-        "outcome": "none",
+        "status": "review",
+        "outcome": "review",
         "checkedBy": [
           "interaction"
-        ]
+        ],
+        "seconds": 28.3,
+        "finding": {
+          "severity": "review",
+          "selector": "#notes > li:nth-of-type(1) > article",
+          "message": "Listens for pointer events and stops the browser's scrolling or zooming with touch-action: pan-y. If gestures such as swipe or pinch are used, check that a single tap or a button can do the same. No button that could serve as an alternative was found nearby."
+        }
       }
     },
     {
@@ -2411,18 +2645,30 @@
         "rules": []
       },
       "kikori": {
-        "status": "no_issue_found",
-        "outcome": "none",
+        "status": "review",
+        "outcome": "review",
         "checkedBy": [
           "interaction"
-        ]
+        ],
+        "seconds": 11.9,
+        "finding": {
+          "severity": "review",
+          "selector": "#plan",
+          "message": "Listens for pointer events and stops the browser's scrolling or zooming with touch-action: none. If gestures such as swipe or pinch are used, check that a single tap or a button can do the same. Buttons nearby: Zoom out, Zoom in, Reset"
+        }
       },
       "experimental": {
-        "status": "no_issue_found",
-        "outcome": "none",
+        "status": "review",
+        "outcome": "review",
         "checkedBy": [
           "interaction"
-        ]
+        ],
+        "seconds": 25.5,
+        "finding": {
+          "severity": "review",
+          "selector": "#plan",
+          "message": "Listens for pointer events and stops the browser's scrolling or zooming with touch-action: none. If gestures such as swipe or pinch are used, check that a single tap or a button can do the same. Buttons nearby: Zoom out, Zoom in, Reset"
+        }
       }
     },
     {
@@ -2441,18 +2687,30 @@
         "rules": []
       },
       "kikori": {
-        "status": "no_issue_found",
-        "outcome": "none",
+        "status": "review",
+        "outcome": "review",
         "checkedBy": [
           "interaction"
-        ]
+        ],
+        "seconds": 10.7,
+        "finding": {
+          "severity": "review",
+          "selector": "#frame",
+          "message": "Listens for pointer events and stops the browser's scrolling or zooming with touch-action: pan-y. If gestures such as swipe or pinch are used, check that a single tap or a button can do the same. Buttons nearby: Previous photo, Next photo"
+        }
       },
       "experimental": {
-        "status": "no_issue_found",
-        "outcome": "none",
+        "status": "review",
+        "outcome": "review",
         "checkedBy": [
           "interaction"
-        ]
+        ],
+        "seconds": 24.6,
+        "finding": {
+          "severity": "review",
+          "selector": "#frame",
+          "message": "Listens for pointer events and stops the browser's scrolling or zooming with touch-action: pan-y. If gestures such as swipe or pinch are used, check that a single tap or a button can do the same. Buttons nearby: Previous photo, Next photo"
+        }
       }
     },
     {
@@ -2471,18 +2729,30 @@
         "rules": []
       },
       "kikori": {
-        "status": "no_issue_found",
-        "outcome": "none",
+        "status": "review",
+        "outcome": "review",
         "checkedBy": [
           "interaction"
-        ]
+        ],
+        "seconds": 16.3,
+        "finding": {
+          "severity": "review",
+          "selector": "#notes > li:nth-of-type(1) > article",
+          "message": "Listens for pointer events and stops the browser's scrolling or zooming with touch-action: pan-y. If gestures such as swipe or pinch are used, check that a single tap or a button can do the same. Buttons nearby: Archive"
+        }
       },
       "experimental": {
-        "status": "no_issue_found",
-        "outcome": "none",
+        "status": "review",
+        "outcome": "review",
         "checkedBy": [
           "interaction"
-        ]
+        ],
+        "seconds": 29.9,
+        "finding": {
+          "severity": "review",
+          "selector": "#notes > li:nth-of-type(1) > article",
+          "message": "Listens for pointer events and stops the browser's scrolling or zooming with touch-action: pan-y. If gestures such as swipe or pinch are used, check that a single tap or a button can do the same. Buttons nearby: Archive"
+        }
       }
     },
     {
@@ -2506,6 +2776,7 @@
         "checkedBy": [
           "interaction"
         ],
+        "seconds": 10.8,
         "finding": {
           "severity": "review",
           "selector": "#tb > tr:nth-of-type(1) > td:nth-of-type(3) > button",
@@ -2518,6 +2789,7 @@
         "checkedBy": [
           "interaction"
         ],
+        "seconds": 24.1,
         "finding": {
           "severity": "review",
           "selector": "#tb > tr:nth-of-type(1) > td:nth-of-type(3) > button",
@@ -2546,6 +2818,7 @@
         "checkedBy": [
           "interaction"
         ],
+        "seconds": 9.4,
         "finding": {
           "severity": "review",
           "selector": "#place",
@@ -2558,6 +2831,7 @@
         "checkedBy": [
           "interaction"
         ],
+        "seconds": 22.6,
         "finding": {
           "severity": "review",
           "selector": "#place",
@@ -2586,6 +2860,7 @@
         "checkedBy": [
           "interaction"
         ],
+        "seconds": 9.3,
         "finding": {
           "severity": "review",
           "selector": "#send",
@@ -2598,6 +2873,7 @@
         "checkedBy": [
           "interaction"
         ],
+        "seconds": 23.2,
         "finding": {
           "severity": "review",
           "selector": "#send",
@@ -2626,6 +2902,7 @@
         "checkedBy": [
           "interaction"
         ],
+        "seconds": 9.7,
         "finding": {
           "severity": "review",
           "selector": "#peek",
@@ -2638,6 +2915,7 @@
         "checkedBy": [
           "interaction"
         ],
+        "seconds": 26,
         "finding": {
           "severity": "review",
           "selector": "#peek",
@@ -2666,6 +2944,7 @@
         "checkedBy": [
           "interaction"
         ],
+        "seconds": 12.4,
         "finding": {
           "severity": "review",
           "selector": "#main > div > button:nth-of-type(1)",
@@ -2678,6 +2957,7 @@
         "checkedBy": [
           "interaction"
         ],
+        "seconds": 26.7,
         "finding": {
           "severity": "review",
           "selector": "#main > div > button:nth-of-type(1)",
@@ -2706,6 +2986,7 @@
         "checkedBy": [
           "interaction"
         ],
+        "seconds": 10.6,
         "finding": {
           "severity": "review",
           "selector": "#tb > tr:nth-of-type(1) > td:nth-of-type(3) > button",
@@ -2718,6 +2999,7 @@
         "checkedBy": [
           "interaction"
         ],
+        "seconds": 24.6,
         "finding": {
           "severity": "review",
           "selector": "#tb > tr:nth-of-type(1) > td:nth-of-type(3) > button",
@@ -2746,6 +3028,7 @@
         "checkedBy": [
           "interaction"
         ],
+        "seconds": 13.7,
         "finding": {
           "severity": "review",
           "selector": "#c0",
@@ -2758,6 +3041,7 @@
         "checkedBy": [
           "interaction"
         ],
+        "seconds": 28.1,
         "finding": {
           "severity": "review",
           "selector": "#c0",
@@ -2781,18 +3065,30 @@
         "rules": []
       },
       "kikori": {
-        "status": "no_issue_found",
-        "outcome": "none",
+        "status": "review",
+        "outcome": "review",
         "checkedBy": [
           "interaction"
-        ]
+        ],
+        "seconds": 18.1,
+        "finding": {
+          "severity": "review",
+          "selector": "#pl > li:nth-of-type(1) > span:nth-of-type(1)",
+          "message": "While the pointer was held down and moved, this element followed it (pointerdown). It is operated by dragging. Check that the same thing can be done without dragging, with a single click or tap. No button or field that may be the alternative was found beside it. Moving to the clicked position, or a control elsewhere on the page, can also be the alternative. Dragging that is essential is an exception."
+        }
       },
       "experimental": {
-        "status": "no_issue_found",
-        "outcome": "none",
+        "status": "review",
+        "outcome": "review",
         "checkedBy": [
           "interaction"
-        ]
+        ],
+        "seconds": 32.3,
+        "finding": {
+          "severity": "review",
+          "selector": "#pl > li:nth-of-type(1) > span:nth-of-type(1)",
+          "message": "While the pointer was held down and moved, this element followed it (pointerdown). It is operated by dragging. Check that the same thing can be done without dragging, with a single click or tap. No button or field that may be the alternative was found beside it. Moving to the clicked position, or a control elsewhere on the page, can also be the alternative. Dragging that is essential is an exception."
+        }
       }
     },
     {
@@ -2816,6 +3112,7 @@
         "checkedBy": [
           "interaction"
         ],
+        "seconds": 9.3,
         "finding": {
           "severity": "review",
           "selector": "#thumb",
@@ -2828,6 +3125,7 @@
         "checkedBy": [
           "interaction"
         ],
+        "seconds": 23.3,
         "finding": {
           "severity": "review",
           "selector": "#thumb",
@@ -2855,14 +3153,16 @@
         "outcome": "none",
         "checkedBy": [
           "interaction"
-        ]
+        ],
+        "seconds": 15.2
       },
       "experimental": {
         "status": "no_issue_found",
         "outcome": "none",
         "checkedBy": [
           "interaction"
-        ]
+        ],
+        "seconds": 29
       }
     },
     {
@@ -2881,18 +3181,30 @@
         "rules": []
       },
       "kikori": {
-        "status": "no_issue_found",
-        "outcome": "none",
+        "status": "review",
+        "outcome": "review",
         "checkedBy": [
           "interaction"
-        ]
+        ],
+        "seconds": 23.1,
+        "finding": {
+          "severity": "review",
+          "selector": "#pl > li:nth-of-type(1) > span:nth-of-type(1)",
+          "message": "While the pointer was held down and moved, this element followed it (pointerdown). It is operated by dragging. Check that the same thing can be done without dragging, with a single click or tap. There are controls beside it that may be the alternative (#pl > li:nth-of-type(1) > button:nth-of-type(1), #pl > li:nth-of-type(1) > button:nth-of-type(2)). If they do the same thing, they replace dragging (technique G219). Whether they do was not tested. Dragging that is essential is an exception."
+        }
       },
       "experimental": {
-        "status": "no_issue_found",
-        "outcome": "none",
+        "status": "review",
+        "outcome": "review",
         "checkedBy": [
           "interaction"
-        ]
+        ],
+        "seconds": 37.4,
+        "finding": {
+          "severity": "review",
+          "selector": "#pl > li:nth-of-type(1) > span:nth-of-type(1)",
+          "message": "While the pointer was held down and moved, this element followed it (pointerdown). It is operated by dragging. Check that the same thing can be done without dragging, with a single click or tap. There are controls beside it that may be the alternative (#pl > li:nth-of-type(1) > button:nth-of-type(1), #pl > li:nth-of-type(1) > button:nth-of-type(2)). If they do the same thing, they replace dragging (technique G219). Whether they do was not tested. Dragging that is essential is an exception."
+        }
       }
     },
     {
@@ -2916,6 +3228,7 @@
         "checkedBy": [
           "interaction"
         ],
+        "seconds": 10.3,
         "finding": {
           "severity": "review",
           "selector": "#thumb",
@@ -2928,6 +3241,7 @@
         "checkedBy": [
           "interaction"
         ],
+        "seconds": 23.9,
         "finding": {
           "severity": "review",
           "selector": "#thumb",
@@ -2957,6 +3271,7 @@
           "axe",
           "presentation"
         ],
+        "seconds": 15,
         "finding": {
           "severity": "fail",
           "selector": "a[aria-label=\"Page 1\"]",
@@ -2970,6 +3285,7 @@
           "axe",
           "presentation"
         ],
+        "seconds": 29,
         "finding": {
           "severity": "fail",
           "selector": "a[aria-label=\"Page 1\"]",
@@ -2999,6 +3315,7 @@
           "axe",
           "presentation"
         ],
+        "seconds": 10.2,
         "finding": {
           "severity": "fail",
           "selector": "#s1",
@@ -3012,6 +3329,7 @@
           "axe",
           "presentation"
         ],
+        "seconds": 24.5,
         "finding": {
           "severity": "fail",
           "selector": "#s1",
@@ -3041,6 +3359,7 @@
           "axe",
           "presentation"
         ],
+        "seconds": 12.5,
         "finding": {
           "severity": "fail",
           "selector": "button[aria-label=\"Bold\"]",
@@ -3054,6 +3373,7 @@
           "axe",
           "presentation"
         ],
+        "seconds": 26.1,
         "finding": {
           "severity": "fail",
           "selector": "button[aria-label=\"Bold\"]",
@@ -3082,7 +3402,8 @@
         "checkedBy": [
           "axe",
           "presentation"
-        ]
+        ],
+        "seconds": 12.2
       },
       "experimental": {
         "status": "no_issue_found",
@@ -3090,7 +3411,8 @@
         "checkedBy": [
           "axe",
           "presentation"
-        ]
+        ],
+        "seconds": 26.1
       }
     },
     {
@@ -3114,7 +3436,8 @@
         "checkedBy": [
           "axe",
           "presentation"
-        ]
+        ],
+        "seconds": 10.4
       },
       "experimental": {
         "status": "no_issue_found",
@@ -3122,7 +3445,8 @@
         "checkedBy": [
           "axe",
           "presentation"
-        ]
+        ],
+        "seconds": 24.8
       }
     },
     {
@@ -3146,7 +3470,8 @@
         "checkedBy": [
           "axe",
           "presentation"
-        ]
+        ],
+        "seconds": 12.5
       },
       "experimental": {
         "status": "no_issue_found",
@@ -3154,7 +3479,8 @@
         "checkedBy": [
           "axe",
           "presentation"
-        ]
+        ],
+        "seconds": 26.5
       }
     },
     {
@@ -3173,18 +3499,30 @@
         "rules": []
       },
       "kikori": {
-        "status": "no_issue_found",
-        "outcome": "none",
+        "status": "fail",
+        "outcome": "fail",
         "checkedBy": [
           "keyboard_focus"
-        ]
+        ],
+        "seconds": 12,
+        "finding": {
+          "severity": "fail",
+          "selector": "#which",
+          "message": "Merely moving focus to #which with Tab moved focus on to #street. Focus went into a dialog that was not open before. Focus alone must not change the context; wait for the user to act."
+        }
       },
       "experimental": {
-        "status": "no_issue_found",
-        "outcome": "none",
+        "status": "fail",
+        "outcome": "fail",
         "checkedBy": [
           "keyboard_focus"
-        ]
+        ],
+        "seconds": 27.3,
+        "finding": {
+          "severity": "fail",
+          "selector": "#which",
+          "message": "Merely moving focus to #which with Tab moved focus on to #street. Focus went into a dialog that was not open before. Focus alone must not change the context; wait for the user to act."
+        }
       }
     },
     {
@@ -3203,18 +3541,30 @@
         "rules": []
       },
       "kikori": {
-        "status": "no_issue_found",
-        "outcome": "none",
+        "status": "fail",
+        "outcome": "fail",
         "checkedBy": [
           "keyboard_focus"
-        ]
+        ],
+        "seconds": 11.1,
+        "finding": {
+          "severity": "fail",
+          "selector": "#ec",
+          "message": "Merely moving focus to #ec with Tab moved focus on to #conf. #ec was then removed from the page. The page title also changed from \"Register for the 10k - Riverside Runners\" to \"Entry received - Riverside Runners\". Focus alone must not change the context; wait for the user to act."
+        }
       },
       "experimental": {
-        "status": "no_issue_found",
-        "outcome": "none",
+        "status": "fail",
+        "outcome": "fail",
         "checkedBy": [
           "keyboard_focus"
-        ]
+        ],
+        "seconds": 29.2,
+        "finding": {
+          "severity": "fail",
+          "selector": "#ec",
+          "message": "Merely moving focus to #ec with Tab moved focus on to #conf. #ec was then removed from the page. The page title also changed from \"Register for the 10k - Riverside Runners\" to \"Entry received - Riverside Runners\". Focus alone must not change the context; wait for the user to act."
+        }
       }
     },
     {
@@ -3233,18 +3583,30 @@
         "rules": []
       },
       "kikori": {
-        "status": "no_issue_found",
-        "outcome": "none",
+        "status": "review",
+        "outcome": "review",
         "checkedBy": [
           "keyboard_focus"
-        ]
+        ],
+        "seconds": 10.9,
+        "finding": {
+          "severity": "review",
+          "selector": "#main > nav > ul > li:nth-of-type(2) > a",
+          "message": "Moving focus to #main > nav > ul > li:nth-of-type(2) > a with Tab moved focus on to #h-finances. The page title also changed from \"Summary - Annual report 2025\" to \"Finances - Annual report 2025\". If the content of the page was replaced or the user was taken somewhere else, that is a change of context. Check that moving focus alone does not change the context."
+        }
       },
       "experimental": {
-        "status": "no_issue_found",
-        "outcome": "none",
+        "status": "review",
+        "outcome": "review",
         "checkedBy": [
           "keyboard_focus"
-        ]
+        ],
+        "seconds": 24.5,
+        "finding": {
+          "severity": "review",
+          "selector": "#main > nav > ul > li:nth-of-type(2) > a",
+          "message": "Moving focus to #main > nav > ul > li:nth-of-type(2) > a with Tab moved focus on to #h-finances. The page title also changed from \"Summary - Annual report 2025\" to \"Finances - Annual report 2025\". If the content of the page was replaced or the user was taken somewhere else, that is a change of context. Check that moving focus alone does not change the context."
+        }
       }
     },
     {
@@ -3267,14 +3629,16 @@
         "outcome": "none",
         "checkedBy": [
           "keyboard_focus"
-        ]
+        ],
+        "seconds": 10.6
       },
       "experimental": {
         "status": "no_issue_found",
         "outcome": "none",
         "checkedBy": [
           "keyboard_focus"
-        ]
+        ],
+        "seconds": 25
       }
     },
     {
@@ -3297,14 +3661,16 @@
         "outcome": "none",
         "checkedBy": [
           "keyboard_focus"
-        ]
+        ],
+        "seconds": 11
       },
       "experimental": {
         "status": "no_issue_found",
         "outcome": "none",
         "checkedBy": [
           "keyboard_focus"
-        ]
+        ],
+        "seconds": 26.7
       }
     },
     {
@@ -3327,14 +3693,16 @@
         "outcome": "none",
         "checkedBy": [
           "keyboard_focus"
-        ]
+        ],
+        "seconds": 11.3
       },
       "experimental": {
         "status": "no_issue_found",
         "outcome": "none",
         "checkedBy": [
           "keyboard_focus"
-        ]
+        ],
+        "seconds": 26.3
       }
     },
     {
@@ -3358,10 +3726,11 @@
         "checkedBy": [
           "interaction"
         ],
+        "seconds": 9.5,
         "finding": {
           "severity": "fail",
           "selector": "#store",
-          "message": "Merely changing the value tried to move the page to http://127.0.0.1:32823/cases/3-2-2/fail-country-select-reloads-page.html?store=ie. Run this when a submit button is pressed, or tell users beforehand that the change will happen."
+          "message": "Merely changing the value tried to move the page to http://127.0.0.1:38095/cases/3-2-2/fail-country-select-reloads-page.html?store=ie. Run this when a submit button is pressed, or tell users beforehand that the change will happen."
         }
       },
       "experimental": {
@@ -3370,10 +3739,11 @@
         "checkedBy": [
           "interaction"
         ],
+        "seconds": 23.2,
         "finding": {
           "severity": "fail",
           "selector": "#store",
-          "message": "Merely changing the value tried to move the page to http://127.0.0.1:32823/cases/3-2-2/fail-country-select-reloads-page.html?store=ie. Run this when a submit button is pressed, or tell users beforehand that the change will happen."
+          "message": "Merely changing the value tried to move the page to http://127.0.0.1:38095/cases/3-2-2/fail-country-select-reloads-page.html?store=ie. Run this when a submit button is pressed, or tell users beforehand that the change will happen."
         }
       }
     },
@@ -3393,18 +3763,30 @@
         "rules": []
       },
       "kikori": {
-        "status": "no_issue_found",
-        "outcome": "none",
+        "status": "review",
+        "outcome": "review",
         "checkedBy": [
           "interaction"
-        ]
+        ],
+        "seconds": 11,
+        "finding": {
+          "severity": "review",
+          "selector": "#f > fieldset > label:nth-of-type(1) > input",
+          "message": "After the value was changed, the page stayed at the same address, but the page title changed from \"Checkout: delivery - Northwind Market\" to \"Checkout: payment - Northwind Market\"; the first heading changed from \"Checkout: delivery\" to \"Checkout: payment\"; the field that was changed disappeared from the page; focus was moved to #h. If the content of the page was replaced, that is a change of context. Run this when a submit button is pressed, or tell users beforehand that the change will happen."
+        }
       },
       "experimental": {
-        "status": "no_issue_found",
-        "outcome": "none",
+        "status": "review",
+        "outcome": "review",
         "checkedBy": [
           "interaction"
-        ]
+        ],
+        "seconds": 25.7,
+        "finding": {
+          "severity": "review",
+          "selector": "#f > fieldset > label:nth-of-type(1) > input",
+          "message": "After the value was changed, the page stayed at the same address, but the page title changed from \"Checkout: delivery - Northwind Market\" to \"Checkout: payment - Northwind Market\"; the first heading changed from \"Checkout: delivery\" to \"Checkout: payment\"; the field that was changed disappeared from the page; focus was moved to #h. If the content of the page was replaced, that is a change of context. Run this when a submit button is pressed, or tell users beforehand that the change will happen."
+        }
       }
     },
     {
@@ -3423,18 +3805,30 @@
         "rules": []
       },
       "kikori": {
-        "status": "no_issue_found",
-        "outcome": "none",
+        "status": "review",
+        "outcome": "review",
         "checkedBy": [
           "interaction"
-        ]
+        ],
+        "seconds": 10.5,
+        "finding": {
+          "severity": "review",
+          "selector": "#cv",
+          "message": "After the value was changed, the page stayed at the same address, but the page title changed from \"Pay for your order - Greenpeak Store\" to \"Payment successful - Greenpeak Store\"; the first heading changed from \"Pay for your order\" to \"Payment successful\"; the field that was changed disappeared from the page; focus was moved to #ok. If the content of the page was replaced, that is a change of context. Run this when a submit button is pressed, or tell users beforehand that the change will happen."
+        }
       },
       "experimental": {
-        "status": "no_issue_found",
-        "outcome": "none",
+        "status": "review",
+        "outcome": "review",
         "checkedBy": [
           "interaction"
-        ]
+        ],
+        "seconds": 28.7,
+        "finding": {
+          "severity": "review",
+          "selector": "#cv",
+          "message": "After the value was changed, the page stayed at the same address, but the page title changed from \"Pay for your order - Greenpeak Store\" to \"Payment successful - Greenpeak Store\"; the first heading changed from \"Pay for your order\" to \"Payment successful\"; the field that was changed disappeared from the page; focus was moved to #ok. If the content of the page was replaced, that is a change of context. Run this when a submit button is pressed, or tell users beforehand that the change will happen."
+        }
       }
     },
     {
@@ -3453,27 +3847,29 @@
         "rules": []
       },
       "kikori": {
-        "status": "fail",
-        "outcome": "fail",
+        "status": "review",
+        "outcome": "review",
         "checkedBy": [
           "interaction"
         ],
+        "seconds": 9.6,
         "finding": {
-          "severity": "fail",
+          "severity": "review",
           "selector": "#store",
-          "message": "Merely changing the value tried to move the page to http://127.0.0.1:32823/cases/3-2-2/pass-country-select-advised-beforehand.html?store=ie. Run this when a submit button is pressed, or tell users beforehand that the change will happen."
+          "message": "Merely changing the value tried to move the page to http://127.0.0.1:38095/cases/3-2-2/pass-country-select-advised-beforehand.html?store=ie. The field has this description tied to it: \"Choosing a different country reloads this page with that country's prices and delivery options.\". If it tells users beforehand what changing the value does, this conforms. If not, run this when a submit button is pressed."
         }
       },
       "experimental": {
-        "status": "fail",
-        "outcome": "fail",
+        "status": "review",
+        "outcome": "review",
         "checkedBy": [
           "interaction"
         ],
+        "seconds": 23.4,
         "finding": {
-          "severity": "fail",
+          "severity": "review",
           "selector": "#store",
-          "message": "Merely changing the value tried to move the page to http://127.0.0.1:32823/cases/3-2-2/pass-country-select-advised-beforehand.html?store=ie. Run this when a submit button is pressed, or tell users beforehand that the change will happen."
+          "message": "Merely changing the value tried to move the page to http://127.0.0.1:38095/cases/3-2-2/pass-country-select-advised-beforehand.html?store=ie. The field has this description tied to it: \"Choosing a different country reloads this page with that country's prices and delivery options.\". If it tells users beforehand what changing the value does, this conforms. If not, run this when a submit button is pressed."
         }
       }
     },
@@ -3497,14 +3893,16 @@
         "outcome": "none",
         "checkedBy": [
           "interaction"
-        ]
+        ],
+        "seconds": 9.6
       },
       "experimental": {
         "status": "no_issue_found",
         "outcome": "none",
         "checkedBy": [
           "interaction"
-        ]
+        ],
+        "seconds": 24.1
       }
     },
     {
@@ -3527,14 +3925,16 @@
         "outcome": "none",
         "checkedBy": [
           "interaction"
-        ]
+        ],
+        "seconds": 9
       },
       "experimental": {
         "status": "no_issue_found",
         "outcome": "none",
         "checkedBy": [
           "interaction"
-        ]
+        ],
+        "seconds": 22.8
       }
     },
     {
@@ -3558,6 +3958,7 @@
         "checkedBy": [
           "interaction"
         ],
+        "seconds": 10.3,
         "finding": {
           "severity": "review",
           "selector": "#sum",
@@ -3570,6 +3971,7 @@
         "checkedBy": [
           "interaction"
         ],
+        "seconds": 25.9,
         "finding": {
           "severity": "review",
           "selector": "#sum",
@@ -3599,6 +4001,7 @@
         "checkedBy": [
           "interaction"
         ],
+        "seconds": 10.3,
         "finding": {
           "severity": "review",
           "selector": "#c2",
@@ -3611,6 +4014,7 @@
         "checkedBy": [
           "interaction"
         ],
+        "seconds": 25.8,
         "finding": {
           "severity": "review",
           "selector": "#c2",
@@ -3639,6 +4043,7 @@
         "checkedBy": [
           "interaction"
         ],
+        "seconds": 10.3,
         "finding": {
           "severity": "fail",
           "selector": "#pw",
@@ -3651,6 +4056,7 @@
         "checkedBy": [
           "interaction"
         ],
+        "seconds": 26.2,
         "finding": {
           "severity": "fail",
           "selector": "#pw",
@@ -3676,12 +4082,14 @@
       "kikori": {
         "status": "manual",
         "outcome": "none",
-        "checkedBy": []
+        "checkedBy": [],
+        "seconds": 9.8
       },
       "experimental": {
         "status": "manual",
         "outcome": "none",
-        "checkedBy": []
+        "checkedBy": [],
+        "seconds": 25.3
       }
     },
     {
@@ -3704,14 +4112,16 @@
         "outcome": "none",
         "checkedBy": [
           "interaction"
-        ]
+        ],
+        "seconds": 10.2
       },
       "experimental": {
         "status": "no_issue_found",
         "outcome": "none",
         "checkedBy": [
           "interaction"
-        ]
+        ],
+        "seconds": 25.5
       }
     },
     {
@@ -3732,12 +4142,14 @@
       "kikori": {
         "status": "manual",
         "outcome": "none",
-        "checkedBy": []
+        "checkedBy": [],
+        "seconds": 12.1
       },
       "experimental": {
         "status": "manual",
         "outcome": "none",
-        "checkedBy": []
+        "checkedBy": [],
+        "seconds": 27.4
       }
     },
     {
@@ -3761,7 +4173,8 @@
       "kikori": {
         "status": "manual",
         "outcome": "none",
-        "checkedBy": []
+        "checkedBy": [],
+        "seconds": 8.7
       },
       "experimental": {
         "status": "review",
@@ -3769,6 +4182,7 @@
         "checkedBy": [
           "form_errors"
         ],
+        "seconds": 24.5,
         "finding": {
           "severity": "review",
           "selector": "#email",
@@ -3797,7 +4211,8 @@
       "kikori": {
         "status": "manual",
         "outcome": "none",
-        "checkedBy": []
+        "checkedBy": [],
+        "seconds": 8.8
       },
       "experimental": {
         "status": "review",
@@ -3805,6 +4220,7 @@
         "checkedBy": [
           "form_errors"
         ],
+        "seconds": 24.6,
         "finding": {
           "severity": "review",
           "selector": "#name",
@@ -3830,7 +4246,8 @@
       "kikori": {
         "status": "manual",
         "outcome": "none",
-        "checkedBy": []
+        "checkedBy": [],
+        "seconds": 9
       },
       "experimental": {
         "status": "review",
@@ -3838,6 +4255,7 @@
         "checkedBy": [
           "form_errors"
         ],
+        "seconds": 24.6,
         "finding": {
           "severity": "review",
           "selector": "#email",
@@ -3863,14 +4281,16 @@
       "kikori": {
         "status": "manual",
         "outcome": "none",
-        "checkedBy": []
+        "checkedBy": [],
+        "seconds": 8.8
       },
       "experimental": {
         "status": "needs_judgment",
         "outcome": "judgment",
         "checkedBy": [
           "form_errors"
-        ]
+        ],
+        "seconds": 25.1
       }
     },
     {
@@ -3891,7 +4311,8 @@
       "kikori": {
         "status": "manual",
         "outcome": "none",
-        "checkedBy": []
+        "checkedBy": [],
+        "seconds": 8.8
       },
       "experimental": {
         "status": "review",
@@ -3899,6 +4320,7 @@
         "checkedBy": [
           "form_errors"
         ],
+        "seconds": 24.9,
         "finding": {
           "severity": "review",
           "selector": "#guests",
@@ -3924,14 +4346,16 @@
       "kikori": {
         "status": "manual",
         "outcome": "none",
-        "checkedBy": []
+        "checkedBy": [],
+        "seconds": 8.9
       },
       "experimental": {
         "status": "needs_judgment",
         "outcome": "judgment",
         "checkedBy": [
           "form_errors"
-        ]
+        ],
+        "seconds": 24.8
       }
     },
     {
@@ -3953,12 +4377,14 @@
       "kikori": {
         "status": "manual",
         "outcome": "none",
-        "checkedBy": []
+        "checkedBy": [],
+        "seconds": 8.1
       },
       "experimental": {
         "status": "needs_judgment",
         "outcome": "judgment",
-        "checkedBy": []
+        "checkedBy": [],
+        "seconds": 22.5
       }
     },
     {
@@ -3979,12 +4405,14 @@
       "kikori": {
         "status": "manual",
         "outcome": "none",
-        "checkedBy": []
+        "checkedBy": [],
+        "seconds": 7.9
       },
       "experimental": {
         "status": "needs_judgment",
         "outcome": "judgment",
-        "checkedBy": []
+        "checkedBy": [],
+        "seconds": 24.2
       }
     },
     {
@@ -4005,12 +4433,14 @@
       "kikori": {
         "status": "manual",
         "outcome": "none",
-        "checkedBy": []
+        "checkedBy": [],
+        "seconds": 9.5
       },
       "experimental": {
         "status": "needs_judgment",
         "outcome": "judgment",
-        "checkedBy": []
+        "checkedBy": [],
+        "seconds": 23.8
       }
     },
     {
@@ -4031,12 +4461,14 @@
       "kikori": {
         "status": "manual",
         "outcome": "none",
-        "checkedBy": []
+        "checkedBy": [],
+        "seconds": 9.1
       },
       "experimental": {
         "status": "needs_judgment",
         "outcome": "judgment",
-        "checkedBy": []
+        "checkedBy": [],
+        "seconds": 24.8
       }
     },
     {
@@ -4057,12 +4489,14 @@
       "kikori": {
         "status": "manual",
         "outcome": "none",
-        "checkedBy": []
+        "checkedBy": [],
+        "seconds": 8.1
       },
       "experimental": {
         "status": "needs_judgment",
         "outcome": "judgment",
-        "checkedBy": []
+        "checkedBy": [],
+        "seconds": 23.9
       }
     },
     {
@@ -4083,12 +4517,14 @@
       "kikori": {
         "status": "manual",
         "outcome": "none",
-        "checkedBy": []
+        "checkedBy": [],
+        "seconds": 8.3
       },
       "experimental": {
         "status": "needs_judgment",
         "outcome": "judgment",
-        "checkedBy": []
+        "checkedBy": [],
+        "seconds": 24.1
       }
     },
     {
@@ -4107,14 +4543,16 @@
         "rules": []
       },
       "kikori": {
-        "status": "manual",
-        "outcome": "none",
-        "checkedBy": []
+        "status": "needs_judgment",
+        "outcome": "judgment",
+        "checkedBy": [],
+        "seconds": 8.7
       },
       "experimental": {
         "status": "needs_judgment",
         "outcome": "judgment",
-        "checkedBy": []
+        "checkedBy": [],
+        "seconds": 25
       }
     },
     {
@@ -4133,14 +4571,16 @@
         "rules": []
       },
       "kikori": {
-        "status": "inapplicable",
-        "outcome": "none",
-        "checkedBy": []
+        "status": "needs_judgment",
+        "outcome": "judgment",
+        "checkedBy": [],
+        "seconds": 8.1
       },
       "experimental": {
-        "status": "inapplicable",
-        "outcome": "none",
-        "checkedBy": []
+        "status": "needs_judgment",
+        "outcome": "judgment",
+        "checkedBy": [],
+        "seconds": 21.9
       }
     },
     {
@@ -4159,14 +4599,16 @@
         "rules": []
       },
       "kikori": {
-        "status": "manual",
-        "outcome": "none",
-        "checkedBy": []
+        "status": "needs_judgment",
+        "outcome": "judgment",
+        "checkedBy": [],
+        "seconds": 9.1
       },
       "experimental": {
         "status": "needs_judgment",
         "outcome": "judgment",
-        "checkedBy": []
+        "checkedBy": [],
+        "seconds": 23.6
       }
     },
     {
@@ -4187,12 +4629,14 @@
       "kikori": {
         "status": "manual",
         "outcome": "none",
-        "checkedBy": []
+        "checkedBy": [],
+        "seconds": 8.8
       },
       "experimental": {
         "status": "needs_judgment",
         "outcome": "judgment",
-        "checkedBy": []
+        "checkedBy": [],
+        "seconds": 24.4
       }
     },
     {
@@ -4211,14 +4655,16 @@
         "rules": []
       },
       "kikori": {
-        "status": "inapplicable",
-        "outcome": "none",
-        "checkedBy": []
+        "status": "needs_judgment",
+        "outcome": "judgment",
+        "checkedBy": [],
+        "seconds": 8.1
       },
       "experimental": {
-        "status": "inapplicable",
-        "outcome": "none",
-        "checkedBy": []
+        "status": "needs_judgment",
+        "outcome": "judgment",
+        "checkedBy": [],
+        "seconds": 21.9
       }
     },
     {
@@ -4237,14 +4683,16 @@
         "rules": []
       },
       "kikori": {
-        "status": "manual",
-        "outcome": "none",
-        "checkedBy": []
+        "status": "needs_judgment",
+        "outcome": "judgment",
+        "checkedBy": [],
+        "seconds": 9.4
       },
       "experimental": {
         "status": "needs_judgment",
         "outcome": "judgment",
-        "checkedBy": []
+        "checkedBy": [],
+        "seconds": 23.8
       }
     },
     {
@@ -4268,6 +4716,7 @@
         "checkedBy": [
           "interaction"
         ],
+        "seconds": 8.4,
         "finding": {
           "severity": "review",
           "selector": "#msg",
@@ -4280,6 +4729,7 @@
         "checkedBy": [
           "interaction"
         ],
+        "seconds": 21.9,
         "finding": {
           "severity": "review",
           "selector": "#msg",
@@ -4308,6 +4758,7 @@
         "checkedBy": [
           "interaction"
         ],
+        "seconds": 7.5,
         "finding": {
           "severity": "review",
           "selector": "#msg",
@@ -4320,6 +4771,7 @@
         "checkedBy": [
           "interaction"
         ],
+        "seconds": 21.3,
         "finding": {
           "severity": "review",
           "selector": "#msg",
@@ -4345,7 +4797,8 @@
       "kikori": {
         "status": "needs_judgment",
         "outcome": "judgment",
-        "checkedBy": []
+        "checkedBy": [],
+        "seconds": 7.5
       },
       "experimental": {
         "status": "review",
@@ -4353,6 +4806,7 @@
         "checkedBy": [
           "form_errors"
         ],
+        "seconds": 22.5,
         "finding": {
           "severity": "review",
           "selector": "#count",
@@ -4378,12 +4832,14 @@
       "kikori": {
         "status": "needs_judgment",
         "outcome": "judgment",
-        "checkedBy": []
+        "checkedBy": [],
+        "seconds": 8.1
       },
       "experimental": {
         "status": "needs_judgment",
         "outcome": "judgment",
-        "checkedBy": []
+        "checkedBy": [],
+        "seconds": 22.2
       }
     },
     {
@@ -4404,7 +4860,8 @@
       "kikori": {
         "status": "needs_judgment",
         "outcome": "judgment",
-        "checkedBy": []
+        "checkedBy": [],
+        "seconds": 7.8
       },
       "experimental": {
         "status": "review",
@@ -4412,6 +4869,7 @@
         "checkedBy": [
           "form_errors"
         ],
+        "seconds": 22.2,
         "finding": {
           "severity": "review",
           "selector": "#out",
@@ -4437,12 +4895,14 @@
       "kikori": {
         "status": "needs_judgment",
         "outcome": "judgment",
-        "checkedBy": []
+        "checkedBy": [],
+        "seconds": 9.1
       },
       "experimental": {
         "status": "needs_judgment",
         "outcome": "judgment",
-        "checkedBy": []
+        "checkedBy": [],
+        "seconds": 24
       }
     },
     {
@@ -4463,14 +4923,16 @@
       "kikori": {
         "status": "needs_judgment",
         "outcome": "judgment",
-        "checkedBy": []
+        "checkedBy": [],
+        "seconds": 8
       },
       "experimental": {
         "status": "needs_judgment",
         "outcome": "judgment",
         "checkedBy": [
           "form_errors"
-        ]
+        ],
+        "seconds": 22.2
       }
     },
     {
@@ -4491,12 +4953,21 @@
       "kikori": {
         "status": "manual",
         "outcome": "none",
-        "checkedBy": []
+        "checkedBy": [],
+        "seconds": 8.5
       },
       "experimental": {
-        "status": "manual",
-        "outcome": "none",
-        "checkedBy": []
+        "status": "review",
+        "outcome": "review",
+        "checkedBy": [
+          "time_limits"
+        ],
+        "seconds": 22.5,
+        "finding": {
+          "severity": "review",
+          "selector": "#warn",
+          "message": "Within 20 seconds of loading, a notice appears (Your seats will be released in 5 seconds.). If it announces a time limit, check that it can be extended."
+        }
       }
     },
     {
@@ -4517,7 +4988,8 @@
       "kikori": {
         "status": "manual",
         "outcome": "none",
-        "checkedBy": []
+        "checkedBy": [],
+        "seconds": 7.6
       },
       "experimental": {
         "status": "review",
@@ -4525,10 +4997,11 @@
         "checkedBy": [
           "time_limits"
         ],
+        "seconds": 21.2,
         "finding": {
           "severity": "review",
           "selector": "html",
-          "message": "Within 60 seconds of loading, a script moves the page to http://127.0.0.1:32823/cases/2-2-1/fail-script-redirect-after-10-seconds.html?page=new. If this is a time limit, a way to turn it off, adjust it or extend it is required."
+          "message": "Within 10 seconds of loading, a script moves the page to http://127.0.0.1:38095/cases/2-2-1/fail-script-redirect-after-10-seconds.html?page=new. If this is a time limit, a way to turn it off, adjust it or extend it is required."
         }
       }
     },
@@ -4550,7 +5023,8 @@
       "kikori": {
         "status": "manual",
         "outcome": "none",
-        "checkedBy": []
+        "checkedBy": [],
+        "seconds": 9.7
       },
       "experimental": {
         "status": "review",
@@ -4558,10 +5032,11 @@
         "checkedBy": [
           "time_limits"
         ],
+        "seconds": 24.2,
         "finding": {
           "severity": "review",
           "selector": "#out",
-          "message": "Within 60 seconds of loading, a notice appears (You have been signed out Your session ended and your claim was not saved. Sign in again). If it announces a time limit, check that it can be extended."
+          "message": "Within 20 seconds of loading, a notice appears (You have been signed out Your session ended and your claim was not saved. Sign in again). If it announces a time limit, check that it can be extended."
         }
       }
     },
@@ -4583,12 +5058,14 @@
       "kikori": {
         "status": "manual",
         "outcome": "none",
-        "checkedBy": []
+        "checkedBy": [],
+        "seconds": 8.7
       },
       "experimental": {
         "status": "manual",
         "outcome": "none",
-        "checkedBy": []
+        "checkedBy": [],
+        "seconds": 22.5
       }
     },
     {
@@ -4609,7 +5086,8 @@
       "kikori": {
         "status": "manual",
         "outcome": "none",
-        "checkedBy": []
+        "checkedBy": [],
+        "seconds": 9.7
       },
       "experimental": {
         "status": "review",
@@ -4617,10 +5095,11 @@
         "checkedBy": [
           "time_limits"
         ],
+        "seconds": 23.8,
         "finding": {
           "severity": "review",
           "selector": "#warn",
-          "message": "Within 60 seconds of loading, a notice appears (Are you still there? For your security you will be signed out in 25 seconds unless you choose to stay signed in. Time left: 25 seconds Stay signed in). If it announces a time limit, check that it can be extended."
+          "message": "Within 10 seconds of loading, a notice appears (Are you still there? For your security you will be signed out in 25 seconds unless you choose to stay signed in. Time left: 25 seconds Stay signed in). If it announces a time limit, check that it can be extended."
         }
       }
     },
@@ -4642,12 +5121,14 @@
       "kikori": {
         "status": "manual",
         "outcome": "none",
-        "checkedBy": []
+        "checkedBy": [],
+        "seconds": 9.4
       },
       "experimental": {
         "status": "manual",
         "outcome": "none",
-        "checkedBy": []
+        "checkedBy": [],
+        "seconds": 23.9
       }
     },
     {
@@ -4668,12 +5149,14 @@
       "kikori": {
         "status": "manual",
         "outcome": "none",
-        "checkedBy": []
+        "checkedBy": [],
+        "seconds": 8.3
       },
       "experimental": {
         "status": "manual",
         "outcome": "none",
-        "checkedBy": []
+        "checkedBy": [],
+        "seconds": 22
       }
     },
     {
@@ -4692,9 +5175,17 @@
         "rules": []
       },
       "kikori": {
-        "status": "needs_judgment",
-        "outcome": "judgment",
-        "checkedBy": []
+        "status": "fail",
+        "outcome": "fail",
+        "checkedBy": [
+          "interaction"
+        ],
+        "seconds": 8.6,
+        "finding": {
+          "severity": "fail",
+          "selector": "#fx",
+          "message": "The frames drawn on screen show an area of 87040 square pixels flashing 6 times within one second. That is more than three times a second, over an area well above the threshold (21824 square pixels). Reduce it to three flashes or fewer, or make the area smaller."
+        }
       },
       "experimental": {
         "status": "fail",
@@ -4702,6 +5193,7 @@
         "checkedBy": [
           "interaction"
         ],
+        "seconds": 53.5,
         "finding": {
           "severity": "fail",
           "selector": "#fx",
@@ -4725,15 +5217,16 @@
         "rules": []
       },
       "kikori": {
-        "status": "review",
-        "outcome": "review",
+        "status": "fail",
+        "outcome": "fail",
         "checkedBy": [
           "interaction"
         ],
+        "seconds": 8.6,
         "finding": {
-          "severity": "review",
+          "severity": "fail",
           "selector": "#fx",
-          "message": "Color or opacity changes repeatedly every 200 ms. Check its area and brightness difference to make sure it is not a flash occurring more than three times a second."
+          "message": "An area of 268800 square pixels flashes 5 times a second. That is more than three times a second, over an area well above the threshold (21824 square pixels). Reduce it to three flashes or fewer, or make the area smaller."
         }
       },
       "experimental": {
@@ -4742,6 +5235,7 @@
         "checkedBy": [
           "interaction"
         ],
+        "seconds": 22.6,
         "finding": {
           "severity": "fail",
           "selector": "#fx",
@@ -4765,9 +5259,17 @@
         "rules": []
       },
       "kikori": {
-        "status": "manual",
-        "outcome": "none",
-        "checkedBy": []
+        "status": "fail",
+        "outcome": "fail",
+        "checkedBy": [
+          "interaction"
+        ],
+        "seconds": 8.5,
+        "finding": {
+          "severity": "fail",
+          "selector": "#fx",
+          "message": "The frames drawn on screen show an area of 87040 square pixels flashing 5 times within one second. That is more than three times a second, over an area well above the threshold (21824 square pixels). Reduce it to three flashes or fewer, or make the area smaller."
+        }
       },
       "experimental": {
         "status": "fail",
@@ -4775,6 +5277,7 @@
         "checkedBy": [
           "interaction"
         ],
+        "seconds": 25.3,
         "finding": {
           "severity": "fail",
           "selector": "#fx",
@@ -4800,12 +5303,14 @@
       "kikori": {
         "status": "needs_judgment",
         "outcome": "judgment",
-        "checkedBy": []
+        "checkedBy": [],
+        "seconds": 8.6
       },
       "experimental": {
         "status": "needs_judgment",
         "outcome": "judgment",
-        "checkedBy": []
+        "checkedBy": [],
+        "seconds": 53.5
       }
     },
     {
@@ -4824,16 +5329,20 @@
         "rules": []
       },
       "kikori": {
-        "status": "manual",
+        "status": "no_issue_found",
         "outcome": "none",
-        "checkedBy": []
+        "checkedBy": [
+          "interaction"
+        ],
+        "seconds": 9.1
       },
       "experimental": {
         "status": "no_issue_found",
         "outcome": "none",
         "checkedBy": [
           "interaction"
-        ]
+        ],
+        "seconds": 22.7
       }
     },
     {
@@ -4852,23 +5361,20 @@
         "rules": []
       },
       "kikori": {
-        "status": "review",
-        "outcome": "review",
+        "status": "no_issue_found",
+        "outcome": "none",
         "checkedBy": [
           "interaction"
         ],
-        "finding": {
-          "severity": "review",
-          "selector": "#fx",
-          "message": "Color or opacity changes repeatedly every 200 ms. Check its area and brightness difference to make sure it is not a flash occurring more than three times a second."
-        }
+        "seconds": 8.6
       },
       "experimental": {
         "status": "no_issue_found",
         "outcome": "none",
         "checkedBy": [
           "interaction"
-        ]
+        ],
+        "seconds": 21.7
       }
     },
     {
@@ -4889,7 +5395,8 @@
       "kikori": {
         "status": "manual",
         "outcome": "none",
-        "checkedBy": []
+        "checkedBy": [],
+        "seconds": 8.5
       },
       "experimental": {
         "status": "review",
@@ -4897,6 +5404,7 @@
         "checkedBy": [
           "interaction"
         ],
+        "seconds": 26.4,
         "finding": {
           "severity": "review",
           "selector": "body > main > ul > li:nth-of-type(1) > a",
@@ -4922,12 +5430,14 @@
       "kikori": {
         "status": "manual",
         "outcome": "none",
-        "checkedBy": []
+        "checkedBy": [],
+        "seconds": 7.1
       },
       "experimental": {
         "status": "manual",
         "outcome": "none",
-        "checkedBy": []
+        "checkedBy": [],
+        "seconds": 22.2
       }
     },
     {
@@ -4948,7 +5458,8 @@
       "kikori": {
         "status": "manual",
         "outcome": "none",
-        "checkedBy": []
+        "checkedBy": [],
+        "seconds": 7.2
       },
       "experimental": {
         "status": "review",
@@ -4956,6 +5467,7 @@
         "checkedBy": [
           "interaction"
         ],
+        "seconds": 28,
         "finding": {
           "severity": "review",
           "selector": "body > main > div:nth-of-type(2)",
@@ -4981,12 +5493,14 @@
       "kikori": {
         "status": "manual",
         "outcome": "none",
-        "checkedBy": []
+        "checkedBy": [],
+        "seconds": 8.7
       },
       "experimental": {
         "status": "manual",
         "outcome": "none",
-        "checkedBy": []
+        "checkedBy": [],
+        "seconds": 25.8
       }
     },
     {
@@ -5007,12 +5521,14 @@
       "kikori": {
         "status": "manual",
         "outcome": "none",
-        "checkedBy": []
+        "checkedBy": [],
+        "seconds": 8.8
       },
       "experimental": {
         "status": "manual",
         "outcome": "none",
-        "checkedBy": []
+        "checkedBy": [],
+        "seconds": 23.3
       }
     },
     {
@@ -5033,12 +5549,14 @@
       "kikori": {
         "status": "manual",
         "outcome": "none",
-        "checkedBy": []
+        "checkedBy": [],
+        "seconds": 7
       },
       "experimental": {
         "status": "manual",
         "outcome": "none",
-        "checkedBy": []
+        "checkedBy": [],
+        "seconds": 21.6
       }
     },
     {
@@ -5059,7 +5577,8 @@
       "kikori": {
         "status": "manual",
         "outcome": "none",
-        "checkedBy": []
+        "checkedBy": [],
+        "seconds": 7.2
       },
       "experimental": {
         "status": "review",
@@ -5067,6 +5586,7 @@
         "checkedBy": [
           "interaction"
         ],
+        "seconds": 27.9,
         "finding": {
           "severity": "review",
           "selector": "body > main > div:nth-of-type(2)",
@@ -5098,6 +5618,7 @@
           "axe",
           "presentation"
         ],
+        "seconds": 7.2,
         "finding": {
           "severity": "fail",
           "selector": "body > main > audio",
@@ -5111,6 +5632,7 @@
           "axe",
           "presentation"
         ],
+        "seconds": 20.4,
         "finding": {
           "severity": "fail",
           "selector": "body > main > audio",
@@ -5136,12 +5658,14 @@
       "kikori": {
         "status": "manual",
         "outcome": "none",
-        "checkedBy": []
+        "checkedBy": [],
+        "seconds": 7.4
       },
       "experimental": {
         "status": "manual",
         "outcome": "none",
-        "checkedBy": []
+        "checkedBy": [],
+        "seconds": 20.9
       }
     },
     {
@@ -5168,6 +5692,7 @@
           "axe",
           "presentation"
         ],
+        "seconds": 7.3,
         "finding": {
           "severity": "fail",
           "selector": "body > main > audio",
@@ -5181,6 +5706,7 @@
           "axe",
           "presentation"
         ],
+        "seconds": 20.8,
         "finding": {
           "severity": "fail",
           "selector": "body > main > audio",
@@ -5206,12 +5732,14 @@
       "kikori": {
         "status": "manual",
         "outcome": "none",
-        "checkedBy": []
+        "checkedBy": [],
+        "seconds": 8.1
       },
       "experimental": {
         "status": "manual",
         "outcome": "none",
-        "checkedBy": []
+        "checkedBy": [],
+        "seconds": 21.4
       }
     },
     {
@@ -5235,7 +5763,8 @@
         "checkedBy": [
           "axe",
           "presentation"
-        ]
+        ],
+        "seconds": 7.4
       },
       "experimental": {
         "status": "no_issue_found",
@@ -5243,7 +5772,8 @@
         "checkedBy": [
           "axe",
           "presentation"
-        ]
+        ],
+        "seconds": 21
       }
     },
     {
@@ -5267,7 +5797,8 @@
         "checkedBy": [
           "axe",
           "presentation"
-        ]
+        ],
+        "seconds": 7.3
       },
       "experimental": {
         "status": "no_issue_found",
@@ -5275,7 +5806,8 @@
         "checkedBy": [
           "axe",
           "presentation"
-        ]
+        ],
+        "seconds": 20.6
       }
     },
     {
@@ -5298,14 +5830,16 @@
         "outcome": "none",
         "checkedBy": [
           "presentation"
-        ]
+        ],
+        "seconds": 8.6
       },
       "experimental": {
         "status": "no_issue_found",
         "outcome": "none",
         "checkedBy": [
           "presentation"
-        ]
+        ],
+        "seconds": 22
       }
     },
     {
@@ -5326,12 +5860,14 @@
       "kikori": {
         "status": "manual",
         "outcome": "none",
-        "checkedBy": []
+        "checkedBy": [],
+        "seconds": 7.4
       },
       "experimental": {
         "status": "manual",
         "outcome": "none",
-        "checkedBy": []
+        "checkedBy": [],
+        "seconds": 21.8
       }
     },
     {
@@ -5354,7 +5890,8 @@
         "outcome": "none",
         "checkedBy": [
           "axe"
-        ]
+        ],
+        "seconds": 7.8
       },
       "experimental": {
         "status": "fail",
@@ -5363,6 +5900,7 @@
           "axe",
           "states"
         ],
+        "seconds": 22.6,
         "finding": {
           "severity": "fail",
           "selector": "#close",
@@ -5390,14 +5928,22 @@
         "outcome": "none",
         "checkedBy": [
           "axe"
-        ]
+        ],
+        "seconds": 7.3
       },
       "experimental": {
-        "status": "no_issue_found",
-        "outcome": "none",
+        "status": "review",
+        "outcome": "review",
         "checkedBy": [
-          "axe"
-        ]
+          "axe",
+          "states"
+        ],
+        "seconds": 21.9,
+        "finding": {
+          "severity": "review",
+          "selector": "#menu > div:nth-of-type(1)",
+          "message": "With \"Account options\" opened: This element is made focusable with tabindex and has no role. #menu, just outside it, has a click or key handler. If that handler makes this element a control, screen readers cannot tell users so. If it is a control, use a native element such as button, or add a role that fits (WCAG failure F59)."
+        }
       }
     },
     {
@@ -5420,14 +5966,22 @@
         "outcome": "none",
         "checkedBy": [
           "axe"
-        ]
+        ],
+        "seconds": 7.1
       },
       "experimental": {
-        "status": "no_issue_found",
-        "outcome": "none",
+        "status": "review",
+        "outcome": "review",
         "checkedBy": [
-          "axe"
-        ]
+          "axe",
+          "states"
+        ],
+        "seconds": 22.3,
+        "finding": {
+          "severity": "review",
+          "selector": "#panel > div:nth-of-type(1) > button",
+          "message": "In what \"Notification settings\" opened, pressing \"Email updates\" changed how it looks, but aria-checked stayed false. Check that assistive technology is told whether it is on or off."
+        }
       }
     },
     {
@@ -5450,14 +6004,16 @@
         "outcome": "none",
         "checkedBy": [
           "axe"
-        ]
+        ],
+        "seconds": 7.7
       },
       "experimental": {
         "status": "no_issue_found",
         "outcome": "none",
         "checkedBy": [
           "axe"
-        ]
+        ],
+        "seconds": 22.2
       }
     },
     {
@@ -5480,14 +6036,16 @@
         "outcome": "none",
         "checkedBy": [
           "axe"
-        ]
+        ],
+        "seconds": 7.2
       },
       "experimental": {
         "status": "no_issue_found",
         "outcome": "none",
         "checkedBy": [
           "axe"
-        ]
+        ],
+        "seconds": 21.6
       }
     },
     {
@@ -5510,14 +6068,16 @@
         "outcome": "none",
         "checkedBy": [
           "axe"
-        ]
+        ],
+        "seconds": 7.3
       },
       "experimental": {
         "status": "no_issue_found",
         "outcome": "none",
         "checkedBy": [
           "axe"
-        ]
+        ],
+        "seconds": 22.6
       }
     },
     {
@@ -5538,12 +6098,14 @@
       "kikori": {
         "status": "needs_judgment",
         "outcome": "judgment",
-        "checkedBy": []
+        "checkedBy": [],
+        "seconds": 7.2
       },
       "experimental": {
         "status": "needs_judgment",
         "outcome": "judgment",
-        "checkedBy": []
+        "checkedBy": [],
+        "seconds": 20.8
       }
     },
     {
@@ -5564,7 +6126,8 @@
       "kikori": {
         "status": "needs_judgment",
         "outcome": "judgment",
-        "checkedBy": []
+        "checkedBy": [],
+        "seconds": 7.2
       },
       "experimental": {
         "status": "review",
@@ -5572,6 +6135,7 @@
         "checkedBy": [
           "ja_reading"
         ],
+        "seconds": 21,
         "finding": {
           "severity": "review",
           "selector": "body > main > h2:nth-of-type(1)",
@@ -5598,7 +6162,8 @@
       "kikori": {
         "status": "needs_judgment",
         "outcome": "judgment",
-        "checkedBy": []
+        "checkedBy": [],
+        "seconds": 7.3
       },
       "experimental": {
         "status": "review",
@@ -5606,6 +6171,7 @@
         "checkedBy": [
           "ja_reading"
         ],
+        "seconds": 20.8,
         "finding": {
           "severity": "review",
           "selector": "body > main > div > h2",
@@ -5631,12 +6197,14 @@
       "kikori": {
         "status": "needs_judgment",
         "outcome": "judgment",
-        "checkedBy": []
+        "checkedBy": [],
+        "seconds": 7.5
       },
       "experimental": {
         "status": "needs_judgment",
         "outcome": "judgment",
-        "checkedBy": []
+        "checkedBy": [],
+        "seconds": 20.8
       }
     },
     {
@@ -5657,12 +6225,14 @@
       "kikori": {
         "status": "needs_judgment",
         "outcome": "judgment",
-        "checkedBy": []
+        "checkedBy": [],
+        "seconds": 7.4
       },
       "experimental": {
         "status": "needs_judgment",
         "outcome": "judgment",
-        "checkedBy": []
+        "checkedBy": [],
+        "seconds": 20.8
       }
     },
     {
@@ -5683,12 +6253,14 @@
       "kikori": {
         "status": "needs_judgment",
         "outcome": "judgment",
-        "checkedBy": []
+        "checkedBy": [],
+        "seconds": 7
       },
       "experimental": {
         "status": "needs_judgment",
         "outcome": "judgment",
-        "checkedBy": []
+        "checkedBy": [],
+        "seconds": 20.6
       }
     },
     {
@@ -5709,12 +6281,14 @@
       "kikori": {
         "status": "needs_judgment",
         "outcome": "judgment",
-        "checkedBy": []
+        "checkedBy": [],
+        "seconds": 7.1
       },
       "experimental": {
         "status": "needs_judgment",
         "outcome": "judgment",
-        "checkedBy": []
+        "checkedBy": [],
+        "seconds": 20.5
       }
     }
   ],
@@ -5735,28 +6309,28 @@
       },
       "kikori": {
         "expectedFail": 79,
-        "reported": 18,
-        "flagged": 21,
-        "judgment": 4,
-        "missed": 36,
+        "reported": 26,
+        "flagged": 29,
+        "judgment": 6,
+        "missed": 18,
         "expectedPass": 90,
-        "falseAlarms": 1,
-        "flaggedOnPass": 9,
-        "judgmentOnPass": 9,
-        "quiet": 71,
+        "falseAlarms": 0,
+        "flaggedOnPass": 14,
+        "judgmentOnPass": 11,
+        "quiet": 65,
         "errors": 0
       },
       "experimental": {
         "expectedFail": 79,
-        "reported": 22,
-        "flagged": 29,
-        "judgment": 5,
-        "missed": 23,
+        "reported": 27,
+        "flagged": 42,
+        "judgment": 6,
+        "missed": 4,
         "expectedPass": 90,
-        "falseAlarms": 1,
-        "flaggedOnPass": 12,
-        "judgmentOnPass": 15,
-        "quiet": 62,
+        "falseAlarms": 0,
+        "flaggedOnPass": 18,
+        "judgmentOnPass": 16,
+        "quiet": 56,
         "errors": 0
       }
     },
@@ -5777,10 +6351,10 @@
         },
         "kikori": {
           "expectedFail": 2,
-          "reported": 0,
+          "reported": 1,
           "flagged": 1,
           "judgment": 0,
-          "missed": 1,
+          "missed": 0,
           "expectedPass": 3,
           "falseAlarms": 0,
           "flaggedOnPass": 0,
@@ -5790,10 +6364,10 @@
         },
         "experimental": {
           "expectedFail": 2,
-          "reported": 0,
+          "reported": 1,
           "flagged": 1,
           "judgment": 0,
-          "missed": 1,
+          "missed": 0,
           "expectedPass": 3,
           "falseAlarms": 0,
           "flaggedOnPass": 0,
@@ -5819,9 +6393,9 @@
         "kikori": {
           "expectedFail": 3,
           "reported": 2,
-          "flagged": 0,
+          "flagged": 1,
           "judgment": 0,
-          "missed": 1,
+          "missed": 0,
           "expectedPass": 3,
           "falseAlarms": 0,
           "flaggedOnPass": 0,
@@ -5832,9 +6406,9 @@
         "experimental": {
           "expectedFail": 3,
           "reported": 2,
-          "flagged": 0,
+          "flagged": 1,
           "judgment": 0,
-          "missed": 1,
+          "missed": 0,
           "expectedPass": 3,
           "falseAlarms": 0,
           "flaggedOnPass": 0,
@@ -5900,10 +6474,10 @@
         },
         "kikori": {
           "expectedFail": 3,
-          "reported": 1,
+          "reported": 2,
           "flagged": 1,
           "judgment": 0,
-          "missed": 1,
+          "missed": 0,
           "expectedPass": 3,
           "falseAlarms": 0,
           "flaggedOnPass": 0,
@@ -5913,10 +6487,10 @@
         },
         "experimental": {
           "expectedFail": 3,
-          "reported": 1,
+          "reported": 2,
           "flagged": 1,
           "judgment": 0,
-          "missed": 1,
+          "missed": 0,
           "expectedPass": 3,
           "falseAlarms": 0,
           "flaggedOnPass": 0,
@@ -6065,27 +6639,27 @@
         "kikori": {
           "expectedFail": 3,
           "reported": 0,
-          "flagged": 2,
+          "flagged": 3,
           "judgment": 0,
-          "missed": 1,
+          "missed": 0,
           "expectedPass": 3,
           "falseAlarms": 0,
-          "flaggedOnPass": 1,
+          "flaggedOnPass": 2,
           "judgmentOnPass": 0,
-          "quiet": 2,
+          "quiet": 1,
           "errors": 0
         },
         "experimental": {
           "expectedFail": 3,
           "reported": 0,
-          "flagged": 2,
+          "flagged": 3,
           "judgment": 0,
-          "missed": 1,
+          "missed": 0,
           "expectedPass": 3,
           "falseAlarms": 0,
-          "flaggedOnPass": 1,
+          "flaggedOnPass": 2,
           "judgmentOnPass": 0,
-          "quiet": 2,
+          "quiet": 1,
           "errors": 0
         }
       },
@@ -6119,9 +6693,9 @@
         "experimental": {
           "expectedFail": 3,
           "reported": 0,
-          "flagged": 2,
+          "flagged": 3,
           "judgment": 0,
-          "missed": 1,
+          "missed": 0,
           "expectedPass": 3,
           "falseAlarms": 0,
           "flaggedOnPass": 1,
@@ -6187,10 +6761,10 @@
         },
         "kikori": {
           "expectedFail": 3,
-          "reported": 2,
+          "reported": 3,
           "flagged": 0,
           "judgment": 0,
-          "missed": 1,
+          "missed": 0,
           "expectedPass": 3,
           "falseAlarms": 0,
           "flaggedOnPass": 0,
@@ -6200,10 +6774,10 @@
         },
         "experimental": {
           "expectedFail": 3,
-          "reported": 2,
+          "reported": 3,
           "flagged": 0,
           "judgment": 0,
-          "missed": 1,
+          "missed": 0,
           "expectedPass": 3,
           "falseAlarms": 0,
           "flaggedOnPass": 0,
@@ -6229,27 +6803,27 @@
         "kikori": {
           "expectedFail": 3,
           "reported": 0,
-          "flagged": 0,
+          "flagged": 3,
           "judgment": 0,
-          "missed": 3,
+          "missed": 0,
           "expectedPass": 3,
           "falseAlarms": 0,
-          "flaggedOnPass": 0,
+          "flaggedOnPass": 3,
           "judgmentOnPass": 0,
-          "quiet": 3,
+          "quiet": 0,
           "errors": 0
         },
         "experimental": {
           "expectedFail": 3,
           "reported": 0,
-          "flagged": 0,
+          "flagged": 3,
           "judgment": 0,
-          "missed": 3,
+          "missed": 0,
           "expectedPass": 3,
           "falseAlarms": 0,
-          "flaggedOnPass": 0,
+          "flaggedOnPass": 3,
           "judgmentOnPass": 0,
-          "quiet": 3,
+          "quiet": 0,
           "errors": 0
         }
       },
@@ -6311,27 +6885,27 @@
         "kikori": {
           "expectedFail": 3,
           "reported": 0,
-          "flagged": 2,
+          "flagged": 3,
           "judgment": 0,
-          "missed": 1,
+          "missed": 0,
           "expectedPass": 3,
           "falseAlarms": 0,
-          "flaggedOnPass": 1,
+          "flaggedOnPass": 2,
           "judgmentOnPass": 0,
-          "quiet": 2,
+          "quiet": 1,
           "errors": 0
         },
         "experimental": {
           "expectedFail": 3,
           "reported": 0,
-          "flagged": 2,
+          "flagged": 3,
           "judgment": 0,
-          "missed": 1,
+          "missed": 0,
           "expectedPass": 3,
           "falseAlarms": 0,
-          "flaggedOnPass": 1,
+          "flaggedOnPass": 2,
           "judgmentOnPass": 0,
-          "quiet": 2,
+          "quiet": 1,
           "errors": 0
         }
       },
@@ -6392,10 +6966,10 @@
         },
         "kikori": {
           "expectedFail": 3,
-          "reported": 0,
-          "flagged": 0,
+          "reported": 2,
+          "flagged": 1,
           "judgment": 0,
-          "missed": 3,
+          "missed": 0,
           "expectedPass": 3,
           "falseAlarms": 0,
           "flaggedOnPass": 0,
@@ -6405,10 +6979,10 @@
         },
         "experimental": {
           "expectedFail": 3,
-          "reported": 0,
-          "flagged": 0,
+          "reported": 2,
+          "flagged": 1,
           "judgment": 0,
-          "missed": 3,
+          "missed": 0,
           "expectedPass": 3,
           "falseAlarms": 0,
           "flaggedOnPass": 0,
@@ -6434,12 +7008,12 @@
         "kikori": {
           "expectedFail": 3,
           "reported": 1,
-          "flagged": 0,
+          "flagged": 2,
           "judgment": 0,
-          "missed": 2,
+          "missed": 0,
           "expectedPass": 3,
-          "falseAlarms": 1,
-          "flaggedOnPass": 0,
+          "falseAlarms": 0,
+          "flaggedOnPass": 1,
           "judgmentOnPass": 0,
           "quiet": 2,
           "errors": 0
@@ -6447,12 +7021,12 @@
         "experimental": {
           "expectedFail": 3,
           "reported": 1,
-          "flagged": 0,
+          "flagged": 2,
           "judgment": 0,
-          "missed": 2,
+          "missed": 0,
           "expectedPass": 3,
-          "falseAlarms": 1,
-          "flaggedOnPass": 0,
+          "falseAlarms": 0,
+          "flaggedOnPass": 1,
           "judgmentOnPass": 0,
           "quiet": 2,
           "errors": 0
@@ -6599,26 +7173,26 @@
           "expectedFail": 3,
           "reported": 0,
           "flagged": 0,
-          "judgment": 0,
-          "missed": 3,
+          "judgment": 3,
+          "missed": 0,
           "expectedPass": 3,
           "falseAlarms": 0,
           "flaggedOnPass": 0,
-          "judgmentOnPass": 0,
-          "quiet": 3,
+          "judgmentOnPass": 2,
+          "quiet": 1,
           "errors": 0
         },
         "experimental": {
           "expectedFail": 3,
           "reported": 0,
           "flagged": 0,
-          "judgment": 2,
-          "missed": 1,
+          "judgment": 3,
+          "missed": 0,
           "expectedPass": 3,
           "falseAlarms": 0,
           "flaggedOnPass": 0,
-          "judgmentOnPass": 2,
-          "quiet": 1,
+          "judgmentOnPass": 3,
+          "quiet": 0,
           "errors": 0
         }
       },
@@ -6693,9 +7267,9 @@
         "experimental": {
           "expectedFail": 3,
           "reported": 0,
-          "flagged": 2,
+          "flagged": 3,
           "judgment": 0,
-          "missed": 1,
+          "missed": 0,
           "expectedPass": 4,
           "falseAlarms": 0,
           "flaggedOnPass": 1,
@@ -6720,15 +7294,15 @@
         },
         "kikori": {
           "expectedFail": 3,
-          "reported": 0,
-          "flagged": 1,
-          "judgment": 1,
-          "missed": 1,
+          "reported": 3,
+          "flagged": 0,
+          "judgment": 0,
+          "missed": 0,
           "expectedPass": 3,
           "falseAlarms": 0,
-          "flaggedOnPass": 1,
+          "flaggedOnPass": 0,
           "judgmentOnPass": 1,
-          "quiet": 1,
+          "quiet": 2,
           "errors": 0
         },
         "experimental": {
@@ -6857,9 +7431,9 @@
         "experimental": {
           "expectedFail": 3,
           "reported": 1,
-          "flagged": 0,
+          "flagged": 2,
           "judgment": 0,
-          "missed": 2,
+          "missed": 0,
           "expectedPass": 3,
           "falseAlarms": 0,
           "flaggedOnPass": 0,
@@ -6909,6 +7483,18 @@
           "errors": 0
         }
       }
+    }
+  },
+  "timing": {
+    "kikori": {
+      "pages": 174,
+      "median": 9.7,
+      "max": 23.1
+    },
+    "experimental": {
+      "pages": 174,
+      "median": 24.4,
+      "max": 53.5
     }
   }
 }

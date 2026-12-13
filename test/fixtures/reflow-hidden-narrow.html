@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>狭い幅で消える内容</title>
+<style>
+  .menu-button { display: none; }
+  @media (max-width: 600px) {
+    .specs { display: none; }
+    .menu-button { display: inline-block; }
+    #nav-links { display: none; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <button class="menu-button" type="button" aria-expanded="false" aria-controls="nav-links">メニュー</button>
+  <ul id="nav-links"><li><a href="#a">商品</a></li><li><a href="#b">会社案内</a></li></ul>
+</header>
+<main>
+  <h1>電気ケトル</h1>
+  <p>お湯がすぐに沸きます。</p>
+  <table class="specs">
+    <tr><th>容量</th><td>1.2 リットル</td></tr>
+    <tr><th>消費電力</th><td>1250 ワット</td></tr>
+  </table>
+</main>
+</body>
+</html>

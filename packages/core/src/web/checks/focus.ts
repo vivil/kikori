@@ -5,6 +5,7 @@ import { changedOutsideMotion, decodePng, measureChange, type Bitmap, type Chang
 import { SC, summarize, type CheckResult, type Finding } from "../../types.js";
 import type { ElementInfo } from "../helpers.js";
 import { collectListeners, collectListenerTypes } from "../listeners.js";
+import { findRolelessControls } from "../roleless.js";
 import { movedOnBlur, movedOnFocus, pageAttemptedMove } from "./focusMoves.js";
 
 export interface FocusOptions {
@@ -81,6 +82,8 @@ interface SequenceEntry {
 }
 
 const MAX_REPORTED = 20;
+/** Shift+Tab で戻りながら 2.4.11 を調べる回数の上限 */
+const MAX_BACKWARD_STEPS = 60;
 const MAX_FRAME_STEPS = 50;
 /** ブラウザが中に Tab の停止位置を作る要素 (日付の欄など) で、同じ要素にとどまることを許す回数 */
 const MAX_INNER_STEPS = 12;
@@ -168,6 +171,7 @@ export async function checkKeyboardFocus(options: FocusOptions): Promise<CheckRe
       page.on("popup", () => popups++);
       let lastUrl = startUrl;
       let urlChanges = 0;
+      let focusJumps = 0;
       /** 調べている間に、止められずに別の文書へ移った。原因を確かめられないので、要確認にする。 */
       const movedAway = (): Finding => ({
         sc: SC.onFocus,
@@ -188,7 +192,11 @@ export async function checkKeyboardFocus(options: FocusOptions): Promise<CheckRe
 
       try {
         for (let step = 1; step <= maxSteps; step++) {
-          await page.evaluate(() => window.__kikoriFocusin?.splice(0));
+          const titleBefore = await page.evaluate(() => {
+            window.__kikoriFocusin?.splice(0);
+            window.__kikoriBeforeTab = document.activeElement;
+            return document.title.trim();
+          });
           await page.keyboard.press("Tab");
           // フォーカスを受け取っただけでページが移動したり、新しいウィンドウが開いたりしないかを見る。
           await page.waitForTimeout(30);
@@ -228,6 +236,25 @@ export async function checkKeyboardFocus(options: FocusOptions): Promise<CheckRe
               ),
               details: { tabCount: step, trigger: "focus-url", url: page.url() },
             });
+          }
+
+          // Tab で着いた要素が、フォーカスの処理の中で、フォーカスを別の要素へ移した。文書は替わらないので、移動の検査では見えない。
+          if (state.kind === "element" && !urlChanged) {
+            const jump = await page.evaluate(describeFocusJump).catch(() => null);
+            const titleAfter = jump || focusJumps < MAX_REPORTED ? await page.title().then((t) => t.trim()).catch(() => titleBefore) : titleBefore;
+            if (jump && focusJumps++ < MAX_REPORTED) findings.push(focusJumpFinding(jump, step, titleBefore, titleAfter));
+            else if (!jump && titleAfter !== titleBefore && focusJumps++ < MAX_REPORTED) {
+              findings.push({
+                sc: SC.onFocus,
+                severity: "review",
+                selector: state.info.selector,
+                message: tr(
+                  `Tab キーでここへ進んだときに、ページのタイトルが「${titleBefore}」から「${titleAfter}」に変わりました。画面の内容が入れ替わったなら、状況の変化にあたります。フォーカスを移しただけで内容が入れ替わっていないか、確認してください。`,
+                  `When Tab moved focus here, the page title changed from "${titleBefore}" to "${titleAfter}". If the content of the page was replaced, that is a change of context. Check that moving focus alone does not replace the content.`,
+                ),
+                details: { tabCount: step, trigger: "focus-title", titleBefore, titleAfter },
+              });
+            }
           }
 
           if (state.kind === "none") {
@@ -325,6 +352,31 @@ export async function checkKeyboardFocus(options: FocusOptions): Promise<CheckRe
         return cutShort(["3.2.1"]);
       }
 
+      // 2.4.11: 前へ進む Tab では、要素は画面の下から現れるので、上に固定した要素には隠れない。
+      // 上に固定した要素があるページだけ、Shift+Tab で戻りながら、全体が隠れる要素がないかを調べる。
+      if (completed) {
+        try {
+          const already = new Set(findings.filter((f) => f.sc.id === SC.focusNotObscured.id).map((f) => f.selector));
+          for (const hidden of await walkBackward(page, Math.min(sequence.length, MAX_BACKWARD_STEPS))) {
+            if (already.has(hidden.selector) || already.size >= MAX_REPORTED) continue;
+            already.add(hidden.selector);
+            findings.push({
+              sc: SC.focusNotObscured,
+              severity: "fail",
+              selector: hidden.selector,
+              message: tr(
+                `Shift+Tab で戻ってこの要素にフォーカスしたとき、要素の全体が別の要素 (${hidden.by}) に隠れています。固定ヘッダーなどの裏に入らないよう、scroll-padding-top などで調整してください。`,
+                `When focus moves back to this element with Shift+Tab, the element is entirely hidden behind another element (${hidden.by}). Adjust with scroll-padding-top or similar so it does not go under a fixed header.`,
+              ),
+              details: { text: hidden.text, obscuredBy: hidden.by, direction: "backward" },
+            });
+          }
+        } catch (error) {
+          await becauseMoved(error);
+          notes.push(tr("Shift+Tab で戻る間にページが別の文書へ移ったため、戻る向きでの隠れは調べていません。", "The page moved to another document while focus was moved back with Shift+Tab, so hiding in that direction was not checked."));
+        }
+      }
+
       // addEventListener やフレームワーク経由で付けたクリックの処理も、onclick 属性と同じように扱う。
       const clicks = await collectListeners(page, ["click"]).catch(() => null);
       if (!clicks) notes.push(tr("イベントリスナーを取得できなかったため、クリックの処理は onclick 属性だけを調べました。", "Event listeners could not be read, so click handlers were checked through the onclick attribute only."));
@@ -368,6 +420,10 @@ export async function checkKeyboardFocus(options: FocusOptions): Promise<CheckRe
           details: { text: info.text },
         });
       }
+
+      // 4.1.2: tabindex と操作の処理だけで作った、役割のない部品 (失敗例 F59)。
+      const roleless = await findRolelessControls(page).catch(() => null);
+      if (roleless) findings.push(...roleless.findings);
 
       reportMoves();
       return {
@@ -610,6 +666,8 @@ declare global {
     __kikoriFocusin?: Element[];
     /** 移る先の要素がないままフォーカスを失った要素。フォーカスが文書の外へ出たときに増える。 */
     __kikoriBlurOut?: Element[];
+    /** Tab を押す直前にフォーカスがあった要素 */
+    __kikoriBeforeTab?: Element | null;
   }
 }
 
@@ -630,6 +688,117 @@ function recordFocusin(): void {
     },
     true,
   );
+}
+
+/**
+ * 上に固定した要素 (position: fixed か sticky で、画面の上半分にあるもの) があれば、Shift+Tab で戻りながら、
+ * フォーカスした要素の全体が別の要素に隠れていないかを調べる。前へ進んだ一巡のあと、フォーカスは文書の外にある。
+ */
+async function walkBackward(page: Page, steps: number): Promise<{ selector: string; text: string; by: string }[]> {
+  const pinnedOnTop = await page.evaluate(() => {
+    const vw = document.documentElement.clientWidth;
+    const vh = document.documentElement.clientHeight;
+    return Array.from(document.body.querySelectorAll("*")).some((el) => {
+      const position = getComputedStyle(el).position;
+      if (position !== "fixed" && position !== "sticky") return false;
+      const rect = el.getBoundingClientRect();
+      return rect.width >= vw * 0.5 && rect.height > 0 && rect.height < vh * 0.6 && rect.top < vh * 0.5;
+    });
+  });
+  if (!pinnedOnTop) return [];
+  const hidden: { selector: string; text: string; by: string }[] = [];
+  for (let step = 0; step < steps; step++) {
+    await page.keyboard.press("Shift+Tab");
+    await page.waitForTimeout(30);
+    const state = await page.evaluate(() => {
+      const el = document.activeElement;
+      if (!el || el === document.body || el === document.documentElement) return { done: true as const };
+      // 固定した要素そのものの中にある部品は、隠れる側ではない。
+      for (let cur: Element | null = el; cur; cur = cur.parentElement) {
+        const position = getComputedStyle(cur).position;
+        if (position === "fixed" || position === "sticky") return { done: false as const, hidden: null };
+      }
+      const rect = el.getBoundingClientRect();
+      const vw = document.documentElement.clientWidth;
+      const vh = document.documentElement.clientHeight;
+      if (rect.width < 1 || rect.height < 1 || rect.bottom <= 0 || rect.top >= vh) return { done: false as const, hidden: null };
+      let by: Element | null = null;
+      for (const fx of [0.1, 0.5, 0.9]) {
+        for (const fy of [0.1, 0.5, 0.9]) {
+          const x = rect.left + rect.width * fx;
+          const y = rect.top + rect.height * fy;
+          if (x < 0 || y < 0 || x >= vw || y >= vh) continue;
+          const hit = document.elementFromPoint(x, y);
+          if (!hit || hit === el || el.contains(hit) || hit.contains(el)) return { done: false as const, hidden: null };
+          by ??= hit;
+        }
+      }
+      if (!by) return { done: false as const, hidden: null };
+      const info = window.__kikori.describe(el);
+      return { done: false as const, hidden: { selector: info.selector, text: info.text, by: window.__kikori.selector(by) } };
+    });
+    if (state.done) break;
+    if (state.hidden) hidden.push(state.hidden);
+  }
+  return hidden;
+}
+
+interface FocusJump {
+  /** Tab で最初にフォーカスを受けた要素 */
+  from: ElementInfo;
+  /** いまフォーカスがある要素 */
+  to: ElementInfo;
+  /** 最初の要素が、文書から取り除かれた */
+  removed: boolean;
+  /** 移った先が、最初の要素を含まないダイアログの中にある。フォーカスを受けたことでダイアログが開いたとみなす。 */
+  intoDialog: boolean;
+}
+
+/**
+ * ブラウザ側で実行する。直前の Tab で最初にフォーカスを受けた要素が、自分の子孫でない別の要素へフォーカスを移していれば、その情報を返す。
+ * 開いているダイアログの中で、端の要素がダイアログの先頭へフォーカスを戻す作り (フォーカスを閉じ込める番兵) は、Tab の前からダイアログの中にいたので、対象にしない。
+ */
+function describeFocusJump(): FocusJump | null {
+  const log = window.__kikoriFocusin ?? [];
+  const first = log.find((el) => el !== document.body && el !== document.documentElement);
+  const active = document.activeElement;
+  if (!first || !active || active === document.body || active === document.documentElement || active.tagName === "IFRAME" || first.tagName === "IFRAME") return null;
+  if (first === active || first.contains(active) || active.contains(first)) return null;
+  const before = window.__kikoriBeforeTab ?? null;
+  const dialog = active.closest("dialog[open], [role='dialog'], [role='alertdialog'], [aria-modal='true']");
+  if (dialog && before && dialog.contains(before)) return null;
+  const removed = !first.isConnected;
+  const kikori = window.__kikori;
+  const from = removed
+    ? { selector: first.id ? `#${CSS.escape(first.id)}` : first.tagName.toLowerCase(), tag: first.tagName.toLowerCase(), role: first.getAttribute("role"), text: (first.textContent ?? "").replace(/\s+/g, " ").trim().slice(0, 80) }
+    : kikori.describe(first);
+  return { from, to: kikori.describe(active), removed, intoDialog: dialog !== null && !dialog.contains(first) };
+}
+
+function focusJumpFinding(jump: FocusJump, step: number, titleBefore: string, titleAfter: string): Finding {
+  const fail = jump.removed || jump.intoDialog;
+  const titleJa = titleAfter !== titleBefore ? `ページのタイトルも「${titleBefore}」から「${titleAfter}」に変わりました。` : "";
+  const titleEn = titleAfter !== titleBefore ? ` The page title also changed from "${titleBefore}" to "${titleAfter}".` : "";
+  const why = jump.removed
+    ? tr(`${jump.from.selector} は、そのままページから取り除かれました。`, `${jump.from.selector} was then removed from the page.`)
+    : jump.intoDialog
+      ? tr(`移った先は、フォーカスを受ける前には開いていなかったダイアログの中です。`, `Focus went into a dialog that was not open before.`)
+      : "";
+  return {
+    sc: SC.onFocus,
+    severity: fail ? "fail" : "review",
+    selector: jump.from.selector,
+    message: fail
+      ? tr(
+          `Tab キーで ${jump.from.selector} にフォーカスを移しただけで、フォーカスが ${jump.to.selector} へ移されました。${why}${titleJa}フォーカスだけでは状況を変えず、利用者の操作を待ってください。`,
+          `Merely moving focus to ${jump.from.selector} with Tab moved focus on to ${jump.to.selector}. ${why}${titleEn} Focus alone must not change the context; wait for the user to act.`,
+        )
+      : tr(
+          `Tab キーで ${jump.from.selector} にフォーカスを移すと、フォーカスが ${jump.to.selector} へ移されました。${titleJa}画面の内容が入れ替わったり、別の場所へ連れて行かれたりするなら、状況の変化にあたります。フォーカスを移しただけで状況が変わっていないか、確認してください。`,
+          `Moving focus to ${jump.from.selector} with Tab moved focus on to ${jump.to.selector}.${titleEn} If the content of the page was replaced or the user was taken somewhere else, that is a change of context. Check that moving focus alone does not change the context.`,
+        ),
+    details: { tabCount: step, trigger: "focus-jump", from: jump.from.selector, to: jump.to.selector, removed: jump.removed, intoDialog: jump.intoDialog, ...(titleAfter !== titleBefore ? { titleBefore, titleAfter } : {}) },
+  };
 }
 
 /** ブラウザ側で実行する。直前の Tab でフォーカスを受け、もう手放している要素があれば、その情報を返す。 */
