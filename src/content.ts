@@ -631,7 +631,7 @@ const en: Content = {
       count: (count, share) => `${count} (${share}%)`,
       base: (fail, pass) => `Shares are of the ${fail} pages expected to fail, except false alarms, which are of the ${pass} pages expected to pass.`,
       notes: (disputed) => [
-        "The pages were written for this measurement from the text of WCAG 2.2, by an author who did not see kikori's code. The expected outcomes were fixed before kikori was run on them. They are still made by the same project as kikori, so this is weaker evidence than the ACT Rules, which a W3C group maintains.",
+        "The pages were written for this measurement from the text of WCAG 2.2, by AI agents that were not shown kikori's code. The expected outcomes were fixed before kikori was run on them. They are still made by the same project as kikori, so this is weaker evidence than the ACT Rules, which a W3C group maintains.",
         `${disputed} pages whose expected outcome reviewers can disagree on are listed with the reason, but left out of the counts.`,
         "Flagged means the tool pointed at the place and left the decision to a person. Asking for a judgment means kikori returned the criterion as needs_judgment. The model's judgment was not measured here.",
       ],
@@ -1118,7 +1118,7 @@ const ja: Content = {
       count: (count, share) => `${count} 件 (${share}%)`,
       base: (fail, pass) => `割合は、不適合の見込みの ${fail} ページに対するものです。誤検出だけは、適合の見込みの ${pass} ページに対する割合です。`,
       notes: (disputed) => [
-        "テストページは、この計測のために、WCAG 2.2 の文面をもとに作りました。作った人は kikori のコードを見ていません。正解は、kikori で測る前に決めています。ただし、kikori と同じプロジェクトが作ったページなので、W3C のグループが管理する ACT Rules ほど中立ではありません。",
+        "テストページは、この計測のために、WCAG 2.2 の文面をもとに作りました。ページを書いたのは AI のエージェントで、そのエージェントには kikori のコードを見せていません。正解は、kikori で測る前に決めています。ただし、kikori と同じプロジェクトが作ったページなので、W3C のグループが管理する ACT Rules ほど中立ではありません。",
         `正解について見方が分かれる ${disputed} 件は、理由とともに載せていますが、件数には含めていません。`,
         "「要確認」は、ツールが箇所を示し、判断を人に任せたものです。「判断待ち」は、kikori が needs_judgment として返したものです。ここでは、モデルの判断は測っていません。",
       ],
