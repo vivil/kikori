@@ -29,6 +29,11 @@ const judgmentFile = JSON.parse(readFileSync(new URL("../docs/act-judgments.json
 const judgments = judgmentFile.rules;
 // The reason the model gave with each answer.
 const reasons = judgmentFile.reasons ?? {};
+// The evidence a failing answer relies on, as the evidenceId values that collect_evidence put on the
+// material, and the criterion whose material each rule was judged from. A judgment file written before
+// judgments named their evidence by ID has neither; its answers are then taken as they are.
+const judgedEvidenceIds = judgmentFile.evidenceIds ?? null;
+const judgedCriterion = judgmentFile.criteria ?? {};
 
 const earlFile = option("--earl", null);
 const earlConfig = option("--earl-config", "default");
@@ -53,6 +58,7 @@ const { checkPresentation } = await web("checks/presentation.js");
 const { checkInteraction } = await web("checks/interaction.js");
 const { checkExtraReviews } = await web("checks/extraReviews.js");
 const { checkLinkPurpose } = await web("checks/links.js");
+const { resolveJudgments } = await web("evidence.js");
 const { packageVersion } = await load("install.js");
 const { chromium } = await import("playwright");
 useDesktop();
@@ -548,6 +554,8 @@ for (const testcase of cases) {
   queue.push(testcase);
 }
 
+// What each failing answer named as evidence, and whether kikori found it (see judgmentFor).
+const checkedJudgments = new Map();
 let done = 0;
 async function worker() {
   for (let testcase = queue.shift(); testcase; testcase = queue.shift()) {
@@ -557,7 +565,7 @@ async function worker() {
     const a = rule.coveredByAxe ? await attempt(() => axeAlone(url, rule.id)) : { outcome: "untested" };
     const procedures = {};
     const k = rule.coveredByKikori ? await attempt(() => kikori(url, rule.id, testcase, procedures)) : { outcome: "untested" };
-    rule.cases.push({ id: testcase.testcaseId, title: testcase.testcaseTitle, url: testcase.url, approved: testcase.approved === true, expected: testcase.expected, procedures, axe: a.outcome, kikori: k.outcome, judged: withJudgment(k.outcome, rule.judged ? judgments[rule.id]?.[testcase.testcaseId] : undefined), ...(a.error ? { axeError: a.error } : {}), ...(k.error ? { kikoriError: k.error } : {}) });
+    rule.cases.push({ id: testcase.testcaseId, title: testcase.testcaseTitle, url: testcase.url, approved: testcase.approved === true, expected: testcase.expected, procedures, axe: a.outcome, kikori: k.outcome, judged: withJudgment(k.outcome, rule.judged ? await judgmentFor(rule.id, testcase.testcaseId, url) : undefined), ...(a.error ? { axeError: a.error } : {}), ...(k.error ? { kikoriError: k.error } : {}) });
     if (++done % 50 === 0) console.error(`${done} / ${done + queue.length}`);
   }
 }
@@ -579,7 +587,7 @@ for (const rule of rules.values()) {
     } else {
       c.kikoriExperimental = c.kikori;
     }
-    c.judgedExperimental = withJudgment(c.kikoriExperimental, judgments[rule.id]?.[c.id]);
+    c.judgedExperimental = withJudgment(c.kikoriExperimental, await judgmentFor(rule.id, c.id, base + new URL(cases.find((t) => t.testcaseId === c.id).url).pathname));
   }
 }
 configure({ ...settings, experimental: [] });
@@ -587,9 +595,41 @@ await browser.close();
 server.close();
 
 /**
+ * The model's answer for a test case, after kikori's own check of a failing answer. kikori takes a
+ * failing judgment only when it names evidence IDs and every one of them is in the material of the
+ * page as it is now; otherwise it treats the judgment as a review item. The benchmark asks kikori the
+ * same way a caller would, with resolveJudgments, so the judged columns count what audit_page would report.
+ */
+async function judgmentFor(ruleId, caseId, url) {
+  const answer = judgments[ruleId]?.[caseId];
+  if (answer !== "fail" || !judgedEvidenceIds) return answer;
+  const key = `${ruleId}/${caseId}`;
+  if (!checkedJudgments.has(key)) {
+    const evidenceIds = judgedEvidenceIds[ruleId]?.[caseId] ?? [];
+    let check = "no-ids";
+    if (evidenceIds.length > 0) {
+      const [resolved] = (await resolveJudgments([url], [{ id: judgedCriterion[ruleId], verdict: "fail", reason: "", evidenceIds }]).catch(() => [])) ?? [];
+      check = !resolved ? "error" : (resolved.unknownEvidenceIds?.length ?? 0) > 0 || (resolved.evidence?.length ?? 0) === 0 ? "not-in-material" : "found";
+    }
+    checkedJudgments.set(key, { evidenceIds, check });
+  }
+  return checkedJudgments.get(key).check === "found" ? "fail" : "review";
+}
+
+/**
  * kikori's outcome after the model's judgment: a judged failure is a failure, and doubt asks for review.
  * A judged pass keeps what the tool said, except that it gives a result where the tool had no check.
  */
+/** One line of the report on how failing answers were checked against the material. */
+function evidenceCheckLine(data) {
+  if (!judgedEvidenceIds) return "- The judgments in this file were made before judgments named their evidence by ID, so the failing answers are counted as they were given.";
+  // Read from the results, so that --report-only writes the same line.
+  const checks = data.rules.flatMap((rule) => rule.cases).map((c) => c.judgment?.evidenceCheck).filter(Boolean);
+  const count = (check) => checks.filter((each) => each === check).length;
+  const downgraded = checks.length - count("found");
+  return `- A failing answer names its evidence by the \`evidenceId\` values that \`collect_evidence\` puts on the material. The benchmark hands each failing answer to kikori as a caller would, and kikori looks the IDs up in the material of the page. Of ${checks.length} failing answers, ${count("found")} named evidence that kikori found${downgraded > 0 ? `; ${downgraded} did not (${count("no-ids")} named no ID, ${count("not-in-material")} named an ID that is not in the material${count("error") > 0 ? `, ${count("error")} could not be checked` : ""}) and count as flagged for review, as kikori treats them` : ""}.`;
+}
+
 function withJudgment(outcome, judgment) {
   if (outcome === "failed" || outcome === "error") return outcome;
   if (judgment === "fail") return "failed";
@@ -716,7 +756,9 @@ const perRule = [...rules.values()]
 for (const rule of perRule) {
   for (const c of rule.cases) {
     const answer = judgments[rule.id]?.[c.id];
-    if (answer) c.judgment = { answer, reason: reasons[rule.id]?.[c.id] ?? null };
+    // For a failing answer, also what it named as evidence and whether kikori found that in the page's material.
+    const checked = checkedJudgments.get(`${rule.id}/${c.id}`);
+    if (answer) c.judgment = { answer, reason: reasons[rule.id]?.[c.id] ?? null, ...(checked ? { evidenceIds: checked.evidenceIds, evidenceCheck: checked.check } : {}) };
   }
 }
 const all = perRule.flatMap((r) => r.cases);
@@ -881,6 +923,7 @@ The columns of automatic checks are fully automatic and anyone can reproduce the
 - Claude was the judging model. Each rule was judged once, by one agent, which judged every test case of the rule. It judged ${judgedCases} test cases from ${judgedRules.length} rules. It was given only what \`collect_evidence\` returns, including its instructions, and a screenshot of each page.
 - The expected outcomes were hidden. The page titles, which give them away, were masked, and the cases were ordered by test case id.
 - The judgment follows kikori's rules: a failing judgment has to point to the evidence it relies on, and the model answers unsure when the material is not enough. A fail answer counts as a reported failure, a pass or inapplicable answer as passed, and an unsure answer as flagged for review.
+${evidenceCheckLine(data)}
 - A model's judgment is not a deterministic computation. The same model given the same material can answer differently from one run to the next, and another model or another day will give different numbers. Read the columns with a model's judgment as the result of one measurement, not as a verdict on the rules.
 - The automatic checks decide what can be decided mechanically, and anyone can reproduce those columns. What needs a judgment is left to the judgment, and "cannot judge" is a proper answer there: it stays a review item.
 - These numbers replace earlier ones that combined several runs per rule. They are not comparable with them.

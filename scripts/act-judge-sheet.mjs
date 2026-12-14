@@ -3,7 +3,8 @@
 //   node scripts/act-judge-sheet.mjs <ruleId> <criterion> --out <dir> [--cache <dir>] [--sheet] [--frames]
 //
 // For every test case of the rule it prints the evidence that kikori's collect_evidence returns, under
-// a case number. The expected outcomes are written to a separate key file and are not printed. Page
+// a case number. The entries of the evidence carry the evidenceId that collect_evidence gives them, and
+// the ID of the item as a whole is printed once; a judgment names what it relies on by these IDs. The expected outcomes are written to a separate key file and are not printed. Page
 // titles such as "Failed Example 1" give the answer away and are replaced. With --sheet it also
 // writes the screenshot of the page that collect_evidence attaches to its evidence, one file per case.
 // With --frames it writes the video frames that collect_evidence attaches, which the media criteria
@@ -73,7 +74,7 @@ const images = [];
 const evidence = [];
 for (const [i, testcase] of cases.entries()) {
   const number = i + 1;
-  key[number] = { id: testcase.testcaseId, expected: testcase.expected, title: testcase.testcaseTitle };
+  key[number] = { id: testcase.testcaseId, expected: testcase.expected, title: testcase.testcaseTitle, criterion };
   const url = base + new URL(testcase.url).pathname;
   const collected = await collectEvidence({ url, criteria: [criterion], screenshot: wantsPage || wantsFrames });
   // The first screenshot is the page. The rest are frames taken partway through each video.
@@ -87,7 +88,7 @@ for (const [i, testcase] of cases.entries()) {
     written.push(file);
   }
   const item = collected.items[0];
-  if (number === 1) console.log(`INSTRUCTIONS: ${collected.instructions}\n\nQUESTION: ${item.question}\nFAIL WHEN: ${item.failWhen}\nUNSURE WHEN: ${item.unsureWhen ?? "-"}\n`);
+  if (number === 1) console.log(`INSTRUCTIONS: ${collected.instructions}\n\nQUESTION: ${item.question}\nFAIL WHEN: ${item.failWhen}\nUNSURE WHEN: ${item.unsureWhen ?? "-"}\nEVIDENCE ID OF THE WHOLE ITEM: ${item.evidenceId}\n`);
   console.log(`Case ${number}: ${JSON.stringify(item.evidence)}`);
   if (written.length > 0) console.log(`Case ${number} images: ${written.join(", ")}`);
   evidence.push({ case: number, evidence: item.evidence });
