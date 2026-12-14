@@ -227,6 +227,8 @@ npx skills add vivil/kikori
 
 The skill only adds instructions. The MCP server still has to be registered as shown above.
 
+The server also serves the same skill itself, through the MCP [Skills extension](https://github.com/modelcontextprotocol/ext-skills) (`io.modelcontextprotocol/skills`). A client that supports the extension finds it with `skills/list` and reads it at `skill://kikori/SKILL.md`, so nothing has to be installed, and the skill always matches the version of the server. Whether a skill served this way is loaded, and when, is up to the client. To a client that does not support the extension, it is an ordinary resource, and the tools work the same either way. kikori-mobile does not serve a skill.
+
 Then you can ask, for example:
 
 ```text

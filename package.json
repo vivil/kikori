@@ -30,6 +30,7 @@
   "files": [
     "dist/src",
     "dist/packages/core/src",
+    "skills",
     "README.md",
     "README.ja.md",
     "LICENSE"
