@@ -240,7 +240,7 @@ Measured on ${data.generated} with kikori ${data.kikori} and axe-core ${data.axe
 
 The ACT Rules test cases can mostly be answered by reading a page's markup. These ${data.cases.length} pages cannot. Each one has to be resized, tabbed through, hovered, submitted or left alone for a while before it shows whether it meets its success criterion.
 
-The pages were written for this benchmark, from the text of WCAG 2.2. The author did not see kikori's code, and the expected outcomes were fixed before kikori was run on them. They are still pages made by the same project as the tool, so this is weaker evidence than the ACT Rules, which a W3C group maintains. The pages are in [benchmarks/operated/cases](../benchmarks/operated/cases), and every result is listed below.
+The pages were written for this benchmark, from the text of WCAG 2.2. They were written by AI agents that were not shown kikori's code, and the expected outcomes were fixed before kikori was run on them. They are still pages made by the same project as the tool, so this is weaker evidence than the ACT Rules, which a W3C group maintains. The pages are in [benchmarks/operated/cases](../benchmarks/operated/cases), and every result is listed below.
 
 kikori runs axe-core as part of its own audit. The axe-core column therefore shows what the same audit finds without the checks that operate the page, and the difference between the columns is what operating the page adds. The pages were chosen because they cannot be judged without operating them, so axe-core finding almost nothing here says nothing about how axe-core does on other pages.
 
