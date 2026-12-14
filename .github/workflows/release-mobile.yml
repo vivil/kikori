@@ -43,6 +43,11 @@ jobs:
           # grep exits with 1 when no source matches, which is fine: there is nothing to drop then.
           unused=$(grep -rlE 'packages\.microsoft\.com' /etc/apt/sources.list.d || true)
           for file in $unused; do sudo rm -f "$file"; done
+      # A package mirror that stops answering held jobs until their time limit. Give each connection a
+      # limit and a few retries. The file applies to apt-get here and to the one that Playwright runs.
+      - name: Limit how long apt waits for a mirror
+        run: |
+          printf '%s\n' 'Acquire::Retries "3";' 'Acquire::http::Timeout "30";' 'Acquire::https::Timeout "30";' | sudo tee /etc/apt/apt.conf.d/80-kikori-ci > /dev/null
       # The tests use Chromium in place of a device.
       - name: Install Chromium
         run: npx playwright install --with-deps chromium
