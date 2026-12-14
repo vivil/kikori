@@ -165,7 +165,7 @@ test("スクリプトのリンク: onclick に書かれた行き先が同じな�
     );
     // 行き先を読むための文字は、材料に入れない。
     assert.ok(!("scripts" in links["#a"]!));
-    assert.deepEqual(Object.keys(JSON.parse(JSON.stringify(links["#a"])) as object).slice(0, 5), ["selector", "name", "href", "url", "urlFrom"]);
+    assert.deepEqual(Object.keys(JSON.parse(JSON.stringify(links["#a"])) as object).slice(0, 6), ["evidenceId", "selector", "name", "href", "url", "urlFrom"]);
   }
 });
 

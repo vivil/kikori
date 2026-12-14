@@ -14,7 +14,7 @@ import { checkLinkPurpose } from "./links.js";
 import { checkTimeLimits } from "./timing.js";
 import { isExperimental } from "../settings.js";
 import { type Level, type WcagVersion } from "../../criteria.js";
-import { ALWAYS_JUDGED } from "../evidence.js";
+import { ALWAYS_JUDGED, resolveJudgments } from "../evidence.js";
 import {
   limitToLevel,
   summarizeCriteria as summarize,
@@ -400,8 +400,13 @@ export async function auditPage(options: AuditOptions): Promise<AuditResult> {
   const results = (options.adjust ? options.adjust(raw) : raw).map((result) =>
     limitToLevel(result, level),
   );
+  // 判断が根拠にした材料の ID を、このページのいまの材料と照らし合わせてから、一覧に反映する。
+  const judgments = await resolveJudgments([options.url], options.judgments, {
+    ...(options.waitForSelector !== undefined ? { waitForSelector: options.waitForSelector } : {}),
+    ...(options.waitMs !== undefined ? { waitMs: options.waitMs } : {}),
+  });
   const { criteria, beyondTarget, counts, verdict, explanation } =
-    summarizeCriteria(results, level, options.judgments, version);
+    summarizeCriteria(results, level, judgments, version);
 
   // エラーのページを検査したことは、個々の検査だけでなく、全体の結果でも分かるようにする。
   const topNotes = [

@@ -267,17 +267,17 @@ export function registerTools(server: McpServer): void {
           .string()
           .describe(
             tr(
-              "判断の根拠。何を見てそう判断したかを書く。",
-              "Grounds for the judgment: what you looked at and why you decided so.",
+              "判断の理由。何を見てそう判断したかを、自由に書く。",
+              "The reason for the judgment: what you looked at and why you decided so, in your own words.",
             ),
           ),
-        evidence: z
-          .string()
+        evidenceIds: z
+          .array(z.string())
           .optional()
           .describe(
             tr(
-              "fail のときは必須。根拠にした箇所のセレクターか文言。省くと要確認として扱われる。",
-              "Required for fail: the selector or the text the judgment relies on. Without it the judgment is treated as a review item.",
+              "根拠にした材料の ID。collect_evidence が材料の各要素に付けた evidenceId を並べる。一覧になっていない材料や、あるはずのものがないことを根拠にするときは、その item の evidenceId を使う。fail のときは必須。省いた fail と、いまのページの材料に見つからない ID を指す fail は、要確認として扱われる。",
+              "The IDs of the material the judgment relies on: the evidenceId values that collect_evidence puts on each entry of its material. When the material is not a list, or when the judgment relies on something that should be there and is not, use the evidenceId of the item itself. Required for fail. A fail without them, or one that names an ID that is not in the material of the page as it is now, is treated as a review item.",
             ),
           ),
       }),
@@ -763,7 +763,7 @@ export function registerTools(server: McpServer): void {
               id: z.string(),
               verdict: z.enum(["pass", "fail", "inapplicable", "unsure"]),
               reason: z.string(),
-              evidence: z.string().optional(),
+              evidenceIds: z.array(z.string()).optional(),
             }),
           )
           .optional()

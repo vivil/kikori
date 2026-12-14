@@ -2,15 +2,33 @@ import { criteriaOf, IMPLIED_FAILURES, WCAG22_ADDED, withinLevel, type Level, ty
 import { tr } from "./i18n.js";
 import { summarize, type CheckResult } from "./types.js";
 
+/** 判断材料の 1 件。collect_evidence が材料に付けた ID と、それが指す箇所。 */
+export interface EvidenceRef {
+  /** 材料に付けた ID。達成基準の番号で始まる (例: 2.4.4:1a2b3c4d)。材料の全体を指すものは、番号のあとが all。 */
+  evidenceId: string;
+  /** 達成基準の番号 */
+  criterion: string;
+  /** 材料の中の、どの一覧の要素か (images、links など)。材料の全体を指すときは null。 */
+  list: string | null;
+  selector?: string;
+  text?: string;
+  /** 材料があったページ。サイト全体への判断で、複数のページを検査したときに入る。 */
+  url?: string;
+}
+
 export interface Judgment {
   /** 達成基準の番号 */
   id: string;
   /** unsure は、材料だけでは決められなかったことを表す。 */
   verdict: "pass" | "fail" | "inapplicable" | "unsure";
-  /** 判断の根拠 */
+  /** 判断の理由。何を見てそう判断したかを、自由に書く。 */
   reason: string;
-  /** fail の根拠にした箇所のセレクターか文言 */
-  evidence?: string;
+  /** 根拠にした材料の ID。collect_evidence が材料に付けた evidenceId を渡す。fail には必須。 */
+  evidenceIds?: string[];
+  /** evidenceIds が指す箇所。判断を受け取った側が、いまの材料と照らし合わせて入れる。呼び出し側が渡しても使わない。 */
+  evidence?: EvidenceRef[];
+  /** evidenceIds のうち、いまの材料に見つからなかったもの。 */
+  unknownEvidenceIds?: string[];
 }
 
 /**
@@ -128,9 +146,17 @@ export function summarizeCriteria(results: CheckResult[], level: Level, judgment
       } else if (judgment.verdict === "unsure") {
         if (fail === 0) status = "review";
         note = tr("モデルは、材料だけでは判断できないと答えました。人が確認してください。", "The model answered that the material was not enough to decide. A person needs to check.");
-      } else if (judgment.verdict === "fail" && !judgment.evidence?.trim()) {
+      } else if (judgment.verdict === "fail" && (judgment.unknownEvidenceIds?.length ?? 0) > 0) {
+        // 根拠にした材料が、いまのページの材料に見つからない。材料を集めたあとでページが変わったか、ID が違う。
         if (fail === 0) status = "review";
-        note = tr("不適合という判断に、根拠の箇所が示されていません。要確認として扱っています。", "The failing judgment does not point to the evidence it relies on, so it is treated as a review item.");
+        const unknown = judgment.unknownEvidenceIds!.join(tr("、", ", "));
+        note = tr(
+          `不適合という判断が根拠にした材料 (${unknown}) が、いまのページの判断材料に見つかりません。材料を集めたあとでページが変わったか、ID が違います。collect_evidence で材料を集め直してください。要確認として扱っています。`,
+          `The evidence the failing judgment relies on (${unknown}) is not in the material of the page as it is now. The page changed after the material was collected, or the ID is wrong. Collect the material again with collect_evidence. It is treated as a review item.`,
+        );
+      } else if (judgment.verdict === "fail" && (judgment.evidence?.length ?? 0) === 0) {
+        if (fail === 0) status = "review";
+        note = tr("不適合という判断に、根拠にした材料の ID (evidenceIds) が示されていません。collect_evidence が材料に付けた evidenceId を渡してください。要確認として扱っています。", "The failing judgment does not name the evidence it relies on (evidenceIds). Pass the evidenceId values that collect_evidence puts on its material. It is treated as a review item.");
       } else {
         status = judgment.verdict === "fail" ? "fail" : judgment.verdict === "pass" ? "judged_pass" : "inapplicable";
         if (judgment.verdict === "pass") note = rules.passCaveats?.[sc.id]?.() ?? note;

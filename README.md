@@ -86,7 +86,7 @@ A failure of a criterion is also reported for a stricter criterion that it alway
 Whether a text alternative matches the image, or whether a heading describes what follows, cannot be decided mechanically. The calling model judges these criteria as follows.
 
 1. Run `audit_page`. Criteria that need a judgment come back as `needs_judgment`. Some always do, even when the automated checks found nothing, because those checks only see that something is there, not whether it fits: text alternatives (1.1.1), reading order (1.3.2), sensory characteristics (1.3.3), images of text (1.4.5, 1.4.9), page titles (2.4.2), link purpose (2.4.4, 2.4.9), headings and labels (2.4.6) and language (3.1.1, 3.1.2). Other criteria become `needs_judgment` only when a check finds material to judge, for example text styled like a heading that may not be marked up as one (1.3.1), or fields that take input, whose labels or instructions need a look (3.3.2).
-2. Run `collect_evidence`. Each criterion comes with a question (`question`), the failure condition (`failWhen`), when to answer `unsure` (`unsureWhen`) and the material (`evidence`), plus a full-page screenshot.
+2. Run `collect_evidence`. Each criterion comes with a question (`question`), the failure condition (`failWhen`), when to answer `unsure` (`unsureWhen`) and the material (`evidence`), plus a full-page screenshot. Every piece of material carries an `evidenceId`: each entry of a list in `evidence` (an image, a link and so on) has one, and the criterion itself has one that stands for its material as a whole.
 3. Use `capture_screenshot` to zoom in on an element when detail is needed.
 4. Run `audit_page` again with the decisions in `judgments`.
 
@@ -95,7 +95,7 @@ Whether a text alternative matches the image, or whether a heading describes wha
   "url": "http://localhost:3000/",
   "judgments": [
     { "id": "2.4.4", "verdict": "pass", "reason": "The link text alone identifies each destination" },
-    { "id": "1.1.1", "verdict": "fail", "reason": "The text alternative is a file name", "evidence": "#hero, alt=\"IMG_0042.jpg\"" },
+    { "id": "1.1.1", "verdict": "fail", "reason": "The text alternative is a file name", "evidenceIds": ["1.1.1:3f9a1c2e"] },
     { "id": "2.4.9", "verdict": "unsure", "reason": "Two \"Details\" links go to different URLs and the destinations could not be read" }
   ]
 }
@@ -105,7 +105,9 @@ Whether a text alternative matches the image, or whether a heading describes wha
 
 kikori keeps a model's judgment from turning into a failure too easily:
 
-- A `fail` must name what it relies on in `evidence`: a selector or text from the page. A `fail` without it becomes `review`.
+- A `fail` must name the material it relies on in `evidenceIds`, with the `evidenceId` values that `collect_evidence` returned. `reason` stays free text. When the material is not a list, or the failure is that something is missing, use the `evidenceId` of the criterion itself (such as `2.4.2:all`).
+- kikori checks the IDs against the material of the page as it is now. It uses the material it collected last; when it has none, for example after a restart, it collects the material for that criterion again. A `fail` without IDs, or with an ID that is not in the material, becomes `review`. An ID is made from the content of the material, so it stops matching when that part of the page changes.
+- In the result, the judgment lists what its IDs point to (`evidence`: the selector and text of each piece of material), so a failure can be traced back to what it was judged from.
 - `unsure` says that the material is not enough to decide. The criterion becomes `review` and is handed to a person.
 
 `no_failure_found` is not proof of conformance. Automated checks cover a limited range and some judgments are made by a model. Have a person verify with assistive technology before claiming conformance.

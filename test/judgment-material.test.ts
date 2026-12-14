@@ -235,8 +235,9 @@ test("判断材料: 画像を含むリンクやボタンは、文字がなくて
 test("判断材料: 見出しとラベルの文字に、中の画像の代替テキストを含める", async () => {
   const result = await collectEvidence({ url: `${origin}/headings`, criteria: ["2.4.6", "2.4.4"], screenshot: false });
   const item = result.items.find((each) => each.id === "2.4.6")!;
-  type Heading = { selector: string; text: string; following: string; nameFromAria?: string; imagesInside?: number; imagesWithoutTextAlternative?: number };
-  const headings = Object.fromEntries((item.evidence.headings as Heading[]).map(({ selector, following: _following, ...rest }) => [selector, rest]));
+  type Heading = { evidenceId: string; selector: string; text: string; following: string; nameFromAria?: string; imagesInside?: number; imagesWithoutTextAlternative?: number };
+  // 材料の 1 件ごとに付く ID は、ここでは比べない。
+  const headings = Object.fromEntries((item.evidence.headings as Heading[]).map(({ evidenceId: _id, selector, following: _following, ...rest }) => [selector, rest]));
   assert.deepEqual(headings["#pictured"], { level: "1", text: "Opening hours", imagesInside: 1 });
   // 代替テキストのない画像だけの見出しは、文字が空のままで、画像に代替がないことが分かる。
   assert.deepEqual(headings["#no-alt"], { level: "2", text: "", imagesInside: 1, imagesWithoutTextAlternative: 1 });
@@ -268,7 +269,7 @@ test("判断材料: 見出しとラベルの文字に、中の画像の代替テ
   // 画像のない見出しとラベルだけのページでは、材料の形は変わらない。
   const plain = await collectEvidence({ url: `${origin}/plain-headings`, criteria: ["2.4.6"], screenshot: false });
   assert.deepEqual(Object.keys(plain.items[0]!.evidence), ["headings", "labels"]);
-  assert.deepEqual((plain.items[0]!.evidence.headings as Heading[]).map(({ selector: _selector, following: _following, ...rest }) => rest), [{ level: "1", text: "Plain" }]);
+  assert.deepEqual((plain.items[0]!.evidence.headings as Heading[]).map(({ evidenceId: _id, selector: _selector, following: _following, ...rest }) => rest), [{ level: "1", text: "Plain" }]);
 });
 
 test("判断材料: 画像が支援技術に届いているかを exposure で伝え、隠れた画像の代替テキストは name に入れない", async () => {

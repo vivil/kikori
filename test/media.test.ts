@@ -369,7 +369,8 @@ test("メディア: 埋め込みのプレーヤーは、確かめられないこ
   assert.match(result.notes?.join("\n") ?? "", /埋め込みのプレーヤーが 1 件あります \(YouTube\)/);
   assert.ok(!result.inapplicable?.includes("1.2.2"));
   const evidence = await collectEvidence({ url: `${base}/embed`, criteria: ["1.2.2"], screenshot: false });
-  assert.deepEqual(evidence.items[0]?.evidence.embeddedPlayers, [{ selector: "#player", tag: "iframe", service: "YouTube", host: "www.youtube.com", title: "紹介の動画" }]);
+  // 材料の 1 件ごとに付く ID は、ここでは比べない。
+  assert.deepEqual((evidence.items[0]?.evidence.embeddedPlayers as { evidenceId: string }[]).map(({ evidenceId: _id, ...player }) => player), [{ selector: "#player", tag: "iframe", service: "YouTube", host: "www.youtube.com", title: "紹介の動画" }]);
 });
 
 test("メディア: 監査では判断待ちになり、pass の判断にも、確かめていない範囲を添える", async () => {
@@ -387,7 +388,7 @@ test("メディア: 監査では判断待ちになり、pass の判断にも、�
     motion: false,
     judgments: [
       { id: "1.2.2", verdict: "pass", reason: "字幕トラックがあり、キューが全体にわたっている。" },
-      { id: "1.2.3", verdict: "fail", reason: "映像だけで伝えている内容に代替がない。", evidence: "#captioned" },
+      { id: "1.2.3", verdict: "fail", reason: "映像だけで伝えている内容に代替がない。", evidenceIds: ["1.2.3:all"] },
     ],
   });
   assert.equal(status(judged, "1.2.2")?.status, "judged_pass");
@@ -616,7 +617,7 @@ test("メディア: 手がかりのあるライブ配信は、手がかりを添
 test("メディア: 種類で外した要素を omittedByKind に残し、見えているか、利用者が再生を始められるかを返す", async () => {
   const result = await collectEvidence({ url: `${base}/mixed`, criteria: ["1.2.2"] });
   const evidence = result.items.find((i) => i.id === "1.2.2")!.evidence;
-  assert.deepEqual(evidence.omittedByKind, [{ selector: "#quiet", kind: "video-only" }]);
+  assert.deepEqual((evidence.omittedByKind as { evidenceId: string }[]).map(({ evidenceId: _id, ...omitted }) => omitted), [{ selector: "#quiet", kind: "video-only" }]);
   const media = Object.fromEntries((evidence.media as MediaInfo[]).map((m) => [m.selector, m]));
   assert.deepEqual([media["#hidden"]!.rendered, media["#hidden"]!.visible, media["#hidden"]!.userCanStart], [false, false, false]);
   // controls も autoplay もない動画は、ページの部品では再生を始められない。
