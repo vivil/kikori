@@ -405,6 +405,8 @@ npx -y kikori --experimental media,form-errors,time-limits,interaction-motion,ja
 
 結果は JSON で返ります。個別の検査は、次の形で指摘を返します。
 
+`audit_page`、`audit_site`、`audit_urls` は時間がかかります。クライアントが進み具合を求めたとき (呼び出しに `progressToken` を付けたとき) は、検査を始めるたびに、進み具合の通知を送ります。文面は、たとえば「5 ページ中 2 ページ目 (https://example.com/about): 検査 reflow を実行しています」です。数は 1 ずつ増えます。段階の数は前もって分からないので、全体の数は付けません。`progressToken` がなければ何も送りません。どちらの場合も、結果は同じです。
+
 ```json
 {
   "check": "reflow",

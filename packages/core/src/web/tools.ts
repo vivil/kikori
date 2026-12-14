@@ -18,6 +18,7 @@ import { auditUrls, listSiteUrls } from "./checks/urls.js";
 import { captureScreenshot, collectEvidence, judgeable } from "./evidence.js";
 import { tr } from "../i18n.js";
 import { allowingErrorPages, getPlatform } from "./page.js";
+import { withProgress } from "./progress.js";
 import { configNotices, isExperimental, type Experimental } from "./settings.js";
 
 const annotations = { readOnlyHint: true, openWorldHint: true } as const;
@@ -48,6 +49,18 @@ function failure(error: unknown): ToolResponse {
     ],
     isError: true,
   });
+}
+
+/**
+ * クライアントが進み具合を求めていたら (要求に progressToken が付いていたら)、検査の進み具合を知らせながら実行する。
+ * 求めていなければ、そのまま実行する。
+ */
+function reportingProgress<T>(extra: unknown, run: () => Promise<T>): Promise<T> {
+  const request = (extra as { mcpReq?: { _meta?: { progressToken?: string | number }; notify?: (notification: { method: string; params: Record<string, unknown> }) => Promise<void> } } | undefined)?.mcpReq;
+  const progressToken = request?._meta?.progressToken;
+  const notify = request?.notify;
+  if (progressToken === undefined || !notify) return run();
+  return withProgress((progress, message) => void notify({ method: "notifications/progress", params: { progressToken, progress, message } }).catch(() => undefined), run);
 }
 
 async function respond(run: () => Promise<unknown>): Promise<ToolResponse> {
@@ -121,8 +134,10 @@ export function registerTools(server: McpServer): void {
           name,
           config,
           (args: { allowErrorPage?: boolean }, extra: unknown) =>
-            allowingErrorPages(args?.allowErrorPage === true, () =>
-              handler(args, extra),
+            reportingProgress(extra, () =>
+              allowingErrorPages(args?.allowErrorPage === true, () =>
+                handler(args, extra),
+              ),
             ),
         )
       : undefined) as typeof server.registerTool;

@@ -407,6 +407,8 @@ Every tool requires `url`, which may be an `http`, `https` or `file` URL.
 
 Results are JSON. Individual checks return findings in this shape.
 
+`audit_page`, `audit_site` and `audit_urls` take a while. When the client asks for progress (a `progressToken` on the call), they send a progress notification each time a check starts, for example `Page 2 of 5 (https://example.com/about): Running the reflow check`. The count goes up by one each time; no total is given, because the number of steps is not known in advance. Without a `progressToken` nothing is sent, and the result is the same either way.
+
 ```json
 {
   "check": "reflow",

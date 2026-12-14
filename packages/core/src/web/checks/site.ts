@@ -1,6 +1,7 @@
 import { tr } from "../../i18n.js";
 import { auditPage, limitToLevel, summarizeCriteria, type CriterionRow, type CriterionStatus, type Judgment, type Verdict } from "./audit.js";
 import { assertAllowedUrl, assertSupported, withPage } from "../page.js";
+import { setStage, step } from "../progress.js";
 import { getWebSettings } from "../settings.js";
 import type { Level, WcagVersion } from "../../criteria.js";
 import { SC, summarize, type CheckResult, type Finding } from "../../types.js";
@@ -148,6 +149,7 @@ export async function auditSite(options: SiteOptions): Promise<SiteResult> {
     targets = targets.slice(0, maxPages - 1);
   }
   for (const url of targets) {
+    step(tr(`ページを読み込んでいます: ${url}`, `Reading ${url}`));
     try {
       snapshots.push(await takeSnapshot({ url, ...wait }));
     } catch (error) {
@@ -177,9 +179,11 @@ export async function auditSite(options: SiteOptions): Promise<SiteResult> {
   const crossPage = limitToLevel(comparePages(snapshots), level);
 
   const perPage: CheckResult[][] = [];
-  for (const snapshot of snapshots) {
+  for (const [index, snapshot] of snapshots.entries()) {
+    setStage(tr(`${snapshots.length} ページ中 ${index + 1} ページ目 (${snapshot.url}): `, `Page ${index + 1} of ${snapshots.length} (${snapshot.url}): `));
     perPage.push((await auditPage({ url: snapshot.url, level, wcag: version, ...wait, ...(options.motion === false ? { motion: false } : {}), ...(options.media === false ? { media: false } : {}) })).results);
   }
+  setStage("");
 
   const all = [...perPage.flat(), crossPage];
   // サイト全体への判断は、検査したページのどれかの材料に、根拠の ID があればよい。
