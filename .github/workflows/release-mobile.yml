@@ -36,6 +36,13 @@ jobs:
             exit 1
           fi
       - run: npm ci
+      # The runner image registers package sources that these jobs never install from (packages.microsoft.com among them).
+      # When one of them answers with an error, apt-get update fails and the job stops before the tests run.
+      - name: Drop package sources that are not used
+        run: |
+          # grep exits with 1 when no source matches, which is fine: there is nothing to drop then.
+          unused=$(grep -rlE 'packages\.microsoft\.com' /etc/apt/sources.list.d || true)
+          for file in $unused; do sudo rm -f "$file"; done
       # The tests use Chromium in place of a device.
       - name: Install Chromium
         run: npx playwright install --with-deps chromium

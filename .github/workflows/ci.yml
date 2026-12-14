@@ -42,6 +42,13 @@ jobs:
           node-version: ${{ matrix.node }}
           cache: npm
       - run: npm ci
+      # The runner image registers package sources that these jobs never install from (packages.microsoft.com among them).
+      # When one of them answers with an error, apt-get update fails and the job stops before the tests run.
+      - name: Drop package sources that are not used
+        run: |
+          # grep exits with 1 when no source matches, which is fine: there is nothing to drop then.
+          unused=$(grep -rlE 'packages\.microsoft\.com' /etc/apt/sources.list.d || true)
+          for file in $unused; do sudo rm -f "$file"; done
       # The fixtures contain Japanese text, and several checks measure how it is laid out.
       - name: Install Japanese fonts
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends fonts-noto-cjk
