@@ -41,7 +41,7 @@ The images shown when a link to the site is shared (`public/og-en.png`, `public/
 
 `lastmod` comes from git. For each page it is the time of the last commit that changed one of the files the page is made of: its HTML shell, the files named in its `sources`, and the two files every page shares, `src/App.tsx` (the header and the footer) and `src/content.ts` (the text). Because the text of all pages is in one file, a change to the text of one page moves the date of every page. Styles (`src/theme.css`) do not count.
 
-`lastmod` is left out when git cannot give a true date: outside a repository, in a shallow clone, where every file seems to have changed in the newest commit, and for a page that has a file with changes that are not committed. The time of the build is never written. The build prints how many entries carry a `lastmod`. If the build server clones without history, the published sitemap has no `lastmod` at all; the build settings have to fetch the full history (for example `git fetch --unshallow` before `npm run build`) for the dates to appear.
+`lastmod` is left out when git cannot give a true date: outside a repository, in a shallow clone, where every file seems to have changed in the newest commit, and for a page that has a file with changes that are not committed. The time of the build is never written. The build prints how many entries carry a `lastmod`. Cloudflare Pages may clone without history. When the build runs there (`CF_PAGES` is `1`) in a shallow clone, `scripts/sitemap.mjs` first fetches the history with `git fetch --unshallow`, from the clone's own remote or, if that fails, from the public repository and the branch in `CF_PAGES_BRANCH`. If both fail, the sitemap has no `lastmod`, and the build log says why. With git 2.38 or later, git is also told that the checkout is a safe directory, so that a checkout owned by another user can still be read; older git ignores this, and the build log shows git's "dubious ownership" message. Outside Cloudflare Pages the script does not run `git fetch`.
 
 After changing any text, run `npm run build` (or `npm run fonts`) so that the font subsets include the new characters, and commit the files in `src/fonts/`.
 
@@ -51,14 +51,14 @@ Do this for each kikori release, after the release is published.
 
 1. On kikori's `main` branch, `docs/act-results.json` holds the ACT numbers of the release.
 2. Run kikori's live-page benchmark with the released version. It writes `site-results.json`.
-3. For the example page, call `audit_page` on the two home pages of the [W3C Before and After Demonstration](https://www.w3.org/WAI/demos/bad/) and `collect_evidence` on the one with barriers, once with `KIKORI_LANG=en` and once with `ja`, and save the results as `audit-{before,after}-{en,ja}.json` (an object with `seconds` and `audit`) and `evidence-before-{en,ja}.json`.
+3. For the example page, call `audit_page` on the two home pages of the [W3C Before and After Demonstration](https://www.w3.org/WAI/demos/bad/) and `collect_evidence` on the one with barriers, once with `KIKORI_LANG=en` and once with `ja`, and save the results as `audit-{before,after}-{en,ja}.json` (an object with `seconds` and `audit`) and `evidence-before-{en,ja}.json`. The audit results carry no date, so the page shows the day of the import as the day of the run: import them on the day they were made.
 4. Copy the numbers in:
 
    ```sh
-   node scripts/import-data.mjs --act <act-results.json> --sites <site-results.json> --example <directory>
+   node scripts/import-data.mjs --act <act-results.json> --sites <site-results.json> --example <directory> --kikori <version>
    ```
 
-5. For the pages that have to be operated, run `npm run benchmark:operated` in a kikori checkout, then copy the results and the test pages in:
+5. For the pages that have to be operated, run `npm run benchmark:operated` in a kikori checkout of the released version, then copy the results and the test pages in. The result file records the version in kikori's `package.json` when the benchmark ran, so run it after the version bump:
 
    ```sh
    node scripts/import-data.mjs --operated <kikori checkout>
@@ -76,9 +76,9 @@ Do this for each kikori release, after the release is published.
 
    Each session is `claude -p "<task>" --output-format json --model sonnet --strict-mcp-config --mcp-config <file with kikori only>`, started in an empty directory, with the kikori tools, file reading and commands allowed. This uses the account's Claude usage.
 
-6. Read "The false alarms, one by one" on the measurements page against the new results. The reasons are copied from the result file, but the texts for what is on the page, what ACT expects and where the difference comes from are written by hand for each ACT rule, in `results.act.alarms.rules` of `src/content.ts`, in English and in Japanese. Review them whenever the set of false alarms changes: write an entry for a new rule, change an entry whose test cases changed, and remove the entry of a rule that has none left. A rule without an entry shows only its test cases, the answer and the reasons.
-7. In `src/content.ts`, set `JUDGED` to the day the model made its judgments and `JUDGED_RULES` to the number of rules it judged, and rewrite the note in `results.act.notes` that says how the judgments were made.
-8. Run `npm run build`, then `node scripts/og-image.mjs` for the shared images, and read every page once. The text around the numbers is written to stay true when they change, but a sentence can still go stale, for example when a criterion stops failing on the example page.
+7. Read "The false alarms, one by one" on the measurements page against the new results. The reasons are copied from the result file, but the texts for what is on the page, what ACT expects and where the difference comes from are written by hand for each ACT rule, in `results.act.alarms.rules` of `src/content.ts`, in English and in Japanese. Review them whenever the set of false alarms changes: write an entry for a new rule, change an entry whose test cases changed, and remove the entry of a rule that has none left. A rule without an entry shows only its test cases, the answer and the reasons.
+8. In `src/content.ts`, set `JUDGED` to the day the model made its judgments and `JUDGED_RULES` to the number of rules it judged, and rewrite the note in `results.act.notes` that says how the judgments were made. Set `MATERIAL_CHECKED` to the kikori version whose material the model judged.
+9. Run `npm run build`, then `node scripts/og-image.mjs` for the shared images, and read every page once. The text around the numbers is written to stay true when they change, but a sentence can still go stale, for example when a criterion stops failing on the example page.
 
 ## Publish
 

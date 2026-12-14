@@ -1,6 +1,6 @@
 {
-  "generated": "2026-12-11",
-  "kikori": "0.9.0",
+  "generated": "2026-12-13",
+  "kikori": "0.10.1",
   "axeCore": "4.14.1",
   "pages": 174,
   "expectedFail": 79,
@@ -15,18 +15,18 @@
       "falseAlarms": 0
     },
     "kikori": {
-      "reported": 18,
-      "flagged": 21,
-      "judgment": 4,
-      "missed": 36,
-      "falseAlarms": 1
+      "reported": 26,
+      "flagged": 29,
+      "judgment": 6,
+      "missed": 18,
+      "falseAlarms": 0
     },
     "experimental": {
-      "reported": 22,
-      "flagged": 29,
-      "judgment": 5,
-      "missed": 23,
-      "falseAlarms": 1
+      "reported": 27,
+      "flagged": 42,
+      "judgment": 6,
+      "missed": 4,
+      "falseAlarms": 0
     }
   },
   "criteria": [
@@ -102,17 +102,17 @@
           "falseAlarms": 0
         },
         "kikori": {
-          "reported": 0,
+          "reported": 1,
           "flagged": 1,
           "judgment": 0,
-          "missed": 1,
+          "missed": 0,
           "falseAlarms": 0
         },
         "experimental": {
-          "reported": 0,
+          "reported": 1,
           "flagged": 1,
           "judgment": 0,
-          "missed": 1,
+          "missed": 0,
           "falseAlarms": 0
         }
       }
@@ -132,16 +132,16 @@
         },
         "kikori": {
           "reported": 2,
-          "flagged": 0,
+          "flagged": 1,
           "judgment": 0,
-          "missed": 1,
+          "missed": 0,
           "falseAlarms": 0
         },
         "experimental": {
           "reported": 2,
-          "flagged": 0,
+          "flagged": 1,
           "judgment": 0,
-          "missed": 1,
+          "missed": 0,
           "falseAlarms": 0
         }
       }
@@ -189,17 +189,17 @@
           "falseAlarms": 0
         },
         "kikori": {
-          "reported": 1,
+          "reported": 2,
           "flagged": 1,
           "judgment": 0,
-          "missed": 1,
+          "missed": 0,
           "falseAlarms": 0
         },
         "experimental": {
-          "reported": 1,
+          "reported": 2,
           "flagged": 1,
           "judgment": 0,
-          "missed": 1,
+          "missed": 0,
           "falseAlarms": 0
         }
       }
@@ -313,9 +313,9 @@
         },
         "experimental": {
           "reported": 0,
-          "flagged": 2,
+          "flagged": 3,
           "judgment": 0,
-          "missed": 1,
+          "missed": 0,
           "falseAlarms": 0
         }
       }
@@ -335,16 +335,16 @@
         },
         "kikori": {
           "reported": 0,
-          "flagged": 2,
+          "flagged": 3,
           "judgment": 0,
-          "missed": 1,
+          "missed": 0,
           "falseAlarms": 0
         },
         "experimental": {
           "reported": 0,
-          "flagged": 2,
+          "flagged": 3,
           "judgment": 0,
-          "missed": 1,
+          "missed": 0,
           "falseAlarms": 0
         }
       }
@@ -363,10 +363,10 @@
           "falseAlarms": 0
         },
         "kikori": {
-          "reported": 0,
-          "flagged": 1,
-          "judgment": 1,
-          "missed": 1,
+          "reported": 3,
+          "flagged": 0,
+          "judgment": 0,
+          "missed": 0,
           "falseAlarms": 0
         },
         "experimental": {
@@ -429,9 +429,9 @@
         },
         "experimental": {
           "reported": 0,
-          "flagged": 2,
+          "flagged": 3,
           "judgment": 0,
-          "missed": 1,
+          "missed": 0,
           "falseAlarms": 0
         }
       }
@@ -479,17 +479,17 @@
           "falseAlarms": 0
         },
         "kikori": {
-          "reported": 2,
+          "reported": 3,
           "flagged": 0,
           "judgment": 0,
-          "missed": 1,
+          "missed": 0,
           "falseAlarms": 0
         },
         "experimental": {
-          "reported": 2,
+          "reported": 3,
           "flagged": 0,
           "judgment": 0,
-          "missed": 1,
+          "missed": 0,
           "falseAlarms": 0
         }
       }
@@ -509,16 +509,16 @@
         },
         "kikori": {
           "reported": 0,
-          "flagged": 0,
+          "flagged": 3,
           "judgment": 0,
-          "missed": 3,
+          "missed": 0,
           "falseAlarms": 0
         },
         "experimental": {
           "reported": 0,
-          "flagged": 0,
+          "flagged": 3,
           "judgment": 0,
-          "missed": 3,
+          "missed": 0,
           "falseAlarms": 0
         }
       }
@@ -567,16 +567,16 @@
         },
         "kikori": {
           "reported": 0,
-          "flagged": 2,
+          "flagged": 3,
           "judgment": 0,
-          "missed": 1,
+          "missed": 0,
           "falseAlarms": 0
         },
         "experimental": {
           "reported": 0,
-          "flagged": 2,
+          "flagged": 3,
           "judgment": 0,
-          "missed": 1,
+          "missed": 0,
           "falseAlarms": 0
         }
       }
@@ -624,17 +624,17 @@
           "falseAlarms": 0
         },
         "kikori": {
-          "reported": 0,
-          "flagged": 0,
+          "reported": 2,
+          "flagged": 1,
           "judgment": 0,
-          "missed": 3,
+          "missed": 0,
           "falseAlarms": 0
         },
         "experimental": {
-          "reported": 0,
-          "flagged": 0,
+          "reported": 2,
+          "flagged": 1,
           "judgment": 0,
-          "missed": 3,
+          "missed": 0,
           "falseAlarms": 0
         }
       }
@@ -654,17 +654,17 @@
         },
         "kikori": {
           "reported": 1,
-          "flagged": 0,
+          "flagged": 2,
           "judgment": 0,
-          "missed": 2,
-          "falseAlarms": 1
+          "missed": 0,
+          "falseAlarms": 0
         },
         "experimental": {
           "reported": 1,
-          "flagged": 0,
+          "flagged": 2,
           "judgment": 0,
-          "missed": 2,
-          "falseAlarms": 1
+          "missed": 0,
+          "falseAlarms": 0
         }
       }
     },
@@ -742,15 +742,15 @@
         "kikori": {
           "reported": 0,
           "flagged": 0,
-          "judgment": 0,
-          "missed": 3,
+          "judgment": 3,
+          "missed": 0,
           "falseAlarms": 0
         },
         "experimental": {
           "reported": 0,
           "flagged": 0,
-          "judgment": 2,
-          "missed": 1,
+          "judgment": 3,
+          "missed": 0,
           "falseAlarms": 0
         }
       }
@@ -806,9 +806,9 @@
         },
         "experimental": {
           "reported": 1,
-          "flagged": 0,
+          "flagged": 2,
           "judgment": 0,
-          "missed": 2,
+          "missed": 0,
           "falseAlarms": 0
         }
       }
@@ -868,8 +868,8 @@
       "disputed": null,
       "outcomes": {
         "axe": "none",
-        "kikori": "none",
-        "experimental": "none"
+        "kikori": "fail",
+        "experimental": "fail"
       }
     },
     {
@@ -952,8 +952,8 @@
       "disputed": null,
       "outcomes": {
         "axe": "none",
-        "kikori": "none",
-        "experimental": "none"
+        "kikori": "review",
+        "experimental": "review"
       }
     },
     {
@@ -1134,8 +1134,8 @@
       "disputed": null,
       "outcomes": {
         "axe": "none",
-        "kikori": "none",
-        "experimental": "none"
+        "kikori": "fail",
+        "experimental": "fail"
       }
     },
     {
@@ -1442,8 +1442,8 @@
       "disputed": null,
       "outcomes": {
         "axe": "none",
-        "kikori": "none",
-        "experimental": "none"
+        "kikori": "review",
+        "experimental": "review"
       }
     },
     {
@@ -1498,8 +1498,8 @@
       "disputed": null,
       "outcomes": {
         "axe": "none",
-        "kikori": "none",
-        "experimental": "none"
+        "kikori": "review",
+        "experimental": "review"
       }
     },
     {
@@ -1541,7 +1541,7 @@
       "outcomes": {
         "axe": "none",
         "kikori": "none",
-        "experimental": "none"
+        "experimental": "review"
       }
     },
     {
@@ -1722,8 +1722,8 @@
       "disputed": null,
       "outcomes": {
         "axe": "none",
-        "kikori": "none",
-        "experimental": "none"
+        "kikori": "fail",
+        "experimental": "fail"
       }
     },
     {
@@ -1778,8 +1778,8 @@
       "disputed": null,
       "outcomes": {
         "axe": "none",
-        "kikori": "none",
-        "experimental": "none"
+        "kikori": "review",
+        "experimental": "review"
       }
     },
     {
@@ -1792,8 +1792,8 @@
       "disputed": null,
       "outcomes": {
         "axe": "none",
-        "kikori": "none",
-        "experimental": "none"
+        "kikori": "review",
+        "experimental": "review"
       }
     },
     {
@@ -1806,8 +1806,8 @@
       "disputed": null,
       "outcomes": {
         "axe": "none",
-        "kikori": "none",
-        "experimental": "none"
+        "kikori": "review",
+        "experimental": "review"
       }
     },
     {
@@ -1820,8 +1820,8 @@
       "disputed": null,
       "outcomes": {
         "axe": "none",
-        "kikori": "none",
-        "experimental": "none"
+        "kikori": "review",
+        "experimental": "review"
       }
     },
     {
@@ -1834,8 +1834,8 @@
       "disputed": null,
       "outcomes": {
         "axe": "none",
-        "kikori": "none",
-        "experimental": "none"
+        "kikori": "review",
+        "experimental": "review"
       }
     },
     {
@@ -1848,8 +1848,8 @@
       "disputed": null,
       "outcomes": {
         "axe": "none",
-        "kikori": "none",
-        "experimental": "none"
+        "kikori": "review",
+        "experimental": "review"
       }
     },
     {
@@ -1960,8 +1960,8 @@
       "disputed": null,
       "outcomes": {
         "axe": "none",
-        "kikori": "none",
-        "experimental": "none"
+        "kikori": "review",
+        "experimental": "review"
       }
     },
     {
@@ -2002,8 +2002,8 @@
       "disputed": null,
       "outcomes": {
         "axe": "none",
-        "kikori": "none",
-        "experimental": "none"
+        "kikori": "review",
+        "experimental": "review"
       }
     },
     {
@@ -2114,8 +2114,8 @@
       "disputed": null,
       "outcomes": {
         "axe": "none",
-        "kikori": "none",
-        "experimental": "none"
+        "kikori": "fail",
+        "experimental": "fail"
       }
     },
     {
@@ -2128,8 +2128,8 @@
       "disputed": null,
       "outcomes": {
         "axe": "none",
-        "kikori": "none",
-        "experimental": "none"
+        "kikori": "fail",
+        "experimental": "fail"
       }
     },
     {
@@ -2142,8 +2142,8 @@
       "disputed": null,
       "outcomes": {
         "axe": "none",
-        "kikori": "none",
-        "experimental": "none"
+        "kikori": "review",
+        "experimental": "review"
       }
     },
     {
@@ -2212,8 +2212,8 @@
       "disputed": null,
       "outcomes": {
         "axe": "none",
-        "kikori": "none",
-        "experimental": "none"
+        "kikori": "review",
+        "experimental": "review"
       }
     },
     {
@@ -2226,8 +2226,8 @@
       "disputed": null,
       "outcomes": {
         "axe": "none",
-        "kikori": "none",
-        "experimental": "none"
+        "kikori": "review",
+        "experimental": "review"
       }
     },
     {
@@ -2240,8 +2240,8 @@
       "disputed": null,
       "outcomes": {
         "axe": "none",
-        "kikori": "fail",
-        "experimental": "fail"
+        "kikori": "review",
+        "experimental": "review"
       }
     },
     {
@@ -2534,7 +2534,7 @@
       "disputed": null,
       "outcomes": {
         "axe": "none",
-        "kikori": "none",
+        "kikori": "judgment",
         "experimental": "judgment"
       }
     },
@@ -2548,8 +2548,8 @@
       "disputed": null,
       "outcomes": {
         "axe": "none",
-        "kikori": "none",
-        "experimental": "none"
+        "kikori": "judgment",
+        "experimental": "judgment"
       }
     },
     {
@@ -2562,7 +2562,7 @@
       "disputed": null,
       "outcomes": {
         "axe": "none",
-        "kikori": "none",
+        "kikori": "judgment",
         "experimental": "judgment"
       }
     },
@@ -2590,8 +2590,8 @@
       "disputed": null,
       "outcomes": {
         "axe": "none",
-        "kikori": "none",
-        "experimental": "none"
+        "kikori": "judgment",
+        "experimental": "judgment"
       }
     },
     {
@@ -2604,7 +2604,7 @@
       "disputed": null,
       "outcomes": {
         "axe": "none",
-        "kikori": "none",
+        "kikori": "judgment",
         "experimental": "judgment"
       }
     },
@@ -2717,7 +2717,7 @@
       "outcomes": {
         "axe": "none",
         "kikori": "none",
-        "experimental": "none"
+        "experimental": "review"
       }
     },
     {
@@ -2814,7 +2814,7 @@
       "disputed": null,
       "outcomes": {
         "axe": "none",
-        "kikori": "judgment",
+        "kikori": "fail",
         "experimental": "fail"
       }
     },
@@ -2828,7 +2828,7 @@
       "disputed": null,
       "outcomes": {
         "axe": "none",
-        "kikori": "review",
+        "kikori": "fail",
         "experimental": "fail"
       }
     },
@@ -2842,7 +2842,7 @@
       "disputed": null,
       "outcomes": {
         "axe": "none",
-        "kikori": "none",
+        "kikori": "fail",
         "experimental": "fail"
       }
     },
@@ -2884,7 +2884,7 @@
       "disputed": null,
       "outcomes": {
         "axe": "none",
-        "kikori": "review",
+        "kikori": "none",
         "experimental": "none"
       }
     },
@@ -3123,7 +3123,7 @@
       "outcomes": {
         "axe": "none",
         "kikori": "none",
-        "experimental": "none"
+        "experimental": "review"
       }
     },
     {
@@ -3137,7 +3137,7 @@
       "outcomes": {
         "axe": "none",
         "kikori": "none",
-        "experimental": "none"
+        "experimental": "review"
       }
     },
     {

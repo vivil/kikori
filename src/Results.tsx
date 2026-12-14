@@ -217,8 +217,8 @@ export function Results({ t }: { t: Content }) {
                 })}
               />
             </div>
-            <p className="logs-key">
-              <span className="logs-key__item">{s.key.reported}</span>
+            <p className="logs-key" aria-hidden="true">
+              <span className="logs-key__item logs-key__item--reported">{s.key.reported}</span>
               <span className="logs-key__item logs-key__item--flagged">{s.key.flagged}</span>
               <span className="logs-key__item logs-key__item--axe">{s.key.axe}</span>
             </p>

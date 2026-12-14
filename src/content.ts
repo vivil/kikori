@@ -60,7 +60,7 @@ export interface Content {
       findings: (fail: number, review: number) => string;
       verdict: string;
     };
-    failed: { heading: (count: number) => string; lead: string; caption: string; columns: [string, string, string, string, string]; still: (criteria: string) => string };
+    failed: { heading: (count: number) => string; lead: string; caption: string; columns: [string, string, string, string, string]; still: (criteria: string, count: number, allLater: boolean) => string };
     shape: { heading: string; lead: string; row: string; finding: string };
     evidence: { heading: string; lead: string; label: string; abridged: string };
     caution: { heading: string; body: (open: number, manual: number) => string };
@@ -181,8 +181,11 @@ const EXPECTED = act.expectedFailures;
 const pct = (value: number) => value.toFixed(1);
 // The day the model made its judgments, and how many of the rules need one. kikori's result file holds neither,
 // and `act.generated` is the day the automatic checks were run. Set both when the judgments are made again.
-const JUDGED = "2026-12-10";
+const JUDGED = "2026-12-13";
 const JUDGED_RULES = 20;
+// The kikori version whose material the model judged. Set it by hand when the rules are judged again, not from act.json,
+// so that a new release does not claim material it was not judged from.
+const MATERIAL_CHECKED = "0.10.1";
 const SAME_PRECISION = pct(A.withJudgment.precision) === pct(A.experimentalWithJudgment.precision);
 const JUDGED_ALARMS = A.withJudgment.falseAlarms;
 // What the judgment cost in false alarms and precision. The home page and the page about axe-core both say it.
@@ -325,7 +328,7 @@ const en: Content = {
         { key: "how", title: "How it works", body: "kikori operates the page, and hands the criteria a machine cannot decide to the agent with evidence." },
         { key: "tools", title: "Tools", body: "The tool that runs the whole audit and the single checks for fixing one thing, each with the criteria it covers." },
         { key: "example", title: "Example", body: "What kikori returns for a W3C demo page, shown as it came back." },
-        { key: "results", title: "Measurements", body: "The numbers from the ACT Rules test cases and from live pages, and the false alarms one by one." },
+        { key: "results", title: "Measurements", body: "The numbers from the ACT Rules test cases, from our own test pages that have to be operated and from live pages, and the false alarms one by one." },
         { key: "start", title: "Get started", body: "Add kikori to Claude Code or another MCP client with one command." },
         { key: "axe", title: "kikori and axe-core", body: "How to run axe-core through MCP with kikori, what kikori adds, and how the two compare on the same test cases." },
       ],
@@ -335,10 +338,10 @@ const en: Content = {
     heading: "Checks that need a browser, not just markup",
     lead: "A rule engine reads the page as it was loaded. kikori also operates it.",
     items: [
-      { title: "Reflow and zoom", body: "Renders at 320px wide and at 200% zoom, then looks for horizontal scrolling and clipped text." },
+      { title: "Reflow and zoom", body: "Renders the page at 320px wide and looks for horizontal scrolling, clipped text, and text that is no longer shown. Then renders it as if zoomed to 200% and looks for clipped text and text that does not grow." },
       { title: "Text spacing", body: "Widens line height and letter spacing, and compares before and after for text that gets cut off or overlaps." },
       { title: "Keyboard focus", body: "Presses Tab through the page. Finds missing focus indicators, elements hidden under a fixed header, and focus that cannot leave." },
-      { title: "Hover and input", body: "Hovers, types character keys and changes field values. It checks that content shown on hover stays when the pointer moves onto it and can be dismissed with Esc, and it finds pages that change on a key press or a changed value." },
+      { title: "Hover and input", body: "Hovers, types character keys and changes field values. It checks that content shown on hover stays while the pointer is still over it or moves onto it, and that it can be dismissed with Esc. It also finds pages that change on a key press or a changed value." },
       { title: "Moving content", body: "Compares screenshots after five seconds to catch motion from scripts, videos and GIFs." },
       { title: "Across pages", body: "Audits several pages and compares navigation, naming and help links for consistency." },
     ],
@@ -355,19 +358,19 @@ const en: Content = {
   },
   checks: {
     heading: "Eleven tools, one status per success criterion",
-    lead: "Run the whole audit, or one check while you fix one thing. More checks are off by default and can be turned on with --experimental. They cover video and audio, form errors, time limits, flashes, how Japanese text is read aloud, menus and dialogs that open on a press, patterns left for a person to review, and auditing only the URLs you choose.",
+    lead: "Run the whole audit, or one check while you fix one thing. More checks are off by default and can be turned on with --experimental. They cover video and audio, form errors, time limits, motion started by an action, how Japanese text is read aloud, patterns left for a person to review, and auditing only the URLs you choose. Menus and dialogs that open on a press are checked only when kikori is started with --states, because that check presses parts of the page. With --states, audit_page runs it too, and the tool check_states is added. Flashes are checked by default.",
     caption: "The tools kikori provides",
     columns: ["Tool", "Success criteria", "What it does"],
     rows: [
       ["audit_page", "All of WCAG 2.2 or 2.1", "Runs every other check and returns a status for each criterion"],
       ["audit_site", "All of WCAG 2.2 or 2.1", "Audits several pages and compares them for consistency"],
       ["check_axe", "Criteria covered by axe-core", "Text alternatives, contrast, labels, ARIA, language and more"],
-      ["check_reflow", "1.4.4, 1.4.10", "Horizontal scrolling, overflow and clipped text at 320px and 200% zoom"],
+      ["check_reflow", "1.4.4, 1.4.10", "Horizontal scrolling, overflow, and text that is clipped or no longer shown at 320px wide; clipped text and text that does not grow at 200% zoom"],
       ["check_text_spacing", "1.4.12", "Text that is cut off or overlaps after spacing is widened"],
-      ["check_keyboard_focus", "2.1.1, 2.1.2, 2.4.3, 2.4.7, 2.4.11, 2.4.12, 2.4.13, 3.2.1", "Focus order, focus indicators, obscured focus and keyboard traps"],
-      ["check_link_purpose", "2.4.4, 2.4.9", "Links whose text does not say where they lead, and links with the same text that lead to different places"],
-      ["check_presentation", "1.3.3, 1.3.5, 1.4.2, 1.4.8, 2.2.2, 2.5.5, 2.5.8", "Target size, text layout, moving content, autoplaying sound and instructions that rely on position or colour"],
-      ["check_interaction", "1.4.11, 1.4.13, 2.1.4, 2.3.1, 2.5.1, 2.5.2, 2.5.4, 2.5.7, 3.2.2, 3.3.8, 3.3.9, 4.1.3", "Hover content, key shortcuts, pointer and motion input, input changes, authentication and status messages"],
+      ["check_keyboard_focus", "2.1.1, 2.1.2, 2.4.3, 2.4.7, 2.4.11, 2.4.12, 2.4.13, 3.2.1, 4.1.2", "Focus order, focus indicators, focus hidden under a fixed header (also when moving back with Shift+Tab), keyboard traps, and focusable elements that have a click or key handler but no role"],
+      ["check_link_purpose", "2.4.4, 2.4.9", "Links whose text is only a generic phrase, such as \"click here\" or \"more\", and so does not say where they lead"],
+      ["check_presentation", "1.3.1, 1.3.3, 1.3.5, 1.4.2, 1.4.8, 2.2.2, 2.5.5, 2.5.8, 3.1.1, 3.1.2, 3.3.2", "Target size, text layout, moving content, autoplaying sound, missing or mismatched autocomplete, instructions that rely on position or colour, text styled like a heading that is not marked up as one, fields whose only visible cue is a placeholder, and lang attributes that do not fit the script of the text"],
+      ["check_interaction", "1.4.11, 1.4.13, 2.1.4, 2.3.1, 2.5.1, 2.5.2, 2.5.4, 2.5.7, 3.2.2, 3.3.8, 3.3.9, 4.1.3", "Hover content, key shortcuts, pointer and motion input, dragging, input changes, contrast of field boundaries, flashes, authentication and status messages"],
       ["collect_evidence", "Criteria that need judgment", "The question, the failure condition, the evidence and a screenshot"],
       ["capture_screenshot", "None", "A closer look at the page or one element"],
     ],
@@ -396,7 +399,7 @@ const en: Content = {
   },
   mobile: {
     heading: "On an Android device, experimentally",
-    body: "kikori-mobile is a separate package that runs the same checks in a browser on an Android device connected through adb. Pages are checked with the device's own engine, fonts and screen size. It does not inspect native apps.",
+    body: "kikori-mobile is a separate package that runs kikori's checks in a browser on an Android device connected through adb. Pages are checked with the device's own engine, fonts and screen size. The reflow and keyboard checks, and auditing several pages, are not available on a device yet. It does not inspect native apps.",
     link: "kikori-mobile on GitHub",
   },
   footer: {
@@ -500,7 +503,8 @@ const en: Content = {
       lead: "Each failure names the element and says what is wrong. One finding per criterion is shown here.",
       caption: "Failed success criteria on the page with barriers",
       columns: ["Success criterion", "Level", "Failures", "One of the findings", "On the fixed page"],
-      still: (criteria) => `Still failing on the fixed page: ${criteria}. Both were added to WCAG after version 2.0, which the demonstration is evaluated against. kikori reports them all the same.`,
+      still: (criteria, count, allLater) =>
+        `Still failing on the fixed page: ${criteria}.${allLater ? ` ${count === 1 ? "It was" : count === 2 ? "Both were" : "All of them were"} added to WCAG after version 2.0, which the demonstration is evaluated against. kikori reports ${count === 1 ? "it" : "them"} all the same.` : ""}`,
     },
     shape: {
       heading: "What comes back",
@@ -571,7 +575,7 @@ const en: Content = {
       notes: [
         "The columns of automatic checks can be reproduced by anyone with npm run benchmark:act.",
         "The columns with a model's judgment come from Claude, which judged each rule once with the expected outcomes hidden. Another model, or the same model on another day, gives different numbers. Read them as one measurement.",
-        `The model judged every rule that needs its judgment (${JUDGED_RULES} of the ${act.rules}) once, on ${JUDGED}, with the expected outcomes hidden, and its reasons are recorded. Ten of these rules were judged from the material of kikori 0.8.0, which kikori 0.9.0 gives unchanged. The other ten were judged again after their material and guide were corrected for 0.9.0. For every rule the material was made once more with 0.9.0, and it is identical to the material that was judged. The automatic checks were run with kikori ${act.kikori} on ${act.generated}.`,
+        `The model judged every rule that needs its judgment (${JUDGED_RULES} of the ${act.rules}) once, on ${JUDGED}, with the expected outcomes hidden, and its reasons are recorded. The material was the one kikori ${MATERIAL_CHECKED} gives for each rule, with the screenshot that collect_evidence takes of each page. The automatic checks were run with kikori ${act.kikori} on ${act.generated}.`,
         "The experimental checks are off by default.",
         "This is not a formal ACT implementation report.",
       ],
@@ -589,10 +593,10 @@ const en: Content = {
           other: "Other columns",
         },
         rules: {
-          b20e66: {
-            page: "Two span elements with role=\"link\", both named \"Link text\". A script sends both to the same page.",
-            expects: "A pass. Two links with the same name serve the same purpose, and that is all this rule tests.",
-            cause: "Not the material. It shows that the two links go to the same address, and the model says so. The difference is in the question. Success criterion 2.4.9 also asks that the text of a link alone tells its purpose, and kikori's question covers that part too. The ACT rule tests only the part about links with the same name. The model answered fail because the text \"Link text\" does not tell where the link goes. kikori's question was deliberately not narrowed to fit this ACT page, because a narrower question would overlook links with meaningless text on real sites.",
+          qt1vmo: {
+            page: "One photo of fireworks with alt=\"fireworks\" and aria-hidden=\"true\". It is the only content on the page.",
+            expects: "Outside the rule. The rule tests whether the name that reaches assistive technology describes the image, and this image has none, because it is hidden.",
+            cause: "Not the material. It says the image is hidden and keeps its alt text apart from its name, and the model read both correctly. The difference is in the question. kikori's guide judges success criterion 1.1.1 as a whole: an image that conveys information fails when it is hidden from assistive technology and the same information is not given elsewhere. The ACT rule tests only whether exposed names are descriptive. kikori's guide was deliberately not narrowed to fit this ACT page, because a page that hides its only informative image from screen readers does not give that information to their users.",
           },
         },
         once: "Each rule was judged once. Another run can give other answers.",
@@ -779,7 +783,7 @@ const ja: Content = {
         { key: "how", title: "しくみ", body: "kikori がページを操作して調べる内容と、自動検査だけでは判定できない達成基準をエージェントに渡す流れを説明しています。" },
         { key: "tools", title: "ツール", body: "検証をまとめて実行するツールと、指摘された箇所を 1 つ直すときに使う検査ごとのツールを、対象の達成基準とあわせて一覧にしています。" },
         { key: "example", title: "出力の例", body: "W3C のデモページを kikori で検証し、返ってきた結果をそのまま載せています。" },
-        { key: "results", title: "計測の結果", body: "ACT Rules のテストケースで測った数値、実際のページで測った数値、誤検出の内訳を載せています。" },
+        { key: "results", title: "計測の結果", body: "ACT Rules のテストケースで測った数値、操作が必要な自作テストページで測った数値、実際のページで測った数値、誤検出の内訳を載せています。" },
         { key: "start", title: "導入方法", body: "kikori を、Claude Code やほかの MCP クライアントに追加する手順を説明しています。" },
         { key: "axe", title: "axe-core と kikori", body: "axe-core を MCP で実行する方法、axe-core のほかに kikori が調べること、ACT Rules のテストケースで両者を比べた結果をまとめています。" },
       ],
@@ -790,10 +794,10 @@ const ja: Content = {
     lead: "axe-core のようなルールエンジンが調べるのは、読み込んだ時点のページです。kikori は、それに加えて、ページを実際に操作して調べます。",
     intro: "kikori は、ブラウザでページを表示して、次のことを調べます。ページを操作して調べる検査と、画面を撮り比べたり、複数のページを見比べたりして調べる検査があります。",
     items: [
-      { title: "リフローと拡大", body: "画面の幅を 320px に狭めた状態と、200% に拡大した状態で、ページを表示します。横スクロールが出ていないか、文字が途中で切れていないかを調べます。" },
+      { title: "リフローと拡大", body: "画面の幅を 320px に狭めてページを表示し、横スクロールが出ていないか、文字が途中で切れたり見えなくなったりしていないかを調べます。200% 相当に拡大した表示では、文字が途中で切れていないか、大きくならない文字がないかを調べます。" },
       { title: "文字の間隔", body: "行間と字間を広げ、広げる前の表示と比べます。文字が切れたり重なったりした箇所を見つけます。" },
       { title: "キーボード操作", body: "Tab キーを押して、フォーカスをページの中で順に移していきます。フォーカスが当たっていることが見た目で分からない要素、フォーカスが当たったときに固定ヘッダーの裏に隠れてしまう要素、フォーカスをほかの要素へ移せなくなる箇所を見つけます。" },
-      { title: "ホバーと入力", body: "要素にポインタを載せる、文字キーを押す、入力欄の値を変えるといった操作を試します。ポインタを載せると現れる表示は、その表示の上へポインタを移しても消えないか、Esc キーで消せるかを調べます。文字キーを押しただけで画面が変わる箇所や、入力欄の値を変えただけで画面が変わる箇所も見つけます。" },
+      { title: "ホバーと入力", body: "要素にポインタを載せる、文字キーを押す、入力欄の値を変えるといった操作を試します。ポインタを載せると現れる表示は、ポインタを載せたまま待っても消えないか、その表示の上へポインタを移しても消えないか、Esc キーで消せるかを調べます。文字キーを押しただけで画面が変わる箇所や、入力欄の値を変えただけで画面が変わる箇所も見つけます。" },
       { title: "動き続ける表示", body: "ページを開いて 5 秒たった後の画面を何枚か撮り、見比べます。スクリプトや動画、GIF で動き続けている部分を見つけます。" },
       { title: "ページどうしの比較", body: "複数のページを検証して、結果を見比べます。ナビゲーションの並び順、同じ働きをする部品の名前、ヘルプへのリンクの位置が、ページごとにずれていないかを確かめます。" },
     ],
@@ -818,15 +822,13 @@ const ja: Content = {
         { label: "動画と音声", name: "media" },
         { label: "フォームのエラー", name: "form-errors" },
         { label: "時間制限", name: "time-limits" },
-        { label: "閃光", name: "flashes" },
         { label: "操作で始まる動き", name: "interaction-motion" },
         { label: "日本語の文章がどう読み上げられるか", name: "ja-reading" },
-        { label: "押すと開くメニューやダイアログ", name: "states" },
         { label: "既定の検査が見ていない形", name: "extra-reviews" },
         { label: "選んだ URL だけを検証するツール", name: "site-scope" },
       ],
       example: { lead: "たとえば、Claude Code で、動画と音声の検査とフォームのエラーの検査を有効にして kikori を追加するには、次のコマンドを実行します。", code: "claude mcp add kikori -- npx -y kikori --experimental media,form-errors" },
-      after: "実験的な検査の中には、不適合とは判定せず、人が確かめる箇所を「要確認」として返すだけのものもあります。",
+      after: "実験的な検査の中には、不適合とは判定せず、人が確かめる箇所を「要確認」として返すだけのものもあります。押すと開くメニューやダイアログの検査 (states) は、実験的な検査ではありません。ページの部品を押して調べるので、kikori の起動時に --states オプションを指定したときだけ動きます。指定すると、ツール check_states が使えるようになり、audit_page もこの検査を実行します。閃光の検査は、既定で動きます。",
     },
     caption: "kikori が提供するツール",
     columns: ["ツール", "対象の達成基準", "ツールの動作"],
@@ -834,12 +836,12 @@ const ja: Content = {
       ["audit_page", "WCAG 2.2 または 2.1 のすべての達成基準", "有効になっている検査をすべて実行し、達成基準ごとに、不適合や要確認などの状態を 1 つ返します"],
       ["audit_site", "WCAG 2.2 または 2.1 のすべての達成基準", "複数のページを検証し、ページどうしを比べて一貫性も調べます"],
       ["check_axe", "axe-core が扱う達成基準", "axe-core を実行し、代替テキスト、コントラスト、ラベル、ARIA、言語の指定などを調べます"],
-      ["check_reflow", "1.4.4、1.4.10", "画面の幅を 320px にしたときと、200% に拡大したときに、横スクロール、はみ出し、文字切れが起きないかを調べます"],
+      ["check_reflow", "1.4.4、1.4.10", "画面の幅を 320px にしたときの横スクロール、はみ出し、文字切れ、見えなくなる文字と、200% 相当に拡大したときの文字切れ、大きくならない文字を調べます"],
       ["check_text_spacing", "1.4.12", "文字の間隔を広げたときに、文字切れや重なりが起きないかを調べます"],
-      ["check_keyboard_focus", "2.1.1、2.1.2、2.4.3、2.4.7、2.4.11、2.4.12、2.4.13、3.2.1", "フォーカスの順序と表示、ほかの要素に隠れるフォーカス、キーボードトラップを調べます"],
-      ["check_link_purpose", "2.4.4、2.4.9", "文言から行き先が分からないリンクと、同じ文言なのに行き先が違うリンクを調べます"],
-      ["check_presentation", "1.3.3、1.3.5、1.4.2、1.4.8、2.2.2、2.5.5、2.5.8", "ターゲットの大きさ、文章の組み方、動き続ける表示、自動再生される音声、位置や色だけに頼った説明を調べます"],
-      ["check_interaction", "1.4.11、1.4.13、2.1.4、2.3.1、2.5.1、2.5.2、2.5.4、2.5.7、3.2.2、3.3.8、3.3.9、4.1.3", "ホバーで現れる表示、文字キーのショートカット、ポインタによる操作、端末を動かして行う操作、入力したときに起きる変化、認証、ステータスメッセージを調べます"],
+      ["check_keyboard_focus", "2.1.1、2.1.2、2.4.3、2.4.7、2.4.11、2.4.12、2.4.13、3.2.1、4.1.2", "フォーカスの順序と表示、固定ヘッダーなどに隠れるフォーカス (Shift+Tab で戻るときも含む)、キーボードトラップ、クリックやキー操作の処理があるのに役割のない、フォーカスできる要素を調べます"],
+      ["check_link_purpose", "2.4.4、2.4.9", "「こちら」「詳細」のように、決まった文言だけで行き先が分からないリンクを調べます"],
+      ["check_presentation", "1.3.1、1.3.3、1.3.5、1.4.2、1.4.8、2.2.2、2.5.5、2.5.8、3.1.1、3.1.2、3.3.2", "ターゲットの大きさ、文章の組み方、動き続ける表示、自動再生される音声、autocomplete がない、または type と合わない入力欄、位置や色だけに頼った説明、見出しのように見えるのに見出しになっていない文字、見える手がかりがプレースホルダーだけの入力欄、lang 属性と文章の文字の食い違いを調べます"],
+      ["check_interaction", "1.4.11、1.4.13、2.1.4、2.3.1、2.5.1、2.5.2、2.5.4、2.5.7、3.2.2、3.3.8、3.3.9、4.1.3", "ホバーで現れる表示、文字キーのショートカット、ポインタによる操作、ドラッグ、端末を動かして行う操作、入力したときに起きる変化、入力欄の境界のコントラスト、閃光、認証、ステータスメッセージを調べます"],
       ["collect_evidence", "人やエージェントの判断が必要な達成基準", "エージェントが答える問い、不適合とみなす条件、ページから集めた判断材料、スクリーンショットを返します"],
       ["capture_screenshot", "対象なし", "ページや要素を拡大して撮影します"],
     ],
@@ -871,7 +873,7 @@ const ja: Content = {
   },
   mobile: {
     heading: "Android の実機で検証する (実験的な機能)",
-    body: "kikori-mobile は、Android の実機でページを検証するためのパッケージで、kikori とは別に入れます。kikori-mobile は、実験的に提供しています。adb でつないだ Android 端末のブラウザで、kikori と同じ検査を実行します。そのため、その端末のブラウザエンジン、フォント、画面の大きさで、ページを検証できます。ネイティブアプリの画面は検証できません。",
+    body: "kikori-mobile は、Android の実機でページを検証するためのパッケージで、kikori とは別に入れます。kikori-mobile は、実験的に提供しています。adb でつないだ Android 端末のブラウザで、kikori の検査を実行します。そのため、その端末のブラウザエンジン、フォント、画面の大きさで、ページを検証できます。ただし、リフローとキーボード操作の検査と、複数のページの検証は、まだ端末では使えません。ネイティブアプリの画面は検証できません。",
     link: "kikori-mobile を GitHub で見る",
   },
   footer: {
@@ -988,7 +990,8 @@ const ja: Content = {
       lead: "次の表には、問題のある版で不適合が見つかった達成基準ごとに、不適合の件数と、指摘の例を 1 件ずつ載せています。指摘には、どの要素の何が問題かが書かれています。セレクターと指摘の文は、kikori が返したままです。",
       caption: "問題のある版で不適合になった達成基準",
       columns: ["達成基準", "レベル", "不適合の件数", "指摘の例", "修正済みの版での状態"],
-      still: (criteria) => `修正済みの版でも不適合のままだった達成基準は、${criteria} です。いずれも、このデモの評価に使われた WCAG 2.0 にはなく、それより後の版で加わった達成基準です。kikori は WCAG 2.2 に照らして調べるので、これらの達成基準も不適合として報告します。`,
+      still: (criteria, count, allLater) =>
+        `修正済みの版でも不適合のままだった達成基準は、${criteria}${/[\x21-\x7e]$/.test(criteria) ? " " : ""}です。${allLater ? `${count === 1 ? "この達成基準は" : "いずれも"}、このデモの評価に使われた WCAG 2.0 にはなく、それより後の版で加わったものです。kikori は WCAG 2.2 に照らして調べるので、${count === 1 ? "この達成基準" : "これらの達成基準"}も不適合として報告します。` : ""}`,
     },
     shape: {
       heading: "audit_page が返すデータ",
@@ -1011,7 +1014,7 @@ const ja: Content = {
   results: {
     title: "計測の結果",
     lead: `${WHAT_JA}このページには、kikori を測った結果を載せています。数値は、計測の出力から取り込んだものです。`,
-    measured: (version) => `不適合を見つける正確さは、kikori ${version} で測りました。計測した日は、それぞれの節の最後に書いています。`,
+    measured: (version, date) => `不適合を見つける正確さは、kikori ${version} で測りました。ACT Rules のテストケースでは、自動検査を ${date} に実行し、モデルには ${JUDGED} に判断させました。ほかの節で計測した日は、それぞれの節の最後に書いています。`,
     summary: {
       act: {
         heading: "ACT Rules のテストケース",
@@ -1059,7 +1062,7 @@ const ja: Content = {
       notes: [
         `「自動検査」は、kikori がモデルを使わずに行う検査です。この計測の自動検査は、kikori ${act.kikori} で ${act.generated} に実行しました。「kikori の自動検査のみ」と「kikori + 実験的な検査」の列は、npm run benchmark:act でだれでも再現できます。`,
         "「モデルの判断」は、kikori の自動検査だけでは判定できないルールを、AI のモデルに判断させることです。モデルは、kikori がページから集めた判断材料をもとに判断します。この計測では、モデルに Claude を使いました。Claude には正解を見せず、ルールごとに 1 回だけ判断させました。モデルや判断させた日が違えば、数値も変わります。1 回の計測の結果として読んでください。",
-        `モデルの判断が要るルールは、${act.rules} 個のうち ${JUDGED_RULES} 個です。この ${JUDGED_RULES} 個は、すべて ${JUDGED} に判断させ、モデルが挙げた理由も記録しました。${JUDGED_RULES} 個のうち 10 個は、kikori 0.8.0 が集めた判断材料で判断させました。この 10 個の判断材料は、kikori 0.9.0 でも変わりません。残りの 10 個は、kikori 0.9.0 で判断材料と手引き (モデルが答える問いと、不適合とみなす条件) を直した後で、判断させ直しました。どのルールでも、判断に使った判断材料は、0.9.0 で集め直したものと一致します。`,
+        `モデルの判断が要るルールは、${act.rules} 個のうち ${JUDGED_RULES} 個です。この ${JUDGED_RULES} 個は、すべて ${JUDGED} に判断させ、モデルが挙げた理由も記録しました。判断材料は、kikori ${MATERIAL_CHECKED} がルールごとに集めたものと、collect_evidence が撮ったページのスクリーンショットです。`,
         "「実験的な検査」は、既定では無効になっている検査です。",
         ACT_REPORT_JA,
       ],
@@ -1076,10 +1079,10 @@ const ja: Content = {
           other: "ほかの列",
         },
         rules: {
-          b20e66: {
-            page: "role=\"link\" を付けた span 要素が 2 つあります。どちらも名前は「Link text」で、スクリプトで同じページへ移動します。",
-            expects: "適合です。同じ名前の 2 つのリンクが、同じ目的を果たしているからです。このルールが調べるのは、その点だけです。",
-            cause: "原因は、kikori がモデルに渡す問いと ACT のルールとで、調べる範囲が違うことです。達成基準 2.4.9 は、リンクの文言だけで目的が分かることも求めていて、kikori の問いはそこまで含みます。一方、ACT のルールが調べるのは、同じ名前のリンクが同じ目的を果たしているかどうかだけです。モデルは、「Link text」という文言では行き先が分からないと考えて、不適合と答えました。判断材料に誤りはありません。判断材料は、2 つのリンクが同じ URL へ移動することを示していて、モデルもそう書いています。kikori の問いは、このテストケースに合わせて狭めていません。狭めると、実際のサイトで、意味のない文言のリンクを見落とすからです。",
+          qt1vmo: {
+            page: "alt=\"fireworks\" と aria-hidden=\"true\" を付けた花火の写真が 1 枚あります。ページの内容は、この写真だけです。",
+            expects: "対象外です。このルールが調べるのは、支援技術に届く名前が画像を表しているかどうかです。この画像は隠れているので、支援技術に届く名前がありません。",
+            cause: "原因は、kikori がモデルに渡す手引きと ACT のルールとで、調べる範囲が違うことです。kikori の手引きは、達成基準 1.1.1 を全体として判断します。情報を伝える画像が支援技術から隠れていて、同じ情報がほかにどこにもなければ、不適合にします。一方、ACT のルールが調べるのは、支援技術に届く名前が画像を表しているかどうかだけです。判断材料に誤りはありません。判断材料は、画像が隠れていることを示し、代替テキストを名前とは分けて渡していて、モデルもその両方を正しく読んでいます。kikori の手引きは、このテストケースに合わせて狭めていません。ページの唯一の情報である画像をスクリーンリーダーから隠せば、その利用者には情報が届かないからです。",
           },
         },
         once: "どのルールも、モデルに判断させたのは 1 回です。もう一度判断させると、別の答えになることがあります。",

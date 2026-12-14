@@ -1,12 +1,12 @@
 {
-  "generated": "2026-12-11",
-  "kikori": "0.9.0",
+  "generated": "2026-12-14",
+  "kikori": "0.10.1",
   "chromium": "158.0.8127.36",
   "node": "v22.23.5",
   "machine": {
     "platform": "linux x64",
     "cpus": 4,
-    "cpuModel": "Intel(R) Xeon(R) Processor @ 2.30GHz",
+    "cpuModel": "Intel(R) Xeon(R) Processor @ 2.10GHz",
     "memoryGb": 16
   },
   "runsPerPage": 3,
@@ -16,9 +16,9 @@
     "completed": 60,
     "pagesWithUnfinishedChecks": 0,
     "pagesWithUnstableStatus": 0,
-    "medianMs": 30974,
-    "slowestMs": 39097,
-    "peakMemoryMb": 1421
+    "medianMs": 39660,
+    "slowestMs": 49442,
+    "peakMemoryMb": 1420
   },
   "groups": [
     {
@@ -30,9 +30,9 @@
           "url": "https://www.w3.org/WAI/demos/bad/before/home.html",
           "completed": 3,
           "runs": 3,
-          "medianMs": 30475,
-          "slowestMs": 33110,
-          "peakMemoryMb": 1109,
+          "medianMs": 39022,
+          "slowestMs": 39459,
+          "peakMemoryMb": 1135,
           "counts": {
             "fail": 12,
             "review": 2,
@@ -50,17 +50,17 @@
           "url": "https://www.w3.org/WAI/demos/bad/after/home.html",
           "completed": 3,
           "runs": 3,
-          "medianMs": 27662,
-          "slowestMs": 27778,
-          "peakMemoryMb": 1120,
+          "medianMs": 36703,
+          "slowestMs": 37102,
+          "peakMemoryMb": 1138,
           "counts": {
             "fail": 2,
             "review": 3,
             "needs_judgment": 11,
-            "no_issue_found": 21,
+            "no_issue_found": 22,
             "judged_pass": 0,
             "inapplicable": 5,
-            "manual": 13
+            "manual": 12
           },
           "unfinished": 0,
           "stable": true
@@ -70,9 +70,9 @@
           "url": "https://www.w3.org/WAI/demos/bad/before/news.html",
           "completed": 3,
           "runs": 3,
-          "medianMs": 27868,
-          "slowestMs": 28125,
-          "peakMemoryMb": 1123,
+          "medianMs": 37171,
+          "slowestMs": 37270,
+          "peakMemoryMb": 1143,
           "counts": {
             "fail": 10,
             "review": 2,
@@ -90,17 +90,17 @@
           "url": "https://www.w3.org/WAI/demos/bad/after/news.html",
           "completed": 3,
           "runs": 3,
-          "medianMs": 26958,
-          "slowestMs": 26980,
-          "peakMemoryMb": 1114,
+          "medianMs": 34940,
+          "slowestMs": 34978,
+          "peakMemoryMb": 1137,
           "counts": {
             "fail": 2,
             "review": 2,
             "needs_judgment": 12,
-            "no_issue_found": 21,
+            "no_issue_found": 22,
             "judged_pass": 0,
             "inapplicable": 5,
-            "manual": 13
+            "manual": 12
           },
           "unfinished": 0,
           "stable": true
@@ -110,9 +110,9 @@
           "url": "https://www.w3.org/WAI/demos/bad/before/tickets.html",
           "completed": 3,
           "runs": 3,
-          "medianMs": 27759,
-          "slowestMs": 27942,
-          "peakMemoryMb": 1131,
+          "medianMs": 36573,
+          "slowestMs": 36624,
+          "peakMemoryMb": 1155,
           "counts": {
             "fail": 12,
             "review": 1,
@@ -130,17 +130,17 @@
           "url": "https://www.w3.org/WAI/demos/bad/after/tickets.html",
           "completed": 3,
           "runs": 3,
-          "medianMs": 26171,
-          "slowestMs": 26331,
-          "peakMemoryMb": 1133,
+          "medianMs": 35182,
+          "slowestMs": 35312,
+          "peakMemoryMb": 1143,
           "counts": {
             "fail": 2,
             "review": 1,
             "needs_judgment": 12,
-            "no_issue_found": 22,
+            "no_issue_found": 23,
             "judged_pass": 0,
             "inapplicable": 5,
-            "manual": 13
+            "manual": 12
           },
           "unfinished": 0,
           "stable": true
@@ -150,9 +150,9 @@
           "url": "https://www.w3.org/WAI/demos/bad/before/survey.html",
           "completed": 3,
           "runs": 3,
-          "medianMs": 30743,
-          "slowestMs": 31236,
-          "peakMemoryMb": 1129,
+          "medianMs": 40690,
+          "slowestMs": 40893,
+          "peakMemoryMb": 1161,
           "counts": {
             "fail": 11,
             "review": 2,
@@ -170,17 +170,17 @@
           "url": "https://www.w3.org/WAI/demos/bad/after/survey.html",
           "completed": 3,
           "runs": 3,
-          "medianMs": 28851,
-          "slowestMs": 29045,
-          "peakMemoryMb": 1132,
+          "medianMs": 37355,
+          "slowestMs": 37746,
+          "peakMemoryMb": 1146,
           "counts": {
             "fail": 2,
             "review": 2,
             "needs_judgment": 12,
-            "no_issue_found": 21,
+            "no_issue_found": 22,
             "judged_pass": 0,
             "inapplicable": 5,
-            "manual": 13
+            "manual": 12
           },
           "unfinished": 0,
           "stable": true
@@ -196,17 +196,17 @@
           "url": "https://www.w3.org/WAI/ARIA/apg/patterns/dialog-modal/examples/dialog/",
           "completed": 3,
           "runs": 3,
-          "medianMs": 32910,
-          "slowestMs": 32921,
-          "peakMemoryMb": 1231,
+          "medianMs": 41062,
+          "slowestMs": 41222,
+          "peakMemoryMb": 1251,
           "counts": {
             "fail": 2,
             "review": 7,
             "needs_judgment": 9,
-            "no_issue_found": 19,
+            "no_issue_found": 20,
             "judged_pass": 0,
             "inapplicable": 1,
-            "manual": 17
+            "manual": 16
           },
           "unfinished": 0,
           "stable": true
@@ -216,17 +216,17 @@
           "url": "https://www.w3.org/WAI/ARIA/apg/patterns/combobox/examples/combobox-autocomplete-list/",
           "completed": 3,
           "runs": 3,
-          "medianMs": 32135,
-          "slowestMs": 32152,
-          "peakMemoryMb": 1221,
+          "medianMs": 41525,
+          "slowestMs": 41553,
+          "peakMemoryMb": 1248,
           "counts": {
             "fail": 2,
             "review": 6,
             "needs_judgment": 10,
-            "no_issue_found": 19,
+            "no_issue_found": 20,
             "judged_pass": 0,
             "inapplicable": 5,
-            "manual": 13
+            "manual": 12
           },
           "unfinished": 0,
           "stable": true
@@ -236,17 +236,17 @@
           "url": "https://www.w3.org/WAI/ARIA/apg/patterns/menubar/examples/menubar-navigation/",
           "completed": 3,
           "runs": 3,
-          "medianMs": 33060,
-          "slowestMs": 33595,
-          "peakMemoryMb": 1277,
+          "medianMs": 41201,
+          "slowestMs": 41450,
+          "peakMemoryMb": 1331,
           "counts": {
             "fail": 1,
             "review": 6,
             "needs_judgment": 10,
-            "no_issue_found": 17,
+            "no_issue_found": 18,
             "judged_pass": 0,
             "inapplicable": 12,
-            "manual": 9
+            "manual": 8
           },
           "unfinished": 0,
           "stable": true
@@ -256,17 +256,17 @@
           "url": "https://www.w3.org/WAI/ARIA/apg/patterns/tabs/examples/tabs-automatic/",
           "completed": 3,
           "runs": 3,
-          "medianMs": 31204,
-          "slowestMs": 31422,
-          "peakMemoryMb": 1204,
+          "medianMs": 39201,
+          "slowestMs": 39599,
+          "peakMemoryMb": 1262,
           "counts": {
             "fail": 1,
             "review": 5,
             "needs_judgment": 10,
-            "no_issue_found": 18,
+            "no_issue_found": 19,
             "judged_pass": 0,
             "inapplicable": 12,
-            "manual": 9
+            "manual": 8
           },
           "unfinished": 0,
           "stable": true
@@ -276,17 +276,17 @@
           "url": "https://www.w3.org/WAI/ARIA/apg/patterns/carousel/examples/carousel-1-prev-next/",
           "completed": 3,
           "runs": 3,
-          "medianMs": 34391,
-          "slowestMs": 35207,
-          "peakMemoryMb": 1262,
+          "medianMs": 42765,
+          "slowestMs": 42810,
+          "peakMemoryMb": 1274,
           "counts": {
             "fail": 3,
             "review": 7,
             "needs_judgment": 11,
-            "no_issue_found": 16,
+            "no_issue_found": 17,
             "judged_pass": 0,
             "inapplicable": 5,
-            "manual": 13
+            "manual": 12
           },
           "unfinished": 0,
           "stable": true
@@ -296,17 +296,17 @@
           "url": "https://www.w3.org/WAI/ARIA/apg/patterns/accordion/examples/accordion/",
           "completed": 3,
           "runs": 3,
-          "medianMs": 35452,
-          "slowestMs": 35528,
-          "peakMemoryMb": 1233,
+          "medianMs": 43538,
+          "slowestMs": 43748,
+          "peakMemoryMb": 1236,
           "counts": {
             "fail": 3,
             "review": 5,
             "needs_judgment": 11,
-            "no_issue_found": 19,
+            "no_issue_found": 20,
             "judged_pass": 0,
             "inapplicable": 0,
-            "manual": 17
+            "manual": 16
           },
           "unfinished": 0,
           "stable": true
@@ -316,17 +316,17 @@
           "url": "https://www.w3.org/WAI/ARIA/apg/patterns/grid/examples/data-grids/",
           "completed": 3,
           "runs": 3,
-          "medianMs": 38680,
-          "slowestMs": 39097,
-          "peakMemoryMb": 1421,
+          "medianMs": 49334,
+          "slowestMs": 49442,
+          "peakMemoryMb": 1420,
           "counts": {
             "fail": 1,
-            "review": 6,
+            "review": 7,
             "needs_judgment": 9,
             "no_issue_found": 20,
             "judged_pass": 0,
             "inapplicable": 6,
-            "manual": 13
+            "manual": 12
           },
           "unfinished": 0,
           "stable": true
@@ -336,17 +336,17 @@
           "url": "https://www.w3.org/WAI/ARIA/apg/patterns/treeview/examples/treeview-navigation/",
           "completed": 3,
           "runs": 3,
-          "medianMs": 32839,
-          "slowestMs": 32847,
-          "peakMemoryMb": 1341,
+          "medianMs": 41712,
+          "slowestMs": 42156,
+          "peakMemoryMb": 1319,
           "counts": {
             "fail": 1,
             "review": 6,
             "needs_judgment": 10,
-            "no_issue_found": 17,
+            "no_issue_found": 18,
             "judged_pass": 0,
             "inapplicable": 12,
-            "manual": 9
+            "manual": 8
           },
           "unfinished": 0,
           "stable": true
@@ -356,17 +356,17 @@
           "url": "https://www.w3.org/WAI/ARIA/apg/patterns/disclosure/examples/disclosure-faq/",
           "completed": 3,
           "runs": 3,
-          "medianMs": 32102,
-          "slowestMs": 32379,
-          "peakMemoryMb": 1226,
+          "medianMs": 40118,
+          "slowestMs": 40239,
+          "peakMemoryMb": 1213,
           "counts": {
             "fail": 1,
             "review": 5,
             "needs_judgment": 10,
-            "no_issue_found": 19,
+            "no_issue_found": 20,
             "judged_pass": 0,
             "inapplicable": 7,
-            "manual": 13
+            "manual": 12
           },
           "unfinished": 0,
           "stable": true
@@ -376,17 +376,17 @@
           "url": "https://www.w3.org/WAI/ARIA/apg/patterns/slider/examples/slider-color-viewer/",
           "completed": 3,
           "runs": 3,
-          "medianMs": 34537,
-          "slowestMs": 34673,
-          "peakMemoryMb": 1240,
+          "medianMs": 42894,
+          "slowestMs": 43022,
+          "peakMemoryMb": 1243,
           "counts": {
             "fail": 2,
             "review": 8,
             "needs_judgment": 10,
-            "no_issue_found": 18,
+            "no_issue_found": 19,
             "judged_pass": 0,
             "inapplicable": 0,
-            "manual": 17
+            "manual": 16
           },
           "unfinished": 0,
           "stable": true
@@ -402,17 +402,17 @@
           "url": "https://kikori.dev/",
           "completed": 3,
           "runs": 3,
-          "medianMs": 18163,
-          "slowestMs": 18758,
-          "peakMemoryMb": 1171,
+          "medianMs": 26439,
+          "slowestMs": 26706,
+          "peakMemoryMb": 1205,
           "counts": {
             "fail": 0,
             "review": 2,
-            "needs_judgment": 11,
+            "needs_judgment": 12,
             "no_issue_found": 21,
             "judged_pass": 0,
             "inapplicable": 12,
-            "manual": 9
+            "manual": 8
           },
           "unfinished": 0,
           "stable": true
@@ -422,17 +422,17 @@
           "url": "https://kikori.dev/ja/",
           "completed": 3,
           "runs": 3,
-          "medianMs": 19038,
-          "slowestMs": 19185,
-          "peakMemoryMb": 1181,
+          "medianMs": 26257,
+          "slowestMs": 26462,
+          "peakMemoryMb": 1220,
           "counts": {
             "fail": 0,
             "review": 2,
-            "needs_judgment": 11,
+            "needs_judgment": 12,
             "no_issue_found": 21,
             "judged_pass": 0,
             "inapplicable": 12,
-            "manual": 9
+            "manual": 8
           },
           "unfinished": 0,
           "stable": true

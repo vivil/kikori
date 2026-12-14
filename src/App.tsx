@@ -165,11 +165,11 @@ function Home({ t }: { t: Content }) {
                 <figcaption className="glance">
                   <span className="glance__item glance__item--axe">
                     <span className="glance__label">{t.rings.glance.from}</span>
-                    <span className="glance__value">{axeRing.value}%</span>
+                    <span className="glance__value">{axeRing.value.toFixed(1)}%</span>
                   </span>
                   <span className="glance__item glance__item--judged">
                     <span className="glance__label">{t.rings.glance.to}</span>
-                    <span className="glance__value">{judgedRing.value}%</span>
+                    <span className="glance__value">{judgedRing.value.toFixed(1)}%</span>
                   </span>
                   <a className="glance__link" href="#compare">
                     {t.rings.glance.link}

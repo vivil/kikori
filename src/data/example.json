@@ -1,16 +1,17 @@
 {
-  "generated": "2026-12-11",
-  "coreVersion": "1.11.0",
+  "generated": "2026-12-14",
+  "kikori": "0.10.1",
+  "coreVersion": "1.13.0",
   "urls": {
     "before": "https://www.w3.org/WAI/demos/bad/before/home.html",
     "after": "https://www.w3.org/WAI/demos/bad/after/home.html"
   },
-  "seconds": {
-    "before": 29.9,
-    "after": 29.4
-  },
   "en": {
     "target": "WCAG 2.2 Level AA",
+    "seconds": {
+      "before": 39.2,
+      "after": 35.9
+    },
     "explanation": {
       "before": "Failures were found in 12 success criteria. The page does not conform to WCAG 2.2 Level AA.",
       "after": "Failures were found in 2 success criteria. The page does not conform to WCAG 2.2 Level AA."
@@ -28,9 +29,9 @@
         "fail": 2,
         "review": 3,
         "needs_judgment": 11,
-        "no_issue_found": 21,
+        "no_issue_found": 22,
         "inapplicable": 5,
-        "manual": 13
+        "manual": 12
       }
     },
     "findings": {
@@ -220,13 +221,15 @@
         "id": "1.4.10",
         "name": "Reflow",
         "level": "AA",
-        "count": 17
+        "count": 17,
+        "since": "2.1"
       },
       {
         "id": "2.5.8",
         "name": "Target Size (Minimum)",
         "level": "AA",
-        "count": 6
+        "count": 6,
+        "since": "2.2"
       }
     ],
     "row": {
@@ -295,6 +298,10 @@
   },
   "ja": {
     "target": "WCAG 2.2 レベル AA",
+    "seconds": {
+      "before": 39.4,
+      "after": 36.2
+    },
     "explanation": {
       "before": "12 件の達成基準で不適合が見つかりました。WCAG 2.2 レベル AA には適合していません。",
       "after": "2 件の達成基準で不適合が見つかりました。WCAG 2.2 レベル AA には適合していません。"
@@ -312,9 +319,9 @@
         "fail": 2,
         "review": 3,
         "needs_judgment": 11,
-        "no_issue_found": 21,
+        "no_issue_found": 22,
         "inapplicable": 5,
-        "manual": 13
+        "manual": 12
       }
     },
     "findings": {
@@ -504,13 +511,15 @@
         "id": "1.4.10",
         "name": "リフロー",
         "level": "AA",
-        "count": 17
+        "count": 17,
+        "since": "2.1"
       },
       {
         "id": "2.5.8",
         "name": "ターゲットのサイズ (最低限)",
         "level": "AA",
-        "count": 6
+        "count": 6,
+        "since": "2.2"
       }
     ],
     "row": {

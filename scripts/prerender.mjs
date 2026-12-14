@@ -132,5 +132,5 @@ writeFileSync(new URL("dist/llms.txt", root), llmsTxt(markdownPages));
 console.log("wrote dist/llms.txt");
 const map = sitemap();
 writeFileSync(new URL("dist/sitemap.xml", root), map.xml);
-console.log(`wrote dist/sitemap.xml: ${map.total} pages, ${map.dated} with lastmod${map.known ? "" : " (no git history here, so lastmod is left out)"}`);
+console.log(`wrote dist/sitemap.xml: ${map.total} pages, ${map.dated} with lastmod${map.known ? "" : ` (lastmod is left out: ${map.reason})`}`);
 rmSync(out, { recursive: true, force: true });
