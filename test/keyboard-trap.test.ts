@@ -97,3 +97,23 @@ test("2.1.2: ページの末尾まで進むと放す作りは、End キーを試
   assert.equal(trap?.severity, "review");
   assert.equal(trap?.details?.exit, "End → Tab");
 });
+
+test("2.1.2: 開いているモーダルダイアログの中を Tab が巡っていても、閉じるボタンがあれば、閉じ込めとはしない", async () => {
+  const result = await checkKeyboardFocus({ url: fixture("modal-open-good.html") });
+  assert.equal(trapOf(result), undefined);
+  // モーダルの中の 3 つの部品を巡っている。外のリンクには届かないが、それは意図された動きである。
+  assert.deepEqual((result.data?.sequence as { selector: string }[]).map((s) => s.selector), ["#mail", "#save", "#close"]);
+});
+
+test("2.1.2: モーダルを閉じる手段が見つからなければ、不適合とは言い切らず、確認に回す", async () => {
+  const trap = trapOf(await checkKeyboardFocus({ url: fixture("modal-open-no-close.html") }));
+  assert.equal(trap?.severity, "review");
+  assert.equal(trap?.details?.dialog, "#terms");
+  assert.match(trap?.message ?? "", /モーダルダイアログ/);
+});
+
+test("2.1.2: aria-modal のない領域に閉じ込められていれば、ダイアログの role があっても不適合にする", async () => {
+  const trap = trapOf(await checkKeyboardFocus({ url: fixture("trap-not-modal.html") }));
+  assert.equal(trap?.severity, "fail");
+  assert.deepEqual(trap?.details?.loop, ["#one", "#two"]);
+});

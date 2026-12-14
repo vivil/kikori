@@ -307,15 +307,21 @@ export async function checkKeyboardFocus(options: FocusOptions): Promise<CheckRe
               // ブラウザは、最後の要素の次で一度フォーカスを文書の外へ出す (上の kind: "none")。そこを通らずに最初の要素へ戻ったのは、ページが戻したからである。
               // Tab で止まるはずの要素がまだ残っていれば、一巡ではなく、最初の要素を含む領域にフォーカスが閉じ込められている。
               const unreached = await page.evaluate(unreachedTabStops).catch(() => [] as string[]);
-              if (unreached.length === 0) {
+              const modal = unreached.length === 0 ? null : await modalFinding(page, state.info.selector, indexes.slice(), sequence.map((s) => s.selector));
+              if (unreached.length === 0 || modal === "leaves") {
+                // 開いているモーダルの中を巡っていて、閉じる手段もある。モーダルの外に届かないのは、意図された動きである。
                 completed = true;
+              } else if (modal) {
+                findings.push(modal);
               } else {
                 const finding = await trapFinding(page, state.info.selector, indexes.slice(), sequence.map((s) => s.selector));
                 findings.push({ ...finding, details: { ...finding.details, unreached } });
               }
             } else {
               const loopStart = sequence.findIndex((s) => s.selector === state.info.selector);
-              findings.push(await trapFinding(page, state.info.selector, indexes.slice(loopStart), sequence.slice(loopStart).map((s) => s.selector)));
+              const modal = await modalFinding(page, state.info.selector, indexes.slice(loopStart), sequence.slice(loopStart).map((s) => s.selector));
+              if (modal === null) findings.push(await trapFinding(page, state.info.selector, indexes.slice(loopStart), sequence.slice(loopStart).map((s) => s.selector)));
+              else if (modal !== "leaves") findings.push(modal);
             }
             break;
           }
@@ -548,6 +554,68 @@ const NOT_FROM_KEYS = /^(focus|blur|focusin|focusout|load|DOMContentLoaded|ready
  * 領域の要素が、キーで変わる値を持たない。値があれば、処理がなくても、スクリプトはフォーカスが離れるときに値を読める。
  * 領域の要素が、押すと別の動きをする要素 (リンクなど) でない。
  */
+/**
+ * フォーカスが巡っている要素が、開いているモーダルダイアログの中だけにあるときの扱いを決める。
+ *
+ * モーダルダイアログ (aria-modal="true" のダイアログ、showModal() で開いた dialog) が開いている間、Tab がその中を巡るのは、意図された動きである。
+ * 2.1.2 が求めるのは、キーボードでそこから離れられることで、モーダルでは、閉じることがそれにあたる。
+ * - モーダルの中でなければ null を返す。ふつうの閉じ込めとして調べる。
+ * - 閉じる手段が見つかれば "leaves" を返す。指摘しない。閉じる手段は、Esc キーなどで外へ出られることか、閉じるための部品があること。
+ * - 見つからなければ、要確認の指摘を返す。別のキーや部品で閉じられる作りを、機械的には否定できない。
+ */
+async function modalFinding(page: Page, selector: string, loop: number[], selectors: string[]): Promise<Finding | "leaves" | null> {
+  const modal = await page.evaluate(modalAround, loop).catch(() => null);
+  if (!modal) return null;
+  if (modal.closer !== null) return "leaves";
+  if (loop.length <= MAX_TRAP_SIZE) {
+    const probe = await tryStandardExits(page, loop).catch(() => ({ exit: "unknown" as string | null, tried: [] as string[] }));
+    if (probe.exit !== null && probe.exit !== "unknown") return "leaves";
+  }
+  return {
+    sc: SC.noKeyboardTrap,
+    severity: "review",
+    selector,
+    message: tr(
+      `Tab キーでフォーカスが、開いているモーダルダイアログ (${modal.dialog}) の中を巡っています。モーダルの中を巡ること自体は問題ありませんが、閉じるための部品も、Esc キーで閉じる動きも見つかりませんでした。キーボードで閉じてページに戻れるか、確認してください。`,
+      `Tab cycles focus inside an open modal dialog (${modal.dialog}). Cycling inside a modal is not a problem in itself, but no control that closes it was found, and Esc did not close it. Check that it can be closed with the keyboard to return to the page.`,
+    ),
+    details: { loop: selectors, dialog: modal.dialog },
+  };
+}
+
+/**
+ * ブラウザ側で実行する。巡っている要素がすべて、開いている 1 つのモーダルダイアログの中にあれば、そのダイアログと、閉じるための部品を返す。
+ * 閉じるための部品は、フォームを method="dialog" で送るボタンか、名前が「閉じる」「キャンセル」などで始まる、押せる部品とする。
+ */
+function modalAround(loop: number[]): { dialog: string; closer: string | null } | null {
+  const kikori = window.__kikori;
+  const seen = window.__kikoriFocus?.seen ?? [];
+  const members = loop.map((index) => seen[index]).filter((el): el is Element => el instanceof Element);
+  if (members.length === 0) return null;
+  const isModal = (el: Element): boolean => {
+    if (el instanceof HTMLDialogElement) return el.open && el.matches(":modal");
+    const role = (el.getAttribute("role") ?? "").trim().toLowerCase();
+    return (role === "dialog" || role === "alertdialog") && el.getAttribute("aria-modal") === "true";
+  };
+  const around = (el: Element): Element | null => {
+    for (let cur: Element | null = el; cur; cur = cur.parentElement) if (isModal(cur)) return cur;
+    return null;
+  };
+  const dialog = around(members[0]!);
+  if (!dialog || !kikori.isVisible(dialog) || members.some((el) => around(el) !== dialog)) return null;
+  const CLOSES = /^\s*(close|cancel|dismiss|done|ok|back|no thanks|not now|閉じる|とじる|キャンセル|取り消|やめる|戻る|もどる|完了|いいえ|あとで|[×✕✖x]\s*$)/i;
+  const nameOf = (el: Element): string => {
+    const labelledBy = (el.getAttribute("aria-labelledby") ?? "").split(/\s+/).map((id) => document.getElementById(id)?.textContent ?? "").join(" ").trim();
+    return labelledBy || el.getAttribute("aria-label") || el.textContent?.trim() || (el instanceof HTMLInputElement ? el.value : "") || el.getAttribute("title") || "";
+  };
+  for (const el of dialog.querySelectorAll<HTMLElement>("button, [role='button'], a[href], input[type='button'], input[type='submit'], input[type='reset']")) {
+    if (el.tabIndex < 0 || el.matches(":disabled") || !kikori.isVisible(el)) continue;
+    const dialogForm = el instanceof HTMLButtonElement || el instanceof HTMLInputElement ? el.getAttribute("formmethod") === "dialog" || (el.form?.getAttribute("method") ?? "").toLowerCase() === "dialog" : false;
+    if (dialogForm || CLOSES.test(nameOf(el))) return { dialog: kikori.selector(dialog), closer: kikori.selector(el) };
+  }
+  return { dialog: kikori.selector(dialog), closer: null };
+}
+
 async function trapFinding(page: Page, selector: string, loop: number[], selectors: string[]): Promise<Finding> {
   const single = loop.length === 1;
   const subject = single
@@ -808,9 +876,21 @@ async function walkBackward(page: Page, steps: number): Promise<{ selector: stri
     if (clip.width > 0 && clip.height > 0) {
       const shot = { clip, animations: "disabled", caret: "hide" } as const;
       const focused = await page.screenshot(shot);
-      await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+      // フォーカスを戻す相手は、要素そのものを覚えておく。セレクターで探し直すと、同じセレクターに当たる別の要素や、
+      // シャドウ DOM の中にあって文書からは探せない要素で、戻す先を誤る。
+      await page.evaluate(() => {
+        let el = document.activeElement as HTMLElement | null;
+        while (el?.shadowRoot?.activeElement) el = el.shadowRoot.activeElement as HTMLElement;
+        (window as unknown as { __kikoriRefocus?: HTMLElement | null }).__kikoriRefocus = el;
+        el?.blur();
+      });
       const blurred = await page.screenshot(shot);
-      await page.evaluate((selector) => (document.querySelector(selector) as HTMLElement | null)?.focus({ preventScroll: true }), found.selector);
+      await page.evaluate(() => {
+        const holder = window as unknown as { __kikoriRefocus?: HTMLElement | null };
+        const el = holder.__kikoriRefocus;
+        holder.__kikoriRefocus = null;
+        if (el?.isConnected) el.focus({ preventScroll: true });
+      });
       await page.waitForTimeout(30);
       changes = !focused.equals(blurred);
     }
