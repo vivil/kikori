@@ -1,6 +1,6 @@
 # Pages that have to be operated
 
-Measured on 2026-12-13 with kikori 0.9.0 and axe-core 4.14.1.
+Measured on 2026-12-13 with kikori 0.10.1 and axe-core 4.14.1.
 
 The ACT Rules test cases can mostly be answered by reading a page's markup. These 174 pages cannot. Each one has to be resized, tabbed through, hovered, submitted or left alone for a while before it shows whether it meets its success criterion.
 
@@ -18,7 +18,7 @@ kikori runs axe-core as part of its own audit. The axe-core column therefore sho
 | kikori | 26 (32.9%) | 55 (69.6%) | 6 (7.6%) | 18 (22.8%) | 0 |
 | kikori + experimental checks | 27 (34.2%) | 69 (87.3%) | 6 (7.6%) | 4 (5.1%) | 0 |
 
-Time for one `audit_page` call, in seconds (kikori: median 9.7 s, longest 23.1 s; kikori + experimental checks: median 24.4 s, longest 53.5 s). 3 pages were audited at the same time, so a page audited alone takes less.
+Time for one `audit_page` call, in seconds (kikori: median 10.3 s, longest 25.2 s; kikori + experimental checks: median 23.9 s, longest 54.1 s). 3 pages were audited at the same time, so a page audited alone takes less.
 
 "Flagged" means the tool pointed at the place and left the decision to a person. "Asks for a judgment" means kikori found no failure by itself and returned the criterion as `needs_judgment`, which hands the page to a model or a person without pointing at a place. Neither counts as right or wrong. The model's judgment was not measured here.
 
