@@ -18,7 +18,7 @@
       "transport": {
         "type": "stdio"
       },
-      "version": "0.9.0"
+      "version": "0.9.1"
     }
   ],
   "repository": {
@@ -27,6 +27,6 @@
     "url": "https://github.com/vivil/kikori"
   },
   "title": "kikori-mobile",
-  "version": "0.9.0",
+  "version": "0.9.1",
   "websiteUrl": "https://kikori.dev/"
 }
