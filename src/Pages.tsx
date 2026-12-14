@@ -2,6 +2,11 @@ import { CodeBlock, Container, Link, Table, Tabs } from "@lily-ui/react";
 import { Layout, placeOf } from "./App";
 import { LINKS, type Content } from "./content";
 
+/** Sets command-line options such as --states as code, kept on one line, so that a line never breaks after their dashes. */
+function withOptions(text: string) {
+  return text.split(/(--[a-z][a-z-]*)/).map((part, index) => (index % 2 === 1 ? <code key={index} className="nowrap">{part}</code> : part));
+}
+
 /** How kikori works: what it does on the page, and how the agent's judgment comes in. */
 export function How({ t }: { t: Content }) {
   return (
@@ -91,7 +96,7 @@ export function Tools({ t }: { t: Content }) {
             {t.checks.experimental ? (
               <div className="experimental">
                 <h2>{t.checks.experimental.heading}</h2>
-                <p>{t.checks.experimental.lead}</p>
+                <p>{withOptions(t.checks.experimental.lead)}</p>
                 <ul className="notes">
                   {t.checks.experimental.items.map((item) => (
                     <li key={item.name}>
@@ -101,7 +106,7 @@ export function Tools({ t }: { t: Content }) {
                 </ul>
                 <p>{t.checks.experimental.example.lead}</p>
                 <CodeBlock code={t.checks.experimental.example.code} language="sh" copyable copyLabel={t.hero.copy} copiedLabel={t.hero.copied} />
-                <p>{t.checks.experimental.after}</p>
+                <p>{withOptions(t.checks.experimental.after)}</p>
               </div>
             ) : null}
           </Container>

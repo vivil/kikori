@@ -357,8 +357,23 @@ const en: Content = {
     status: "A result with no failures is not proof of conformance. Have a person verify with assistive technology before claiming it.",
   },
   checks: {
-    heading: "Eleven tools, one status per success criterion",
-    lead: "Run the whole audit, or one check while you fix one thing. More checks are off by default and can be turned on with --experimental. They cover video and audio, form errors, time limits, motion started by an action, how Japanese text is read aloud, patterns left for a person to review, and auditing only the URLs you choose. Menus and dialogs that open on a press are checked only when kikori is started with --states, because that check presses parts of the page. With --states, audit_page runs it too, and the tool check_states is added. Flashes are checked by default.",
+    heading: "The 11 tools kikori provides",
+    lead: "kikori provides its WCAG checks as MCP tools. To audit a whole page, use audit_page. While you fix the findings one by one, you can run only the tool for the part you are fixing. The tools are listed in the table below.",
+    experimental: {
+      heading: "Experimental checks, off by default",
+      lead: "Besides the checks that the tools in the table run, kikori has experimental checks. They are off by default. To turn them on, give their names to the --experimental option when kikori starts, separated by commas. These are the checks you can turn on, with the name to give in parentheses:",
+      items: [
+        { label: "Video and audio", name: "media" },
+        { label: "Form errors", name: "form-errors" },
+        { label: "Time limits", name: "time-limits" },
+        { label: "Motion started by an action", name: "interaction-motion" },
+        { label: "How Japanese text is read aloud", name: "ja-reading" },
+        { label: "Patterns that the default checks do not look at", name: "extra-reviews" },
+        { label: "A tool that audits only the URLs you choose", name: "site-scope" },
+      ],
+      example: { lead: "For example, to add kikori to Claude Code with the checks for video and audio and for form errors turned on, run:", code: "claude mcp add kikori -- npx -y kikori --experimental media,form-errors" },
+      after: "Some experimental checks never report a failure: they return the spots for a person to check as review items. The check of menus and dialogs that open on a press (states) is not an experimental check. It presses parts of the page, so it runs only when kikori is started with the --states option. With it, the tool check_states is added and audit_page runs the check too. Flashes are checked by default.",
+    },
     caption: "The tools kikori provides",
     columns: ["Tool", "Success criteria", "What it does"],
     rows: [
@@ -454,11 +469,13 @@ const en: Content = {
     },
     limits: {
       heading: "What kikori does not do",
+      relation: "kikori, axe-core and Deque Systems",
       items: [
         "It does not prove conformance. A result with no failures still leaves criteria that need a person, and kikori marks them.",
         "It does not fix the page. It returns results, and the agent or a person makes the change.",
         "It is not a substitute for testing with assistive technology, or for testing with the people who use it.",
-        "It does not inspect native apps, and by default it opens only pages on localhost.",
+        "It does not inspect the screens of native apps.",
+        "By default it opens only pages on localhost. To open pages on other hosts, allow them with an option when you add kikori.",
       ],
       deque: "Deque Systems publishes its own MCP server for axe. kikori is not that product.",
       dequeLink: "Deque's page about its Axe MCP Server",
