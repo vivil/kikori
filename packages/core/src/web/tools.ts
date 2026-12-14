@@ -1,4 +1,5 @@
 import type { McpServer } from "@modelcontextprotocol/server";
+import { attachEvidence, saveImage, withRecording } from "./record.js";
 import { z } from "zod";
 import { auditPage } from "./checks/audit.js";
 import { checkAxe } from "./checks/axe.js";
@@ -66,7 +67,7 @@ function reportingProgress<T>(extra: unknown, run: () => Promise<T>): Promise<T>
 async function respond(run: () => Promise<unknown>): Promise<ToolResponse> {
   try {
     return withNotices({
-      content: [{ type: "text", text: JSON.stringify(await run(), null, 2) }],
+      content: [{ type: "text", text: JSON.stringify(attachEvidence(await run()), null, 2) }],
     });
   } catch (error) {
     return failure(error);
@@ -81,8 +82,12 @@ async function respondWithImages(
 ): Promise<ToolResponse> {
   try {
     const { body, images } = await run();
+    // 返す画像は、証拠を残しているときはそのまま保存する。保存のために撮り直さない。
+    images.forEach((image, index) =>
+      saveImage(Buffer.from(image.data, "base64"), image.mimeType === "image/png" ? "png" : "jpg", `returned-${index + 1}`, { description: image.description, url: (body as { url?: string } | null)?.url ?? "" }),
+    );
     const content: Content[] = [
-      { type: "text", text: JSON.stringify(body, null, 2) },
+      { type: "text", text: JSON.stringify(attachEvidence(body), null, 2) },
     ];
     for (const image of images) {
       content.push(
@@ -135,8 +140,11 @@ export function registerTools(server: McpServer): void {
           config,
           (args: { allowErrorPage?: boolean }, extra: unknown) =>
             reportingProgress(extra, () =>
-              allowingErrorPages(args?.allowErrorPage === true, () =>
-                handler(args, extra),
+              // 証拠を残す設定のときは、このツールの実行の間に撮った画面と trace を、ページごとのフォルダにまとめる。
+              withRecording(name, args, () =>
+                allowingErrorPages(args?.allowErrorPage === true, () =>
+                  handler(args, extra),
+                ),
               ),
             ),
         )

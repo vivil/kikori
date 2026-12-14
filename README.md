@@ -249,6 +249,9 @@ Results include screenshots and text from the page. So that a misled model canno
 | `--file-root <path>` | `KIKORI_FILE_ROOT` | Directory that `file` URLs may be opened from. Defaults to the directory the server was started in |
 | `--no-file` | `KIKORI_NO_FILE=1` | Refuse `file` URLs |
 | `--storage-state <path>` | `KIKORI_STORAGE_STATE` | File holding a logged-in state. Pages are opened with its cookies and local storage |
+| `--keep-evidence <directory>` | `KIKORI_KEEP_EVIDENCE` | Keep evidence of the checks (screenshots and a manifest) in this directory, one folder for each page. See [Keeping evidence of the checks](#keeping-evidence-of-the-checks) |
+| `--keep-evidence-scope <review\|all>` | `KIKORI_KEEP_EVIDENCE_SCOPE` | Which pages to keep. `review` (default) keeps pages with a failed or to-review criterion, `all` keeps every page |
+| `--keep-evidence-trace` | `KIKORI_KEEP_EVIDENCE_TRACE=1` | Also keep a Playwright trace of the checks that operate the page |
 | `--experimental <name>` | `KIKORI_EXPERIMENTAL` | Turns on an experimental check: `media`, `form-errors`, `time-limits`, `interaction-motion`, `ja-reading`, `site-scope` or `extra-reviews`. Repeatable, or comma-separated. See [Experimental checks](#experimental-checks) |
 | `--states` | `KIKORI_STATES=1` | Turns on the check `states`, which presses controls that declare they open something and checks what appears. See [Checks that run only when asked](#checks-that-run-only-when-asked) |
 | `--no-auto-install` | `KIKORI_NO_AUTO_INSTALL=1` | Do not download the browser automatically when it is missing |
@@ -329,6 +332,41 @@ Keep the following in mind.
 - With a login state loaded, `audit_site` does not follow links on its own, because a link may log the account out or delete something. List the pages to audit in `urls`.
 - A site that changes state when a page is merely loaded with GET can still be affected by the pages you list.
 - kikori reads the file and never updates it. When the session expires, pages redirect to the login screen again; create the file anew.
+
+### Keeping evidence of the checks
+
+To keep a record of what was checked, start kikori with `--keep-evidence <directory>`. It is off by default, and without it kikori writes nothing.
+
+```sh
+npx -y kikori --keep-evidence ./kikori-evidence
+npx -y kikori --keep-evidence ./kikori-evidence --keep-evidence-scope all --keep-evidence-trace
+```
+
+Each page that a tool call checks gets a folder of its own in that directory, named `<date and time>-<host>-<short hash>`. The folder holds:
+
+- `manifest.json`: the URL, when it was checked (ISO 8601), the versions of kikori and of the core, the tool and its arguments, the result for each success criterion, and a list of the saved files. Each file is listed with the check, what it shows, the element and the criteria it relates to, and its size.
+- Screenshots of the screens the checks looked at (see the table below). They are JPEG, except the images of focused elements, which are saved as the PNG the check itself took.
+- With `--keep-evidence-trace`, a Playwright trace for each check that operates the page: `keyboard_focus`, `interaction`, `states`, `form_errors`, `time_limits` and the motion check. Open one with `npx playwright show-trace <file>`.
+
+| Check | Screenshots |
+|---|---|
+| Every check | The page as loaded, before the check changed anything |
+| `check_reflow` | The page at 200% zoom and at 320px wide |
+| `check_text_spacing` | The page with the text spacing applied |
+| `check_keyboard_focus` | Each element while it has keyboard focus |
+| `check_interaction` | Each control with the content that appeared on hover |
+| `check_states` | The page after each control was pressed |
+| `collect_evidence`, `capture_screenshot` | The screenshots they return, saved as they are |
+
+`--keep-evidence-scope` decides which pages are kept. With `review`, the default, a page is kept when a criterion failed or is to be reviewed, and the folder of any other page is removed when the tool call ends. With `all`, every page is kept, so the folders also show what was checked and came out clean. The evidence of tools that return no check result, such as `collect_evidence`, is always kept.
+
+The result of the tool call gains `evidence`, which names the folder (`directory`, or `directories` for several pages) and counts the pages that were not kept (`notKept`). The images and traces themselves are not put into the response. If something cannot be saved, the checks still finish, and `evidence.errors` says what failed.
+
+Keep the following in mind.
+
+- Screenshots and traces show the page as it was displayed, including personal data and the values typed into it. A trace also holds the page's DOM and its network traffic. They are written to the local directory only; kikori sends them nowhere. With a login state loaded, treat the folder like the pages themselves.
+- The evidence is a record of what one version of the checks saw on one day. It does not show that the page conforms to WCAG.
+- A page with many focusable elements gives one image for each of them, and each check that operates the page writes a trace of its own (`check_states` one for each control it presses), so a folder can hold dozens of files.
 
 ## Checks that run only when asked
 

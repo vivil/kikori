@@ -53,7 +53,7 @@ interface LinkReport {
  */
 export async function checkLinkPurpose(options: LinkPurposeOptions): Promise<CheckResult> {
   const viewport = { width: options.width ?? 1280, height: options.height ?? 720 };
-  return withPage({ ...options, viewport, mustStay: true, holdMoves: "note" }, async (page) => {
+  return withPage({ ...options, check: "link_purpose", viewport, mustStay: true, holdMoves: "note" }, async (page) => {
     const report = await page.evaluate(collectLinkFacts, { pattern: GENERIC.source, flags: GENERIC.flags, maxLinks: MAX_LINKS });
     const findings: Finding[] = [];
     const notes: string[] = [];

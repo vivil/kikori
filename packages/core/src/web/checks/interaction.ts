@@ -1,4 +1,5 @@
 import { tr } from "../../i18n.js";
+import { snap } from "../record.js";
 import type { Page } from "playwright";
 import { measureAllFlashes, SAFE_AREA_PX } from "../flashes.js";
 import { findInteractionMotion, type InteractionMotion } from "../interaction-motion.js";
@@ -111,7 +112,7 @@ const MAX_INPUT_TARGETS = 10;
 export async function checkInteraction(options: InteractionOptions): Promise<CheckResult> {
   const viewport = { width: options.width ?? 1280, height: options.height ?? 720 };
 
-  const result = await withPage({ ...options, viewport, mustStay: true, holdMoves: "quiet" }, async (page): Promise<CheckResult> => {
+  const result = await withPage({ ...options, check: "interaction", viewport, mustStay: true, holdMoves: "quiet" }, async (page): Promise<CheckResult> => {
     const findings: Finding[] = [];
     const notes: string[] = [];
     const checked: string[] = [];
@@ -831,6 +832,7 @@ async function probeHover(page: Page): Promise<{ findings: Finding[]; found: num
     const probe = await appeared(i);
     if (!probe) continue;
     found++;
+    await snap(page, "hover", { description: `Pointer on ${probe.trigger.selector}, with the content that appeared (${probe.content.selector})`, selector: probe.trigger.selector, criteria: ["1.4.13"] });
     if (found > 8) continue;
 
     // 2.1.1: ホバーで現れた内容にリンクやボタンがあるのに、キーボードでフォーカスしても現れないなら、キーボードではそこへ届かない。

@@ -1,4 +1,5 @@
 import { tr } from "../../i18n.js";
+import { snap } from "../record.js";
 import { assertSupported, withPage } from "../page.js";
 import { SC, summarize, type CheckResult, type Finding } from "../../types.js";
 import type { ElementInfo } from "../helpers.js";
@@ -44,7 +45,7 @@ export async function checkReflow(options: ReflowOptions): Promise<CheckResult> 
   assertSupported("check_reflow");
   const viewport = { width: options.width ?? 320, height: options.height ?? 256 };
 
-  return withPage({ ...options, viewport: BASELINE, mustStay: true, holdMoves: "note" }, async (page) => {
+  return withPage({ ...options, check: "reflow", viewport: BASELINE, mustStay: true, holdMoves: "note" }, async (page) => {
     // 広い画面での状態を基準にして、狭めたときに新しく切れた文字だけを拾う。
     await page.evaluate((limit) => window.__kikori.collectText(limit), TEXT_LIMIT);
     const before = await page.evaluate(() => window.__kikori.measureText());
@@ -53,6 +54,7 @@ export async function checkReflow(options: ReflowOptions): Promise<CheckResult> 
     // 1.4.4: 200% に拡大した状態 (幅 640px) で、文字が切れていないか。もとから切れているものも含めて拾う。
     await page.setViewportSize({ width: BASELINE.width / 2, height: BASELINE.height / 2 });
     await page.waitForTimeout(200);
+    await snap(page, "zoom-200", { description: "The page at 200% zoom (640px wide)", criteria: ["1.4.4"], fullPage: true });
     const zoomed = await page.evaluate(() => window.__kikori.measureText());
     const sizesZoomed = await page.evaluate(fontSizes);
     // 1.4.4: 幅 1280px で見えていた文字が、200% に拡大した状態で見えなくなったもの。切れた文字としても、大きくならない文字としても拾えない。
@@ -66,6 +68,7 @@ export async function checkReflow(options: ReflowOptions): Promise<CheckResult> 
     await page.setViewportSize(viewport);
     await page.waitForTimeout(300);
 
+    await snap(page, `width-${viewport.width}`, { description: `The page at ${viewport.width}px wide`, criteria: ["1.4.10"], fullPage: true });
     const after = await page.evaluate(() => window.__kikori.measureText());
     const report = await page.evaluate(collectOverflow);
 

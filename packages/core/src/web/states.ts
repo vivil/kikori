@@ -1,4 +1,5 @@
 import type { Page } from "playwright";
+import { snap } from "./record.js";
 import { criterion, type Level, type WcagVersion } from "../criteria.js";
 import { tr } from "../i18n.js";
 import { SC, type Finding } from "../types.js";
@@ -148,7 +149,7 @@ export interface StatesOptions extends Omit<PageOptions, "viewport"> {
 /** 開閉を宣言している部品を集め、1 つずつ、開き直したページで押して調べる。 */
 export async function probeStates(options: StatesOptions): Promise<StatesReport> {
   const viewport = options.viewport ?? { width: 1280, height: 720 };
-  const pageOptions = { ...options, viewport };
+  const pageOptions = { ...options, viewport, check: "states" };
   // ログイン状態のまま操作すると、本人の権限で何かが実行されかねない。通信をすべて止める。
   const frozen = getWebSettings().storageState !== null;
   // キーボードの検査ができないブラウザでは、Tab と Escape を試さない。
@@ -249,6 +250,7 @@ async function openOne(page: Page, widget: Widget, options: { frozen: boolean; k
   if (!after) return { ...base, outcome: "navigated", requests: sent };
   if (!after.stateChanged && after.revealed.length === 0) return { ...base, outcome: "no-change", stateChanged: after.stateChanged, requests: sent };
 
+  await snap(page, "opened", { description: `After pressing ${widget.selector} (${widget.name})`, selector: widget.selector });
   const report: StateReport = { ...base, outcome: "opened", stateChanged: after.stateChanged, revealed: after.revealed, requests: sent };
   if (after.revealed.length > 0) {
     // 現れた内容の中だけに axe をかける。もともと見えていた部分の指摘を、重ねて出さない。

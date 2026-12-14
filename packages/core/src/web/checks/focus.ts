@@ -1,4 +1,5 @@
 import { tr } from "../../i18n.js";
+import { saveImage } from "../record.js";
 import type { Page } from "playwright";
 import { assertSupported, documentReplaced, holdNavigations, isNavigationError, withPage } from "../page.js";
 import { changedOutsideMotion, decodePng, measureChange, type Bitmap, type ChangeMeasure } from "../pixels.js";
@@ -96,7 +97,7 @@ export async function checkKeyboardFocus(options: FocusOptions): Promise<CheckRe
   const viewport = { width: options.width ?? 1280, height: options.height ?? 720 };
   const maxSteps = options.maxSteps ?? 150;
 
-  return withPage({ ...options, viewport, holdMoves: "quiet" }, async (page) => {
+  return withPage({ ...options, check: "keyboard_focus", viewport, holdMoves: "quiet" }, async (page) => {
     const findings: Finding[] = [];
     const notes: string[] = [];
     const sequence: SequenceEntry[] = [];
@@ -1003,6 +1004,8 @@ async function inspectIndicator(page: Page, state: Extract<FocusState, { kind: "
 
   const shot = { clip: state.clip, animations: "disabled", caret: "hide" } as const;
   const focused = await page.screenshot(shot);
+  // フォーカスを受けた要素ごとに、そのときの見た目を残す。
+  saveImage(focused, "png", "focused", { description: `Keyboard focus on ${info.selector}`, selector: info.selector, criteria: ["2.4.7", "2.4.11", "2.4.13"], url: page.url(), viewport: page.viewportSize() });
   await page.evaluate((index) => window.__kikoriFocus.blur(index), state.index);
   const blurred = await page.screenshot(shot);
   // 動き続ける部分があるページでは、フォーカスを外したままもう 1 枚撮り、その動きを差し引いて比べる。

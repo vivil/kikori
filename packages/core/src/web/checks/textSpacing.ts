@@ -1,4 +1,5 @@
 import { tr } from "../../i18n.js";
+import { snap } from "../record.js";
 import { withPage } from "../page.js";
 import { SC, summarize, type CheckResult, type Finding } from "../../types.js";
 
@@ -28,7 +29,7 @@ const MAX_REPORTED = 20;
 export async function checkTextSpacing(options: TextSpacingOptions): Promise<CheckResult> {
   const viewport = { width: options.width ?? 1280, height: options.height ?? 720 };
 
-  return withPage({ ...options, viewport, mustStay: true, holdMoves: "note" }, async (page) => {
+  return withPage({ ...options, check: "text_spacing", viewport, mustStay: true, holdMoves: "note" }, async (page) => {
     const count = await page.evaluate((limit) => window.__kikori.collectText(limit), TEXT_LIMIT);
     const before = await page.evaluate(() => window.__kikori.measureText());
     const overlapsBefore = new Set(await page.evaluate(() => window.__kikori.overlappingPairs()));
@@ -42,6 +43,7 @@ export async function checkTextSpacing(options: TextSpacingOptions): Promise<Che
     }, TEXT_SPACING_CSS);
     await page.waitForTimeout(150);
 
+    await snap(page, "spacing-widened", { description: "The page with the text spacing of 1.4.12 applied", criteria: ["1.4.12"], fullPage: true });
     const after = await page.evaluate(() => window.__kikori.measureText());
     const overlapsAfter = await page.evaluate(() => window.__kikori.overlappingPairs());
 

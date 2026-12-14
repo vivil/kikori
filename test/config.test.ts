@@ -122,6 +122,9 @@ test("起動時の引数: ホストの一覧、file: の範囲、無効化を読
     allowFile: false,
     autoInstall: true,
     storageState: null,
+    keepEvidence: null,
+    keepEvidenceScope: "review",
+    keepEvidenceTrace: false,
     experimental: [],
   });
   assert.equal(parseArgs(["--no-auto-install"], {}).settings.autoInstall, false);
@@ -150,7 +153,13 @@ test("起動時の引数: ホストの一覧、file: の範囲、無効化を読
   assert.match(english, /Tell the user to update the kikori server entry in their MCP client configuration: remove "states" from --experimental \(or KIKORI_EXPERIMENTAL\) and add "--states" \(or KIKORI_STATES=1\)\./);
   assert.deepEqual(parseArgs(["--states", "--experimental", "states"], {}).settings.experimental, ["states"]);
   assert.equal(parseArgs([], { KIKORI_NO_AUTO_INSTALL: "1" }).settings.autoInstall, false);
-  assert.deepEqual(parseArgs([], {}).settings, { lang: "en", allowedHosts: LOOPBACK_HOSTS, allowedFrameHosts: [], fileRoot: null, allowFile: true, autoInstall: true, storageState: null, experimental: [] });
+  assert.deepEqual(parseArgs([], {}).settings, { lang: "en", allowedHosts: LOOPBACK_HOSTS, allowedFrameHosts: [], fileRoot: null, allowFile: true, autoInstall: true, storageState: null, keepEvidence: null, keepEvidenceScope: "review", keepEvidenceTrace: false, experimental: [] });
+  // 証拠の保存先、範囲、trace は、オプションでも環境変数でも指定できる。指定しなければ残さない。
+  const kept = parseArgs(["--keep-evidence", "kept", "--keep-evidence-scope", "all", "--keep-evidence-trace"], {}).settings;
+  assert.deepEqual([kept.keepEvidence, kept.keepEvidenceScope, kept.keepEvidenceTrace], ["kept", "all", true]);
+  const fromEnv = parseArgs([], { KIKORI_KEEP_EVIDENCE: "kept", KIKORI_KEEP_EVIDENCE_SCOPE: "all", KIKORI_KEEP_EVIDENCE_TRACE: "1" }).settings;
+  assert.deepEqual([fromEnv.keepEvidence, fromEnv.keepEvidenceScope, fromEnv.keepEvidenceTrace], ["kept", "all", true]);
+  assert.throws(() => parseArgs(["--keep-evidence-scope", "some"], {}), /review or all/);
   // * を指定したときだけ、すべてのホストを開く。
   assert.equal(parseArgs(["--allow-host", "*"], {}).settings.allowedHosts, null);
   assert.equal(parseArgs([], { KIKORI_ALLOWED_HOSTS: "*" }).settings.allowedHosts, null);

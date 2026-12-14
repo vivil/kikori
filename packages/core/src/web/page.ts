@@ -1,4 +1,5 @@
 import { tr } from "../i18n.js";
+import { beginTrace, inCheck, snap } from "./record.js";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
@@ -19,6 +20,8 @@ import {
 } from "./settings.js";
 
 export interface PageOptions {
+  /** 検査の名前 (結果の check と同じ)。証拠を残しているとき、どの検査の画面や trace かを記録するのに使う。 */
+  check?: string;
   url: string;
   viewport: { width: number; height: number };
   /** 読み込み後、この要素が現れるまで待つ */
@@ -766,6 +769,7 @@ export async function withPage<T>(
   const timeout = options.timeoutMs ?? 30_000;
   let opened: OpenedBrowser | undefined;
   let context: BrowserContext | undefined;
+  let endTrace: (() => Promise<void>) | null = null;
   try {
     opened = await getPlatform().open({ url, viewport: options.viewport });
     const browser = opened.browser;
@@ -783,6 +787,8 @@ export async function withPage<T>(
       // ログイン済みの状態を読み込む。開いてよいホストに属さない Cookie は、持ち込まない。
       ...(storageState ? { storageState } : {}),
     });
+    // 証拠として trace を残す設定のときは、ページを操作する検査の間、trace を取る。
+    endTrace = await beginTrace(context, options.check, options.url);
     const allowsHere = opened.allows;
     const SAFE_SCHEMES = new Set(["about:", "data:", "blob:", "chrome-error:"]);
     /** iframe が読み込んでよい URL か。data: や about:blank は親のページ自身の内容なので止めない。 */
@@ -1069,7 +1075,11 @@ export async function withPage<T>(
         startedAt = page.url();
         homes.set(page, { url: startedAt, timeout });
       }
-      result = await run(page);
+      result = await inCheck(options.check, options.url, async () => {
+        // 証拠を残しているときは、検査が手を加える前の画面を残す。
+        await snap(page, "loaded", { description: "The page as loaded, before the check changed anything", fullPage: getPlatform().capturesBeyondViewport });
+        return run(page);
+      });
     } catch (error) {
       // 開いてはいけない場所に着いていたら、そのことを先に伝える。
       assertStayed();
@@ -1143,6 +1153,7 @@ export async function withPage<T>(
     }
     return result;
   } finally {
+    await endTrace?.();
     await context?.close().catch(() => undefined);
     await opened?.close();
   }

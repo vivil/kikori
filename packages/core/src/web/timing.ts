@@ -56,6 +56,7 @@ export async function probeTimeLimits(options: Omit<PageOptions, "viewport" | "b
   return withPage(
     {
       ...options,
+      check: "time_limits",
       viewport,
       mustStay: true,
       holdMoves: "quiet",
