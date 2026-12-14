@@ -157,7 +157,9 @@ test("2.4.10: 見出しが上限を超えても、その先の段落を最後の
   assert.equal(sections.length, 40);
   assert.equal(item.evidence.sectionsTruncated, true);
   assert.equal(item.evidence.paragraphs, 45);
-  assert.deepEqual(sections[0], { heading: { level: "1", text: "Site rules", selector: "body > h1" }, paragraphs: 0, characters: 0, paragraphStarts: [], startsTruncated: false });
+  // 材料の 1 件ごとに付く ID は、ここでは比べない。
+  const { evidenceId: _id, ...first } = sections[0] as Section & { evidenceId: string };
+  assert.deepEqual(first, { heading: { level: "1", text: "Site rules", selector: "body > h1" }, paragraphs: 0, characters: 0, paragraphStarts: [], startsTruncated: false });
   // どの見出しの下にも、段落は 1 つだけ。
   assert.ok(sections.slice(1).every((s) => s.paragraphs === 1 && s.paragraphStarts.length === 1));
   assert.match(sections[39]!.paragraphStarts[0]!, /^Rule 39 /);

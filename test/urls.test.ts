@@ -326,7 +326,7 @@ test("複数の URL の検査: 渡された URL だけを開き、転送には�
         id: "2.4.2",
         verdict: "fail",
         reason: "タイトルが内容を表していない。",
-        evidence: "title",
+        evidenceIds: ["2.4.2:all"],
       },
     ],
   });

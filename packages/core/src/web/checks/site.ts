@@ -6,6 +6,7 @@ import type { Level, WcagVersion } from "../../criteria.js";
 import { SC, summarize, type CheckResult, type Finding } from "../../types.js";
 import { CORE_VERSION } from "../../version.js";
 import { sharedTitles } from "../titles.js";
+import { resolveJudgments } from "../evidence.js";
 
 export interface SiteOptions {
   /** 起点のページ。urls を省いたときは、ここから同じサイト内のリンクをたどる。 */
@@ -181,7 +182,13 @@ export async function auditSite(options: SiteOptions): Promise<SiteResult> {
   }
 
   const all = [...perPage.flat(), crossPage];
-  const { criteria, beyondTarget, counts, verdict, explanation } = summarizeCriteria(all, level, options.judgments, version);
+  // サイト全体への判断は、検査したページのどれかの材料に、根拠の ID があればよい。
+  const judgments = await resolveJudgments(
+    snapshots.map((snapshot) => snapshot.url),
+    options.judgments,
+    { ...(options.waitForSelector !== undefined ? { waitForSelector: options.waitForSelector } : {}), ...(options.waitMs !== undefined ? { waitMs: options.waitMs } : {}) },
+  );
+  const { criteria, beyondTarget, counts, verdict, explanation } = summarizeCriteria(all, level, judgments, version);
 
   return {
     coreVersion: CORE_VERSION,

@@ -128,7 +128,7 @@ test("監査: 判断を渡すと状態に反映し、すべて解消すると no
 });
 
 test("監査: 判断で不適合にでき、自動検査の不適合は判断で覆せない", async () => {
-  const judged = await auditPage({ url: fixture("good.html"), judgments: [{ id: "2.4.6", verdict: "fail", reason: "見出しが内容と合わない", evidence: "h1" }] });
+  const judged = await auditPage({ url: fixture("good.html"), judgments: [{ id: "2.4.6", verdict: "fail", reason: "見出しが内容と合わない", evidenceIds: ["2.4.6:all"] }] });
   assert.equal(judged.criteria.find((c) => c.id === "2.4.6")?.status, "fail");
   assert.equal(judged.conformance.verdict, "nonconformant");
 
