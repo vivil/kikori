@@ -12,6 +12,7 @@ import { checkTextSpacing } from "./textSpacing.js";
 import { checkExtraReviews } from "./extraReviews.js";
 import { checkLinkPurpose } from "./links.js";
 import { checkTimeLimits } from "./timing.js";
+import { step } from "../progress.js";
 import { isExperimental } from "../settings.js";
 import { type Level, type WcagVersion } from "../../criteria.js";
 import { ALWAYS_JUDGED, resolveJudgments } from "../evidence.js";
@@ -212,6 +213,7 @@ async function unlessMoved(
   run: () => Promise<CheckResult>,
 ): Promise<CheckResult> {
   const started = Date.now();
+  step(tr(`検査 ${check} を実行しています`, `Running the ${check} check`));
   try {
     return { ...(await run()), durationMs: Date.now() - started };
   } catch (error) {

@@ -2,6 +2,7 @@ import type { Level, WcagVersion } from "../../criteria.js";
 import { tr } from "../../i18n.js";
 import { summarize, type CheckResult, type Finding } from "../../types.js";
 import { CORE_VERSION } from "../../version.js";
+import { setStage, step } from "../progress.js";
 import {
   assertAllowedUrl,
   assertSupported,
@@ -253,7 +254,8 @@ export async function auditUrls(
   const started = Date.now();
   const pages: UrlResult[] = [];
   const snapshots: PageSnapshot[] = [];
-  for (const target of targets) {
+  for (const [index, target] of targets.entries()) {
+    setStage(tr(`${targets.length} ページ中 ${index + 1} ページ目 (${target.url}): `, `Page ${index + 1} of ${targets.length} (${target.url}): `));
     // 予算を見るのは、ページとページの間だけ。1 ページの検査が残りの予算を超えることはある。最初の URL は必ず調べる。
     if (pages.length > 0 && Date.now() - started >= budgetMs) {
       pages.push({
@@ -264,6 +266,7 @@ export async function auditUrls(
       continue;
     }
     let snapshot: PageSnapshot;
+    step(tr("ページを読み込んでいます", "Reading the page"));
     try {
       snapshot = await takeSnapshot({ url: target.url, ...wait });
     } catch (error) {
@@ -376,6 +379,7 @@ export async function auditUrls(
     }
   }
 
+  setStage("");
   const crossPage = limitToLevel(comparePages(snapshots), level);
   const count = (outcome: UrlOutcome): number =>
     pages.filter((page) => page.outcome === outcome).length;
