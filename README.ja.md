@@ -225,6 +225,8 @@ npx skills add vivil/kikori
 
 スキルが追加するのは手引きだけです。MCP サーバーは、上の手順で別に登録します。
 
+同じスキルは、サーバー自身も配ります。MCP の [Skills 拡張](https://github.com/modelcontextprotocol/ext-skills) (`io.modelcontextprotocol/skills`) を使います。拡張に対応したクライアントは、`skills/list` でスキルを見つけ、`skill://kikori/SKILL.md` から読みます。何も入れる必要がなく、スキルの内容はサーバーのバージョンと必ずそろいます。こうして配られたスキルを読み込むかどうかと、その時期は、クライアントが決めます。拡張に対応していないクライアントには、ふつうのリソースとして見えます。どちらの場合も、ツールの動きは同じです。kikori-mobile は、スキルを配りません。
+
 登録後は、次のように頼めます。
 
 ```text

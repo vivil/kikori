@@ -1,10 +1,11 @@
 #!/usr/bin/env node
-import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
+import { StdioServerTransport } from "@modelcontextprotocol/server/stdio";
 import { configure, getSettings, parseArgs, usage } from "./config.js";
 import { setConfigNotices } from "../packages/core/src/web/settings.js";
 import { useDesktop } from "./desktop.js";
 import { installBrowser } from "./install.js";
 import { createServer } from "./server.js";
+import { serveSkills } from "./skills.js";
 
 // 「kikori install」は、サーバーを起動せずにブラウザを入れて終わる。
 if (process.argv[2] === "install") {
@@ -28,4 +29,6 @@ try {
 
 useDesktop();
 const server = createServer();
+// kikori の使い方を書いたスキルを、Skills 拡張に対応したクライアントへ配る。
+await serveSkills(server);
 await server.connect(new StdioServerTransport());
