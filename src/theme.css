@@ -198,7 +198,7 @@ p {
 }
 
 html:lang(ja) p {
-  max-width: 36em;
+  max-width: 40em;
 }
 
 main a:not([class]),
@@ -1112,13 +1112,13 @@ code {
 }
 
 /*
- * lily-ui breaks Japanese body text between phrases. On a phone the lines are too short for that:
- * a long phrase pushes the one before it onto a line of its own. There, break anywhere.
+ * lily-ui breaks Japanese body text between phrases. In running text that leaves lines short: a long phrase
+ * moves to the next line whole and leaves a wide gap at the end of the line before it. Body text breaks between
+ * any two characters instead, following the Japanese line-breaking rules (line-break: strict). Headings keep the
+ * breaks between phrases, which suit their short lines.
  */
-@media (max-width: 40rem) {
-  html:lang(ja) :is(p, li, dd) {
-    word-break: normal;
-  }
+html:lang(ja) :is(p, li, dd, td, th, figcaption) {
+  word-break: normal;
 }
 
 @media (prefers-reduced-motion: reduce) {
