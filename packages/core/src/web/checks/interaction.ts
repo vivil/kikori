@@ -691,6 +691,58 @@ async function waitWhileVisible(page: Page, selector: string, stillVisible: (sel
   return null;
 }
 
+/**
+ * ホバーで現れた内容が、きっかけの部品にキーボードでフォーカスしたときにも現れるかを確かめる。
+ * 内容の中に、見えているリンクやボタンがないときは、確かめずに null を返す。
+ * 押すと開く部品 (aria-expanded や aria-haspopup を持つもの、リンクでないボタン) も確かめない。キーで開けるかどうかは、フォーカスだけでは分からない。
+ */
+async function reachedByFocus(page: Page, index: number, contentSelector: string): Promise<{ shown: boolean; controls: number; examples: string[] } | null> {
+  const CONTROLS = "a[href], button, input:not([type='hidden']), select, textarea, [role='link'], [role='button'], [role='menuitem'], [tabindex]:not([tabindex='-1'])";
+  const inside = await page.evaluate(
+    ([i, selector, controls]) => {
+      const store = (window as unknown as { __kikoriHover: { targets: Element[] } }).__kikoriHover;
+      const trigger = store.targets[i];
+      let content: Element | null = null;
+      try {
+        content = document.querySelector(selector);
+      } catch {
+        return null;
+      }
+      if (!trigger || !content) return null;
+      if (trigger.hasAttribute("aria-expanded") || trigger.hasAttribute("aria-haspopup") || !trigger.matches("a[href], [tabindex]")) return null;
+      const found = [...content.querySelectorAll(controls)].filter((el) => !trigger.contains(el) && window.__kikori.isVisible(el));
+      if (found.length === 0) return null;
+      return { controls: found.length, examples: found.slice(0, 4).map((el) => window.__kikori.describe(el).text || window.__kikori.selector(el)) };
+    },
+    [index, contentSelector, CONTROLS] as const,
+  );
+  if (!inside) return null;
+
+  // ポインタを外して内容が消えるのを確かめてから、フォーカスだけを当てる。
+  await page.mouse.move(0, 0);
+  await page.waitForTimeout(150);
+  const visible = (): Promise<boolean> =>
+    page.evaluate((selector) => {
+      try {
+        const el = document.querySelector(selector);
+        return el !== null && window.__kikori.isVisible(el);
+      } catch {
+        return false;
+      }
+    }, contentSelector);
+  // ポインタを外しても残る内容は、ホバーだけで出ているのではない。
+  if (await visible()) return null;
+  await page.evaluate((i) => {
+    const store = (window as unknown as { __kikoriHover: { targets: Element[] } }).__kikoriHover;
+    (store.targets[i] as HTMLElement | undefined)?.focus({ preventScroll: true });
+  }, index);
+  await page.waitForTimeout(200);
+  const shown = await visible();
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  await page.waitForTimeout(60);
+  return { shown, ...inside };
+}
+
 async function probeHover(page: Page): Promise<{ findings: Finding[]; found: number; truncated: boolean }> {
   const findings: Finding[] = [];
   const total = await page.evaluate((max) => {
@@ -780,6 +832,27 @@ async function probeHover(page: Page): Promise<{ findings: Finding[]; found: num
     if (!probe) continue;
     found++;
     if (found > 8) continue;
+
+    // 2.1.1: ホバーで現れた内容にリンクやボタンがあるのに、キーボードでフォーカスしても現れないなら、キーボードではそこへ届かない。
+    const keyboard = await reachedByFocus(page, i, probe.content.selector).catch(() => null);
+    if (keyboard && !keyboard.shown) {
+      findings.push({
+        sc: SC.keyboard,
+        severity: "review",
+        selector: probe.trigger.selector,
+        message: tr(
+          `ポインタを載せると現れる内容 (${probe.content.selector}) に、リンクやボタンが ${keyboard.controls} 個あります。この内容は、この部品にキーボードでフォーカスしても現れません。キーボードだけで同じリンクやボタンに届く手段がほかにあるか、確認してください。ほかになければ、不適合です。`,
+          `Content shown on hover (${probe.content.selector}) holds ${keyboard.controls} links or buttons. It does not appear when this control receives keyboard focus. Check that the same links or buttons can be reached some other way with the keyboard alone. If not, this fails.`,
+        ),
+        details: { content: probe.content.selector, text: probe.content.text, controls: keyboard.controls, examples: keyboard.examples },
+      });
+    }
+    if (keyboard) {
+      // 確かめるためにポインタを外したので、載せ直して、もとの状態に戻す。
+      await page.mouse.move(box.x, box.y);
+      await page.waitForTimeout(250);
+      if (!(await stillVisible(probe.content.selector))) continue;
+    }
 
     // ポインタを現れた内容の上へ動かしても、消えずに残るか。
     await page.mouse.move(probe.contentBox.x, probe.contentBox.y, { steps: 8 });
