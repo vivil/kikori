@@ -57,3 +57,19 @@ test("リフロー: 狭い幅で消えた文字を要確認にし、メニュー
   const plain = await checkReflow({ url: fixture("good.html") });
   assert.ok(!plain.findings.some((f) => Array.isArray(f.details?.texts)));
 });
+
+test("リフロー: 200% に拡大すると消える文字を、1.4.4 の要確認にする", async () => {
+  const result = await checkReflow({ url: fixture("zoom-hidden.html") });
+  const lost = result.findings.filter((f) => f.sc.id === "1.4.4" && Array.isArray(f.details?.texts));
+  assert.equal(lost.length, 1);
+  assert.equal(lost[0]?.severity, "review");
+  const texts = (lost[0]?.details?.texts as { text: string }[]).map((t) => t.text).join(" ");
+  assert.match(texts, /容量|消費電力/);
+  // メニューのボタンが開くナビは、拡大しても読めるので含めない。
+  assert.doesNotMatch(texts, /会社案内/);
+  assert.deepEqual(lost[0]?.details?.controls, ["メニュー"]);
+
+  // 幅 600px 以下でだけ消える内容は、200% の拡大 (幅 640px) では消えないので、1.4.4 には出さない。
+  const narrowOnly = await checkReflow({ url: fixture("reflow-hidden-narrow.html") });
+  assert.ok(!narrowOnly.findings.some((f) => f.sc.id === "1.4.4" && Array.isArray(f.details?.texts)));
+});

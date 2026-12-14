@@ -55,6 +55,13 @@ export async function checkReflow(options: ReflowOptions): Promise<CheckResult> 
     await page.waitForTimeout(200);
     const zoomed = await page.evaluate(() => window.__kikori.measureText());
     const sizesZoomed = await page.evaluate(fontSizes);
+    // 1.4.4: 幅 1280px で見えていた文字が、200% に拡大した状態で見えなくなったもの。切れた文字としても、大きくならない文字としても拾えない。
+    // 開く部品から読める内容と、ほかの場所に同じ文字が見えている内容は、幅 320px のときと同じ決まりで除く。この幅のうちに調べる。
+    const vanishedZoomed: number[] = [];
+    zoomed.forEach((m, i) => {
+      if (!m.visible && before[i]?.visible) vanishedZoomed.push(i);
+    });
+    const lostZoomed = vanishedZoomed.length > 0 ? await page.evaluate(findLostText, vanishedZoomed) : null;
 
     await page.setViewportSize(viewport);
     await page.waitForTimeout(300);
@@ -157,6 +164,19 @@ export async function checkReflow(options: ReflowOptions): Promise<CheckResult> 
           details: { count: lost.count, texts: lost.texts, controls: lost.controls },
         });
       }
+    }
+
+    if (lostZoomed && lostZoomed.texts.length > 0) {
+      findings.push({
+        sc: SC.resizeText,
+        severity: "review",
+        selector: lostZoomed.texts[0]!.selector,
+        message: tr(
+          `200% に拡大すると、拡大する前に見えていた文字が ${lostZoomed.count} 件、見えなくなります (例: 「${lostZoomed.texts[0]!.text}」)。拡大しても、同じ内容をほかの手段で読めるか確認してください。${lostZoomed.controls.length > 0 ? `この状態で見えているボタン: ${lostZoomed.controls.join("、")}。` : ""}`,
+          `At 200% zoom, ${lostZoomed.count} pieces of text that were visible before zooming are no longer shown (for example "${lostZoomed.texts[0]!.text}"). Check that the same content can still be read some other way when zoomed. ${lostZoomed.controls.length > 0 ? `Buttons shown at this zoom: ${lostZoomed.controls.join(", ")}.` : ""}`,
+        ),
+        details: { count: lostZoomed.count, texts: lostZoomed.texts, controls: lostZoomed.controls, zoom: "200%" },
+      });
     }
 
     const clippedWhenZoomed: number[] = [];

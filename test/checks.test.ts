@@ -47,6 +47,13 @@ test("テキスト間隔: 切れる文字と重なる文字を報告し、伸び
   assert.ok(!result.findings.some((f) => f.selector === "#ok"));
 });
 
+test("フォーカス: 透明な要素が重なっているだけの要素は、隠れているとは断定せず、要確認にする", async () => {
+  const result = await checkKeyboardFocus({ url: fixture("focus-covered-clear.html") });
+  // 当たり判定では全体が覆われているが、重なっている要素に背景はなく、フォーカスの枠も画面に出る。
+  assert.ok(has(result, "2.4.11", "review", "#seen"));
+  assert.ok(!result.findings.some((f) => f.sc.id === "2.4.11" && f.severity === "fail"));
+});
+
 test("フォーカス: 表示のない要素と隠れる要素を報告する", async () => {
   const result = await checkKeyboardFocus({ url: fixture("focus-bad.html") });
   assert.ok(has(result, "2.4.7", "fail", "#no-ring"));

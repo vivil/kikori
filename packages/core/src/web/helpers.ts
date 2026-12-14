@@ -25,6 +25,12 @@ export interface KikoriHelpers {
   selector(el: Element): string;
   describe(el: Element): ElementInfo;
   isVisible(el: Element): boolean;
+  /**
+   * cover が、その下にある target を塗りつぶして隠すか。cover から、target を含む祖先の手前までをたどり、
+   * 透けない背景色、背景画像、画像や動画などの要素があり、全体の不透明度が半分以上あるときに true。
+   * 当たり判定 (elementFromPoint) は、背景のない透明な要素にも当たるので、それだけでは隠れているとは言えない。
+   */
+  paintsOver(cover: Element, target: Element): boolean;
   /** 文字を直接持つ要素を集めて記憶し、件数を返す */
   collectText(limit: number): number;
   /** collectText で集めた要素を、同じ並びで測り直す */
@@ -87,6 +93,20 @@ export function installHelpers(): void {
       return el.checkVisibility({ opacityProperty: true, visibilityProperty: true });
     }
     return true;
+  };
+
+  const paintsOver = (cover: Element, target: Element): boolean => {
+    let opacity = 1;
+    let solid = false;
+    for (let cur: Element | null = cover; cur && !cur.contains(target); cur = cur.parentElement) {
+      const style = getComputedStyle(cur);
+      opacity *= Number(style.opacity);
+      if (solid) continue;
+      const color = style.backgroundColor;
+      const alpha = color === "transparent" ? 0 : Number(/^rgba\(.*,\s*([\d.]+)\)$/.exec(color)?.[1] ?? /\/\s*([\d.]+)\)$/.exec(color)?.[1] ?? 1);
+      if (alpha >= 0.5 || style.backgroundImage !== "none" || cur.matches("img, picture, video, canvas, svg, iframe, object, embed")) solid = true;
+    }
+    return solid && opacity >= 0.5;
   };
 
   const describe = (el: Element): ElementInfo => {
@@ -157,6 +177,7 @@ export function installHelpers(): void {
     selector,
     describe,
     isVisible,
+    paintsOver,
     textElements: [],
     collectText(limit) {
       const found: Element[] = [];

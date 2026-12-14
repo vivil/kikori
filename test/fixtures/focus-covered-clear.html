@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>透明な要素が重なっているボタン</title>
+<style>
+  body { margin: 0; font-family: sans-serif; }
+  /* 背景のない要素が、ボタンの上に重なっている。当たり判定はこの要素に当たるが、ボタンは透けて見えている。 */
+  #layer { position: fixed; top: 0; left: 0; width: 100%; height: 120px; z-index: 10; }
+  #seen { position: absolute; top: 40px; left: 20px; }
+  #seen:focus { outline: 3px solid #0b3d91; outline-offset: 2px; }
+</style>
+</head>
+<body>
+<div id="layer"></div>
+<main>
+  <h1 style="margin-top: 140px">透明な要素が重なっているボタン</h1>
+  <p><button id="seen" type="button">透けて見えるボタン</button></p>
+</main>
+</body>
+</html>
