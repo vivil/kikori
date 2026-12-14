@@ -107,7 +107,7 @@ interface FormPlan {
 /** フォームごとに、空のままと、形式の合わない値での送信を試す。フォームのないページでは、空の結果を返す。 */
 export async function probeForms(options: Omit<PageOptions, "viewport"> & { viewport?: PageOptions["viewport"] }): Promise<FormsReport> {
   const viewport = options.viewport ?? { width: 1280, height: 720 };
-  const first = await withPage({ ...options, viewport }, async (page) => {
+  const first = await withPage({ ...options, check: "form_errors", viewport }, async (page) => {
     const found = await page.evaluate(planForms, MAX_FORMS);
     const attempts: FormAttempt[] = [];
     // 1 つめのフォームの 1 回めの試行は、開いたこのページで行う。
@@ -123,7 +123,7 @@ export async function probeForms(options: Omit<PageOptions, "viewport"> & { view
       if (index === 0 && attempt === "empty") continue;
       // 形式の合わない値を入れられる欄がなければ、2 回めは 1 回めと同じになるので試さない。
       if (attempt === "invalid" && !plan.fields.some((field) => field.type in INVALID_VALUES || field.hasPattern || field.outOfRange !== null)) continue;
-      const result = await withPage({ ...options, viewport }, (page) => attemptOn(page, plan, attempt)).catch(() => null);
+      const result = await withPage({ ...options, check: "form_errors", viewport }, (page) => attemptOn(page, plan, attempt)).catch(() => null);
       if (result) forms[index]!.attempts.push(result);
     }
   }

@@ -50,7 +50,7 @@ interface FrameFacts {
  */
 export async function checkExtraReviews(options: ExtraReviewsOptions): Promise<CheckResult> {
   const viewport = { width: options.width ?? 1280, height: options.height ?? 720 };
-  return withPage({ ...options, viewport, mustStay: true, holdMoves: "quiet" }, async (page) => {
+  return withPage({ ...options, check: "extra_reviews", viewport, mustStay: true, holdMoves: "quiet" }, async (page) => {
     const findings: Finding[] = [];
     const notes: string[] = [];
 

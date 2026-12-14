@@ -247,6 +247,9 @@ http://localhost:3000/ を audit_page でレベル AA まで検査して、fail 
 | `--file-root <パス>` | `KIKORI_FILE_ROOT` | `file` の URL で開いてよいディレクトリ。既定では、サーバーを起動したディレクトリです |
 | `--no-file` | `KIKORI_NO_FILE=1` | `file` の URL を受け付けません |
 | `--storage-state <パス>` | `KIKORI_STORAGE_STATE` | ログイン済みの状態を保存したファイル。その Cookie とローカルストレージを持った状態でページを開きます |
+| `--keep-evidence <フォルダ>` | `KIKORI_KEEP_EVIDENCE` | 検査の証拠 (スクリーンショットと目録) を、ページごとのフォルダに分けて、このフォルダに残す。[検査の証拠を残す](#検査の証拠を残す) を参照 |
+| `--keep-evidence-scope <review\|all>` | `KIKORI_KEEP_EVIDENCE_SCOPE` | 証拠を残す範囲。`review` (既定) は不適合か要確認の達成基準があるページだけ、`all` はすべてのページ |
+| `--keep-evidence-trace` | `KIKORI_KEEP_EVIDENCE_TRACE=1` | ページを操作する検査の Playwright の trace も残す |
 | `--experimental <名前>` | `KIKORI_EXPERIMENTAL` | 実験的な検査を有効にします。`media`、`form-errors`、`time-limits`、`interaction-motion`、`ja-reading`、`site-scope`、`extra-reviews` を指定できます。複数回の指定と、カンマ区切りができます。[実験的な検査](#実験的な検査) を参照 |
 | `--states` | `KIKORI_STATES=1` | 開閉を宣言している部品を押して、現れた内容を調べる検査 `states` を有効にします。[指定したときだけ動く検査](#指定したときだけ動く検査) を参照 |
 | `--no-auto-install` | `KIKORI_NO_AUTO_INSTALL=1` | ブラウザがないとき、自動ではダウンロードしません |
@@ -327,6 +330,41 @@ npx -y kikori --allow-host app.example.com --storage-state /path/to/auth.json
 - ログイン済みの状態では、`audit_site` はリンクを自動ではたどりません。リンクの中に、ログアウトや削除を行うものがありうるためです。検査するページは `urls` で指定してください。
 - ページを GET で開くだけで状態が変わる作りのサイトでは、指定したページを開くことで影響が出ることがあります。
 - kikori はファイルを読むだけで、更新しません。セッションが切れると、ページがまたログイン画面へ移動するようになります。そのときは、ファイルを作り直してください。
+
+### 検査の証拠を残す
+
+検査した記録を残したいときは、`--keep-evidence <フォルダ>` を付けて kikori を起動します。既定では残しません。指定しなければ、kikori は何も書き出しません。
+
+```sh
+npx -y kikori --keep-evidence ./kikori-evidence
+npx -y kikori --keep-evidence ./kikori-evidence --keep-evidence-scope all --keep-evidence-trace
+```
+
+ツールが検査したページごとに、指定したフォルダの中にフォルダを 1 つ作ります。名前は `<日時>-<ホスト名>-<短いハッシュ>` です。フォルダには次のものを置きます。
+
+- `manifest.json` (目録): URL、検査した日時 (ISO 8601)、kikori と核のバージョン、使ったツールと引数、達成基準ごとの結果、保存したファイルの一覧を載せます。ファイルごとに、どの検査のものか、何の画面か、関係する要素と達成基準、大きさが分かります。
+- スクリーンショット: 検査が見た画面です (下の表を参照)。形式は JPEG です。フォーカスを受けた要素の画像だけは、検査が撮った PNG をそのまま残します。
+- Playwright の trace: `--keep-evidence-trace` を付けたときに、ページを操作する検査ごとに残します。対象は `keyboard_focus`、`interaction`、`states`、`form_errors`、`time_limits` と、動きの検査です。`npx playwright show-trace <ファイル>` で開けます。
+
+| 検査 | スクリーンショット |
+|---|---|
+| すべての検査 | 読み込んだ直後の、検査が手を加える前のページ |
+| `check_reflow` | 200% に拡大した状態と、幅 320px のページ |
+| `check_text_spacing` | 文字の間隔を広げたページ |
+| `check_keyboard_focus` | キーボードのフォーカスを受けた要素ごとの画面 |
+| `check_interaction` | ホバーで内容が現れた部品ごとの画面 |
+| `check_states` | 部品を押したあとのページ |
+| `collect_evidence`、`capture_screenshot` | これらのツールが返すスクリーンショット (撮り直さずに保存します) |
+
+どのページを残すかは、`--keep-evidence-scope` で決めます。既定の `review` では、不適合か要確認の達成基準があるページだけを残します。それ以外のページのフォルダは、ツールの実行が終わるときに消します。`all` では、すべてのページを残します。調べたうえで問題がなかったページも、フォルダから分かります。`collect_evidence` のように検査の結果を返さないツールの証拠は、範囲にかかわらず残します。
+
+ツールの結果には `evidence` が加わります。入るのは、保存先のフォルダ (`directory`。複数のページでは `directories`) と、残さなかったページの数 (`notKept`) です。画像や trace の中身は、応答に入れません。保存に失敗しても検査は最後まで行い、何を保存できなかったかを `evidence.errors` に書きます。
+
+次の点に注意してください。
+
+- スクリーンショットと trace には、ページに表示された内容がそのまま入ります。個人の情報や、入力した値も残ります。trace には、ページの DOM と通信の内容も入ります。保存先はローカルのフォルダだけで、kikori はどこにも送りません。ログイン済みの状態で検査したときは、フォルダを、そのページと同じように扱ってください。
+- 残した証拠は、その日に、そのバージョンの検査が見たものの記録です。WCAG への適合を保証するものではありません。
+- フォーカスできる要素が多いページでは、要素ごとに 1 枚ずつ保存します。ページを操作する検査は、検査ごとに trace を書きます (`check_states` は、押した部品ごとに 1 つ)。このため、1 つのフォルダが数十個のファイルになることがあります。
 
 ## 指定したときだけ動く検査
 

@@ -25,6 +25,15 @@ export interface WebSettings {
    * 既定の結果を変えないために、新しい検査はまずここに置き、確かめてから既定に上げる。
    */
   experimental: Experimental[];
+  /**
+   * 検査の証拠 (画面と目録) を残すフォルダ。指定したときだけ残す。
+   * 画面には、ページに表示された内容がそのまま写る。
+   */
+  keepEvidence?: string | null;
+  /** 証拠を残す範囲。review は不適合か要確認の達成基準があるページだけ、all はすべてのページ。既定は review。 */
+  keepEvidenceScope?: "review" | "all";
+  /** ページを操作する検査の Playwright の trace も残すか。 */
+  keepEvidenceTrace?: boolean;
 }
 
 /**

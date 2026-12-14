@@ -307,7 +307,7 @@ export async function checkPresentation(options: PresentationOptions): Promise<C
   // ストリーミング配信の一覧ファイルは、読み込みの途中で流れてくる。ページを読み込む前から見ておく。
   const beforeLoad = looksAtMedia ? async (page: Page): Promise<void> => watchStreams(page) : undefined;
 
-  return withPage({ ...options, viewport, mustStay: true, holdMoves: "note", ...(beforeLoad ? { beforeLoad } : {}) }, async (page) => {
+  return withPage({ ...options, check: "presentation", viewport, mustStay: true, holdMoves: "note", ...(beforeLoad ? { beforeLoad } : {}) }, async (page) => {
     const loadedAt = Date.now();
     // 画面の撮り比べは 5 秒から 6.3 秒の間しか見ない。数秒おきに切り替わるカルーセルは、その間に変わらないことがある。
     // そこで、読み込みの直後から、要素の表示を切り替える書き換えを記録しておく。
