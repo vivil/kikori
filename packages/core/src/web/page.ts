@@ -731,6 +731,29 @@ function addNote(result: unknown, note: string): void {
   target.notes = [...(target.notes ?? []), note];
 }
 
+/** ブラウザが、画面を撮れなかったときに返すエラー。ページの描画が切り替わる瞬間に重なると、まれに起きる。 */
+const CAPTURE_FAILED = /Unable to capture screenshot/;
+/** 撮り直す前に待つ時間 (ミリ秒) */
+const CAPTURE_RETRY_WAIT_MS = 200;
+
+/**
+ * 画面を撮れなかったときに、少し待って 1 回だけ撮り直すようにする。
+ * 多くの検査が画面を撮り比べるので、ブラウザの一時的な失敗 1 回で、検査の全体が失敗しないようにするためである。
+ * 撮り直しても失敗したとき、ほかの理由で失敗したときは、そのままエラーにする。
+ */
+export function retryFailedCaptures(page: Pick<Page, "screenshot" | "waitForTimeout">): void {
+  const capture = page.screenshot.bind(page);
+  page.screenshot = (async (options?: Parameters<Page["screenshot"]>[0]) => {
+    try {
+      return await capture(options);
+    } catch (error) {
+      if (!CAPTURE_FAILED.test(error instanceof Error ? error.message : String(error))) throw error;
+      await page.waitForTimeout(CAPTURE_RETRY_WAIT_MS);
+      return capture(options);
+    }
+  }) as Page["screenshot"];
+}
+
 /**
  * ページを開いて検査関数を実行する。呼び出しごとにブラウザを開いて閉じるので、
  * 検査どうしが Cookie やフォーカス状態を引き継ぐことはない。
@@ -894,6 +917,7 @@ export async function withPage<T>(
 
     page = await created.newPage();
     page.setDefaultTimeout(timeout);
+    retryFailedCaptures(page);
     socketsOf.set(page, sockets);
     // 新しく開いたウィンドウは、検査しない。開いたことを記録して、すぐに閉じる。
     created.on("page", (opened) => {
