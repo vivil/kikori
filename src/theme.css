@@ -170,17 +170,37 @@ html:lang(ja) :is(h1, h2, h3) {
   word-break: auto-phrase;
 }
 
+/*
+ * Large text is sized in rem only, in two steps. A size that follows the viewport width (vw) does not
+ * double when the page is zoomed to 200%, because zooming also halves the width (WCAG 1.4.4). The step
+ * sits at 40rem, so a 1280px window zoomed to 200% keeps the size it had.
+ */
 h1 {
-  font-size: clamp(2.1rem, 1.2rem + 3.1vw, 3.3rem);
+  font-size: 2.1rem;
 }
 
 html:lang(ja) h1 {
-  font-size: clamp(1.9rem, 1.1rem + 3vw, 3.1rem);
+  font-size: 1.9rem;
 }
 
 h2 {
-  font-size: clamp(1.6rem, 1.2rem + 1.6vw, 2.35rem);
+  font-size: 1.6rem;
   max-width: 24ch;
+}
+
+@media (min-width: 40rem) {
+  h1 {
+    font-size: 3.3rem;
+  }
+
+  html:lang(ja) h1 {
+    font-size: 3.1rem;
+  }
+
+  h2 {
+    font-size: 2.35rem;
+  }
+
 }
 
 html:lang(ja) h2 {
@@ -438,7 +458,7 @@ code {
 }
 
 .glance__value {
-  font-size: clamp(1.75rem, 1.3rem + 1.6vw, 2.5rem);
+  font-size: 1.75rem;
   font-weight: 800;
   line-height: 1;
   font-variant-numeric: tabular-nums;
@@ -587,12 +607,19 @@ code {
 }
 
 .log__value {
-  font-size: clamp(1.75rem, 1.3rem + 1.6vw, 2.5rem);
+  font-size: 1.75rem;
   font-weight: 800;
   line-height: 1;
   font-variant-numeric: tabular-nums;
   color: var(--hue);
   justify-self: end;
+}
+
+@media (min-width: 40rem) {
+  .glance__value,
+  .log__value {
+    font-size: 2.5rem;
+  }
 }
 
 .log__bar {
@@ -905,9 +932,9 @@ code {
     border: 0;
   }
 
+  /* The stacked layouts keep the text size of the wide tables: a smaller size here would mean that zooming a wide window to 200% does not double the text (WCAG 1.4.4). */
   .tools tbody td:first-of-type {
     margin-top: 0.15rem;
-    font-size: 0.9375rem;
     color: var(--lily-color-fg-muted);
   }
 
@@ -1005,7 +1032,13 @@ code {
 }
 
 .lost-page h1 {
-  font-size: clamp(1.7rem, 1.2rem + 2vw, 2.6rem);
+  font-size: 1.7rem;
+}
+
+@media (min-width: 40rem) {
+  .lost-page h1 {
+    font-size: 2.6rem;
+  }
 }
 
 .lost-page__lead {
@@ -1394,7 +1427,6 @@ html:lang(ja) :is(p, li, dd, td, th, figcaption) {
 
   .findings tbody td {
     margin-top: 0.4rem;
-    font-size: 1rem;
     color: inherit;
   }
 }
@@ -1676,7 +1708,13 @@ h3 + .lily-code-block :is(pre, code) {
 }
 
 .logs--compact .log__value {
-  font-size: clamp(1.5rem, 1.2rem + 1vw, 2rem);
+  font-size: 1.5rem;
+}
+
+@media (min-width: 40rem) {
+  .logs--compact .log__value {
+    font-size: 2rem;
+  }
 }
 
 .logs--compact .log__bar {
@@ -1920,9 +1958,6 @@ h3 + .lily-code-block :is(pre, code) {
     grid-column: 1 / -1;
   }
 
-  .numbers--criteria td {
-    font-size: 0.9375rem;
-  }
 }
 
 /* A success criterion where kikori with the experimental checks missed a page or raised a false alarm. */
