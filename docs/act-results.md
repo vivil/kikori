@@ -2,7 +2,7 @@
 
 How axe-core on its own and kikori compare with the expected outcomes of the [W3C ACT Rules test cases](https://www.w3.org/WAI/standards-guidelines/act/rules/).
 
-- Results for kikori 0.10.1 and axe-core 4.14.1 on 2026-12-13
+- Results for kikori 0.11.0 and axe-core 4.14.1 on 2026-12-14
 - Source: https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases.json (1211 test cases)
 - Reproduce: `npm run benchmark:act`. The raw numbers are in [act-results.json](act-results.json).
 
@@ -13,19 +13,19 @@ How axe-core on its own and kikori compare with the expected outcomes of the [W3
 | | axe-core alone | kikori, automatic checks | kikori with a model's judgment | kikori with `--experimental`, automatic checks | kikori with `--experimental` and a model's judgment |
 |---|---|---|---|---|---|
 | Rules covered | 39 | 48 | 57 | 49 | 63 |
-| Expected failures reported as failures | 166 | 190 | 246 | 190 | 252 |
-| Expected failures only flagged for review | 15 | 41 | 32 | 49 | 51 |
+| Expected failures reported as failures | 166 | 190 | 245 | 190 | 251 |
+| Expected failures only flagged for review | 15 | 41 | 33 | 49 | 52 |
 | Expected failures missed | 122 | 72 | 25 | 64 | 0 |
-| False alarms | 0 | 0 | 1 | 0 | 1 |
-| Precision | 100.0% | 100.0% | 99.6% | 100.0% | 99.6% |
-| Recall | 54.8% | 62.7% | 81.2% | 62.7% | 83.2% |
+| False alarms | 0 | 0 | 2 | 0 | 2 |
+| Precision | 100.0% | 100.0% | 99.2% | 100.0% | 99.2% |
+| Recall | 54.8% | 62.7% | 80.9% | 62.7% | 82.8% |
 | Recall counting review flags | 59.7% | 76.2% | 91.7% | 78.9% | 100.0% |
 | Test cases that could not be run | 4 | 0 | 0 | 0 | 0 |
-| Test cases whose outcome is consistent with the expected one | 551 | 669 | 799 | 671 | 820 |
-| Test cases with exactly the expected outcome | 485 | 588 | 685 | 590 | 696 |
-| Rules consistent | 27 | 34 | 47 | 34 | 50 |
-| Rules partially consistent | 6 | 11 | 7 | 13 | 12 |
-| Rules inconsistent | 3 | 3 | 3 | 2 | 1 |
+| Test cases whose outcome is consistent with the expected one | 551 | 668 | 799 | 670 | 822 |
+| Test cases with exactly the expected outcome | 485 | 587 | 683 | 589 | 696 |
+| Rules consistent | 27 | 34 | 46 | 34 | 50 |
+| Rules partially consistent | 6 | 11 | 7 | 13 | 11 |
+| Rules inconsistent | 3 | 3 | 4 | 2 | 2 |
 | Rules untested | 27 | 15 | 6 | 14 | 0 |
 
 The rows from "Expected failures reported as failures" to "Test cases that could not be run" keep their earlier definitions. They can be compared with the numbers for kikori 0.6.0. An expected failure counts as missed when the tool reports passed, inapplicable or untested, or could not run the test case.
@@ -45,14 +45,15 @@ The columns of automatic checks are fully automatic and anyone can reproduce the
 - Claude was the judging model. Each rule was judged once, by one agent, which judged every test case of the rule. It judged 265 test cases from 20 rules. It was given only what `collect_evidence` returns, including its instructions, and a screenshot of each page.
 - The expected outcomes were hidden. The page titles, which give them away, were masked, and the cases were ordered by test case id.
 - The judgment follows kikori's rules: a failing judgment has to point to the evidence it relies on, and the model answers unsure when the material is not enough. A fail answer counts as a reported failure, a pass or inapplicable answer as passed, and an unsure answer as flagged for review.
+- A failing answer names its evidence by the `evidenceId` values that `collect_evidence` puts on the material. The benchmark hands each failing answer to kikori as a caller would, and kikori looks the IDs up in the material of the page. Of 67 failing answers, 67 named evidence that kikori found.
 - A model's judgment is not a deterministic computation. The same model given the same material can answer differently from one run to the next, and another model or another day will give different numbers. Read the columns with a model's judgment as the result of one measurement, not as a verdict on the rules.
 - The automatic checks decide what can be decided mechanically, and anyone can reproduce those columns. What needs a judgment is left to the judgment, and "cannot judge" is a proper answer there: it stays a review item.
 - These numbers replace earlier ones that combined several runs per rule. They are not comparable with them.
 - The model gave a reason with each answer. The reasons are stored with the answers, and each false alarm is listed below with its reason.
 - All rules were judged with the current material and guidance.
 - The judgments are in [act-judgments.json](act-judgments.json), and `scripts/act-judge-sheet.mjs` prepares the same material for another model or a person.
-- The judgment costs some precision: the judged columns have 1 false alarm more than the automatic ones. Treat a judged failure as a finding to confirm, not a verdict.
-- On the two rules about links with identical names, where deciding whether two destinations serve the same purpose is itself a judgment, the judgment reported 10 of the 14 expected failures and flagged 4 for review, with 0 false alarms.
+- The judgment costs some precision: the judged columns have 2 false alarms more than the automatic ones. Treat a judged failure as a finding to confirm, not a verdict.
+- On the two rules about links with identical names, where deciding whether two destinations serve the same purpose is itself a judgment, the judgment reported 10 of the 14 expected failures and flagged 4 for review, with 1 false alarm.
 - The six rules about captions, audio description, transcripts and alternatives for video and audio (48 test cases) count only in the last column. They were judged from material that the experimental check `media` collects, including a few frames of each video. The model cannot hear the audio, so it answered unsure for many cases: of the 19 expected failures of these rules it reported 6 and flagged 13 for review, with 0 false alarms.
 
 ## False alarms
@@ -61,7 +62,8 @@ A false alarm is a test case that ACT expects to pass or to be inapplicable and 
 
 | Rule | Success criteria | Test case | Expected | Reported as a failure in | The model's reason |
 |---|---|---|---|---|---|
-| [Image accessible name is descriptive](https://www.w3.org/WAI/standards-guidelines/act/rules/qt1vmo/) | 1.1.1 | [Inapplicable Example 7](https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/qt1vmo/4d04a4946e1f06834c89b91f0a765367f9d0d492.html) | inapplicable | with judgment, `--experimental` with judgment | The image is hidden from assistive technology yet shows fireworks over the Eiffel Tower, and there is no text beside it or containing component that gives that information; the unexposed alt "fireworks" does not reach users. |
+| [Image accessible name is descriptive](https://www.w3.org/WAI/standards-guidelines/act/rules/qt1vmo/) | 1.1.1 | [Inapplicable Example 7](https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/qt1vmo/4d04a4946e1f06834c89b91f0a765367f9d0d492.html) | inapplicable | with judgment, `--experimental` with judgment | The image of fireworks over the Eiffel Tower is the only content on the page, yet it is hidden from assistive technology (name null). No adjacent text gives the same information. |
+| [Links with identical accessible names have equivalent purpose](https://www.w3.org/WAI/standards-guidelines/act/rules/b20e66/) | 2.4.9 | [Passed Example 8](https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/b20e66/39078d73e0c274100c3518259a3e30fe52ecd3b3.html) | passed | with judgment, `--experimental` with judgment | The links' text is the placeholder 'Link text', which says nothing about where they go (index.html, 'My University'), so their destination cannot be determined from the text alone. |
 
 ## Outcomes
 
@@ -109,8 +111,8 @@ Each cell gives failures found / flagged for review / false alarms. A dash means
 | [Image not in the accessibility tree is decorative](https://www.w3.org/WAI/standards-guidelines/act/rules/e88epe/) | 1.1.1 | 5 | - | - | untested | 5 / 0 / 0 | - | 5 / 0 / 0 |
 | [Image accessible name is descriptive](https://www.w3.org/WAI/standards-guidelines/act/rules/qt1vmo/) | 1.1.1 | 3 | - | - | untested | 3 / 0 / 1 | - | 3 / 0 / 1 |
 | [Video element visual-only content has accessible alternative](https://www.w3.org/WAI/standards-guidelines/act/rules/c3232f/) | 1.2.1 | 4 | - | - | untested | - | - | 1 / 3 / 0 |
-| [Audio element content has text alternative](https://www.w3.org/WAI/standards-guidelines/act/rules/e7aa44/) | 1.2.1 | 2 | - | - | untested | - | - | 0 / 2 / 0 |
-| [Video element auditory content has accessible alternative](https://www.w3.org/WAI/standards-guidelines/act/rules/eac66b/) | 1.2.2 | 2 | 0 / 2 / 0 | 0 / 2 / 0 | inconsistent | 0 / 2 / 0 | 0 / 2 / 0 | 2 / 0 / 0 |
+| [Audio element content has text alternative](https://www.w3.org/WAI/standards-guidelines/act/rules/e7aa44/) | 1.2.1 | 2 | - | - | untested | - | - | 1 / 1 / 0 |
+| [Video element auditory content has accessible alternative](https://www.w3.org/WAI/standards-guidelines/act/rules/eac66b/) | 1.2.2 | 2 | 0 / 2 / 0 | 0 / 2 / 0 | inconsistent | 0 / 2 / 0 | 0 / 2 / 0 | 1 / 1 / 0 |
 | [Video element visual content has accessible alternative](https://www.w3.org/WAI/standards-guidelines/act/rules/c5a4ea/) | 1.2.3 | 4 | - | - | untested | - | - | 0 / 4 / 0 |
 | [Video element visual content has strict accessible alternative](https://www.w3.org/WAI/standards-guidelines/act/rules/1ec09b/) | 1.2.5 | 3 | - | - | untested | - | - | 0 / 3 / 0 |
 | [Audio and visuals of video element have transcript](https://www.w3.org/WAI/standards-guidelines/act/rules/1a02b0/) | 1.2.8 | 4 | - | - | untested | - | - | 3 / 1 / 0 |
@@ -125,7 +127,7 @@ Each cell gives failures found / flagged for review / false alarms. A dash means
 | [Text has minimum contrast](https://www.w3.org/WAI/standards-guidelines/act/rules/afw4f7/) | 1.4.3 | 11 | 8 / 3 / 0 | 8 / 3 / 0 | consistent | 8 / 3 / 0 | 8 / 3 / 0 | 8 / 3 / 0 |
 | [Zoomed text node is not clipped with CSS overflow](https://www.w3.org/WAI/standards-guidelines/act/rules/59br37/) | 1.4.4 | 5 | - | 0 / 5 / 0 | partial | 0 / 5 / 0 | 0 / 5 / 0 | 0 / 5 / 0 |
 | [Meta viewport allows for zoom](https://www.w3.org/WAI/standards-guidelines/act/rules/b4f0c3/) | 1.4.4 | 7 | 7 / 0 / 0 | 7 / 0 / 0 | consistent | 7 / 0 / 0 | 7 / 0 / 0 | 7 / 0 / 0 |
-| [HTML images contain no text](https://www.w3.org/WAI/standards-guidelines/act/rules/0va7u6/) | 1.4.5, 1.4.9 | 5 | - | - | untested | 5 / 0 / 0 | - | 5 / 0 / 0 |
+| [HTML images contain no text](https://www.w3.org/WAI/standards-guidelines/act/rules/0va7u6/) | 1.4.5, 1.4.9 | 5 | - | - | untested | 4 / 1 / 0 | - | 4 / 1 / 0 |
 | [Text has enhanced contrast](https://www.w3.org/WAI/standards-guidelines/act/rules/09o5cg/) | 1.4.6 | 13 | 1 / 3 / 0 | 10 / 3 / 0 | consistent | 10 / 3 / 0 | 10 / 3 / 0 | 10 / 3 / 0 |
 | [Important letter spacing in style attributes is wide enough](https://www.w3.org/WAI/standards-guidelines/act/rules/24afc2/) | 1.4.12 | 4 | 4 / 0 / 0 | 4 / 0 / 0 | consistent | 4 / 0 / 0 | 4 / 0 / 0 | 4 / 0 / 0 |
 | [Important line height in style attributes is wide enough](https://www.w3.org/WAI/standards-guidelines/act/rules/78fd32/) | 1.4.12 | 6 | 6 / 0 / 0 | 6 / 0 / 0 | consistent | 6 / 0 / 0 | 6 / 0 / 0 | 6 / 0 / 0 |
@@ -147,7 +149,7 @@ Each cell gives failures found / flagged for review / false alarms. A dash means
 | [Form field label is descriptive](https://www.w3.org/WAI/standards-guidelines/act/rules/cc0f0a/) | 2.4.6 | 6 | - | - | untested | 6 / 0 / 0 | - | 6 / 0 / 0 |
 | [Element in sequential focus order has visible focus](https://www.w3.org/WAI/standards-guidelines/act/rules/oj04fd/) | 2.4.7 | 1 | - | 1 / 0 / 0 | consistent | 1 / 0 / 0 | 1 / 0 / 0 | 1 / 0 / 0 |
 | [Link is descriptive](https://www.w3.org/WAI/standards-guidelines/act/rules/aizyf1/) | 2.4.9 | 5 | - | 2 / 0 / 0 | partial | 5 / 0 / 0 | 2 / 0 / 0 | 5 / 0 / 0 |
-| [Links with identical accessible names have equivalent purpose](https://www.w3.org/WAI/standards-guidelines/act/rules/b20e66/) | 2.4.9 | 6 | 0 / 0 / 0 | 0 / 6 / 0 | partial | 3 / 3 / 0 | 0 / 6 / 0 | 3 / 3 / 0 |
+| [Links with identical accessible names have equivalent purpose](https://www.w3.org/WAI/standards-guidelines/act/rules/b20e66/) | 2.4.9 | 6 | 0 / 0 / 0 | 0 / 6 / 0 | partial | 3 / 3 / 1 | 0 / 6 / 0 | 3 / 3 / 1 |
 | [Visible label is part of accessible name](https://www.w3.org/WAI/standards-guidelines/act/rules/2ee8b8/) | 2.5.3 | 16 | 16 / 0 / 0 | 16 / 0 / 0 | consistent | 16 / 0 / 0 | 16 / 0 / 0 | 16 / 0 / 0 |
 | [Device motion based changes to the content can also be created from the user interface](https://www.w3.org/WAI/standards-guidelines/act/rules/7677a9/) | 2.5.4 | 1 | - | 0 / 1 / 0 | partial | 0 / 1 / 0 | 0 / 1 / 0 | 0 / 1 / 0 |
 | [Device motion based changes to the content can be disabled](https://www.w3.org/WAI/standards-guidelines/act/rules/c249d5/) | 2.5.4 | 1 | - | 0 / 1 / 0 | partial | 0 / 1 / 0 | 0 / 1 / 0 | 0 / 1 / 0 |

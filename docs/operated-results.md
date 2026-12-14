@@ -1,6 +1,6 @@
 # Pages that have to be operated
 
-Measured on 2026-12-13 with kikori 0.10.1 and axe-core 4.14.1.
+Measured on 2026-12-14 with kikori 0.11.0 and axe-core 4.14.1.
 
 The ACT Rules test cases can mostly be answered by reading a page's markup. These 174 pages cannot. Each one has to be resized, tabbed through, hovered, submitted or left alone for a while before it shows whether it meets its success criterion.
 
@@ -15,10 +15,10 @@ kikori runs axe-core as part of its own audit. The axe-core column therefore sho
 | | Reported as failing | Reported or flagged | Asks for a judgment | Missed | False alarms (of 90) |
 |---|---|---|---|---|---|
 | axe-core alone | 0 (0.0%) | 2 (2.5%) | 0 (0.0%) | 77 (97.5%) | 0 |
-| kikori | 26 (32.9%) | 55 (69.6%) | 6 (7.6%) | 18 (22.8%) | 0 |
-| kikori + experimental checks | 27 (34.2%) | 69 (87.3%) | 6 (7.6%) | 4 (5.1%) | 0 |
+| kikori | 27 (34.2%) | 57 (72.2%) | 6 (7.6%) | 16 (20.3%) | 0 |
+| kikori + experimental checks | 28 (35.4%) | 71 (89.9%) | 6 (7.6%) | 2 (2.5%) | 0 |
 
-Time for one `audit_page` call, in seconds (kikori: median 10.3 s, longest 25.2 s; kikori + experimental checks: median 23.9 s, longest 54.1 s). 3 pages were audited at the same time, so a page audited alone takes less.
+Time for one `audit_page` call, in seconds (kikori: median 10.6 s, longest 25 s; kikori + experimental checks: median 24.4 s, longest 51.8 s). 3 pages were audited at the same time, so a page audited alone takes less.
 
 "Flagged" means the tool pointed at the place and left the decision to a person. "Asks for a judgment" means kikori found no failure by itself and returned the criterion as `needs_judgment`, which hands the page to a model or a person without pointing at a place. Neither counts as right or wrong. The model's judgment was not measured here.
 
@@ -34,7 +34,7 @@ Each cell gives the pages expected to fail that the tool reported or flagged, ou
 | 1.4.10 | AA | 0 of 3 | 3 of 3 | 3 of 3 | 0 | 0 |
 | 1.4.12 | AA | 0 of 2 | 2 of 2 | 2 of 2 | 0 | 0 |
 | 1.4.13 | AA | 0 of 3 | 3 of 3 | 3 of 3 | 0 | 0 |
-| 2.1.1 | A | 0 of 3 | 1 of 3 | 1 of 3 | **2** | 0 |
+| 2.1.1 | A | 0 of 3 | 3 of 3 | 3 of 3 | 0 | 0 |
 | 2.1.2 | A | 0 of 3 | 3 of 3 | 3 of 3 | 0 | 0 |
 | 2.1.4 | A | 0 of 3 | 3 of 3 | 3 of 3 | 0 | 0 |
 | 2.2.1 | A | 0 of 3 | 0 of 3 | 3 of 3 | 0 | 0 |
@@ -59,12 +59,10 @@ Each cell gives the pages expected to fail that the tool reported or flagged, ou
 
 ## Missed pages and false alarms
 
-The 18 counted pages where kikori, with or without the experimental checks, missed a failure or reported one that is not there.
+The 16 counted pages where kikori, with or without the experimental checks, missed a failure or reported one that is not there.
 
 | Page | Expected | axe-core alone | kikori | kikori + experimental checks |
 |---|---|---|---|---|
-| [2.1.1-fail-hover-only-submenu](../benchmarks/operated/cases/2-1-1/fail-hover-only-submenu.html): Department links shown only on mouse hover | fail | nothing (**missed**) | nothing (**missed**) | nothing (**missed**) |
-| [2.1.1-fail-mousedown-only-handler](../benchmarks/operated/cases/2-1-1/fail-mousedown-only-handler.html): Buttons whose action is bound to mousedown only | fail | nothing (**missed**) | nothing (**missed**) | nothing (**missed**) |
 | [2.4.3-fail-dialog-not-adjacent-in-focus-order](../benchmarks/operated/cases/2-4-3/fail-dialog-not-adjacent-in-focus-order.html): Delivery dialog that opens at the end of the focus order | fail | nothing (**missed**) | nothing (**missed**) | flagged (left open) |
 | [3.3.1-fail-error-icon-without-text-on-blur](../benchmarks/operated/cases/3-3-1/fail-error-icon-without-text-on-blur.html): Warning icon with no text appears beside a field when it is left | fail | nothing (**missed**) | nothing (**missed**) | flagged (left open) |
 | [3.3.1-fail-error-shown-by-colour-only](../benchmarks/operated/cases/3-3-1/fail-error-shown-by-colour-only.html): Invalid fields are marked only by a red border | fail | nothing (**missed**) | nothing (**missed**) | flagged (left open) |
@@ -140,8 +138,8 @@ In the order of the success criteria. Only "missed" and "false alarm" are in bol
 | [1.4.13-pass-native-title-tooltips](../benchmarks/operated/cases/1-4-13/pass-native-title-tooltips.html): Abbreviations with browser title tooltips | pass | nothing (right) | nothing (right) | nothing (right) |
 | [1.4.13-pass-tooltip-compliant](../benchmarks/operated/cases/1-4-13/pass-tooltip-compliant.html): Tooltip that is dismissible, hoverable and persistent | pass | nothing (right) | nothing (right) | nothing (right) |
 | [2.1.1-fail-div-button-not-focusable](../benchmarks/operated/cases/2-1-1/fail-div-button-not-focusable.html): Add to basket controls that cannot be reached with Tab | fail | nothing (**missed**) | reported (right) | reported (right) |
-| [2.1.1-fail-hover-only-submenu](../benchmarks/operated/cases/2-1-1/fail-hover-only-submenu.html): Department links shown only on mouse hover | fail | nothing (**missed**) | nothing (**missed**) | nothing (**missed**) |
-| [2.1.1-fail-mousedown-only-handler](../benchmarks/operated/cases/2-1-1/fail-mousedown-only-handler.html): Buttons whose action is bound to mousedown only | fail | nothing (**missed**) | nothing (**missed**) | nothing (**missed**) |
+| [2.1.1-fail-hover-only-submenu](../benchmarks/operated/cases/2-1-1/fail-hover-only-submenu.html): Department links shown only on mouse hover | fail | nothing (**missed**) | flagged (left open) | flagged (left open) |
+| [2.1.1-fail-mousedown-only-handler](../benchmarks/operated/cases/2-1-1/fail-mousedown-only-handler.html): Buttons whose action is bound to mousedown only | fail | nothing (**missed**) | reported (right) | reported (right) |
 | [2.1.1-pass-custom-button-with-keys](../benchmarks/operated/cases/2-1-1/pass-custom-button-with-keys.html): Custom div buttons with tabindex and Enter/Space handling | pass | nothing (right) | nothing (right) | nothing (right) |
 | [2.1.1-pass-freehand-drawing-exception](../benchmarks/operated/cases/2-1-1/pass-freehand-drawing-exception.html): Freehand sketch pad drawn with a pointer | pass | nothing (right) | nothing (right) | nothing (right) |
 | [2.1.1-pass-submenu-opens-on-focus](../benchmarks/operated/cases/2-1-1/pass-submenu-opens-on-focus.html): Dropdown navigation that also opens on keyboard focus | pass | nothing (right) | nothing (right) | nothing (right) |

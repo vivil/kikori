@@ -1,5 +1,5 @@
 {
- "about": "Judgments a model made for the ACT test cases of rules that need a judgment about meaning. The judging model was Claude, run once per rule as a separate agent, given only what kikori's collect_evidence returns (with its instructions) and the screenshot of each page that collect_evidence takes, at full size. For the rules about video and audio it was also given the frames that collect_evidence takes partway through each video; it could not hear the audio. The expected outcomes were hidden: page titles were masked, and the cases were ordered by test case id. rules holds the answers: fail (the model answered fail and named the evidence), pass (pass or inapplicable) or review (unsure, or fail without evidence), keyed by ACT rule id and test case id. reasons holds the reason the model gave with each answer, and evidence the selector or text it pointed to, under the same keys. Both are quoted as given. All 20 rules were judged on 2026-12-13 from the material of kikori 0.10.1. This is one measurement: another run, another model or another day can give different answers.",
+ "about": "Judgments a model made for the ACT test cases of rules that need a judgment about meaning. The judging model was Claude, run once per rule as a separate agent, given only what kikori's collect_evidence returns (with its instructions) and the screenshot of each page that collect_evidence takes, at full size. For the rules about video and audio it was also given the frames that collect_evidence takes partway through each video; it could not hear the audio. The expected outcomes were hidden: page titles were masked, and the cases were ordered by test case id. rules holds the answers: fail (the model answered fail), pass (pass or inapplicable) or review (unsure), keyed by ACT rule id and test case id. reasons holds the reason the model gave with each answer, quoted as given. evidenceIds holds, for each failing answer, the evidenceId values of the material it named, and criteria the success criterion whose material each rule was judged from. The benchmark hands each failing answer to kikori with those IDs, and a fail whose IDs kikori does not find in the page's material counts as review there. All 20 rules were judged on 2026-12-14 from the material of kikori 0.11.0. This is one measurement: another run, another model or another day can give different answers.",
  "rules": {
   "qt1vmo": {
    "0ab8d652533229aae98191a6a43c2168e1959963": "pass",
@@ -12,7 +12,7 @@
    "5d314574052bf16676abb0e9a67e48dd70116c2e": "pass",
    "8ff1c1f8ce6c58b66365fd70f6828a89527874e3": "pass",
    "9f373a7eca6b3dc1089e76fa275cdb63c7a8d4b6": "pass",
-   "a09270ba161c0259b258844551e94c40cdd6b52e": "review",
+   "a09270ba161c0259b258844551e94c40cdd6b52e": "pass",
    "af4423575333947073fa3729f502ff0a0c6c2fbf": "pass",
    "bac67a5a2ada971100bbec89961ad3e6c869f268": "fail",
    "ce2c30787caebdf1d6adcd6aedfac8fa8842a9c4": "pass",
@@ -92,10 +92,10 @@
    "372b4acc620b897e8fa5e22607121407399f5e07": "pass",
    "45041ac39ebf8f9d8ff642ea0bb56e947f0ac76e": "fail",
    "48f02a3a361b09761b70fe85571ce0fe55b62e18": "pass",
-   "5b1f5cf021116b02ca9a1846b18fa3e48860646b": "review",
+   "5b1f5cf021116b02ca9a1846b18fa3e48860646b": "pass",
    "671c8b76af94397191ae1ed8b6fdeacb3658509b": "pass",
    "68dc6c98d514826f67cf700d1a5c7d449061b9ee": "pass",
-   "6a7f199a37309ccab08941b0bc64e182770c29ac": "fail",
+   "6a7f199a37309ccab08941b0bc64e182770c29ac": "review",
    "6e6a506352542f40f4fe08a805ce736e89b46b06": "pass",
    "74e69f0f02fd050e3b3bde3d1e81ca7fbc04670a": "pass",
    "80ff3d6a9f2de0b2b9f179a13d91d47ce8c9ab26": "fail",
@@ -211,7 +211,7 @@
    "2283add5996728d458e4b6a7376071b354744a19": "review",
    "2594532c9868b1b639214e54380a2e9b2f91243b": "pass",
    "2bb9bd2d4cc0781427cb9ebaed949695a016afc0": "fail",
-   "39078d73e0c274100c3518259a3e30fe52ecd3b3": "pass",
+   "39078d73e0c274100c3518259a3e30fe52ecd3b3": "fail",
    "3a84bd09a817b707c44e3b8af1f710e5a5f41f98": "pass",
    "45ef0c588326ff9dc7efc883da3b651163384032": "pass",
    "4b5fcfab90a85fabcfffb143e0c886236f360d6c": "pass",
@@ -262,16 +262,16 @@
    "7162304a7c27feed90f68fdf4587c94cb47dd300": "pass",
    "85c98d1402dbc9c68ace2fbf5f063d145b8e5bd7": "review",
    "97850b2083474a9c7b9585c2a1cb16b85b370032": "review",
-   "dedfb667190bd564527247550565cdea8ccefd3f": "pass",
+   "dedfb667190bd564527247550565cdea8ccefd3f": "review",
    "eba170767ac1de0092d33a9bee2c0ecf2ebdfd46": "pass",
-   "ef13bb60f3547081df4e6e0e668ef5497644a734": "review",
+   "ef13bb60f3547081df4e6e0e668ef5497644a734": "fail",
    "fae177d6e342bce9e0b7ea3dad353d4253bd4e67": "review"
   },
   "eac66b": {
    "13431678b898bf6d148b326375b719f4234cb741": "pass",
    "4663502bcb6da984af2f46bbc105cb5b70d5a2b2": "pass",
    "47dd719ce35a9aef8dddd58fc3b1c08956d92889": "review",
-   "4b86a2baaa324f721a4bf646b87993be599b82a1": "fail",
+   "4b86a2baaa324f721a4bf646b87993be599b82a1": "review",
    "67da88481f2c979c57d48e085146a39938d6221a": "fail",
    "9f640c8743b6ebee3942fc833f106984b5ee49bb": "pass"
   },
@@ -292,7 +292,7 @@
    "5168368fb6d8cc4ea41b679e312c84e283baea9f": "review",
    "830584542b47beaac2df52e84ceff7530be043fb": "review",
    "8664da01669e891e6f0aa73cd85e71277961cc4c": "pass",
-   "91f5189004dff8c702eefb7214486bd18868fee1": "review",
+   "91f5189004dff8c702eefb7214486bd18868fee1": "pass",
    "92f8362bf7b6778410dd0a0f660918794c85df27": "review"
   },
   "1a02b0": {
@@ -301,528 +301,609 @@
    "50ee346de986982007936f25602b28bf6929ea5d": "review",
    "58833c5284a944298827df756cc31d10cea1f58f": "fail",
    "5f361cfcf29c6c37a88c0fcdb4246fd8ec0a65c1": "fail",
-   "8ebc51b6599b22345051dc57d2c7649724f58f0b": "review",
+   "8ebc51b6599b22345051dc57d2c7649724f58f0b": "pass",
    "9f640c8743b6ebee3942fc833f106984b5ee49bb": "fail",
-   "a4db5d80848f49290a026e2ee5c0fa7416f14dc6": "review",
+   "a4db5d80848f49290a026e2ee5c0fa7416f14dc6": "pass",
    "a96a4eb928454e8fbf06f6e7c6ef1269f30c77df": "review"
   }
  },
  "reasons": {
   "qt1vmo": {
-   "0ab8d652533229aae98191a6a43c2168e1959963": "The image is decorative-by-author and shows a PDF file icon; the adjacent text \"PDF document\" gives the same information, so nothing is lost.",
-   "2a66c7b8d8ef78d350b1c995e0ad232008f6564f": "The exposed canvas shows the W3C logo and its name is \"W3C logo\", which conveys what it shows.",
-   "2e1787fbc8a76fd8a2f8cae08d72097dab75abfd": "The evidence lists no images and the screenshot shows a blank page.",
-   "2f7d82593e287df64b7459695e355a840254255c": "The exposed svg shows the HTML5 logo, but its name is \"W3C\", which contradicts the image.",
-   "4629221e66963f356b68f6e17dacea9a937fe7d3": "The unnamed svg is a plain yellow star next to the text \"Happy new year!\"; it is decorative and conveys no information beyond the text.",
-   "485f10faf222cd48fea2ab3ee79c2d354e51ea33": "The exposed image shows the W3C logo (file w3c-logo.png), but its alt is \"ERCIM logo\", which contradicts the image.",
-   "4d04a4946e1f06834c89b91f0a765367f9d0d492": "The image is hidden from assistive technology yet shows fireworks over the Eiffel Tower, and there is no text beside it or containing component that gives that information; the unexposed alt \"fireworks\" does not reach users.",
-   "5d314574052bf16676abb0e9a67e48dd70116c2e": "The exposed svg shows the HTML5 logo and its name \"HTML 5 logo\" matches it.",
-   "8ff1c1f8ce6c58b66365fd70f6828a89527874e3": "The evidence lists no images and the screenshot shows a blank page.",
-   "9f373a7eca6b3dc1089e76fa275cdb63c7a8d4b6": "The unnamed canvas draws a plain yellow star next to the text \"Happy new year!\"; it is decorative and conveys nothing beyond that text.",
-   "a09270ba161c0259b258844551e94c40cdd6b52e": "The evidence lists no images, yet the screenshot shows a fireworks photo below \"Happy new year!\". The material does not show how that picture is rendered or whether it has a text alternative, so I would have to guess.",
-   "af4423575333947073fa3729f502ff0a0c6c2fbf": "The exposed image shows the W3C logo and its alt \"W3C logo\" matches it.",
-   "bac67a5a2ada971100bbec89961ad3e6c869f268": "The exposed canvas shows the W3C logo, but its name is \"HTML 5 logo\", which contradicts the image.",
-   "ce2c30787caebdf1d6adcd6aedfac8fa8842a9c4": "The image is marked decorative and shows New Year fireworks illustrating the adjacent text \"Happy new year!\", which already carries the message.",
-   "d5ce8939312a4c283084d0a7fdc7dd4cf6b35d4f": "The star svg sits inside a link whose aria-label \"W3C Website\" conveys what the link is for, so the image's own name does not cause a failure.",
-   "e3fa823fa9ba97ac106cc8d13f2ba7e771cb9c75": "The unnamed canvas shows nothing visible in the screenshot, so it conveys no information."
+   "0ab8d652533229aae98191a6a43c2168e1959963": "The PDF icon is marked decorative with empty alt, and the adjacent text \"PDF document\" already conveys what the icon shows.",
+   "2a66c7b8d8ef78d350b1c995e0ad232008f6564f": "The canvas is exposed with the name \"W3C logo\" and the screenshot shows the W3C logo, so the name matches the image.",
+   "2e1787fbc8a76fd8a2f8cae08d72097dab75abfd": "The evidence lists no images and the screenshot is blank.",
+   "2f7d82593e287df64b7459695e355a840254255c": "The svg is exposed with the name \"W3C\", but the screenshot shows the HTML5 logo, so the text alternative contradicts the image.",
+   "4629221e66963f356b68f6e17dacea9a937fe7d3": "The unnamed svg is a plain yellow star shown beside the text \"Happy new year!\". It is decorative and adds no information that the text lacks.",
+   "485f10faf222cd48fea2ab3ee79c2d354e51ea33": "The img is exposed with alt \"ERCIM logo\", but the screenshot shows the W3C logo, so the text alternative contradicts the image.",
+   "4d04a4946e1f06834c89b91f0a765367f9d0d492": "The image of fireworks over the Eiffel Tower is the only content on the page, yet it is hidden from assistive technology (name null). No adjacent text gives the same information.",
+   "5d314574052bf16676abb0e9a67e48dd70116c2e": "The svg is exposed with the name \"HTML 5 logo\" and the screenshot shows the HTML5 logo.",
+   "8ff1c1f8ce6c58b66365fd70f6828a89527874e3": "The evidence lists no images and the screenshot is blank.",
+   "9f373a7eca6b3dc1089e76fa275cdb63c7a8d4b6": "The unnamed canvas draws a plain yellow star beside the text \"Happy new year!\". It is decorative and conveys nothing beyond the text.",
+   "a09270ba161c0259b258844551e94c40cdd6b52e": "The evidence lists no image elements. The fireworks picture in the screenshot sits next to the text \"Happy new year!\", which carries the greeting, so the picture serves as decoration.",
+   "af4423575333947073fa3729f502ff0a0c6c2fbf": "The img is exposed with alt \"W3C logo\" and the screenshot shows the W3C logo.",
+   "bac67a5a2ada971100bbec89961ad3e6c869f268": "The canvas is exposed with the name \"HTML 5 logo\", but the screenshot shows the W3C logo, so the name contradicts the image.",
+   "ce2c30787caebdf1d6adcd6aedfac8fa8842a9c4": "The fireworks image is marked decorative and appears beside the text \"Happy new year!\", which conveys the message, so the image is decoration.",
+   "d5ce8939312a4c283084d0a7fdc7dd4cf6b35d4f": "The svg is named \"star\" and shows a star. It sits inside a link that takes the name \"W3C Website\" from aria-label, so the link's purpose is conveyed.",
+   "e3fa823fa9ba97ac106cc8d13f2ba7e771cb9c75": "The unnamed canvas shows nothing visible in the screenshot, so it conveys no information and does not need a name."
   },
   "e88epe": {
-   "0d0061ffdf406f0d9b21aaa00f5d557e4137e0b2": "The unnamed svg shows the HTML5 logo, which carries information. The only nearby text, 'Best W3C logo:', does not say which logo it is.",
-   "2a5ee04e97e798e6e08c3afb92f3b44d49ac13fa": "The hidden image is a fireworks photo that only decorates the visible text 'Happy new year!'. It adds no information that text lacks.",
-   "395965215132ccf7f66c0c464c12bd48f416b1ca": "The svg marked decorative is a plain yellow star beside 'Happy new year!'. It conveys no information.",
-   "410778b7d0c30044bfafed29789220f4b7ca98f1": "The evidence lists a decorative fireworks.jpg, but the screenshot is blank. I cannot see what the image shows or what surrounds it.",
+   "0d0061ffdf406f0d9b21aaa00f5d557e4137e0b2": "The unnamed svg shows the HTML5 logo, which conveys information. The only text beside it is 'Best W3C logo:', which does not say what the logo is.",
+   "2a5ee04e97e798e6e08c3afb92f3b44d49ac13fa": "The hidden image is a fireworks photo next to the text 'Happy new year!'. It adds nothing beyond that text, so it is decorative.",
+   "395965215132ccf7f66c0c464c12bd48f416b1ca": "The svg marked decorative is a plain yellow star next to 'Happy new year!'. It conveys no information.",
+   "410778b7d0c30044bfafed29789220f4b7ca98f1": "The image has empty alt and is marked decorative, but the screenshot is blank, so I cannot see what the image shows. Judging would rest on the text alternative alone.",
    "41452bcdbcb440d3f741c74fcc885a93c68d63ce": "The exposed svg shows the HTML5 logo, and its name 'HTML 5 logo' describes it accurately.",
-   "57982b4d5dad90f3f2c06d5e0233694c46842bd0": "The image is marked decorative and is a fireworks photo beside 'Happy new year!'. It conveys nothing extra, so its alt 'ignore me' never reaches users and does not matter.",
-   "59911c86fd770ba2c98dc1c669f9003c2c7e71ac": "The unnamed canvas draws a plain decorative star next to 'Happy new year!'. It carries no information.",
-   "5b2b8357b761ba5ad2753c322f3120442b0b8ab8": "The canvas renders the text 'ACT Rules!', and its accessible name 'ACT Rules!' matches that text.",
-   "5d0c52f3b06b60f712efaa08eb6947f18494c241": "The screenshot shows the W3C logo with no other text. The image is hidden from assistive technology, so the information is not available to them.",
-   "5e61a02512d3de1b3b0c3f32b4f6c30634108e29": "The icon is a PDF file icon, and its alt 'PDF' conveys this. The adjacent text 'PDF document' supports it.",
-   "6d108d00cc7a54f66547f02d7e7606342b11f801": "The unnamed canvas renders the text 'ACT Rules!' and the page has no other text. That information does not reach assistive technology.",
-   "8ff1c1f8ce6c58b66365fd70f6828a89527874e3": "The evidence lists no images.",
-   "918a4aecd343530c1d3d2160b4015a74a5ad55f7": "The unnamed canvas shows nothing visible in the screenshot, so it conveys no information.",
-   "9554e68de401c2912fd4895b6c062cd5ec2734b2": "The image has an empty alt and is a decorative fireworks photo beside 'Happy new year!'. It conveys no additional information.",
-   "9f5f3718830124266a4866dc42f539a5a03e37e5": "The svg shows a star and is decorative inside a link. The link's aria-label 'SVG star' conveys what the image is.",
-   "9ff50232e74195770418bcfb23c1508dfcef639a": "The image is marked decorative but shows the W3C logo with no other text. Its alt 'W3C logo' does not reach assistive technology, so the logo's information is lost.",
-   "a09270ba161c0259b258844551e94c40cdd6b52e": "The evidence lists no images. The visible fireworks picture was not collected as an image element, perhaps because it is a CSS background.",
-   "e5b8fa7ab66409e7b52b335a8b6aebe11fd78635": "The image has an empty alt but shows the W3C logo, and the page has no other text giving the same information.",
-   "ebd0080bacb8debc7ad069072240657df38c3e2c": "The exposed image shows the W3C logo, and its alt 'W3C logo' describes it accurately.",
-   "f9c84eeeb2ab4f07802f2739786dfda1d8f974a0": "The evidence lists no images."
+   "57982b4d5dad90f3f2c06d5e0233694c46842bd0": "The image is marked decorative and is a fireworks photo next to 'Happy new year!'. It conveys nothing beyond the text.",
+   "59911c86fd770ba2c98dc1c669f9003c2c7e71ac": "The unnamed canvas draws a plain yellow star next to 'Happy new year!'. It is decorative and conveys no information.",
+   "5b2b8357b761ba5ad2753c322f3120442b0b8ab8": "The canvas renders the text 'ACT Rules!', and its aria-label 'ACT Rules!' matches it.",
+   "5d0c52f3b06b60f712efaa08eb6947f18494c241": "The W3C logo is hidden from assistive technology, so its name is null. The logo conveys information, and no other text on the page gives it.",
+   "5e61a02512d3de1b3b0c3f32b4f6c30634108e29": "The PDF icon has the alt 'PDF', which conveys what it shows. The adjacent text says 'PDF document'.",
+   "6d108d00cc7a54f66547f02d7e7606342b11f801": "The unnamed canvas renders the text 'ACT Rules!', which is information. The canvas has no name and no other text on the page gives it.",
+   "8ff1c1f8ce6c58b66365fd70f6828a89527874e3": "The evidence lists no images and the screenshot is blank.",
+   "918a4aecd343530c1d3d2160b4015a74a5ad55f7": "The unnamed canvas renders nothing visible in the screenshot, so it conveys no information.",
+   "9554e68de401c2912fd4895b6c062cd5ec2734b2": "The image has empty alt and is a fireworks photo next to 'Happy new year!'. It is decorative and conveys nothing beyond the text.",
+   "9f5f3718830124266a4866dc42f539a5a03e37e5": "The star svg is marked decorative, but its link has the aria-label 'SVG star', which conveys what the image is. So the hidden image does not fail.",
+   "9ff50232e74195770418bcfb23c1508dfcef639a": "The W3C logo is marked decorative and is ignored by assistive technology, so its alt does not reach users. The logo conveys information and no other text gives it.",
+   "a09270ba161c0259b258844551e94c40cdd6b52e": "The evidence lists no images. The fireworks picture in the screenshot is not an image element in the material, probably a CSS background.",
+   "e5b8fa7ab66409e7b52b335a8b6aebe11fd78635": "The W3C logo has empty alt and is marked decorative. It conveys information, and no other text on the page gives it.",
+   "ebd0080bacb8debc7ad069072240657df38c3e2c": "The exposed image shows the W3C logo, and its alt 'W3C logo' describes it.",
+   "f9c84eeeb2ab4f07802f2739786dfda1d8f974a0": "The evidence lists no images and the screenshot is blank."
   },
   "c4a8a4": {
-   "107a5e462b4ad6dd297742a2a177e24d32d27c26": "The title 'Clementine harvesting season' matches the only content, a sentence about when clementines are ready to harvest.",
-   "1844d7bce889d85a80b620468baa804eab3ff2c8": "The title 'First title is incorrect' says nothing about the page's topic, which is the clementine harvest season.",
-   "2c1397032aad720fe43dee2be0d326be56957320": "The title names apples, but the page content is about harvesting clementines, so the title contradicts the content.",
-   "2f9709573bf080a0feccfb2fd4b4a657383ef235": "The title 'Clementine harvesting season' describes the page text about the clementine harvest period shown in the screenshot.",
-   "4c72b3b9b06bf1edc3c959070731b65871ee0c8f": "The title gives only the organization name 'University of Arkham' and does not say this is a search results page, which is the UNSURE WHEN condition.",
-   "c19c231ab5175fb62b6a74b998aec0dd965c25c5": "The title 'Clementine harvesting season' matches the page text about clementine harvest timing, and no sameTitleAs conflict is shown."
+   "107a5e462b4ad6dd297742a2a177e24d32d27c26": "The title \"Clementine harvesting season\" matches the page text about when clementines are ready to harvest.",
+   "1844d7bce889d85a80b620468baa804eab3ff2c8": "The title \"First title is incorrect\" says nothing about the page's topic, which is the clementine harvest period.",
+   "2c1397032aad720fe43dee2be0d326be56957320": "The title \"Apple harvesting season\" contradicts the page content, which is about clementines.",
+   "2f9709573bf080a0feccfb2fd4b4a657383ef235": "The title \"Clementine harvesting season\" describes the page text about the clementine harvest period.",
+   "4c72b3b9b06bf1edc3c959070731b65871ee0c8f": "The title \"University of Arkham\" gives only the organization name, while the page is a search results page for \"accessibility\"; UNSURE WHEN applies to an organization-only title.",
+   "c19c231ab5175fb62b6a74b998aec0dd965c25c5": "The title \"Clementine harvesting season\" matches the page text about clementine harvest timing."
   },
   "9bd38c": {
-   "09eef7b7b29e82e2902cb09afe8102af365276d4": "The 'triangle menu' is on the linked information page, which the material does not show.",
-   "1527ef77130c2971dc36758bdc903e4f469715a5": "The 'triangle menu' is on the linked information page, which the material does not show.",
-   "1f4772b7324aedad632f34d1158f349f00812db0": "No candidate sentences; the text is a definition of a square, not an instruction.",
-   "432e113b02825ed7fcfaac362f32aa6daa44a915": "No candidate sentences were found.",
+   "09eef7b7b29e82e2902cb09afe8102af365276d4": "The sentence points to a 'triangle menu' on the linked information page, which this material does not show.",
+   "1527ef77130c2971dc36758bdc903e4f469715a5": "The 'triangle menu' is on another page (the information page), which the material does not show.",
+   "1f4772b7324aedad632f34d1158f349f00812db0": "No candidate sentences; the page only defines a square, with no instruction.",
+   "432e113b02825ed7fcfaac362f32aa6daa44a915": "No candidate sentences were found; the tilted text does not use a sensory characteristic to identify a target.",
    "4b4ad8012cb0399cf60658adbdfebfc09b5dbbf3": "No candidate sentences; 'This circle is nice.' is not an instruction.",
-   "4be9e2292ade4f8d8c3eae6f6765ac365a9eba74": "The sentence names the button's visible text 'howdy', which matches the named target, so the target is not identified by color alone.",
-   "547eb8bf40d515cb7e8f35259af350bd7a92019c": "No candidate sentences and the page is blank.",
-   "5c97d7f0e034132669260719d7ea5ae899990ad4": "The word 'menu' matches the visible heading 'Menu' in namedTargets, so the target is not identified by position alone.",
-   "6edd8b8ec9bb14d8f35763e549f01cc21b3ef161": "The sentence includes the button's name 'howdy' besides the position.",
-   "82e2fbab97b00d55b198c4a2b8914341a2ea1131": "The button's name 'Round button' appears in the sentence, and roleCounts shows only one button.",
-   "83cffb1ea6a8411d7c4a021e64f4dead893f4875": "The sentence picks the target by 'on the right' plus the role word 'navigation', but roleCounts shows two navigation elements, so only the position tells them apart.",
-   "8ffada5cb337c6481f65a1b0c0fc318f0695fd56": "No candidate sentences were found.",
-   "b1ea0d4d1bb1b2edc85aa84e424b57d5545c705d": "No candidate sentences were reported; the visible 'Click the button' text uses a role word with only one button and no sensory term.",
-   "b98e3574a99c86e8cc5b63c6f85868ab4427f4e9": "The target is identified only by the star shape; the iframe has no name and the sentence carries no role word or other clue.",
-   "ba67863826af41061dd4e55c5ad1fe4a5d741092": "The role word 'navigation' comes with the position, and roleCounts shows only one navigation element.",
-   "d76ef447c5266fed36f05cbe00cf2a11b649f652": "No candidate sentences; 'square' here means a park, and the sentence is not an instruction.",
-   "d9e9bc689ec574b6788279af9e433a0abd4a2c62": "No candidate sentences were reported.",
-   "dcc4ce96f7930eae43e20af69cb33038b64a2f4d": "The sentence includes the button's name 'howdy' besides the position.",
-   "e25c4256ff639ea16f196a9b9fedcdabba540125": "'the menu on the right' identifies the links only by position: no element is named 'Menu', and 'menu' is not a role counted in roleCounts.",
-   "e871d671f9e22112d76505e07c6297f1605a844d": "'below this paragraph' refers to reading order, and the role word 'button' picks out the only button.",
-   "f435059abb93ebf8727962b7601eae3cacad532b": "The sentence also gives a non-sensory clue, the 'Examples' heading, and the iframe is named 'star'."
+   "4be9e2292ade4f8d8c3eae6f6765ac365a9eba74": "Besides 'green', the sentence names the button 'howdy', which matches the named target Howdy.",
+   "547eb8bf40d515cb7e8f35259af350bd7a92019c": "No candidate sentences, and the screenshot is blank.",
+   "5c97d7f0e034132669260719d7ea5ae899990ad4": "'menu' matches the visible heading 'Menu' among namedTargets, so the target is not identified by position alone.",
+   "6edd8b8ec9bb14d8f35763e549f01cc21b3ef161": "Besides 'on the right', the sentence names the button 'howdy', which matches the only button.",
+   "82e2fbab97b00d55b198c4a2b8914341a2ea1131": "'round button' is the button's own name ('Round button'), and roleCounts shows only one button.",
+   "83cffb1ea6a8411d7c4a021e64f4dead893f4875": "'the navigation on the right' identifies the target only by position; there are two navigation elements, neither named, so the role word does not pick one out.",
+   "8ffada5cb337c6481f65a1b0c0fc318f0695fd56": "No candidate sentences; the page only has an image link.",
+   "b1ea0d4d1bb1b2edc85aa84e424b57d5545c705d": "No candidate sentences; 'Click the button' uses no sensory characteristic.",
+   "b98e3574a99c86e8cc5b63c6f85868ab4427f4e9": "'look underneath the star' identifies the iframe of examples only by a shape; the iframe has no name and no role word or name appears in the sentence.",
+   "ba67863826af41061dd4e55c5ad1fe4a5d741092": "The role word 'navigation' comes with the position, and roleCounts shows only one navigation, so it picks out one target.",
+   "d76ef447c5266fed36f05cbe00cf2a11b649f652": "No candidate sentences; 'square' here is a French word for a park, not an instruction.",
+   "d9e9bc689ec574b6788279af9e433a0abd4a2c62": "No candidate sentences in the evidence; the sentence about wide and narrow images is a statement, not an instruction.",
+   "dcc4ce96f7930eae43e20af69cb33038b64a2f4d": "The sentence names the button 'howdy', which matches the only button (Howdy).",
+   "e25c4256ff639ea16f196a9b9fedcdabba540125": "'the menu on the right' identifies the links only by position; there is no element named Menu and no navigation role, and the sentence names neither link.",
+   "e871d671f9e22112d76505e07c6297f1605a844d": "'below this paragraph' refers to reading order, and 'button' picks out the only button.",
+   "f435059abb93ebf8727962b7601eae3cacad532b": "The iframe's name is 'star', which appears in the sentence, and the sentence also points to the 'Examples' heading."
   },
   "b49b2e": {
-   "14ecbd9d655c833f5f9c5ee9563c472faee663c4": "The h1 \"A\" is followed by a glossary of terms starting with A (airplane, apple), so the heading describes the content that follows.",
-   "14faa79c92b5e281d8694f8a18ec00ba0c11da6b": "The heading text \"Opening hours\" comes from the clock image inside it, and the content that follows gives opening hours.",
-   "25cb1d68473c174a3f3e464704de6826b7aabdd4": "The heading \"Opening Hours\" matches the following text about when the place is open.",
-   "6000a70ba2da9a828fa9c817ae6a0d2c092522fb": "The offscreen heading \"Weather\" is followed by opening hours, which is not about weather, so the heading does not match the content.",
-   "69658c922aa926b0b8e4e1f113620c1dff5d64a9": "The evidence lists no headings and no labels, and the screenshot shows only a line of plain text.",
-   "6b63f3bcb8cfa7d388c35ebe82cedf6111e3c8f6": "The evidence lists no headings and no labels, and the screenshot shows only a line of plain text.",
-   "79cce8d89309bea03e122d2917d340a525db4de0": "The h1 \"Weather\" is followed only by opening hours, so the heading does not match the content.",
-   "8a83ca44601cb4ab173c388413df9649c8aac11f": "The heading \"Opening Hours\" (a span exposed as a level-1 heading) matches the following opening-hours text.",
-   "910c8881245425846a502b38758fff7db5c213ef": "The offscreen heading \"Opening Hours\" matches the following opening-hours text; there are no shared labels that depend on it.",
-   "acae544ba63bf9c71988fb67d491c7d404164f52": "The heading \"Weather\" (a span exposed as a level-1 heading) is followed by opening hours, which does not match.",
-   "d76e8834b616356b2803586a8fbd0825a84e3fc8": "The heading \"Weather\" fits the rain forecast, but opening-hours content on another topic comes first, which the unsure condition covers.",
-   "fd12fb78f149251c49409189ee65a041c7d03ec5": "The heading \"Opening Hours\" covers both following lines, weekday and Saturday hours."
+   "14ecbd9d655c833f5f9c5ee9563c472faee663c4": "The heading \"A\" is followed by dictionary entries that all begin with A (airplane, apple), so it describes the section as a letter index.",
+   "14faa79c92b5e281d8694f8a18ec00ba0c11da6b": "The heading's text, which includes the alternative text of the clock image inside it, is \"Opening hours\". The text that follows gives the opening hours.",
+   "25cb1d68473c174a3f3e464704de6826b7aabdd4": "The heading \"Opening Hours\" is followed by \"We are open Monday through Friday from 10 to 16\", which matches it.",
+   "6000a70ba2da9a828fa9c817ae6a0d2c092522fb": "The heading \"Weather\" (placed off screen) is followed by opening-hours text, so it does not match the content it introduces.",
+   "69658c922aa926b0b8e4e1f113620c1dff5d64a9": "The evidence lists no headings or labels, and the screenshot shows only a sentence of body text.",
+   "6b63f3bcb8cfa7d388c35ebe82cedf6111e3c8f6": "The evidence lists no headings or labels, and the screenshot shows only a sentence of body text.",
+   "79cce8d89309bea03e122d2917d340a525db4de0": "The h1 \"Weather\" is followed only by opening-hours text, so the heading does not match its content.",
+   "8a83ca44601cb4ab173c388413df9649c8aac11f": "The level-1 heading (a span) \"Opening Hours\" is followed by the opening hours, so it describes its content.",
+   "910c8881245425846a502b38758fff7db5c213ef": "The off-screen heading \"Opening Hours\" matches the opening-hours text that follows. Off-screen placement matters here only when it is what tells fields with a shared label apart.",
+   "acae544ba63bf9c71988fb67d491c7d404164f52": "The level-1 heading (a span) \"Weather\" is followed by opening-hours text, so it does not match its content.",
+   "d76e8834b616356b2803586a8fbd0825a84e3fc8": "The heading \"Weather\" fits the rain forecast, but opening-hours text on another topic comes before it, which the UNSURE WHEN rule names.",
+   "fd12fb78f149251c49409189ee65a041c7d03ec5": "The heading \"Opening Hours\" is followed by weekday and Saturday opening times, all of which match it."
   },
   "0va7u6": {
-   "00a1b04016513662a754e5114d0efbbd98ba58c8": "The image is a photo of bookshelves. The book titles in it are incidental to the photo and are not a main part of the image.",
-   "28b2597a08ca7a6fd85a273b484b599c04a03f1a": "The image shows the word Ivanhoe to illustrate a Gothic style font, as the page text says. That presentation is essential, like a font sample.",
-   "372b4acc620b897e8fa5e22607121407399f5e07": "The image is a street photo of Times Square. The signs that appear in it happen to be in the scene and are not a main part of the image.",
-   "45041ac39ebf8f9d8ff642ea0bb56e947f0ac76e": "The image button shows the words 'Press me!' as styled text in an image. It is human language, it is the main content of the image, and it is neither a logo nor essential presentation.",
-   "48f02a3a361b09761b70fe85571ce0fe55b62e18": "The image is a file icon with no text in it.",
-   "5b1f5cf021116b02ca9a1846b18fa3e48860646b": "The SVG renders 'My cat is Grumpy!'. The material does not show whether this is real SVG text the user can restyle or text drawn as graphic shapes.",
-   "671c8b76af94397191ae1ed8b6fdeacb3658509b": "The two images show the letter A at small and large sizes. Their names say they decrease and increase text size, so the letter is a symbol, not words.",
+   "00a1b04016513662a754e5114d0efbbd98ba58c8": "The image is a photo of bookshelves; the titles on the book spines and covers just happen to appear in the photo and are not a main part of the image.",
+   "28b2597a08ca7a6fd85a273b484b599c04a03f1a": "The image shows the word Ivanhoe in a Gothic style, and the page text says it illustrates the font. That presentation is essential, like a font sample.",
+   "372b4acc620b897e8fa5e22607121407399f5e07": "The image is a street photo of Times Square. The signs and billboards just happen to appear in the photo and are not its main purpose.",
+   "45041ac39ebf8f9d8ff642ea0bb56e947f0ac76e": "The image button shows the words 'Press me!' as an image (button.jpg). This is human language, it is the main content of the image, and the stylized presentation is not essential.",
+   "48f02a3a361b09761b70fe85571ce0fe55b62e18": "The image button shows only a file icon. It is a graphic shape and contains no text.",
+   "5b1f5cf021116b02ca9a1846b18fa3e48860646b": "The text 'My cat is Grumpy!' is rendered as SVG text, which is real text and not a raster image of text. Users can still change its font and colors.",
+   "671c8b76af94397191ae1ed8b6fdeacb3658509b": "The two buttons show a small and a large letter 'A' as symbols for decreasing and increasing text size. They are symbols, not words of human language.",
    "68dc6c98d514826f67cf700d1a5c7d449061b9ee": "The evidence lists no images or background images, and the screenshot is blank.",
-   "6a7f199a37309ccab08941b0bc64e182770c29ac": "The 80x20 image shows the words 'WCAG Rocks' in plain styling, cut off as 'WCAG Roc'. It is human language in an image, with no logo or essential presentation.",
-   "6e6a506352542f40f4fe08a805ce736e89b46b06": "The image is a photo of fireworks behind the Eiffel tower. It contains no text.",
+   "6a7f199a37309ccab08941b0bc64e182770c29ac": "The 80x20 data-URL image area shows 'WCAG Roc', cut off, in what looks like the page font. From the screenshot alone I cannot tell whether this is an image of text or alt-text fallback for an image that failed to load.",
+   "6e6a506352542f40f4fe08a805ce736e89b46b06": "The image is a photo of fireworks behind the Eiffel Tower and contains no text.",
    "74e69f0f02fd050e3b3bde3d1e81ca7fbc04670a": "The background image is the W3C logo. Text that is part of a logo is an exception.",
-   "80ff3d6a9f2de0b2b9f179a13d91d47ce8c9ab26": "The image shows a full sentence of text, 'The Accessibility Conformance Testing (ACT) Rules Format 1.0 defines a format for writing accessibility test rules.' It is human language, it is the main content, and it is not a logo or essential presentation.",
-   "bf023941401d04f61ce739ee10fcc15f87d298a7": "The div has no text content but shows the ACT Rules Format sentence. That means the sentence comes from its background image, so the text is presented as an image.",
-   "e1d4ed7556dabfcfde47aaf4cd0861e0fdf585d9": "The image shows the word 'Welcome' in styled lettering. It is a word of human language that serves as a greeting banner, not a logo, and marking it alt=\"\" does not turn it into decoration that conveys no information.",
-   "e5e36c1efa1c7d7f350ee94c220b58944a62c1d2": "The SVG shows a photo of fireworks and the Eiffel tower. It contains no text."
+   "80ff3d6a9f2de0b2b9f179a13d91d47ce8c9ab26": "The img textimage.jpg shows a sentence about the ACT Rules Format as an image of text. This is plain informational prose, and the presentation is not essential.",
+   "bf023941401d04f61ce739ee10fcc15f87d298a7": "The div has no text content, but the screenshot shows a sentence about the ACT Rules Format. So the sentence comes from a CSS background image of text, and that presentation is not essential.",
+   "e1d4ed7556dabfcfde47aaf4cd0861e0fdf585d9": "welcome.png shows the word 'Welcome' in stylized purple lettering. This is human language that works as a visible heading-style greeting, not pure decoration, logo text or an essential presentation, even though the alt text is empty.",
+   "e5e36c1efa1c7d7f350ee94c220b58944a62c1d2": "The SVG shows a small photo of fireworks over the Eiffel Tower, and the screenshot shows no text."
   },
   "ucwvc8": {
-   "0f73e7179e17f050380f0ea350d2551611820fd5": "textInPageLanguage and namesInPageLanguage are empty; the only visible text sits in a part with its own lang (en), which does not count here.",
-   "5f654ecf0b7a0af4d0ba120a5cd1db2761ffa79c": "lang is nl and the text in the page language is the Dutch phrase \"Hij ging met de kippen op stok\"; the English explanation carries its own lang.",
-   "61b97f487132c7aca3dd9787e9ff1454903d45fb": "lang is en, but the text in the page language is the Dutch phrase \"Hij ging met de kippen op stok\".",
-   "6616b9ffd712e7789c50b01da8420fd665786677": "lang is nl, but the text in the page language is an English sentence.",
-   "80e6225b051ac34c23c7c0ede7d28d426d1be084": "lang is fr and \"Paul put dire comment on tape\" is a grammatical French sentence (Paul could say how one types), despite looking like English.",
-   "864ccfb9bdb2c7f797602c5e4f25d1a0ad2aad7c": "lang is nl, but the only content read in the page language is the English image name \"Fireworks over Paris!\".",
-   "941efb7368e46b27b937d34b07fc4d41da01b002": "The html element has no lang attribute and the page has no text.",
-   "96785fb73282803fa4ca791ffdc0c3bc46b90702": "lang is en and the text in the page language is English prose about the ACT Rules Format.",
-   "a67210a4d3e4db840309518c1ec557459b709206": "lang is en and the name read in the page language, \"Fireworks over Paris\", is English; the Dutch text carries its own lang nl.",
-   "b1a2ce0c3435765e96d31a3262f1ed8c1d92f817": "lang is da (Danish), but the text in the page language is English prose.",
-   "b64d767d873269ff00966630e34ab198fc24368f": "No text or names fall in the page language; the Luxembourgish text carries its own lang lb.",
-   "c4eaf50df4fa37f931374c74ac369a018b780ec6": "lang is nl, but the name read in the page language is the English \"Fireworks over Paris\"; per the note, a name taken via aria-labelledby is read in the language of the element it names.",
-   "cd7898c9fcd7d06565cd55393310c2600ffc070f": "lang is EN (case-insensitive en) and the text in the page language is an English sentence.",
-   "dbc6a8459d78e618aab31e7051b4ce69b59c7f2f": "The html element has no lang attribute, and the only text carries its own lang en."
+   "0f73e7179e17f050380f0ea350d2551611820fd5": "textInPageLanguage and namesInPageLanguage are empty; all visible text sits in a part with its own lang (en), so no text is governed by the html lang.",
+   "5f654ecf0b7a0af4d0ba120a5cd1db2761ffa79c": "lang is nl and textInPageLanguage \"Hij ging met de kippen op stok\" is Dutch; the English explanation carries its own lang.",
+   "61b97f487132c7aca3dd9787e9ff1454903d45fb": "lang is en but textInPageLanguage \"Hij ging met de kippen op stok\" is Dutch, so the html lang does not match the text it governs.",
+   "6616b9ffd712e7789c50b01da8420fd665786677": "lang is nl but textInPageLanguage \"The Dutch word 'gelukkig' has no equivalent in English.\" is an English sentence.",
+   "80e6225b051ac34c23c7c0ede7d28d426d1be084": "lang is fr and \"Paul put dire comment on tape\" is a valid French sentence, so the declared language matches the text.",
+   "864ccfb9bdb2c7f797602c5e4f25d1a0ad2aad7c": "lang is nl but the only text in page language is the image name \"Fireworks over Paris!\", which is English and would be read out in Dutch.",
+   "941efb7368e46b27b937d34b07fc4d41da01b002": "There is no lang attribute and no text or names in page language; the screenshot is blank.",
+   "96785fb73282803fa4ca791ffdc0c3bc46b90702": "lang is en and textInPageLanguage is a long English paragraph about the ACT Rules Format.",
+   "a67210a4d3e4db840309518c1ec557459b709206": "lang is en and the name in page language \"Fireworks over Paris\" is English; the Dutch caption has its own lang nl.",
+   "b1a2ce0c3435765e96d31a3262f1ed8c1d92f817": "lang is da (Danish) but textInPageLanguage is a long English paragraph.",
+   "b64d767d873269ff00966630e34ab198fc24368f": "textInPageLanguage and namesInPageLanguage are empty; the Luxembourgish text has its own lang lb, so nothing is governed by the html lang.",
+   "c4eaf50df4fa37f931374c74ac369a018b780ec6": "lang is nl but the image name \"Fireworks over Paris\" in page language is English; the Dutch caption carries its own lang and does not count.",
+   "cd7898c9fcd7d06565cd55393310c2600ffc070f": "lang is EN (case-insensitive en) and textInPageLanguage is an English sentence.",
+   "dbc6a8459d78e618aab31e7051b4ce69b59c7f2f": "There is no lang attribute on html and no text in page language; all visible text has its own lang en."
   },
   "off6ek": {
-   "1aebc3e73c262d1417cfffd8c6e50cfb5fc37f82": "The page language is English and the only text, \"I love ACT rules!\", is English. There are no parts with a lang attribute.",
-   "39063a3b4d2872cbadefc9e252d0492ba44ff74f": "The page has no text in the page language and no parts with a lang attribute; the screenshot is blank.",
-   "53d05e6fdcc63ff61ef1e5ea8454eea318aa038a": "The span with lang=fr holds \"Paul put dire comment on tape\", which the page itself presents as a valid French sentence, so the lang matches. The rest of the text is English, matching pageLang en.",
-   "5532e66ea71ed1f352f9911e224cbf290c7cc8e6": "The div with lang=EN has no own text and its name \"Fireworks over Paris\" is English. The p with lang=FR holds \"Bonne année !\", which is French. Both match.",
-   "5b88bdc5f7d936eaa1fdd2f5f8fdd4022548d5ac": "The span is marked lang=fr but holds a Dutch phrase, as the surrounding text itself says.",
-   "61c507e0aab456cce20538400fc1067be37953a0": "The span with lang=en holds \"Paul put dire comment on tape\", which is a valid English sentence. The rest of the text is French, matching pageLang fr.",
-   "895a754e85f4fbc8e11cea52295381f41eb384ca": "The div has lang=fr, but its accessible name \"Fireworks over Paris\" is English. Per the note, a name taken with aria-labelledby is read in the language of the named element (fr), so the lang of #caption does not help.",
-   "9fa4aaa2575cccf2f83db23b8a66a584cee96486": "The only part with a lang attribute has no text and no names, and there is no text in the page language; the screenshot is blank.",
-   "cc8b4db7f82f4095bc010311b00c73091e427302": "The page language is English and the only text, \"I love ACT rules!\", is English. There are no parts with a lang attribute.",
-   "d00a83015b309b51bebfc2c85f62488daec3a5d1": "The p is marked lang=nl (Dutch) but its text \"Bonne année !\" is French.",
-   "df9260fddb4d08ca0669bea363828d089b36317b": "The p with lang=nl has the Dutch phrase as its own text, and its two spans with lang=en hold English text. textInPageLanguage is English, matching pageLang en.",
-   "ec40c0a032b11cabc03d71b6884ab9b85ee160ad": "The span with lang=nl holds the Dutch phrase, and the rest of the text is English, matching pageLang en.",
-   "ffcbd35493c91b4d8ee42c3a7fba9c2356144257": "The two spans are marked lang=fr but their text is English. The p is marked lang=en while its own text is the Dutch phrase."
+   "1aebc3e73c262d1417cfffd8c6e50cfb5fc37f82": "The page is lang=en and its only text, \"I love ACT rules!\", is English. No part carries a lang attribute and no foreign phrase appears.",
+   "39063a3b4d2872cbadefc9e252d0492ba44ff74f": "There are no parts with a lang attribute, textInPageLanguage is empty, and the screenshot shows a blank page.",
+   "53d05e6fdcc63ff61ef1e5ea8454eea318aa038a": "The span lang=fr holds \"Paul put dire comment on tape\", which the page itself presents as a French sentence (it is valid French as well as English), so fr matches. The surrounding text is English, as the page language says.",
+   "5532e66ea71ed1f352f9911e224cbf290c7cc8e6": "The div lang=EN contributes only the image name \"Fireworks over Paris\", which is English. The inner p lang=FR holds the French \"Bonne année !\". Both lang values match their text.",
+   "5b88bdc5f7d936eaa1fdd2f5f8fdd4022548d5ac": "The span is marked lang=fr, but its text \"Hij ging met de kippen op stok\" is Dutch, so the lang attribute does not match the language of the text.",
+   "61c507e0aab456cce20538400fc1067be37953a0": "The span lang=en holds \"Paul put dire comment on tape\", which the page presents as an English sentence (it is valid English as well as French), so en matches. The surrounding text is French, as the page language says.",
+   "895a754e85f4fbc8e11cea52295381f41eb384ca": "The div is lang=fr, but its name \"Fireworks over Paris\" is English text taken through aria-labelledby. Per the note, that name is read in the div's language, French, so the language does not match.",
+   "9fa4aaa2575cccf2f83db23b8a66a584cee96486": "The only part with a lang attribute (lang=invalid) has no text and no names, and textInPageLanguage is empty, so there is no text whose language could be checked.",
+   "cc8b4db7f82f4095bc010311b00c73091e427302": "The page is lang=en and its only text, \"I love ACT rules!\", is English. There are no parts with a lang attribute and no foreign phrase.",
+   "d00a83015b309b51bebfc2c85f62488daec3a5d1": "The p is marked lang=nl, but its text \"Bonne année !\" is French. The div lang=fr also supplies the English image name \"Fireworks over Paris\".",
+   "df9260fddb4d08ca0669bea363828d089b36317b": "The p lang=nl's own text is the Dutch phrase \"Hij ging met de kippen op stok\", and the two spans lang=en hold English text. The page text \"Dutch idioms and their English meaning.\" is English, matching the page lang en.",
+   "ec40c0a032b11cabc03d71b6884ab9b85ee160ad": "The span lang=nl holds the Dutch phrase \"Hij ging met de kippen op stok\". The rest of the text is English, matching the page lang en.",
+   "ffcbd35493c91b4d8ee42c3a7fba9c2356144257": "The p is marked lang=en, but its own text is the Dutch phrase \"Hij ging met de kippen op stok\". The two spans are marked lang=fr but contain English text."
   },
   "36b590": {
-   "34b98eee090db39d3c703d360e3b8c49d9b8acfa": "The visible message, which is not hidden from assistive technology, names the fields in error (Name and color) and says what is wrong (they are empty). Both are marked required on the form.",
-   "3bb6b76d2dd823e02cace7c6be2a7ebe535d1d97": "The visible message does not say which of the two fields (Age, Name) is wrong or what is wrong with it.",
-   "a51e05dc7b64d927ff25bc493bb0aa069c963d29": "The message names the age field but only says the value is invalid, not what is wrong with it, so the UNSURE WHEN condition applies.",
-   "ac63f6ffcb1831a5614e525627822e7a6f15343d": "The page has no form fields and no error messages; the screenshot shows only a paragraph.",
-   "baa48e5f5a149f6d4d8038b693477ec94176d5a0": "The evidence lists no error messages, and the screenshot shows only a filter field with help text, not an error.",
-   "d7863608ff2aab99c43663cb3701c65c28b75c23": "The form has two Name fields and two Address fields (Shipping and Billing), and the message does not say which group's fields must be filled, so the field in error is not identified.",
-   "ddcd6a3065a711139251df4ab4777ae096856c58": "The message is visible but hidden from assistive technology, so assistive technology users are not told the error in text.",
-   "e2cc934a42be5a597106214fa0fbcefd6ceac599": "The visible message, which is not hidden from assistive technology, names the age field and says what is wrong (it must be at least 1).",
-   "e76345ab4164567a24c0dc9dece56cee1794dc0c": "A message exists but is not shown (visible false), even though the field holds 0, so it cannot be told whether an error is going unreported."
+   "34b98eee090db39d3c703d360e3b8c49d9b8acfa": "The visible error message, which is not hidden from assistive technology, names the Name and color fields and says they cannot be empty. Both fields are clearly labeled as required in the screenshot.",
+   "3bb6b76d2dd823e02cace7c6be2a7ebe535d1d97": "The visible message 'Please fill the field correctly.' does not say which field is wrong (the form has both Age and Name), and it does not say what is wrong.",
+   "a51e05dc7b64d927ff25bc493bb0aa069c963d29": "The message 'Invalid value for age.' names the field, but it only says the value is invalid and not what is wrong with it. UNSURE WHEN covers exactly this.",
+   "ac63f6ffcb1831a5614e525627822e7a6f15343d": "The page has no form fields and no error messages. The screenshot shows only a paragraph.",
+   "baa48e5f5a149f6d4d8038b693477ec94176d5a0": "There are no error messages. The page shows a product filter field with a hint text, and no error has occurred.",
+   "d7863608ff2aab99c43663cb3701c65c28b75c23": "The message says 'Please fill Name. Please fill Address', but the form has two Name fields and two Address fields (Shipping and Billing). The message does not say which ones are in error, so the field in error is not identified.",
+   "ddcd6a3065a711139251df4ab4777ae096856c58": "The message 'Invalid value for age. Age must be at least 1.' is visible but marked hiddenFromAssistiveTech true, so assistive technology users are not told the error in text.",
+   "e2cc934a42be5a597106214fa0fbcefd6ceac599": "The visible message, which is exposed to assistive technology, names the age field and explains the problem ('Age must be at least 1'). It sits next to the Age (years) input, which holds 0.",
+   "e76345ab4164567a24c0dc9dece56cee1794dc0c": "The error message exists but is not shown (visible false), and the screenshot shows no message even though the age field holds 0. It cannot be told whether an error goes unreported or has not been triggered yet."
   },
   "aizyf1": {
-   "2eb4856e68c4cf8b3ed55f7d34b08ad4ae8b3fdd": "The single script link's text 'See description of the product.' states its destination, the product description on the page (#desc). No other links share its text.",
-   "474db50232349ade7714e41c88af801d1f1e378b": "The SVG link text 'Go to the main content.' names its destination (#main), which the screenshot shows as the main content. It is the only link.",
-   "771c36b9967faec9926af86041d834b4a108a52e": "The link text 'this product' does not say that the link leads to the product description. Only the surrounding sentence 'See the description of' says that, and surrounding context does not count.",
-   "9863e3ea603a1bdde28e5b94f8675579e33a16d7": "The link text 'Go to the main content' names its in-page destination #main. It is the only link.",
-   "afcf56e62d62b8f69b4a2881475f625a1ed7ecf9": "The evidence lists no links and the screenshot is blank.",
-   "b130285915a8ca42926a11553a5791f44b65d487": "The link texts 'HTML', 'EPUB' and 'Plain text' give only a format. They do not name the work (Ulysses), which is known only from the enclosing list item, and surrounding context does not count.",
-   "b2a671d96ac510ccc6e34dd58a141d13bb196508": "The link text 'More' is generic and does not say where the link goes (#desc, the product description).",
-   "bf3ba787eb7a6819ea1a6adccdfd1f30842ed788": "The script link's text 'More' is generic and does not say that it goes to the main content (#main).",
-   "c7661d61606728f898297f6e69f68af3d5b6c6d0": "The link text 'See the description of this product.' states its destination, the product description (#desc). It is the only link.",
-   "ca563b842b32b8fc79ac872f8fc4e799fcf76072": "The evidence lists no links. The screenshot shows only the text 'placeholder'.",
-   "e64416f9e9792cd76b77ee209a26269d47c3ff97": "The link text 'Web Accessibility Initiative (WAI)' names its destination, https://www.w3.org/WAI. It is the only link.",
-   "e6a7c924092d2351c3a5b4361ccde7917ad23c66": "The link text 'Go' does not say where the link goes (#main, the main content)."
+   "2eb4856e68c4cf8b3ed55f7d34b08ad4ae8b3fdd": "The only link, \"See description of the product.\", names its destination (the product description at #desc) on its own.",
+   "474db50232349ade7714e41c88af801d1f1e378b": "The SVG link text \"Go to the main content.\" names its destination (#main) on its own.",
+   "771c36b9967faec9926af86041d834b4a108a52e": "The link text \"this product\" does not say that it leads to the product description. Only the surrounding sentence says that, and surrounding context does not count.",
+   "9863e3ea603a1bdde28e5b94f8675579e33a16d7": "The link's accessible name \"Go to the main content\" names its destination (#main) on its own.",
+   "afcf56e62d62b8f69b4a2881475f625a1ed7ecf9": "The evidence lists no links, and the screenshot shows an empty page.",
+   "b130285915a8ca42926a11553a5791f44b65d487": "The link texts \"HTML\", \"EPUB\" and \"Plain text\" give only a format and do not say which work they lead to. The book title \"Ulysses\" appears only in the surrounding list item, which does not count.",
+   "b2a671d96ac510ccc6e34dd58a141d13bb196508": "The link text \"More\" is generic and does not say what the destination (#desc) contains.",
+   "bf3ba787eb7a6819ea1a6adccdfd1f30842ed788": "The script link text \"More\" is generic and does not say that it leads to the main content (#main).",
+   "c7661d61606728f898297f6e69f68af3d5b6c6d0": "The link text \"See the description of this product.\" names its destination (the description at #desc) on its own.",
+   "ca563b842b32b8fc79ac872f8fc4e799fcf76072": "The evidence lists no links, and the screenshot shows only the word \"placeholder\".",
+   "e64416f9e9792cd76b77ee209a26269d47c3ff97": "The link text \"Web Accessibility Initiative (WAI)\" names its destination, https://www.w3.org/WAI, on its own.",
+   "e6a7c924092d2351c3a5b4361ccde7917ad23c66": "The link text \"Go\" does not say where the link leads. Its target is the main content (#main), which the text never mentions."
   },
   "5effbb": {
-   "2eb4856e68c4cf8b3ed55f7d34b08ad4ae8b3fdd": "The link text 'See description of the product.' itself states the purpose, and there is only one link.",
-   "43730455b69439980b95151be477ca594e0d7556": "The link texts 'HTML', 'EPUB' and 'Plain text' have no qualifying context (context, parentListItem, tableHeaders, describedBy, headingBefore are all null). The bold 'Ulysses' is in a separate element and does not count, so the text alone does not say what is being offered.",
-   "45d884e81c4ef8234cfbd85d259dd6a64685c9d2": "The link text 'Download' with its only associated header 'Books' does not identify what is downloaded. 'Ulysses' is in another cell and is not an associated header, so it does not count.",
-   "474db50232349ade7714e41c88af801d1f1e378b": "The SVG link's name 'Go to the main content.' identifies its purpose.",
-   "4e89fcc7903980482fe12350f864ca75963d6efd": "'Applicability' and 'Expectation' get context from describedBy and the preceding heading 'Button has accessible name', which together identify the destinations. The two links have different text.",
-   "771c36b9967faec9926af86041d834b4a108a52e": "The link 'this product' sits in the sentence 'See the description of this product.', which identifies its purpose.",
-   "9863e3ea603a1bdde28e5b94f8675579e33a16d7": "The link name 'Go to the main content' identifies its purpose.",
-   "98f0638a038a244b0bde70ff316cde1be7ce9a3b": "The link text 'Workshop' has no qualifying context. The describing sentence is in another paragraph and does not count, and 'Workshop' alone does not identify which workshop or what the destination offers.",
-   "a1e9ff296f0728e180aeb920beacb26bf88ddb12": "Each format link has the associated table header 'Ulysses', so 'HTML', 'EPUB' and 'Plain text' identify the book and format.",
-   "afcf56e62d62b8f69b4a2881475f625a1ed7ecf9": "The evidence lists no links, and the screenshot is blank.",
-   "b130285915a8ca42926a11553a5791f44b65d487": "Each format link has the parent list item 'Ulysses', which together with the link text identifies the destination.",
-   "b2a671d96ac510ccc6e34dd58a141d13bb196508": "The generic link text 'More' has no qualifying context. The paragraph below it is separate and does not count.",
-   "bf3ba787eb7a6819ea1a6adccdfd1f30842ed788": "The script link 'More' is generic and has no qualifying context, so its purpose cannot be determined.",
-   "c7661d61606728f898297f6e69f68af3d5b6c6d0": "The link text 'See the description of this product.' identifies its purpose.",
-   "ca563b842b32b8fc79ac872f8fc4e799fcf76072": "The evidence lists no links, and the screenshot shows only the text 'placeholder'.",
-   "e4f70ef2843c6239d0bebe46b97a682bd901e749": "Each link has cell context, 'Download Ulysses in HTML' and 'Download Ulysses in EPUB', which identifies the destination.",
-   "e64416f9e9792cd76b77ee209a26269d47c3ff97": "The link text 'Web Accessibility Initiative (WAI)' identifies the destination.",
-   "e6a7c924092d2351c3a5b4361ccde7917ad23c66": "The SVG link's name 'Go' has no qualifying context and does not say where it goes. The main content text below is not context."
+   "2eb4856e68c4cf8b3ed55f7d34b08ad4ae8b3fdd": "The link text \"See description of the product.\" states its purpose by itself, and it points to the #desc description on the same page.",
+   "43730455b69439980b95151be477ca594e0d7556": "The links \"HTML\", \"EPUB\" and \"Plain text\" have no context, parentListItem, tableHeaders, describedBy or headingBefore. On their own they do not say which work is being offered. The bold \"Ulysses\" is in a separate element and does not count as context.",
+   "45d884e81c4ef8234cfbd85d259dd6a64685c9d2": "The link text \"Download\" is combined only with the table header \"Books\". That does not identify which book is downloaded, because \"Ulysses\" is a plain cell and not an associated header.",
+   "474db50232349ade7714e41c88af801d1f1e378b": "The link text \"Go to the main content.\" identifies the in-page destination #main, and the screenshot shows the main content.",
+   "4e89fcc7903980482fe12350f864ca75963d6efd": "\"Applicability\" and \"Expectation\", read with the heading before them and the describedBy text \"Button has accessible name\", identify sections of that rule. The two links have different text.",
+   "771c36b9967faec9926af86041d834b4a108a52e": "The link \"this product\" sits in the sentence \"See the description of this product.\", which identifies the destination as the product description.",
+   "9863e3ea603a1bdde28e5b94f8675579e33a16d7": "The link text \"Go to the main content\" identifies the in-page target #main.",
+   "98f0638a038a244b0bde70ff316cde1be7ce9a3b": "The link text \"Workshop\" has no counted context, because the describing sentence is in another paragraph. On its own it does not identify which workshop or document it leads to.",
+   "a1e9ff296f0728e180aeb920beacb26bf88ddb12": "Each format link (\"HTML\", \"EPUB\", \"Plain text\") has the associated table header \"Ulysses\". Together they identify the book and the format.",
+   "afcf56e62d62b8f69b4a2881475f625a1ed7ecf9": "The page has no links, and the screenshot is blank.",
+   "b130285915a8ca42926a11553a5791f44b65d487": "Each format link has the parent list item \"Ulysses\". Together they identify the book and the format.",
+   "b2a671d96ac510ccc6e34dd58a141d13bb196508": "The link text \"More\" is generic and has no counted context, so its destination or purpose cannot be determined.",
+   "bf3ba787eb7a6819ea1a6adccdfd1f30842ed788": "The script link \"More\" is generic and has no counted context. Its purpose (going to #main) cannot be determined from its text.",
+   "c7661d61606728f898297f6e69f68af3d5b6c6d0": "The link text \"See the description of this product.\" identifies its purpose as the in-page product description.",
+   "ca563b842b32b8fc79ac872f8fc4e799fcf76072": "The page has no links. The screenshot shows only the text \"placeholder\".",
+   "e4f70ef2843c6239d0bebe46b97a682bd901e749": "Each link's cell text, \"Download Ulysses in HTML\" or \"Download Ulysses in EPUB\", identifies the book and the format.",
+   "e64416f9e9792cd76b77ee209a26269d47c3ff97": "The link text \"Web Accessibility Initiative (WAI)\" names its destination by itself.",
+   "e6a7c924092d2351c3a5b4361ccde7917ad23c66": "The link text \"Go\" has no counted context and does not say where it goes or what it does."
   },
   "fd3a94": {
-   "0b01e772dff47d4fd971ca4cfda2a9810843c10a": "Two 'Contact Us' links with the same (null) context lead to different ways of contacting: one destination offers chat, the other a phone number.",
+   "0b01e772dff47d4fd971ca4cfda2a9810843c10a": "Two 'Contact Us' links with the same (null) context lead to different contact methods: one destination offers chat, the other a phone number.",
    "0c9cee5afaadc35a08ce533448f02b50d6526eda": "Both 'ACT rules' links have the same url, so they go to the same place, and the text names the destination.",
-   "1379913f0770843f89d37ceaad3a63e36f07924e": "Same text and same context, but one destination is a university welcome page with no contact information and the other is a redirect notice page with no content whose finalUrl stays its own.",
-   "19d5c2888e4434b3e0fb2d9ea5818808e8380422": "Both 'Contact us' destinations give the identical content with the same phone number.",
-   "228c0a3d78557fb48a855d6733d50848a86f0d62": "Two 'ACT rules' links in the same paragraph go to different URLs, but there are no destination entries, so whether they give the same thing cannot be told.",
-   "3d342b4c04e69cdfaa26d6258275ec9807903d56": "Both 'Contact us' links have the same url, and the text together with its list-item context identifies the purpose.",
-   "4902c330569df88302c98581dcd6c1a449e72783": "The links have different texts ('Reach out', 'Contact us') that each name a contact purpose, and both go to the same url.",
-   "547d69dca1d88658ee7036136b8cd29e05a28823": "The page has no links.",
-   "58087cbeb108ebf723ffc232c9996123a6eb168b": "The 'Read more' links have different sentence contexts ('about the W3C WAI', 'about the W3C internationalization') that identify each destination.",
-   "7ebe961dbb4fb0e259fc3bc98a8f048170b063af": "Two 'Contact Us' links with the same context lead to a chat page and a phone page, which are different ways of contacting.",
-   "8dc58c481c594488a331cd267974a324b97c9c98": "The two 'ACT rules' links have null context (the labels are in other paragraphs, which do not count) and different URLs, and there are no destination entries to compare.",
-   "8e6c190e0d2ba8f37707910bd1b984b6885ab548": "The destinations are different URLs but give identical content with the same phone number.",
-   "91abed1247fb6c9314457a6738343493056fe3bb": "The two 'About us' destinations have identical title, heading and content.",
-   "9abd9bcfa7c5eb5000df1bd7e72440c6233566a5": "The second 'ACT rules' link is hidden from assistive technology, so it does not count, and the remaining link's text names its destination.",
-   "9ceacbea5df44a14dc17df2089edb134f22decd3": "Both 'contact us' links sit in the same sentence and so share context, yet one leads to chat and the other to a phone page.",
+   "1379913f0770843f89d37ceaad3a63e36f07924e": "Two 'Contact Us' links share context; one destination is a 'website under construction' page and the other shows only a 'Redirecting' title with empty content while its finalUrl stays its own, so the destinations do not give the same thing.",
+   "19d5c2888e4434b3e0fb2d9ea5818808e8380422": "Both 'Contact us' destinations have identical title, heading and content with the same phone number.",
+   "228c0a3d78557fb48a855d6733d50848a86f0d62": "Two 'ACT rules' links in the same paragraph go to different URLs, but there are no destination entries to tell whether they give the same thing.",
+   "3d342b4c04e69cdfaa26d6258275ec9807903d56": "Both 'Contact us' links have the same url, and their list-item contexts describe the purpose.",
+   "4902c330569df88302c98581dcd6c1a449e72783": "The links have different text and point to the same contact page; each text identifies its purpose.",
+   "547d69dca1d88658ee7036136b8cd29e05a28823": "The evidence lists no links on the page.",
+   "58087cbeb108ebf723ffc232c9996123a6eb168b": "The generic 'Read more' links are distinguished by their own sentence context ('about the W3C WAI' vs 'about the W3C internationalization').",
+   "7ebe961dbb4fb0e259fc3bc98a8f048170b063af": "Two 'Contact Us' links with the same context lead to different ways of contacting: chat at one destination, phone at the other.",
+   "8dc58c481c594488a331cd267974a324b97c9c98": "Two 'ACT rules' links with null context go to different URLs, and there are no destination entries; text in other paragraphs does not count as context.",
+   "8e6c190e0d2ba8f37707910bd1b984b6885ab548": "Both 'Contact us' destinations show identical title, heading and phone number.",
+   "91abed1247fb6c9314457a6738343493056fe3bb": "Both 'About us' destinations have identical title, heading and content.",
+   "9abd9bcfa7c5eb5000df1bd7e72440c6233566a5": "The second 'ACT rules' link is hidden from assistive technology and does not count, so no same-text conflict remains and the text names the destination.",
+   "9ceacbea5df44a14dc17df2089edb134f22decd3": "Two 'contact us' links in the same sentence share context and lead to chat at one destination and phone at the other.",
    "a799c111fc2dd2b2e6dade9bf227790d8cb33f68": "Both 'Contact us' links have the same url, so they go to the same place.",
-   "b55973d2f813b2fa7d0841202c13f65e41ca8823": "Both 'Call us' destinations give the same phone number (541) 754-3010, and the second only adds more information.",
-   "c6927fede2d5da439b2d346f39d2ec8980212b31": "Both 'About us' links have the same url.",
-   "dddcd76a61f61fa6652f847b66cd77fdcf7724cf": "Two script links named 'Contact Us' with the same context navigate to a chat page and a phone page, which are different ways of contacting.",
-   "e0d32d9583b2b545ca76295cff78e016a44854b6": "The second link redirects to the same final page as the first, and both destinations are identical.",
-   "ea07736554f372e47c098f3cb946d0bbbbd22d82": "The page has no links. The 'Contact Us' text is plain text.",
-   "ef75d42424140b163d7939aacc6a80c8dbc8816a": "Both 'Contact Us' links have the same heading before ('Contact us:') but lead to a chat page and a phone page.",
-   "f92350be3a294ad1a41de6d7202f09bdd4e5d6c0": "Two 'Contact Us' links with the same (null) context lead to a chat page and a phone page.",
-   "fb1e5016cd1630a2839dc7d70d503babd2ccfefc": "Both 'My university' script links have the same url, so they go to the same place."
+   "b55973d2f813b2fa7d0841202c13f65e41ca8823": "Both 'Call us' destinations give the same phone number (541) 754-3010; the second only adds extra contact details.",
+   "c6927fede2d5da439b2d346f39d2ec8980212b31": "Both 'About us' links have the same url, so they go to the same place.",
+   "dddcd76a61f61fa6652f847b66cd77fdcf7724cf": "Two script-driven 'Contact Us' links with null context lead to chat at one destination and phone at the other.",
+   "e0d32d9583b2b545ca76295cff78e016a44854b6": "The redirect link ends at the same finalUrl and the destinations' content is identical.",
+   "ea07736554f372e47c098f3cb946d0bbbbd22d82": "The evidence lists no links counted for this page.",
+   "ef75d42424140b163d7939aacc6a80c8dbc8816a": "Two 'Contact Us' links under the same heading 'Contact us:' lead to chat at one destination and phone at the other.",
+   "f92350be3a294ad1a41de6d7202f09bdd4e5d6c0": "Two 'Contact Us' links with null context lead to chat at one destination and phone at the other.",
+   "fb1e5016cd1630a2839dc7d70d503babd2ccfefc": "Both script 'My university' links have the same url from onclick, so they go to the same place."
   },
   "b20e66": {
-   "11e8780590560ae2acdf79d708b541ca0666def5": "Both \"Call us\" links lead to pages giving the same phone number (541) 754-3010; the second page only adds extra contact details, which does not change what the link text names.",
-   "1e657a8e23e1ec1f52032bc68d5403cea50bc003": "Both SVG \"ACT rules\" links have the same url https://act-rules.github.io/, so they go to the same place, and the text names the destination.",
-   "2283add5996728d458e4b6a7376071b354744a19": "The evidence lists one \"Contact us\" link, but the screenshot shows a second \"Contact us\" link (\"from the shadow\") whose url and destination are not in the material, so whether same-text links lead to the same thing cannot be told.",
-   "2594532c9868b1b639214e54380a2e9b2f91243b": "The two \"Contact us\" links go to different URLs whose destinations have identical title, heading and main content, so the user gets the same thing at both.",
-   "2bb9bd2d4cc0781427cb9ebaed949695a016afc0": "The two \"Contact us\" links lead to contact pages with different phone numbers, (541) 754-3010 versus (541) 754-3011, so they give the user different facts.",
-   "39078d73e0c274100c3518259a3e30fe52ecd3b3": "Both \"Link text\" spans navigate by onclick to the same url index.html, so they go to the same place.",
-   "3a84bd09a817b707c44e3b8af1f710e5a5f41f98": "The second link redirects and its finalUrl is the same index.html as the first; title, heading and main content are identical.",
-   "45ef0c588326ff9dc7efc883da3b651163384032": "The links have different texts (\"Reach out\", \"Contact us\"), so no same-text comparison applies, and each text indicates a contact destination.",
-   "4b5fcfab90a85fabcfffb143e0c886236f360d6c": "Both \"Contact us\" destinations (page1, page3) have identical title, heading and content with the same phone number.",
-   "547d69dca1d88658ee7036136b8cd29e05a28823": "The evidence lists no links; the screenshot shows only plain \"Link text\".",
-   "578b693f3a1818b17b0bd678b75750e2824dff09": "The two \"Link text\" script links lead to contact pages with different phone numbers, so same-text links give different facts.",
-   "6f97807f5525832037d676099a26cde32e519776": "Both \"Contact us\" destinations (about and careers) have identical content with the same phone number.",
-   "71d6745fb37e3348784179c751be9af0b997fa5b": "The two \"ACT rules\" links go to different URLs (act-rules.github.io and w3.org/community/act-r/) and there are no destination entries, so what they lead to cannot be compared.",
-   "9ccf7853c269dfcc3832333ee3785257fa7b9018": "Both \"Contact us\" links have the same url index.html, so they go to the same place.",
-   "a67cf3bac5c43ae2c280736f9c86f57457c35537": "The second \"Contact us\" destination stays at its own finalUrl redirect1.html with title \"Redirecting to another page\" and no content, while the first gives the university page, so they do not give the user the same thing.",
-   "a9c292b40ed314545cf73b58a2496f47a268592e": "The two SVG \"ACT rules\" links go to different URLs and there are no destination entries, so their destinations cannot be compared.",
-   "b9f1dad8a8d15e046de4628e8d4e29d31b950048": "Both \"ACT rules\" links (HTML and SVG) have the same url https://act-rules.github.io/.",
-   "bf3cbb86a637d04ffea4fd63bb2430b639ebcdca": "The evidence lists no links; the screenshot shows only plain text \"Contact Us Contact Us\".",
-   "d6b244548c375ed83a8f3fb60193ed66442e7c68": "The two \"Contact us\" urls differ only by a trailing slash, so they are not the same url, and there are no destination entries to confirm they give the same thing.",
-   "e339e9e7b77f88ce8041dba8e672a618f515df84": "The evidence lists only the top-level \"Contact us\" link, but the screenshot shows another \"Contact us\" link inside an iframe whose destination is not in the material.",
-   "f34241fb3e5b4e23fa3813f2f29ddb7227a79c65": "The two \"ACT rules\" links go to different URLs and there are no destination entries, so their destinations cannot be compared."
+   "11e8780590560ae2acdf79d708b541ca0666def5": "Both 'Call us' links lead to pages that give the same phone number (541) 754-3010; the second page only adds email and fax.",
+   "1e657a8e23e1ec1f52032bc68d5403cea50bc003": "Both 'ACT rules' links in the SVG have the same url https://act-rules.github.io/, and the text names that destination.",
+   "2283add5996728d458e4b6a7376071b354744a19": "The screenshot shows a second 'Contact us' link (from the shadow DOM), but the evidence lists only one link, so the second link's destination is unknown and cannot be compared.",
+   "2594532c9868b1b639214e54380a2e9b2f91243b": "The two 'Contact us' links go to different URLs whose destinations have identical title, heading and main content.",
+   "2bb9bd2d4cc0781427cb9ebaed949695a016afc0": "The two 'Contact us' links lead to pages that give different phone numbers: (541) 754-3010 and (541) 754-3011.",
+   "39078d73e0c274100c3518259a3e30fe52ecd3b3": "The links' text is the placeholder 'Link text', which says nothing about where they go (index.html, 'My University'), so their destination cannot be determined from the text alone.",
+   "3a84bd09a817b707c44e3b8af1f710e5a5f41f98": "The second 'Contact us' link redirects to index.html, the same final URL and identical content as the first link's destination.",
+   "45ef0c588326ff9dc7efc883da3b651163384032": "'Reach out' and 'Contact us' both name a contact destination and both point to about/contact.html; no two links share the same text.",
+   "4b5fcfab90a85fabcfffb143e0c886236f360d6c": "The two 'Contact us' links go to page1.html and page3.html, which have identical content giving the same phone number.",
+   "547d69dca1d88658ee7036136b8cd29e05a28823": "The evidence lists no links, and the screenshot shows only plain text 'Link text'.",
+   "578b693f3a1818b17b0bd678b75750e2824dff09": "The two 'Link text' links lead to pages that give different phone numbers ((541) 754-3010 vs (541) 754-3011), and the text itself does not describe the destination.",
+   "6f97807f5525832037d676099a26cde32e519776": "The two 'Contact us' links go to about/contact.html and careers/contact.html, which have identical content with the same phone number.",
+   "71d6745fb37e3348784179c751be9af0b997fa5b": "The two 'ACT rules' links point to different URLs (act-rules.github.io and w3.org/community/act-r/), and the evidence has no destination entry for either, so their content cannot be compared.",
+   "9ccf7853c269dfcc3832333ee3785257fa7b9018": "Both 'Contact us' links have the same url, index.html, with no fragment.",
+   "a67cf3bac5c43ae2c280736f9c86f57457c35537": "The second 'Contact us' link leads to redirect1.html, which shows only the title 'Redirecting to another page' with empty content while its finalUrl stays its own, unlike the first link's destination.",
+   "a9c292b40ed314545cf73b58a2496f47a268592e": "The two SVG 'ACT rules' links point to different URLs, and the evidence has no destination entry for either, so their content cannot be compared.",
+   "b9f1dad8a8d15e046de4628e8d4e29d31b950048": "The HTML and SVG 'ACT rules' links have the same url https://act-rules.github.io/.",
+   "bf3cbb86a637d04ffea4fd63bb2430b639ebcdca": "The evidence lists no links; the screenshot shows 'Contact Us' only as plain text.",
+   "d6b244548c375ed83a8f3fb60193ed66442e7c68": "The two 'Contact us' links have URLs that differ only by a trailing slash. They were not opened and there is no destination entry, so the evidence does not show whether they lead to the same content.",
+   "e339e9e7b77f88ce8041dba8e672a618f515df84": "The screenshot shows a second 'Contact us' link inside an iframe, but the evidence lists only the top-level link, so the iframe link's destination is unknown.",
+   "f34241fb3e5b4e23fa3813f2f29ddb7227a79c65": "The two 'ACT rules' links point to different URLs, and the evidence has no destination entry for either, so their content cannot be compared."
   },
   "cc0f0a": {
-   "081e784ed9c1c5f96f02cf04c07b7d861cf3f9af": "The date field #dob is labelled \"Date of birth:\", which matches a date input named dob, and the screenshot shows the label right beside the field.",
-   "181fba1970041478bf4466ea3e16cb82178404d1": "The text field named fname is labelled \"First name:\", and the screenshot shows that label directly above the field.",
-   "1a9ad651245309194777d426823bbd4ad9aade7a": "#fname is labelled \"First name:\", which describes the field's purpose. The label is visible next to the field.",
-   "1d7c2f68ba65c3d81cb8a858f52be30d48a296c3": "The evidence lists no headings and no labelled fields, and the screenshot shows only the text \"First name:\" with no form field.",
-   "1e52060759a535934176a5a981446066aad6b31f": "A text field named fname is labelled \"Menu\". That word does not describe what the user should type, so the field's purpose is unclear.",
-   "2f1d964151ff5269a6027371956ee3b4a4a23fe7": "The accessible label is \"Go Search\" but only \"Go\" is visible, as the text on a button. \"Go\" alone does not tell sighted users that the field is a search box.",
-   "39a5a085f5d5455d67ba73e192d936b2fc9b366e": "The text field named fname is labelled \"First name:\", and the label is visible above the field.",
-   "3ee841b7513a315f4f5161893d1333386f0f1d21": "The date-of-birth field is labelled only \"Info:\", which does not say what date to enter, so its purpose is unclear.",
-   "649946098faf6f36b8232ea74fc3bae3cf8997e7": "The two fieldsets both use the labels \"Name:\" and \"Street:\". Only the offscreen headings \"Shipping address\" and \"Billing address\" tell them apart, and the screenshot shows no visible distinction, so sighted users cannot tell which group is which.",
-   "6b256544fb761a04ec863859b1fe5a5c84d096af": "#fname is labelled \"First name:\", which matches the field, and the label is visible.",
-   "886f79117b8bf284c124c689233842e81b7cf2e9": "#shipping-name is labelled \"Shipping Name\", and the screenshot shows \"Shipping\" and \"Name\" above the field, which tells what the field is for.",
-   "9b967559ff2691dc30436766f53feea55447b348": "A text field named fname is labelled \"Menu\", which does not describe what should be entered.",
-   "a83b1482ac89fb3906b839092f6118525d868967": "visibleLabel is empty for the only labelled field, and FAIL WHEN says such a label is not judged here. There are no headings.",
-   "b0b11b83ebfd0d8ce9d2261ad4efe2a738fa670b": "The fields share the labels \"Name\" and \"Street\", but the visible h2 headings \"Shipping\" and \"Billing\" sit right before each group and tell them apart. Each heading matches the fields that follow it.",
-   "e3debccdca560d85dc223b86e9355db89b505350": "The text field is labelled \"First name:\", and the screenshot shows that label, which describes the field's purpose.",
-   "fa5104f9bd07fe52813d7e511c3cc87c4c1cf232": "A text field named fname is labelled \"Menu\", which does not say what the field is for."
+   "081e784ed9c1c5f96f02cf04c07b7d861cf3f9af": "The date field is labeled \"Date of birth:\", which matches its type and name (dob), and the label is visible next to it in the screenshot.",
+   "181fba1970041478bf4466ea3e16cb82178404d1": "The text field is labeled \"First name:\", which matches its name fname, and the label is visible above it in the screenshot.",
+   "1a9ad651245309194777d426823bbd4ad9aade7a": "The text field is labeled \"First name:\", which matches its name fname, and the label is visible beside it.",
+   "1d7c2f68ba65c3d81cb8a858f52be30d48a296c3": "The evidence lists no headings and no labeled fields. The screenshot shows only the text \"First name:\" with no form field.",
+   "1e52060759a535934176a5a981446066aad6b31f": "A text field named fname is labeled \"Menu\". That label does not describe what the field is for.",
+   "2f1d964151ff5269a6027371956ee3b4a4a23fe7": "The label is \"Go Search\" but only \"Go\" is visible (the button). \"Go\" alone does not tell a sighted user that the text field is for search terms.",
+   "39a5a085f5d5455d67ba73e192d936b2fc9b366e": "The text field is labeled \"First name:\", which matches its name fname, and the label is visible above it.",
+   "3ee841b7513a315f4f5161893d1333386f0f1d21": "A date-of-birth field (name dob, type date) is labeled only \"Info:\". The label is too vague to say what the field is for.",
+   "649946098faf6f36b8232ea74fc3bae3cf8997e7": "Two sets of fields share the labels \"Name:\" and \"Street:\". The only text that tells them apart is the Shipping/Billing headings, which are offscreen and appear only in nearbyHiddenText, so sighted users cannot tell the sets apart. The screenshot confirms this.",
+   "6b256544fb761a04ec863859b1fe5a5c84d096af": "The text field is labeled \"First name:\", which matches its name fname, and the label is visible beside it.",
+   "886f79117b8bf284c124c689233842e81b7cf2e9": "The field is labeled \"Shipping Name\", and the screenshot shows \"Shipping\" and \"Name\" next to it. The label describes the field's purpose.",
+   "9b967559ff2691dc30436766f53feea55447b348": "A text field named fname is labeled \"Menu\". That label does not describe what the field is for.",
+   "a83b1482ac89fb3906b839092f6118525d868967": "The only label has an empty visibleLabel. By the rule, a label with no visible part is not judged here, and there are no headings.",
+   "b0b11b83ebfd0d8ce9d2261ad4efe2a738fa670b": "The visible \"Shipping\" and \"Billing\" headings are each followed by Name and Street fields. The headings match what follows and tell the two field sets apart for every user.",
+   "e3debccdca560d85dc223b86e9355db89b505350": "The text field's label \"First name:\" clearly says what the field is for, and nothing in the evidence conflicts with it.",
+   "fa5104f9bd07fe52813d7e511c3cc87c4c1cf232": "A text field named fname is labeled \"Menu\", shown above the field in the screenshot. The label does not describe what the field is for."
   },
   "c3232f": {
-   "0f884e5935b0e6b1bd809d550738772e32f439c5": "The paragraph before the video matches the burned-in captions seen in the frames, but the page does not say that the text describes the video or that the video is an alternative to the text.",
-   "2e9bff37ba69e76a995b6339748eaad2f7a30aca": "A silent video sits directly next to an audio-only element (nearbyMedia present). The audio may describe the video, and it cannot be heard, so neither can be checked.",
-   "481e55b81376491b363aab5c622e58fe6b63bace": "The page states the video repeats the preceding text, so the video-only media is itself an alternative to text on the page and the text conveys its content.",
-   "5ed3a98f771c2069c1d4581ff5f85cc38d9b5ec0": "A Transcript link is offered as an alternative, but its content is not in the material, so whether it conveys what the video shows cannot be confirmed.",
-   "634bb07611c5d126e49caf4bfce8b6d50c872fce": "A silent video sits directly next to an audio-only element (nearbyMedia present). The audio may describe the video, and it cannot be heard, so neither can be checked.",
-   "91f0cca7d0cc5c6a757f72dbeed84bcc1b79625b": "The video-only media has no alternatives, no nearby text, and nothing in the screenshot; its only alternative is a track of kind descriptions, which does not count on its own.",
-   "91f5189004dff8c702eefb7214486bd18868fee1": "No audio-only or video-only media is listed; the only video was classified as video-with-audio-track and omitted.",
-   "ce350e33e78f587703aa35b78fa319b9efe9291d": "Text directly after the video explicitly says it describes the video, and its content (rabbit climbing out of a hole, stretching, walking) matches the frames.",
-   "dc2a0bf420d21c386d9a7027a888276c07271988": "The video is not rendered (0x0, not visible), userCanStart is false, and the screenshot shows no play control."
+   "0f884e5935b0e6b1bd809d550738772e32f439c5": "The video-only media has no listed alternative, but textBefore matches what the burned-in captions in the frames say. The page does not say that this text describes the video or that the video is an alternative to it.",
+   "2e9bff37ba69e76a995b6339748eaad2f7a30aca": "A silent video and an audio-only element sit next to each other (nearbyMedia). The audio may describe the video, and it cannot be heard, so neither can be checked.",
+   "481e55b81376491b363aab5c622e58fe6b63bace": "The text before the video says 'See the video below to watch the same information again in video form', so the video is an alternative to text on the page. That text conveys the same content as the frames and captions.",
+   "5ed3a98f771c2069c1d4581ff5f85cc38d9b5ec0": "A 'Transcript' link is offered as an alternative to the video-only media, but its content is not in the material, so it cannot be confirmed that it conveys what the video shows.",
+   "634bb07611c5d126e49caf4bfce8b6d50c872fce": "A silent video and an audio-only element are next to each other (nearbyMedia). The audio may be the video's description, and it cannot be heard to check.",
+   "91f0cca7d0cc5c6a757f72dbeed84bcc1b79625b": "The playable video-only media shows a rabbit scene in its frames. Its only alternative is a track of kind descriptions, which does not count. No alternative is found in alternatives, in textAfter or in the screenshot.",
+   "91f5189004dff8c702eefb7214486bd18868fee1": "No audio-only or video-only media is on the page; the only video was omitted as video-with-audio-track.",
+   "ce350e33e78f587703aa35b78fa319b9efe9291d": "textAfter begins 'The above video shows...' and describes the rabbit climbing out of a hole, stretching, walking and scratching. This matches the frames and is explicitly tied to the video.",
+   "dc2a0bf420d21c386d9a7027a888276c07271988": "The video is not rendered (0x0), userCanStart is false, and the screenshot shows no control to play it."
   },
   "e7aa44": {
-   "1c9dada7fa918fd9cffdd6d4c3443107aee373f5": "The audio element is not rendered (0x0, not visible), does not autoplay, and userCanStart is false; the screenshot shows no play control, so it is out of scope.",
-   "7162304a7c27feed90f68fdf4587c94cb47dd300": "No media elements, embedded players or streams were found; the page only has text and a download link.",
-   "85c98d1402dbc9c68ace2fbf5f063d145b8e5bd7": "Text after the playable audio says it contains the speech and looks like a transcript, but the audio cannot be heard to confirm the text matches it.",
-   "97850b2083474a9c7b9585c2a1cb16b85b370032": "Text after the audio is presented as a transcript of the speech, but the audio cannot be heard to tell whether this text (about the North Pole with puppies) actually matches what is said.",
-   "dedfb667190bd564527247550565cdea8ccefd3f": "The speech text is shown first and the page states the audio is an additional way to hear 'the above part of the speech', so the audio is a media alternative to text on the page, and the full text is visible in the screenshot.",
-   "eba170767ac1de0092d33a9bee2c0ecf2ebdfd46": "The audio has no controls, no autoplay, is not rendered, and userCanStart is false; the screenshot shows no play control.",
-   "ef13bb60f3547081df4e6e0e668ef5497644a734": "The page says the audio repeats 'the above part of the speech' and textBefore contains speech text, but the screenshot shows no speech text above the player, so whether a visible alternative is actually presented to users cannot be determined from the material.",
-   "fae177d6e342bce9e0b7ea3dad353d4253bd4e67": "Text after the autoplaying audio is labeled as the speech it contains and looks like a transcript, but the audio cannot be heard to confirm it matches."
+   "1c9dada7fa918fd9cffdd6d4c3443107aee373f5": "The audio element is not rendered or visible (0x0), does not autoplay, and userCanStart is false; the screenshot shows no play control.",
+   "7162304a7c27feed90f68fdf4587c94cb47dd300": "The media list is empty; the page only has a download link and no embedded audio-only or video-only media.",
+   "85c98d1402dbc9c68ace2fbf5f063d145b8e5bd7": "A playable audio-only element is followed by text presented as its transcript, but the audio cannot be heard to confirm the text matches it.",
+   "97850b2083474a9c7b9585c2a1cb16b85b370032": "A playable audio-only element is followed by text presented as its transcript (about the North Pole and puppies), but the audio cannot be heard to tell whether the text matches it.",
+   "dedfb667190bd564527247550565cdea8ccefd3f": "The page presents the audio as an alternative to the speech text above it, and that text looks like a transcript, but the audio cannot be heard to confirm the two match.",
+   "eba170767ac1de0092d33a9bee2c0ecf2ebdfd46": "The audio has no controls, no autoplay, is not rendered (0x0), userCanStart is false, and the screenshot shows no play control.",
+   "ef13bb60f3547081df4e6e0e668ef5497644a734": "The autoplaying, visible audio-only element has sound and 27 seconds of content, but alternatives and textAfter are empty, and the screenshot shows only a sentence referring to an 'above' speech text that is not on the page, so no transcript exists.",
+   "fae177d6e342bce9e0b7ea3dad353d4253bd4e67": "The autoplaying audio-only element is followed by text presented as its transcript, but the audio cannot be heard to confirm the text matches it."
   },
   "eac66b": {
-   "13431678b898bf6d148b326375b719f4234cb741": "The only video has visible false, rendered false and size 0x0, and the screenshot is blank. Media that is not visible is out of scope for this criterion.",
-   "4663502bcb6da984af2f46bbc105cb5b70d5a2b2": "media is empty. The video appears only in omittedByKind with kind video-only, so it is out of scope even though it shows in the screenshot.",
-   "47dd719ce35a9aef8dddd58fc3b1c08956d92889": "There is no caption track and no captions are burnt into the frames, but the text before the video gives the full message and says the video repeats the same information, so the video looks like a media alternative to text, which does not count toward fail. Pass needs a caption track, and checking that the text really matches what is said needs the audio.",
-   "4b86a2baaa324f721a4bf646b87993be599b82a1": "The visible video has an audio track with sound, tracks is empty, alternatives is empty, and none of the frames shows burnt-in captions. The text before it leaves out the sentence 'Many people use only the keyboard to navigate websites', so it is not a full text version that would make the video a media alternative.",
-   "67da88481f2c979c57d48e085146a39938d6221a": "The visible video has an audio track with sound, tracks and alternatives are empty, streams declares nothing, and the frames show only title graphics and scenes with no burnt-in captions. There is no surrounding text that the video could be an alternative to.",
-   "9f640c8743b6ebee3942fc833f106984b5ee49bb": "A captions track with 4 cues runs from 0 to 17.7 s, which covers the 16.5 s duration. The cues read as speech ('Web accessibility perspectives. Keyboard compatibility. Not being able to use your computer because your mouse doesn't work, is frustrating...'), and with only 4 cues all of them are in firstCues."
+   "13431678b898bf6d148b326375b719f4234cb741": "The only video has visible false (0x0, not rendered), and the screenshot is blank, so it is out of scope for this criterion.",
+   "4663502bcb6da984af2f46bbc105cb5b70d5a2b2": "media is empty and the only video is listed in omittedByKind as video-only, so it is out of scope even though it appears in the screenshot.",
+   "47dd719ce35a9aef8dddd58fc3b1c08956d92889": "The video has no caption track, no burnt-in captions in the frames, and no alternatives. However, the text before it gives the full message and says the video repeats the same information, so it appears to be a media alternative for text. Confirming that the spoken audio matches that text requires hearing it, and no caption track exists for a pass.",
+   "4b86a2baaa324f721a4bf646b87993be599b82a1": "No caption track, no burnt-in captions in the frames, and no alternatives. The preceding text says the video gives the same information in video form, so it may be a media alternative for text. Whether the audio contains only what the text says cannot be checked without hearing it.",
+   "67da88481f2c979c57d48e085146a39938d6221a": "The visible video has an audible audio track (audioSilent false) but tracks is empty, alternatives is empty, there is no surrounding text, and none of the frames shows burnt-in captions.",
+   "9f640c8743b6ebee3942fc833f106984b5ee49bb": "A captions track with 4 cues spans from 0 to 17.7s, covering the 16.5s duration, and the cues read as speech about keyboard compatibility."
   },
   "c5a4ea": {
-   "1b605662e74aa7411e29dc56dfa4530efe95ae67": "The only video has visible false (rendered false, size 0x0), so it is out of scope.",
-   "366b3437e37e58175a9edba0ce28a37e25d82902": "The frames show visual-only action (rabbit emerging, walking), and a Transcript link sits next to the video. Its content is not in the material, so whether it covers what is seen and heard cannot be judged.",
-   "4095c53d7b6550e5af6a9edf43ec7c803bc1e462": "The frames show visual-only action and there is no alternative, track or description stream. The audio has sound, and whether it already describes the action in words would require hearing it.",
-   "4b86a2baaa324f721a4bf646b87993be599b82a1": "Text before the video offers itself as the same information as the video, but whether it fully matches what is said and shown (title card, mouse on floor, man at keyboard) depends on the audio, which cannot be heard.",
-   "5168368fb6d8cc4ea41b679e312c84e283baea9f": "A Transcript link is provided for a video with visual-only action, but the transcript content is not in the material, so whether it also covers what is seen cannot be confirmed.",
-   "830584542b47beaac2df52e84ceff7530be043fb": "The frames show visual-only action and no alternative or description stream exists. Whether the audible soundtrack already describes the action cannot be decided without hearing it.",
+   "1b605662e74aa7411e29dc56dfa4530efe95ae67": "The only video has visible false, size 0x0, and the screenshot is blank, so it is out of scope.",
+   "366b3437e37e58175a9edba0ce28a37e25d82902": "The frames show visual-only actions of the rabbit, and a Transcript link is next to the video. Its content is not in the material, so whether it covers what is seen cannot be checked.",
+   "4095c53d7b6550e5af6a9edf43ec7c803bc1e462": "The frames show visual actions and there is no alternative, track or stream. The audio may itself describe those actions, which cannot be heard from this material.",
+   "4b86a2baaa324f721a4bf646b87993be599b82a1": "Text before the video offers the same information, but it does not mention visual content such as the 'Web Accessibility Perspectives' title or the mouse on the floor. Whether the audio or the text covers what matters cannot be decided without hearing the audio.",
+   "5168368fb6d8cc4ea41b679e312c84e283baea9f": "A Transcript link is next to the video, but its content is not in the material, so whether it also covers the visual actions shown in the frames cannot be checked.",
+   "830584542b47beaac2df52e84ceff7530be043fb": "The frames show visual actions and there is no alternative, track or stream. The audio may already describe them, which cannot be heard.",
    "8664da01669e891e6f0aa73cd85e71277961cc4c": "The video is listed in omittedByKind as video-only, so it is out of scope for this criterion.",
-   "91f5189004dff8c702eefb7214486bd18868fee1": "Text before the video offers itself as the same information as the video, but whether it fully conveys what is heard and seen depends on audio that cannot be heard.",
-   "92f8362bf7b6778410dd0a0f660918794c85df27": "Only a kind=descriptions track exists, which does not count on its own, and there is no transcript or description stream. Whether the audible soundtrack already describes the action shown in the frames cannot be decided without hearing it."
+   "91f5189004dff8c702eefb7214486bd18868fee1": "Text before the video gives the same information in text form, but whether it covers the visual content (title card, mouse on floor, person at computer) depends on what the audio says, which cannot be heard.",
+   "92f8362bf7b6778410dd0a0f660918794c85df27": "The only description is a track of kind descriptions, which does not count. There is no transcript or descriptions stream, but whether the audio itself describes the visual actions cannot be heard."
   },
   "1ec09b": {
-   "1b605662e74aa7411e29dc56dfa4530efe95ae67": "The only video is not visible (visible false, size 0x0, rendered false) and the screenshot is blank, so it is out of scope.",
-   "4095c53d7b6550e5af6a9edf43ec7c803bc1e462": "The frames show visual-only action (the rabbit leaving its hole, standing, looking up) and there is no described-version link, tracks or streams. The audio has sound and may already narrate these actions, which cannot be heard from this material.",
-   "5168368fb6d8cc4ea41b679e312c84e283baea9f": "Only a Transcript link is given, and a text alternative alone does not satisfy this criterion. Whether the audible soundtrack already describes the visual action shown in the frames cannot be determined without hearing it.",
-   "830584542b47beaac2df52e84ceff7530be043fb": "The frames show visual-only rabbit action and the page offers no described version, description stream or tracks. The audio has sound and might describe the action, which cannot be checked without listening.",
-   "8664da01669e891e6f0aa73cd85e71277961cc4c": "The video is listed in omittedByKind as video-only and media is empty, so it falls outside this criterion.",
-   "91f5189004dff8c702eefb7214486bd18868fee1": "The text before the video is a text alternative, which does not count as audio description here. The frames (a title card, a mouse on the floor, a man at a computer) may or may not be covered by the spoken narration, and that cannot be heard.",
-   "92f8362bf7b6778410dd0a0f660918794c85df27": "The only description is a track of kind descriptions, which does not count on its own because browsers do not present it. Whether the audio itself describes the rabbit's actions cannot be decided without hearing it."
+   "1b605662e74aa7411e29dc56dfa4530efe95ae67": "The only video has visible false, size 0x0 and rendered false, and the screenshot is blank, so it is out of scope under FAIL WHEN.",
+   "4095c53d7b6550e5af6a9edf43ec7c803bc1e462": "The frames show visual-only action: a large rabbit climbs out of a hole, stands and looks up. There is no described version, track or descriptions stream. Whether the audible track already describes these actions cannot be decided without hearing it.",
+   "5168368fb6d8cc4ea41b679e312c84e283baea9f": "The frames show visual-only rabbit actions. The only alternative is a Transcript link, which does not count as audio description for this criterion. Whether the audio itself describes the actions cannot be judged without listening.",
+   "830584542b47beaac2df52e84ceff7530be043fb": "The frames show visual-only rabbit actions, and there are no alternatives, tracks or descriptions streams. Whether the audio track carries a description of these actions cannot be determined without hearing it.",
+   "8664da01669e891e6f0aa73cd85e71277961cc4c": "The media list is empty. The only video appears in omittedByKind as video-only, so it is out of scope for this criterion.",
+   "91f5189004dff8c702eefb7214486bd18868fee1": "The text before the video gives the same information about keyboard compatibility and labels the video as a video form of that text. That makes it a media alternative for text, and the frames (title card, mouse, person at a computer) add nothing essential that is shown only visually.",
+   "92f8362bf7b6778410dd0a0f660918794c85df27": "The video has only a descriptions text track, which browsers do not present, so it does not count as audio description on its own. There is no descriptions stream or described version, and whether the audio itself describes the rabbit's actions shown in the frames cannot be heard."
   },
   "1a02b0": {
-   "07965ba721519d8e4c53bc91692db1f97b8d7575": "A link labelled 'Transcript' follows the video, but the linked transcript was not read and the audio cannot be heard, so whether it covers everything shown and said cannot be confirmed.",
-   "1594b82a7acb107fc96345b864d4c1fe92f4b165": "The video is not rendered (0x0, not visible, user cannot start it), and the screenshot shows only the Transcript link, so there is no video that users can perceive.",
-   "50ee346de986982007936f25602b28bf6929ea5d": "A 'Transcript' link is next to the video, but the linked transcript was not read, so it cannot be confirmed that it conveys the whole video.",
-   "58833c5284a944298827df756cc31d10cea1f58f": "There are no alternatives and no textBefore or textAfter. The description seen in the screenshot exists only in textHiddenFromAssistiveTech, so it does not reach assistive technology users.",
-   "5f361cfcf29c6c37a88c0fcdb4246fd8ec0a65c1": "The nearby text says the video shows a dog, but every frame shows a large rabbit, so the text contradicts what the video shows.",
-   "8ebc51b6599b22345051dc57d2c7649724f58f0b": "The text after the video describes the rabbit and matches the frames, but the audio cannot be heard and only a few frames were seen, so it cannot be confirmed that the text covers the whole video.",
-   "9f640c8743b6ebee3942fc833f106984b5ee49bb": "The only alternative is a captions track; there is no transcript in alternatives, textBefore, textAfter or the screenshot, and captions leave out what is shown visually (e.g. the mouse falling to the floor).",
-   "a4db5d80848f49290a026e2ee5c0fa7416f14dc6": "Text after the video looks like a transcript, with speech and visual descriptions in parentheses, but the audio cannot be heard and only a few frames were seen, so its completeness cannot be confirmed.",
-   "a96a4eb928454e8fbf06f6e7c6ef1269f30c77df": "textAfter holds a description that matches the frames, though it does not show in the screenshot. Without the audio and with only a few frames seen, it cannot be confirmed that it conveys the whole video."
+   "07965ba721519d8e4c53bc91692db1f97b8d7575": "The video has a visible 'Transcript' link after it, but the linked transcript was not read, so whether it conveys the full visual and audio content cannot be confirmed.",
+   "1594b82a7acb107fc96345b864d4c1fe92f4b165": "The video is not rendered (0x0, not visible, cannot be started); the screenshot shows only the Transcript link and no video.",
+   "50ee346de986982007936f25602b28bf6929ea5d": "A 'Transcript' link follows the video, but the linked document was not read, so its accuracy and completeness against the video cannot be confirmed.",
+   "58833c5284a944298827df756cc31d10cea1f58f": "The video has content and no alternatives, textBefore or textAfter; the description exists only in textHiddenFromAssistiveTech and nothing is visible in the screenshot, so no transcript reaches users.",
+   "5f361cfcf29c6c37a88c0fcdb4246fd8ec0a65c1": "The text after the video says it shows a giant fat dog, but the frames clearly show a large rabbit, so the nearby text contradicts what the video shows.",
+   "8ebc51b6599b22345051dc57d2c7649724f58f0b": "Visible text after the video describes a giant fat rabbit climbing out of a hole, stretching, walking and stopping, which matches the frames of this short 13.7-second clip.",
+   "9f640c8743b6ebee3942fc833f106984b5ee49bb": "The video has content and only a caption track; there are no alternatives, textBefore or textAfter, and the screenshot shows no transcript or link to one.",
+   "a4db5d80848f49290a026e2ee5c0fa7416f14dc6": "Visible text after the video gives the spoken lines plus descriptions of the visuals (mouse falling off the desk, person typing one-handed), consistent with the title card, fallen mouse and typing frames.",
+   "a96a4eb928454e8fbf06f6e7c6ef1269f30c77df": "The evidence reports a matching rabbit description in textAfter, but the screenshot shows no text near the video, so it seems to be visually hidden, and the fail conditions do not settle whether a transcript only screen readers get counts."
   }
  },
- "evidence": {
+ "evidenceIds": {
   "qt1vmo": {
-   "0ab8d652533229aae98191a6a43c2168e1959963": "body > img (pdf-icon.png) beside text \"PDF document\"",
-   "2a66c7b8d8ef78d350b1c995e0ad232008f6564f": "#logo aria-label=\"W3C logo\"",
-   "2f7d82593e287df64b7459695e355a840254255c": "body > svg aria-label=\"W3C\"",
-   "4629221e66963f356b68f6e17dacea9a937fe7d3": "body > svg",
-   "485f10faf222cd48fea2ab3ee79c2d354e51ea33": "body > img alt=\"ERCIM logo\"",
-   "4d04a4946e1f06834c89b91f0a765367f9d0d492": "body > img (fireworks.jpg), exposure hidden, unexposedName \"fireworks\"",
-   "5d314574052bf16676abb0e9a67e48dd70116c2e": "body > svg aria-label=\"HTML 5 logo\"",
-   "9f373a7eca6b3dc1089e76fa275cdb63c7a8d4b6": "#newyear",
-   "af4423575333947073fa3729f502ff0a0c6c2fbf": "body > img alt=\"W3C logo\"",
-   "bac67a5a2ada971100bbec89961ad3e6c869f268": "#logo aria-label=\"HTML 5 logo\"",
-   "ce2c30787caebdf1d6adcd6aedfac8fa8842a9c4": "body > img (fireworks.jpg) beside text \"Happy new year!\"",
-   "d5ce8939312a4c283084d0a7fdc7dd4cf6b35d4f": "body > a aria-label=\"W3C Website\"",
-   "e3fa823fa9ba97ac106cc8d13f2ba7e771cb9c75": "body > canvas"
+   "2f7d82593e287df64b7459695e355a840254255c": [
+    "1.1.1:c981104e"
+   ],
+   "485f10faf222cd48fea2ab3ee79c2d354e51ea33": [
+    "1.1.1:e32eb2a1"
+   ],
+   "4d04a4946e1f06834c89b91f0a765367f9d0d492": [
+    "1.1.1:e7cb9198"
+   ],
+   "bac67a5a2ada971100bbec89961ad3e6c869f268": [
+    "1.1.1:ef9ed010"
+   ]
   },
   "e88epe": {
-   "0d0061ffdf406f0d9b21aaa00f5d557e4137e0b2": "body > svg (unnamed-svg-canvas, HTML5 logo; adjacent text 'Best W3C logo:')",
-   "5d0c52f3b06b60f712efaa08eb6947f18494c241": "body > img (hidden, unexposedName 'W3C logo', w3c-logo.png)",
-   "6d108d00cc7a54f66547f02d7e7606342b11f801": "#w3c (canvas, unnamed-svg-canvas, renders 'ACT Rules!')",
-   "9ff50232e74195770418bcfb23c1508dfcef639a": "body > img (decorative-by-author, alt 'W3C logo', w3c-logo.png)",
-   "e5b8fa7ab66409e7b52b335a8b6aebe11fd78635": "body > img (decorative-by-author, alt '', w3c-logo.png)"
+   "0d0061ffdf406f0d9b21aaa00f5d557e4137e0b2": [
+    "1.1.1:41a282af"
+   ],
+   "5d0c52f3b06b60f712efaa08eb6947f18494c241": [
+    "1.1.1:0ad8af90"
+   ],
+   "6d108d00cc7a54f66547f02d7e7606342b11f801": [
+    "1.1.1:36fe2cc5"
+   ],
+   "9ff50232e74195770418bcfb23c1508dfcef639a": [
+    "1.1.1:0ad8af90"
+   ],
+   "e5b8fa7ab66409e7b52b335a8b6aebe11fd78635": [
+    "1.1.1:17b0b8af"
+   ]
   },
   "c4a8a4": {
-   "107a5e462b4ad6dd297742a2a177e24d32d27c26": "Clementine harvesting season",
-   "1844d7bce889d85a80b620468baa804eab3ff2c8": "title: \"First title is incorrect\"",
-   "2c1397032aad720fe43dee2be0d326be56957320": "title: \"Apple harvesting season\" vs text \"Clementines will be ready to harvest from late October through February.\"",
-   "2f9709573bf080a0feccfb2fd4b4a657383ef235": "Clementine harvesting season",
-   "4c72b3b9b06bf1edc3c959070731b65871ee0c8f": "title: \"University of Arkham\"; body > h1: Search results for \"accessibility\"",
-   "c19c231ab5175fb62b6a74b998aec0dd965c25c5": "Clementine harvesting season"
+   "1844d7bce889d85a80b620468baa804eab3ff2c8": [
+    "2.4.2:all"
+   ],
+   "2c1397032aad720fe43dee2be0d326be56957320": [
+    "2.4.2:all"
+   ]
   },
   "9bd38c": {
-   "09eef7b7b29e82e2902cb09afe8102af365276d4": "body > p",
-   "1527ef77130c2971dc36758bdc903e4f469715a5": "body > p",
-   "4be9e2292ade4f8d8c3eae6f6765ac365a9eba74": "Click the green button labelled \"howdy\"",
-   "5c97d7f0e034132669260719d7ea5ae899990ad4": "Find the menu on the right, to navigate",
-   "6edd8b8ec9bb14d8f35763e549f01cc21b3ef161": "Click the button labelled \"howdy\", on the right",
-   "82e2fbab97b00d55b198c4a2b8914341a2ea1131": "Click the round button",
-   "83cffb1ea6a8411d7c4a021e64f4dead893f4875": "body > div > div > p: Find the navigation on the right, for the non-essential links",
-   "b98e3574a99c86e8cc5b63c6f85868ab4427f4e9": "body > p: More examples can be found when you look underneath the star",
-   "ba67863826af41061dd4e55c5ad1fe4a5d741092": "Find the navigation on the right",
-   "dcc4ce96f7930eae43e20af69cb33038b64a2f4d": "Click the button labelled \"howdy\", on the right",
-   "e25c4256ff639ea16f196a9b9fedcdabba540125": "body > div > div:nth-of-type(1) > p: Find the menu on the right, to navigate",
-   "e871d671f9e22112d76505e07c6297f1605a844d": "Interact with the button below this paragraph",
-   "f435059abb93ebf8727962b7601eae3cacad532b": "search for the \"Examples\" heading"
+   "83cffb1ea6a8411d7c4a021e64f4dead893f4875": [
+    "1.3.3:5da1890f",
+    "1.3.3:4bafad32-2"
+   ],
+   "b98e3574a99c86e8cc5b63c6f85868ab4427f4e9": [
+    "1.3.3:41f1e4cd",
+    "1.3.3:97b3e172"
+   ],
+   "e25c4256ff639ea16f196a9b9fedcdabba540125": [
+    "1.3.3:b3a1ec0e"
+   ]
   },
   "b49b2e": {
-   "14ecbd9d655c833f5f9c5ee9563c472faee663c4": "body > h1",
-   "14faa79c92b5e281d8694f8a18ec00ba0c11da6b": "body > h1",
-   "25cb1d68473c174a3f3e464704de6826b7aabdd4": "body > h1",
-   "6000a70ba2da9a828fa9c817ae6a0d2c092522fb": "body > span (\"Weather\")",
-   "79cce8d89309bea03e122d2917d340a525db4de0": "body > h1 (\"Weather\")",
-   "8a83ca44601cb4ab173c388413df9649c8aac11f": "body > span",
-   "910c8881245425846a502b38758fff7db5c213ef": "body > span",
-   "acae544ba63bf9c71988fb67d491c7d404164f52": "body > span (\"Weather\")",
-   "d76e8834b616356b2803586a8fbd0825a84e3fc8": "body > h1",
-   "fd12fb78f149251c49409189ee65a041c7d03ec5": "body > h1"
+   "6000a70ba2da9a828fa9c817ae6a0d2c092522fb": [
+    "2.4.6:3690735b"
+   ],
+   "79cce8d89309bea03e122d2917d340a525db4de0": [
+    "2.4.6:c925b2fe"
+   ],
+   "acae544ba63bf9c71988fb67d491c7d404164f52": [
+    "2.4.6:3690735b"
+   ]
   },
   "0va7u6": {
-   "00a1b04016513662a754e5114d0efbbd98ba58c8": "body > img (books.jpg)",
-   "28b2597a08ca7a6fd85a273b484b599c04a03f1a": "body > img (ivanhoe.png)",
-   "372b4acc620b897e8fa5e22607121407399f5e07": "body > object (times_square.jpg)",
-   "45041ac39ebf8f9d8ff642ea0bb56e947f0ac76e": "body > input (button.jpg) showing 'Press me!'",
-   "48f02a3a361b09761b70fe85571ce0fe55b62e18": "body > input (file.svg)",
-   "5b1f5cf021116b02ca9a1846b18fa3e48860646b": "body > svg",
-   "671c8b76af94397191ae1ed8b6fdeacb3658509b": "body > input:nth-of-type(1), body > input:nth-of-type(2)",
-   "6a7f199a37309ccab08941b0bc64e182770c29ac": "body > img (data URL) alt 'WCAG Rocks'",
-   "6e6a506352542f40f4fe08a805ce736e89b46b06": "body > img (fireworks.jpg)",
-   "74e69f0f02fd050e3b3bde3d1e81ca7fbc04670a": "body > div aria-label 'W3C logo'",
-   "80ff3d6a9f2de0b2b9f179a13d91d47ce8c9ab26": "body > img (textimage.jpg)",
-   "bf023941401d04f61ce739ee10fcc15f87d298a7": "body > div background image showing 'The Accessibility Conformance Testing (ACT) Rules Format 1.0 defines a format for writing accessibility test rules.'",
-   "e1d4ed7556dabfcfde47aaf4cd0861e0fdf585d9": "body > img (welcome.png) showing 'Welcome'",
-   "e5e36c1efa1c7d7f350ee94c220b58944a62c1d2": "body > svg"
+   "45041ac39ebf8f9d8ff642ea0bb56e947f0ac76e": [
+    "1.4.5:abaa0d31"
+   ],
+   "80ff3d6a9f2de0b2b9f179a13d91d47ce8c9ab26": [
+    "1.4.5:9efa31cc"
+   ],
+   "bf023941401d04f61ce739ee10fcc15f87d298a7": [
+    "1.4.5:21b3ef92"
+   ],
+   "e1d4ed7556dabfcfde47aaf4cd0861e0fdf585d9": [
+    "1.4.5:a1ece8f0"
+   ]
   },
   "ucwvc8": {
-   "5f654ecf0b7a0af4d0ba120a5cd1db2761ffa79c": "\"Hij ging met de kippen op stok\"",
-   "61b97f487132c7aca3dd9787e9ff1454903d45fb": "\"Hij ging met de kippen op stok\"",
-   "6616b9ffd712e7789c50b01da8420fd665786677": "The Dutch word \"gelukkig\" has no equivalent in English.",
-   "80e6225b051ac34c23c7c0ede7d28d426d1be084": "Paul put dire comment on tape",
-   "864ccfb9bdb2c7f797602c5e4f25d1a0ad2aad7c": "Fireworks over Paris!",
-   "96785fb73282803fa4ca791ffdc0c3bc46b90702": "The Accessibility Conformance Testing (ACT) Rules Format 1.0 defines a format...",
-   "a67210a4d3e4db840309518c1ec557459b709206": "Fireworks over Paris",
-   "b1a2ce0c3435765e96d31a3262f1ed8c1d92f817": "The Accessibility Conformance Testing (ACT) Rules Format 1.0 defines a format...",
-   "c4eaf50df4fa37f931374c74ac369a018b780ec6": "Fireworks over Paris",
-   "cd7898c9fcd7d06565cd55393310c2600ffc070f": "The Dutch word \"gelukkig\" has no equivalent in English."
+   "61b97f487132c7aca3dd9787e9ff1454903d45fb": [
+    "3.1.1:all"
+   ],
+   "6616b9ffd712e7789c50b01da8420fd665786677": [
+    "3.1.1:all"
+   ],
+   "864ccfb9bdb2c7f797602c5e4f25d1a0ad2aad7c": [
+    "3.1.1:all"
+   ],
+   "b1a2ce0c3435765e96d31a3262f1ed8c1d92f817": [
+    "3.1.1:all"
+   ],
+   "c4eaf50df4fa37f931374c74ac369a018b780ec6": [
+    "3.1.1:all"
+   ]
   },
   "off6ek": {
-   "1aebc3e73c262d1417cfffd8c6e50cfb5fc37f82": "I love ACT rules!",
-   "53d05e6fdcc63ff61ef1e5ea8454eea318aa038a": "body > p > span",
-   "5532e66ea71ed1f352f9911e224cbf290c7cc8e6": "body > div; body > div > p",
-   "5b88bdc5f7d936eaa1fdd2f5f8fdd4022548d5ac": "body > p > span: \"Hij ging met de kippen op stok\" (lang=fr)",
-   "61c507e0aab456cce20538400fc1067be37953a0": "body > p > span",
-   "895a754e85f4fbc8e11cea52295381f41eb384ca": "body > div (lang=fr), name \"Fireworks over Paris\"",
-   "cc8b4db7f82f4095bc010311b00c73091e427302": "I love ACT rules!",
-   "d00a83015b309b51bebfc2c85f62488daec3a5d1": "body > div > p: \"Bonne année !\" (lang=nl)",
-   "df9260fddb4d08ca0669bea363828d089b36317b": "body > p:nth-of-type(2)",
-   "ec40c0a032b11cabc03d71b6884ab9b85ee160ad": "body > p > span",
-   "ffcbd35493c91b4d8ee42c3a7fba9c2356144257": "body > p > span:nth-of-type(1): \"The Dutch phrase\" (lang=fr)"
+   "5b88bdc5f7d936eaa1fdd2f5f8fdd4022548d5ac": [
+    "3.1.2:0003c2a0"
+   ],
+   "895a754e85f4fbc8e11cea52295381f41eb384ca": [
+    "3.1.2:7572cf41"
+   ],
+   "d00a83015b309b51bebfc2c85f62488daec3a5d1": [
+    "3.1.2:6dc58f51",
+    "3.1.2:b231435e"
+   ],
+   "ffcbd35493c91b4d8ee42c3a7fba9c2356144257": [
+    "3.1.2:fe4d4121",
+    "3.1.2:234d784a",
+    "3.1.2:77343ce3"
+   ]
   },
   "36b590": {
-   "34b98eee090db39d3c703d360e3b8c49d9b8acfa": "#error: \"Name and color cannot be empty. Please complete all required fields.\"",
-   "3bb6b76d2dd823e02cace7c6be2a7ebe535d1d97": "#error: \"Please fill the field correctly.\"",
-   "a51e05dc7b64d927ff25bc493bb0aa069c963d29": "#error: \"Invalid value for age.\"",
-   "d7863608ff2aab99c43663cb3701c65c28b75c23": "#error: \"All required fields must be filled. Please fill Name. Please fill Address\"",
-   "ddcd6a3065a711139251df4ab4777ae096856c58": "#error (visible true, hiddenFromAssistiveTech true): \"Invalid value for age. Age must be at least 1.\"",
-   "e2cc934a42be5a597106214fa0fbcefd6ceac599": "#error: \"Invalid value for age. Age must be at least 1.\"",
-   "e76345ab4164567a24c0dc9dece56cee1794dc0c": "#error (visible false): \"Invalid value for age. Age must be at least 1.\""
+   "3bb6b76d2dd823e02cace7c6be2a7ebe535d1d97": [
+    "3.3.1:edfffcdc"
+   ],
+   "d7863608ff2aab99c43663cb3701c65c28b75c23": [
+    "3.3.1:edfffcdc",
+    "3.3.1:0eebdd88",
+    "3.3.1:f876fff6",
+    "3.3.1:406125b4",
+    "3.3.1:d89bf661"
+   ],
+   "ddcd6a3065a711139251df4ab4777ae096856c58": [
+    "3.3.1:edfffcdc"
+   ]
   },
   "aizyf1": {
-   "771c36b9967faec9926af86041d834b4a108a52e": "body > p:nth-of-type(1) > a — \"this product\"",
-   "b130285915a8ca42926a11553a5791f44b65d487": "body > ul > li > ul > li:nth-of-type(1) > a \"HTML\"; li:nth-of-type(2) > a \"EPUB\"; li:nth-of-type(3) > a \"Plain text\"",
-   "b2a671d96ac510ccc6e34dd58a141d13bb196508": "body > a — \"More\"",
-   "bf3ba787eb7a6819ea1a6adccdfd1f30842ed788": "body > div — \"More\"",
-   "e6a7c924092d2351c3a5b4361ccde7917ad23c66": "body > svg > a — \"Go\""
+   "771c36b9967faec9926af86041d834b4a108a52e": [
+    "2.4.9:322e472a"
+   ],
+   "b130285915a8ca42926a11553a5791f44b65d487": [
+    "2.4.9:ed767c9f",
+    "2.4.9:c04f3a3e",
+    "2.4.9:5659d795"
+   ],
+   "b2a671d96ac510ccc6e34dd58a141d13bb196508": [
+    "2.4.9:cc9a1a9a"
+   ],
+   "bf3ba787eb7a6819ea1a6adccdfd1f30842ed788": [
+    "2.4.9:503ce66f"
+   ],
+   "e6a7c924092d2351c3a5b4361ccde7917ad23c66": [
+    "2.4.9:fcc0dde5"
+   ]
   },
   "5effbb": {
-   "43730455b69439980b95151be477ca594e0d7556": "body > ul > li:nth-of-type(1) > a (\"HTML\")",
-   "45d884e81c4ef8234cfbd85d259dd6a64685c9d2": "body > table > tbody > tr:nth-of-type(2) > td:nth-of-type(2) > a (\"Download\", tableHeaders [\"Books\"])",
-   "98f0638a038a244b0bde70ff316cde1be7ce9a3b": "body > p:nth-of-type(2) > a (\"Workshop\")",
-   "b2a671d96ac510ccc6e34dd58a141d13bb196508": "body > a (\"More\")",
-   "bf3ba787eb7a6819ea1a6adccdfd1f30842ed788": "body > div (\"More\")",
-   "e6a7c924092d2351c3a5b4361ccde7917ad23c66": "body > svg > a (\"Go\")"
+   "43730455b69439980b95151be477ca594e0d7556": [
+    "2.4.4:0c950b47",
+    "2.4.4:803be214",
+    "2.4.4:8d4d4184"
+   ],
+   "45d884e81c4ef8234cfbd85d259dd6a64685c9d2": [
+    "2.4.4:d494b4a1"
+   ],
+   "98f0638a038a244b0bde70ff316cde1be7ce9a3b": [
+    "2.4.4:48b3b2f1"
+   ],
+   "b2a671d96ac510ccc6e34dd58a141d13bb196508": [
+    "2.4.4:7634be68"
+   ],
+   "bf3ba787eb7a6819ea1a6adccdfd1f30842ed788": [
+    "2.4.4:3fe7ca9a"
+   ],
+   "e6a7c924092d2351c3a5b4361ccde7917ad23c66": [
+    "2.4.4:263d768d"
+   ]
   },
   "fd3a94": {
-   "0b01e772dff47d4fd971ca4cfda2a9810843c10a": "body > div > span:nth-of-type(3) > a:nth-of-type(1) -> 'Chat is available 24 hours / 7-days a week Chat Now'; a:nth-of-type(2) -> 'You can call us from Monday to Friday ... 0000000000'",
-   "1379913f0770843f89d37ceaad3a63e36f07924e": "body > p > span:nth-of-type(3) > a:nth-of-type(2) -> title 'Redirecting to another page', mainContent empty; a:nth-of-type(1) -> 'We are currently working on getting our website up and running.'",
-   "7ebe961dbb4fb0e259fc3bc98a8f048170b063af": "body > p > svg > a:nth-of-type(1) -> 'Chat With Us'; body > p > svg > a:nth-of-type(2) -> 'Call Us ... 0000000000'",
-   "9ceacbea5df44a14dc17df2089edb134f22decd3": "body > p > a:nth-of-type(1) -> 'Chat With Us'; body > p > a:nth-of-type(2) -> 'Call Us ... 0000000000'",
-   "dddcd76a61f61fa6652f847b66cd77fdcf7724cf": "body > div > span:nth-of-type(3) > span:nth-of-type(1) -> 'Chat With Us'; span:nth-of-type(2) -> 'Call Us ... 0000000000'",
-   "ef75d42424140b163d7939aacc6a80c8dbc8816a": "body > a:nth-of-type(1) -> 'Chat With Us'; body > a:nth-of-type(2) -> 'Call Us ... 0000000000'",
-   "f92350be3a294ad1a41de6d7202f09bdd4e5d6c0": "body > div > span:nth-of-type(3) > a:nth-of-type(1) -> 'Chat With Us'; a:nth-of-type(2) -> 'Call Us ... 0000000000'"
+   "0b01e772dff47d4fd971ca4cfda2a9810843c10a": [
+    "2.4.4:3da6e4d3",
+    "2.4.4:298c4547"
+   ],
+   "1379913f0770843f89d37ceaad3a63e36f07924e": [
+    "2.4.4:e91bcd7b",
+    "2.4.4:11e53e0a"
+   ],
+   "7ebe961dbb4fb0e259fc3bc98a8f048170b063af": [
+    "2.4.4:83121468",
+    "2.4.4:8e6ed207"
+   ],
+   "9ceacbea5df44a14dc17df2089edb134f22decd3": [
+    "2.4.4:8a4ef56f",
+    "2.4.4:7389091c"
+   ],
+   "dddcd76a61f61fa6652f847b66cd77fdcf7724cf": [
+    "2.4.4:b60ea0cf",
+    "2.4.4:82fdf803"
+   ],
+   "ef75d42424140b163d7939aacc6a80c8dbc8816a": [
+    "2.4.4:183d0229",
+    "2.4.4:2c0992d2"
+   ],
+   "f92350be3a294ad1a41de6d7202f09bdd4e5d6c0": [
+    "2.4.4:3da6e4d3",
+    "2.4.4:298c4547"
+   ]
   },
   "b20e66": {
-   "2283add5996728d458e4b6a7376071b354744a19": "Contact us from the shadow.",
-   "2bb9bd2d4cc0781427cb9ebaed949695a016afc0": "body > a:nth-of-type(2) -> admissions/contact.html \"Phone: (541) 754-3011\" vs body > a:nth-of-type(1) \"Phone: (541) 754-3010\"",
-   "578b693f3a1818b17b0bd678b75750e2824dff09": "body > span:nth-of-type(2) -> admissions/contact.html \"Phone: (541) 754-3011\" vs body > span:nth-of-type(1) \"Phone: (541) 754-3010\"",
-   "a67cf3bac5c43ae2c280736f9c86f57457c35537": "body > a:nth-of-type(2) -> redirect1.html, title \"Redirecting to another page\", mainContent \"\"",
-   "e339e9e7b77f88ce8041dba8e672a618f515df84": "Contact us from the iframe"
+   "2bb9bd2d4cc0781427cb9ebaed949695a016afc0": [
+    "2.4.9:93d1a44c",
+    "2.4.9:7315e6bf"
+   ],
+   "39078d73e0c274100c3518259a3e30fe52ecd3b3": [
+    "2.4.9:f9a26334",
+    "2.4.9:86b25e9a"
+   ],
+   "578b693f3a1818b17b0bd678b75750e2824dff09": [
+    "2.4.9:f9a26334",
+    "2.4.9:86b25e9a"
+   ],
+   "a67cf3bac5c43ae2c280736f9c86f57457c35537": [
+    "2.4.9:93d1a44c",
+    "2.4.9:7315e6bf"
+   ]
   },
   "cc0f0a": {
-   "081e784ed9c1c5f96f02cf04c07b7d861cf3f9af": "#dob label \"Date of birth:\"",
-   "181fba1970041478bf4466ea3e16cb82178404d1": "body > input label \"First name:\"",
-   "1a9ad651245309194777d426823bbd4ad9aade7a": "#fname label \"First name:\"",
-   "1e52060759a535934176a5a981446066aad6b31f": "#fname label \"Menu\"",
-   "2f1d964151ff5269a6027371956ee3b4a4a23fe7": "body > input label \"Go Search\", visibleLabel \"Go\"",
-   "39a5a085f5d5455d67ba73e192d936b2fc9b366e": "body > input label \"First name:\"",
-   "3ee841b7513a315f4f5161893d1333386f0f1d21": "#dob label \"Info:\"",
-   "649946098faf6f36b8232ea74fc3bae3cf8997e7": "body > fieldset:nth-of-type(1) > h2 \"Shipping address\" (offscreen); body > fieldset:nth-of-type(2) > h2 \"Billing address\" (offscreen)",
-   "6b256544fb761a04ec863859b1fe5a5c84d096af": "#fname label \"First name:\"",
-   "886f79117b8bf284c124c689233842e81b7cf2e9": "#shipping-name label \"Shipping Name\"",
-   "9b967559ff2691dc30436766f53feea55447b348": "#fname label \"Menu\"",
-   "b0b11b83ebfd0d8ce9d2261ad4efe2a738fa670b": "body > h2:nth-of-type(1) \"Shipping\"; body > h2:nth-of-type(2) \"Billing\"",
-   "e3debccdca560d85dc223b86e9355db89b505350": "body > label > input label \"First name:\"",
-   "fa5104f9bd07fe52813d7e511c3cc87c4c1cf232": "body > input label \"Menu\""
+   "1e52060759a535934176a5a981446066aad6b31f": [
+    "2.4.6:48d97982"
+   ],
+   "2f1d964151ff5269a6027371956ee3b4a4a23fe7": [
+    "2.4.6:42a1c1ea"
+   ],
+   "3ee841b7513a315f4f5161893d1333386f0f1d21": [
+    "2.4.6:f60ea02b"
+   ],
+   "649946098faf6f36b8232ea74fc3bae3cf8997e7": [
+    "2.4.6:ffb97183",
+    "2.4.6:feb74ace",
+    "2.4.6:25ba6635",
+    "2.4.6:96a0b61b",
+    "2.4.6:010ba7da",
+    "2.4.6:7622b3c2"
+   ],
+   "9b967559ff2691dc30436766f53feea55447b348": [
+    "2.4.6:48d97982"
+   ],
+   "fa5104f9bd07fe52813d7e511c3cc87c4c1cf232": [
+    "2.4.6:d0c8ad76"
+   ]
   },
   "c3232f": {
-   "0f884e5935b0e6b1bd809d550738772e32f439c5": "textBefore: \"Not being able to use your computer because your mouse doesn't work, is frustrating. ...\"",
-   "2e9bff37ba69e76a995b6339748eaad2f7a30aca": "body > video / body > audio (nearbyMedia)",
-   "481e55b81376491b363aab5c622e58fe6b63bace": "\"See the video below to watch the same information again in video form.\"",
-   "5ed3a98f771c2069c1d4581ff5f85cc38d9b5ec0": "a \"Transcript\" link next to body > video",
-   "634bb07611c5d126e49caf4bfce8b6d50c872fce": "body > video / body > audio (nearbyMedia)",
-   "91f0cca7d0cc5c6a757f72dbeed84bcc1b79625b": "body > video with only <track kind=\"descriptions\">; alternatives: [], textAfter: \"\"",
-   "ce350e33e78f587703aa35b78fa319b9efe9291d": "\"The above video shows a giant fat rabbit climbing out of a hole in the ground. He stretches, yawns, and then starts walking. Then he stops to scratch his bottom.\""
+   "91f0cca7d0cc5c6a757f72dbeed84bcc1b79625b": [
+    "1.2.1:b18c52d2"
+   ]
   },
   "e7aa44": {
-   "1c9dada7fa918fd9cffdd6d4c3443107aee373f5": "body > audio (rendered:false, userCanStart:false)",
-   "85c98d1402dbc9c68ace2fbf5f063d145b8e5bd7": "The above audio contains the following speech: We choose to go to the moon in this decade...",
-   "97850b2083474a9c7b9585c2a1cb16b85b370032": "The above audio contains the following speech: We are going to the North Pole in this decade with puppies...",
-   "dedfb667190bd564527247550565cdea8ccefd3f": "You can also listen to the audio file below to hear the above part of the speech.",
-   "eba170767ac1de0092d33a9bee2c0ecf2ebdfd46": "body > audio (controls:false, userCanStart:false)",
-   "ef13bb60f3547081df4e6e0e668ef5497644a734": "You can also listen to the audio file below to hear the above part of the speech.",
-   "fae177d6e342bce9e0b7ea3dad353d4253bd4e67": "The above audio contains the following speech: We choose to go to the moon in this decade..."
+   "ef13bb60f3547081df4e6e0e668ef5497644a734": [
+    "1.2.1:9fb9ec31"
+   ]
   },
   "eac66b": {
-   "13431678b898bf6d148b326375b719f4234cb741": "body > video (visible: false, size 0x0)",
-   "4663502bcb6da984af2f46bbc105cb5b70d5a2b2": "omittedByKind: body > video (video-only)",
-   "47dd719ce35a9aef8dddd58fc3b1c08956d92889": "textBefore: \"...See the video below to watch the same information again in video form.\"",
-   "4b86a2baaa324f721a4bf646b87993be599b82a1": "body > video: tracks [], alternatives [], audioSilent false; textBefore lacks \"Many people use only the keyboard to navigate websites.\"",
-   "67da88481f2c979c57d48e085146a39938d6221a": "body > video: tracks [], alternatives [], audioSilent false, no burnt-in captions in frames",
-   "9f640c8743b6ebee3942fc833f106984b5ee49bb": "track kind captions, cueCount 4, firstCueStart 0, lastCueEnd 17.7"
+   "67da88481f2c979c57d48e085146a39938d6221a": [
+    "1.2.2:300c6579"
+   ]
   },
-  "c5a4ea": {
-   "366b3437e37e58175a9edba0ce28a37e25d82902": "body > video; link text \"Transcript\"",
-   "4095c53d7b6550e5af6a9edf43ec7c803bc1e462": "body > video",
-   "4b86a2baaa324f721a4bf646b87993be599b82a1": "Not being able to use your computer because your mouse doesn't work, is frustrating. ...",
-   "5168368fb6d8cc4ea41b679e312c84e283baea9f": "body > video; link text \"Transcript\"",
-   "830584542b47beaac2df52e84ceff7530be043fb": "body > video",
-   "91f5189004dff8c702eefb7214486bd18868fee1": "Not being able to use your computer because your mouse doesn't work, is frustrating. Many people use only the keyboard ...",
-   "92f8362bf7b6778410dd0a0f660918794c85df27": "body > video track[kind=descriptions]"
-  },
-  "1ec09b": {
-   "1b605662e74aa7411e29dc56dfa4530efe95ae67": "body > video (visible:false)",
-   "4095c53d7b6550e5af6a9edf43ec7c803bc1e462": "body > video",
-   "5168368fb6d8cc4ea41b679e312c84e283baea9f": "Transcript",
-   "830584542b47beaac2df52e84ceff7530be043fb": "body > video",
-   "8664da01669e891e6f0aa73cd85e71277961cc4c": "body > video (omittedByKind: video-only)",
-   "91f5189004dff8c702eefb7214486bd18868fee1": "body > video",
-   "92f8362bf7b6778410dd0a0f660918794c85df27": "track kind=descriptions: \"A giant fat rabbit climbs out of a hole in the ground.\""
-  },
+  "c5a4ea": {},
+  "1ec09b": {},
   "1a02b0": {
-   "07965ba721519d8e4c53bc91692db1f97b8d7575": "a[href$='rabbit-video/transcript.html'] \"Transcript\"",
-   "1594b82a7acb107fc96345b864d4c1fe92f4b165": "body > video (rendered:false, size 0x0)",
-   "50ee346de986982007936f25602b28bf6929ea5d": "a[href$='rabbit-video/incorrect-transcript.html'] \"Transcript\"",
-   "58833c5284a944298827df756cc31d10cea1f58f": "textHiddenFromAssistiveTech: \"The above video shows a giant fat rabbit climbing out of a hole in the ground...\"",
-   "5f361cfcf29c6c37a88c0fcdb4246fd8ec0a65c1": "\"The above video shows a giant fat dog climbing out of a hole in the ground.\"",
-   "8ebc51b6599b22345051dc57d2c7649724f58f0b": "\"The above video shows a giant fat rabbit climbing out of a hole in the ground...\"",
-   "9f640c8743b6ebee3942fc833f106984b5ee49bb": "body > video with only track kind=captions; no transcript text on page",
-   "a4db5d80848f49290a026e2ee5c0fa7416f14dc6": "\"Web Accessibility Perspectives: Keyboard Accessibility... (A computer user's mouse breaks when it falls off the desk.)...\"",
-   "a96a4eb928454e8fbf06f6e7c6ef1269f30c77df": "textAfter: \"The above video shows a giant fat rabbit climbing out of a hole in the ground...\""
+   "58833c5284a944298827df756cc31d10cea1f58f": [
+    "1.2.8:961d2b68"
+   ],
+   "5f361cfcf29c6c37a88c0fcdb4246fd8ec0a65c1": [
+    "1.2.8:961d2b68"
+   ],
+   "9f640c8743b6ebee3942fc833f106984b5ee49bb": [
+    "1.2.8:961d2b68"
+   ]
   }
+ },
+ "criteria": {
+  "qt1vmo": "1.1.1",
+  "e88epe": "1.1.1",
+  "c4a8a4": "2.4.2",
+  "9bd38c": "1.3.3",
+  "b49b2e": "2.4.6",
+  "0va7u6": "1.4.5",
+  "ucwvc8": "3.1.1",
+  "off6ek": "3.1.2",
+  "36b590": "3.3.1",
+  "aizyf1": "2.4.9",
+  "5effbb": "2.4.4",
+  "fd3a94": "2.4.4",
+  "b20e66": "2.4.9",
+  "cc0f0a": "2.4.6",
+  "c3232f": "1.2.1",
+  "e7aa44": "1.2.1",
+  "eac66b": "1.2.2",
+  "c5a4ea": "1.2.3",
+  "1ec09b": "1.2.5",
+  "1a02b0": "1.2.8"
  }
 }
