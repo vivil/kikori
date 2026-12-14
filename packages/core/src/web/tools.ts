@@ -332,6 +332,16 @@ export function registerTools(server: McpServer): void {
               "The IDs of the material the judgment relies on: the evidenceId values that collect_evidence puts on each entry of its material. When the material is not a list, or when the judgment relies on something that should be there and is not, use the evidenceId of the item itself. Required for fail. A fail without them, or one that names an ID that is not in the material of the page as it is now, is treated as a review item.",
             ),
           ),
+        // 廃止した形。受け取るのは、古い形で渡されたことを結果で伝えるためで、中身は使わない。
+        evidence: z
+          .unknown()
+          .optional()
+          .describe(
+            tr(
+              "廃止。使われない。根拠は evidenceIds で渡す。",
+              "Removed and not used. Name the evidence in evidenceIds.",
+            ),
+          ),
       }),
     )
     .optional()
@@ -674,7 +684,8 @@ export function registerTools(server: McpServer): void {
       inputSchema: { ...common, level, wcag, judgments, motion, ...media },
       annotations,
     },
-    (args) => respond(() => auditPage(args)),
+    // 廃止した evidence は、型の上では判断の一部ではない。受け取ったまま渡し、判断を照らし合わせるところで見分ける。
+    (args) => respond(() => auditPage(args as Parameters<typeof auditPage>[0])),
   );
 
   register(
@@ -728,7 +739,7 @@ export function registerTools(server: McpServer): void {
       },
       annotations,
     },
-    (args) => respond(() => auditSite(args)),
+    (args) => respond(() => auditSite(args as Parameters<typeof auditSite>[0])),
   );
 
   register(
@@ -816,6 +827,8 @@ export function registerTools(server: McpServer): void {
               verdict: z.enum(["pass", "fail", "inapplicable", "unsure"]),
               reason: z.string(),
               evidenceIds: z.array(z.string()).optional(),
+              // 廃止した形。古い形で渡されたことを結果で伝えるために受け取る。中身は使わない。
+              evidence: z.unknown().optional(),
             }),
           )
           .optional()
@@ -842,6 +855,6 @@ export function registerTools(server: McpServer): void {
       },
       annotations,
     },
-    (args) => respond(() => auditUrls(args)),
+    (args) => respond(() => auditUrls(args as Parameters<typeof auditUrls>[0])),
   );
 }
