@@ -60,8 +60,8 @@ export function placeOf(locale: Locale, slug: string | null): Place {
 
 /** The page a visitor is on: one of the pages listed in scripts/pages.mjs. */
 export type Current = (typeof PAGES)[number]["key"];
-/** The pages that have an entry in the header menu. The others are reached from the home page. */
-type InMenu = "how" | "tools" | "example" | "results" | "start";
+/** The pages that have an entry in the header menu. */
+type InMenu = "how" | "tools" | "axe" | "example" | "results" | "start";
 
 /** The header, the footer and the skip link that every page shares. */
 export function Layout({ t, place, current, children }: { t: Content; place: Place; current: Current; children: ReactNode }) {
@@ -90,6 +90,7 @@ export function Layout({ t, place, current, children }: { t: Content; place: Pla
           >
             {item("how", t.nav.how)}
             {item("tools", t.nav.checks)}
+            {item("axe", t.nav.axe)}
             {item("example", t.nav.example)}
             {item("results", t.nav.results)}
             {item("start", t.nav.start)}

@@ -36,7 +36,7 @@ export function Axe({ t }: { t: Content }) {
         </section>
 
         <section className="band band--sap" aria-labelledby="axe-core-title">
-          <Container width="xl" className="prose">
+          <Container width="xl" className="paragraphs">
             <h2 id="axe-core-title">{keepTogether(a.core.heading, "axe-core")}</h2>
             {a.core.body.map((paragraph) => (
               <p key={paragraph}>{paragraph}</p>

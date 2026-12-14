@@ -21,7 +21,7 @@ export interface Content {
   root: string;
   otherLocale: { label: string; href: string; lang: Locale };
   meta: { title: string; description: string };
-  nav: { label: string; menu: string; how: string; checks: string; example: string; results: string; start: string; github: string; theme: { toDark: string; toLight: string }; skip: string };
+  nav: { label: string; menu: string; how: string; checks: string; /** The page about kikori and axe-core. */ axe: string; example: string; results: string; start: string; github: string; theme: { toDark: string; toLight: string }; skip: string };
   hero: { title: string; lead: string; install: string; copy: string; /** The label of the copy button on a block that is not a command. Without it the button keeps its own label. */ copyCode?: string; copied: string; docs: string };
   rings: { summary: string; glance: { from: string; to: string; link: string }; heading: string; caption: string; items: Ring[]; lead: string; split: (item: Ring) => string; gain: (points: string) => string; expected: number; key: { reported: string; flagged: string; axe: string }; noteHeading: string; /** One paragraph each. */ note: string[]; noteLink: string; measured: string; more: string; axe: { text: string; link: string } };
   pages: { how: { title: string; lead: string }; index: { heading: string; items: { key: "how" | "tools" | "example" | "results" | "start" | "axe"; title: string; body: string }[] } };
@@ -279,6 +279,7 @@ const en: Content = {
     menu: "Menu",
     how: "How it works",
     checks: "Tools",
+    axe: "axe-core",
     example: "Example",
     results: "Measurements",
     start: "Get started",
@@ -743,6 +744,7 @@ const ja: Content = {
     menu: "メニュー",
     how: "しくみ",
     checks: "ツール",
+    axe: "axe-core",
     example: "出力の例",
     results: "計測の結果",
     start: "導入方法",

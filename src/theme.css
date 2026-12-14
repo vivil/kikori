@@ -299,6 +299,38 @@ code {
   border-bottom: 3px solid transparent;
 }
 
+/*
+ * The menu has more items than fit on one line at a middle width. lily-ui folds it behind the menu button below 48rem;
+ * here it stays folded up to 62rem, and from there to a wide screen the items sit closer, so that it never wraps onto two lines.
+ */
+@media (min-width: 48rem) and (max-width: 61.999rem) {
+  .site-header .lily-navbar__toggle {
+    display: inline-flex;
+  }
+
+  .site-header .lily-navbar__collapse {
+    display: none;
+    flex-basis: 100%;
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .site-header .lily-navbar__collapse--open {
+    display: flex;
+  }
+}
+
+@media (min-width: 62rem) and (max-width: 75rem) {
+  .site-header .lily-navbar,
+  .site-header .lily-navbar__collapse {
+    gap: 0.5rem;
+  }
+
+  .site-header .lily-navbar a:not(.lily-navbar__brand) {
+    font-size: 0.9375rem;
+  }
+}
+
 .site-header .lily-navbar a:not(.lily-navbar__brand):hover {
   border-bottom-color: var(--kerf);
 }
@@ -1412,6 +1444,11 @@ h3 + .lily-code-block :is(pre, code) {
   margin-top: 1rem;
 }
 
+/* A run of paragraphs under one heading, set at the same left edge and width as the rest of the page. */
+.paragraphs p + p {
+  margin-top: 1rem;
+}
+
 .band .prose__after {
   margin-top: 1.5rem;
 }
@@ -1572,7 +1609,7 @@ h3 + .lily-code-block :is(pre, code) {
 
 
 /* In the opened menu on a narrow screen, the theme button lines up with the links above it. */
-@media (max-width: 62rem) {
+@media (max-width: 61.999rem) {
   .site-header .lily-navbar__collapse .theme-toggle {
     justify-content: flex-start;
     padding-inline: 0;
