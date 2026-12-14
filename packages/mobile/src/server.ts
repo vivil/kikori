@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { McpServer } from "@modelcontextprotocol/server";
 import { configNotices } from "../../core/src/web/settings.js";
 import { registerTools } from "../../core/src/web/tools.js";
 

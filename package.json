@@ -48,7 +48,7 @@
     "clean": "node -e \"require('node:fs').rmSync('dist', { recursive: true, force: true })\""
   },
   "dependencies": {
-    "@modelcontextprotocol/sdk": "^1.32.2",
+    "@modelcontextprotocol/server": "^2.5.0",
     "axe-core": "^4.14.1",
     "playwright": "^1.63.0",
     "zod": "^4.6.7"
@@ -60,6 +60,7 @@
     "@angular/platform-browser": "^22.3.0",
     "@commitlint/cli": "^21.2.4",
     "@commitlint/config-conventional": "^21.2.4",
+    "@modelcontextprotocol/client": "^2.5.0",
     "@types/node": "^22.20.7",
     "esbuild": "^0.28.2",
     "react": "^19.3.1",

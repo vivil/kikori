@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
+import { StdioServerTransport } from "@modelcontextprotocol/server/stdio";
 import { configure, getSettings, parseArgs, usage } from "./config.js";
 import { setConfigNotices } from "../packages/core/src/web/settings.js";
 import { useDesktop } from "./desktop.js";
