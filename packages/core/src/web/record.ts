@@ -321,6 +321,8 @@ function finish(recording: Recording, body: unknown): EvidenceSummary | null {
       }
       const manifest = {
         url: page.url,
+        // MCP のクライアントは、この URI にファイル名を続けて、載っているファイルを読める。
+        resources: `kikori-evidence://${path.basename(page.directory)}/`,
         checkedAt: recording.startedAt,
         finishedAt: new Date().toISOString(),
         ...(product ? { package: product } : {}),
