@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>保存しました</title>
+<style>
+  [role="dialog"] { position: fixed; inset: 15% 20%; padding: 1.5rem; background: #fff; border: 2px solid #333; }
+</style>
+</head>
+<body>
+<!-- 部品は「OK」だけ。押せば閉じるが、名前からは、閉じるとも次へ進むとも取れる。 -->
+<div id="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+  <h1 id="modal-title">保存しました</h1>
+  <p><a id="list" href="#list">一覧を見る</a></p>
+  <p><button id="ok" type="button">OK</button></p>
+</div>
+<main>
+  <p><a id="outside" href="#help">ヘルプを読む</a></p>
+</main>
+<script>
+  const dialog = document.getElementById("modal");
+  const stops = [...dialog.querySelectorAll("a[href], button, input")];
+  // モーダルの中で Tab を巡らせる。
+  dialog.addEventListener("keydown", (event) => {
+    if (event.key !== "Tab") return;
+    const edge = event.shiftKey ? stops[0] : stops[stops.length - 1];
+    if (document.activeElement !== edge) return;
+    event.preventDefault();
+    (event.shiftKey ? stops[stops.length - 1] : stops[0]).focus();
+  });
+  const close = () => { dialog.hidden = true; document.getElementById("outside").focus(); };
+  document.getElementById("ok").addEventListener("click", close);
+</script>
+</body>
+</html>

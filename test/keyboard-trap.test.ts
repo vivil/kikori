@@ -117,3 +117,31 @@ test("2.1.2: aria-modal のない領域に閉じ込められていれば、ダ�
   assert.equal(trap?.severity, "fail");
   assert.deepEqual(trap?.details?.loop, ["#one", "#two"]);
 });
+
+test("2.1.2: 閉じる部品の名前は、日本語の語順と、記号に文字が続く形でも見分ける", async () => {
+  // 「メニューを閉じる」は、閉じるという言葉が名前の最後に来る。「× 閉じる」は、記号を除いて見る。
+  assert.equal(trapOf(await checkKeyboardFocus({ url: fixture("modal-close-menu.html") })), undefined);
+  assert.equal(trapOf(await checkKeyboardFocus({ url: fixture("modal-close-symbol-text.html") })), undefined);
+});
+
+test("2.1.2: 閉じるとも進むとも取れる名前の部品しかないモーダルは、その部品を名指しして確認に回す", async () => {
+  // 「OK」で実際に閉じるページ。名前からは言い切れないので、指摘なしにはしない。不適合にもしない。
+  const closes = trapOf(await checkKeyboardFocus({ url: fixture("modal-ok-closes.html") }));
+  assert.equal(closes?.severity, "review");
+  assert.equal(closes?.details?.closer, "#ok");
+  assert.match(closes?.message ?? "", /「OK」/);
+  // 「次へ」「完了」しかなく、閉じられないページ。以前は「完了」を閉じる部品とみなして、何も言わなかった。
+  const stuck = trapOf(await checkKeyboardFocus({ url: fixture("modal-next-only.html") }));
+  assert.equal(stuck?.severity, "review");
+  assert.equal(stuck?.details?.closer, "#done");
+});
+
+test("2.1.2: キーでフォーカスが外へ出ても、モーダルが開いたままなら、閉じたとはみなさない", async () => {
+  // Esc キーで実際に閉じるモーダルは、閉じる部品がなくても指摘しない。
+  assert.equal(trapOf(await checkKeyboardFocus({ url: fixture("modal-esc-closes.html") })), undefined);
+  // Esc キーでフォーカスが外れるだけのモーダルは、確認に回す。
+  const open = trapOf(await checkKeyboardFocus({ url: fixture("modal-esc-blurs.html") }));
+  assert.equal(open?.severity, "review");
+  assert.equal(open?.details?.focusLeftBy, "Escape");
+  assert.match(open?.message ?? "", /モーダルは開いたまま/);
+});
