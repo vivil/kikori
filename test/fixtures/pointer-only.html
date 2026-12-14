@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>ポインタ専用の処理だけを持つ部品</title>
+</head>
+<body>
+<main>
+  <h1>ポインタ専用の処理だけを持つ部品</h1>
+  <p id="count">かごの中: 0 点</p>
+  <!-- フォーカスはできるが、処理は mousedown だけ。Enter キーでは動かない。 -->
+  <p><button id="mouse-only" type="button">かごに入れる</button></p>
+  <!-- click の処理もあるので、キーボードで動く。 -->
+  <p><button id="with-click" type="button">お気に入りに入れる</button></p>
+  <!-- 外側の要素が click を受けている。そこで動くかどうかは、機械的には決められない。 -->
+  <div id="wrapper"><button id="inside" type="button">比べる</button></div>
+  <!-- フォームを送信するボタンは、押すとブラウザが送信する。 -->
+  <form action="#sent"><button id="submit" type="submit">送信する</button></form>
+  <!-- 絵を描く領域は、ポインタの動きそのものが入力になる。 -->
+  <canvas id="pad" tabindex="0" width="200" height="80" aria-label="絵を描く領域"></canvas>
+</main>
+<script>
+  const add = () => { document.getElementById("count").textContent = "かごの中: 1 点"; };
+  document.getElementById("mouse-only").addEventListener("mousedown", add);
+  document.getElementById("with-click").addEventListener("pointerdown", () => {});
+  document.getElementById("with-click").addEventListener("click", add);
+  document.getElementById("inside").addEventListener("mousedown", () => {});
+  document.getElementById("wrapper").addEventListener("click", add);
+  document.getElementById("submit").addEventListener("mousedown", () => {});
+  document.getElementById("pad").addEventListener("pointerdown", () => {});
+</script>
+</body>
+</html>

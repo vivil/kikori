@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>ホバーで開くサブメニュー</title>
+<style>
+  body { font-family: sans-serif; }
+  nav ul { list-style: none; margin: 0; padding: 0; display: flex; gap: 2rem; }
+  nav li { position: relative; }
+  .sub { display: none; position: absolute; top: 1.6rem; left: 0; background: #fff; border: 1px solid #555; padding: 0.5rem 1rem; }
+  /* ポインタを載せたときにだけ開く。フォーカスでは開かない。 */
+  #hover-only:hover .sub { display: block; }
+  /* フォーカスが中にあるときにも開く。 */
+  #with-focus:hover .sub, #with-focus:focus-within .sub { display: block; }
+  main { margin-top: 8rem; }
+</style>
+</head>
+<body>
+<nav aria-label="商品">
+  <ul>
+    <li id="hover-only"><a id="notebooks" href="#notebooks">ノート</a><ul class="sub"><li><a href="#lined">罫線</a></li><li><a href="#dotted">ドット</a></li></ul></li>
+    <li id="with-focus"><a id="pens" href="#pens">ペン</a><ul class="sub"><li><a href="#fountain">万年筆</a></li><li><a href="#gel">ゲルインク</a></li></ul></li>
+  </ul>
+</nav>
+<main>
+  <h1>ホバーで開くサブメニュー</h1>
+  <p>文房具の店です。</p>
+</main>
+</body>
+</html>
