@@ -300,7 +300,7 @@ code {
 }
 
 /*
- * The menu has more items than fit on one line at a middle width. lily-ui folds it behind the menu button below 48rem;
+ * The English menu does not fit on one line at a middle width. lily-ui folds the menu behind the menu button below 48rem;
  * here it stays folded up to 62rem, and from there to a wide screen the items sit closer, so that it never wraps onto two lines.
  */
 @media (min-width: 48rem) and (max-width: 61.999rem) {
