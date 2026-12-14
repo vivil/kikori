@@ -1,6 +1,6 @@
 {
   "generated": "2026-12-13",
-  "kikori": "0.10.0",
+  "kikori": "0.10.1",
   "axeCore": "4.14.1",
   "testcases": 955,
   "rules": 63,
@@ -27,14 +27,14 @@
       "consistent": 669
     },
     "withJudgment": {
-      "found": 245,
-      "flagged": 33,
+      "found": 246,
+      "flagged": 32,
       "missed": 25,
       "falseAlarms": 1,
       "precision": 99.6,
-      "recall": 80.9,
+      "recall": 81.2,
       "surfaced": 91.7,
-      "consistent": 800
+      "consistent": 799
     },
     "experimental": {
       "found": 190,
@@ -47,27 +47,27 @@
       "consistent": 671
     },
     "experimentalWithJudgment": {
-      "found": 251,
-      "flagged": 52,
+      "found": 252,
+      "flagged": 51,
       "missed": 0,
       "falseAlarms": 1,
       "precision": 99.6,
-      "recall": 82.8,
+      "recall": 83.2,
       "surfaced": 100,
-      "consistent": 815
+      "consistent": 820
     }
   },
   "falseAlarms": [
     {
-      "rule": "b20e66",
-      "name": "Links with identical accessible names have equivalent purpose",
+      "rule": "qt1vmo",
+      "name": "Image accessible name is descriptive",
       "criteria": [
-        "2.4.9"
+        "1.1.1"
       ],
-      "title": "Passed Example 8",
-      "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/b20e66/39078d73e0c274100c3518259a3e30fe52ecd3b3.html",
-      "expected": "passed",
-      "reason": "Both links share one url, so the same-text part is satisfied, but the text \"Link text\" is a placeholder that names nothing, so the destination (index.html) cannot be determined from the link text alone.",
+      "title": "Inapplicable Example 7",
+      "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/qt1vmo/4d04a4946e1f06834c89b91f0a765367f9d0d492.html",
+      "expected": "inapplicable",
+      "reason": "The image is hidden from assistive technology yet shows fireworks over the Eiffel Tower, and there is no text beside it or containing component that gives that information; the unexposed alt \"fireworks\" does not reach users.",
       "columns": [
         "withJudgment",
         "experimentalWithJudgment"

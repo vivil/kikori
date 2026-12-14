@@ -181,11 +181,11 @@ const EXPECTED = act.expectedFailures;
 const pct = (value: number) => value.toFixed(1);
 // The day the model made its judgments, and how many of the rules need one. kikori's result file holds neither,
 // and `act.generated` is the day the automatic checks were run. Set both when the judgments are made again.
-const JUDGED = "2026-12-10";
+const JUDGED = "2026-12-13";
 const JUDGED_RULES = 20;
-// The kikori version whose material for the judged rules was made again and found identical to the material that was
-// judged. Set it by hand after that comparison, not from act.json, so that a new release does not claim it unchecked.
-const MATERIAL_CHECKED = "0.10.0";
+// The kikori version whose material the model judged. Set it by hand when the rules are judged again, not from act.json,
+// so that a new release does not claim material it was not judged from.
+const MATERIAL_CHECKED = "0.10.1";
 const SAME_PRECISION = pct(A.withJudgment.precision) === pct(A.experimentalWithJudgment.precision);
 const JUDGED_ALARMS = A.withJudgment.falseAlarms;
 // What the judgment cost in false alarms and precision. The home page and the page about axe-core both say it.
@@ -575,7 +575,7 @@ const en: Content = {
       notes: [
         "The columns of automatic checks can be reproduced by anyone with npm run benchmark:act.",
         "The columns with a model's judgment come from Claude, which judged each rule once with the expected outcomes hidden. Another model, or the same model on another day, gives different numbers. Read them as one measurement.",
-        `The model judged every rule that needs its judgment (${JUDGED_RULES} of the ${act.rules}) once, on ${JUDGED}, with the expected outcomes hidden, and its reasons are recorded. Ten of these rules were judged from the material of kikori 0.8.0, which kikori 0.9.0 gives unchanged. The other ten were judged again after their material and guide were corrected for 0.9.0. For every rule the material was made once more with kikori ${MATERIAL_CHECKED}, and it is identical to the material that was judged. The automatic checks were run with kikori ${act.kikori} on ${act.generated}.`,
+        `The model judged every rule that needs its judgment (${JUDGED_RULES} of the ${act.rules}) once, on ${JUDGED}, with the expected outcomes hidden, and its reasons are recorded. The material was the one kikori ${MATERIAL_CHECKED} gives for each rule, with the screenshot that collect_evidence takes of each page. The automatic checks were run with kikori ${act.kikori} on ${act.generated}.`,
         "The experimental checks are off by default.",
         "This is not a formal ACT implementation report.",
       ],
@@ -593,10 +593,10 @@ const en: Content = {
           other: "Other columns",
         },
         rules: {
-          b20e66: {
-            page: "Two span elements with role=\"link\", both named \"Link text\". A script sends both to the same page.",
-            expects: "A pass. Two links with the same name serve the same purpose, and that is all this rule tests.",
-            cause: "Not the material. It shows that the two links go to the same address, and the model says so. The difference is in the question. Success criterion 2.4.9 also asks that the text of a link alone tells its purpose, and kikori's question covers that part too. The ACT rule tests only the part about links with the same name. The model answered fail because the text \"Link text\" does not tell where the link goes. kikori's question was deliberately not narrowed to fit this ACT page, because a narrower question would overlook links with meaningless text on real sites.",
+          qt1vmo: {
+            page: "One photo of fireworks with alt=\"fireworks\" and aria-hidden=\"true\". It is the only content on the page.",
+            expects: "Outside the rule. The rule tests whether the name that reaches assistive technology describes the image, and this image has none, because it is hidden.",
+            cause: "Not the material. It says the image is hidden and keeps its alt text apart from its name, and the model read both correctly. The difference is in the question. kikori's guide judges success criterion 1.1.1 as a whole: an image that conveys information fails when it is hidden from assistive technology and the same information is not given elsewhere. The ACT rule tests only whether exposed names are descriptive. kikori's guide was deliberately not narrowed to fit this ACT page, because a page that hides its only informative image from screen readers does not give that information to their users.",
           },
         },
         once: "Each rule was judged once. Another run can give other answers.",
@@ -1062,7 +1062,7 @@ const ja: Content = {
       notes: [
         `「自動検査」は、kikori がモデルを使わずに行う検査です。この計測の自動検査は、kikori ${act.kikori} で ${act.generated} に実行しました。「kikori の自動検査のみ」と「kikori + 実験的な検査」の列は、npm run benchmark:act でだれでも再現できます。`,
         "「モデルの判断」は、kikori の自動検査だけでは判定できないルールを、AI のモデルに判断させることです。モデルは、kikori がページから集めた判断材料をもとに判断します。この計測では、モデルに Claude を使いました。Claude には正解を見せず、ルールごとに 1 回だけ判断させました。モデルや判断させた日が違えば、数値も変わります。1 回の計測の結果として読んでください。",
-        `モデルの判断が要るルールは、${act.rules} 個のうち ${JUDGED_RULES} 個です。この ${JUDGED_RULES} 個は、すべて ${JUDGED} に判断させ、モデルが挙げた理由も記録しました。${JUDGED_RULES} 個のうち 10 個は、kikori 0.8.0 が集めた判断材料で判断させました。この 10 個の判断材料は、kikori 0.9.0 でも変わりません。残りの 10 個は、kikori 0.9.0 で判断材料と手引き (モデルが答える問いと、不適合とみなす条件) を直した後で、判断させ直しました。どのルールでも、判断に使った判断材料は、kikori ${MATERIAL_CHECKED} で集め直したものと一致します。`,
+        `モデルの判断が要るルールは、${act.rules} 個のうち ${JUDGED_RULES} 個です。この ${JUDGED_RULES} 個は、すべて ${JUDGED} に判断させ、モデルが挙げた理由も記録しました。判断材料は、kikori ${MATERIAL_CHECKED} がルールごとに集めたものと、collect_evidence が撮ったページのスクリーンショットです。`,
         "「実験的な検査」は、既定では無効になっている検査です。",
         ACT_REPORT_JA,
       ],
@@ -1079,10 +1079,10 @@ const ja: Content = {
           other: "ほかの列",
         },
         rules: {
-          b20e66: {
-            page: "role=\"link\" を付けた span 要素が 2 つあります。どちらも名前は「Link text」で、スクリプトで同じページへ移動します。",
-            expects: "適合です。同じ名前の 2 つのリンクが、同じ目的を果たしているからです。このルールが調べるのは、その点だけです。",
-            cause: "原因は、kikori がモデルに渡す問いと ACT のルールとで、調べる範囲が違うことです。達成基準 2.4.9 は、リンクの文言だけで目的が分かることも求めていて、kikori の問いはそこまで含みます。一方、ACT のルールが調べるのは、同じ名前のリンクが同じ目的を果たしているかどうかだけです。モデルは、「Link text」という文言では行き先が分からないと考えて、不適合と答えました。判断材料に誤りはありません。判断材料は、2 つのリンクが同じ URL へ移動することを示していて、モデルもそう書いています。kikori の問いは、このテストケースに合わせて狭めていません。狭めると、実際のサイトで、意味のない文言のリンクを見落とすからです。",
+          qt1vmo: {
+            page: "alt=\"fireworks\" と aria-hidden=\"true\" を付けた花火の写真が 1 枚あります。ページの内容は、この写真だけです。",
+            expects: "対象外です。このルールが調べるのは、支援技術に届く名前が画像を表しているかどうかです。この画像は隠れているので、支援技術に届く名前がありません。",
+            cause: "原因は、kikori がモデルに渡す手引きと ACT のルールとで、調べる範囲が違うことです。kikori の手引きは、達成基準 1.1.1 を全体として判断します。情報を伝える画像が支援技術から隠れていて、同じ情報がほかにどこにもなければ、不適合にします。一方、ACT のルールが調べるのは、支援技術に届く名前が画像を表しているかどうかだけです。判断材料に誤りはありません。判断材料は、画像が隠れていることを示し、代替テキストを名前とは分けて渡していて、モデルもその両方を正しく読んでいます。kikori の手引きは、このテストケースに合わせて狭めていません。ページの唯一の情報である画像をスクリーンリーダーから隠せば、その利用者には情報が届かないからです。",
           },
         },
         once: "どのルールも、モデルに判断させたのは 1 回です。もう一度判断させると、別の答えになることがあります。",
