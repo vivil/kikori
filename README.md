@@ -362,6 +362,8 @@ Each page that a tool call checks gets a folder of its own in that directory, na
 
 The result of the tool call gains `evidence`, which names the folder (`directory`, or `directories` for several pages) and counts the pages that were not kept (`notKept`). The images and traces themselves are not put into the response. If something cannot be saved, the checks still finish, and `evidence.errors` says what failed.
 
+The result also carries a resource link to the `manifest.json` of each page kept (up to 20), at `kikori-evidence://<folder>/manifest.json`. A client that reads MCP resources can read the manifest there, and any file it lists at `kikori-evidence://<folder>/<file>`, so the agent can look at one screenshot without all of them being sent. Only files that kikori wrote into the evidence directory can be read this way, and a file over 8 MB (a large trace) has to be opened from the directory itself. These resources exist only when the server was started with `--keep-evidence`.
+
 Keep the following in mind.
 
 - Screenshots and traces show the page as it was displayed, including personal data and the values typed into it. A trace also holds the page's DOM and its network traffic. They are written to the local directory only; kikori sends them nowhere. With a login state loaded, treat the folder like the pages themselves.

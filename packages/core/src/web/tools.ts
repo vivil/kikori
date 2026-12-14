@@ -1,5 +1,6 @@
 import type { McpServer } from "@modelcontextprotocol/server";
-import { attachEvidence, saveImage, withRecording } from "./record.js";
+import { evidenceUri, registerEvidenceResources } from "./evidenceResources.js";
+import { attachEvidence, saveImage, withRecording, type EvidenceSummary } from "./record.js";
 import { z } from "zod";
 import { auditPage } from "./checks/audit.js";
 import { checkAxe } from "./checks/axe.js";
@@ -26,7 +27,30 @@ const annotations = { readOnlyHint: true, openWorldHint: true } as const;
 
 type Content =
   | { type: "text"; text: string }
-  | { type: "image"; data: string; mimeType: string };
+  | { type: "image"; data: string; mimeType: string }
+  | { type: "resource_link"; uri: string; name: string; mimeType: string; description: string };
+
+/** 結果に添える、証拠の目録へのリンクの上限。これを超えるページの目録は、フォルダの名前から読める。 */
+const MAX_EVIDENCE_LINKS = 20;
+
+/**
+ * 証拠を残したページごとに、目録 (manifest.json) へのリンクを作る。
+ * 画像や trace の中身は応答に入れない。クライアントは、目録を読んで、必要なファイルだけを読む。
+ */
+function evidenceLinks(body: unknown): Content[] {
+  const evidence = (body as { evidence?: EvidenceSummary } | null)?.evidence;
+  const directories = evidence?.directories ?? (evidence?.directory ? [evidence.directory] : []);
+  return directories.slice(0, MAX_EVIDENCE_LINKS).map((directory) => {
+    const uri = evidenceUri(directory, "manifest.json");
+    return {
+      type: "resource_link" as const,
+      uri,
+      name: uri.slice(uri.indexOf("://") + 3),
+      mimeType: "application/json",
+      description: tr("このページについて残した証拠の目録。載っているファイルは、同じフォルダの URI で読める。", "The manifest of the evidence kept for this page. The files it lists can be read at URIs in the same folder."),
+    };
+  });
+}
 type ToolResponse = { content: Content[]; isError?: boolean };
 
 /** 起動時の設定についての知らせを、応答の最後に添える。標準エラーは、クライアントの AI からは見えないことが多いため。 */
@@ -66,8 +90,9 @@ function reportingProgress<T>(extra: unknown, run: () => Promise<T>): Promise<T>
 
 async function respond(run: () => Promise<unknown>): Promise<ToolResponse> {
   try {
+    const body = attachEvidence(await run());
     return withNotices({
-      content: [{ type: "text", text: JSON.stringify(attachEvidence(await run()), null, 2) }],
+      content: [{ type: "text", text: JSON.stringify(body, null, 2) }, ...evidenceLinks(body)],
     });
   } catch (error) {
     return failure(error);
@@ -86,8 +111,10 @@ async function respondWithImages(
     images.forEach((image, index) =>
       saveImage(Buffer.from(image.data, "base64"), image.mimeType === "image/png" ? "png" : "jpg", `returned-${index + 1}`, { description: image.description, url: (body as { url?: string } | null)?.url ?? "" }),
     );
+    const kept = attachEvidence(body);
     const content: Content[] = [
-      { type: "text", text: JSON.stringify(attachEvidence(body), null, 2) },
+      { type: "text", text: JSON.stringify(kept, null, 2) },
+      ...evidenceLinks(kept),
     ];
     for (const image of images) {
       content.push(
@@ -110,6 +137,8 @@ async function respondWithImages(
 /** 検査のツールを登録する。説明文は起動時に決めた言語で作るので、サーバーを作る時点で呼ぶ。 */
 export function registerTools(server: McpServer): void {
   const platform = getPlatform();
+  // 証拠を残す設定のときは、残したファイルを、リソースとして読めるようにする。
+  registerEvidenceResources(server);
   // 実験的な検査のツールは、起動時に有効にしたときだけ登録する。
   const EXPERIMENTAL_TOOLS: Record<string, Experimental> = {
     check_form_errors: "form-errors",
