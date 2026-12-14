@@ -368,6 +368,8 @@ The result also carries a resource link to the `manifest.json` of each page kept
 Keep the following in mind.
 
 - Screenshots and traces show the page as it was displayed, including personal data and the values typed into it. A trace also holds the page's DOM and its network traffic. They are written to the local directory only; kikori sends them nowhere. With a login state loaded, treat the folder like the pages themselves.
+- With a login state (`--storage-state`), a trace holds what the login uses, such as cookies and `Authorization` headers, as they were sent. When both `--storage-state` and `--keep-evidence-trace` are given, kikori says so at startup and at the end of each tool result, and carries on. Do not hand such trace files to anyone; to share evidence, keep only the screenshots and the manifest.
+- `manifest.json` records the arguments of the tool call as they were given, including the query string of the URL. Look for tokens in URLs before sharing a manifest.
 - The evidence is a record of what one version of the checks saw on one day. It does not show that the page conforms to WCAG.
 - A page with many focusable elements gives one image for each of them, and each check that operates the page writes a trace of its own (`check_states` one for each control it presses), so a folder can hold dozens of files.
 

@@ -398,6 +398,24 @@ test("ログイン済みの状態: ファイルを読めないときは、起動
   assert.throws(() => parseArgs([], { KIKORI_STORAGE_STATE: broken }), /Cannot read the --storage-state file/);
 });
 
+test("ログイン済みの状態: trace を残す設定と一緒に使うと、trace にログインの情報が入ることを知らせ、起動は続ける", () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "kikori-state-"));
+  const state = path.join(dir, "state.json");
+  writeFileSync(state, JSON.stringify({ cookies: [], origins: [] }));
+  const both = parseArgs(["--storage-state", state, "--keep-evidence", dir, "--keep-evidence-trace"], { KIKORI_LANG: "ja" });
+  // 起動は止めない。設定はそのまま入る。
+  assert.equal(both.settings.storageState, state);
+  assert.equal(both.settings.keepEvidenceTrace, true);
+  assert.equal(both.warnings.length, 1);
+  assert.match(both.warnings[0]!, /Cookie や Authorization のヘッダー/);
+  assert.match(both.warnings[0]!, /--keep-evidence-trace を外して/);
+  assert.match(parseArgs([], { KIKORI_STORAGE_STATE: state, KIKORI_KEEP_EVIDENCE: dir, KIKORI_KEEP_EVIDENCE_TRACE: "1", KIKORI_LANG: "en" }).warnings[0]!, /cookies and Authorization headers/);
+  // ログイン済みの状態がない、trace を残さない、証拠を残さない、のどれかなら、知らせない。
+  assert.deepEqual(parseArgs(["--keep-evidence", dir, "--keep-evidence-trace"], {}).warnings, []);
+  assert.deepEqual(parseArgs(["--storage-state", state, "--keep-evidence", dir], {}).warnings, []);
+  assert.deepEqual(parseArgs(["--storage-state", state, "--keep-evidence-trace"], {}).warnings, []);
+});
+
 test("宛先の制限: file: の URL を無効にできる", () => {
   configure({ lang: "ja", allowedHosts: null, allowedFrameHosts: [], fileRoot: null, allowFile: false, autoInstall: true, storageState: null, experimental: [] });
   const fixture = new URL("../../test/fixtures/good.html", import.meta.url).href;
