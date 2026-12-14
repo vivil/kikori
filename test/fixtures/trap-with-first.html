@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>最初の要素を含む領域から抜け出せないページ</title>
+</head>
+<body>
+<main>
+  <h1>最初の要素を含む領域から抜け出せないページ</h1>
+  <!-- 三つ目のボタンからフォーカスが離れると、スクリプトが最初のボタンへ戻す。Tab では奥のリンクに届かないが、Shift+Tab で戻る向きには出られる。 -->
+  <p>
+    <button id="one" type="button">一つ目</button>
+    <button id="two" type="button">二つ目</button>
+    <button id="three" type="button" onblur="setTimeout(() => document.getElementById(&quot;one&quot;).focus(), 10)">三つ目</button>
+  </p>
+  <p><a id="after" href="#b">奥のリンク</a></p>
+</main>
+</body>
+</html>

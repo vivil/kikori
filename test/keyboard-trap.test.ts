@@ -27,6 +27,21 @@ test("2.1.2: 複数の要素の間を巡って抜けられない場合も、同�
   assert.deepEqual(trap?.details?.loop, ["#one", "#two"]);
 });
 
+test("2.1.2: 最初の要素を含む領域にフォーカスが閉じ込められていれば、一巡とはみなさない", async () => {
+  const trap = trapOf(await checkKeyboardFocus({ url: fixture("trap-with-first.html") }));
+  assert.deepEqual(trap?.details?.loop, ["#one", "#two", "#three"]);
+  // Tab で止まるはずなのに届かなかった要素を、指摘に添える。
+  assert.deepEqual(trap?.details?.unreached, ["#after"]);
+  // 最初の要素からは、Shift+Tab でブラウザの側へ出られる。そこから戻る向きに残りへ進めるかは、確認に回す。
+  assert.equal(trap?.severity, "review");
+  assert.equal(trap?.details?.exit, "Shift+Tab");
+});
+
+test("2.1.2: 最後の要素から最初の要素へ戻すだけで、止まる要素にすべて届くページは、閉じ込めとはしない", async () => {
+  // tabindex="-1" のリンクと無効なボタンは、Tab で止まらないので、届かなくても数えない。
+  assert.equal(trapOf(await checkKeyboardFocus({ url: fixture("loop-whole-page.html") })), undefined);
+});
+
 test("2.1.2: Esc キーで抜けられる領域は、不適合にしない", async () => {
   const trap = trapOf(await checkKeyboardFocus({ url: fixture("trap-escape.html") }));
   assert.equal(trap?.selector, "#held");

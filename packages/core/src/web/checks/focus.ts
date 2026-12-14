@@ -300,7 +300,15 @@ export async function checkKeyboardFocus(options: FocusOptions): Promise<CheckRe
 
           if (state.revisit) {
             if (sequence[0]?.selector === state.info.selector) {
-              completed = true;
+              // ブラウザは、最後の要素の次で一度フォーカスを文書の外へ出す (上の kind: "none")。そこを通らずに最初の要素へ戻ったのは、ページが戻したからである。
+              // Tab で止まるはずの要素がまだ残っていれば、一巡ではなく、最初の要素を含む領域にフォーカスが閉じ込められている。
+              const unreached = await page.evaluate(unreachedTabStops).catch(() => [] as string[]);
+              if (unreached.length === 0) {
+                completed = true;
+              } else {
+                const finding = await trapFinding(page, state.info.selector, indexes.slice(), sequence.map((s) => s.selector));
+                findings.push({ ...finding, details: { ...finding.details, unreached } });
+              }
             } else {
               const loopStart = sequence.findIndex((s) => s.selector === state.info.selector);
               findings.push(await trapFinding(page, state.info.selector, indexes.slice(loopStart), sequence.slice(loopStart).map((s) => s.selector)));
@@ -638,6 +646,31 @@ function leftTrap(loop: number[]): boolean {
   let active: Element | null = document.activeElement;
   while (active?.shadowRoot?.activeElement) active = active.shadowRoot.activeElement;
   return !active || !members.includes(active);
+}
+
+/**
+ * ブラウザ側で実行する。Tab で止まるはずなのに、まだ一度もフォーカスを受けていない要素を返す。
+ * 見えていて、無効でなく、tabindex が負でない要素に限る。ラジオボタンは、同じ組のどれかに止まっていれば数えない (組で 1 か所にしか止まらない)。
+ */
+function unreachedTabStops(): string[] {
+  const kikori = window.__kikori;
+  const seen = new Set(window.__kikoriFocus?.seen ?? []);
+  const CANDIDATES = "a[href], area[href], button, input:not([type='hidden']), select, textarea, summary, [tabindex], [contenteditable]:not([contenteditable='false']), audio[controls], video[controls]";
+  const radioSeen = (radio: HTMLInputElement): boolean =>
+    [...seen].some((el) => el instanceof HTMLInputElement && el.type === "radio" && el.name === radio.name && el.form === radio.form);
+  const unreached: string[] = [];
+  for (const el of document.querySelectorAll<HTMLElement>(CANDIDATES)) {
+    if (seen.has(el) || el.tabIndex < 0 || el.matches(":disabled") || el.closest("[inert]") || !kikori.isVisible(el)) continue;
+    // 閉じた details の中身と、summary でない details の直下は、Tab では止まらない。
+    const closed = el.closest("details:not([open])");
+    if (closed && !(el.matches("summary") && el.parentElement === closed)) continue;
+    if (el instanceof HTMLInputElement && el.type === "radio" && el.name && radioSeen(el)) continue;
+    // フォーカスを受けた要素の中にある要素 (iframe の代わりの部品など) は、外側で止まっているので数えない。
+    if ([...seen].some((host) => host !== el && host.contains(el) && host.shadowRoot === null && host.matches("iframe, object, embed"))) continue;
+    unreached.push(kikori.selector(el));
+    if (unreached.length >= 6) break;
+  }
+  return unreached;
 }
 
 /** ブラウザ側で実行する。領域の要素と、ページの作りのうち、キーの処理がなくても抜け道になりうるものを調べる。 */
