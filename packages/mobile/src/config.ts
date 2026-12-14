@@ -1,5 +1,5 @@
 import { detectLang, setLang, type Lang } from "../../core/src/i18n.js";
-import { assertWebSettings, hostList, promotedNotices, setWebSettings, splitList, type Experimental, type WebSettings } from "../../core/src/web/settings.js";
+import { assertWebSettings, hostList, promotedNotices, traceCredentialNotices, setWebSettings, splitList, type Experimental, type WebSettings } from "../../core/src/web/settings.js";
 import { assertPackageName, assertSerial } from "./device/android.js";
 
 /**
@@ -200,7 +200,8 @@ export function parseArgs(argv: string[], env: NodeJS.ProcessEnv = process.env):
   if (frameHosts.length > 0) settings.allowedFrameHosts = frameHosts;
   if (experimental.length > 0) settings.experimental = [...new Set(experimental)];
   // states は --states に移った。--experimental states は次のメジャーバージョンまで受け付け、知らせを返す。
-  const warnings = promotedNotices(settings.experimental, settings.lang);
+  // ログイン済みの状態で trace を残す設定には、trace にログインの情報が入ることを知らせる。起動は続ける。
+  const warnings = [...promotedNotices(settings.experimental, settings.lang), ...traceCredentialNotices(settings, settings.lang)];
   if (states && !settings.experimental.includes("states")) settings.experimental = [...settings.experimental, "states"];
   // adb の引数になる値なので、起動時に書式を確かめる。
   if (settings.browser !== null) assertPackageName(settings.browser);

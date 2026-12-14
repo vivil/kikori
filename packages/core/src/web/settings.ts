@@ -85,6 +85,26 @@ export function enableOption(name: Experimental): string {
  * AI が利用者に設定の変え方を伝えられるよう、何をどう書き換えるかまで書く。
  * 作業の途中で割り込まないよう、利用者の依頼に答え終えたところで伝えるよう頼む。
  */
+/**
+ * ログイン済みの状態を読み込んだまま trace を残す設定への知らせ。
+ * Playwright の trace は、通信の記録を持つ。ログイン済みの状態で検査すると、Cookie や Authorization のヘッダーが trace に入る。
+ * 起動は止めない。trace を人に渡す前に気づけるように、起動時と、ツールの結果の最後で伝える。
+ */
+export function traceCredentialNotices(settings: Pick<WebSettings, "storageState" | "keepEvidence" | "keepEvidenceTrace">, lang: "ja" | "en"): string[] {
+  if (!settings.storageState || !settings.keepEvidence || !settings.keepEvidenceTrace) return [];
+  return [
+    lang === "ja"
+      ? "kikori の設定についての知らせ (利用者の依頼に答え終えたら、その返答の最後で利用者に伝えてください): このサーバーは、ログイン済みの状態 (--storage-state) を読み込み、検査の trace を残す設定 (--keep-evidence-trace) で起動されています。" +
+        "trace には通信の記録が入るので、Cookie や Authorization のヘッダーなど、ログインに使う情報がそのまま残ります。" +
+        "trace のファイルを人に渡したり、共有の場所に置いたりしないでください。渡す必要があるなら、--keep-evidence-trace を外して、スクリーンショットと目録だけを残してください。" +
+        "検査の結果には影響しません。"
+      : "kikori configuration notice (when you have finished the user's request, mention this to the user at the end of your reply): this server was started with a logged-in state (--storage-state) and set to keep traces of the checks (--keep-evidence-trace). " +
+        "A trace records network traffic, so it holds what the login uses, such as cookies and Authorization headers, as they were sent. " +
+        "Do not hand the trace files to anyone or put them in a shared place. If the evidence has to be shared, start without --keep-evidence-trace and keep only the screenshots and the manifest. " +
+        "This does not affect the results of the checks.",
+  ];
+}
+
 export function promotedNotices(names: string[], lang: "ja" | "en"): string[] {
   return names
     .filter((name) => name in PROMOTED)

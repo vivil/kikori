@@ -29,6 +29,11 @@ export interface Judgment {
   evidence?: EvidenceRef[];
   /** evidenceIds のうち、いまの材料に見つからなかったもの。 */
   unknownEvidenceIds?: string[];
+  /**
+   * 根拠を、廃止された形 (文字列の evidence) で渡してきたか。判断を受け取った側が入れる。
+   * 古い形の根拠は使わない。結果の補足で、evidenceIds に移るよう伝えるために残す。
+   */
+  legacyEvidence?: boolean;
 }
 
 /**
@@ -156,7 +161,12 @@ export function summarizeCriteria(results: CheckResult[], level: Level, judgment
         );
       } else if (judgment.verdict === "fail" && (judgment.evidence?.length ?? 0) === 0) {
         if (fail === 0) status = "review";
-        note = tr("不適合という判断に、根拠にした材料の ID (evidenceIds) が示されていません。collect_evidence が材料に付けた evidenceId を渡してください。要確認として扱っています。", "The failing judgment does not name the evidence it relies on (evidenceIds). Pass the evidenceId values that collect_evidence puts on its material. It is treated as a review item.");
+        note = judgment.legacyEvidence
+          ? tr(
+              "不適合という判断の根拠が、文字列の evidence で渡されました。evidence は廃止され、使われません。根拠は evidenceIds で渡してください。collect_evidence が材料に付けた evidenceId を並べます。要確認として扱っています。",
+              "The failing judgment gave its evidence as a string in evidence. That field was removed and is not used. Name the evidence in evidenceIds, with the evidenceId values that collect_evidence puts on its material. It is treated as a review item.",
+            )
+          : tr("不適合という判断に、根拠にした材料の ID (evidenceIds) が示されていません。collect_evidence が材料に付けた evidenceId を渡してください。要確認として扱っています。", "The failing judgment does not name the evidence it relies on (evidenceIds). Pass the evidenceId values that collect_evidence puts on its material. It is treated as a review item.");
       } else {
         status = judgment.verdict === "fail" ? "fail" : judgment.verdict === "pass" ? "judged_pass" : "inapplicable";
         if (judgment.verdict === "pass") note = rules.passCaveats?.[sc.id]?.() ?? note;

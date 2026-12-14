@@ -1853,10 +1853,12 @@ export async function resolveJudgments(urls: string[], judgments: Judgment[] | u
   if (!judgments || judgments.length === 0) return judgments;
   const supported = new Set(judgeable());
   const resolved: Judgment[] = [];
-  for (const { evidence: _given, unknownEvidenceIds: _unknown, ...judgment } of judgments) {
+  for (const { evidence: given, unknownEvidenceIds: _unknown, legacyEvidence: _legacy, ...judgment } of judgments) {
     const ids = [...new Set((judgment.evidenceIds ?? []).map((id) => id.trim()).filter((id) => id !== ""))];
     if (ids.length === 0) {
-      resolved.push(judgment);
+      // 以前は、根拠を文字列の evidence で受け取っていた。その形で渡されたものは使わず、渡されたことだけを覚えておいて、結果で伝える。
+      const legacy = typeof (given as unknown) === "string" && (given as unknown as string).trim() !== "";
+      resolved.push(legacy ? { ...judgment, legacyEvidence: true } : judgment);
       continue;
     }
     const found = new Map<string, EvidenceRef>();

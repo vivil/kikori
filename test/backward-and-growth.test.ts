@@ -15,6 +15,14 @@ test("キーボード: 上に固定した要素の裏に、Shift+Tab で戻っ�
   assert.ok(!padded.findings.some((f) => f.sc.id === "2.4.11"));
 });
 
+test("キーボード: 隠れているかを撮り比べたあと、セレクターで探し直せない要素でも、そこから戻る向きにたどり続ける", async () => {
+  // リンクの id は、フォーカスがある間だけ付く。フォーカスを外すと、検査が覚えたセレクターには当たらなくなる。
+  const result = await checkKeyboardFocus({ url: fixture("fixed-header-backward-id.html") });
+  const backward = result.findings.filter((f) => f.sc.id === "2.4.11" && f.details?.direction === "backward");
+  assert.deepEqual(backward.map((f) => f.selector), ["#current-e", "#current-b"]);
+  assert.ok(backward.every((f) => f.severity === "fail"));
+});
+
 test("リフロー: 文字の大きさを画面の幅だけで決めたページは、拡大しても文字が大きくならないので 1.4.4 の不適合にする", async () => {
   const result = await checkReflow({ url: fixture("viewport-text.html") });
   const growth = result.findings.find((f) => f.sc.id === "1.4.4" && f.details?.smallestGrowth !== undefined);

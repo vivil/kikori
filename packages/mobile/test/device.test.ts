@@ -1,5 +1,8 @@
 import assert from "node:assert/strict";
+import { mkdtempSync, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import { createServer as createTcpServer, type AddressInfo } from "node:net";
 import { after, before, test } from "node:test";
 import { chromium, type Browser } from "playwright";
@@ -151,6 +154,14 @@ test("端末: 起動時のオプションでブラウザと端末を選び、書
   const fromEnv = parseArgs([], { KIKORI_ANDROID_BROWSER: "com.android.chrome", KIKORI_ANDROID_SERIAL: "R58M000" }).settings;
   assert.deepEqual([fromEnv.browser, fromEnv.serial], ["com.android.chrome", "R58M000"]);
   assert.equal(parseArgs(["--browser", "com.chrome.beta", "--serial", "emulator-5554", "--allow-host", "example.com"], {}).settings.allowedHosts?.[0], "example.com");
+  // ログイン済みの状態で trace を残す設定には、trace にログインの情報が入ることを知らせる。起動は続ける。
+  const stateDir = mkdtempSync(path.join(tmpdir(), "kikori-mobile-state-"));
+  const state = path.join(stateDir, "state.json");
+  writeFileSync(state, JSON.stringify({ cookies: [], origins: [] }));
+  const traced = parseArgs(["--browser", "com.chrome.beta", "--storage-state", state, "--keep-evidence", stateDir, "--keep-evidence-trace"], { KIKORI_LANG: "en" });
+  assert.equal(traced.settings.keepEvidenceTrace, true);
+  assert.match(traced.warnings.join("\n"), /cookies and Authorization headers/);
+  assert.deepEqual(parseArgs(["--browser", "com.chrome.beta", "--keep-evidence", stateDir, "--keep-evidence-trace"], {}).warnings, []);
   // ブラウザは必ず人が選ぶ。指定がなければ起動しない。
   assert.throws(() => parseArgs([], {}), /--browser/);
   assert.equal(parseArgs(["--help"], {}).help, true);

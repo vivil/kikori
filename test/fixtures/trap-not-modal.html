@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>モーダルではないのに、抜け出せない領域</title>
+</head>
+<body>
+<main>
+  <h1>モーダルではないのに、抜け出せない領域</h1>
+  <p><a id="before" href="#a">手前のリンク</a></p>
+  <!-- role="dialog" はあるが、aria-modal がなく、ページの上に重なってもいない。片方からフォーカスが離れると、スクリプトがもう片方へ移す。閉じる部品も、キー入力を受け取る処理もない。 -->
+  <div id="panel" role="dialog" aria-label="おすすめ">
+    <button id="one" type="button" onblur="setTimeout(() => document.getElementById(&quot;two&quot;).focus(), 10)">一つ目</button>
+    <button id="two" type="button" onblur="setTimeout(() => document.getElementById(&quot;one&quot;).focus(), 10)">二つ目</button>
+  </div>
+  <p><a id="after" href="#b">奥のリンク</a></p>
+</main>
+</body>
+</html>
