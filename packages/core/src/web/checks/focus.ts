@@ -1117,6 +1117,45 @@ async function settleAfterProbe(page: Page, index: number): Promise<void> {
   if (moved) await page.waitForTimeout(PROBE_SETTLE_MS);
 }
 
+/**
+ * フォーカスの有無で見た目が変わらなかった要素を、位置を測り直してもう一度比べる。
+ * same: 動いておらず、2 回目も変わらない。moved: 測った位置から動いた。changed: 2 回目は変わった。
+ * 呼ばれたとき、要素にはフォーカスがある。戻るときも、フォーカスを戻してある。
+ */
+async function lookAgain(page: Page, state: Extract<FocusState, { kind: "element" }>): Promise<"same" | "moved" | "changed"> {
+  if (!state.clip || state.visuallyHidden) return "same";
+  const first = state.clip;
+  // ブラウザ側で実行する。inspectFocus が範囲を決めるのと同じ計算で、今の範囲を返す。
+  const measure = (): Promise<Box | null> =>
+    page.evaluate((index) => {
+      const el = window.__kikoriFocus.seen[index];
+      if (!el?.isConnected) return null;
+      const rect = el.getBoundingClientRect();
+      const vw = document.documentElement.clientWidth;
+      const vh = document.documentElement.clientHeight;
+      const margin = 6;
+      const left = Math.max(0, Math.floor(rect.left - margin));
+      const top = Math.max(0, Math.floor(rect.top - margin));
+      const right = Math.min(vw, Math.ceil(rect.right + margin));
+      const bottom = Math.min(vh, Math.ceil(rect.bottom + margin));
+      const inViewport = rect.width > 0 && rect.height > 0 && rect.right > 0 && rect.bottom > 0 && rect.left < vw && rect.top < vh;
+      return inViewport && right > left && bottom > top ? { x: left, y: top, width: right - left, height: bottom - top } : null;
+    }, state.index);
+  const same = (a: Box | null, b: Box | null): boolean => a !== null && b !== null && a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height;
+  await page.waitForTimeout(PROBE_SETTLE_MS);
+  const now = await measure();
+  if (!same(now, first) || !now) return "moved";
+  const shot = { clip: now, animations: "disabled", caret: "hide" } as const;
+  const focused = await page.screenshot(shot);
+  await page.evaluate((index) => window.__kikoriFocus.blur(index), state.index);
+  const blurred = await page.screenshot(shot);
+  await page.evaluate((index) => window.__kikoriFocus.refocus(index), state.index);
+  await settleAfterProbe(page, state.index);
+  // 撮っている間に動いていたら、2 枚は同じ場所を写していない。
+  if (!same(await measure(), now)) return "moved";
+  return focused.equals(blurred) ? "same" : "changed";
+}
+
 async function inspectIndicator(page: Page, state: Extract<FocusState, { kind: "element" }>, ambientMotion: boolean, wideCache: WideCache): Promise<Finding[]> {
   const findings: Finding[] = [];
   const { info } = state;
@@ -1207,6 +1246,28 @@ async function inspectIndicator(page: Page, state: Extract<FocusState, { kind: "
 
   // 全体が隠れている要素は、表示の有無を見分けられないので 2.4.11 だけを報告する。
   if (state.obscured !== "full" && focused.equals(blurred)) {
+    // 位置を測ってから撮るまでの間に要素が動くと (自動で切り替わるスライドなど)、撮った範囲に要素がなく、
+    // 表示があっても 2 枚が同じになる。不適合にする前に、位置を測り直してもう一度比べる。
+    const second = state.editable ? "same" : await lookAgain(page, state);
+    if (second !== "same") {
+      findings.push({
+        sc: SC.focusVisible,
+        severity: "review",
+        selector: info.selector,
+        message:
+          second === "moved"
+            ? tr(
+                "この要素は、検査の間に画面の上で動きました (自動で切り替わるスライドなど)。フォーカス表示があるかどうかを画像から判断できなかったので、フォーカスしたときに見た目が変わるか確認してください。",
+                "This element moved on screen during the check (a slide that changes by itself, for example). The screenshots could not show whether it has a focus indicator, so check that its appearance changes on focus.",
+              )
+            : tr(
+                "1 回目の比較では、フォーカスの有無で見た目が変わりませんでしたが、撮り直すと変わりました。表示が安定していないので、フォーカスしたときに見た目が変わるか確認してください。",
+                "The first comparison showed no change with focus, and a second one did. The display is not stable, so check that the element's appearance changes on focus.",
+              ),
+        details: { text: info.text, outline: state.outline },
+      });
+      return findings;
+    }
     findings.push(
       state.editable
         ? {
