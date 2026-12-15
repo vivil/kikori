@@ -7,12 +7,12 @@ import { CORE_VERSION } from "../version.js";
 import { getWebSettings } from "./settings.js";
 
 /**
- * 検査の証拠を、ローカルのフォルダに残す。
+ * 検査の記録を、ローカルのフォルダに残す。
  *
- * 起動時に保存先を指定したときだけ動く (--keep-evidence)。指定がなければ、何も書かず、結果も変えない。
+ * 起動時に保存先を指定したときだけ動く (--keep-record)。指定がなければ、何も書かず、結果も変えない。
  * 検査したページごとにフォルダを 1 つ作り、検査の途中の画面と、目録 (manifest.json) を置く。
- * --keep-evidence-trace を付けると、ページを操作する検査の Playwright の trace も置く。
- * 残す範囲は --keep-evidence-scope で決める。review (既定) は不適合か要確認の達成基準があるページだけ、all はすべてのページ。
+ * --keep-record-trace を付けると、ページを操作する検査の Playwright の trace も置く。
+ * 残す範囲は --keep-record-scope で決める。review (既定) は不適合か要確認の達成基準があるページだけ、all はすべてのページ。
  * 範囲は検査が終わるまで分からないので、いったん書いてから、範囲に入らなかったページのフォルダを消す。
  * 画面と trace には、ページに表示された内容と入力した値がそのまま入る。どこにも送らない。
  */
@@ -111,9 +111,9 @@ function pageFor(recording: Recording, url: string): PageRecord {
   return record;
 }
 
-/** ツールを 1 回実行する間、証拠を残す。保存先が指定されていなければ、何もせずに実行する。 */
+/** ツールを 1 回実行する間、記録を残す。保存先が指定されていなければ、何もせずに実行する。 */
 export async function withRecording<T>(tool: string, args: unknown, run: () => Promise<T>): Promise<T> {
-  const root = getWebSettings().keepEvidence;
+  const root = getWebSettings().keepRecord;
   if (!root || active.getStore()) return run();
   const given = (args ?? {}) as { url?: unknown; urls?: unknown };
   const defaultUrl = typeof given.url === "string" ? given.url : Array.isArray(given.urls) && typeof given.urls[0] === "string" ? given.urls[0] : "";
@@ -152,7 +152,7 @@ interface SnapOptions {
 
 const MAX_HEIGHT = 8000;
 
-/** いまの画面を撮って保存する。証拠を残していないときは何もしない。失敗しても、検査は止めない。 */
+/** いまの画面を撮って保存する。記録を残していないときは何もしない。失敗しても、検査は止めない。 */
 export async function snap(page: Page, label: string, options: SnapOptions): Promise<void> {
   const scope = active.getStore();
   if (!scope) return;
@@ -205,7 +205,7 @@ function keep(scope: Scope, image: Buffer, extension: string, label: string, opt
  */
 export async function beginTrace(context: BrowserContext, check: string | undefined, url: string): Promise<(() => Promise<void>) | null> {
   const scope = active.getStore();
-  if (!scope || !getWebSettings().keepEvidenceTrace || !check || !TRACED.has(check)) return null;
+  if (!scope || !getWebSettings().keepRecordTrace || !check || !TRACED.has(check)) return null;
   try {
     await context.tracing.start({ screenshots: true, snapshots: true });
   } catch (error) {
@@ -227,7 +227,7 @@ export async function beginTrace(context: BrowserContext, check: string | undefi
   };
 }
 
-/** 証拠を残している最中か。 */
+/** 記録を残している最中か。 */
 export function isRecording(): boolean {
   return active.getStore() !== undefined;
 }
@@ -290,7 +290,7 @@ function resultsFor(body: unknown, page: PageRecord, only: boolean): RecordedRes
   return [...source].map(([criterion, status]) => ({ criterion, status })).sort((a, b) => a.criterion.localeCompare(b.criterion, "en", { numeric: true }));
 }
 
-export interface EvidenceSummary {
+export interface RecordSummary {
   /** 残したページのフォルダ。1 ページだけのとき。 */
   directory?: string;
   /** 残したページのフォルダ。複数のページを調べたとき。 */
@@ -302,17 +302,17 @@ export interface EvidenceSummary {
   errors?: string[];
 }
 
-function finish(recording: Recording, body: unknown): EvidenceSummary | null {
+function finish(recording: Recording, body: unknown): RecordSummary | null {
   recording.finished = true;
   const settings = getWebSettings();
-  const scope = settings.keepEvidenceScope ?? "review";
+  const scope = settings.keepRecordScope ?? "review";
   const kept: string[] = [];
   let notKept = 0;
   for (const page of recording.pages.values()) {
     if (page.files.length === 0) continue;
     try {
       const results = body === undefined ? null : resultsFor(body, page, recording.pages.size === 1);
-      // 検査の結果を返さないツール (collect_evidence など) の証拠は、範囲で絞らずに残す。検査が結果を返さずに終わったときは、all のときだけ残す。
+      // 検査の結果を返さないツール (collect_evidence など) の記録は、範囲で絞らずに残す。検査が結果を返さずに終わったときは、all のときだけ残す。
       const inScope = scope === "all" || (results === null ? body !== undefined : results.some((row) => row.status === "fail" || row.status === "review"));
       if (!inScope) {
         rmSync(page.directory, { recursive: true, force: true });
@@ -322,14 +322,14 @@ function finish(recording: Recording, body: unknown): EvidenceSummary | null {
       const manifest = {
         url: page.url,
         // MCP のクライアントは、この URI にファイル名を続けて、載っているファイルを読める。
-        resources: `kikori-evidence://${path.basename(page.directory)}/`,
+        resources: `kikori-record://${path.basename(page.directory)}/`,
         checkedAt: recording.startedAt,
         finishedAt: new Date().toISOString(),
         ...(product ? { package: product } : {}),
         coreVersion: CORE_VERSION,
         tool: recording.tool,
         arguments: recording.args ?? {},
-        options: { scope, trace: settings.keepEvidenceTrace === true, experimental: settings.experimental },
+        options: { scope, trace: settings.keepRecordTrace === true, experimental: settings.experimental },
         ...(body === undefined ? { incomplete: "The tool ended without a result." } : {}),
         results: results ?? [],
         files: page.files,
@@ -355,12 +355,12 @@ function finish(recording: Recording, body: unknown): EvidenceSummary | null {
  * 結果に足すのは、フォルダの場所だけ。画像や trace の中身は入れない。
  * 保存に失敗したときは、そのことを結果の notes にも書く。
  */
-export function attachEvidence<T>(body: T): T {
+export function attachRecord<T>(body: T): T {
   const scope = active.getStore();
   if (!scope || scope.recording.finished) return body;
   const summary = finish(scope.recording, body);
   if (!summary || typeof body !== "object" || body === null || Array.isArray(body)) return body;
   const notes = (body as { notes?: unknown }).notes;
-  const failed = summary.errors ? [`Some evidence could not be saved (${summary.errors.join("; ")}). The checks themselves ran as usual.`] : [];
-  return { ...body, ...(failed.length > 0 && Array.isArray(notes) ? { notes: [...notes, ...failed] } : {}), evidence: summary };
+  const failed = summary.errors ? [`Some of the record could not be saved (${summary.errors.join("; ")}). The checks themselves ran as usual.`] : [];
+  return { ...body, ...(failed.length > 0 && Array.isArray(notes) ? { notes: [...notes, ...failed] } : {}), record: summary };
 }

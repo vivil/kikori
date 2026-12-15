@@ -117,7 +117,7 @@ test("スクリーンショット: 要素を指定して撮影できる", async 
 test("監査: 判断を渡すと状態に反映し、すべて解消すると no_failure_found になる", async () => {
   const url = fixture("good.html");
   const before = await auditPage({ url });
-  const pending = before.criteria.filter((c) => c.status === "needs_judgment" || c.status === "manual").map((c) => c.id);
+  const pending = before.criteria.filter((c) => c.status === "needs_judgment" || c.status === "not_checked").map((c) => c.id);
   assert.ok(pending.includes("2.4.4"));
   assert.equal(before.conformance.verdict, "undetermined");
 

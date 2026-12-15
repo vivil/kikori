@@ -44,9 +44,9 @@ export interface Judgment {
  * - needs_judgment: 判断材料は集められるが、内容を見て判断する必要がある (collect_evidence を使う)
  * - judged_pass: 呼び出し側の判断で、満たしているとされた
  * - inapplicable: 対象になる要素がページになく、該当しないと推定した (または、そう判断された)
- * - manual: 判断材料を集める手段もなく、人の確認が必要
+ * - not_checked: kikori には調べる手段がなく、判断材料も集められない。人の確認が必要 (0.11.0 までの名前は manual)
  */
-export type CriterionStatus = "fail" | "review" | "needs_judgment" | "no_issue_found" | "judged_pass" | "inapplicable" | "manual";
+export type CriterionStatus = "fail" | "review" | "needs_judgment" | "no_issue_found" | "judged_pass" | "inapplicable" | "not_checked";
 
 export interface CriterionRow {
   id: string;
@@ -77,7 +77,7 @@ export interface PlatformRules {
   alwaysSatisfied?: Record<string, () => string>;
   /** 判断が pass でも、確かめられていない範囲が残る達成基準と、その説明。結果に必ず添える。 */
   passCaveats?: Record<string, () => string>;
-  /** 判断材料を集める手段がない達成基準と、その理由。状態が manual で、ほかに補足がないときに添える。 */
+  /** 判断材料を集める手段がない達成基準と、その理由。状態が not_checked で、ほかに補足がないときに添える。 */
   manualReasons?: Record<string, () => string>;
 }
 
@@ -140,7 +140,7 @@ export function summarizeCriteria(results: CheckResult[], level: Level, judgment
             : wantsJudgment
               ? "needs_judgment"
               : untouched
-                ? "manual"
+                ? "not_checked"
                 : "no_issue_found";
 
     let note = errata;
@@ -173,7 +173,7 @@ export function summarizeCriteria(results: CheckResult[], level: Level, judgment
       }
     }
     // 手動のままにする理由。材料を集められないのがなぜかを、人に引き継ぐ。
-    if (status === "manual" && !note) note = rules.manualReasons?.[sc.id]?.();
+    if (status === "not_checked" && !note) note = rules.manualReasons?.[sc.id]?.();
     // 見ていない範囲は、状態が何であっても補足に残す。判断で満たしているとされても、その範囲は確かめていない。
     if (unexamined.size > 0) note = [note, ...unexamined].filter(Boolean).join(tr("", " "));
     return {
@@ -193,17 +193,17 @@ export function summarizeCriteria(results: CheckResult[], level: Level, judgment
   // 2.1 を対象にしたときは、2.2 で追加された達成基準のうち検査したものを、参考として別に返す。
   const extra = version === "2.1" ? WCAG22_ADDED.filter((sc) => withinLevel(sc, level)).map(toRow) : [];
   propagateFailures([...criteria, ...extra]);
-  const beyondTarget = extra.filter((r) => r.status !== "manual");
-  const counts: Record<CriterionStatus, number> = { fail: 0, review: 0, needs_judgment: 0, no_issue_found: 0, judged_pass: 0, inapplicable: 0, manual: 0 };
+  const beyondTarget = extra.filter((r) => r.status !== "not_checked");
+  const counts: Record<CriterionStatus, number> = { fail: 0, review: 0, needs_judgment: 0, no_issue_found: 0, judged_pass: 0, inapplicable: 0, not_checked: 0 };
   for (const row of criteria) counts[row.status]++;
 
-  const open = counts.review + counts.needs_judgment + counts.manual;
+  const open = counts.review + counts.needs_judgment + counts.not_checked;
   const verdict: Verdict = counts.fail > 0 ? "nonconformant" : open > 0 ? "undetermined" : "no_failure_found";
   const explanation =
     verdict === "nonconformant"
       ? tr(`${counts.fail} 件の達成基準で不適合が見つかりました。WCAG ${version} レベル ${level} には適合していません。`, `Failures were found in ${counts.fail} success criteria. The page does not conform to WCAG ${version} Level ${level}.`)
       : verdict === "undetermined"
-        ? tr(`自動検査では不適合が見つかりませんでした。ただし ${open} 件の達成基準は確認が残っています (要確認 ${counts.review} 件、判断待ち ${counts.needs_judgment} 件、手動 ${counts.manual} 件)。判断待ちの達成基準は、collect_evidence で材料を集めて判断し、judgments に渡して再実行してください。`, `No failures were found by the automated checks, but ${open} success criteria are still open (needs review ${counts.review}, awaiting judgment ${counts.needs_judgment}, manual ${counts.manual}). For those awaiting judgment, gather material with collect_evidence, decide, and run again with the decisions in judgments.`)
+        ? tr(`自動検査では不適合が見つかりませんでした。ただし ${open} 件の達成基準は確認が残っています (要確認 ${counts.review} 件、判断待ち ${counts.needs_judgment} 件、未検査 ${counts.not_checked} 件)。判断待ちの達成基準は、collect_evidence で材料を集めて判断し、judgments に渡して再実行してください。`, `No failures were found by the automated checks, but ${open} success criteria are still open (needs review ${counts.review}, awaiting judgment ${counts.needs_judgment}, not checked ${counts.not_checked}). For those awaiting judgment, gather material with collect_evidence, decide, and run again with the decisions in judgments.`)
         : tr(`自動検査と渡された判断を合わせて、WCAG ${version} レベル ${level} のすべての達成基準で不適合が見つかりませんでした。自動検査は調べられる範囲に限りがあり、判断はモデルによるものを含みます。適合を表明する前に、支援技術を使った人による確認を行ってください。`, `Combining the automated checks and the supplied judgments, no failures were found in any WCAG ${version} Level ${level} success criterion. Automated checks cover a limited range and some judgments were made by a model. Have a person verify with assistive technology before claiming conformance.`);
   return { criteria, beyondTarget, counts, verdict, explanation };
 }

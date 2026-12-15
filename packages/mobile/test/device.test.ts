@@ -158,10 +158,10 @@ test("端末: 起動時のオプションでブラウザと端末を選び、書
   const stateDir = mkdtempSync(path.join(tmpdir(), "kikori-mobile-state-"));
   const state = path.join(stateDir, "state.json");
   writeFileSync(state, JSON.stringify({ cookies: [], origins: [] }));
-  const traced = parseArgs(["--browser", "com.chrome.beta", "--storage-state", state, "--keep-evidence", stateDir, "--keep-evidence-trace"], { KIKORI_LANG: "en" });
-  assert.equal(traced.settings.keepEvidenceTrace, true);
+  const traced = parseArgs(["--browser", "com.chrome.beta", "--storage-state", state, "--keep-record", stateDir, "--keep-record-trace"], { KIKORI_LANG: "en" });
+  assert.equal(traced.settings.keepRecordTrace, true);
   assert.match(traced.warnings.join("\n"), /cookies and Authorization headers/);
-  assert.deepEqual(parseArgs(["--browser", "com.chrome.beta", "--keep-evidence", stateDir, "--keep-evidence-trace"], {}).warnings, []);
+  assert.deepEqual(parseArgs(["--browser", "com.chrome.beta", "--keep-record", stateDir, "--keep-record-trace"], {}).warnings, []);
   // ブラウザは必ず人が選ぶ。指定がなければ起動しない。
   assert.throws(() => parseArgs([], {}), /--browser/);
   assert.equal(parseArgs(["--help"], {}).help, true);

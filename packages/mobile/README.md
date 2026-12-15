@@ -79,9 +79,9 @@ Which browser is used and which hosts are checked are decided by a person at sta
 | `--allow-host <host>` | `KIKORI_ALLOWED_HOSTS` | Host that may be opened. Repeatable, or comma-separated. When omitted, only `localhost` and `127.0.0.1` may be opened. `*` means every host |
 | `--allow-frame-host <host>` | `KIKORI_ALLOWED_FRAME_HOSTS` | Host that iframes in the page may load. `self` means the host of the audited page, `*` means any host. When omitted, every iframe load is blocked |
 | `--storage-state <path>` | `KIKORI_STORAGE_STATE` | File holding a logged-in state (Playwright storageState format) |
-| `--keep-evidence <directory>` | `KIKORI_KEEP_EVIDENCE` | Keep evidence of the checks (screenshots and a manifest) in this directory, one folder for each page. On a device the screenshots cover the viewport. They show the page as it was displayed, including any personal data on it, and are not sent anywhere |
-| `--keep-evidence-scope <review\|all>` | `KIKORI_KEEP_EVIDENCE_SCOPE` | Which pages to keep. `review` (default) keeps pages with a failed or to-review criterion, `all` keeps every page |
-| `--keep-evidence-trace` | `KIKORI_KEEP_EVIDENCE_TRACE=1` | Also keep a Playwright trace of the checks that operate the page |
+| `--keep-record <directory>` | `KIKORI_KEEP_RECORD` | Keep a record of the checks (screenshots and a manifest) in this directory, one folder for each page. On a device the screenshots cover the viewport. They show the page as it was displayed, including any personal data on it, and are not sent anywhere |
+| `--keep-record-scope <review\|all>` | `KIKORI_KEEP_RECORD_SCOPE` | Which pages to keep. `review` (default) keeps pages with a failed or to-review criterion, `all` keeps every page |
+| `--keep-record-trace` | `KIKORI_KEEP_RECORD_TRACE=1` | Also keep a Playwright trace of the checks that operate the page |
 | `--experimental <name>` | `KIKORI_EXPERIMENTAL` | Turns on an experimental check: `media`, `form-errors`, `time-limits`, `flashes`, `ja-reading`, `site-scope` or `extra-reviews`. Repeatable, or comma-separated. They are described in the [kikori README](https://github.com/vivil/kikori/blob/main/README.md#experimental-checks), and none of them has been run on a device yet |
 | `--states` | `KIKORI_STATES=1` | Turns on the check `states`, which presses controls that declare they open something and checks what appears. It is described in the [kikori README](https://github.com/vivil/kikori/blob/main/README.md#checks-that-run-only-when-asked), and has not been run on a device yet |
 

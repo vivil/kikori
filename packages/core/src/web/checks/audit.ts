@@ -126,7 +126,7 @@ const PASS_CAVEATS: Record<string, () => string> = {
 
 /**
  * 材料を集める手段がない達成基準と、その理由。音を聞く、映像を通して見る、サーバー側の動きを知る、実際の入力装置で操作する、のいずれかが要る。
- * 状態は manual のままにし、理由を補足に書く。
+ * 状態は not_checked のままにし、理由を補足に書く。
  */
 const MANUAL_REASONS: Record<string, () => string> = {
   "1.2.6": () =>

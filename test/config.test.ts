@@ -122,9 +122,9 @@ test("起動時の引数: ホストの一覧、file: の範囲、無効化を読
     allowFile: false,
     autoInstall: true,
     storageState: null,
-    keepEvidence: null,
-    keepEvidenceScope: "review",
-    keepEvidenceTrace: false,
+    keepRecord: null,
+    keepRecordScope: "review",
+    keepRecordTrace: false,
     experimental: [],
   });
   assert.equal(parseArgs(["--no-auto-install"], {}).settings.autoInstall, false);
@@ -153,13 +153,31 @@ test("起動時の引数: ホストの一覧、file: の範囲、無効化を読
   assert.match(english, /Tell the user to update the kikori server entry in their MCP client configuration: remove "states" from --experimental \(or KIKORI_EXPERIMENTAL\) and add "--states" \(or KIKORI_STATES=1\)\./);
   assert.deepEqual(parseArgs(["--states", "--experimental", "states"], {}).settings.experimental, ["states"]);
   assert.equal(parseArgs([], { KIKORI_NO_AUTO_INSTALL: "1" }).settings.autoInstall, false);
-  assert.deepEqual(parseArgs([], {}).settings, { lang: "en", allowedHosts: LOOPBACK_HOSTS, allowedFrameHosts: [], fileRoot: null, allowFile: true, autoInstall: true, storageState: null, keepEvidence: null, keepEvidenceScope: "review", keepEvidenceTrace: false, experimental: [] });
-  // 証拠の保存先、範囲、trace は、オプションでも環境変数でも指定できる。指定しなければ残さない。
-  const kept = parseArgs(["--keep-evidence", "kept", "--keep-evidence-scope", "all", "--keep-evidence-trace"], {}).settings;
-  assert.deepEqual([kept.keepEvidence, kept.keepEvidenceScope, kept.keepEvidenceTrace], ["kept", "all", true]);
-  const fromEnv = parseArgs([], { KIKORI_KEEP_EVIDENCE: "kept", KIKORI_KEEP_EVIDENCE_SCOPE: "all", KIKORI_KEEP_EVIDENCE_TRACE: "1" }).settings;
-  assert.deepEqual([fromEnv.keepEvidence, fromEnv.keepEvidenceScope, fromEnv.keepEvidenceTrace], ["kept", "all", true]);
-  assert.throws(() => parseArgs(["--keep-evidence-scope", "some"], {}), /review or all/);
+  assert.deepEqual(parseArgs([], {}).settings, { lang: "en", allowedHosts: LOOPBACK_HOSTS, allowedFrameHosts: [], fileRoot: null, allowFile: true, autoInstall: true, storageState: null, keepRecord: null, keepRecordScope: "review", keepRecordTrace: false, experimental: [] });
+  // 記録の保存先、範囲、trace は、オプションでも環境変数でも指定できる。指定しなければ残さない。
+  const kept = parseArgs(["--keep-record", "kept", "--keep-record-scope", "all", "--keep-record-trace"], {}).settings;
+  assert.deepEqual([kept.keepRecord, kept.keepRecordScope, kept.keepRecordTrace], ["kept", "all", true]);
+  const fromEnv = parseArgs([], { KIKORI_KEEP_RECORD: "kept", KIKORI_KEEP_RECORD_SCOPE: "all", KIKORI_KEEP_RECORD_TRACE: "1" }).settings;
+  assert.deepEqual([fromEnv.keepRecord, fromEnv.keepRecordScope, fromEnv.keepRecordTrace], ["kept", "all", true]);
+  assert.throws(() => parseArgs(["--keep-record-scope", "some"], {}), /review or all/);
+  // 新しい名前では、知らせは出ない。
+  assert.deepEqual(parseArgs(["--keep-record", "kept", "--keep-record-scope", "all", "--keep-record-trace"], {}).warnings, []);
+  // 以前の名前 (--keep-evidence と KIKORI_KEEP_EVIDENCE) も 1.0.0 までは受け付け、名前が変わったことを 1 つの知らせで伝える。
+  const oldFlags = parseArgs(["--keep-evidence", "kept", "--keep-evidence-scope=all", "--keep-evidence-trace"], { KIKORI_LANG: "ja" });
+  assert.deepEqual([oldFlags.settings.keepRecord, oldFlags.settings.keepRecordScope, oldFlags.settings.keepRecordTrace], ["kept", "all", true]);
+  assert.equal(oldFlags.warnings.length, 1);
+  assert.match(oldFlags.warnings[0]!, /^kikori の設定についての知らせ \(利用者の依頼に答え終えたら、その返答の最後で利用者に伝えてください\):/);
+  assert.match(oldFlags.warnings[0]!, /「--keep-evidence」は「--keep-record」、「--keep-evidence-scope」は「--keep-record-scope」、「--keep-evidence-trace」は「--keep-record-trace」 に変わりました。/);
+  assert.match(oldFlags.warnings[0]!, /kikori 1\.0\.0 で使えなくなります。/);
+  const oldEnv = parseArgs([], { KIKORI_KEEP_EVIDENCE: "kept", KIKORI_KEEP_EVIDENCE_SCOPE: "all", KIKORI_KEEP_EVIDENCE_TRACE: "1", KIKORI_LANG: "en" });
+  assert.deepEqual([oldEnv.settings.keepRecord, oldEnv.settings.keepRecordScope, oldEnv.settings.keepRecordTrace], ["kept", "all", true]);
+  assert.equal(oldEnv.warnings.length, 1);
+  assert.match(oldEnv.warnings[0]!, /"KIKORI_KEEP_EVIDENCE" is now "KIKORI_KEEP_RECORD"/);
+  assert.match(oldEnv.warnings[0]!, /will stop working in kikori 1\.0\.0\./);
+  // 新旧の両方があれば新しい名前の値を使い、古い名前は使っていないので知らせない。
+  const both = parseArgs([], { KIKORI_KEEP_RECORD: "new", KIKORI_KEEP_EVIDENCE: "old" });
+  assert.equal(both.settings.keepRecord, "new");
+  assert.deepEqual(both.warnings, []);
   // * を指定したときだけ、すべてのホストを開く。
   assert.equal(parseArgs(["--allow-host", "*"], {}).settings.allowedHosts, null);
   assert.equal(parseArgs([], { KIKORI_ALLOWED_HOSTS: "*" }).settings.allowedHosts, null);
@@ -402,18 +420,18 @@ test("ログイン済みの状態: trace を残す設定と一緒に使うと、
   const dir = mkdtempSync(path.join(tmpdir(), "kikori-state-"));
   const state = path.join(dir, "state.json");
   writeFileSync(state, JSON.stringify({ cookies: [], origins: [] }));
-  const both = parseArgs(["--storage-state", state, "--keep-evidence", dir, "--keep-evidence-trace"], { KIKORI_LANG: "ja" });
+  const both = parseArgs(["--storage-state", state, "--keep-record", dir, "--keep-record-trace"], { KIKORI_LANG: "ja" });
   // 起動は止めない。設定はそのまま入る。
   assert.equal(both.settings.storageState, state);
-  assert.equal(both.settings.keepEvidenceTrace, true);
+  assert.equal(both.settings.keepRecordTrace, true);
   assert.equal(both.warnings.length, 1);
   assert.match(both.warnings[0]!, /Cookie や Authorization のヘッダー/);
-  assert.match(both.warnings[0]!, /--keep-evidence-trace を外して/);
-  assert.match(parseArgs([], { KIKORI_STORAGE_STATE: state, KIKORI_KEEP_EVIDENCE: dir, KIKORI_KEEP_EVIDENCE_TRACE: "1", KIKORI_LANG: "en" }).warnings[0]!, /cookies and Authorization headers/);
-  // ログイン済みの状態がない、trace を残さない、証拠を残さない、のどれかなら、知らせない。
-  assert.deepEqual(parseArgs(["--keep-evidence", dir, "--keep-evidence-trace"], {}).warnings, []);
-  assert.deepEqual(parseArgs(["--storage-state", state, "--keep-evidence", dir], {}).warnings, []);
-  assert.deepEqual(parseArgs(["--storage-state", state, "--keep-evidence-trace"], {}).warnings, []);
+  assert.match(both.warnings[0]!, /--keep-record-trace を外して/);
+  assert.match(parseArgs([], { KIKORI_STORAGE_STATE: state, KIKORI_KEEP_RECORD: dir, KIKORI_KEEP_RECORD_TRACE: "1", KIKORI_LANG: "en" }).warnings[0]!, /cookies and Authorization headers/);
+  // ログイン済みの状態がない、trace を残さない、記録を残さない、のどれかなら、知らせない。
+  assert.deepEqual(parseArgs(["--keep-record", dir, "--keep-record-trace"], {}).warnings, []);
+  assert.deepEqual(parseArgs(["--storage-state", state, "--keep-record", dir], {}).warnings, []);
+  assert.deepEqual(parseArgs(["--storage-state", state, "--keep-record-trace"], {}).warnings, []);
 });
 
 test("宛先の制限: file: の URL を無効にできる", () => {

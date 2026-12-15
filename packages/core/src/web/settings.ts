@@ -26,14 +26,14 @@ export interface WebSettings {
    */
   experimental: Experimental[];
   /**
-   * 検査の証拠 (画面と目録) を残すフォルダ。指定したときだけ残す。
+   * 検査の記録 (画面と目録) を残すフォルダ。指定したときだけ残す。
    * 画面には、ページに表示された内容がそのまま写る。
    */
-  keepEvidence?: string | null;
-  /** 証拠を残す範囲。review は不適合か要確認の達成基準があるページだけ、all はすべてのページ。既定は review。 */
-  keepEvidenceScope?: "review" | "all";
+  keepRecord?: string | null;
+  /** 記録を残す範囲。review は不適合か要確認の達成基準があるページだけ、all はすべてのページ。既定は review。 */
+  keepRecordScope?: "review" | "all";
   /** ページを操作する検査の Playwright の trace も残すか。 */
-  keepEvidenceTrace?: boolean;
+  keepRecordTrace?: boolean;
 }
 
 /**
@@ -90,17 +90,17 @@ export function enableOption(name: Experimental): string {
  * Playwright の trace は、通信の記録を持つ。ログイン済みの状態で検査すると、Cookie や Authorization のヘッダーが trace に入る。
  * 起動は止めない。trace を人に渡す前に気づけるように、起動時と、ツールの結果の最後で伝える。
  */
-export function traceCredentialNotices(settings: Pick<WebSettings, "storageState" | "keepEvidence" | "keepEvidenceTrace">, lang: "ja" | "en"): string[] {
-  if (!settings.storageState || !settings.keepEvidence || !settings.keepEvidenceTrace) return [];
+export function traceCredentialNotices(settings: Pick<WebSettings, "storageState" | "keepRecord" | "keepRecordTrace">, lang: "ja" | "en"): string[] {
+  if (!settings.storageState || !settings.keepRecord || !settings.keepRecordTrace) return [];
   return [
     lang === "ja"
-      ? "kikori の設定についての知らせ (利用者の依頼に答え終えたら、その返答の最後で利用者に伝えてください): このサーバーは、ログイン済みの状態 (--storage-state) を読み込み、検査の trace を残す設定 (--keep-evidence-trace) で起動されています。" +
+      ? "kikori の設定についての知らせ (利用者の依頼に答え終えたら、その返答の最後で利用者に伝えてください): このサーバーは、ログイン済みの状態 (--storage-state) を読み込み、検査の trace を残す設定 (--keep-record-trace) で起動されています。" +
         "trace には通信の記録が入るので、Cookie や Authorization のヘッダーなど、ログインに使う情報がそのまま残ります。" +
-        "trace のファイルを人に渡したり、共有の場所に置いたりしないでください。渡す必要があるなら、--keep-evidence-trace を外して、スクリーンショットと目録だけを残してください。" +
+        "trace のファイルを人に渡したり、共有の場所に置いたりしないでください。渡す必要があるなら、--keep-record-trace を外して、スクリーンショットと目録だけを残してください。" +
         "検査の結果には影響しません。"
-      : "kikori configuration notice (when you have finished the user's request, mention this to the user at the end of your reply): this server was started with a logged-in state (--storage-state) and set to keep traces of the checks (--keep-evidence-trace). " +
+      : "kikori configuration notice (when you have finished the user's request, mention this to the user at the end of your reply): this server was started with a logged-in state (--storage-state) and set to keep traces of the checks (--keep-record-trace). " +
         "A trace records network traffic, so it holds what the login uses, such as cookies and Authorization headers, as they were sent. " +
-        "Do not hand the trace files to anyone or put them in a shared place. If the evidence has to be shared, start without --keep-evidence-trace and keep only the screenshots and the manifest. " +
+        "Do not hand the trace files to anyone or put them in a shared place. If the record has to be shared, start without --keep-record-trace and keep only the screenshots and the manifest. " +
         "This does not affect the results of the checks.",
   ];
 }
@@ -123,6 +123,56 @@ export function promotedNotices(names: string[], lang: "ja" | "en"): string[] {
             `Tell the user to update the kikori server entry in their MCP client configuration: remove "${name}" from --experimental (or KIKORI_EXPERIMENTAL) and add "${option}" (or ${env}). ` +
             `The results of this audit are not affected.`;
     });
+}
+
+/**
+ * 名前を変えたオプションと環境変数。古い名前は次のメジャーバージョン (1.0.0) まで受け付け、知らせを返す。
+ * 「検査の記録」を残すオプションは、以前は evidence と呼んでいた。エージェントに渡す判断材料 (collect_evidence) と
+ * 同じ語だったので、record に変えた。
+ */
+export const RENAMED: Record<string, string> = {
+  "--keep-evidence": "--keep-record",
+  "--keep-evidence-scope": "--keep-record-scope",
+  "--keep-evidence-trace": "--keep-record-trace",
+  KIKORI_KEEP_EVIDENCE: "KIKORI_KEEP_RECORD",
+  KIKORI_KEEP_EVIDENCE_SCOPE: "KIKORI_KEEP_RECORD_SCOPE",
+  KIKORI_KEEP_EVIDENCE_TRACE: "KIKORI_KEEP_RECORD_TRACE",
+};
+
+/** 環境変数を読む。新しい名前がなければ、古い名前の値を使い、使ったことを used に書く。 */
+export function renamedEnv(env: Record<string, string | undefined>, name: string, used: string[]): string | undefined {
+  if (env[name] !== undefined && env[name] !== "") return env[name];
+  const old = Object.keys(RENAMED).find((key) => RENAMED[key] === name);
+  if (old && env[old] !== undefined && env[old] !== "") {
+    used.push(old);
+    return env[old];
+  }
+  return undefined;
+}
+
+/**
+ * 古い名前のオプションや環境変数で起動されたときの知らせ。1 つにまとめて返す。
+ * 書き方は、専用のオプションに移った検査の知らせ (promotedNotices) にそろえる。
+ */
+export function renamedNotices(used: string[], lang: "ja" | "en"): string[] {
+  const names = [...new Set(used)].filter((name) => name in RENAMED);
+  if (names.length === 0) return [];
+  const pairs = names.map((name) => (lang === "ja" ? `「${name}」は「${RENAMED[name]}」` : `"${name}" is now "${RENAMED[name]}"`));
+  return [
+    lang === "ja"
+      ? `kikori の設定についての知らせ (利用者の依頼に答え終えたら、その返答の最後で利用者に伝えてください): このサーバーは、名前が変わったオプションまたは環境変数で起動されています。` +
+        `${pairs.join("、")} に変わりました。` +
+        `古い名前はまだ動きますが、kikori 1.0.0 で使えなくなります。` +
+        `MCP クライアントの設定にある kikori の項目で、新しい名前に書き換えるよう伝えてください。` +
+        `結果では、保存先を入れる項目の名前も evidence から record に変わっています。` +
+        `検査の結果には影響しません。`
+      : `kikori configuration notice (when you have finished the user's request, mention this to the user at the end of your reply): this server was started with an option or environment variable that has been renamed. ` +
+        `${pairs.join(", ")}. ` +
+        `The old names still work for now, but they will stop working in kikori 1.0.0. ` +
+        `Tell the user to update the kikori server entry in their MCP client configuration to the new names. ` +
+        `In the results, the field that names where the record was saved has changed from evidence to record as well. ` +
+        `The results of the checks are not affected.`,
+  ];
 }
 
 let notices: string[] = [];
