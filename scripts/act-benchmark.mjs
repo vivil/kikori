@@ -2,7 +2,7 @@
 //
 //   npm run benchmark:act -- [--cache <dir>] [--out <dir>] [--rule <id>] [--jobs <n>] [--verbose]
 //   node scripts/act-benchmark.mjs --report-only     rewrite the Markdown page from the existing JSON
-//   --earl <file> [--earl-config default|experimental]   also write an EARL report (JSON-LD), with or without --report-only
+//   --earl <file> [--earl-config default|experimental]   also write the ACT implementation report (EARL, JSON-LD), with or without --report-only
 //
 // The test cases are downloaded from www.w3.org with curl and kept in the cache directory. They are
 // served from a local HTTP server under their original paths, so the checks run against localhost.
@@ -202,7 +202,9 @@ async function axeAlone(url, ruleId) {
   const page = await browser.newPage();
   try {
     await page.goto(url, { waitUntil: "load", timeout: 30_000 });
-    await page.addScriptTag({ content: axeSource });
+    // A document without an HTML tree to put a script element in (SVG, XML) takes axe-core by evaluation.
+    await page.addScriptTag({ content: axeSource }).catch(() => undefined);
+    if (!(await page.evaluate(() => Boolean(window.axe)))) await page.evaluate(axeSource);
     // All four result types, so that passes and inapplicable tell the two apart.
     const result = await page.evaluate(() => window.axe.run(document, { resultTypes: ["violations", "incomplete", "passes", "inapplicable"] }));
     return axeOutcome(result, wanted);
@@ -523,16 +525,12 @@ const attempt = async (fn) => {
 };
 
 const rules = new Map();
-const skipped = { noCriterion: 0, notHtml: 0 };
+const skipped = { noCriterion: 0 };
 const queue = [];
 for (const testcase of cases) {
   const criteria = criteriaOf(testcase.ruleAccessibilityRequirements);
   if (criteria.length === 0) {
     skipped.noCriterion++;
-    continue;
-  }
-  if (!/\.x?html$/.test(new URL(testcase.url).pathname)) {
-    skipped.notHtml++;
     continue;
   }
   if (!rules.has(testcase.ruleId)) {
@@ -787,9 +785,11 @@ if (earlFile) writeEarl(summary);
 console.log(JSON.stringify({ testcases: all.length, rules: perRule.length, skipped, ...summary.overall }, null, 2));
 
 /**
- * The EARL report of kikori's automatic checks, in the ACT Rules Community format
- * (https://act-rules.github.io/pages/implementations/earl-reports/): one TestSubject per test case, and
- * one Assertion per procedure of kikori that covers the case's rule. The model's judgments are left out.
+ * The ACT implementation report of kikori's automatic checks, in the EARL format W3C asks for
+ * (https://www.w3.org/WAI/standards-guidelines/act/report/earl/): one TestSubject per test case, and
+ * one Assertion per procedure of kikori that covers the case's rule. The model's judgments are left out,
+ * because they depend on the model and cannot be repeated. The report has no date, so that the same
+ * results always give the same file.
  * Rules that kikori has no procedure for are left out entirely: an Assertion's test has to name a
  * procedure of the tool, and earl:untested means that a procedure the tool has was not run on the case.
  * That is how a procedure that did not run or ended in an error is reported, and in the experimental
@@ -818,8 +818,8 @@ function earl(data, config) {
     }));
   });
   return {
-    "@context": "https://act-rules.github.io/earl-context.json",
-    "@graph": [{ "@id": assertor, "@type": ["earl:Assertor", "Project"], name: "kikori", homepage: assertor, release: { "@type": "Version", revision: data.kikori } }, ...subjects],
+    "@context": "https://www.w3.org/WAI/content-assets/wcag-act-rules/earl-context.json",
+    "@graph": [{ "@id": assertor, "@type": "Assertor", name: "kikori", homepage: assertor, release: { "@type": "Version", revision: data.kikori } }, ...subjects],
   };
 }
 
@@ -954,16 +954,17 @@ Each tool gets one outcome per test case: one of the four ACT outcomes, passed, 
 
 ## EARL output
 
-The benchmark can also write its results as an EARL report in JSON-LD, in the [format the ACT Rules Community asks for](https://act-rules.github.io/pages/implementations/earl-reports/).
+The benchmark can also write its results as an ACT implementation report: EARL in JSON-LD, in the [format W3C asks for](https://www.w3.org/WAI/standards-guidelines/act/report/earl/). The report of the automatic checks is published at https://kikori.dev/act-implementation-report.json.
 
 - \`npm run benchmark:act -- --earl <file>\` writes the report next to the other results.
 - \`--earl-config default\` (the default) reports the column "kikori, automatic checks": what anyone gets without a model and without \`--experimental\`. \`--earl-config experimental\` reports the column "kikori with \`--experimental\`, automatic checks". The columns with a model's judgment are never written as EARL.
 - \`node scripts/act-benchmark.mjs --report-only --earl <file>\` writes the report again from act-results.json, without running the checks.
 - Each test case has one assertion per procedure of kikori that covers its rule: the mapped axe-core rules, or one of kikori's own checks. Rules that kikori has no procedure for are left out.
+- The report holds the tool's name and version and the outcomes, and no date. The same results always give the same file.
 
 ## Method and limits
 
-- Only rules that map to a WCAG success criterion for conformance are evaluated. ${data.skipped.noCriterion} test cases belong to rules without one, and ${data.skipped.notHtml} are not HTML pages; both groups are skipped.
+- Only rules that map to a WCAG success criterion for conformance are evaluated. ${data.skipped.noCriterion} test cases belong to rules without one and are skipped. Test cases that are SVG or XML documents are run like the HTML pages.
 - Results are matched by rule. A finding counts for a rule only when it comes from a check that implements that rule: for axe-core, the rules that list the ACT rule in their own metadata; for kikori's own checks, the mapping in \`scripts/act-benchmark.mjs\`.
 - "axe-core alone" is axe-core as shipped, with its default rules. kikori runs axe-core with a few experimental rules enabled and adds its own checks.
 - A tool with no check for a rule gets the outcome untested on that rule's test cases. In the rows comparable with earlier results, it misses every expected failure.
@@ -971,7 +972,7 @@ The benchmark can also write its results as an EARL report in JSON-LD, in the [f
 - The pages are served from a local HTTP server rather than over HTTPS from www.w3.org.
 - An inapplicable outcome that comes from axe-core says that the axe-core rule did not apply. An axe-core rule can apply to fewer elements than the ACT rule it is mapped to, so a page can be inapplicable for axe-core and still fail the ACT rule. In this run, for example, the mapped axe-core rules do not apply to iframes named with \`aria-label\` (4b1c6c, Failed Example 2) or to a grid built with ARIA (d0f69e, Failed Example 3), so kikori's automatic column says inapplicable for these expected failures.
 - kikori only loads resources from hosts it is allowed to open. The benchmark allows 127.0.0.1, w3.org, www.w3.org, github.com, fonts.googleapis.com and fonts.gstatic.com. fonts.googleapis.com and fonts.gstatic.com are now allowed so that icon fonts load, including the search icon on 2ee8b8 Passed Example 6: a button named "Find" draws that icon with a font from fonts.googleapis.com, and without the font the word "search" shows as text, which makes axe-core's \`label-content-name-mismatch\` fail the case. Resources from other hosts are not loaded. In this run the automatic checks have ${alarms(k.falseAlarm)}, and the automatic checks with \`--experimental\` have ${alarms(e.falseAlarm)}.
-- This is not a formal ACT implementation report and must not be presented as one. The EARL file is in the format the ACT Rules Community asks for, but it has not been submitted or reviewed.
+- W3C builds its list of ACT implementations from the reports that tool makers publish, and does not verify them. The report states the outcomes on these test cases and nothing more.
 - These are measurements on the ACT test cases. They do not show that any page conforms to WCAG.
 - The ACT rules mostly cover what can be checked from a page's markup. Checks that kikori performs by operating the page, such as reflow, text spacing after an override, hover content or comparisons between pages, have few or no ACT rules and are barely measured here.
 

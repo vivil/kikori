@@ -573,7 +573,7 @@ npx -y kikori --experimental media,form-errors,time-limits,interaction-motion,ja
 
 計測では、テストケースごとに、ACT の 4 つの結果 (passed、failed、inapplicable、cantTell) のどれかを記録します。そのルールを調べる検査がなければ、untested とします。上の表の数字は、前と同じ定義で数えているので、以前の結果と比べられます。kikori 0.7.1 と比べると、自動検査が不適合として報告した件数は 4 件増えて 190 件 (前は 186 件)、要確認は 12 件増えて 41 件 (前は 29 件) です。増えたのは、リンクの目的の検査、同じ名前のリンクの見比べ、1.3.3 の要確認によるものです。自動検査の誤検出は、0 件のままです。ACT Rules Community の [act-tools](https://github.com/act-rules/act-tools) と同じ基準で一貫性を見ると、kikori の自動検査は、63 のルールのうち 34 で一貫 (consistent)、11 で部分的に一貫 (partially consistent)、3 で一貫しない (inconsistent) という結果でした。残りの 15 は、調べる検査がありません。参考までに、axe-core 単体では 27、6、3、27 です。定義とルールごとの結果は [docs/act-results.md](docs/act-results.md) (英語) にあります。
 
-`npm run benchmark:act -- --earl <file>` を使うと、結果を EARL の報告としても書き出せます。形式は、ACT Rules Community が求めるものに合わせています。それでも、これは正式な ACT の実装報告ではありません。計測の方法と限界、ルールごとの数字は [docs/act-results.md](docs/act-results.md) (英語) にあります。
+`npm run benchmark:act -- --earl <file>` を使うと、結果を ACT の実装報告 (EARL) としても書き出せます。形式は、W3C が求めるものに合わせています。W3C は、こうした報告の内容を検証しません。計測の方法と限界、ルールごとの数字は [docs/act-results.md](docs/act-results.md) (英語) にあります。
 
 ## 互換性について
 
