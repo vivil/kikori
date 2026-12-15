@@ -482,6 +482,7 @@ There are two severities.
 
 ## How the checks work, and their limits
 
+- kikori checks HTML pages. For an XML document without a stylesheet, the browser shows its own viewer, and axe-core is not run on it. On other documents that are not HTML, such as an SVG image opened by itself, checks that need an HTML body are left out of `audit_page` with a note; called on their own, they return an error that names the document type.
 - Reflow compares 320px wide against a 1280px baseline. Text that is already clipped at the baseline is not reported.
 - Text spacing compares before and after the style override. Text that already overlaps is not reported.
 - An element that gives up focus as soon as Tab moves it there, for example with `onfocus="blur()"`, is reported as a failure of 2.1.1, 2.4.7 and 3.2.1 (WCAG failure F55), and the Tab sequence goes on past it. Such elements are listed in `droppedFocus`, not in the sequence. An element that moves focus to another element, or is removed when it receives focus, is not reported this way.

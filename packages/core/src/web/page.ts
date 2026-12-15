@@ -168,6 +168,28 @@ export function isErrorPageNote(note: string): boolean {
   return status !== undefined && errorPageNote(Number(status)) === note;
 }
 
+/**
+ * 開いた文書が HTML ではなく (SVG など)、検査がその文書を扱えずに失敗した。
+ * 検査の多くは、body のある HTML の文書を前提にしている。原因の分からない失敗の代わりに、このことを伝える。
+ */
+export class NotHtmlPageError extends Error {
+  constructor(
+    readonly url: string,
+    readonly contentType: string,
+    readonly check: string | undefined,
+    cause: unknown,
+  ) {
+    super(
+      tr(
+        `${url} は HTML のページではなく、${contentType} の文書です。${check ? `検査 ${check} は` : "この検査は"}、HTML ではない文書を調べられません。`,
+        `${url} is not an HTML page but a document of type ${contentType}. ${check ? `The ${check} check` : "This check"} cannot look at a document that is not HTML.`,
+      ),
+      { cause },
+    );
+    this.name = "NotHtmlPageError";
+  }
+}
+
 /** ページがエラーの応答で返ってきたので、検査しなかった。 */
 export class ErrorPageError extends Error {
   constructor(
@@ -1087,6 +1109,13 @@ export async function withPage<T>(
       // 原因が分かるように、移動のせいで終えられなかったことを伝える。
       if (!(error instanceof PageMovedError) && (await documentReplaced(page)))
         throw new PageMovedError(startedAt, page.url(), error);
+      // HTML ではない文書 (SVG など) には body がなく、HTML を前提にした検査は途中で失敗する。そのことを伝える。
+      if (!(error instanceof PageMovedError)) {
+        const contentType = await page
+          .evaluate(() => (document.documentElement?.namespaceURI === "http://www.w3.org/1999/xhtml" && document.documentElement.localName === "html" ? null : document.contentType))
+          .catch(() => null);
+        if (contentType) throw new NotHtmlPageError(startedAt || options.url, contentType, options.check, error);
+      }
       throw error;
     }
     assertStayed();

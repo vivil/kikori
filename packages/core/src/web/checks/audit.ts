@@ -1,5 +1,5 @@
 import { tr } from "../../i18n.js";
-import { getPlatform, isErrorPageNote, PageMovedError } from "../page.js";
+import { getPlatform, isErrorPageNote, NotHtmlPageError, PageMovedError } from "../page.js";
 import { checkAxe } from "./axe.js";
 import { checkKeyboardFocus } from "./focus.js";
 import { checkFormErrors } from "./formErrors.js";
@@ -217,6 +217,19 @@ async function unlessMoved(
   try {
     return { ...(await run()), durationMs: Date.now() - started };
   } catch (error) {
+    // HTML ではない文書を扱えなかった検査は、指摘のない結果に置き換える。扱える検査 (axe など) の結果は残す。
+    if (error instanceof NotHtmlPageError) {
+      return {
+        durationMs: Date.now() - started,
+        check,
+        url: options.url,
+        viewport: { width: 1280, height: 720 },
+        summary: { fail: 0, review: 0 },
+        findings: [],
+        checked: [],
+        notes: [error.message],
+      };
+    }
     if (!(error instanceof PageMovedError)) throw error;
     unfinished.push(check);
     return {
