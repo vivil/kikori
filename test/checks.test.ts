@@ -197,6 +197,16 @@ test("キーボード: 動き続ける要素では、その動きを差し引い
   assert.ok(!visible.some((f) => f.selector === "#quiet"));
 });
 
+test("キーボード: 位置を測った直後に動いた要素は、フォーカス表示なしの不適合にしない", async () => {
+  const result = await checkKeyboardFocus({ url: fixture("focus-moves-away.html") });
+  const visible = result.findings.filter((f) => f.sc.id === "2.4.7");
+  // 動いたリンクにはフォーカス表示がある。撮った範囲から外れただけなので、不適合ではなく要確認にする。
+  assert.deepEqual(visible.filter((f) => f.selector === "#slide").map((f) => f.severity), ["review"]);
+  // 動かないリンクは、これまでどおり。表示があれば指摘せず、なければ不適合にする。
+  assert.ok(!visible.some((f) => f.selector === "#still"));
+  assert.deepEqual(visible.filter((f) => f.selector === "#no-ring").map((f) => f.severity), ["fail"]);
+});
+
 test("見た目: 宣言のない動きを、画面の撮り比べから見つける", async () => {
   const result = await checkPresentation({ url: fixture("motion-bad.html") });
   const moving = result.findings.filter((f) => f.sc.id === "2.2.2");

@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>測った直後に動くリンク</title>
+<style>
+  body { font-family: sans-serif; margin: 40px; }
+  a { display: inline-block; margin-bottom: 40px; padding: 8px 12px; font-size: 16px; }
+  #slide:focus, #still:focus { outline: 4px solid #0a58ca; outline-offset: 2px; }
+  #no-ring:focus { outline: none; }
+</style>
+</head>
+<body>
+<h1>測った直後に動くリンク</h1>
+<p><a id="slide" href="#a">動くリンク (フォーカス表示あり)</a></p>
+<p><a id="still" href="#b">動かないリンク (フォーカス表示あり)</a></p>
+<p><a id="no-ring" href="#c">動かないリンク (フォーカス表示なし)</a></p>
+<script>
+  // 自動で切り替わるスライドの中のリンクを模す。フォーカスがある間に位置を測られたら、その直後に 1 回だけ横へ動く。
+  // 位置を測ってから画面を撮るまでの間に動くので、測った範囲には、もうリンクがない。
+  const slide = document.getElementById("slide");
+  const measureRect = Element.prototype.getBoundingClientRect;
+  let moved = false;
+  Element.prototype.getBoundingClientRect = function () {
+    const rect = measureRect.call(this);
+    if (this === slide && document.activeElement === slide && !moved) {
+      moved = true;
+      queueMicrotask(() => {
+        slide.style.transform = "translateX(400px)";
+      });
+    }
+    return rect;
+  };
+</script>
+</body>
+</html>
