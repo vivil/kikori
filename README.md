@@ -50,6 +50,7 @@ After changing any text, run `npm run build` (or `npm run fonts`) so that the fo
 Do this for each kikori release, after the release is published.
 
 1. On kikori's `main` branch, `docs/act-results.json` holds the ACT numbers of the release.
+   The same results also give the ACT implementation report, which W3C downloads every day from `https://kikori.dev/act-implementation-report.json`. In the kikori checkout, write it with `node scripts/act-benchmark.mjs --report-only --earl <file>` and copy it in with `node scripts/import-data.mjs --act-report <file>`. Never move or rename the published file.
 2. Run kikori's live-page benchmark with the released version. It writes `site-results.json`.
 3. For the example page, call `audit_page` on the two home pages of the [W3C Before and After Demonstration](https://www.w3.org/WAI/demos/bad/) and `collect_evidence` on the one with barriers, once with `KIKORI_LANG=en` and once with `ja`, and save the results as `audit-{before,after}-{en,ja}.json` (an object with `seconds` and `audit`) and `evidence-before-{en,ja}.json`. The audit results carry no date, so the page shows the day of the import as the day of the run: import them on the day they were made.
 4. Copy the numbers in:
