@@ -414,8 +414,23 @@ code {
   border-radius: 999px;
 }
 
+/*
+ * The button sits on bark, where the dark focus ring of the rest of the page cannot be told from the
+ * ground. Here the ring is light, with a gap of bark between it and the button (WCAG 2.4.7).
+ */
+.install .install__copy:focus-visible {
+  outline: 3px solid var(--sapwood);
+  outline-offset: 3px;
+}
+
 .hero__more {
   margin-top: 0.5rem;
+}
+
+.hero__more {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 1.75rem;
 }
 
 /* A link that stands on its own line is a target of its own: give it room to be pressed. */
@@ -438,13 +453,18 @@ code {
   gap: 1.5rem;
 }
 
-/* The comparison in one line, under the stump: where axe-core alone ends, and where kikori gets to. */
+/*
+ * Under the stump: where axe-core alone ends, where kikori gets to with a model's judgment, and,
+ * largest, where it gets to with the experimental checks on. The order is the order of the rings,
+ * from the pith outwards.
+ */
 .glance {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: end;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, max-content));
   justify-content: center;
-  gap: 0.75rem 2rem;
+  align-items: end;
+  gap: 0.9rem 2rem;
+  max-width: 26rem;
 }
 
 .glance__item {
@@ -472,12 +492,38 @@ code {
   color: var(--ring-judged);
 }
 
+/* The outermost ring closes the circle, and its number is the one the figure is read for. */
+.glance__item--top {
+  grid-column: 1 / -1;
+  justify-items: center;
+  gap: 0.3rem;
+  padding-top: 1rem;
+  border-top: 2px solid var(--kerf);
+}
+
+.glance__item--top .glance__label {
+  font-size: 1.0625rem;
+}
+
+.glance__item--top .glance__value {
+  font-size: 4rem;
+  letter-spacing: -0.02em;
+  color: var(--ring-experimental);
+}
+
+.glance__caption {
+  grid-column: 1 / -1;
+  font-size: 0.9375rem;
+  line-height: 1.7;
+  color: var(--lily-color-fg-muted);
+}
+
 .glance__link {
-  flex-basis: 100%;
+  grid-column: 1 / -1;
+  justify-self: center;
   min-height: 2.75rem;
   display: inline-flex;
   align-items: center;
-  justify-content: center;
   color: var(--link);
   text-underline-offset: 0.3em;
 }
@@ -723,45 +769,6 @@ code {
   max-width: none;
 }
 
-.rings-note {
-  margin-top: 1.5rem;
-  padding-top: 0.5rem;
-  border-top: 1px solid var(--lily-color-border-default);
-  font-size: 0.9375rem;
-  color: var(--lily-color-fg-muted);
-}
-
-.rings-note summary {
-  width: fit-content;
-  min-height: 2.75rem;
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  cursor: pointer;
-  font-weight: 700;
-  color: var(--lily-color-fg-default);
-}
-
-.rings-note summary::before {
-  content: "+";
-  width: 1ch;
-  font-weight: 800;
-}
-
-.rings-note[open] summary::before {
-  content: "−";
-}
-
-.rings-note summary::-webkit-details-marker {
-  display: none;
-}
-
-.band .rings-note p {
-  margin-top: 0.75rem;
-  max-width: 44em;
-}
-
-/* Sections */
 .band {
   padding-block: clamp(3rem, 7vw, 6rem);
 }
@@ -789,6 +796,326 @@ code {
 .band--bark .lead,
 .band--bark .steps p {
   color: var(--band-bark-muted);
+}
+
+/*
+ * What kikori does, on bark: three columns with a kerf between them. Each one says what kikori
+ * does and then shows it as a thing of its own shape: a browser window, the output of an audit,
+ * the papers handed to the agent. The things keep their colours in both themes.
+ */
+.band--can h2 {
+  max-width: none;
+}
+
+.can {
+  list-style: none;
+  margin: clamp(2rem, 4vw, 3rem) 0 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  /* Four quarters, like a log split twice. In each: title, words, the thing, the link, lined up with its neighbour. */
+  row-gap: 0;
+}
+
+.can__item {
+  display: grid;
+  grid-row: span 4;
+  grid-template-rows: subgrid;
+  gap: 0;
+  padding-block: clamp(2rem, 3.5vw, 3rem);
+  padding-inline: clamp(1.5rem, 4vw, 3.5rem);
+  border-left: 2px solid color-mix(in srgb, var(--band-bark-fg) 45%, transparent);
+  border-top: 2px solid color-mix(in srgb, var(--band-bark-fg) 45%, transparent);
+}
+
+.can__item:nth-child(odd) {
+  padding-inline-start: 0;
+  border-left: 0;
+}
+
+.can__item:nth-child(even) {
+  padding-inline-end: 0;
+}
+
+.can__item:nth-child(-n + 2) {
+  padding-block-start: 0;
+  border-top: 0;
+}
+
+.can__item:nth-last-child(-n + 2) {
+  padding-block-end: 0;
+}
+
+/* The size steps at 40rem, like the other large text, and not where the columns stack (WCAG 1.4.4). */
+.band .can h3 {
+  margin: 0;
+  font-size: 1.375rem;
+}
+
+@media (min-width: 40rem) {
+  .band .can h3 {
+    font-size: 1.625rem;
+  }
+}
+
+.can__body {
+  margin-top: 0.9rem;
+  color: var(--band-bark-muted);
+}
+
+.can__more {
+  margin-top: 0.75rem;
+}
+
+.band--bark .can__more a {
+  display: inline-block;
+  padding-block: 0.8rem;
+  color: var(--band-bark-link);
+  text-underline-offset: 0.3em;
+}
+
+.vig {
+  align-self: start;
+  max-width: 30rem;
+  margin-top: 1.5rem;
+  border-radius: 0.9rem;
+  font-size: 0.9375rem;
+  line-height: 1.5;
+}
+
+.vig ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.vig li {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 0.1rem 1rem;
+}
+
+.vig__caption {
+  font-weight: 700;
+}
+
+.can__note {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* A browser window: a title bar, then what kikori does in it. */
+.vig--operate {
+  overflow: hidden;
+  background: var(--sapwood);
+  color: var(--heartwood);
+  border: 3px solid var(--heartwood);
+}
+
+.vig--operate .vig__caption {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.6rem 0.9rem;
+  background: #ead9b8;
+  border-bottom: 3px solid var(--heartwood);
+}
+
+.vig__dots {
+  flex: none;
+  display: inline-flex;
+  gap: 0.3rem;
+}
+
+.vig__dots span {
+  width: 0.6rem;
+  height: 0.6rem;
+  border-radius: 50%;
+  background: var(--heartwood);
+}
+
+.vig--operate ul {
+  padding: 0.35rem 0.9rem;
+}
+
+.vig--operate li {
+  padding-block: 0.5rem;
+  border-bottom: 1px dashed #8a6a45;
+}
+
+.vig--operate li:last-child {
+  border-bottom: 0;
+}
+
+/* A finding as it came back: set like a terminal. The criterion and its verdict, the element, the reason. */
+.vig--report {
+  padding: 0.9rem 1rem 1rem;
+  background: var(--heartwood);
+  color: var(--sapwood);
+  border: 3px solid var(--sapwood);
+}
+
+.vig--report .vig__caption {
+  padding-bottom: 0.75rem;
+  color: #ead7b6;
+}
+
+.vig__criterion {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 0.2rem 1rem;
+  font-weight: 700;
+  font-size: 1.0625rem;
+}
+
+.vig__verdict {
+  padding: 0.05rem 0.6rem;
+  border-radius: 999px;
+  background: #e0a3c6;
+  color: var(--heartwood);
+  font-weight: 700;
+}
+
+.vig__where {
+  margin-top: 0.6rem;
+  color: #8fc0d4;
+  overflow-wrap: anywhere;
+}
+
+.vig__why {
+  margin-top: 0.35rem;
+}
+
+.vig__total {
+  margin-top: 0.9rem;
+  padding-top: 0.7rem;
+  border-top: 1px dashed #a98759;
+  font-size: 0.875rem;
+  color: #ead7b6;
+}
+
+/* Papers handed to the agent: four slips, each laid a little off the one before. */
+.vig--judge .vig__caption {
+  padding-bottom: 0.75rem;
+  color: var(--band-bark-fg);
+}
+
+.vig--judge ul {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.vig--judge li {
+  padding: 0.5rem 0.9rem;
+  background: var(--sapwood);
+  color: var(--heartwood);
+  border: 2px solid var(--heartwood);
+  border-radius: 0.5rem;
+  box-shadow: 4px 4px 0 var(--heartwood);
+}
+
+.vig--judge li:nth-child(odd) {
+  transform: rotate(-0.6deg);
+}
+
+.vig--judge li:nth-child(even) {
+  margin-inline-start: 0.9rem;
+  transform: rotate(0.5deg);
+}
+
+/* What comes back: one slip from the agent, on the other side and in the other colours, and the rule that goes with it. */
+.vig__reply {
+  margin-top: 1.1rem;
+  text-align: end;
+}
+
+.vig--judge .vig__reply .vig__caption {
+  padding-bottom: 0.5rem;
+}
+
+.vig__answer {
+  display: inline-block;
+  max-width: 100%;
+  padding: 0.65rem 0.9rem;
+  text-align: start;
+  font-weight: 700;
+  background: var(--heartwood);
+  color: var(--sapwood);
+  border: 2px solid var(--sapwood);
+  border-radius: 0.5rem;
+  transform: rotate(0.5deg);
+}
+
+.vig__rule {
+  margin-top: 0.6rem;
+  font-size: 0.875rem;
+  color: var(--band-bark-muted);
+}
+
+/* A folder of what is kept: a tab on top, then the files. */
+.vig--record {
+  position: relative;
+  margin-top: 2.6rem;
+  padding: 0.9rem 1rem 0.6rem;
+  background: #ead9b8;
+  color: var(--heartwood);
+  border: 3px solid var(--heartwood);
+  border-top-left-radius: 0;
+}
+
+.vig__tab {
+  position: absolute;
+  left: -3px;
+  bottom: 100%;
+  width: 7rem;
+  height: 1.1rem;
+  background: #ead9b8;
+  border: 3px solid var(--heartwood);
+  border-bottom: 0;
+  border-radius: 0.6rem 0.6rem 0 0;
+}
+
+.vig--record .vig__caption {
+  padding-bottom: 0.4rem;
+}
+
+.vig--record li {
+  margin-top: 0.4rem;
+  padding: 0.5rem 0.75rem;
+  background: var(--sapwood);
+  border: 2px solid var(--heartwood);
+  border-radius: 0.4rem;
+}
+
+@media (max-width: 52rem) {
+  .can {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .can__item {
+    grid-row: auto;
+    grid-template-rows: none;
+    padding-block: 2rem;
+    border-left: 0;
+  }
+
+  .can .can__item {
+    padding-inline: 0;
+  }
+
+  .can__item:nth-child(2) {
+    padding-block-start: 2rem;
+    border-top: 2px solid color-mix(in srgb, var(--band-bark-fg) 45%, transparent);
+  }
+
+  .can__item:nth-last-child(2) {
+    padding-block-end: 2rem;
+  }
 }
 
 /* The way into the other pages: one row each, the name on the left and what is there on the right. */
@@ -901,6 +1228,62 @@ code {
 .tools th[scope="row"] {
   white-space: nowrap;
   font-weight: 700;
+}
+
+/* What is kept for each page: a name, then what it holds, with a kerf on the left of each. */
+.kept {
+  margin: 1.5rem 0 0;
+  display: grid;
+  gap: 1.25rem;
+  max-width: 46em;
+}
+
+.kept > div {
+  padding-left: 1.1rem;
+  border-left: 4px solid var(--kerf);
+}
+
+.kept dt {
+  font-weight: 800;
+  font-size: 1.125rem;
+}
+
+.kept dd {
+  margin: 0.25rem 0 0;
+  color: var(--lily-color-fg-muted);
+}
+
+.pairs caption {
+  text-align: start;
+  font-weight: 700;
+}
+
+/* A page of running text: the same space between a paragraph, a code sample, a list and a table. */
+.doc > * + * {
+  margin-top: 1rem;
+}
+
+.doc > .pairs,
+.doc > .kept {
+  margin-top: 1.75rem;
+}
+
+.doc > p,
+.doc > .notes {
+  max-width: 46em;
+}
+
+/* Stacked, a table is a block, and its caption with it: without this the caption keeps the width of one cell. */
+@media (max-width: 44rem) {
+  .pairs caption {
+    display: block;
+  }
+
+  /* A long name, such as two tool names in one cell, wraps instead of pushing the page wider (WCAG 1.4.10). */
+  .pairs th[scope="row"] {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
 }
 
 /* On a narrow screen each tool becomes a block: its name, its criteria, then what it does. */

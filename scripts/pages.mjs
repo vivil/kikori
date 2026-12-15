@@ -21,13 +21,14 @@ export const SHARED_SOURCES = ["src/App.tsx", "src/content.ts"];
  * lastmod from their last commit, and the font subsets take their characters from them.
  */
 export const PAGES = /** @type {const} */ ([
-  { key: "home", sources: ["src/Compare.tsx", "src/Rings.tsx", "src/data/act.json"] },
+  { key: "home", sources: ["src/Rings.tsx", "src/data/act.json", "src/data/example.json"] },
   { key: "how", sources: ["src/Pages.tsx"] },
   { key: "tools", sources: ["src/Pages.tsx"] },
   { key: "example", sources: ["src/Example.tsx", "src/data/example.json"] },
   { key: "results", sources: ["src/Results.tsx", "src/data/act.json", "src/data/operated.json", "src/data/sites.json", "src/data/tokens.json"] },
   { key: "start", sources: ["src/Pages.tsx"] },
   { key: "axe", sources: ["src/Axe.tsx", "src/Compare.tsx", "src/data/act.json"] },
+  { key: "evidence", sources: ["src/Evidence.tsx"] },
 ]);
 
 /** The not-found pages. They are built and prerendered, but have no address of their own and are not listed anywhere. */
