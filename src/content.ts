@@ -207,8 +207,8 @@ const ALARMS = {
 };
 // The Japanese name of the outermost result. The notes under the comparison and the table of measurements name it too.
 const RING_EXPERIMENTAL_JA = "kikori + モデルの判断 + 実験的な検査";
-// Said under each comparison in Japanese. W3C takes reports of how far a tool implements the ACT Rules; this is not one.
-const ACT_REPORT_JA = "W3C は、ツールが ACT Rules をどこまで実装しているかの報告 (実装報告) を受け付けています。この計測は、その実装報告ではありません。";
+// Said under each comparison in Japanese. W3C takes reports of how far a tool implements the ACT Rules; kikori publishes one for its default automatic checks.
+const ACT_REPORT_JA = "W3C は、ツールが ACT Rules をどこまで実装しているかの報告 (実装報告) を受け付けています。kikori は、既定の自動検査の結果だけを、実装報告として https://kikori.dev/act-implementation-report.json で公開しています。モデルの判断や実験的な検査を加えた結果は、実装報告に含めていません。";
 // What kikori is, as the pages that a visitor can land on say it first.
 const WHAT_JA = "kikori は、ページが WCAG の達成基準を満たしているかを、実際のブラウザで調べる MCP サーバーです。";
 const ring = (key: Ring["key"], label: string): Ring => {
@@ -590,7 +590,7 @@ const en: Content = {
     },
     compare: {
       heading: "axe-core alone and kikori, measured",
-      note: [`The numbers hold for the ACT test cases. A review item is not a verdict, and the results with a model's judgment are one measurement. ${ALARMS.en} The result with the experimental checks needs them turned on: they are off by default. This is not a formal ACT implementation report.`],
+      note: [`The numbers hold for the ACT test cases. A review item is not a verdict, and the results with a model's judgment are one measurement. ${ALARMS.en} The result with the experimental checks needs them turned on: they are off by default. The outcomes of the default automatic checks are published as an ACT implementation report at https://kikori.dev/act-implementation-report.json; the results with a model's judgment or with the experimental checks are not part of it.`],
     },
     limits: {
       heading: "What kikori does not do",
@@ -719,7 +719,7 @@ const en: Content = {
         "The columns with a model's judgment come from Claude, which judged each rule once with the expected outcomes hidden. Another model, or the same model on another day, gives different numbers. Read them as one measurement.",
         `The model judged every rule that needs its judgment (${JUDGED_RULES} of the ${act.rules}) once, on ${JUDGED}, with the expected outcomes hidden, and its reasons are recorded. The material was the one kikori ${MATERIAL_CHECKED} gives for each rule, with the screenshot that collect_evidence takes of each page. A failing answer names the material it relies on by ID, and the benchmark hands it to kikori as a caller would; an answer whose IDs kikori does not find in the page's material would count as flagged for review, and this time kikori found them all. The automatic checks were run with kikori ${act.kikori} on ${act.generated}.`,
         "The experimental checks are off by default.",
-        "This is not a formal ACT implementation report.",
+        "The outcomes of the default automatic checks are published as an ACT implementation report at https://kikori.dev/act-implementation-report.json. The results with a model's judgment or with the experimental checks are not part of that report.",
       ],
       link: "Method, limits and per-rule numbers",
       alarms: {
