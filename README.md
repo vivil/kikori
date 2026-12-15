@@ -482,6 +482,7 @@ There are two severities.
 
 ## How the checks work, and their limits
 
+- kikori checks HTML pages. For an XML document without a stylesheet, the browser shows its own viewer, and axe-core is not run on it. On other documents that are not HTML, such as an SVG image opened by itself, checks that need an HTML body are left out of `audit_page` with a note; called on their own, they return an error that names the document type.
 - Reflow compares 320px wide against a 1280px baseline. Text that is already clipped at the baseline is not reported.
 - Text spacing compares before and after the style override. Text that already overlaps is not reported.
 - An element that gives up focus as soon as Tab moves it there, for example with `onfocus="blur()"`, is reported as a failure of 2.1.1, 2.4.7 and 3.2.1 (WCAG failure F55), and the Tab sequence goes on past it. Such elements are listed in `droppedFocus`, not in the sequence. An element that moves focus to another element, or is removed when it receives focus, is not reported this way.
@@ -574,7 +575,7 @@ The judgment finds more failures and costs some precision: the two false alarms 
 
 The benchmark now gives each test case one of the four ACT outcomes (passed, failed, inapplicable or cantTell), or untested when the tool has no check for the rule. The numbers above keep their earlier definitions, so they can be compared with earlier results. Compared with kikori 0.7.1, the automatic checks report 4 more failures (190, from 186) and flag 12 more for review (41, from 29). The gain comes from the link purpose check, the comparison of links with the same name, and the review items for 1.3.3. The automatic checks still have no false alarms. Rated with the consistency rules of the ACT Rules Community's [act-tools](https://github.com/act-rules/act-tools), kikori's automatic checks are consistent on 34 of the 63 rules, partially consistent on 11 and inconsistent on 3, and have no check for 15. For axe-core alone, the counts are 27, 6, 3 and 27. The definitions and the label for every rule are in [docs/act-results.md](docs/act-results.md).
 
-`npm run benchmark:act -- --earl <file>` also writes the results as an EARL report, in the format the ACT Rules Community asks for. Still, this is not a formal ACT implementation report. The method, its limits and the numbers for every rule are in [docs/act-results.md](docs/act-results.md).
+`npm run benchmark:act -- --earl <file>` also writes the results as an ACT implementation report (EARL), in the format W3C asks for. W3C does not verify such reports. The method, its limits and the numbers for every rule are in [docs/act-results.md](docs/act-results.md).
 
 ## Compatibility
 

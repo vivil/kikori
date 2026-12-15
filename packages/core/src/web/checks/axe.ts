@@ -130,6 +130,23 @@ export async function runAxe(page: Page, options: { level: Level; wcag: WcagVers
   // axe の文面は英語が既定。日本語のときだけ、同梱の訳を読み込む。
   const locale = lang() === "ja" ? (JSON.parse(await readFile(require.resolve("axe-core/locales/ja.json"), "utf8")) as unknown) : null;
 
+  // スタイルシートのない XML 文書を開くと、ブラウザは文書の代わりに、自前の表示用の HTML を描く。
+  // その HTML への指摘は、ブラウザの部品への指摘で、文書の作者が直せるものではない。調べずに、そのことを伝える。
+  if (await page.evaluate(showsBrowserXmlViewer)) {
+    return {
+      findings: [],
+      notes: [
+        tr(
+          "この URL は XML 文書で、ブラウザが自前の表示に置き換えています。HTML のページではないので、axe はかけていません。",
+          "This URL is an XML document, and the browser shows its own viewer in its place. It is not an HTML page, so axe was not run.",
+        ),
+      ],
+      checked: [],
+      inapplicable: [],
+      rulesRun: 0,
+    };
+  }
+
   // script 要素として差し込むと、ページの Content Security Policy に止められることがある。
   // ページの保護を外さずに済むよう、デバッグ用の経路で直接評価する。
   await page.evaluate(await readFile(require.resolve("axe-core/axe.min.js"), "utf8"));
@@ -147,6 +164,15 @@ export async function runAxe(page: Page, options: { level: Level; wcag: WcagVers
     { locale, tags, experimental: EXPERIMENTAL_RULES, include: options.include ?? null },
   )) as AxeResults;
   return readAxeResults(results, level, version);
+}
+
+/**
+ * ブラウザ側で実行する。開いた文書が HTML でも SVG でもない XML で、ブラウザが自前の表示 (XML のツリー) に
+ * 置き換えているかどうか。Chromium は、もとの文書を webkit-xml-viewer-source-xml という id の要素に残す。
+ */
+function showsBrowserXmlViewer(): boolean {
+  const html = /^(text\/html|application\/xhtml\+xml)$/i.test(document.contentType);
+  return !html && document.getElementById("webkit-xml-viewer-source-xml") !== null;
 }
 
 /** axe の結果を、達成基準ごとの指摘と、確かめた達成基準の一覧に直す。ブラウザは使わない。 */

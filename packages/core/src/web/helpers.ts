@@ -181,7 +181,8 @@ export function installHelpers(): void {
     textElements: [],
     collectText(limit) {
       const found: Element[] = [];
-      for (const el of document.body.querySelectorAll("*")) {
+      // SVG のように body のない文書では、文書の根から探す。
+      for (const el of (document.body ?? document.documentElement).querySelectorAll("*")) {
         if (found.length >= limit) break;
         if (["SCRIPT", "STYLE", "NOSCRIPT", "TEMPLATE"].includes(el.tagName)) continue;
         if (hasDirectText(el) && isVisible(el)) found.push(el);
