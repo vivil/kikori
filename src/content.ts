@@ -25,8 +25,18 @@ export interface Content {
   hero: { title: string; lead: string; install: string; copy: string; /** The label of the copy button on a block that is not a command. Without it the button keeps its own label. */ copyCode?: string; copied: string; docs: string; start: string };
   rings: { summary: string; glance: { from: string; to: string; /** The label of the largest number: the result with the experimental checks on. */ top: string; /** What the three numbers are a share of. */ caption: string; link: string }; items: Ring[]; lead: string; split: (item: Ring) => string; gain: (points: string) => string; expected: number; key: { reported: string; flagged: string; axe: string }; measured: string; more: string; axe: { text: string; link: string } };
   /** What kikori can do, on the home page: a few capabilities, each with a concrete sample beside it. */
-  can: { heading: string; items: { key: "operate" | "report" | "judge" | "record"; title: string; body: string; /** Where to read more: a page of this site, or the README section on keeping evidence. */ more: { page: "how" | "example" | "tools" | "evidence"; label: string }; sample: { caption: string; /** Left out where the rows come from the example data. */ rows?: { label: string; note?: string }[]; /** Said under the finding shown from the example audit: how many criteria failed in it. */ total?: (n: number) => string; /** What comes back from the agent, shown after the rows. */ reply?: { caption: string; label: string; note: string } } }[] };
-  pages: { how: { title: string; lead: string }; index: { heading: string; items: { key: "how" | "tools" | "example" | "results" | "start" | "axe"; title: string; body: string }[] } };
+  can: { heading: string; items: { key: "operate" | "report" | "judge" | "record"; title: string; body: string; /** Where to read more: a page of this site. */ more: { page: "how" | "example" | "tools" | "evidence"; label: string }; sample: { caption: string; /** Left out where the rows come from the example data. */ rows?: { label: string; note?: string }[]; /** Said under the finding shown from the example audit: how many criteria failed in it. */ total?: (n: number) => string; /** What comes back from the agent, shown after the rows. */ reply?: { caption: string; label: string; note: string } } }[] };
+  pages: { how: { title: string; lead: string }; index: { heading: string; items: { key: "how" | "tools" | "example" | "results" | "start" | "axe" | "evidence"; title: string; body: string }[] } };
+  /** The page on keeping evidence of an audit. */
+  evidence: {
+    title: string;
+    lead: string;
+    how: { heading: string; body: string; code: string; options: { caption: string; columns: [string, string]; rows: [string, string][] } };
+    saved: { heading: string; lead: string; items: { term: string; body: string }[]; shots: { caption: string; columns: [string, string]; rows: [string, string][] } };
+    read: { heading: string; body: string[] };
+    care: { heading: string; items: string[] };
+    more: { text: string; link: string };
+  };
   beyond: { heading: string; lead: string; /** Said under the heading, before the list, where the heading alone does not say what the list is. */ intro?: string; items: { title: string; body: string }[] };
   how: { heading: string; lead: string; steps: { title: string; body: string }[]; status: string };
   checks: { heading: string; lead: string; /** The checks that are off by default, as a section of their own after the table. Without it the lead covers them. */ experimental?: { heading: string; lead: string; /** What each check looks at, and the name that turns it on. */ items: { label: string; name: string }[]; /** A sentence that introduces the example command, and the command. */ example: { lead: string; code: string }; after: string }; caption: string; columns: [string, string, string]; rows: [string, string, string][] };
@@ -362,7 +372,7 @@ const en: Content = {
         key: "record",
         title: "It keeps a record of the audit",
         body: "Start kikori with --keep-evidence and it saves the screenshots and a manifest of the results for each page. The files stay in a folder on your machine.",
-        more: { page: "evidence", label: "Read how to keep evidence (GitHub)" },
+        more: { page: "evidence", label: "Read how to keep evidence" },
         sample: {
           caption: "What is saved for each page",
           rows: [
@@ -387,9 +397,67 @@ const en: Content = {
         { key: "example", title: "Example", body: "What kikori returns for a W3C demo page, shown as it came back." },
         { key: "results", title: "Measurements", body: "The numbers from the ACT Rules test cases, from our own test pages that have to be operated and from live pages, and the false alarms one by one." },
         { key: "start", title: "Get started", body: "Add kikori to Claude Code or another MCP client with one command." },
+        { key: "evidence", title: "Keeping evidence", body: "How to save the screenshots, a manifest of the results and Playwright traces of an audit, and what to take care with." },
         { key: "axe", title: "kikori and axe-core", body: "How to run axe-core through MCP with kikori, what kikori adds, and how the two compare on the same test cases." },
       ],
     },
+  },
+  evidence: {
+    title: "Keep evidence of an audit",
+    lead: "kikori can save the screenshots of what its checks saw, and a manifest of the results, in a folder on your machine. Later you can tell which page was audited, when, with which version, and what was found. By default it saves nothing.",
+    how: {
+      heading: "Start kikori so that it keeps evidence",
+      body: "Start kikori with the --keep-evidence option and the folder to save in. In Claude Code, add it with this command.",
+      code: "claude mcp add kikori -- npx -y kikori --keep-evidence ./kikori-evidence",
+      options: {
+        caption: "The options for keeping evidence",
+        columns: ["Option", "What it does"],
+        rows: [
+          ["--keep-evidence <folder>", "Saves the evidence in this folder, in one folder for each page."],
+          ["--keep-evidence-scope <scope>", "Which pages to keep, review or all. review, the default, keeps the pages that have a success criterion with a failure or a review item. all keeps every page."],
+          ["--keep-evidence-trace", "Also saves a Playwright trace of the checks that operate the page."],
+        ],
+      },
+    },
+    saved: {
+      heading: "What is saved for each page",
+      lead: "kikori makes one folder for each page it audits, and puts these in it.",
+      items: [
+        { term: "manifest.json", body: "The address of the page, the time of the audit, the version of kikori, the tools and their arguments, the result for each success criterion, and the list of the saved files." },
+        { term: "Screenshots", body: "What the checks saw, as JPEG files. Only the images of the elements that took focus are saved as PNG." },
+        { term: "Playwright traces", body: "With --keep-evidence-trace, one for each check that operates the page. Open one with npx playwright show-trace to go through what the check did on the page." },
+      ],
+      shots: {
+        caption: "The screenshots saved for each check",
+        columns: ["Check", "Screenshots"],
+        rows: [
+          ["Every check", "The page just after it loaded, before the check changed anything"],
+          ["check_reflow", "The page zoomed to 200%, and the page at 320px wide"],
+          ["check_text_spacing", "The page with the text spacing widened"],
+          ["check_keyboard_focus", "The screen for each element that took keyboard focus"],
+          ["check_interaction", "The screen for each control that showed content on hover"],
+          ["check_states", "The page after a control was pressed"],
+          ["collect_evidence, capture_screenshot", "The screenshots these tools return, saved as they are"],
+        ],
+      },
+    },
+    read: {
+      heading: "How the agent reads the evidence",
+      body: [
+        "The result of a tool names the folder the evidence was saved in. The images and the traces themselves are not in the result.",
+        "In a client that can read MCP resources, the agent can read the manifest and ask for the one image it needs, without receiving all of them.",
+      ],
+    },
+    care: {
+      heading: "Take care with what is saved",
+      items: [
+        "Screenshots and traces hold what the page showed, as it was. Personal information and the values typed into fields stay in them. They are saved only in the folder on your machine: kikori sends them nowhere.",
+        "A trace kept while auditing a signed-in page holds what was used to sign in, such as cookies. Do not hand that trace to anyone.",
+        "manifest.json holds the arguments given to the tools as they were. Before you share it, check that no address in it carries a token.",
+        "The evidence is a record of what the checks of that version saw on that day. It does not show that the page conforms to WCAG.",
+      ],
+    },
+    more: { text: "The README describes the scope of what is kept and the fields of the result in full.", link: "Read \"Keeping evidence of the checks\" in the README (GitHub)" },
   },
   beyond: {
     heading: "Checks that need a browser, not just markup",
@@ -887,7 +955,7 @@ const ja: Content = {
         key: "record",
         title: "検査の証拠を残す",
         body: "--keep-evidence オプションを付けて起動すると、ページごとに、スクリーンショットと結果の目録を保存します。保存先は、手元のフォルダだけです。",
-        more: { page: "evidence", label: "証拠を残す方法を読む (GitHub)" },
+        more: { page: "evidence", label: "証拠の残し方を読む" },
         sample: {
           caption: "ページごとに保存するもの",
           rows: [
@@ -912,9 +980,67 @@ const ja: Content = {
         { key: "example", title: "出力の例", body: "W3C のデモページを kikori で検証し、返ってきた結果をそのまま載せています。" },
         { key: "results", title: "計測の結果", body: "ACT Rules のテストケースで測った数値、操作が必要な自作テストページで測った数値、実際のページで測った数値、誤検出の内訳を載せています。" },
         { key: "start", title: "導入方法", body: "kikori を、Claude Code やほかの MCP クライアントに追加する手順を説明しています。" },
+        { key: "evidence", title: "証拠を残す", body: "検証したときのスクリーンショット、結果の目録、Playwright の trace を保存する方法と、扱うときの注意を説明しています。" },
         { key: "axe", title: "axe-core と kikori", body: "axe-core を MCP で実行する方法、axe-core のほかに kikori が調べること、ACT Rules のテストケースで両者を比べた結果をまとめています。" },
       ],
     },
+  },
+  evidence: {
+    title: "検査の証拠を残す",
+    lead: "kikori は、検査で見た画面のスクリーンショットと、結果の目録を、手元のフォルダに保存できます。どのページを、いつ、どのバージョンで検証して、何が見つかったのかを、あとから確かめられます。既定では、何も保存しません。",
+    how: {
+      heading: "証拠を残すように kikori を起動する",
+      body: "証拠を残すには、--keep-evidence オプションに保存先のフォルダを指定して、kikori を起動します。Claude Code では、次のコマンドで追加します。",
+      code: "claude mcp add kikori -- npx -y kikori --keep-evidence ./kikori-evidence",
+      options: {
+        caption: "証拠を残すためのオプション",
+        columns: ["オプション", "動作"],
+        rows: [
+          ["--keep-evidence <フォルダ>", "検査の証拠を、ページごとのフォルダに分けて、このフォルダに保存します。"],
+          ["--keep-evidence-scope <範囲>", "保存するページの範囲を、review か all で決めます。review (既定) では、不適合か要確認の達成基準があるページだけを保存します。all では、すべてのページを保存します。"],
+          ["--keep-evidence-trace", "ページを操作する検査について、Playwright の trace も保存します。"],
+        ],
+      },
+    },
+    saved: {
+      heading: "ページごとに保存するもの",
+      lead: "kikori は、検証したページごとにフォルダを 1 つ作り、次のものを置きます。",
+      items: [
+        { term: "manifest.json", body: "結果の目録です。ページの URL、検証した日時、kikori のバージョン、使ったツールと引数、達成基準ごとの結果、保存したファイルの一覧が入ります。" },
+        { term: "スクリーンショット", body: "検査が見た画面です。形式は JPEG です。フォーカスを受けた要素の画像だけは、PNG で保存します。" },
+        { term: "Playwright の trace", body: "--keep-evidence-trace オプションを指定したときに、ページを操作する検査ごとに保存します。npx playwright show-trace コマンドで開くと、検査がページをどう操作したかをたどれます。" },
+      ],
+      shots: {
+        caption: "検査ごとに保存するスクリーンショット",
+        columns: ["検査", "スクリーンショット"],
+        rows: [
+          ["すべての検査", "読み込んだ直後の、検査が手を加える前のページ"],
+          ["check_reflow", "200% に拡大した状態のページと、幅 320px のページ"],
+          ["check_text_spacing", "文字の間隔を広げたページ"],
+          ["check_keyboard_focus", "キーボードのフォーカスを受けた要素ごとの画面"],
+          ["check_interaction", "ホバーで内容が現れた部品ごとの画面"],
+          ["check_states", "部品を押したあとのページ"],
+          ["collect_evidence、capture_screenshot", "これらのツールが返すスクリーンショット (撮り直さずに保存します)"],
+        ],
+      },
+    },
+    read: {
+      heading: "エージェントが証拠を読む方法",
+      body: [
+        "ツールの結果には、証拠を保存したフォルダが入ります。画像や trace の中身は、結果には入りません。",
+        "MCP のリソースを読めるクライアントでは、エージェントが目録を読んで、必要な画像を 1 枚だけ受け取れます。すべての画像を受け取る必要はありません。",
+      ],
+    },
+    care: {
+      heading: "保存した証拠を扱うときの注意",
+      items: [
+        "スクリーンショットと trace には、ページに表示された内容がそのまま入ります。個人の情報や、入力欄に入れた値も残ります。保存先は手元のフォルダだけで、kikori がファイルを外へ送ることはありません。",
+        "ログイン済みのページを検証して trace を残すと、Cookie など、ログインに使う情報が trace に入ります。その trace は、人に渡さないでください。",
+        "manifest.json には、ツールに渡した引数がそのまま入ります。共有する前に、URL にトークンが入っていないかを確かめてください。",
+        "保存した証拠は、その日に、そのバージョンの検査が見たものの記録です。ページが WCAG に適合していることを示すものではありません。",
+      ],
+    },
+    more: { text: "保存する範囲の決まり方や、結果に入る項目は、README で詳しく説明しています。", link: "README の「検査の証拠を残す」を読む (GitHub)" },
   },
   beyond: {
     heading: "HTML を読むだけでは分からないことを、kikori が操作して確かめる",

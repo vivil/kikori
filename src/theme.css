@@ -1221,6 +1221,62 @@ code {
   font-weight: 700;
 }
 
+/* What is kept for each page: a name, then what it holds, with a kerf on the left of each. */
+.kept {
+  margin: 1.5rem 0 0;
+  display: grid;
+  gap: 1.25rem;
+  max-width: 46em;
+}
+
+.kept > div {
+  padding-left: 1.1rem;
+  border-left: 4px solid var(--kerf);
+}
+
+.kept dt {
+  font-weight: 800;
+  font-size: 1.125rem;
+}
+
+.kept dd {
+  margin: 0.25rem 0 0;
+  color: var(--lily-color-fg-muted);
+}
+
+.pairs caption {
+  text-align: start;
+  font-weight: 700;
+}
+
+/* A page of running text: the same space between a paragraph, a code sample, a list and a table. */
+.doc > * + * {
+  margin-top: 1rem;
+}
+
+.doc > .pairs,
+.doc > .kept {
+  margin-top: 1.75rem;
+}
+
+.doc > p,
+.doc > .notes {
+  max-width: 46em;
+}
+
+/* Stacked, a table is a block, and its caption with it: without this the caption keeps the width of one cell. */
+@media (max-width: 44rem) {
+  .pairs caption {
+    display: block;
+  }
+
+  /* A long name, such as two tool names in one cell, wraps instead of pushing the page wider (WCAG 1.4.10). */
+  .pairs th[scope="row"] {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+}
+
 /* On a narrow screen each tool becomes a block: its name, its criteria, then what it does. */
 @media (max-width: 44rem) {
   .tools,

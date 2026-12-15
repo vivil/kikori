@@ -4,6 +4,7 @@ import { PAGES } from "../scripts/pages.mjs";
 import { Axe } from "./Axe";
 import { CONTENT, LINKS, type Content, type Locale } from "./content";
 import example from "./data/example.json";
+import { Evidence } from "./Evidence";
 import { Example } from "./Example";
 import { NotFound } from "./NotFound";
 import { Results } from "./Results";
@@ -242,7 +243,7 @@ function Home({ t }: { t: Content }) {
                     ) : null}
                   </div>
                   <p className="can__more">
-                    {item.more.page === "evidence" ? <Link href={LINKS.evidence(t.locale)}>{item.more.label}</Link> : <a href={`${item.more.page}/`}>{item.more.label}</a>}
+                    <a href={`${item.more.page}/`}>{item.more.label}</a>
                   </p>
                 </li>
               ))}
@@ -275,7 +276,7 @@ export type PageKind = Current | "not-found";
 export function App({ locale, page = "home" }: { locale: Locale; page?: PageKind }) {
   const t = CONTENT[locale];
   // One component for each page in scripts/pages.mjs: a page without one does not compile.
-  const pages: Record<Current, (props: { t: Content }) => ReactNode> = { home: Home, how: How, tools: Tools, example: Example, results: Results, start: Start, axe: Axe };
+  const pages: Record<Current, (props: { t: Content }) => ReactNode> = { home: Home, how: How, tools: Tools, example: Example, results: Results, start: Start, axe: Axe, evidence: Evidence };
   const Page = page === "not-found" ? null : pages[page];
   const body = Page ? <Page t={t} /> : <NotFound t={t} toggle={<ThemeToggle labels={t.nav.theme} />} />;
   return (
