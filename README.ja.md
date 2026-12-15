@@ -389,7 +389,7 @@ npx -y kikori --states
 
 ## 実験的な検査
 
-新しく足した検査のうち、実際のページで十分に試せていないものは、起動時に有効にしたときだけ動きます。有効にしなければ、結果はこれまでと変わりません。
+新しく足した検査のうち、実際のページで十分に試せていないものは、起動時に有効にしたときだけ動きます。有効にしなければ、結果はこれまでと変わりません。実験的な検査は、名前、動作、結果を、予告なく変えたり、やめたりすることがあります ([互換性について](#互換性について) を参照)。
 
 ```sh
 npx -y kikori --experimental media,form-errors,time-limits,interaction-motion,ja-reading,site-scope,extra-reviews
@@ -573,6 +573,25 @@ npx -y kikori --experimental media,form-errors,time-limits,interaction-motion,ja
 計測では、テストケースごとに、ACT の 4 つの結果 (passed、failed、inapplicable、cantTell) のどれかを記録します。そのルールを調べる検査がなければ、untested とします。上の表の数字は、前と同じ定義で数えているので、以前の結果と比べられます。kikori 0.7.1 と比べると、自動検査が不適合として報告した件数は 4 件増えて 190 件 (前は 186 件)、要確認は 12 件増えて 41 件 (前は 29 件) です。増えたのは、リンクの目的の検査、同じ名前のリンクの見比べ、1.3.3 の要確認によるものです。自動検査の誤検出は、0 件のままです。ACT Rules Community の [act-tools](https://github.com/act-rules/act-tools) と同じ基準で一貫性を見ると、kikori の自動検査は、63 のルールのうち 34 で一貫 (consistent)、11 で部分的に一貫 (partially consistent)、3 で一貫しない (inconsistent) という結果でした。残りの 15 は、調べる検査がありません。参考までに、axe-core 単体では 27、6、3、27 です。定義とルールごとの結果は [docs/act-results.md](docs/act-results.md) (英語) にあります。
 
 `npm run benchmark:act -- --earl <file>` を使うと、結果を EARL の報告としても書き出せます。形式は、ACT Rules Community が求めるものに合わせています。それでも、これは正式な ACT の実装報告ではありません。計測の方法と限界、ルールごとの数字は [docs/act-results.md](docs/act-results.md) (英語) にあります。
+
+## 互換性について
+
+kikori は、1.0.0 から、次のものをメジャーバージョンを上げずに変えません。
+
+- ツールの名前と、ツールが受け取る引数の名前
+- 起動時のオプションと環境変数の名前
+- 達成基準の状態の名前 (`fail`、`review`、`needs_judgment`、`no_issue_found`、`judged_pass`、`inapplicable`、`not_checked`) と、`conformance.verdict` の値
+- 結果の JSON にある項目の名前と形。項目が増えることはあります
+
+次のものは、マイナーバージョンやパッチバージョンでも変わります。
+
+- 検査が見つけられる範囲。検査を足したり直したりすると、それまで指摘のなかったページに指摘が出ることがあります。誤検出を直すと、指摘が減ることもあります。これは、互換性を壊す変更には数えません。
+- 指摘の文面 (`message`) と、`details` の中身。文面を機械的に読み取って処理を分けることは、避けてください。処理を分けるときは、達成基準の番号、`severity`、状態を使ってください。
+- `collect_evidence` が返す判断材料の中身と、`evidenceId` の値。`evidenceId` は、同じバージョンで同じページから集めた判断材料の中でだけ通じます。
+- 残した記録のファイル名の付け方。`manifest.json` の項目は、増えることがあります。
+- [実験的な検査](#実験的な検査)。名前、動作、結果を、予告なく変えたり、やめたりすることがあります。
+
+1.0.0 より前のバージョンでは、マイナーバージョンでも互換性を壊すことがあります。壊したときは、この README の該当する節に、移り方を書きます。
 
 ## 開発
 

@@ -391,7 +391,7 @@ The older form `--experimental states` (`KIKORI_EXPERIMENTAL=states`) is still a
 
 ## Experimental checks
 
-Some checks are new and have not been tried on enough real pages yet. They do not run unless they are turned on at startup, so results stay the same as before for everyone who has not asked for them.
+Some checks are new and have not been tried on enough real pages yet. They do not run unless they are turned on at startup, so results stay the same as before for everyone who has not asked for them. An experimental check can change its name, what it does and what it returns, or go away, without notice (see [Compatibility](#compatibility)).
 
 ```sh
 npx -y kikori --experimental media,form-errors,time-limits,interaction-motion,ja-reading,site-scope,extra-reviews
@@ -575,6 +575,25 @@ The judgment finds more failures and costs some precision: the two false alarms 
 The benchmark now gives each test case one of the four ACT outcomes (passed, failed, inapplicable or cantTell), or untested when the tool has no check for the rule. The numbers above keep their earlier definitions, so they can be compared with earlier results. Compared with kikori 0.7.1, the automatic checks report 4 more failures (190, from 186) and flag 12 more for review (41, from 29). The gain comes from the link purpose check, the comparison of links with the same name, and the review items for 1.3.3. The automatic checks still have no false alarms. Rated with the consistency rules of the ACT Rules Community's [act-tools](https://github.com/act-rules/act-tools), kikori's automatic checks are consistent on 34 of the 63 rules, partially consistent on 11 and inconsistent on 3, and have no check for 15. For axe-core alone, the counts are 27, 6, 3 and 27. The definitions and the label for every rule are in [docs/act-results.md](docs/act-results.md).
 
 `npm run benchmark:act -- --earl <file>` also writes the results as an EARL report, in the format the ACT Rules Community asks for. Still, this is not a formal ACT implementation report. The method, its limits and the numbers for every rule are in [docs/act-results.md](docs/act-results.md).
+
+## Compatibility
+
+From 1.0.0 on, kikori does not change the following without a new major version.
+
+- The names of the tools and of their arguments
+- The names of the startup options and environment variables
+- The names of the criterion statuses (`fail`, `review`, `needs_judgment`, `no_issue_found`, `judged_pass`, `inapplicable`, `not_checked`) and the values of `conformance.verdict`
+- The names and shapes of the fields in the JSON results. Fields can be added
+
+The following can change in a minor or patch version.
+
+- What the checks find. When a check is added or improved, a page that had no findings can get some. When a false alarm is fixed, findings can go away. Neither counts as a breaking change.
+- The wording of a finding (`message`) and what is in `details`. Do not branch on the wording. Branch on the number of the success criterion, on `severity` and on the status.
+- The material that `collect_evidence` returns, and the values of `evidenceId`. An `evidenceId` holds only within the material gathered from the same page with the same version.
+- How the files of a kept record are named. `manifest.json` can gain fields.
+- The [experimental checks](#experimental-checks). Their names, what they do and what they return can change or go away without notice.
+
+Before 1.0.0, a minor version can break compatibility. When it does, the section of this README that covers the change says how to move.
 
 ## Development
 
