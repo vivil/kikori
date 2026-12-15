@@ -2,30 +2,30 @@
 
 How axe-core on its own and kikori compare with the expected outcomes of the [W3C ACT Rules test cases](https://www.w3.org/WAI/standards-guidelines/act/rules/).
 
-- Results for kikori 0.11.0 and axe-core 4.14.1 on 2026-12-14
+- Results for kikori 0.12.0 and axe-core 4.14.1 on 2026-12-15
 - Source: https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases.json (1211 test cases)
 - Reproduce: `npm run benchmark:act`. The raw numbers are in [act-results.json](act-results.json).
 
 ## Result
 
-955 test cases from 63 rules, of which 303 are expected to fail.
+966 test cases from 63 rules, of which 303 are expected to fail.
 
 | | axe-core alone | kikori, automatic checks | kikori with a model's judgment | kikori with `--experimental`, automatic checks | kikori with `--experimental` and a model's judgment |
 |---|---|---|---|---|---|
 | Rules covered | 39 | 48 | 57 | 49 | 63 |
-| Expected failures reported as failures | 166 | 190 | 245 | 190 | 251 |
-| Expected failures only flagged for review | 15 | 41 | 33 | 49 | 52 |
+| Expected failures reported as failures | 166 | 190 | 245 | 190 | 252 |
+| Expected failures only flagged for review | 15 | 41 | 33 | 49 | 51 |
 | Expected failures missed | 122 | 72 | 25 | 64 | 0 |
-| False alarms | 0 | 0 | 2 | 0 | 2 |
-| Precision | 100.0% | 100.0% | 99.2% | 100.0% | 99.2% |
-| Recall | 54.8% | 62.7% | 80.9% | 62.7% | 82.8% |
+| False alarms | 1 | 0 | 1 | 0 | 1 |
+| Precision | 99.4% | 100.0% | 99.6% | 100.0% | 99.6% |
+| Recall | 54.8% | 62.7% | 80.9% | 62.7% | 83.2% |
 | Recall counting review flags | 59.7% | 76.2% | 91.7% | 78.9% | 100.0% |
-| Test cases that could not be run | 4 | 0 | 0 | 0 | 0 |
-| Test cases whose outcome is consistent with the expected one | 551 | 668 | 799 | 670 | 822 |
-| Test cases with exactly the expected outcome | 485 | 587 | 683 | 589 | 696 |
-| Rules consistent | 27 | 34 | 46 | 34 | 50 |
-| Rules partially consistent | 6 | 11 | 7 | 13 | 11 |
-| Rules inconsistent | 3 | 3 | 4 | 2 | 2 |
+| Test cases that could not be run | 0 | 0 | 0 | 0 | 0 |
+| Test cases whose outcome is consistent with the expected one | 562 | 676 | 808 | 678 | 830 |
+| Test cases with exactly the expected outcome | 489 | 591 | 689 | 593 | 701 |
+| Rules consistent | 27 | 34 | 44 | 34 | 48 |
+| Rules partially consistent | 5 | 11 | 10 | 13 | 14 |
+| Rules inconsistent | 4 | 3 | 3 | 2 | 1 |
 | Rules untested | 27 | 15 | 6 | 14 | 0 |
 
 The rows from "Expected failures reported as failures" to "Test cases that could not be run" keep their earlier definitions. They can be compared with the numbers for kikori 0.6.0. An expected failure counts as missed when the tool reports passed, inapplicable or untested, or could not run the test case.
@@ -42,7 +42,7 @@ The columns of automatic checks are fully automatic and anyone can reproduce the
 
 ### How the columns with a model's judgment were produced
 
-- Claude was the judging model. Each rule was judged once, by one agent, which judged every test case of the rule. It judged 265 test cases from 20 rules. It was given only what `collect_evidence` returns, including its instructions, and a screenshot of each page.
+- Claude was the judging model. Each rule was judged once, by one agent, which judged every test case of the rule. It judged 268 test cases from 20 rules. It was given only what `collect_evidence` returns, including its instructions, and a screenshot of each page.
 - The expected outcomes were hidden. The page titles, which give them away, were masked, and the cases were ordered by test case id.
 - The judgment follows kikori's rules: a failing judgment has to point to the evidence it relies on, and the model answers unsure when the material is not enough. A fail answer counts as a reported failure, a pass or inapplicable answer as passed, and an unsure answer as flagged for review.
 - A failing answer names its evidence by the `evidenceId` values that `collect_evidence` puts on the material. The benchmark hands each failing answer to kikori as a caller would, and kikori looks the IDs up in the material of the page. Of 67 failing answers, 67 named evidence that kikori found.
@@ -52,9 +52,9 @@ The columns of automatic checks are fully automatic and anyone can reproduce the
 - The model gave a reason with each answer. The reasons are stored with the answers, and each false alarm is listed below with its reason.
 - All rules were judged with the current material and guidance.
 - The judgments are in [act-judgments.json](act-judgments.json), and `scripts/act-judge-sheet.mjs` prepares the same material for another model or a person.
-- The judgment costs some precision: the judged columns have 2 false alarms more than the automatic ones. Treat a judged failure as a finding to confirm, not a verdict.
-- On the two rules about links with identical names, where deciding whether two destinations serve the same purpose is itself a judgment, the judgment reported 10 of the 14 expected failures and flagged 4 for review, with 1 false alarm.
-- The six rules about captions, audio description, transcripts and alternatives for video and audio (48 test cases) count only in the last column. They were judged from material that the experimental check `media` collects, including a few frames of each video. The model cannot hear the audio, so it answered unsure for many cases: of the 19 expected failures of these rules it reported 6 and flagged 13 for review, with 0 false alarms.
+- The judgment costs some precision: the judged columns have 1 false alarm more than the automatic ones. Treat a judged failure as a finding to confirm, not a verdict.
+- On the two rules about links with identical names, where deciding whether two destinations serve the same purpose is itself a judgment, the judgment reported 10 of the 14 expected failures and flagged 4 for review, with 0 false alarms.
+- The six rules about captions, audio description, transcripts and alternatives for video and audio (48 test cases) count only in the last column. They were judged from material that the experimental check `media` collects, including a few frames of each video. The model cannot hear the audio, so it answered unsure for many cases: of the 19 expected failures of these rules it reported 7 and flagged 12 for review, with 0 false alarms.
 
 ## False alarms
 
@@ -62,8 +62,8 @@ A false alarm is a test case that ACT expects to pass or to be inapplicable and 
 
 | Rule | Success criteria | Test case | Expected | Reported as a failure in | The model's reason |
 |---|---|---|---|---|---|
-| [Image accessible name is descriptive](https://www.w3.org/WAI/standards-guidelines/act/rules/qt1vmo/) | 1.1.1 | [Inapplicable Example 7](https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/qt1vmo/4d04a4946e1f06834c89b91f0a765367f9d0d492.html) | inapplicable | with judgment, `--experimental` with judgment | The image of fireworks over the Eiffel Tower is the only content on the page, yet it is hidden from assistive technology (name null). No adjacent text gives the same information. |
-| [Links with identical accessible names have equivalent purpose](https://www.w3.org/WAI/standards-guidelines/act/rules/b20e66/) | 2.4.9 | [Passed Example 8](https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/b20e66/39078d73e0c274100c3518259a3e30fe52ecd3b3.html) | passed | with judgment, `--experimental` with judgment | The links' text is the placeholder 'Link text', which says nothing about where they go (index.html, 'My University'), so their destination cannot be determined from the text alone. |
+| [Image accessible name is descriptive](https://www.w3.org/WAI/standards-guidelines/act/rules/qt1vmo/) | 1.1.1 | [Inapplicable Example 7](https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/qt1vmo/4d04a4946e1f06834c89b91f0a765367f9d0d492.html) | inapplicable | with judgment, `--experimental` with judgment | The fireworks photo is hidden from assistive technology (name null) and conveys content, while no text on the page or containing component gives that information. |
+| [HTML page has lang attribute](https://www.w3.org/WAI/standards-guidelines/act/rules/b5c3f8/) | 3.1.1 | [Inapplicable Example 2](https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/b5c3f8/58847c387d3b2cfa7e57c6ed613a8f31569cfd30.xml) | inapplicable | axe-core alone | not recorded |
 
 ## Outcomes
 
@@ -77,16 +77,17 @@ Each tool gets one outcome per test case: one of the four ACT outcomes, passed, 
 
 ## EARL output
 
-The benchmark can also write its results as an EARL report in JSON-LD, in the [format the ACT Rules Community asks for](https://act-rules.github.io/pages/implementations/earl-reports/).
+The benchmark can also write its results as an ACT implementation report: EARL in JSON-LD, in the [format W3C asks for](https://www.w3.org/WAI/standards-guidelines/act/report/earl/). The report of the automatic checks is published at https://kikori.dev/act-implementation-report.json.
 
 - `npm run benchmark:act -- --earl <file>` writes the report next to the other results.
 - `--earl-config default` (the default) reports the column "kikori, automatic checks": what anyone gets without a model and without `--experimental`. `--earl-config experimental` reports the column "kikori with `--experimental`, automatic checks". The columns with a model's judgment are never written as EARL.
 - `node scripts/act-benchmark.mjs --report-only --earl <file>` writes the report again from act-results.json, without running the checks.
 - Each test case has one assertion per procedure of kikori that covers its rule: the mapped axe-core rules, or one of kikori's own checks. Rules that kikori has no procedure for are left out.
+- The report holds the tool's name and version and the outcomes, and no date. The same results always give the same file.
 
 ## Method and limits
 
-- Only rules that map to a WCAG success criterion for conformance are evaluated. 245 test cases belong to rules without one, and 11 are not HTML pages; both groups are skipped.
+- Only rules that map to a WCAG success criterion for conformance are evaluated. 245 test cases belong to rules without one and are skipped. Test cases that are SVG or XML documents are run like the HTML pages.
 - Results are matched by rule. A finding counts for a rule only when it comes from a check that implements that rule: for axe-core, the rules that list the ACT rule in their own metadata; for kikori's own checks, the mapping in `scripts/act-benchmark.mjs`.
 - "axe-core alone" is axe-core as shipped, with its default rules. kikori runs axe-core with a few experimental rules enabled and adds its own checks.
 - A tool with no check for a rule gets the outcome untested on that rule's test cases. In the rows comparable with earlier results, it misses every expected failure.
@@ -94,7 +95,7 @@ The benchmark can also write its results as an EARL report in JSON-LD, in the [f
 - The pages are served from a local HTTP server rather than over HTTPS from www.w3.org.
 - An inapplicable outcome that comes from axe-core says that the axe-core rule did not apply. An axe-core rule can apply to fewer elements than the ACT rule it is mapped to, so a page can be inapplicable for axe-core and still fail the ACT rule. In this run, for example, the mapped axe-core rules do not apply to iframes named with `aria-label` (4b1c6c, Failed Example 2) or to a grid built with ARIA (d0f69e, Failed Example 3), so kikori's automatic column says inapplicable for these expected failures.
 - kikori only loads resources from hosts it is allowed to open. The benchmark allows 127.0.0.1, w3.org, www.w3.org, github.com, fonts.googleapis.com and fonts.gstatic.com. fonts.googleapis.com and fonts.gstatic.com are now allowed so that icon fonts load, including the search icon on 2ee8b8 Passed Example 6: a button named "Find" draws that icon with a font from fonts.googleapis.com, and without the font the word "search" shows as text, which makes axe-core's `label-content-name-mismatch` fail the case. Resources from other hosts are not loaded. In this run the automatic checks have 0 false alarms, and the automatic checks with `--experimental` have 0 false alarms.
-- This is not a formal ACT implementation report and must not be presented as one. The EARL file is in the format the ACT Rules Community asks for, but it has not been submitted or reviewed.
+- W3C builds its list of ACT implementations from the reports that tool makers publish, and does not verify them. The report states the outcomes on these test cases and nothing more.
 - These are measurements on the ACT test cases. They do not show that any page conforms to WCAG.
 - The ACT rules mostly cover what can be checked from a page's markup. Checks that kikori performs by operating the page, such as reflow, text spacing after an override, hover content or comparisons between pages, have few or no ACT rules and are barely measured here.
 
@@ -112,7 +113,7 @@ Each cell gives failures found / flagged for review / false alarms. A dash means
 | [Image accessible name is descriptive](https://www.w3.org/WAI/standards-guidelines/act/rules/qt1vmo/) | 1.1.1 | 3 | - | - | untested | 3 / 0 / 1 | - | 3 / 0 / 1 |
 | [Video element visual-only content has accessible alternative](https://www.w3.org/WAI/standards-guidelines/act/rules/c3232f/) | 1.2.1 | 4 | - | - | untested | - | - | 1 / 3 / 0 |
 | [Audio element content has text alternative](https://www.w3.org/WAI/standards-guidelines/act/rules/e7aa44/) | 1.2.1 | 2 | - | - | untested | - | - | 1 / 1 / 0 |
-| [Video element auditory content has accessible alternative](https://www.w3.org/WAI/standards-guidelines/act/rules/eac66b/) | 1.2.2 | 2 | 0 / 2 / 0 | 0 / 2 / 0 | inconsistent | 0 / 2 / 0 | 0 / 2 / 0 | 1 / 1 / 0 |
+| [Video element auditory content has accessible alternative](https://www.w3.org/WAI/standards-guidelines/act/rules/eac66b/) | 1.2.2 | 2 | 0 / 2 / 0 | 0 / 2 / 0 | inconsistent | 0 / 2 / 0 | 0 / 2 / 0 | 2 / 0 / 0 |
 | [Video element visual content has accessible alternative](https://www.w3.org/WAI/standards-guidelines/act/rules/c5a4ea/) | 1.2.3 | 4 | - | - | untested | - | - | 0 / 4 / 0 |
 | [Video element visual content has strict accessible alternative](https://www.w3.org/WAI/standards-guidelines/act/rules/1ec09b/) | 1.2.5 | 3 | - | - | untested | - | - | 0 / 3 / 0 |
 | [Audio and visuals of video element have transcript](https://www.w3.org/WAI/standards-guidelines/act/rules/1a02b0/) | 1.2.8 | 4 | - | - | untested | - | - | 3 / 1 / 0 |
@@ -149,11 +150,11 @@ Each cell gives failures found / flagged for review / false alarms. A dash means
 | [Form field label is descriptive](https://www.w3.org/WAI/standards-guidelines/act/rules/cc0f0a/) | 2.4.6 | 6 | - | - | untested | 6 / 0 / 0 | - | 6 / 0 / 0 |
 | [Element in sequential focus order has visible focus](https://www.w3.org/WAI/standards-guidelines/act/rules/oj04fd/) | 2.4.7 | 1 | - | 1 / 0 / 0 | consistent | 1 / 0 / 0 | 1 / 0 / 0 | 1 / 0 / 0 |
 | [Link is descriptive](https://www.w3.org/WAI/standards-guidelines/act/rules/aizyf1/) | 2.4.9 | 5 | - | 2 / 0 / 0 | partial | 5 / 0 / 0 | 2 / 0 / 0 | 5 / 0 / 0 |
-| [Links with identical accessible names have equivalent purpose](https://www.w3.org/WAI/standards-guidelines/act/rules/b20e66/) | 2.4.9 | 6 | 0 / 0 / 0 | 0 / 6 / 0 | partial | 3 / 3 / 1 | 0 / 6 / 0 | 3 / 3 / 1 |
+| [Links with identical accessible names have equivalent purpose](https://www.w3.org/WAI/standards-guidelines/act/rules/b20e66/) | 2.4.9 | 6 | 0 / 0 / 0 | 0 / 6 / 0 | partial | 3 / 3 / 0 | 0 / 6 / 0 | 3 / 3 / 0 |
 | [Visible label is part of accessible name](https://www.w3.org/WAI/standards-guidelines/act/rules/2ee8b8/) | 2.5.3 | 16 | 16 / 0 / 0 | 16 / 0 / 0 | consistent | 16 / 0 / 0 | 16 / 0 / 0 | 16 / 0 / 0 |
 | [Device motion based changes to the content can also be created from the user interface](https://www.w3.org/WAI/standards-guidelines/act/rules/7677a9/) | 2.5.4 | 1 | - | 0 / 1 / 0 | partial | 0 / 1 / 0 | 0 / 1 / 0 | 0 / 1 / 0 |
 | [Device motion based changes to the content can be disabled](https://www.w3.org/WAI/standards-guidelines/act/rules/c249d5/) | 2.5.4 | 1 | - | 0 / 1 / 0 | partial | 0 / 1 / 0 | 0 / 1 / 0 | 0 / 1 / 0 |
-| [HTML page has lang attribute](https://www.w3.org/WAI/standards-guidelines/act/rules/b5c3f8/) | 3.1.1 | 4 | 4 / 0 / 0 | 4 / 0 / 0 | consistent | 4 / 0 / 0 | 4 / 0 / 0 | 4 / 0 / 0 |
+| [HTML page has lang attribute](https://www.w3.org/WAI/standards-guidelines/act/rules/b5c3f8/) | 3.1.1 | 4 | 4 / 0 / 1 | 4 / 0 / 0 | consistent | 4 / 0 / 0 | 4 / 0 / 0 | 4 / 0 / 0 |
 | [HTML page `lang` attribute has valid language tag](https://www.w3.org/WAI/standards-guidelines/act/rules/bf051a/) | 3.1.1 | 4 | 4 / 0 / 0 | 4 / 0 / 0 | consistent | 4 / 0 / 0 | 4 / 0 / 0 | 4 / 0 / 0 |
 | [HTML page language subtag matches default language](https://www.w3.org/WAI/standards-guidelines/act/rules/ucwvc8/) | 3.1.1 | 5 | - | - | untested | 5 / 0 / 0 | - | 5 / 0 / 0 |
 | [Element with lang attribute has valid language tag](https://www.w3.org/WAI/standards-guidelines/act/rules/de46e4/) | 3.1.2 | 9 | 9 / 0 / 0 | 9 / 0 / 0 | consistent | 9 / 0 / 0 | 9 / 0 / 0 | 9 / 0 / 0 |
