@@ -181,11 +181,11 @@ const EXPECTED = act.expectedFailures;
 const pct = (value: number) => value.toFixed(1);
 // The day the model made its judgments, and how many of the rules need one. kikori's result file holds neither,
 // and `act.generated` is the day the automatic checks were run. Set both when the judgments are made again.
-const JUDGED = "2026-12-13";
+const JUDGED = "2026-12-14";
 const JUDGED_RULES = 20;
 // The kikori version whose material the model judged. Set it by hand when the rules are judged again, not from act.json,
 // so that a new release does not claim material it was not judged from.
-const MATERIAL_CHECKED = "0.10.1";
+const MATERIAL_CHECKED = "0.11.0";
 const SAME_PRECISION = pct(A.withJudgment.precision) === pct(A.experimentalWithJudgment.precision);
 const JUDGED_ALARMS = A.withJudgment.falseAlarms;
 // What the judgment cost in false alarms and precision. The home page and the page about axe-core both say it.
@@ -592,7 +592,7 @@ const en: Content = {
       notes: [
         "The columns of automatic checks can be reproduced by anyone with npm run benchmark:act.",
         "The columns with a model's judgment come from Claude, which judged each rule once with the expected outcomes hidden. Another model, or the same model on another day, gives different numbers. Read them as one measurement.",
-        `The model judged every rule that needs its judgment (${JUDGED_RULES} of the ${act.rules}) once, on ${JUDGED}, with the expected outcomes hidden, and its reasons are recorded. The material was the one kikori ${MATERIAL_CHECKED} gives for each rule, with the screenshot that collect_evidence takes of each page. The automatic checks were run with kikori ${act.kikori} on ${act.generated}.`,
+        `The model judged every rule that needs its judgment (${JUDGED_RULES} of the ${act.rules}) once, on ${JUDGED}, with the expected outcomes hidden, and its reasons are recorded. The material was the one kikori ${MATERIAL_CHECKED} gives for each rule, with the screenshot that collect_evidence takes of each page. A failing answer names the material it relies on by ID, and the benchmark hands it to kikori as a caller would; an answer whose IDs kikori does not find in the page's material would count as flagged for review, and this time kikori found them all. The automatic checks were run with kikori ${act.kikori} on ${act.generated}.`,
         "The experimental checks are off by default.",
         "This is not a formal ACT implementation report.",
       ],
@@ -610,6 +610,11 @@ const en: Content = {
           other: "Other columns",
         },
         rules: {
+          b20e66: {
+            page: "Two elements with role=\"link\", each with the text \"Link text\". Clicking either one opens the same page.",
+            expects: "A pass. The rule tests whether links that share a name lead to the same thing, and these two do.",
+            cause: "Not the material. It gives the text of both links and shows that they go to the same place, and the model read that correctly. The difference is in the question. kikori's guide for 2.4.9 also asks whether the text of a link, on its own, says where the link goes, and \"Link text\" does not. The ACT rule tests only whether links with the same name are equivalent, so a placeholder used twice for the same destination passes it. The guide was not narrowed to fit this ACT page: a link whose text names nothing does not tell its purpose from the link text alone, which is what 2.4.9 asks.",
+          },
           qt1vmo: {
             page: "One photo of fireworks with alt=\"fireworks\" and aria-hidden=\"true\". It is the only content on the page.",
             expects: "Outside the rule. The rule tests whether the name that reaches assistive technology describes the image, and this image has none, because it is hidden.",
@@ -1079,7 +1084,7 @@ const ja: Content = {
       notes: [
         `「自動検査」は、kikori がモデルを使わずに行う検査です。この計測の自動検査は、kikori ${act.kikori} で ${act.generated} に実行しました。「kikori の自動検査のみ」と「kikori + 実験的な検査」の列は、npm run benchmark:act でだれでも再現できます。`,
         "「モデルの判断」は、kikori の自動検査だけでは判定できないルールを、AI のモデルに判断させることです。モデルは、kikori がページから集めた判断材料をもとに判断します。この計測では、モデルに Claude を使いました。Claude には正解を見せず、ルールごとに 1 回だけ判断させました。モデルや判断させた日が違えば、数値も変わります。1 回の計測の結果として読んでください。",
-        `モデルの判断が要るルールは、${act.rules} 個のうち ${JUDGED_RULES} 個です。この ${JUDGED_RULES} 個は、すべて ${JUDGED} に判断させ、モデルが挙げた理由も記録しました。判断材料は、kikori ${MATERIAL_CHECKED} がルールごとに集めたものと、collect_evidence が撮ったページのスクリーンショットです。`,
+        `モデルの判断が要るルールは、${act.rules} 個のうち ${JUDGED_RULES} 個です。この ${JUDGED_RULES} 個は、すべて ${JUDGED} に判断させ、モデルが挙げた理由も記録しました。判断材料は、kikori ${MATERIAL_CHECKED} がルールごとに集めたものと、collect_evidence が撮ったページのスクリーンショットです。不適合という答えは、根拠にした材料を ID で示します。計測では、その答えを、呼び出し側と同じ形で kikori に渡しています。ID がページの材料に見つからない答えは要確認として数えますが、今回は、すべての ID が見つかりました。`,
         "「実験的な検査」は、既定では無効になっている検査です。",
         ACT_REPORT_JA,
       ],
@@ -1096,6 +1101,11 @@ const ja: Content = {
           other: "ほかの列",
         },
         rules: {
+          b20e66: {
+            page: "role=\"link\" の要素が 2 つあり、どちらも文言は「Link text」です。どちらを押しても、同じページが開きます。",
+            expects: "適合です。このルールが調べるのは、同じ名前のリンクが同じものにつながるかどうかです。この 2 つは、同じページにつながります。",
+            cause: "原因は、kikori がモデルに渡す手引きと ACT のルールとで、調べる範囲が違うことです。kikori の 2.4.9 の手引きは、リンクの文言だけで行き先が分かるかどうかも尋ねます。「Link text」という文言からは、行き先が分かりません。一方、ACT のルールが調べるのは、同じ名前のリンクが同じものにつながるかどうかだけです。仮の文言を、同じ行き先に 2 回使っているこのページは、適合になります。判断材料に誤りはありません。判断材料は、2 つのリンクの文言と、行き先が同じであることを示していて、モデルもそれを正しく読んでいます。手引きは、この ACT のページに合わせて狭めていません。何も表していない文言のリンクは、リンクの文言だけでは目的が分からないからです。2.4.9 が求めているのは、その点です。",
+          },
           qt1vmo: {
             page: "alt=\"fireworks\" と aria-hidden=\"true\" を付けた花火の写真が 1 枚あります。ページの内容は、この写真だけです。",
             expects: "対象外です。このルールが調べるのは、支援技術に届く名前が画像を表しているかどうかです。この画像は隠れているので、支援技術に届く名前がありません。",

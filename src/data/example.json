@@ -1,7 +1,7 @@
 {
-  "generated": "2026-12-14",
-  "kikori": "0.10.1",
-  "coreVersion": "1.13.0",
+  "generated": "2026-12-15",
+  "kikori": "0.11.0",
+  "coreVersion": "1.14.0",
   "urls": {
     "before": "https://www.w3.org/WAI/demos/bad/before/home.html",
     "after": "https://www.w3.org/WAI/demos/bad/after/home.html"
@@ -9,8 +9,8 @@
   "en": {
     "target": "WCAG 2.2 Level AA",
     "seconds": {
-      "before": 39.2,
-      "after": 35.9
+      "before": 39.5,
+      "after": 36.4
     },
     "explanation": {
       "before": "Failures were found in 12 success criteria. The page does not conform to WCAG 2.2 Level AA.",
@@ -266,9 +266,11 @@
       "question": "candidates lists short text that is styled to stand out from the body text, larger or bolder, and is not marked up as a heading. Does each candidate act as a heading for the content that follows it?",
       "failWhen": "A candidate visually serves as the heading of a section of the content that follows, and it is not exposed as a heading to assistive technology (it is neither h1-h6 nor role=\"heading\"). A candidate that is clearly not a heading for what follows, such as a slogan, a price, a statistic or a pull quote, does not fail. Bold or italic emphasis on part of a sentence is not a reason to fail here.",
       "unsureWhen": "A candidate may be a slogan, a price, a statistic, a pull quote or similar, and you cannot tell whether it is a heading for what follows. Or the material and the screenshot are not enough to tell whether the candidate introduces a section of the content that follows.",
+      "evidenceId": "1.3.1:all",
       "evidence": {
         "candidates": [
           {
+            "evidenceId": "1.3.1:f4dbeea4",
             "selector": "#main > p:nth-of-type(1)",
             "text": "Welcome to CityLights",
             "fontSize": 24,
@@ -287,6 +289,7 @@
         },
         "markedUpHeadings": [
           {
+            "evidenceId": "1.3.1:2e4ea0b8",
             "level": "1",
             "text": "Inaccessible Home Page - Before and After Demonstration",
             "selector": "#meta-header > h1"
@@ -300,7 +303,7 @@
     "target": "WCAG 2.2 レベル AA",
     "seconds": {
       "before": 39.4,
-      "after": 36.2
+      "after": 35.7
     },
     "explanation": {
       "before": "12 件の達成基準で不適合が見つかりました。WCAG 2.2 レベル AA には適合していません。",
@@ -556,9 +559,11 @@
       "question": "candidates は、本文より大きい、または太い文字で目立たせてあるのに、見出しとしてマークアップされていない短い文字です。それぞれの候補は、後に続く内容の見出しとして働いていますか。",
       "failWhen": "候補が、見た目の上では後に続く内容のまとまりの見出しになっているのに、見出しとして支援技術に伝わらない (h1 から h6 でも role=\"heading\" でもない)。標語、価格、数値、引用の抜き出しのように、後に続く内容の見出しではないことがはっきりしている候補は、不適合にしない。文の一部を太字や斜体にした強調は、ここでは不適合の理由にしない。",
       "unsureWhen": "候補が標語、価格、数値、引用の抜き出しなどかもしれず、後に続く内容の見出しかどうかを決められない。または、材料とスクリーンショットだけでは、候補が後に続く内容のまとまりを示しているかが分からない。",
+      "evidenceId": "1.3.1:all",
       "evidence": {
         "candidates": [
           {
+            "evidenceId": "1.3.1:f4dbeea4",
             "selector": "#main > p:nth-of-type(1)",
             "text": "Welcome to CityLights",
             "fontSize": 24,
@@ -577,6 +582,7 @@
         },
         "markedUpHeadings": [
           {
+            "evidenceId": "1.3.1:2e4ea0b8",
             "level": "1",
             "text": "Inaccessible Home Page - Before and After Demonstration",
             "selector": "#meta-header > h1"
