@@ -414,6 +414,15 @@ code {
   border-radius: 999px;
 }
 
+/*
+ * The button sits on bark, where the dark focus ring of the rest of the page cannot be told from the
+ * ground. Here the ring is light, with a gap of bark between it and the button (WCAG 2.4.7).
+ */
+.install .install__copy:focus-visible {
+  outline: 3px solid var(--sapwood);
+  outline-offset: 3px;
+}
+
 .hero__more {
   margin-top: 0.5rem;
 }
