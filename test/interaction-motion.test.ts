@@ -51,11 +51,11 @@ test("操作による動き: 目標がレベル AAA より低い検査では、�
   assert.deepEqual(skipped.findings.filter((f) => f.sc.id === "2.3.3"), []);
 });
 
-test("操作による動き: 結果は要確認にまとまり、何も見つからなければ手動の確認のままになる", async () => {
+test("操作による動き: 結果は要確認にまとまり、何も見つからなければ未検査の確認のままになる", async () => {
   const bad = await auditPage({ url: fixture("motion-interaction-bad.html"), level: "AAA", motion: false });
   assert.equal(bad.criteria.find((each) => each.id === "2.3.3")?.status, "review");
   const ok = await auditPage({ url: fixture("motion-interaction-ok.html"), level: "AAA", motion: false });
-  assert.equal(ok.criteria.find((each) => each.id === "2.3.3")?.status, "manual");
+  assert.equal(ok.criteria.find((each) => each.id === "2.3.3")?.status, "not_checked");
 });
 
 test("操作による動き: 有効にしていなければ、調べない", async () => {

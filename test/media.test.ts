@@ -406,7 +406,7 @@ test("メディア: 有効にしていなければ調べず、結果は機能を
     const evidence = await collectEvidence({ url: `${base}/media-bad.html`, criteria: ["1.2.2", "1.4.2", "2.4.2"], screenshot: false });
     assert.deepEqual(evidence.items.map((i) => i.id), ["2.4.2"]);
     const audit = await auditPage({ url: `${base}/media-good.html`, motion: false });
-    assert.equal(audit.criteria.find((row) => row.id === "1.2.1")?.status, "manual");
+    assert.equal(audit.criteria.find((row) => row.id === "1.2.1")?.status, "not_checked");
   } finally {
     setWebSettings({ ...original, experimental: ["media"] });
   }

@@ -1,5 +1,5 @@
 import { detectLang, setLang } from "../packages/core/src/i18n.js";
-import { assertWebSettings, hostList, promotedNotices, traceCredentialNotices, setWebSettings, splitList, type Experimental, type WebSettings } from "../packages/core/src/web/settings.js";
+import { assertWebSettings, hostList, promotedNotices, renamedEnv, renamedNotices, traceCredentialNotices, setWebSettings, splitList, type Experimental, type WebSettings } from "../packages/core/src/web/settings.js";
 
 export { filterStorageState, isFrameHostAllowed, isHostAllowed, LOOPBACK_HOSTS, type StorageState } from "../packages/core/src/web/settings.js";
 
@@ -18,7 +18,7 @@ export interface Settings extends WebSettings {
   autoInstall: boolean;
 }
 
-function fromEnvironment(env: NodeJS.ProcessEnv): Settings {
+function fromEnvironment(env: NodeJS.ProcessEnv, renamed: string[] = []): Settings {
   const hosts = splitList(env.KIKORI_ALLOWED_HOSTS);
   return {
     lang: detectLang(env),
@@ -28,10 +28,10 @@ function fromEnvironment(env: NodeJS.ProcessEnv): Settings {
     allowFile: env.KIKORI_NO_FILE !== "1",
     autoInstall: env.KIKORI_NO_AUTO_INSTALL !== "1",
     storageState: env.KIKORI_STORAGE_STATE || null,
-    keepEvidence: env.KIKORI_KEEP_EVIDENCE || null,
+    keepRecord: renamedEnv(env, "KIKORI_KEEP_RECORD", renamed) || null,
     // 値の確かめは、引数を読み終えたところで行う。
-    keepEvidenceScope: (env.KIKORI_KEEP_EVIDENCE_SCOPE || "review") as "review" | "all",
-    keepEvidenceTrace: env.KIKORI_KEEP_EVIDENCE_TRACE === "1",
+    keepRecordScope: (renamedEnv(env, "KIKORI_KEEP_RECORD_SCOPE", renamed) || "review") as "review" | "all",
+    keepRecordTrace: renamedEnv(env, "KIKORI_KEEP_RECORD_TRACE", renamed) === "1",
     // 名前の確かめは、起動時の設定をまとめて確かめるところで行う。
     experimental: splitList(env.KIKORI_EXPERIMENTAL) as Experimental[],
   };
@@ -70,14 +70,14 @@ const USAGE_JA = `使い方: kikori [オプション]
   --no-file               file: の URL を受け付けない。
   --storage-state <パス>  ログイン済みの状態を保存したファイル (Playwright の storageState 形式)。
                           指定すると、その Cookie とローカルストレージを持った状態でページを開く。
-  --keep-evidence <フォルダ>
-                          検査の証拠を、このフォルダに残す。検査したページごとにフォルダを作り、
+  --keep-record <フォルダ>
+                          検査の記録を、このフォルダに残す。検査したページごとにフォルダを作り、
                           検査の途中の画面と目録 (manifest.json) を置く。
                           画面には、ページに表示された内容がそのまま写る。どこにも送らない。
-  --keep-evidence-scope <review|all>
-                          証拠を残す範囲。review は不適合か要確認の達成基準があるページだけ、all はすべてのページ。
+  --keep-record-scope <review|all>
+                          記録を残す範囲。review は不適合か要確認の達成基準があるページだけ、all はすべてのページ。
                           既定は review。
-  --keep-evidence-trace   ページを操作する検査 (キーボード、ホバー、開閉など) の Playwright の trace も残す。
+  --keep-record-trace   ページを操作する検査 (キーボード、ホバー、開閉など) の Playwright の trace も残す。
                           trace には、入力した値と通信の内容も入る。
   --no-auto-install       ブラウザがないとき、自動では取得しない。
                           指定しないときは、最初の検査の前にダウンロードする (ディスク上で約 300 MB)。
@@ -94,7 +94,7 @@ const USAGE_JA = `使い方: kikori [オプション]
   --help                  この説明を表示する。
 
 環境変数 KIKORI_LANG、KIKORI_ALLOWED_HOSTS、KIKORI_ALLOWED_FRAME_HOSTS、KIKORI_FILE_ROOT、
-KIKORI_STORAGE_STATE、KIKORI_KEEP_EVIDENCE、KIKORI_KEEP_EVIDENCE_SCOPE、KIKORI_KEEP_EVIDENCE_TRACE=1、KIKORI_EXPERIMENTAL、KIKORI_STATES=1、KIKORI_NO_FILE=1、KIKORI_NO_AUTO_INSTALL=1 でも指定できる。オプションと環境変数の両方があるときは、オプションを使う。`;
+KIKORI_STORAGE_STATE、KIKORI_KEEP_RECORD、KIKORI_KEEP_RECORD_SCOPE、KIKORI_KEEP_RECORD_TRACE=1、KIKORI_EXPERIMENTAL、KIKORI_STATES=1、KIKORI_NO_FILE=1、KIKORI_NO_AUTO_INSTALL=1 でも指定できる。オプションと環境変数の両方があるときは、オプションを使う。`;
 
 const USAGE_EN = `Usage: kikori [options]
        kikori install [--with-deps]   Install the browser used for the checks ahead of time.
@@ -115,14 +115,14 @@ const USAGE_EN = `Usage: kikori [options]
   --no-file               Refuse file: URLs.
   --storage-state <path>  File holding a logged-in state (Playwright storageState format).
                           Pages are opened with its cookies and local storage.
-  --keep-evidence <directory>
-                          Keep evidence of the checks in this directory. Each page checked gets a folder
+  --keep-record <directory>
+                          Keep a record of the checks in this directory. Each page checked gets a folder
                           with the screens the checks looked at and a manifest (manifest.json).
                           The screens show the page as it was displayed. Nothing is sent anywhere.
-  --keep-evidence-scope <review|all>
+  --keep-record-scope <review|all>
                           Which pages to keep: review keeps pages with a failed or to-review criterion, all keeps every page.
                           The default is review.
-  --keep-evidence-trace   Also keep a Playwright trace of the checks that operate the page (keyboard, hover, opening controls).
+  --keep-record-trace   Also keep a Playwright trace of the checks that operate the page (keyboard, hover, opening controls).
                           A trace also holds typed values and network traffic.
   --no-auto-install       Do not download the browser automatically when it is missing.
                           By default it is downloaded before the first check (about 300 MB on disk).
@@ -139,7 +139,7 @@ const USAGE_EN = `Usage: kikori [options]
   --help                  Show this help.
 
 The same settings can be given with the environment variables KIKORI_LANG, KIKORI_ALLOWED_HOSTS,
-KIKORI_ALLOWED_FRAME_HOSTS, KIKORI_FILE_ROOT, KIKORI_STORAGE_STATE, KIKORI_KEEP_EVIDENCE, KIKORI_KEEP_EVIDENCE_SCOPE, KIKORI_KEEP_EVIDENCE_TRACE=1, KIKORI_EXPERIMENTAL, KIKORI_STATES=1, KIKORI_NO_FILE=1 and
+KIKORI_ALLOWED_FRAME_HOSTS, KIKORI_FILE_ROOT, KIKORI_STORAGE_STATE, KIKORI_KEEP_RECORD, KIKORI_KEEP_RECORD_SCOPE, KIKORI_KEEP_RECORD_TRACE=1, KIKORI_EXPERIMENTAL, KIKORI_STATES=1, KIKORI_NO_FILE=1 and
 KIKORI_NO_AUTO_INSTALL=1.
 Options take precedence.`;
 
@@ -153,7 +153,9 @@ function say(language: "ja" | "en", ja: string, en: string): string {
 
 /** 起動時の引数を読む。環境変数の設定を、引数で上書きする。 */
 export function parseArgs(argv: string[], env: NodeJS.ProcessEnv = process.env): { settings: Settings; help: boolean; warnings: string[] } {
-  const settings = fromEnvironment(env);
+  // 古い名前で指定されたオプションと環境変数。起動は続け、知らせを返す。
+  const renamed: string[] = [];
+  const settings = fromEnvironment(env, renamed);
   const hosts: string[] = [];
   const frameHosts: string[] = [];
   const experimental: Experimental[] = [];
@@ -200,13 +202,22 @@ export function parseArgs(argv: string[], env: NodeJS.ProcessEnv = process.env):
         settings.storageState = value();
         break;
       case "--keep-evidence":
-        settings.keepEvidence = value();
+        renamed.push(name);
+      // fallthrough
+      case "--keep-record":
+        settings.keepRecord = value();
         break;
       case "--keep-evidence-scope":
-        settings.keepEvidenceScope = value() as "review" | "all";
+        renamed.push(name);
+      // fallthrough
+      case "--keep-record-scope":
+        settings.keepRecordScope = value() as "review" | "all";
         break;
       case "--keep-evidence-trace":
-        settings.keepEvidenceTrace = true;
+        renamed.push(name);
+      // fallthrough
+      case "--keep-record-trace":
+        settings.keepRecordTrace = true;
         break;
       case "--help":
       case "-h":
@@ -221,10 +232,10 @@ export function parseArgs(argv: string[], env: NodeJS.ProcessEnv = process.env):
   if (experimental.length > 0) settings.experimental = [...new Set(experimental)];
   // states は --states に移った。--experimental states は次のメジャーバージョンまで受け付け、知らせを返す。
   // ログイン済みの状態で trace を残す設定には、trace にログインの情報が入ることを知らせる。起動は続ける。
-  const warnings = [...promotedNotices(settings.experimental, settings.lang), ...traceCredentialNotices(settings, settings.lang)];
+  const warnings = [...promotedNotices(settings.experimental, settings.lang), ...renamedNotices(renamed, settings.lang), ...traceCredentialNotices(settings, settings.lang)];
   if (states && !settings.experimental.includes("states")) settings.experimental = [...settings.experimental, "states"];
-  if (settings.keepEvidenceScope !== "review" && settings.keepEvidenceScope !== "all")
-    throw new Error(say(settings.lang, `--keep-evidence-scope には review か all を指定してください: ${String(settings.keepEvidenceScope)}`, `--keep-evidence-scope takes review or all: ${String(settings.keepEvidenceScope)}`));
+  if (settings.keepRecordScope !== "review" && settings.keepRecordScope !== "all")
+    throw new Error(say(settings.lang, `--keep-record-scope には review か all を指定してください: ${String(settings.keepRecordScope)}`, `--keep-record-scope takes review or all: ${String(settings.keepRecordScope)}`));
   assertWebSettings(settings, settings.lang);
   return { settings, help, warnings };
 }

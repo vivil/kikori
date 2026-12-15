@@ -23,7 +23,7 @@ kikori is an MCP server that audits WCAG success criteria in a real browser. It 
    - `needs_judgment`: the content has to be looked at. Continue with step 3.
    - `no_issue_found`: nothing was found within what automation covers.
    - `inapplicable`: no relevant element exists on the page.
-   - `manual`: a person has to check. Report these to the user.
+   - `not_checked`: kikori has no way to check it, so a person has to. Report these to the user.
 3. For `needs_judgment` and `review`, run `collect_evidence`. For each item, read `question`, `failWhen` and `unsureWhen`, then look at `evidence` and the screenshot. Use `capture_screenshot` to zoom in when the overview lacks detail.
 4. Run the audit again with your decisions in `judgments`, each as `{ id, verdict, reason, evidenceIds }`. `verdict` is `pass`, `fail`, `inapplicable` or `unsure`. `evidenceIds` lists the `evidenceId` values of the material you relied on, copied from `collect_evidence`.
 5. Fix the failures in the source code, then run the relevant `check_*` tool, or the audit, again to confirm.

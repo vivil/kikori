@@ -318,7 +318,7 @@ test("監査: 全達成基準の状態を返し、適合とは判定しない", 
   // タイトルや lang の値があるだけでは、内容に合っているかは分からない。判断待ちにする。
   for (const id of ["2.4.2", "3.1.1", "3.1.2"]) assert.equal(status(id), "needs_judgment", id);
   assert.equal(status("1.2.2"), "inapplicable");
-  assert.equal(status("3.2.3"), "manual");
+  assert.equal(status("3.2.3"), "not_checked");
   assert.equal(status("2.4.11"), "no_issue_found");
   assert.equal(status("4.1.1"), undefined);
   assert.deepEqual(aa.beyondTarget, []);

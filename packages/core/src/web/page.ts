@@ -20,7 +20,7 @@ import {
 } from "./settings.js";
 
 export interface PageOptions {
-  /** 検査の名前 (結果の check と同じ)。証拠を残しているとき、どの検査の画面や trace かを記録するのに使う。 */
+  /** 検査の名前 (結果の check と同じ)。記録を残しているとき、どの検査の画面や trace かを記録するのに使う。 */
   check?: string;
   url: string;
   viewport: { width: number; height: number };
@@ -787,7 +787,7 @@ export async function withPage<T>(
       // ログイン済みの状態を読み込む。開いてよいホストに属さない Cookie は、持ち込まない。
       ...(storageState ? { storageState } : {}),
     });
-    // 証拠として trace を残す設定のときは、ページを操作する検査の間、trace を取る。
+    // 記録として trace を残す設定のときは、ページを操作する検査の間、trace を取る。
     endTrace = await beginTrace(context, options.check, options.url);
     const allowsHere = opened.allows;
     const SAFE_SCHEMES = new Set(["about:", "data:", "blob:", "chrome-error:"]);
@@ -1076,7 +1076,7 @@ export async function withPage<T>(
         homes.set(page, { url: startedAt, timeout });
       }
       result = await inCheck(options.check, options.url, async () => {
-        // 証拠を残しているときは、検査が手を加える前の画面を残す。
+        // 記録を残しているときは、検査が手を加える前の画面を残す。
         await snap(page, "loaded", { description: "The page as loaded, before the check changed anything", fullPage: getPlatform().capturesBeyondViewport });
         return run(page);
       });

@@ -1,6 +1,6 @@
 import type { McpServer } from "@modelcontextprotocol/server";
-import { evidenceUri, registerEvidenceResources } from "./evidenceResources.js";
-import { attachEvidence, saveImage, withRecording, type EvidenceSummary } from "./record.js";
+import { recordUri, registerRecordResources } from "./recordResources.js";
+import { attachRecord, saveImage, withRecording, type RecordSummary } from "./record.js";
 import { z } from "zod";
 import { auditPage } from "./checks/audit.js";
 import { checkAxe } from "./checks/axe.js";
@@ -30,24 +30,24 @@ type Content =
   | { type: "image"; data: string; mimeType: string }
   | { type: "resource_link"; uri: string; name: string; mimeType: string; description: string };
 
-/** 結果に添える、証拠の目録へのリンクの上限。これを超えるページの目録は、フォルダの名前から読める。 */
-const MAX_EVIDENCE_LINKS = 20;
+/** 結果に添える、記録の目録へのリンクの上限。これを超えるページの目録は、フォルダの名前から読める。 */
+const MAX_RECORD_LINKS = 20;
 
 /**
- * 証拠を残したページごとに、目録 (manifest.json) へのリンクを作る。
+ * 記録を残したページごとに、目録 (manifest.json) へのリンクを作る。
  * 画像や trace の中身は応答に入れない。クライアントは、目録を読んで、必要なファイルだけを読む。
  */
-function evidenceLinks(body: unknown): Content[] {
-  const evidence = (body as { evidence?: EvidenceSummary } | null)?.evidence;
-  const directories = evidence?.directories ?? (evidence?.directory ? [evidence.directory] : []);
-  return directories.slice(0, MAX_EVIDENCE_LINKS).map((directory) => {
-    const uri = evidenceUri(directory, "manifest.json");
+function recordLinks(body: unknown): Content[] {
+  const record = (body as { record?: RecordSummary } | null)?.record;
+  const directories = record?.directories ?? (record?.directory ? [record.directory] : []);
+  return directories.slice(0, MAX_RECORD_LINKS).map((directory) => {
+    const uri = recordUri(directory, "manifest.json");
     return {
       type: "resource_link" as const,
       uri,
       name: uri.slice(uri.indexOf("://") + 3),
       mimeType: "application/json",
-      description: tr("このページについて残した証拠の目録。載っているファイルは、同じフォルダの URI で読める。", "The manifest of the evidence kept for this page. The files it lists can be read at URIs in the same folder."),
+      description: tr("このページについて残した記録の目録。載っているファイルは、同じフォルダの URI で読める。", "The manifest of the record kept for this page. The files it lists can be read at URIs in the same folder."),
     };
   });
 }
@@ -90,9 +90,9 @@ function reportingProgress<T>(extra: unknown, run: () => Promise<T>): Promise<T>
 
 async function respond(run: () => Promise<unknown>): Promise<ToolResponse> {
   try {
-    const body = attachEvidence(await run());
+    const body = attachRecord(await run());
     return withNotices({
-      content: [{ type: "text", text: JSON.stringify(body, null, 2) }, ...evidenceLinks(body)],
+      content: [{ type: "text", text: JSON.stringify(body, null, 2) }, ...recordLinks(body)],
     });
   } catch (error) {
     return failure(error);
@@ -107,14 +107,14 @@ async function respondWithImages(
 ): Promise<ToolResponse> {
   try {
     const { body, images } = await run();
-    // 返す画像は、証拠を残しているときはそのまま保存する。保存のために撮り直さない。
+    // 返す画像は、記録を残しているときはそのまま保存する。保存のために撮り直さない。
     images.forEach((image, index) =>
       saveImage(Buffer.from(image.data, "base64"), image.mimeType === "image/png" ? "png" : "jpg", `returned-${index + 1}`, { description: image.description, url: (body as { url?: string } | null)?.url ?? "" }),
     );
-    const kept = attachEvidence(body);
+    const kept = attachRecord(body);
     const content: Content[] = [
       { type: "text", text: JSON.stringify(kept, null, 2) },
-      ...evidenceLinks(kept),
+      ...recordLinks(kept),
     ];
     for (const image of images) {
       content.push(
@@ -137,8 +137,8 @@ async function respondWithImages(
 /** 検査のツールを登録する。説明文は起動時に決めた言語で作るので、サーバーを作る時点で呼ぶ。 */
 export function registerTools(server: McpServer): void {
   const platform = getPlatform();
-  // 証拠を残す設定のときは、残したファイルを、リソースとして読めるようにする。
-  registerEvidenceResources(server);
+  // 記録を残す設定のときは、残したファイルを、リソースとして読めるようにする。
+  registerRecordResources(server);
   // 実験的な検査のツールは、起動時に有効にしたときだけ登録する。
   const EXPERIMENTAL_TOOLS: Record<string, Experimental> = {
     check_form_errors: "form-errors",
@@ -169,7 +169,7 @@ export function registerTools(server: McpServer): void {
           config,
           (args: { allowErrorPage?: boolean }, extra: unknown) =>
             reportingProgress(extra, () =>
-              // 証拠を残す設定のときは、このツールの実行の間に撮った画面と trace を、ページごとのフォルダにまとめる。
+              // 記録を残す設定のときは、このツールの実行の間に撮った画面と trace を、ページごとのフォルダにまとめる。
               withRecording(name, args, () =>
                 allowingErrorPages(args?.allowErrorPage === true, () =>
                   handler(args, extra),
@@ -678,8 +678,8 @@ export function registerTools(server: McpServer): void {
         "Audit against every WCAG success criterion",
       ),
       description: tr(
-        "axe-core とこのサーバーの全検査を実行し、WCAG 2.2 (wcag で 2.1 も選べる) の目標レベルまでの全達成基準について状態を返す。criteria に達成基準ごとの状態が入る。fail は不適合、review は確認が必要な箇所あり、needs_judgment は内容を見た判断が必要、no_issue_found は自動検査の範囲で問題なし、inapplicable は対象の要素がなく該当しないと推定、manual は材料を集める手段がなく人の確認が必要。needs_judgment と review の達成基準は、collect_evidence で材料を集めて判断し、judgments に渡して再実行すると judged_pass などに変わる。conformance.verdict は、不適合があれば nonconformant、確認が残っていれば undetermined、すべて解消すれば no_failure_found になる。有効にしていない実験的な検査だけが調べる範囲がページにあるときは、その達成基準の note に、見ていない範囲と検査の名前が入る。",
-        "Runs axe-core and every check in this server, and returns a status for every WCAG 2.2 success criterion up to the target level (set wcag to audit against 2.1 instead). criteria holds the status of each one: fail is a failure, review has spots that need checking, needs_judgment requires a look at the content, no_issue_found means nothing was found within what automation covers, inapplicable means no relevant element was found so it is presumed not to apply, and manual means no material can be gathered and a person must check. For needs_judgment and review, gather material with collect_evidence, decide, and run again with judgments to turn them into judged_pass and so on. conformance.verdict is nonconformant when there is a failure, undetermined while anything is open, and no_failure_found once everything is resolved. When the page has something that only an experimental check that is turned off looks at, the note of that criterion says what was not looked at and names the check.",
+        "axe-core とこのサーバーの全検査を実行し、WCAG 2.2 (wcag で 2.1 も選べる) の目標レベルまでの全達成基準について状態を返す。criteria に達成基準ごとの状態が入る。fail は不適合、review は確認が必要な箇所あり、needs_judgment は内容を見た判断が必要、no_issue_found は自動検査の範囲で問題なし、inapplicable は対象の要素がなく該当しないと推定、not_checked は kikori に調べる手段がなく人の確認が必要。needs_judgment と review の達成基準は、collect_evidence で材料を集めて判断し、judgments に渡して再実行すると judged_pass などに変わる。conformance.verdict は、不適合があれば nonconformant、確認が残っていれば undetermined、すべて解消すれば no_failure_found になる。有効にしていない実験的な検査だけが調べる範囲がページにあるときは、その達成基準の note に、見ていない範囲と検査の名前が入る。",
+        "Runs axe-core and every check in this server, and returns a status for every WCAG 2.2 success criterion up to the target level (set wcag to audit against 2.1 instead). criteria holds the status of each one: fail is a failure, review has spots that need checking, needs_judgment requires a look at the content, no_issue_found means nothing was found within what automation covers, inapplicable means no relevant element was found so it is presumed not to apply, and not_checked means kikori has no way to check it and a person must check. For needs_judgment and review, gather material with collect_evidence, decide, and run again with judgments to turn them into judged_pass and so on. conformance.verdict is nonconformant when there is a failure, undetermined while anything is open, and no_failure_found once everything is resolved. When the page has something that only an experimental check that is turned off looks at, the note of that criterion says what was not looked at and names the check.",
       ),
       inputSchema: { ...common, level, wcag, judgments, motion, ...media },
       annotations,

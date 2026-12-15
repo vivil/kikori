@@ -72,7 +72,7 @@ test("スクリプトのないページでは、2.3.1 は「問題なし」の�
   assert.equal(row(result, "2.3.1").note, undefined);
   // 操作で始まる動きは CSS だけでも作れるので、2.3.3 の補足だけは、どのページにも付く。
   assert.deepEqual(hinted(result), ["2.3.3"]);
-  assert.equal(row(result, "2.3.3").status, "manual");
+  assert.equal(row(result, "2.3.3").status, "not_checked");
   assert.ok(names(result, "2.3.3", "interaction-motion"));
   // 対象の要素がないことによる推定は、変わらない。
   assert.equal(row(result, "1.2.1").status, "inapplicable");
@@ -85,7 +85,7 @@ test("スクリプトのないページでは、2.3.1 は「問題なし」の�
 
 test("既定の検査が見ていない範囲があるページでは、その達成基準の補足に、調べられる実験的な検査の名前が入る", async () => {
   const result = await auditPage({ url: `${base}coverage-gaps.html`, level: "AAA" });
-  // 既定の検査が何も見ていない達成基準は、手動のままにする。
+  // 既定の検査が何も見ていない達成基準は、未検査 (not_checked) のままにする。
   for (const [id, feature] of [
     ["1.2.1", "media"],
     ["1.2.3", "media"],
@@ -97,7 +97,7 @@ test("既定の検査が見ていない範囲があるページでは、その�
     ["3.3.3", "form-errors"],
     ["3.3.4", "form-errors"],
   ] as const) {
-    assert.equal(row(result, id).status, "manual", id);
+    assert.equal(row(result, id).status, "not_checked", id);
     assert.ok(names(result, id, feature), `${id} ${feature}`);
   }
   // 一部を見ている達成基準は、状態を変えずに、見ていない範囲を補足で伝える。
@@ -127,8 +127,8 @@ test("実験的な検査が調べない内容しかないページでは、補�
   assert.deepEqual(hinted(result), ["2.3.3"]);
   for (const id of ["3.3.1", "3.3.3", "3.3.4"]) assert.equal(row(result, id).status, "inapplicable", id);
   assert.equal(row(result, "4.1.2").note, undefined);
-  // iframe の中に動画や音声があるかは分からないので、1.2.1 は手動のままにする。media を挙げる補足は付けない。
-  assert.equal(row(result, "1.2.1").status, "manual");
+  // iframe の中に動画や音声があるかは分からないので、1.2.1 は未検査 (not_checked) のままにする。media を挙げる補足は付けない。
+  assert.equal(row(result, "1.2.1").status, "not_checked");
   assert.equal(row(result, "1.2.1").note, undefined);
   assert.ok(result.results.every((r) => (r.unexamined ?? []).every((u) => u.feature === "interaction-motion")));
 
@@ -173,7 +173,7 @@ test("あるページで該当しないと推定しても、別のページに�
   const withForms = page("https://example.com/b", { unexamined: [{ id: "3.3.1", feature: "form-errors", what }] });
 
   const mixed = summarizeCriteria([noForms, withForms], "AA").criteria.find((c) => c.id === "3.3.1")!;
-  assert.equal(mixed.status, "manual");
+  assert.equal(mixed.status, "not_checked");
   assert.equal(mixed.note, what);
 
   const alone = summarizeCriteria([noForms], "AA").criteria.find((c) => c.id === "3.3.1")!;

@@ -271,7 +271,7 @@ test("終えられなかった検査があると、audit_page は、ほかの検
   // 終えられなかった検査は、結果のいちばん上でも分かる。
   assert.ok((result.notes ?? []).some((note) => /presentation/.test(note) && /実際より少ないかもしれません/.test(note)));
   // 終えられなかった検査だけが調べる達成基準は、確かめていないままになる。
-  assert.equal(status(result, "2.2.2"), "manual");
+  assert.equal(status(result, "2.2.2"), "not_checked");
 });
 
 test("読み込むたびに読み込み直すページは、理由を添えて断る", async () => {

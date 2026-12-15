@@ -79,9 +79,9 @@ kikori-mobile は標準入出力で通信する MCP サーバーです。MCP に
 | `--allow-host <ホスト>` | `KIKORI_ALLOWED_HOSTS` | 開いてよいホスト。複数回の指定と、カンマ区切りができます。指定しないときは、`localhost` と `127.0.0.1` だけを開きます。`*` はすべてのホストを表します |
 | `--allow-frame-host <ホスト>` | `KIKORI_ALLOWED_FRAME_HOSTS` | ページの中の iframe が読み込んでよいホスト。`self` は検査しているページと同じホスト、`*` はすべてのホストを表します。指定しないときは、iframe の読み込みをすべて止めます |
 | `--storage-state <パス>` | `KIKORI_STORAGE_STATE` | ログイン済みの状態を保存したファイル (Playwright の storageState 形式) |
-| `--keep-evidence <フォルダ>` | `KIKORI_KEEP_EVIDENCE` | 検査の証拠 (スクリーンショットと目録) を、ページごとのフォルダに分けて、このフォルダに残す。端末では、スクリーンショットは表示領域の範囲になる。ページに表示された内容がそのまま写り、個人の情報も残る。どこにも送らない |
-| `--keep-evidence-scope <review\|all>` | `KIKORI_KEEP_EVIDENCE_SCOPE` | 証拠を残す範囲。`review` (既定) は不適合か要確認の達成基準があるページだけ、`all` はすべてのページ |
-| `--keep-evidence-trace` | `KIKORI_KEEP_EVIDENCE_TRACE=1` | ページを操作する検査の Playwright の trace も残す |
+| `--keep-record <フォルダ>` | `KIKORI_KEEP_RECORD` | 検査の記録 (スクリーンショットと目録) を、ページごとのフォルダに分けて、このフォルダに残す。端末では、スクリーンショットは表示領域の範囲になる。ページに表示された内容がそのまま写り、個人の情報も残る。どこにも送らない |
+| `--keep-record-scope <review\|all>` | `KIKORI_KEEP_RECORD_SCOPE` | 記録を残す範囲。`review` (既定) は不適合か要確認の達成基準があるページだけ、`all` はすべてのページ |
+| `--keep-record-trace` | `KIKORI_KEEP_RECORD_TRACE=1` | ページを操作する検査の Playwright の trace も残す |
 | `--experimental <名前>` | `KIKORI_EXPERIMENTAL` | 実験的な検査を有効にします。`media`、`form-errors`、`time-limits`、`flashes`、`ja-reading`、`site-scope`、`extra-reviews` を指定できます。複数回の指定と、カンマ区切りができます。内容は [kikori の README](https://github.com/vivil/kikori/blob/main/README.ja.md#実験的な検査) を参照。どれも、実機ではまだ動かしていません |
 | `--states` | `KIKORI_STATES=1` | 開閉を宣言している部品を押して、現れた内容を調べる検査 `states` を有効にします。内容は [kikori の README](https://github.com/vivil/kikori/blob/main/README.ja.md#指定したときだけ動く検査) を参照。実機ではまだ動かしていません |
 

@@ -143,8 +143,8 @@ test("対象になるものがないページでは、判断待ちにせず、�
   for (const id of FROM_CONTENT) assert.ok(!result.needsJudgment?.includes(id), id);
   const evidence = await collectEvidence({ url: fixture("writing-none.html"), screenshot: false });
   assert.deepEqual(evidence.items.filter((item) => [...FROM_CONTENT, "2.2.3", "3.3.6"].includes(item.id)), []);
-  // 該当しないとも言わない。探し方に限りがあるので、これまでどおり手動のままにする。3.3.5 は、フォームの部品がないので該当なしのまま。
-  assert.deepEqual(await statuses("writing-none.html", FROM_CONTENT), ["manual", "manual", "manual", "manual", "manual", "inapplicable"]);
+  // 該当しないとも言わない。探し方に限りがあるので、これまでどおり未検査 (not_checked) のままにする。3.3.5 は、フォームの部品がないので該当なしのまま。
+  assert.deepEqual(await statuses("writing-none.html", FROM_CONTENT), ["not_checked", "not_checked", "not_checked", "not_checked", "not_checked", "inapplicable"]);
   // 求められたときは、対象がなくても項目を返す。
   const asked = await material("writing-none.html", ["3.1.4"]);
   assert.deepEqual(asked("3.1.4").evidence.candidates, []);
@@ -315,7 +315,7 @@ test("2.2.3: 時計を進めて何かが起きたときだけ、2.2.1 と同じ�
   // 何も起きないページでは、判断待ちにしない。時間制限がないとも言わない。
   const quiet = await checkTimeLimits({ url: fixture("good.html") });
   assert.equal(quiet.needsJudgment, undefined);
-  assert.deepEqual(await statuses("good.html", ["2.2.3"]), ["manual"]);
+  assert.deepEqual(await statuses("good.html", ["2.2.3"]), ["not_checked"]);
 });
 
 test("3.3.6: フォームがあれば、3.3.4 の材料に送信してみた結果を添えて判断待ちにする", async () => {
@@ -336,7 +336,7 @@ test("3.3.6: フォームがあれば、3.3.4 の材料に送信してみた結�
   assert.ok(!plain.items.some((each) => each.id === "3.3.6"));
 });
 
-test("実験的な検査を有効にしていなければ、2.2.3 と 3.3.6 の材料は返さず、手動のままにする", async () => {
+test("実験的な検査を有効にしていなければ、2.2.3 と 3.3.6 の材料は返さず、未検査 (not_checked) のままにする", async () => {
   setWebSettings({ ...original, experimental: [] });
   try {
     assert.ok(!judgeable().includes("2.2.3") && !judgeable().includes("3.3.6"));
@@ -344,7 +344,7 @@ test("実験的な検査を有効にしていなければ、2.2.3 と 3.3.6 の�
     assert.deepEqual(evidence.items.map((item) => item.id), ["2.4.2"]);
     const audit = await auditPage({ url: fixture("time-limit.html"), level: "AAA", motion: false });
     const row = audit.criteria.find((each) => each.id === "2.2.3");
-    assert.equal(row?.status, "manual");
+    assert.equal(row?.status, "not_checked");
     // スクリプトのあるページでは、調べていない範囲を補足に残す。
     assert.match(row?.note ?? "", /--experimental time-limits/);
   } finally {
@@ -352,11 +352,11 @@ test("実験的な検査を有効にしていなければ、2.2.3 と 3.3.6 の�
   }
 });
 
-test("材料を集められない達成基準は手動のままにし、その理由を補足に書く", async () => {
+test("材料を集められない達成基準は未検査 (not_checked) のままにし、その理由を補足に書く", async () => {
   const audit = await auditPage({ url: fixture("media-good.html"), level: "AAA", motion: false });
   const row = (id: string) => audit.criteria.find((each) => each.id === id);
   for (const id of ["1.2.6", "1.2.7", "1.4.7", "2.2.5", "2.2.6", "2.5.6"]) {
-    assert.equal(row(id)?.status, "manual", id);
+    assert.equal(row(id)?.status, "not_checked", id);
     assert.ok(row(id)?.note, id);
   }
   assert.match(row("1.2.6")?.note ?? "", /手話/);

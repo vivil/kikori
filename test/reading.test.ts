@@ -149,12 +149,12 @@ test("読み上げ: 候補があるときだけ、3.1.6 を判断待ちにする
   assert.ok(!reading?.findings.some((finding) => finding.sc.id === "3.1.6"));
   assert.match((reading?.notes ?? []).join("\n"), /3\.1\.6.*collect_evidence/);
 
-  // より長い語の一部、別の数の一部、ルビのある語しかないページでは、候補を出さず、3.1.6 は手動のままにする。
+  // より長い語の一部、別の数の一部、ルビのある語しかないページでは、候補を出さず、3.1.6 は未検査 (not_checked) のままにする。
   const clear = await auditPage({ url: fixture("ja-reading-clear.html"), level: "AAA", motion: false });
   const none = clear.results.find((result) => result.check === "ja_reading");
   assert.deepEqual(none?.data?.ambiguousReadings, []);
   assert.equal(none?.needsJudgment, undefined);
-  assert.equal(clear.criteria.find((each) => each.id === "3.1.6")?.status, "manual");
+  assert.equal(clear.criteria.find((each) => each.id === "3.1.6")?.status, "not_checked");
 
   // 判断を渡すと、その判断が状態になる。
   const judged = await auditPage({ url: fixture("ja-reading-words.html"), level: "AAA", motion: false, judgments: [{ id: "3.1.6", verdict: "pass", reason: "どの語も、前後の文から読みが決まる。" }] });

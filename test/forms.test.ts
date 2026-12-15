@@ -163,7 +163,7 @@ test("フォーム: 有効にしていなければ、監査で実行せず、材
   try {
     const audit = await auditPage({ url: fixture("form-bad.html"), motion: false });
     assert.ok(!audit.results.some((result) => result.check === "form_errors"));
-    assert.equal(audit.criteria.find((row) => row.id === "3.3.3")?.status, "manual");
+    assert.equal(audit.criteria.find((row) => row.id === "3.3.3")?.status, "not_checked");
     const evidence = await collectEvidence({ url: fixture("form-good.html"), criteria: ["3.3.1", "3.3.3", "3.3.4"], screenshot: false });
     // 3.3.4 は、削除や支払いの操作を材料にできるので返す。フォームを送信した記録は入れない。
     assert.deepEqual(evidence.items.map((each) => each.id), ["3.3.1", "3.3.4"]);
