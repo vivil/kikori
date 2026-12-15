@@ -21,7 +21,7 @@ export const SHARED_SOURCES = ["src/App.tsx", "src/content.ts"];
  * lastmod from their last commit, and the font subsets take their characters from them.
  */
 export const PAGES = /** @type {const} */ ([
-  { key: "home", sources: ["src/Compare.tsx", "src/Rings.tsx", "src/data/act.json"] },
+  { key: "home", sources: ["src/Rings.tsx", "src/data/act.json", "src/data/example.json"] },
   { key: "how", sources: ["src/Pages.tsx"] },
   { key: "tools", sources: ["src/Pages.tsx"] },
   { key: "example", sources: ["src/Example.tsx", "src/data/example.json"] },

@@ -3,11 +3,11 @@ import { Fragment, type ReactNode } from "react";
 import { PAGES } from "../scripts/pages.mjs";
 import { Axe } from "./Axe";
 import { CONTENT, LINKS, type Content, type Locale } from "./content";
+import example from "./data/example.json";
 import { Example } from "./Example";
 import { NotFound } from "./NotFound";
 import { Results } from "./Results";
-import { Compare } from "./Compare";
-import { How, Start, Tools } from "./Pages";
+import { How, Start, Tools, withOptions } from "./Pages";
 import { Rings } from "./Rings";
 
 function ThemeToggle({ labels }: { labels: Content["nav"]["theme"] }) {
@@ -134,93 +134,138 @@ export function Layout({ t, place, current, children }: { t: Content; place: Pla
 
 function Home({ t }: { t: Content }) {
   const place = placeOf(t.locale, null);
-  const ringOf = (key: "axe" | "judged") => t.rings.items.find((item) => item.key === key)!;
-  const axeRing = ringOf("axe");
-  const judgedRing = ringOf("judged");
+  const ringOf = (key: "axe" | "judged" | "experimental") => t.rings.items.find((item) => item.key === key)!;
+  const finding = example[t.locale].finding;
+  const failed = example[t.locale].counts.before.fail;
   return (
     <Layout t={t} place={place} current="home">
       <main id="main">
-          <section className="hero" aria-labelledby="hero-title">
-            <Container width="xl" className="hero__grid">
-              <div className={cx("hero__copy", animationClass("fade-in-up"))}>
-                <h1 id="hero-title">{keepTogether(t.hero.title, "axe-core")}</h1>
-                <p className="hero__lead">{t.hero.lead}</p>
-                <div className="install">
-                  <code className="install__code">
-                    {t.hero.install.split(" ").map((word, index) => (
-                      <Fragment key={index}>
-                        {index > 0 ? " " : null}
-                        <span>{word}</span>
-                      </Fragment>
-                    ))}
-                  </code>
-                  <CopyButton value={t.hero.install} copyLabel={t.hero.copy} copiedLabel={t.hero.copied} size="sm" className="install__copy" />
-                </div>
-                <p className="hero__more">
-                  <Link href={LINKS.readme(t.locale)}>{t.hero.docs}</Link>
-                </p>
+        <section className="hero" aria-labelledby="hero-title">
+          <Container width="xl" className="hero__grid">
+            <div className={cx("hero__copy", animationClass("fade-in-up"))}>
+              <h1 id="hero-title">{t.hero.title}</h1>
+              <p className="hero__lead">{t.hero.lead}</p>
+              <div className="install">
+                <code className="install__code">
+                  {t.hero.install.split(" ").map((word, index) => (
+                    <Fragment key={index}>
+                      {index > 0 ? " " : null}
+                      <span>{word}</span>
+                    </Fragment>
+                  ))}
+                </code>
+                <CopyButton value={t.hero.install} copyLabel={t.hero.copy} copiedLabel={t.hero.copied} size="sm" className="install__copy" />
               </div>
-              <figure className="hero__figure">
-                <Rings items={t.rings.items} summary={t.rings.summary} />
-                <figcaption className="glance">
-                  <span className="glance__item glance__item--axe">
-                    <span className="glance__label">{t.rings.glance.from}</span>
-                    <span className="glance__value">{axeRing.value.toFixed(1)}%</span>
-                  </span>
-                  <span className="glance__item glance__item--judged">
-                    <span className="glance__label">{t.rings.glance.to}</span>
-                    <span className="glance__value">{judgedRing.value.toFixed(1)}%</span>
-                  </span>
-                  <a className="glance__link" href="#compare">
-                    {t.rings.glance.link}
-                  </a>
-                </figcaption>
-              </figure>
-            </Container>
-          </section>
-
-          <section className="band band--compare" id="compare" aria-labelledby="compare-title">
-            <Container width="xl">
-              <h2 id="compare-title">{t.rings.heading}</h2>
-              <p className="lead">{t.rings.lead}</p>
-              <Compare t={t} />
-              <p className="logs-key" aria-hidden="true">
-                <span className="logs-key__item logs-key__item--reported">{t.rings.key.reported}</span>
-                <span className="logs-key__item logs-key__item--flagged">{t.rings.key.flagged}</span>
-                <span className="logs-key__item logs-key__item--axe">{t.rings.key.axe}</span>
+              <p className="hero__more">
+                <span className="hero__link">
+                  <a href="start/">{t.hero.start}</a>
+                </span>
+                <Link href={LINKS.readme(t.locale)}>{t.hero.docs}</Link>
               </p>
-              <p className="logs-more">
-                {t.rings.measured} <a href="results/">{t.rings.more}</a>
-              </p>
-              <p className="logs-more">
-                {t.rings.axe.text} <a href="axe/">{t.rings.axe.link}</a>
-              </p>
-              <details className="rings-note">
-                <summary>{t.rings.noteHeading}</summary>
-                {t.rings.note.map((paragraph) => (
-                  <p key={paragraph}>{paragraph}</p>
-                ))}
-              </details>
-            </Container>
-          </section>
+            </div>
+            <figure className="hero__figure">
+              <Rings items={t.rings.items} summary={t.rings.summary} />
+              <figcaption className="glance">
+                <span className="glance__item glance__item--axe">
+                  <span className="glance__label">{t.rings.glance.from}</span>
+                  <span className="glance__value">{ringOf("axe").value.toFixed(1)}%</span>
+                </span>
+                <span className="glance__item glance__item--judged">
+                  <span className="glance__label">{t.rings.glance.to}</span>
+                  <span className="glance__value">{ringOf("judged").value.toFixed(1)}%</span>
+                </span>
+                <span className="glance__item glance__item--top">
+                  <span className="glance__label">{t.rings.glance.top}</span>
+                  <span className="glance__value">{ringOf("experimental").value.toFixed(1)}%</span>
+                </span>
+                <span className="glance__caption">{t.rings.glance.caption}</span>
+                <a className="glance__link" href="results/">
+                  {t.rings.glance.link}
+                </a>
+              </figcaption>
+            </figure>
+          </Container>
+        </section>
 
-          <section className="band band--sap" aria-labelledby="index-title">
-            <Container width="xl">
-              <h2 id="index-title">{t.pages.index.heading}</h2>
-              <ul className="index">
-                {t.pages.index.items.map((item) => (
-                  <li key={item.key}>
-                    <h3>
-                      <a href={`${item.key}/`}>{item.title}</a>
-                    </h3>
-                    <p>{item.body}</p>
-                  </li>
-                ))}
-              </ul>
-            </Container>
-          </section>
-        </main>
+        <section className="band band--bark band--can" aria-labelledby="can-title">
+          <Container width="xl">
+            <h2 id="can-title">{t.can.heading}</h2>
+            <ul className="can">
+              {t.can.items.map((item) => (
+                <li key={item.key} className="can__item">
+                  <h3>{keepTogether(item.title, "axe-core")}</h3>
+                  <p className="can__body">{withOptions(item.body)}</p>
+                  {/* Something concrete for each: a browser window, the output of an audit, the papers handed over. */}
+                  <div className={`vig vig--${item.key}`}>
+                    <p className="vig__caption" id={`can-${item.key}`}>
+                      {item.key === "operate" ? (
+                        <span className="vig__dots" aria-hidden="true">
+                          <span />
+                          <span />
+                          <span />
+                        </span>
+                      ) : null}
+                      {item.key === "record" ? <span className="vig__tab" aria-hidden="true" /> : null}
+                      {item.sample.caption}
+                    </p>
+                    {item.sample.rows ? (
+                      <ul aria-labelledby={`can-${item.key}`}>
+                        {item.sample.rows.map((row) => (
+                          <li key={row.label}>
+                            <span className={row.note ? "can__label" : undefined}>{row.label}</span>
+                            {row.note ? <span className="can__note">{row.note}</span> : null}
+                          </li>
+                        ))}
+                      </ul>
+                    ) : (
+                      // A finding as kikori returned it for the example page: the criterion, the element, the reason.
+                      <>
+                        <p className="vig__criterion">
+                          <span className="can__label">
+                            {finding.sc.id} {finding.sc.name}
+                          </span>
+                          <code className="vig__verdict">{finding.severity}</code>
+                        </p>
+                        <p className="vig__where">
+                          <code>{finding.selector}</code>
+                        </p>
+                        <p className="vig__why">{finding.message}</p>
+                        <p className="vig__total">{item.sample.total?.(failed)}</p>
+                      </>
+                    )}
+                    {item.sample.reply ? (
+                      <div className="vig__reply">
+                        <p className="vig__caption">{item.sample.reply.caption}</p>
+                        <p className="vig__answer">{item.sample.reply.label}</p>
+                        <p className="vig__rule">{item.sample.reply.note}</p>
+                      </div>
+                    ) : null}
+                  </div>
+                  <p className="can__more">
+                    {item.more.page === "evidence" ? <Link href={LINKS.evidence(t.locale)}>{item.more.label}</Link> : <a href={`${item.more.page}/`}>{item.more.label}</a>}
+                  </p>
+                </li>
+              ))}
+            </ul>
+          </Container>
+        </section>
 
+        <section className="band band--sap" aria-labelledby="index-title">
+          <Container width="xl">
+            <h2 id="index-title">{t.pages.index.heading}</h2>
+            <ul className="index">
+              {t.pages.index.items.map((item) => (
+                <li key={item.key}>
+                  <h3>
+                    <a href={`${item.key}/`}>{item.title}</a>
+                  </h3>
+                  <p>{item.body}</p>
+                </li>
+              ))}
+            </ul>
+          </Container>
+        </section>
+      </main>
     </Layout>
   );
 }

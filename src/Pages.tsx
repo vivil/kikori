@@ -3,7 +3,7 @@ import { Layout, placeOf } from "./App";
 import { LINKS, type Content } from "./content";
 
 /** Sets command-line options such as --states as code, kept on one line, so that a line never breaks after their dashes. */
-function withOptions(text: string) {
+export function withOptions(text: string) {
   return text.split(/(--[a-z][a-z-]*)/).map((part, index) => (index % 2 === 1 ? <code key={index} className="nowrap">{part}</code> : part));
 }
 

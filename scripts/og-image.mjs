@@ -11,8 +11,8 @@ const font = (weight) => readFileSync(new URL(`src/fonts/line-seed-jp-${weight}.
 const logo = readFileSync(new URL("public/kikori-logo-light.svg", root), "utf8").replace(/<\?xml[^>]*>/, "");
 
 const CARDS = [
-  { file: "og-en.png", lang: "en", title: "WCAG audits that go past what axe-core can check", sub: "An MCP server for coding agents" },
-  { file: "og-ja.png", lang: "ja", title: "axe-core の先まで調べる WCAG 検証", sub: "コーディングエージェント向けの MCP サーバー" },
+  { file: "og-en.png", lang: "en", title: "WCAG audits that operate the page", sub: "An MCP server for coding agents" },
+  { file: "og-ja.png", lang: "ja", title: "ページを操作して確かめる WCAG 検証", sub: "コーディングエージェント向けの MCP サーバー" },
 ];
 // The numbers are the ones the site shows. See scripts/import-data.mjs. The pale part of a ring is the
 // share reported or flagged for review, and the solid part on top of it the share reported as failures.
