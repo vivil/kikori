@@ -73,7 +73,8 @@ type AppearanceDoubt = NonNullable<Appearance["doubt"]> | "ua-default" | "proxy"
 
 interface StaticReport {
   positiveTabindex: ElementInfo[];
-  unreachableRoles: ElementInfo[];
+  /** doubt が focusable-ancestor のものは、フォーカスできる祖先の中にあり、不適合とは言い切れない。 */
+  unreachableRoles: (ElementInfo & { doubt?: "focusable-ancestor"; ancestor?: string })[];
   clickOnly: ElementInfo[];
 }
 
@@ -439,6 +440,19 @@ export async function checkKeyboardFocus(options: FocusOptions): Promise<CheckRe
         });
       }
       for (const info of report.unreachableRoles.slice(0, MAX_REPORTED)) {
+        if (info.doubt === "focusable-ancestor") {
+          findings.push({
+            sc: SC.keyboard,
+            severity: "review",
+            selector: info.selector,
+            message: tr(
+              `role="${info.role}" が付いていて、この要素にはフォーカスできませんが、フォーカスできる祖先 (${info.ancestor ?? "不明"}) の中にあります。祖先にフォーカスした状態で、この部品をキーボードだけで操作できるか確認してください。`,
+              `Has role="${info.role}" and cannot take focus itself, but it is inside an ancestor that can (${info.ancestor ?? "unknown"}). Check that this control can be operated with the keyboard alone while the ancestor has focus.`,
+            ),
+            details: { text: info.text, doubt: info.doubt, ...(info.ancestor ? { ancestor: info.ancestor } : {}) },
+          });
+          continue;
+        }
         findings.push({
           sc: SC.keyboard,
           severity: "fail",
@@ -1671,9 +1685,32 @@ function collectStatic(clickSelectors: string[]): StaticReport {
     .filter((el) => Number(el.getAttribute("tabindex")) > 0 && kikori.isVisible(el))
     .map(kikori.describe);
 
+  // aria-activedescendant で項目を示すウィジェットでは、フォーカスは入れ物に置いたままにする。中の項目にフォーカスが
+  // 来ないのが正しい作りである (WAI-ARIA の aria-activedescendant、APG の "Managing Focus in Composites")。
+  const activeOwners = Array.from(document.querySelectorAll("[aria-activedescendant]")).filter(focusable);
+  const idList = (el: Element, name: string): Element[] =>
+    (el.getAttribute(name) ?? "")
+      .split(/\s+/)
+      .filter(Boolean)
+      .map((id) => document.getElementById(id))
+      .filter((node): node is HTMLElement => node !== null);
+  /** フォーカスを持つ要素が aria-activedescendant で示す項目か、そのウィジェットの中の項目か。 */
+  const managedByActiveDescendant = (el: Element): boolean =>
+    activeOwners.some((owner) => {
+      // いま示されている項目と、その中の要素。
+      if (idList(owner, "aria-activedescendant").some((active) => active === el || active.contains(el))) return true;
+      // ウィジェットの中の項目。入れ物の子孫か、入れ物が aria-controls や aria-owns で結び付けた要素の子孫 (コンボボックスの一覧など)。
+      return owner.contains(el) || [...idList(owner, "aria-controls"), ...idList(owner, "aria-owns")].some((part) => part === el || part.contains(el));
+    });
   const unreachableRoles = Array.from(document.querySelectorAll(STANDALONE_ROLES.map((r) => `[role="${r}"]`).join(",")))
-    .filter((el) => usable(el) && !focusable(el))
-    .map(kikori.describe);
+    .filter((el) => usable(el) && !focusable(el) && !managedByActiveDescendant(el))
+    .map((el) => {
+      // フォーカスできる祖先の中にあるときは、祖先がキー操作を受けて中の部品を動かしているかもしれない。
+      // 中の部品だけを単独で操作できないこともあるので、問題がないとも言い切れない。
+      let ancestor = el.parentElement;
+      while (ancestor && !focusable(ancestor)) ancestor = ancestor.parentElement;
+      return ancestor ? { ...kikori.describe(el), doubt: "focusable-ancestor" as const, ancestor: kikori.selector(ancestor) } : kikori.describe(el);
+    });
 
   const withClick = new Set<Element>(document.querySelectorAll("[onclick]"));
   for (const selector of clickSelectors) {

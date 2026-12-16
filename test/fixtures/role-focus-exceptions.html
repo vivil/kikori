@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>フォーカスできない role</title>
+<style>
+  body { font-family: sans-serif; margin: 40px; }
+  [role] { display: inline-block; padding: 12px 16px; border: 1px solid #555; margin: 8px; }
+  [tabindex]:focus { outline: 3px solid #0a58ca; outline-offset: 2px; }
+</style>
+</head>
+<body>
+<h1>フォーカスできない role</h1>
+
+<!-- フォーカスは入れ物に置いたまま、aria-activedescendant で項目を示す。項目にフォーカスが来ないのが正しい作り。 -->
+<div id="group" role="group" aria-label="通知の種類" tabindex="0" aria-activedescendant="item-mail">
+  <div id="item-mail" role="checkbox" aria-checked="true">メール</div>
+  <div id="item-phone" role="checkbox" aria-checked="false">電話</div>
+</div>
+
+<!-- 入れ物が aria-owns で結び付けた、離れた場所にある項目。これも aria-activedescendant で示す。 -->
+<div id="toolbar" role="toolbar" aria-label="書式" tabindex="0" aria-activedescendant="tool-bold" aria-owns="more-tools">
+  <span id="tool-bold" role="button">太字</span>
+</div>
+<div id="more-tools">
+  <span id="tool-italic" role="button">斜体</span>
+</div>
+
+<!-- フォーカスできる祖先の中にある。祖先がキー操作を受けているかどうかは、分からない。 -->
+<div id="card" tabindex="0" aria-label="お知らせ">
+  <span id="inner-button" role="button">詳しく見る</span>
+</div>
+
+<!-- 単独で置かれていて、フォーカスできない。 -->
+<p><span id="lone-button" role="button">送信する</span></p>
+</body>
+</html>

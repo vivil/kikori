@@ -30,6 +30,14 @@ export interface PresentationOptions {
 interface SmallTarget extends ElementInfo {
   width: number;
   height: number;
+  /**
+   * 達成基準の例外にあたるかもしれない理由。あれば、不適合ではなく要確認にする。
+   * user-agent-control: 作成者が大きさを変えていない、ブラウザ標準の部品。
+   * equivalent: 同じ機能とみられる、大きさを満たす部品がページの別の場所にある。
+   */
+  doubt?: "user-agent-control" | "equivalent";
+  /** doubt が equivalent のとき、同じ機能とみられる部品のセレクタ */
+  equivalent?: string;
 }
 
 interface TextBlock extends ElementInfo {
@@ -332,6 +340,10 @@ export async function checkPresentation(options: PresentationOptions): Promise<C
     findings.push(...sensoryFindings((await page.evaluate(probeSensory)).review));
 
     for (const target of report.smallTargets.slice(0, MAX_REPORTED)) {
+      if (target.doubt) {
+        findings.push(targetException(SC.targetSize, target, MIN_TARGET));
+        continue;
+      }
       findings.push({
         sc: SC.targetSize,
         severity: "fail",
@@ -345,6 +357,10 @@ export async function checkPresentation(options: PresentationOptions): Promise<C
     }
 
     for (const target of report.crowdedTargets.slice(0, MAX_REPORTED)) {
+      if (target.doubt) {
+        findings.push(targetException(SC.targetSizeMinimum, target, 24));
+        continue;
+      }
       findings.push({
         sc: SC.targetSizeMinimum,
         severity: "fail",
@@ -650,6 +666,32 @@ export async function checkPresentation(options: PresentationOptions): Promise<C
   });
 }
 
+/**
+ * 大きさが足りないが、達成基準の例外にあたるかもしれないターゲットの指摘。2.5.5 と 2.5.8 には同じ例外がある。
+ * User Agent Control: ターゲットの大きさをブラウザが決めていて、作成者が変えていない。
+ * Equivalent: 同じ機能を、大きさを満たす別の部品でも使える。同じ機能かどうかは機械では決められないので、人が確かめる。
+ */
+function targetException(sc: Finding["sc"], target: SmallTarget, need: number): Finding {
+  const size = `${target.width} × ${target.height}px`;
+  const message =
+    target.doubt === "user-agent-control"
+      ? tr(
+          `押せる範囲が ${size} で、${need} × ${need}px に届きません。ただし、ブラウザ標準の部品で、作成者が大きさを変えた形跡がありません。この場合は達成基準の例外 (ユーザーエージェントによる制御) にあたるので、大きさを変えていないことを確認してください。`,
+          `The target is ${size}, smaller than ${need} × ${need}px. It is a control of the browser, though, and nothing shows that the author changed its size. That is an exception of the criterion (user agent control), so check that its size is not modified.`,
+        )
+      : tr(
+          `押せる範囲が ${size} で、${need} × ${need}px に届きません。ただし、同じ機能とみられる、大きさを満たす部品 (${target.equivalent ?? "不明"}) がページにあります。同じ機能なら達成基準の例外 (同等のもの) にあたるので、2 つが同じ機能かどうかを確認してください。`,
+          `The target is ${size}, smaller than ${need} × ${need}px. The page has another control that seems to do the same and is large enough, though (${target.equivalent ?? "unknown"}). If the two do the same, that is an exception of the criterion (equivalent), so check that they do.`,
+        );
+  return {
+    sc,
+    severity: "review",
+    selector: target.selector,
+    message,
+    details: { width: target.width, height: target.height, text: target.text, doubt: target.doubt, ...(target.equivalent ? { equivalent: target.equivalent } : {}) },
+  };
+}
+
 /** ブラウザ側で実行する。外側の変数は参照できない。 */
 function collectStatic(minTarget: number): StaticReport {
   const kikori = window.__kikori;
@@ -665,6 +707,124 @@ function collectStatic(minTarget: number): StaticReport {
     return false;
   };
 
+  // --- 2.5.5 と 2.5.8 の例外 (User Agent Control、Equivalent) ---
+  // 作成者のスタイルシートが届かない場所。ブラウザ標準の部品の、もとの大きさを知るのに使う。
+  // undefined はまだ作っていない、null は作れなかった。
+  let reference: Document | null | undefined;
+  let referenceFrame: HTMLIFrameElement | null = null;
+  const referenceDocument = (): Document | null => {
+    if (reference !== undefined) return reference;
+    reference = null;
+    try {
+      const frame = document.createElement("iframe");
+      frame.setAttribute("aria-hidden", "true");
+      frame.tabIndex = -1;
+      frame.style.cssText = "position:fixed;left:-10000px;top:0;width:400px;height:300px;border:0;visibility:hidden";
+      document.documentElement.append(frame);
+      referenceFrame = frame;
+      const doc = frame.contentDocument;
+      if (doc) {
+        // 描画モードをページに合わせる。互換モードでは、部品の大きさの決まり方が変わることがある。
+        doc.open();
+        doc.write(`${document.compatMode === "CSS1Compat" ? "<!doctype html>" : ""}<title></title><body></body>`);
+        doc.close();
+        if (doc.body) reference = doc;
+      }
+    } catch {
+      reference = null;
+    }
+    return reference;
+  };
+  /** 大きさに関わる属性。もとの大きさを比べる部品に、これだけを写す。 */
+  const SIZE_ATTRIBUTES = ["type", "size", "multiple", "rows", "cols", "min", "max", "step", "value", "checked"];
+  /** 大きさを決める指定。1 つでも標準と違えば、作成者が大きさを変えたとみなす。 */
+  const SIZE_STYLES = [
+    "width", "height", "minWidth", "minHeight", "maxWidth", "maxHeight",
+    "paddingTop", "paddingRight", "paddingBottom", "paddingLeft",
+    "borderTopWidth", "borderRightWidth", "borderBottomWidth", "borderLeftWidth",
+    "appearance", "boxSizing", "fontSize", "zoom", "scale", "transform",
+  ] as const;
+  /**
+   * ブラウザ標準の部品で、作成者が大きさを変えていないか。true は変えていない、false は変えている、
+   * null は比べられなかった。入力欄、選択欄、テキストエリアだけを対象にする。ボタンやリンクの大きさは、
+   * 作成者が書いた中身で決まるので、ブラウザが決めた大きさとは言えない。
+   */
+  const sizedByBrowser = (el: Element): boolean | null => {
+    const native =
+      (el instanceof HTMLInputElement && !["submit", "button", "reset", "image"].includes(el.type)) || el instanceof HTMLSelectElement || el instanceof HTMLTextAreaElement;
+    if (!native) return false;
+    const own = el.getBoundingClientRect();
+    if (own.width <= 0 || own.height <= 0) return false;
+    const doc = referenceDocument();
+    if (!doc) return null;
+    try {
+      // 選択欄の幅は選択肢の文字で決まるので、選択肢ごと写す。
+      const twin = doc.importNode(el, el instanceof HTMLSelectElement) as HTMLElement;
+      for (const name of twin.getAttributeNames()) if (!SIZE_ATTRIBUTES.includes(name)) twin.removeAttribute(name);
+      doc.body.append(twin);
+      const rect = twin.getBoundingClientRect();
+      const standard = getComputedStyle(twin);
+      const actual = getComputedStyle(el);
+      const same = SIZE_STYLES.every((name) => (actual as unknown as Record<string, string>)[name] === (standard as unknown as Record<string, string>)[name]);
+      twin.remove();
+      return same && Math.abs(rect.width - own.width) < 1 && Math.abs(rect.height - own.height) < 1;
+    } catch {
+      return null;
+    }
+  };
+  const textOf = (node: Element): string => (node.textContent ?? "").replace(/\s+/g, " ").trim();
+  /** 部品のおおよその名前。同じ機能の候補を探すためのもので、アクセシブルネームの計算のすべてには従わない。 */
+  const nameOf = (el: Element): string => {
+    const by = el.getAttribute("aria-labelledby");
+    if (by) {
+      const named = by
+        .split(/\s+/)
+        .map((id) => document.getElementById(id))
+        .filter((node): node is HTMLElement => node !== null)
+        .map(textOf)
+        .join(" ")
+        .trim();
+      if (named) return named;
+    }
+    const label = el.getAttribute("aria-label")?.trim();
+    if (label) return label;
+    const labelled = (el as HTMLInputElement).labels?.[0];
+    if (labelled) return textOf(labelled);
+    if (el instanceof HTMLInputElement) {
+      if (["submit", "button", "reset"].includes(el.type)) return el.value.trim();
+      if (el.type === "image") return el.alt.trim();
+    }
+    const own = textOf(el);
+    if (own) return own;
+    const image = el.querySelector("img[alt]:not([alt='']), svg[aria-label]");
+    const alt = (image?.getAttribute("alt") ?? image?.getAttribute("aria-label") ?? "").trim();
+    return alt || (el.getAttribute("title") ?? "").trim();
+  };
+  const sameName = (a: string, b: string): boolean => a !== "" && a.toLowerCase() === b.toLowerCase();
+  /** ページ内のどこかへ行くリンクかどうかを決める href。"#" だけ、javascript: は、行き先を表さない。 */
+  const destination = (el: Element): string | null => {
+    if (!(el instanceof HTMLAnchorElement)) return null;
+    const raw = (el.getAttribute("href") ?? "").trim();
+    return raw === "" || raw === "#" || /^javascript:/i.test(raw) ? null : el.href;
+  };
+  /**
+   * 大きさの足りないターゲットが、達成基準の例外にあたるかもしれない理由。なければ undefined。
+   * 同じ機能の候補は、リンクなら同じ行き先のリンク、それ以外なら同じ名前の部品。大きさを満たすものに限る。
+   */
+  const exception = (el: Element, need: number): Pick<SmallTarget, "doubt" | "equivalent"> | undefined => {
+    // 比べられなかったときは、不適合とは言い切れないので要確認にする。
+    if (sizedByBrowser(el) !== false) return { doubt: "user-agent-control" };
+    const href = destination(el);
+    const name = href === null ? nameOf(el) : "";
+    const other = placed.find(({ el: candidate, rect }) => {
+      if (candidate === el || candidate.contains(el) || el.contains(candidate)) return false;
+      if (rect.width < need || rect.height < need) return false;
+      return href !== null ? destination(candidate) === href : sameName(name, nameOf(candidate));
+    });
+    return other ? { doubt: "equivalent", equivalent: kikori.selector(other.el) } : undefined;
+  };
+
+  const smallCandidates: { el: Element; rect: DOMRect }[] = [];
   const smallTargets: SmallTarget[] = [];
   /** 画面上の操作部品の位置。24px の基準で、間隔を確かめるのに使う。 */
   const placed: { el: Element; rect: DOMRect }[] = [];
@@ -687,7 +847,11 @@ function collectStatic(minTarget: number): StaticReport {
     if (!inline) placed.push({ el, rect });
     if (rect.width >= minTarget && rect.height >= minTarget) continue;
     if (inline) continue;
-    smallTargets.push({ ...kikori.describe(el), width: Math.round(rect.width), height: Math.round(rect.height) });
+    smallCandidates.push({ el, rect });
+  }
+  // 同じ機能の部品は、ページの後ろにあることもある。すべての部品の位置を集めてから例外を調べる。
+  for (const { el, rect } of smallCandidates) {
+    smallTargets.push({ ...kikori.describe(el), width: Math.round(rect.width), height: Math.round(rect.height), ...exception(el, minTarget) });
   }
   smallTargets.sort((a, b) => a.width * a.height - b.width * b.height);
 
@@ -709,9 +873,11 @@ function collectStatic(minTarget: number): StaticReport {
       const dy = Math.max(other.rect.top - c.y, 0, c.y - other.rect.bottom);
       return Math.hypot(dx, dy) < MIN / 2;
     });
-    if (crowded) crowdedTargets.push({ ...kikori.describe(target.el), width: Math.round(target.rect.width), height: Math.round(target.rect.height) });
+    if (crowded) crowdedTargets.push({ ...kikori.describe(target.el), width: Math.round(target.rect.width), height: Math.round(target.rect.height), ...exception(target.el, MIN) });
   }
   crowdedTargets.sort((a, b) => a.width * a.height - b.width * b.height);
+  // もとの大きさを比べるために足した iframe を、ページから外す。
+  (referenceFrame as HTMLIFrameElement | null)?.remove();
 
   const textBlocks: TextBlock[] = [];
   for (const el of document.body.querySelectorAll("p, li, dd, blockquote")) {
