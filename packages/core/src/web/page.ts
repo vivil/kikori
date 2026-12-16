@@ -190,6 +190,15 @@ export class NotHtmlPageError extends Error {
   }
 }
 
+/**
+ * 検査の失敗が、ページの中で、ない要素 (null や undefined) を読もうとした TypeError かどうか。
+ * body のない文書で HTML を前提にした検査が失敗すると、この形になる。時間切れや移動による失敗は、この形にならない。
+ */
+export function failedOnMissingElement(error: unknown): boolean {
+  if (!(error instanceof Error) || error instanceof PageMovedError || error.name === "TimeoutError") return false;
+  return /TypeError: .*\b(null|undefined)\b/.test(error.message);
+}
+
 /** ページがエラーの応答で返ってきたので、検査しなかった。 */
 export class ErrorPageError extends Error {
   constructor(
@@ -1109,10 +1118,15 @@ export async function withPage<T>(
       // 原因が分かるように、移動のせいで終えられなかったことを伝える。
       if (!(error instanceof PageMovedError) && (await documentReplaced(page)))
         throw new PageMovedError(startedAt, page.url(), error);
-      // HTML ではない文書 (SVG など) には body がなく、HTML を前提にした検査は途中で失敗する。そのことを伝える。
-      if (!(error instanceof PageMovedError)) {
+      // HTML ではない文書 (SVG など) には body がなく、HTML を前提にした検査は、ない要素を読もうとして失敗する。そのことを伝える。
+      // 時間切れや、ほかの原因の失敗は、文書が HTML でなくても置き換えない。原因を隠さないためである。
+      if (failedOnMissingElement(error)) {
         const contentType = await page
-          .evaluate(() => (document.documentElement?.namespaceURI === "http://www.w3.org/1999/xhtml" && document.documentElement.localName === "html" ? null : document.contentType))
+          .evaluate(() => {
+            const root = document.documentElement;
+            const html = root?.namespaceURI === "http://www.w3.org/1999/xhtml" && root.localName === "html";
+            return html || document.body ? null : document.contentType;
+          })
           .catch(() => null);
         if (contentType) throw new NotHtmlPageError(startedAt || options.url, contentType, options.check, error);
       }
