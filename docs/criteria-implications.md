@@ -56,7 +56,7 @@ axe-core reports a rule as inapplicable when nothing on the page matches what th
 | 2.4.2 | `document-title` | The rule applies to the root of every HTML document, and so does the criterion. |
 | 3.1.1 | `html-has-lang` and two others | The same. |
 
-Both apply to every page, so in practice an axe rule no longer makes any criterion inapplicable. For every other criterion, an inapplicable rule is ignored, and the criterion stays `manual` unless another check looked at it. Examples of content that the rules do not see:
+Both apply to every page, so in practice an axe rule no longer makes any criterion inapplicable. For every other criterion, an inapplicable rule is ignored, and the criterion stays `not_checked` unless another check looked at it. Examples of content that the rules do not see:
 
 | Criterion | Rules | Content the rules do not see |
 |---|---|---|
@@ -95,7 +95,7 @@ kikori's own checks also presume that some criteria do not apply when the page h
 A check that is turned off looks at nothing, so the default result must not read as if it had. Each default check lists, in `unexamined`, the criteria for which the page has something that only a check that is turned off would look at. In the list of criteria this has two effects:
 
 - The `note` of the criterion says what was not looked at and names the check that looks at it.
-- The criterion is not presumed inapplicable. This matters when several pages are summarised together: one page without fields makes 3.3.1 inapplicable for that page, but another page with a form that was never submitted leaves it `manual`.
+- The criterion is not presumed inapplicable. This matters when several pages are summarised together: one page without fields makes 3.3.1 inapplicable for that page, but another page with a form that was never submitted leaves it `not_checked`.
 
 | Check that is off | Criteria | Noted when the page has |
 |---|---|---|
@@ -113,4 +113,4 @@ A check that is turned off looks at nothing, so the default result must not read
 
 With `media` turned on, a call that passes `media: false` gets a note on the same criteria that names the argument instead of the switch.
 
-The note leaves the status as it is, except for 2.3.1. By default that criterion is checked only for animations declared with CSS or the Web Animations API, while the criterion covers anything on the page that flashes. On a page with scripts where the drawn frames were not measured (`flashes` is off, or the frames could not be received), 2.3.1 is therefore not reported as checked, and stays `manual` when nothing else was found. For the other criteria the default check does look at the same kind of content, only less of it (frames compared over a shorter time for 2.2.2, fewer keys for 2.1.4), so `no_issue_found` stays and the note says what is left.
+The note leaves the status as it is, except for 2.3.1. By default that criterion is checked only for animations declared with CSS or the Web Animations API, while the criterion covers anything on the page that flashes. On a page with scripts where the drawn frames were not measured (`flashes` is off, or the frames could not be received), 2.3.1 is therefore not reported as checked, and stays `not_checked` when nothing else was found. For the other criteria the default check does look at the same kind of content, only less of it (frames compared over a shorter time for 2.2.2, fewer keys for 2.1.4), so `no_issue_found` stays and the note says what is left.

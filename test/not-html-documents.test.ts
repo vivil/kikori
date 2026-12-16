@@ -5,7 +5,7 @@ import { after, before, test } from "node:test";
 import { auditPage } from "../packages/core/src/web/checks/audit.js";
 import { checkAxe } from "../packages/core/src/web/checks/axe.js";
 import { checkReflow } from "../packages/core/src/web/checks/reflow.js";
-import { NotHtmlPageError } from "../packages/core/src/web/page.js";
+import { failedOnMissingElement, NotHtmlPageError, PageMovedError } from "../packages/core/src/web/page.js";
 
 // HTML ではない文書 (XML、SVG) を開いたときに、ブラウザの表示用の部品を指摘したり、原因の分からない失敗で終わったりしない。
 const DOCUMENTS: Record<string, [type: string, body: string]> = {
@@ -60,4 +60,18 @@ test("HTML ではない文書: XML 文書の検証は、不適合を出さずに
 
 test("HTML ではない文書: body を前提にした検査を単独で呼ぶと、HTML ではないことを伝えて失敗する", async () => {
   await assert.rejects(checkReflow({ url: `${base}/image.svg` }), (error: unknown) => error instanceof NotHtmlPageError && error.contentType === "image/svg+xml");
+});
+
+test("HTML ではない文書: ない要素を読もうとした失敗だけを、HTML ではないことによる失敗として扱う", () => {
+  // body のない文書で、HTML を前提にした検査が失敗したときの形。
+  assert.equal(failedOnMissingElement(new Error("page.evaluate: TypeError: Cannot read properties of null (reading 'querySelectorAll')")), true);
+  assert.equal(failedOnMissingElement(new Error("page.evaluate: TypeError: Cannot read properties of undefined (reading 'length')")), true);
+  // 時間切れ、移動、ほかの原因の失敗は、置き換えない。原因を隠さないためである。
+  const timeout = new Error("page.goto: Timeout 30000ms exceeded.");
+  timeout.name = "TimeoutError";
+  assert.equal(failedOnMissingElement(timeout), false);
+  assert.equal(failedOnMissingElement(new Error("page.evaluate: ReferenceError: helper is not defined")), false);
+  assert.equal(failedOnMissingElement(new Error("page.evaluate: TypeError: window.__kikori.collectText is not a function")), false);
+  assert.equal(failedOnMissingElement(new PageMovedError("http://a.example/", "http://b.example/")), false);
+  assert.equal(failedOnMissingElement("not an error"), false);
 });
