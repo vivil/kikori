@@ -92,3 +92,133 @@ test("2.1.1: 矢印キーで移る部品の集まりでは、負の tabindex の
   // tabindex のない項目は、スクリプトからもフォーカスできないので、不適合のまま。
   assert.deepEqual(of(result, "2.1.1", "#rove-c").map(({ severity }) => severity), ["fail"]);
 });
+
+const pairs = (result: CheckResult, sc: string, selector: string): [Severity, unknown][] => of(result, sc, selector).map(({ severity, doubt }) => [severity, doubt]);
+const uaReview: [Severity, unknown][] = [["review", "user-agent-control"]];
+
+test("2.5.8: box-sizing のリセットだけでは、標準の部品を不適合にしない", async () => {
+  const result = await checkPresentation({ url: fixture("target-reset-border-box.html") });
+  for (const selector of ["#plain-a", "#text-a"]) {
+    assert.deepEqual(pairs(result, "2.5.8", selector), uaReview, `${selector} の 2.5.8`);
+    assert.deepEqual(pairs(result, "2.5.5", selector), uaReview, `${selector} の 2.5.5`);
+  }
+  assert.deepEqual(pairs(result, "2.5.8", "#shrunk-a"), [["fail", undefined]]);
+});
+
+test("2.5.8: Tailwind 風と normalize 風のリセットでは、大きさの変わらないチェックボックスを不適合にしない", async () => {
+  for (const name of ["target-reset-tailwind.html", "target-reset-normalize.html"]) {
+    const result = await checkPresentation({ url: fixture(name) });
+    assert.deepEqual(pairs(result, "2.5.8", "#plain-a"), uaReview, `${name} の #plain-a`);
+    assert.deepEqual(pairs(result, "2.5.5", "#plain-a"), uaReview, `${name} の #plain-a の 2.5.5`);
+    assert.deepEqual(pairs(result, "2.5.8", "#shrunk-a"), [["fail", undefined]], `${name} の #shrunk-a`);
+    // 入力欄は、リセットの font-size: 100% で高さが 24px 以上になる。24px の基準には届き、44px の基準では
+    // 描かれた高さが標準と違うので、作成者が大きさを変えたものとして不適合のまま。
+    assert.deepEqual(pairs(result, "2.5.8", "#text-a"), [], `${name} の #text-a`);
+    assert.deepEqual(pairs(result, "2.5.5", "#text-a"), [["fail", undefined]], `${name} の #text-a の 2.5.5`);
+  }
+});
+
+test("2.5.8: 基準に届かない寸法だけを標準と比べる", async () => {
+  const result = await checkPresentation({ url: fixture("target-dimensions.html") });
+  // 幅だけを広げた入力欄は、高さが標準のままなので要確認。
+  assert.deepEqual(pairs(result, "2.5.8", "#wide-a"), uaReview);
+  assert.deepEqual(pairs(result, "2.5.5", "#wide-a"), uaReview);
+  // 高さも変えた入力欄は不適合。
+  assert.deepEqual(pairs(result, "2.5.8", "#short-a"), [["fail", undefined]]);
+  assert.deepEqual(pairs(result, "2.5.5", "#short-a"), [["fail", undefined]]);
+});
+
+test("2.5.8: 縦書きのページでも、標準の入力欄と選択欄を不適合にしない", async () => {
+  const result = await checkPresentation({ url: fixture("target-vertical.html") });
+  for (const selector of ["#v-text-a", "#v-select-a"]) {
+    assert.deepEqual(pairs(result, "2.5.8", selector), uaReview, `${selector} の 2.5.8`);
+  }
+});
+
+test("2.5.8: ページの div の規則は、比べるための入れ物に届かない", async () => {
+  for (const name of ["target-zoom-div.html", "target-hidden-div.html"]) {
+    const result = await checkPresentation({ url: fixture(name) });
+    assert.deepEqual(pairs(result, "2.5.8", "#plain-a"), uaReview, `${name} の #plain-a`);
+    assert.deepEqual(pairs(result, "2.5.8", "#shrunk-a"), [["fail", undefined]], `${name} の #shrunk-a`);
+  }
+});
+
+test("2.5.8: 間隔の例外を満たす部品と文章の中のリンクも、同じ機能の候補にする", async () => {
+  const result = await checkPresentation({ url: fixture("target-equivalent.html") });
+  const del = of(result, "2.5.8", "#delete-icon");
+  assert.deepEqual(del.map(({ severity, doubt }) => [severity, doubt]), [["review", "equivalent"]]);
+  assert.equal(del[0]?.details?.equivalent, "#delete-alone");
+  // 2.5.5 には間隔の例外がない。44px に届かない部品は、候補にならない。
+  assert.deepEqual(pairs(result, "2.5.5", "#delete-icon"), [["fail", undefined]]);
+  // 文章の中のリンクは、2.5.5 でも 2.5.8 でも候補になる。リンクは行き先、ボタンは名前で探す。
+  for (const sc of ["2.5.8", "2.5.5"]) {
+    const terms = of(result, sc, "#terms-icon");
+    assert.deepEqual(terms.map(({ severity, doubt }) => [severity, doubt]), [["review", "equivalent"]], `${sc} の #terms-icon`);
+    assert.equal(terms[0]?.details?.equivalent, "#terms-inline");
+    assert.equal(of(result, sc, "#save-icon")[0]?.details?.equivalent, "#save-inline", `${sc} の #save-icon`);
+  }
+});
+
+test("2.5.5 と 2.5.8: 要確認が上限を超えても、不適合を報告から落とさない", async () => {
+  const result = await checkPresentation({ url: fixture("target-limit.html") });
+  for (const sc of ["2.5.8", "2.5.5"]) {
+    assert.deepEqual(pairs(result, sc, "#made-button"), [["fail", undefined]], `${sc} の #made-button`);
+    assert.ok(result.findings.filter((f) => f.sc.id === sc && f.severity === "review").length <= 15, `${sc} の要確認の件数`);
+  }
+  assert.ok(result.notes?.some((note) => note.includes("要確認は 20 件")), "要確認を切ったことの注記");
+});
+
+test("2.1.1: slot で差し込まれた部品は、Shadow DOM の中の、Tab で届く入れ物を祖先として数える", async () => {
+  const result = await checkKeyboardFocus({ url: fixture("role-focus-more.html") });
+  const slotted = of(result, "2.1.1", "#slotted");
+  assert.deepEqual(slotted.map(({ severity, doubt }) => [severity, doubt]), [["review", "focusable-ancestor"]]);
+  assert.ok(slotted[0]?.details?.ancestor);
+});
+
+test("2.1.1: tabindex は、HTML の整数の読み取りのとおりに扱う", async () => {
+  const result = await checkKeyboardFocus({ url: fixture("role-focus-more.html") });
+  // 数字で始まらない値は、属性がないのと同じで、フォーカスできない。
+  assert.deepEqual(pairs(result, "2.1.1", "#ti-empty"), [["fail", undefined]]);
+  assert.deepEqual(pairs(result, "2.1.1", "#ti-abc"), [["fail", undefined]]);
+  // "0abc" は 0 として読まれ、Tab で届く。
+  assert.deepEqual(pairs(result, "2.1.1", "#ti-0abc"), []);
+  // "-1x" は -1 として読まれ、スクリプトからだけフォーカスできる。
+  assert.deepEqual(pairs(result, "2.1.1", "#ti-minus-x"), [["review", "negative-tabindex"]]);
+  // contenteditable="false" はフォーカスできない。
+  assert.deepEqual(pairs(result, "2.1.1", "#ce-false"), [["fail", undefined]]);
+});
+
+test("2.1.1: aria-activedescendant の入れ物は、Tab で届き、表示されているものだけを数える", async () => {
+  const result = await checkKeyboardFocus({ url: fixture("role-focus-more.html") });
+  // フォーカスはできても Tab で届かない入れ物の中の項目は、要確認。
+  const ship = of(result, "2.1.1", "#ship-fast");
+  assert.deepEqual(ship.map(({ severity, doubt }) => [severity, doubt]), [["review", "owner-not-tabbable"]]);
+  assert.equal(ship[0]?.details?.ancestor, "#owner-minus");
+  // 表示されていない入れ物は数えない。
+  assert.deepEqual(pairs(result, "2.1.1", "#shown-item"), [["fail", undefined]]);
+});
+
+test("2.1.1: aria-controls の先では、composite の role の中の項目だけを指摘から外す", async () => {
+  const result = await checkKeyboardFocus({ url: fixture("role-focus-more.html") });
+  assert.deepEqual(pairs(result, "2.1.1", "#plain-control"), [["fail", undefined]]);
+  assert.deepEqual(pairs(result, "2.1.1", "#linked-tool"), []);
+});
+
+test("2.1.1: Tab で届く項目がなくてもよいのは、メニューだけ", async () => {
+  const result = await checkKeyboardFocus({ url: fixture("role-focus-more.html") });
+  // メニューバーには、Tab で届く項目が 1 つ要る。
+  assert.deepEqual(pairs(result, "2.1.1", "#bar-a"), [["review", "negative-tabindex"]]);
+  assert.deepEqual(pairs(result, "2.1.1", "#menu-a"), []);
+});
+
+test("2.1.1: body と html は、フォーカスできる祖先として数えない", async () => {
+  const result = await checkKeyboardFocus({ url: fixture("role-focus-body-tabindex.html") });
+  assert.deepEqual(pairs(result, "2.1.1", "#lone"), [["fail", undefined]]);
+});
+
+test("2.1.1: 要確認が上限を超えても、不適合を報告から落とさない", async () => {
+  const result = await checkKeyboardFocus({ url: fixture("role-focus-limit.html") });
+  assert.deepEqual(pairs(result, "2.1.1", "#lone"), [["fail", undefined]]);
+  assert.ok(result.findings.filter((f) => f.sc.id === "2.1.1" && f.severity === "review").length <= 20);
+  assert.ok(result.notes?.some((note) => note.startsWith("2.1.1") && note.includes("要確認は 22 件")), "要確認を切ったことの注記");
+});

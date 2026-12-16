@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>フォーカスできない role (続き)</title>
+<style>
+  body { font-family: sans-serif; margin: 40px; }
+  [role] { display: inline-block; padding: 12px 16px; border: 1px solid #555; margin: 8px; }
+  :focus { outline: 3px solid #0a58ca; outline-offset: 2px; }
+</style>
+</head>
+<body>
+<h1>フォーカスできない role (続き)</h1>
+
+<!-- slot で差し込まれた部品。Shadow DOM の中で、Tab で届く入れ物に入っている。 -->
+<slotted-card id="host"><span id="slotted" role="button">詳しく見る</span></slotted-card>
+<script>
+  const shadow = document.getElementById("host").attachShadow({ mode: "open" });
+  const card = document.createElement("div");
+  card.id = "shadow-card";
+  card.tabIndex = 0;
+  card.setAttribute("aria-label", "お知らせ");
+  card.append(document.createElement("slot"));
+  shadow.append(card);
+</script>
+
+<!-- tabindex は、数字で始まる部分だけが読まれる。数字で始まらない値は、属性がないのと同じ。 -->
+<p>
+  <span id="ti-empty" role="button" tabindex="">空の値</span>
+  <span id="ti-abc" role="button" tabindex="abc">数字でない値</span>
+  <span id="ti-0abc" role="button" tabindex="0abc">0 で始まる値</span>
+  <span id="ti-minus-x" role="button" tabindex="-1x">-1 で始まる値</span>
+</p>
+
+<!-- contenteditable="false" は編集できず、フォーカスもできない。 -->
+<p><span id="ce-false" role="textbox" contenteditable="false">編集できない欄</span></p>
+
+<!-- aria-activedescendant で項目を示す入れ物。フォーカスはできるが、Tab では届かない。 -->
+<div id="owner-minus" role="group" aria-label="配送方法" tabindex="-1" aria-activedescendant="ship-fast">
+  <div id="ship-fast" role="checkbox" aria-checked="false">お急ぎ便</div>
+</div>
+
+<!-- 表示されていない入れ物。結び付けた項目は表示されている。 -->
+<div id="owner-hidden" hidden tabindex="0" aria-activedescendant="shown-item" aria-controls="shown-list"></div>
+<div id="shown-list"><span id="shown-item" role="button">表示されている項目</span></div>
+
+<!-- aria-controls の先が composite の role を持たない。入れ物が項目を示す作りではない。 -->
+<div id="combo-plain" role="combobox" aria-label="並べ方" aria-expanded="true" tabindex="0" aria-activedescendant="" aria-controls="panel-plain"></div>
+<div id="panel-plain"><span id="plain-control" role="button">適用する</span></div>
+
+<!-- aria-controls の先が composite の role を持つ。入れ物が項目を示す作り。 -->
+<div id="combo-tools" role="combobox" aria-label="書式" aria-expanded="true" tabindex="0" aria-activedescendant="" aria-controls="panel-tools"></div>
+<div id="panel-tools" role="toolbar" aria-label="書式の候補"><span id="linked-tool" role="button">下線</span></div>
+
+<!-- メニューバーには、Tab で届く項目が 1 つ要る。 -->
+<div id="bar" role="menubar" aria-label="メニュー">
+  <span id="bar-a" role="button" tabindex="-1">ファイル</span>
+  <span id="bar-b" role="button" tabindex="-1">編集</span>
+</div>
+
+<!-- メニューは、開いたときにスクリプトが項目へフォーカスを移すので、Tab で届く項目がなくてもよい。 -->
+<div id="menu" role="menu" aria-label="操作">
+  <span id="menu-a" role="button" tabindex="-1">開く</span>
+</div>
+</body>
+</html>
