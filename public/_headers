@@ -5,3 +5,7 @@
   Content-Type: text/plain; charset=utf-8
 /benchmarks/*
   X-Robots-Tag: noindex
+/act-implementation-report.json
+  Content-Type: application/ld+json; charset=utf-8
+  Access-Control-Allow-Origin: *
+  X-Robots-Tag: noindex

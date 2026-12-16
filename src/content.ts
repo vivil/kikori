@@ -25,10 +25,10 @@ export interface Content {
   hero: { title: string; lead: string; install: string; copy: string; /** The label of the copy button on a block that is not a command. Without it the button keeps its own label. */ copyCode?: string; copied: string; docs: string; start: string };
   rings: { summary: string; glance: { from: string; to: string; /** The label of the largest number: the result with the experimental checks on. */ top: string; /** What the three numbers are a share of. */ caption: string; link: string }; items: Ring[]; lead: string; split: (item: Ring) => string; gain: (points: string) => string; expected: number; key: { reported: string; flagged: string; axe: string }; measured: string; more: string; axe: { text: string; link: string } };
   /** What kikori can do, on the home page: a few capabilities, each with a concrete sample beside it. */
-  can: { heading: string; items: { key: "operate" | "report" | "judge" | "record"; title: string; body: string; /** Where to read more: a page of this site. */ more: { page: "how" | "example" | "tools" | "evidence"; label: string }; sample: { caption: string; /** Left out where the rows come from the example data. */ rows?: { label: string; note?: string }[]; /** Said under the finding shown from the example audit: how many criteria failed in it. */ total?: (n: number) => string; /** What comes back from the agent, shown after the rows. */ reply?: { caption: string; label: string; note: string } } }[] };
-  pages: { how: { title: string; lead: string }; index: { heading: string; items: { key: "how" | "tools" | "example" | "results" | "start" | "axe" | "evidence"; title: string; body: string }[] } };
-  /** The page on keeping evidence of an audit. */
-  evidence: {
+  can: { heading: string; items: { key: "operate" | "report" | "judge" | "record"; title: string; body: string; /** Where to read more: a page of this site. */ more: { page: "how" | "example" | "tools" | "record"; label: string }; sample: { caption: string; /** Left out where the rows come from the example data. */ rows?: { label: string; note?: string }[]; /** Said under the finding shown from the example audit: how many criteria failed in it. */ total?: (n: number) => string; /** What comes back from the agent, shown after the rows. */ reply?: { caption: string; label: string; note: string } } }[] };
+  pages: { how: { title: string; lead: string }; index: { heading: string; items: { key: "how" | "tools" | "example" | "results" | "start" | "axe" | "record"; title: string; body: string }[] } };
+  /** The page on keeping a record of an audit. */
+  record: {
     title: string;
     lead: string;
     how: { heading: string; body: string; code: string; options: { caption: string; columns: [string, string]; rows: [string, string][] } };
@@ -103,11 +103,12 @@ export interface Content {
       link: string;
       alarms: {
         heading: string;
-        lead: (judged: number, all: number) => string;
-        labels: { cases: string; page: string; expects: string; answer: string; reason: string; cause: string; counted: string };
+        /** `axe` is the number of false alarms of axe-core on its own. They do not come from a judgment. */
+        lead: (judged: number, all: number, axe: number) => string;
+        labels: { cases: string; page: string; expects: string; answer: string; result: string; reason: string; cause: string; counted: string };
         expected: Record<"passed" | "inapplicable", string>;
         answer: string;
-        counted: { both: string; last: string; other: string };
+        counted: { both: string; last: string; axe: string; other: string };
         /**
          * What is on the page, what ACT expects and where the difference comes from, by ACT rule id. Written by hand:
          * review it when the set of false alarms changes. A rule without an entry shows only its test cases, the
@@ -183,7 +184,7 @@ export interface Content {
   };
 }
 
-export type StatusKey = "fail" | "review" | "needs_judgment" | "no_issue_found" | "inapplicable" | "manual";
+export type StatusKey = "fail" | "review" | "needs_judgment" | "no_issue_found" | "inapplicable" | "not_checked";
 
 const REPO = "https://github.com/vivil/kikori";
 
@@ -193,11 +194,11 @@ const EXPECTED = act.expectedFailures;
 const pct = (value: number) => value.toFixed(1);
 // The day the model made its judgments, and how many of the rules need one. kikori's result file holds neither,
 // and `act.generated` is the day the automatic checks were run. Set both when the judgments are made again.
-const JUDGED = "2026-12-14";
+const JUDGED = "2026-12-15";
 const JUDGED_RULES = 20;
 // The kikori version whose material the model judged. Set it by hand when the rules are judged again, not from act.json,
 // so that a new release does not claim material it was not judged from.
-const MATERIAL_CHECKED = "0.11.0";
+const MATERIAL_CHECKED = "0.12.0";
 const SAME_PRECISION = pct(A.withJudgment.precision) === pct(A.experimentalWithJudgment.precision);
 const JUDGED_ALARMS = A.withJudgment.falseAlarms;
 // What the judgment cost in false alarms and precision. The home page and the page about axe-core both say it.
@@ -207,8 +208,8 @@ const ALARMS = {
 };
 // The Japanese name of the outermost result. The notes under the comparison and the table of measurements name it too.
 const RING_EXPERIMENTAL_JA = "kikori + モデルの判断 + 実験的な検査";
-// Said under each comparison in Japanese. W3C takes reports of how far a tool implements the ACT Rules; this is not one.
-const ACT_REPORT_JA = "W3C は、ツールが ACT Rules をどこまで実装しているかの報告 (実装報告) を受け付けています。この計測は、その実装報告ではありません。";
+// Said under each comparison in Japanese. W3C takes reports of how far a tool implements the ACT Rules; kikori publishes one for its default automatic checks.
+const ACT_REPORT_JA = "W3C は、ツールが ACT Rules をどこまで実装しているかの報告 (実装報告) を受け付けています。kikori は、既定の自動検査の結果だけを、実装報告として https://kikori.dev/act-implementation-report.json で公開しています。モデルの判断や実験的な検査を加えた結果は、実装報告に含めていません。";
 // What kikori is, as the pages that a visitor can land on say it first.
 const WHAT_JA = "kikori は、ページが WCAG の達成基準を満たしているかを、実際のブラウザで調べる MCP サーバーです。";
 const ring = (key: Ring["key"], label: string): Ring => {
@@ -371,8 +372,8 @@ const en: Content = {
       {
         key: "record",
         title: "It keeps a record of the audit",
-        body: "Start kikori with --keep-evidence and it saves the screenshots and a manifest of the results for each page. The files stay in a folder on your machine.",
-        more: { page: "evidence", label: "Read how to keep evidence" },
+        body: "Start kikori with --keep-record and it saves the screenshots and a manifest of the results for each page. The files stay in a folder on your machine.",
+        more: { page: "record", label: "Read how to keep a record" },
         sample: {
           caption: "What is saved for each page",
           rows: [
@@ -397,25 +398,25 @@ const en: Content = {
         { key: "example", title: "Example", body: "What kikori returns for a W3C demo page, shown as it came back." },
         { key: "results", title: "Measurements", body: "The numbers from the ACT Rules test cases, from our own test pages that have to be operated and from live pages, and the false alarms one by one." },
         { key: "start", title: "Get started", body: "Add kikori to Claude Code or another MCP client with one command." },
-        { key: "evidence", title: "Keeping evidence", body: "How to save the screenshots, a manifest of the results and Playwright traces of an audit, and what to take care with." },
+        { key: "record", title: "Keeping a record", body: "How to save the screenshots, a manifest of the results and Playwright traces of an audit, and what to take care with." },
         { key: "axe", title: "kikori and axe-core", body: "How to run axe-core through MCP with kikori, what kikori adds, and how the two compare on the same test cases." },
       ],
     },
   },
-  evidence: {
-    title: "Keep evidence of an audit",
+  record: {
+    title: "Keep a record of an audit",
     lead: "kikori can save the screenshots of what its checks saw, and a manifest of the results, in a folder on your machine. Later you can tell which page was audited, when, with which version, and what was found. By default it saves nothing.",
     how: {
-      heading: "Start kikori so that it keeps evidence",
-      body: "Start kikori with the --keep-evidence option and the folder to save in. In Claude Code, add it with this command.",
-      code: "claude mcp add kikori -- npx -y kikori --keep-evidence ./kikori-evidence",
+      heading: "Start kikori so that it keeps a record",
+      body: "Start kikori with the --keep-record option and the folder to save in. In Claude Code, add it with this command.",
+      code: "claude mcp add kikori -- npx -y kikori --keep-record ./kikori-record",
       options: {
-        caption: "The options for keeping evidence",
+        caption: "The options for keeping a record",
         columns: ["Option", "What it does"],
         rows: [
-          ["--keep-evidence <folder>", "Saves the evidence in this folder, in one folder for each page."],
-          ["--keep-evidence-scope <scope>", "Which pages to keep, review or all. review, the default, keeps the pages that have a success criterion with a failure or a review item. all keeps every page."],
-          ["--keep-evidence-trace", "Also saves a Playwright trace of the checks that operate the page."],
+          ["--keep-record <folder>", "Saves the record in this folder, in one folder for each page."],
+          ["--keep-record-scope <scope>", "Which pages to keep, review or all. review, the default, keeps the pages that have a success criterion with a failure or a review item. all keeps every page."],
+          ["--keep-record-trace", "Also saves a Playwright trace of the checks that operate the page."],
         ],
       },
     },
@@ -425,7 +426,7 @@ const en: Content = {
       items: [
         { term: "manifest.json", body: "The address of the page, the time of the audit, the version of kikori, the tools and their arguments, the result for each success criterion, and the list of the saved files." },
         { term: "Screenshots", body: "What the checks saw, as JPEG files. Only the images of the elements that took focus are saved as PNG." },
-        { term: "Playwright traces", body: "With --keep-evidence-trace, one for each check that operates the page. Open one with npx playwright show-trace to go through what the check did on the page." },
+        { term: "Playwright traces", body: "With --keep-record-trace, one for each check that operates the page. Open one with npx playwright show-trace to go through what the check did on the page." },
       ],
       shots: {
         caption: "The screenshots saved for each check",
@@ -442,9 +443,9 @@ const en: Content = {
       },
     },
     read: {
-      heading: "How the agent reads the evidence",
+      heading: "How the agent reads the record",
       body: [
-        "The result of a tool names the folder the evidence was saved in. The images and the traces themselves are not in the result.",
+        "The result of a tool names the folder the record was saved in. The images and the traces themselves are not in the result.",
         "In a client that can read MCP resources, the agent can read the manifest and ask for the one image it needs, without receiving all of them.",
       ],
     },
@@ -454,10 +455,10 @@ const en: Content = {
         "Screenshots and traces hold what the page showed, as it was. Personal information and the values typed into fields stay in them. They are saved only in the folder on your machine: kikori sends them nowhere.",
         "A trace kept while auditing a signed-in page holds what was used to sign in, such as cookies. Do not hand that trace to anyone.",
         "manifest.json holds the arguments given to the tools as they were. Before you share it, check that no address in it carries a token.",
-        "The evidence is a record of what the checks of that version saw on that day. It does not show that the page conforms to WCAG.",
+        "What is kept is a record of what the checks of that version saw on that day. It does not show that the page conforms to WCAG.",
       ],
     },
-    more: { text: "The README describes the scope of what is kept and the fields of the result in full.", link: "Read \"Keeping evidence of the checks\" in the README (GitHub)" },
+    more: { text: "The README describes the scope of what is kept and the fields of the result in full.", link: "Read \"Keeping a record of the checks\" in the README (GitHub)" },
   },
   beyond: {
     heading: "Checks that need a browser, not just markup",
@@ -475,7 +476,7 @@ const en: Content = {
     heading: "Automatic checks first, then the agent judges",
     lead: "Whether a text alternative fits its image cannot be decided mechanically. kikori does not pretend it can.",
     steps: [
-      { title: "Audit the page", body: "audit_page runs every check and returns one status per success criterion: fail, review, needs_judgment, no_issue_found, inapplicable or manual." },
+      { title: "Audit the page", body: "audit_page runs every check and returns one status per success criterion: fail, review, needs_judgment, no_issue_found, inapplicable or not_checked." },
       { title: "Collect the evidence", body: "For criteria that need a look at the content, collect_evidence returns the question to answer, the failure condition, the evidence and a screenshot." },
       { title: "Judge, and say when you cannot", body: "The agent passes its judgments back. A failure has to name the evidence it relies on. Without it, or when the agent answers unsure, the criterion goes to a person as a review item." },
     ],
@@ -590,7 +591,7 @@ const en: Content = {
     },
     compare: {
       heading: "axe-core alone and kikori, measured",
-      note: [`The numbers hold for the ACT test cases. A review item is not a verdict, and the results with a model's judgment are one measurement. ${ALARMS.en} The result with the experimental checks needs them turned on: they are off by default. This is not a formal ACT implementation report.`],
+      note: [`The numbers hold for the ACT test cases. A review item is not a verdict, and the results with a model's judgment are one measurement. ${ALARMS.en} The result with the experimental checks needs them turned on: they are off by default. The outcomes of the default automatic checks are published as an ACT implementation report at https://kikori.dev/act-implementation-report.json; the results with a model's judgment or with the experimental checks are not part of it.`],
     },
     limits: {
       heading: "What kikori does not do",
@@ -635,7 +636,7 @@ const en: Content = {
         needs_judgment: "The content has to be looked at. collect_evidence gathers the material for the agent.",
         no_issue_found: "Nothing was found within what automation covers. Not a guarantee.",
         inapplicable: "The page has nothing the criterion applies to.",
-        manual: "Not checked in this run. Some of these can be checked with an experimental check or with audit_site; the rest need a person.",
+        not_checked: "Not checked in this run. Some of these can be checked with an experimental check or with audit_site; the rest need a person.",
       },
       findings: (fail, review) => `${fail} failures and ${review} review items in all.`,
       verdict: "What kikori says about the result",
@@ -719,22 +720,28 @@ const en: Content = {
         "The columns with a model's judgment come from Claude, which judged each rule once with the expected outcomes hidden. Another model, or the same model on another day, gives different numbers. Read them as one measurement.",
         `The model judged every rule that needs its judgment (${JUDGED_RULES} of the ${act.rules}) once, on ${JUDGED}, with the expected outcomes hidden, and its reasons are recorded. The material was the one kikori ${MATERIAL_CHECKED} gives for each rule, with the screenshot that collect_evidence takes of each page. A failing answer names the material it relies on by ID, and the benchmark hands it to kikori as a caller would; an answer whose IDs kikori does not find in the page's material would count as flagged for review, and this time kikori found them all. The automatic checks were run with kikori ${act.kikori} on ${act.generated}.`,
         "The experimental checks are off by default.",
-        "This is not a formal ACT implementation report.",
+        "The outcomes of the default automatic checks are published as an ACT implementation report at https://kikori.dev/act-implementation-report.json. The results with a model's judgment or with the experimental checks are not part of that report.",
       ],
       link: "Method, limits and per-rule numbers",
       alarms: {
         heading: "The false alarms, one by one",
-        lead: (judged, all) =>
-          `A false alarm is a test case that ACT expects to pass, or to be outside the rule, and that was reported as a failure. The automatic checks have none. ${judged === all ? `The model's judgment adds ${judged}, with or without the experimental checks.` : `The model's judgment adds ${judged}, and ${all} when the experimental checks are on.`} Each one is listed with the reason the model gave for its answer. The reason is quoted as the model wrote it, in English, and has not been corrected, so it can say something that is not true of the page. For the false alarms that have been examined, the list also says what is on the page, what ACT expects and where the difference comes from.`,
-        labels: { cases: "Test cases", page: "On the page", expects: "What ACT expects", answer: "The model's answer", reason: "The model's reason", cause: "Where the difference comes from", counted: "Counted in" },
+        lead: (judged, all, axe) =>
+          `A false alarm is a test case that ACT expects to pass, or to be outside the rule, and that was reported as a failure. kikori's automatic checks have none. ${axe > 0 ? `axe-core on its own has ${axe === 1 ? "one" : axe}, listed last. It does not come from a judgment. ` : ""}${judged === all ? `The model's judgment adds ${judged}, with or without the experimental checks.` : `The model's judgment adds ${judged}, and ${all} when the experimental checks are on.`} Each one is listed with the reason the model gave for its answer. The reason is quoted as the model wrote it, in English, and has not been corrected, so it can say something that is not true of the page. For the false alarms that have been examined, the list also says what is on the page, what ACT expects and where the difference comes from.`,
+        labels: { cases: "Test cases", page: "On the page", expects: "What ACT expects", answer: "The model's answer", result: "axe-core's result", reason: "The model's reason", cause: "Where the difference comes from", counted: "Counted in" },
         expected: { passed: "expected to pass", inapplicable: "expected to be outside the rule" },
         answer: "Failure",
         counted: {
           both: "Both columns with a model's judgment",
           last: "Only the column with the experimental checks",
+          axe: "Only the column for axe-core alone",
           other: "Other columns",
         },
         rules: {
+          b5c3f8: {
+            page: "An XML document whose root is a math element with lang=\"en\". It is not an HTML page.",
+            expects: "Outside the rule. The rule applies to the html element of an HTML page, and this document has none.",
+            cause: "The browser. Chromium shows an XML document without a stylesheet in its own viewer, an HTML tree that has no lang attribute, and axe-core tests that tree. kikori recognises the viewer and does not run axe-core on it, so kikori's own columns do not report this page.",
+          },
           b20e66: {
             page: "Two elements with role=\"link\", each with the text \"Link text\". Clicking either one opens the same page.",
             expects: "A pass. The rule tests whether links that share a name lead to the same thing, and these two do.",
@@ -953,9 +960,9 @@ const ja: Content = {
       },
       {
         key: "record",
-        title: "検査の証拠を残す",
-        body: "--keep-evidence オプションを付けて起動すると、ページごとに、スクリーンショットと結果の目録を保存します。保存先は、手元のフォルダだけです。",
-        more: { page: "evidence", label: "証拠の残し方を読む" },
+        title: "検査の記録を残す",
+        body: "--keep-record オプションを付けて起動すると、ページごとに、スクリーンショットと結果の目録を保存します。保存先は、手元のフォルダだけです。",
+        more: { page: "record", label: "記録の残し方を読む" },
         sample: {
           caption: "ページごとに保存するもの",
           rows: [
@@ -980,25 +987,25 @@ const ja: Content = {
         { key: "example", title: "出力の例", body: "W3C のデモページを kikori で検証し、返ってきた結果をそのまま載せています。" },
         { key: "results", title: "計測の結果", body: "ACT Rules のテストケースで測った数値、操作が必要な自作テストページで測った数値、実際のページで測った数値、誤検出の内訳を載せています。" },
         { key: "start", title: "導入方法", body: "kikori を、Claude Code やほかの MCP クライアントに追加する手順を説明しています。" },
-        { key: "evidence", title: "証拠を残す", body: "検証したときのスクリーンショット、結果の目録、Playwright の trace を保存する方法と、扱うときの注意を説明しています。" },
+        { key: "record", title: "記録を残す", body: "検証したときのスクリーンショット、結果の目録、Playwright の trace を保存する方法と、扱うときの注意を説明しています。" },
         { key: "axe", title: "axe-core と kikori", body: "axe-core を MCP で実行する方法、axe-core のほかに kikori が調べること、ACT Rules のテストケースで両者を比べた結果をまとめています。" },
       ],
     },
   },
-  evidence: {
-    title: "検査の証拠を残す",
+  record: {
+    title: "検査の記録を残す",
     lead: "kikori は、検査で見た画面のスクリーンショットと、結果の目録を、手元のフォルダに保存できます。どのページを、いつ、どのバージョンで検証して、何が見つかったのかを、あとから確かめられます。既定では、何も保存しません。",
     how: {
-      heading: "証拠を残すように kikori を起動する",
-      body: "証拠を残すには、--keep-evidence オプションに保存先のフォルダを指定して、kikori を起動します。Claude Code では、次のコマンドで追加します。",
-      code: "claude mcp add kikori -- npx -y kikori --keep-evidence ./kikori-evidence",
+      heading: "記録を残すように kikori を起動する",
+      body: "記録を残すには、--keep-record オプションに保存先のフォルダを指定して、kikori を起動します。Claude Code では、次のコマンドで追加します。",
+      code: "claude mcp add kikori -- npx -y kikori --keep-record ./kikori-record",
       options: {
-        caption: "証拠を残すためのオプション",
+        caption: "記録を残すためのオプション",
         columns: ["オプション", "動作"],
         rows: [
-          ["--keep-evidence <フォルダ>", "検査の証拠を、ページごとのフォルダに分けて、このフォルダに保存します。"],
-          ["--keep-evidence-scope <範囲>", "保存するページの範囲を、review か all で決めます。review (既定) では、不適合か要確認の達成基準があるページだけを保存します。all では、すべてのページを保存します。"],
-          ["--keep-evidence-trace", "ページを操作する検査について、Playwright の trace も保存します。"],
+          ["--keep-record <フォルダ>", "検査の記録を、ページごとのフォルダに分けて、このフォルダに保存します。"],
+          ["--keep-record-scope <範囲>", "保存するページの範囲を、review か all で決めます。review (既定) では、不適合か要確認の達成基準があるページだけを保存します。all では、すべてのページを保存します。"],
+          ["--keep-record-trace", "ページを操作する検査について、Playwright の trace も保存します。"],
         ],
       },
     },
@@ -1008,7 +1015,7 @@ const ja: Content = {
       items: [
         { term: "manifest.json", body: "結果の目録です。ページの URL、検証した日時、kikori のバージョン、使ったツールと引数、達成基準ごとの結果、保存したファイルの一覧が入ります。" },
         { term: "スクリーンショット", body: "検査が見た画面です。形式は JPEG です。フォーカスを受けた要素の画像だけは、PNG で保存します。" },
-        { term: "Playwright の trace", body: "--keep-evidence-trace オプションを指定したときに、ページを操作する検査ごとに保存します。npx playwright show-trace コマンドで開くと、検査がページをどう操作したかをたどれます。" },
+        { term: "Playwright の trace", body: "--keep-record-trace オプションを指定したときに、ページを操作する検査ごとに保存します。npx playwright show-trace コマンドで開くと、検査がページをどう操作したかをたどれます。" },
       ],
       shots: {
         caption: "検査ごとに保存するスクリーンショット",
@@ -1025,22 +1032,22 @@ const ja: Content = {
       },
     },
     read: {
-      heading: "エージェントが証拠を読む方法",
+      heading: "エージェントが記録を読む方法",
       body: [
-        "ツールの結果には、証拠を保存したフォルダが入ります。画像や trace の中身は、結果には入りません。",
+        "ツールの結果には、記録を保存したフォルダが入ります。画像や trace の中身は、結果には入りません。",
         "MCP のリソースを読めるクライアントでは、エージェントが目録を読んで、必要な画像を 1 枚だけ受け取れます。すべての画像を受け取る必要はありません。",
       ],
     },
     care: {
-      heading: "保存した証拠を扱うときの注意",
+      heading: "保存した記録を扱うときの注意",
       items: [
         "スクリーンショットと trace には、ページに表示された内容がそのまま入ります。個人の情報や、入力欄に入れた値も残ります。保存先は手元のフォルダだけで、kikori がファイルを外へ送ることはありません。",
         "ログイン済みのページを検証して trace を残すと、Cookie など、ログインに使う情報が trace に入ります。その trace は、人に渡さないでください。",
         "manifest.json には、ツールに渡した引数がそのまま入ります。共有する前に、URL にトークンが入っていないかを確かめてください。",
-        "保存した証拠は、その日に、そのバージョンの検査が見たものの記録です。ページが WCAG に適合していることを示すものではありません。",
+        "保存した記録は、その日に、そのバージョンの検査が見たものです。ページが WCAG に適合していることを示すものではありません。",
       ],
     },
-    more: { text: "保存する範囲の決まり方や、結果に入る項目は、README で詳しく説明しています。", link: "README の「検査の証拠を残す」を読む (GitHub)" },
+    more: { text: "保存する範囲の決まり方や、結果に入る項目は、README で詳しく説明しています。", link: "README の「検査の記録を残す」を読む (GitHub)" },
   },
   beyond: {
     heading: "HTML を読むだけでは分からないことを、kikori が操作して確かめる",
@@ -1059,7 +1066,7 @@ const ja: Content = {
     heading: "kikori が自動で調べ、判定できない達成基準はエージェントが判断する",
     lead: "kikori は、自動検査で判定できる達成基準を判定します。自動検査だけでは判定できない達成基準は、判定せずに、判断が必要なものとして残します。たとえば、代替テキストが画像の内容に合っているかどうかは、自動検査だけでは判定できません。kikori が残した達成基準は、コーディングエージェントが判断します。検証は、次の手順で進みます。",
     steps: [
-      { title: "kikori がページを検証する", body: "エージェントが audit_page ツールを呼び出すと、kikori は検査をまとめて実行し、達成基準ごとに状態を 1 つ返します。状態は、fail (不適合が見つかった)、review (人の確認が要る)、needs_judgment (内容を見て判断する必要がある)、no_issue_found (自動検査の範囲では問題が見つからなかった)、inapplicable (対象がページにない)、manual (その検証では調べていない) の 6 種類です。" },
+      { title: "kikori がページを検証する", body: "エージェントが audit_page ツールを呼び出すと、kikori は検査をまとめて実行し、達成基準ごとに状態を 1 つ返します。状態は、fail (不適合が見つかった)、review (人の確認が要る)、needs_judgment (内容を見て判断する必要がある)、no_issue_found (自動検査の範囲では問題が見つからなかった)、inapplicable (対象がページにない)、not_checked (その検証では調べていない) の 6 種類です。" },
       { title: "kikori が判断材料を集める", body: "エージェントが collect_evidence ツールを呼び出すと、kikori は、内容を見ないと判断できない達成基準について判断材料を集めます。達成基準ごとに、エージェントが答える問い、不適合とみなす条件、ページから集めた判断材料を返します。ページのスクリーンショットも返します。" },
       { title: "エージェントが判断する", body: "エージェントは、判断材料を見て達成基準ごとに判断し、結果を kikori に返します。不適合と判断したときは、根拠にした箇所を添える必要があります。決められないときは、「決められない」と答えます。根拠を添えていない不適合の判断と、「決められない」という答えは、どちらも kikori が review (人の確認が要る) として扱い、人の確認に回します。" },
     ],
@@ -1232,7 +1239,7 @@ const ja: Content = {
         needs_judgment: "エージェントが、ページの内容を見て判断する必要があります。判断材料は、kikori の collect_evidence ツールが集めます。",
         no_issue_found: "自動検査の範囲では、問題が見つかりませんでした。適合を約束するものではありません。",
         inapplicable: "達成基準の対象になるものが、ページにありません。",
-        manual: "今回の設定では調べていません。実験的な検査や audit_site で調べられるものと、人が確かめる必要があるものがあります。",
+        not_checked: "今回の設定では調べていません。実験的な検査や audit_site で調べられるものと、人が確かめる必要があるものがあります。",
       },
       verdictLead: "kikori は、結果を短い文にまとめた説明も返します。次に、2 つのページについて、kikori が返した説明と、指摘の件数を載せています。",
       findings: (fail, review) => `指摘は、不適合が ${fail} 件、要確認が ${review} 件です。`,
@@ -1260,7 +1267,7 @@ const ja: Content = {
     },
     caution: {
       heading: "検証の結果から言えないこと",
-      body: (open, manual) => `kikori の検証で不適合が 1 件も見つからなくても、そのページが WCAG に適合していることの証明にはなりません。自動検査だけでは判定できない達成基準が残るからです。今回の修正済みの版では、状態が review か needs_judgment の達成基準が、合わせて ${open} 個あります。この ${open} 個は、人の確認かエージェントの判断がまだ済んでいません。さらに、状態が manual の ${manual} 個の達成基準は、今回の設定では調べていません。この中には、実験的な検査を有効にするか、複数のページを比べる audit_site を使えば調べられるものがあります。残りは、人が確かめる必要があります。`,
+      body: (open, manual) => `kikori の検証で不適合が 1 件も見つからなくても、そのページが WCAG に適合していることの証明にはなりません。自動検査だけでは判定できない達成基準が残るからです。今回の修正済みの版では、状態が review か needs_judgment の達成基準が、合わせて ${open} 個あります。この ${open} 個は、人の確認かエージェントの判断がまだ済んでいません。さらに、状態が not_checked の ${manual} 個の達成基準は、今回の設定では調べていません。この中には、実験的な検査を有効にするか、複数のページを比べる audit_site を使えば調べられるものがあります。残りは、人が確かめる必要があります。`,
     },
     next: { results: "計測の結果を見る", start: "kikori を MCP クライアントに追加する" },
   },
@@ -1321,17 +1328,23 @@ const ja: Content = {
       ],
       alarms: {
         heading: "誤検出の内訳",
-        lead: (judged, all) =>
-          `誤検出は、ACT の正解が適合または対象外のテストケースを、不適合として報告したものです。自動検査では 0 件です。${judged === all ? `モデルの判断を加えると、実験的な検査を使っても使わなくても ${judged} 件です。` : `モデルの判断を加えると ${judged} 件、実験的な検査も使うと ${all} 件になります。`}下に、誤検出ごとに、モデルが答えに添えた理由を載せています。理由は、モデルが書いた英語をそのまま引用したものです。手を入れていないので、テストケースの内容と合わないことが書かれている場合があります。原因を調べた誤検出には、テストケースの内容、ACT の正解、食い違いの原因も書いています。`,
-        labels: { cases: "テストケース", page: "テストケースの内容", expects: "ACT の正解", answer: "モデルの答え", reason: "モデルが挙げた理由", cause: "食い違いの原因", counted: "誤検出として数えた列" },
+        lead: (judged, all, axe) =>
+          `誤検出は、ACT の正解が適合または対象外のテストケースを、不適合として報告したものです。kikori の自動検査では 0 件です。${axe > 0 ? `axe-core 単体には ${axe} 件あります。これはモデルの判断によるものではありません。一覧の最後に載せています。` : ""}${judged === all ? `モデルの判断を加えると、実験的な検査を使っても使わなくても ${judged} 件です。` : `モデルの判断を加えると ${judged} 件、実験的な検査も使うと ${all} 件になります。`}下に、誤検出ごとに、モデルが答えに添えた理由を載せています。理由は、モデルが書いた英語をそのまま引用したものです。手を入れていないので、テストケースの内容と合わないことが書かれている場合があります。原因を調べた誤検出には、テストケースの内容、ACT の正解、食い違いの原因も書いています。`,
+        labels: { cases: "テストケース", page: "テストケースの内容", expects: "ACT の正解", answer: "モデルの答え", result: "axe-core の結果", reason: "モデルが挙げた理由", cause: "食い違いの原因", counted: "誤検出として数えた列" },
         expected: { passed: "正解は適合", inapplicable: "正解は対象外" },
         answer: "不適合",
         counted: {
           both: "モデルの判断を加えた 2 つの列",
           last: "モデルの判断と実験的な検査を加えた列だけ",
+          axe: "axe-core 単体の列だけ",
           other: "ほかの列",
         },
         rules: {
+          b5c3f8: {
+            page: "XML 文書です。ルート要素は lang=\"en\" の付いた math 要素で、HTML のページではありません。",
+            expects: "ルールの対象外です。このルールは HTML のページの html 要素を対象にしていて、この文書には html 要素がありません。",
+            cause: "原因は、ブラウザの表示のしかたです。Chromium は、スタイルシートのない XML 文書を、自前の表示用の HTML に置き換えます。この HTML には lang 属性がなく、axe-core はこれを検査します。kikori は、この表示を見分けて axe-core をかけません。そのため、kikori の列では、このページを不適合にしません。",
+          },
           b20e66: {
             page: "role=\"link\" の要素が 2 つあり、どちらも文言は「Link text」です。どちらを押しても、同じページが開きます。",
             expects: "適合です。このルールが調べるのは、同じ名前のリンクが同じものにつながるかどうかです。この 2 つは、同じページにつながります。",
@@ -1466,7 +1479,7 @@ export const CONTENT: Record<Locale, Content> = { en, ja };
 
 export const LINKS = {
   repo: REPO,
-  evidence: (locale: Locale) => (locale === "ja" ? `${REPO}/blob/main/README.ja.md#検査の証拠を残す` : `${REPO}#keeping-evidence-of-the-checks`),
+  record: (locale: Locale) => (locale === "ja" ? `${REPO}/blob/main/README.ja.md#検査の記録を残す` : `${REPO}#keeping-a-record-of-the-checks`),
   readme: (locale: Locale) => (locale === "ja" ? `${REPO}/blob/main/README.ja.md` : `${REPO}#readme`),
   options: (locale: Locale) => (locale === "ja" ? `${REPO}/blob/main/README.ja.md#起動時のオプション` : `${REPO}#startup-options`),
   results: `${REPO}/blob/main/docs/act-results.md`,

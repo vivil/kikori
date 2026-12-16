@@ -1,6 +1,6 @@
 {
-  "generated": "2026-12-15",
-  "kikori": "0.11.0",
+  "generated": "2026-12-16",
+  "kikori": "0.12.0",
   "chromium": "158.0.8127.36",
   "node": "v22.23.5",
   "machine": {
@@ -16,9 +16,9 @@
     "completed": 60,
     "pagesWithUnfinishedChecks": 0,
     "pagesWithUnstableStatus": 0,
-    "medianMs": 39155,
-    "slowestMs": 46694,
-    "peakMemoryMb": 1417
+    "medianMs": 39101,
+    "slowestMs": 47454,
+    "peakMemoryMb": 1410
   },
   "groups": [
     {
@@ -30,9 +30,9 @@
           "url": "https://www.w3.org/WAI/demos/bad/before/home.html",
           "completed": 3,
           "runs": 3,
-          "medianMs": 39017,
-          "slowestMs": 39869,
-          "peakMemoryMb": 1154,
+          "medianMs": 39155,
+          "slowestMs": 43486,
+          "peakMemoryMb": 1135,
           "counts": {
             "fail": 12,
             "review": 2,
@@ -40,7 +40,7 @@
             "no_issue_found": 15,
             "judged_pass": 0,
             "inapplicable": 5,
-            "manual": 12
+            "not_checked": 12
           },
           "unfinished": 0,
           "stable": true
@@ -50,9 +50,9 @@
           "url": "https://www.w3.org/WAI/demos/bad/after/home.html",
           "completed": 3,
           "runs": 3,
-          "medianMs": 35462,
-          "slowestMs": 35874,
-          "peakMemoryMb": 1131,
+          "medianMs": 34808,
+          "slowestMs": 34868,
+          "peakMemoryMb": 1132,
           "counts": {
             "fail": 2,
             "review": 3,
@@ -60,7 +60,7 @@
             "no_issue_found": 22,
             "judged_pass": 0,
             "inapplicable": 5,
-            "manual": 12
+            "not_checked": 12
           },
           "unfinished": 0,
           "stable": true
@@ -70,9 +70,9 @@
           "url": "https://www.w3.org/WAI/demos/bad/before/news.html",
           "completed": 3,
           "runs": 3,
-          "medianMs": 36109,
-          "slowestMs": 36746,
-          "peakMemoryMb": 1145,
+          "medianMs": 36041,
+          "slowestMs": 36773,
+          "peakMemoryMb": 1138,
           "counts": {
             "fail": 10,
             "review": 2,
@@ -80,7 +80,7 @@
             "no_issue_found": 15,
             "judged_pass": 0,
             "inapplicable": 5,
-            "manual": 12
+            "not_checked": 12
           },
           "unfinished": 0,
           "stable": true
@@ -90,9 +90,9 @@
           "url": "https://www.w3.org/WAI/demos/bad/after/news.html",
           "completed": 3,
           "runs": 3,
-          "medianMs": 34577,
-          "slowestMs": 35015,
-          "peakMemoryMb": 1138,
+          "medianMs": 34267,
+          "slowestMs": 34504,
+          "peakMemoryMb": 1125,
           "counts": {
             "fail": 2,
             "review": 2,
@@ -100,7 +100,7 @@
             "no_issue_found": 22,
             "judged_pass": 0,
             "inapplicable": 5,
-            "manual": 12
+            "not_checked": 12
           },
           "unfinished": 0,
           "stable": true
@@ -110,9 +110,9 @@
           "url": "https://www.w3.org/WAI/demos/bad/before/tickets.html",
           "completed": 3,
           "runs": 3,
-          "medianMs": 35826,
-          "slowestMs": 36493,
-          "peakMemoryMb": 1157,
+          "medianMs": 36228,
+          "slowestMs": 36284,
+          "peakMemoryMb": 1137,
           "counts": {
             "fail": 12,
             "review": 1,
@@ -120,7 +120,7 @@
             "no_issue_found": 15,
             "judged_pass": 0,
             "inapplicable": 5,
-            "manual": 12
+            "not_checked": 12
           },
           "unfinished": 0,
           "stable": true
@@ -130,9 +130,9 @@
           "url": "https://www.w3.org/WAI/demos/bad/after/tickets.html",
           "completed": 3,
           "runs": 3,
-          "medianMs": 33533,
-          "slowestMs": 33679,
-          "peakMemoryMb": 1140,
+          "medianMs": 33636,
+          "slowestMs": 34232,
+          "peakMemoryMb": 1132,
           "counts": {
             "fail": 2,
             "review": 1,
@@ -140,7 +140,7 @@
             "no_issue_found": 23,
             "judged_pass": 0,
             "inapplicable": 5,
-            "manual": 12
+            "not_checked": 12
           },
           "unfinished": 0,
           "stable": true
@@ -150,9 +150,9 @@
           "url": "https://www.w3.org/WAI/demos/bad/before/survey.html",
           "completed": 3,
           "runs": 3,
-          "medianMs": 39292,
-          "slowestMs": 39466,
-          "peakMemoryMb": 1155,
+          "medianMs": 39046,
+          "slowestMs": 39087,
+          "peakMemoryMb": 1133,
           "counts": {
             "fail": 11,
             "review": 2,
@@ -160,7 +160,7 @@
             "no_issue_found": 15,
             "judged_pass": 0,
             "inapplicable": 5,
-            "manual": 12
+            "not_checked": 12
           },
           "unfinished": 0,
           "stable": true
@@ -170,9 +170,9 @@
           "url": "https://www.w3.org/WAI/demos/bad/after/survey.html",
           "completed": 3,
           "runs": 3,
-          "medianMs": 36938,
-          "slowestMs": 37463,
-          "peakMemoryMb": 1137,
+          "medianMs": 36744,
+          "slowestMs": 37236,
+          "peakMemoryMb": 1131,
           "counts": {
             "fail": 2,
             "review": 2,
@@ -180,7 +180,7 @@
             "no_issue_found": 22,
             "judged_pass": 0,
             "inapplicable": 5,
-            "manual": 12
+            "not_checked": 12
           },
           "unfinished": 0,
           "stable": true
@@ -196,9 +196,9 @@
           "url": "https://www.w3.org/WAI/ARIA/apg/patterns/dialog-modal/examples/dialog/",
           "completed": 3,
           "runs": 3,
-          "medianMs": 40748,
-          "slowestMs": 40971,
-          "peakMemoryMb": 1251,
+          "medianMs": 40290,
+          "slowestMs": 40655,
+          "peakMemoryMb": 1240,
           "counts": {
             "fail": 2,
             "review": 7,
@@ -206,7 +206,7 @@
             "no_issue_found": 20,
             "judged_pass": 0,
             "inapplicable": 1,
-            "manual": 16
+            "not_checked": 16
           },
           "unfinished": 0,
           "stable": true
@@ -216,9 +216,9 @@
           "url": "https://www.w3.org/WAI/ARIA/apg/patterns/combobox/examples/combobox-autocomplete-list/",
           "completed": 3,
           "runs": 3,
-          "medianMs": 40516,
-          "slowestMs": 41409,
-          "peakMemoryMb": 1245,
+          "medianMs": 39795,
+          "slowestMs": 40123,
+          "peakMemoryMb": 1228,
           "counts": {
             "fail": 2,
             "review": 6,
@@ -226,7 +226,7 @@
             "no_issue_found": 20,
             "judged_pass": 0,
             "inapplicable": 5,
-            "manual": 12
+            "not_checked": 12
           },
           "unfinished": 0,
           "stable": true
@@ -236,9 +236,9 @@
           "url": "https://www.w3.org/WAI/ARIA/apg/patterns/menubar/examples/menubar-navigation/",
           "completed": 3,
           "runs": 3,
-          "medianMs": 40711,
-          "slowestMs": 41657,
-          "peakMemoryMb": 1287,
+          "medianMs": 40046,
+          "slowestMs": 40109,
+          "peakMemoryMb": 1272,
           "counts": {
             "fail": 1,
             "review": 6,
@@ -246,7 +246,7 @@
             "no_issue_found": 18,
             "judged_pass": 0,
             "inapplicable": 12,
-            "manual": 8
+            "not_checked": 8
           },
           "unfinished": 0,
           "stable": true
@@ -256,9 +256,9 @@
           "url": "https://www.w3.org/WAI/ARIA/apg/patterns/tabs/examples/tabs-automatic/",
           "completed": 3,
           "runs": 3,
-          "medianMs": 38797,
-          "slowestMs": 38868,
-          "peakMemoryMb": 1210,
+          "medianMs": 38690,
+          "slowestMs": 39005,
+          "peakMemoryMb": 1217,
           "counts": {
             "fail": 1,
             "review": 5,
@@ -266,7 +266,7 @@
             "no_issue_found": 19,
             "judged_pass": 0,
             "inapplicable": 12,
-            "manual": 8
+            "not_checked": 8
           },
           "unfinished": 0,
           "stable": true
@@ -276,9 +276,9 @@
           "url": "https://www.w3.org/WAI/ARIA/apg/patterns/carousel/examples/carousel-1-prev-next/",
           "completed": 3,
           "runs": 3,
-          "medianMs": 40869,
-          "slowestMs": 41100,
-          "peakMemoryMb": 1274,
+          "medianMs": 41921,
+          "slowestMs": 41957,
+          "peakMemoryMb": 1257,
           "counts": {
             "fail": 3,
             "review": 7,
@@ -286,7 +286,7 @@
             "no_issue_found": 17,
             "judged_pass": 0,
             "inapplicable": 5,
-            "manual": 12
+            "not_checked": 12
           },
           "unfinished": 0,
           "stable": true
@@ -296,9 +296,9 @@
           "url": "https://www.w3.org/WAI/ARIA/apg/patterns/accordion/examples/accordion/",
           "completed": 3,
           "runs": 3,
-          "medianMs": 43179,
-          "slowestMs": 43181,
-          "peakMemoryMb": 1237,
+          "medianMs": 42947,
+          "slowestMs": 42973,
+          "peakMemoryMb": 1225,
           "counts": {
             "fail": 3,
             "review": 5,
@@ -306,7 +306,7 @@
             "no_issue_found": 20,
             "judged_pass": 0,
             "inapplicable": 0,
-            "manual": 16
+            "not_checked": 16
           },
           "unfinished": 0,
           "stable": true
@@ -316,9 +316,9 @@
           "url": "https://www.w3.org/WAI/ARIA/apg/patterns/grid/examples/data-grids/",
           "completed": 3,
           "runs": 3,
-          "medianMs": 46489,
-          "slowestMs": 46694,
-          "peakMemoryMb": 1417,
+          "medianMs": 47353,
+          "slowestMs": 47454,
+          "peakMemoryMb": 1410,
           "counts": {
             "fail": 1,
             "review": 7,
@@ -326,7 +326,7 @@
             "no_issue_found": 20,
             "judged_pass": 0,
             "inapplicable": 6,
-            "manual": 12
+            "not_checked": 12
           },
           "unfinished": 0,
           "stable": true
@@ -336,9 +336,9 @@
           "url": "https://www.w3.org/WAI/ARIA/apg/patterns/treeview/examples/treeview-navigation/",
           "completed": 3,
           "runs": 3,
-          "medianMs": 41289,
-          "slowestMs": 41304,
-          "peakMemoryMb": 1326,
+          "medianMs": 40931,
+          "slowestMs": 42004,
+          "peakMemoryMb": 1317,
           "counts": {
             "fail": 1,
             "review": 6,
@@ -346,7 +346,7 @@
             "no_issue_found": 18,
             "judged_pass": 0,
             "inapplicable": 12,
-            "manual": 8
+            "not_checked": 8
           },
           "unfinished": 0,
           "stable": true
@@ -356,9 +356,9 @@
           "url": "https://www.w3.org/WAI/ARIA/apg/patterns/disclosure/examples/disclosure-faq/",
           "completed": 3,
           "runs": 3,
-          "medianMs": 39700,
-          "slowestMs": 39955,
-          "peakMemoryMb": 1231,
+          "medianMs": 39592,
+          "slowestMs": 40119,
+          "peakMemoryMb": 1232,
           "counts": {
             "fail": 1,
             "review": 5,
@@ -366,7 +366,7 @@
             "no_issue_found": 20,
             "judged_pass": 0,
             "inapplicable": 7,
-            "manual": 12
+            "not_checked": 12
           },
           "unfinished": 0,
           "stable": true
@@ -376,9 +376,9 @@
           "url": "https://www.w3.org/WAI/ARIA/apg/patterns/slider/examples/slider-color-viewer/",
           "completed": 3,
           "runs": 3,
-          "medianMs": 42118,
-          "slowestMs": 42630,
-          "peakMemoryMb": 1244,
+          "medianMs": 42681,
+          "slowestMs": 42920,
+          "peakMemoryMb": 1253,
           "counts": {
             "fail": 2,
             "review": 8,
@@ -386,7 +386,7 @@
             "no_issue_found": 19,
             "judged_pass": 0,
             "inapplicable": 0,
-            "manual": 16
+            "not_checked": 16
           },
           "unfinished": 0,
           "stable": true
@@ -402,17 +402,17 @@
           "url": "https://kikori.dev/",
           "completed": 3,
           "runs": 3,
-          "medianMs": 26373,
-          "slowestMs": 27104,
-          "peakMemoryMb": 1199,
+          "medianMs": 28324,
+          "slowestMs": 28726,
+          "peakMemoryMb": 1210,
           "counts": {
             "fail": 0,
             "review": 1,
-            "needs_judgment": 12,
-            "no_issue_found": 22,
+            "needs_judgment": 10,
+            "no_issue_found": 23,
             "judged_pass": 0,
             "inapplicable": 12,
-            "manual": 8
+            "not_checked": 9
           },
           "unfinished": 0,
           "stable": true
@@ -422,17 +422,17 @@
           "url": "https://kikori.dev/ja/",
           "completed": 3,
           "runs": 3,
-          "medianMs": 26500,
-          "slowestMs": 26766,
-          "peakMemoryMb": 1210,
+          "medianMs": 28753,
+          "slowestMs": 29146,
+          "peakMemoryMb": 1201,
           "counts": {
             "fail": 0,
-            "review": 1,
-            "needs_judgment": 12,
-            "no_issue_found": 22,
+            "review": 0,
+            "needs_judgment": 11,
+            "no_issue_found": 23,
             "judged_pass": 0,
             "inapplicable": 12,
-            "manual": 8
+            "not_checked": 9
           },
           "unfinished": 0,
           "stable": true

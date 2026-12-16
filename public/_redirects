@@ -1,0 +1,4 @@
+# The Markdown versions of pages that moved. The pages themselves are redirected in functions/_middleware.js,
+# because every page address goes through that function.
+/evidence/index.md /record/index.md 301
+/ja/evidence/index.md /ja/record/index.md 301

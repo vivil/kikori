@@ -27,6 +27,8 @@ const alarmRules = [...new Set(act.falseAlarms.map((each) => each.rule))].map((r
   const first = cases[0] as (typeof cases)[number];
   return { rule, name: first.name, criteria: first.criteria, cases, columns: [...new Set(cases.flatMap((each) => each.columns))] };
 });
+// Those of axe-core alone come last: the text above the list says so.
+alarmRules.sort((a, b) => Number(a.columns.every((column) => column === "axe")) - Number(b.columns.every((column) => column === "axe")));
 /** A reason is null when the result file holds no judgment for the test case. */
 const reasonOf = (each: (typeof act.falseAlarms)[number]): string | null => each.reason;
 
@@ -286,12 +288,14 @@ export function Results({ t }: { t: Content }) {
               <Link href={LINKS.results}>{r.act.link}</Link>
             </p>
             <h3 id="alarms-title">{r.act.alarms.heading}</h3>
-            <p>{r.act.alarms.lead(act.columns.withJudgment.falseAlarms, act.columns.experimentalWithJudgment.falseAlarms)}</p>
+            <p>{r.act.alarms.lead(act.columns.withJudgment.falseAlarms, act.columns.experimentalWithJudgment.falseAlarms, act.columns.axe.falseAlarms)}</p>
             <ul className="alarms" aria-labelledby="alarms-title">
               {alarmRules.map((group) => {
                 const text = r.act.alarms.rules[group.rule];
                 const reasons = group.cases.filter((each) => reasonOf(each) !== null);
-                const counted = group.columns.includes("withJudgment") ? "both" : group.columns.includes("experimentalWithJudgment") ? "last" : "other";
+                // A false alarm of axe-core alone is a result of that tool, not an answer of the model.
+                const byAxe = group.columns.every((column) => column === "axe");
+                const counted = byAxe ? "axe" : group.columns.includes("withJudgment") ? "both" : group.columns.includes("experimentalWithJudgment") ? "last" : "other";
                 return (
                   <li key={group.rule}>
                     <h4>
@@ -318,7 +322,7 @@ export function Results({ t }: { t: Content }) {
                           <dd>{marked(text.expects, t.locale)}</dd>
                         </>
                       )}
-                      <dt>{r.act.alarms.labels.answer}</dt>
+                      <dt>{byAxe ? r.act.alarms.labels.result : r.act.alarms.labels.answer}</dt>
                       <dd>{r.act.alarms.answer}</dd>
                       {reasons.length > 0 && (
                         <>

@@ -17,6 +17,11 @@
 //             (`npm run benchmark:operated`). The test pages are copied into public/benchmarks/operated,
 //             so that each result on the site links to the page it was measured on.
 //
+// --act-report  the ACT implementation report that kikori's ACT benchmark writes with --earl
+//               (`node scripts/act-benchmark.mjs --report-only --earl <file>`). It is copied as it is to
+//               public/act-implementation-report.json. W3C downloads it from that address every day,
+//               so the address must not change.
+//
 // Each option is optional; only the files that are given are rewritten.
 import { cpSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
@@ -114,7 +119,7 @@ const example = option("--example");
 if (example) {
   // Which criterion row, which check's finding and which evidence item are shown in full.
   const SAMPLE = { row: "1.4.10", check: "reflow", evidence: "1.3.1" };
-  const STATUSES = ["fail", "review", "needs_judgment", "no_issue_found", "inapplicable", "manual"];
+  const STATUSES = ["fail", "review", "needs_judgment", "no_issue_found", "inapplicable", "not_checked"];
   const load = (name) => read(path.join(example, name));
   const kikori = option("--kikori");
   const out = { generated: new Date().toISOString().slice(0, 10), kikori };
@@ -212,6 +217,17 @@ if (tokens) {
     }
   }
   write("tokens.json", { generated: new Date().toISOString().slice(0, 10), kikori: option("--kikori"), claudeCode: option("--claude-code"), models: [...models], cases });
+}
+
+const actReport = option("--act-report");
+if (actReport) {
+  const text = readFileSync(actReport, "utf8");
+  const report = JSON.parse(text);
+  const assertor = report["@graph"]?.find((node) => node["@type"] === "Assertor");
+  const subjects = report["@graph"]?.filter((node) => node["@type"] === "TestSubject") ?? [];
+  if (!report["@context"] || !assertor?.release?.revision || subjects.length === 0) throw new Error(`${actReport} is not an ACT implementation report`);
+  writeFileSync(new URL("../public/act-implementation-report.json", import.meta.url), text);
+  console.log(`wrote public/act-implementation-report.json (kikori ${assertor.release.revision}, ${subjects.length} test cases)`);
 }
 
 const operated = option("--operated");

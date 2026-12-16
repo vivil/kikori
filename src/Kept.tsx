@@ -30,31 +30,31 @@ function Pairs({ id, caption, columns, rows }: { id: string; caption: string; co
   );
 }
 
-/** How to keep evidence of an audit: the options, what is saved, how the agent reads it, and what to take care with. */
-export function Evidence({ t }: { t: Content }) {
-  const e = t.evidence;
+/** How to keep a record of an audit: the options, what is saved, how the agent reads it, and what to take care with. */
+export function Kept({ t }: { t: Content }) {
+  const e = t.record;
   return (
-    <Layout t={t} place={placeOf(t.locale, "evidence")} current="evidence">
+    <Layout t={t} place={placeOf(t.locale, "record")} current="record">
       <main id="main">
-        <section className="band page-top" aria-labelledby="evidence-title">
+        <section className="band page-top" aria-labelledby="record-title">
           <Container width="xl">
-            <h1 id="evidence-title">{e.title}</h1>
+            <h1 id="record-title">{e.title}</h1>
             <p className="lead">{e.lead}</p>
           </Container>
         </section>
 
-        <section className="band band--sap band--tight" aria-labelledby="evidence-how">
+        <section className="band band--sap band--tight" aria-labelledby="record-how">
           <Container width="xl" className="doc">
-            <h2 id="evidence-how">{e.how.heading}</h2>
+            <h2 id="record-how">{e.how.heading}</h2>
             <p>{withOptions(e.how.body)}</p>
             <CodeBlock code={e.how.code} language="sh" copyable copyLabel={t.hero.copy} copiedLabel={t.hero.copied} />
-            <Pairs id="evidence-options" caption={e.how.options.caption} columns={e.how.options.columns} rows={e.how.options.rows} />
+            <Pairs id="record-options" caption={e.how.options.caption} columns={e.how.options.columns} rows={e.how.options.rows} />
           </Container>
         </section>
 
-        <section className="band" aria-labelledby="evidence-saved">
+        <section className="band" aria-labelledby="record-saved">
           <Container width="xl" className="doc">
-            <h2 id="evidence-saved">{e.saved.heading}</h2>
+            <h2 id="record-saved">{e.saved.heading}</h2>
             <p>{e.saved.lead}</p>
             <dl className="kept">
               {e.saved.items.map((item) => (
@@ -64,29 +64,29 @@ export function Evidence({ t }: { t: Content }) {
                 </div>
               ))}
             </dl>
-            <Pairs id="evidence-shots" caption={e.saved.shots.caption} columns={e.saved.shots.columns} rows={e.saved.shots.rows} />
+            <Pairs id="record-shots" caption={e.saved.shots.caption} columns={e.saved.shots.columns} rows={e.saved.shots.rows} />
           </Container>
         </section>
 
-        <section className="band band--sap" aria-labelledby="evidence-read">
+        <section className="band band--sap" aria-labelledby="record-read">
           <Container width="xl" className="doc">
-            <h2 id="evidence-read">{e.read.heading}</h2>
+            <h2 id="record-read">{e.read.heading}</h2>
             {e.read.body.map((paragraph) => (
               <p key={paragraph}>{paragraph}</p>
             ))}
           </Container>
         </section>
 
-        <section className="band" aria-labelledby="evidence-care">
+        <section className="band" aria-labelledby="record-care">
           <Container width="xl" className="doc">
-            <h2 id="evidence-care">{e.care.heading}</h2>
+            <h2 id="record-care">{e.care.heading}</h2>
             <ul className="notes">
               {e.care.items.map((item) => (
                 <li key={item}>{item}</li>
               ))}
             </ul>
             <p>
-              {e.more.text} <Link href={LINKS.evidence(t.locale)}>{e.more.link}</Link>
+              {e.more.text} <Link href={LINKS.record(t.locale)}>{e.more.link}</Link>
             </p>
           </Container>
         </section>

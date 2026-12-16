@@ -3,7 +3,7 @@ import { Layout, placeOf } from "./App";
 import type { Content, StatusKey } from "./content";
 import example from "./data/example.json";
 
-const STATUSES: StatusKey[] = ["fail", "review", "needs_judgment", "no_issue_found", "inapplicable", "manual"];
+const STATUSES: StatusKey[] = ["fail", "review", "needs_judgment", "no_issue_found", "inapplicable", "not_checked"];
 const json = (value: unknown) => JSON.stringify(value, null, 2);
 
 /** What audit_page and collect_evidence returned for a page that W3C publishes to be tested. */
@@ -195,7 +195,7 @@ export function Example({ t }: { t: Content }) {
         <section className="band band--bark" aria-labelledby="caution-title">
           <Container width="xl">
             <h2 id="caution-title">{e.caution.heading}</h2>
-            <p className="caution caution--wide">{e.caution.body(open, data.counts.after.manual)}</p>
+            <p className="caution caution--wide">{e.caution.body(open, data.counts.after.not_checked)}</p>
             <p className="next">
               <Button as="a" href={`${place.home}results/`} status="neutral" size="lg">
                 {e.next.results}

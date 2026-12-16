@@ -16,9 +16,14 @@ function wantsMarkdown(accept) {
   return markdown > 0 && markdown >= quality("text/html");
 }
 
+// Pages that moved. The page on keeping a record was at /evidence/ until kikori 0.12.0 renamed the option.
+const MOVED = { "/evidence": "/record/", "/ja/evidence": "/ja/record/" };
+
 export async function onRequest(context) {
   const { request, env, next } = context;
   const url = new URL(request.url);
+  const moved = MOVED[url.pathname.replace(/\/(index\.html)?$/, "")];
+  if (moved) return Response.redirect(new URL(moved + url.search, url).href, 301);
   const isPage = url.pathname.endsWith("/") || url.pathname.endsWith("/index.html");
   if (!isPage || (request.method !== "GET" && request.method !== "HEAD")) return next();
 
