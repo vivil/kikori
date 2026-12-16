@@ -1,8 +1,8 @@
 {
-  "generated": "2026-12-14",
-  "kikori": "0.11.0",
+  "generated": "2026-12-15",
+  "kikori": "0.12.0",
   "axeCore": "4.14.1",
-  "testcases": 955,
+  "testcases": 966,
   "rules": 63,
   "expectedFailures": 303,
   "columns": {
@@ -10,11 +10,11 @@
       "found": 166,
       "flagged": 15,
       "missed": 122,
-      "falseAlarms": 0,
-      "precision": 100,
+      "falseAlarms": 1,
+      "precision": 99.4,
       "recall": 54.8,
       "surfaced": 59.7,
-      "consistent": 551
+      "consistent": 562
     },
     "kikori": {
       "found": 190,
@@ -24,17 +24,17 @@
       "precision": 100,
       "recall": 62.7,
       "surfaced": 76.2,
-      "consistent": 668
+      "consistent": 676
     },
     "withJudgment": {
       "found": 245,
       "flagged": 33,
       "missed": 25,
-      "falseAlarms": 2,
-      "precision": 99.2,
+      "falseAlarms": 1,
+      "precision": 99.6,
       "recall": 80.9,
       "surfaced": 91.7,
-      "consistent": 799
+      "consistent": 808
     },
     "experimental": {
       "found": 190,
@@ -44,17 +44,17 @@
       "precision": 100,
       "recall": 62.7,
       "surfaced": 78.9,
-      "consistent": 670
+      "consistent": 678
     },
     "experimentalWithJudgment": {
-      "found": 251,
-      "flagged": 52,
+      "found": 252,
+      "flagged": 51,
       "missed": 0,
-      "falseAlarms": 2,
-      "precision": 99.2,
-      "recall": 82.8,
+      "falseAlarms": 1,
+      "precision": 99.6,
+      "recall": 83.2,
       "surfaced": 100,
-      "consistent": 822
+      "consistent": 830
     }
   },
   "falseAlarms": [
@@ -67,25 +67,24 @@
       "title": "Inapplicable Example 7",
       "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/qt1vmo/4d04a4946e1f06834c89b91f0a765367f9d0d492.html",
       "expected": "inapplicable",
-      "reason": "The image of fireworks over the Eiffel Tower is the only content on the page, yet it is hidden from assistive technology (name null). No adjacent text gives the same information.",
+      "reason": "The fireworks photo is hidden from assistive technology (name null) and conveys content, while no text on the page or containing component gives that information.",
       "columns": [
         "withJudgment",
         "experimentalWithJudgment"
       ]
     },
     {
-      "rule": "b20e66",
-      "name": "Links with identical accessible names have equivalent purpose",
+      "rule": "b5c3f8",
+      "name": "HTML page has lang attribute",
       "criteria": [
-        "2.4.9"
+        "3.1.1"
       ],
-      "title": "Passed Example 8",
-      "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/b20e66/39078d73e0c274100c3518259a3e30fe52ecd3b3.html",
-      "expected": "passed",
-      "reason": "The links' text is the placeholder 'Link text', which says nothing about where they go (index.html, 'My University'), so their destination cannot be determined from the text alone.",
+      "title": "Inapplicable Example 2",
+      "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/b5c3f8/58847c387d3b2cfa7e57c6ed613a8f31569cfd30.xml",
+      "expected": "inapplicable",
+      "reason": null,
       "columns": [
-        "withJudgment",
-        "experimentalWithJudgment"
+        "axe"
       ]
     }
   ]

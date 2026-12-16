@@ -119,7 +119,7 @@ const example = option("--example");
 if (example) {
   // Which criterion row, which check's finding and which evidence item are shown in full.
   const SAMPLE = { row: "1.4.10", check: "reflow", evidence: "1.3.1" };
-  const STATUSES = ["fail", "review", "needs_judgment", "no_issue_found", "inapplicable", "manual"];
+  const STATUSES = ["fail", "review", "needs_judgment", "no_issue_found", "inapplicable", "not_checked"];
   const load = (name) => read(path.join(example, name));
   const kikori = option("--kikori");
   const out = { generated: new Date().toISOString().slice(0, 10), kikori };
