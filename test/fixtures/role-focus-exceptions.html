@@ -31,6 +31,21 @@
   <span id="inner-button" role="button">詳しく見る</span>
 </div>
 
+<!-- 祖先の tabindex が負。スクリプトがフォーカスを置くための入れ物で、中の部品を操作する場所ではない。 -->
+<div id="panel" role="dialog" aria-label="設定" tabindex="-1">
+  <span id="in-panel" role="button">閉じる</span>
+</div>
+
+<!-- 負の tabindex が付いていて、Tab では届かない。スクリプトがフォーカスを移すのかどうかは、分からない。 -->
+<p><span id="minus-one" role="button" tabindex="-1">あとで読む</span></p>
+
+<!-- 矢印キーで移る部品の集まり。1 つだけが Tab で届き、ほかは tabindex="-1" にするのが正しい作り。 -->
+<div id="rove" role="toolbar" aria-label="並べ方">
+  <span id="rove-a" role="button" tabindex="0">新しい順</span>
+  <span id="rove-b" role="button" tabindex="-1">古い順</span>
+  <span id="rove-c" role="button">人気順</span>
+</div>
+
 <!-- 単独で置かれていて、フォーカスできない。 -->
 <p><span id="lone-button" role="button">送信する</span></p>
 </body>

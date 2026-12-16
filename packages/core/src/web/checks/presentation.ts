@@ -709,27 +709,22 @@ function collectStatic(minTarget: number): StaticReport {
 
   // --- 2.5.5 と 2.5.8 の例外 (User Agent Control、Equivalent) ---
   // 作成者のスタイルシートが届かない場所。ブラウザ標準の部品の、もとの大きさを知るのに使う。
+  // Shadow DOM の中には、ページのスタイルシートの規則が届かない。入れ物の指定を all: initial で戻すので、
+  // 継承される指定も届かない。同じ文書の中なので、描画モードと拡大率はページと同じになる。
+  // HTML の文字列を渡さずに DOM の操作だけで作るので、Trusted Types を強制するページでも作れる。
   // undefined はまだ作っていない、null は作れなかった。
-  let reference: Document | null | undefined;
-  let referenceFrame: HTMLIFrameElement | null = null;
-  const referenceDocument = (): Document | null => {
+  let reference: ShadowRoot | null | undefined;
+  let referenceHost: HTMLElement | null = null;
+  const referenceRoot = (): ShadowRoot | null => {
     if (reference !== undefined) return reference;
     reference = null;
     try {
-      const frame = document.createElement("iframe");
-      frame.setAttribute("aria-hidden", "true");
-      frame.tabIndex = -1;
-      frame.style.cssText = "position:fixed;left:-10000px;top:0;width:400px;height:300px;border:0;visibility:hidden";
-      document.documentElement.append(frame);
-      referenceFrame = frame;
-      const doc = frame.contentDocument;
-      if (doc) {
-        // 描画モードをページに合わせる。互換モードでは、部品の大きさの決まり方が変わることがある。
-        doc.open();
-        doc.write(`${document.compatMode === "CSS1Compat" ? "<!doctype html>" : ""}<title></title><body></body>`);
-        doc.close();
-        if (doc.body) reference = doc;
-      }
+      const host = document.createElement("div");
+      host.setAttribute("aria-hidden", "true");
+      host.style.cssText = "all:initial;position:fixed;left:-10000px;top:0;visibility:hidden";
+      document.documentElement.append(host);
+      referenceHost = host;
+      reference = host.attachShadow({ mode: "closed" });
     } catch {
       reference = null;
     }
@@ -755,21 +750,25 @@ function collectStatic(minTarget: number): StaticReport {
     if (!native) return false;
     const own = el.getBoundingClientRect();
     if (own.width <= 0 || own.height <= 0) return false;
-    const doc = referenceDocument();
-    if (!doc) return null;
+    const root = referenceRoot();
+    if (!root) return null;
+    let twin: HTMLElement | null = null;
     try {
       // 選択欄の幅は選択肢の文字で決まるので、選択肢ごと写す。
-      const twin = doc.importNode(el, el instanceof HTMLSelectElement) as HTMLElement;
+      twin = el.cloneNode(el instanceof HTMLSelectElement) as HTMLElement;
       for (const name of twin.getAttributeNames()) if (!SIZE_ATTRIBUTES.includes(name)) twin.removeAttribute(name);
-      doc.body.append(twin);
+      root.append(twin);
       const rect = twin.getBoundingClientRect();
+      // 比べる部品を描けなかったときは、比べられなかったことにする。
+      if (rect.width <= 0 || rect.height <= 0) return null;
       const standard = getComputedStyle(twin);
       const actual = getComputedStyle(el);
       const same = SIZE_STYLES.every((name) => (actual as unknown as Record<string, string>)[name] === (standard as unknown as Record<string, string>)[name]);
-      twin.remove();
       return same && Math.abs(rect.width - own.width) < 1 && Math.abs(rect.height - own.height) < 1;
     } catch {
       return null;
+    } finally {
+      twin?.remove();
     }
   };
   const textOf = (node: Element): string => (node.textContent ?? "").replace(/\s+/g, " ").trim();
@@ -849,35 +848,38 @@ function collectStatic(minTarget: number): StaticReport {
     if (inline) continue;
     smallCandidates.push({ el, rect });
   }
-  // 同じ機能の部品は、ページの後ろにあることもある。すべての部品の位置を集めてから例外を調べる。
-  for (const { el, rect } of smallCandidates) {
-    smallTargets.push({ ...kikori.describe(el), width: Math.round(rect.width), height: Math.round(rect.height), ...exception(el, minTarget) });
-  }
-  smallTargets.sort((a, b) => a.width * a.height - b.width * b.height);
-
-  // 2.5.8: 24 × 24px に届かないターゲットは、中心に置いた直径 24px の円が、ほかのターゲットにも、
-  // ほかの小さいターゲットの円にも重ならなければ、間隔による例外として認められる。
-  const MIN = 24;
-  const undersized = placed.filter(({ rect }) => rect.width < MIN || rect.height < MIN);
-  const center = (rect: DOMRect): { x: number; y: number } => ({ x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 });
   const crowdedTargets: SmallTarget[] = [];
-  for (const target of undersized) {
-    const c = center(target.rect);
-    const crowded = placed.some((other) => {
-      if (other.el === target.el || other.el.contains(target.el) || target.el.contains(other.el)) return false;
-      if (other.rect.width < MIN || other.rect.height < MIN) {
-        const o = center(other.rect);
-        return Math.hypot(c.x - o.x, c.y - o.y) < MIN;
-      }
-      const dx = Math.max(other.rect.left - c.x, 0, c.x - other.rect.right);
-      const dy = Math.max(other.rect.top - c.y, 0, c.y - other.rect.bottom);
-      return Math.hypot(dx, dy) < MIN / 2;
-    });
-    if (crowded) crowdedTargets.push({ ...kikori.describe(target.el), width: Math.round(target.rect.width), height: Math.round(target.rect.height), ...exception(target.el, MIN) });
+  // 例外を調べる間だけ、比べるための入れ物がページにある。途中で失敗しても、finally で必ず外す。
+  try {
+    // 同じ機能の部品は、ページの後ろにあることもある。すべての部品の位置を集めてから例外を調べる。
+    for (const { el, rect } of smallCandidates) {
+      smallTargets.push({ ...kikori.describe(el), width: Math.round(rect.width), height: Math.round(rect.height), ...exception(el, minTarget) });
+    }
+    smallTargets.sort((a, b) => a.width * a.height - b.width * b.height);
+
+    // 2.5.8: 24 × 24px に届かないターゲットは、中心に置いた直径 24px の円が、ほかのターゲットにも、
+    // ほかの小さいターゲットの円にも重ならなければ、間隔による例外として認められる。
+    const MIN = 24;
+    const undersized = placed.filter(({ rect }) => rect.width < MIN || rect.height < MIN);
+    const center = (rect: DOMRect): { x: number; y: number } => ({ x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 });
+    for (const target of undersized) {
+      const c = center(target.rect);
+      const crowded = placed.some((other) => {
+        if (other.el === target.el || other.el.contains(target.el) || target.el.contains(other.el)) return false;
+        if (other.rect.width < MIN || other.rect.height < MIN) {
+          const o = center(other.rect);
+          return Math.hypot(c.x - o.x, c.y - o.y) < MIN;
+        }
+        const dx = Math.max(other.rect.left - c.x, 0, c.x - other.rect.right);
+        const dy = Math.max(other.rect.top - c.y, 0, c.y - other.rect.bottom);
+        return Math.hypot(dx, dy) < MIN / 2;
+      });
+      if (crowded) crowdedTargets.push({ ...kikori.describe(target.el), width: Math.round(target.rect.width), height: Math.round(target.rect.height), ...exception(target.el, MIN) });
+    }
+    crowdedTargets.sort((a, b) => a.width * a.height - b.width * b.height);
+  } finally {
+    (referenceHost as HTMLElement | null)?.remove();
   }
-  crowdedTargets.sort((a, b) => a.width * a.height - b.width * b.height);
-  // もとの大きさを比べるために足した iframe を、ページから外す。
-  (referenceFrame as HTMLIFrameElement | null)?.remove();
 
   const textBlocks: TextBlock[] = [];
   for (const el of document.body.querySelectorAll("p, li, dd, blockquote")) {

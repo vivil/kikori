@@ -47,9 +47,11 @@ test("2.5.8: 同じ機能の部品がないものは、これまでどおり不�
   assert.deepEqual(of(result, "2.5.5", "#alone-a").map(({ severity }) => severity), ["fail"]);
 });
 
-test("2.5.8: 例外を調べるために足した iframe を、ページに残さない", async () => {
-  const result = await checkPresentation({ url: fixture("target-exceptions.html") });
-  assert.ok(!result.findings.some((f) => /iframe/.test(f.selector ?? "")));
+test("2.5.8: Trusted Types を強制するページでも、大きさを変えたかどうかを比べられる", async () => {
+  const result = await checkPresentation({ url: fixture("target-trusted-types.html") });
+  // 比べられなければ、どちらも要確認になる。小さくしたほうが不適合のままなら、比べられている。
+  assert.deepEqual(of(result, "2.5.8", "#plain-a").map(({ severity, doubt }) => [severity, doubt]), [["review", "user-agent-control"]]);
+  assert.deepEqual(of(result, "2.5.8", "#shrunk-a").map(({ severity }) => severity), ["fail"]);
 });
 
 test("2.1.1: aria-activedescendant で示される項目は、フォーカスできなくても指摘しない", async () => {
@@ -70,4 +72,23 @@ test("2.1.1: フォーカスできる祖先の中にある role は、不適合�
 test("2.1.1: 単独で置かれた、フォーカスできない role は、これまでどおり不適合にする", async () => {
   const result = await checkKeyboardFocus({ url: fixture("role-focus-exceptions.html") });
   assert.deepEqual(of(result, "2.1.1", "#lone-button").map(({ severity }) => severity), ["fail"]);
+});
+
+test("2.1.1: tabindex が負の祖先は、フォーカスできる祖先として数えない", async () => {
+  const result = await checkKeyboardFocus({ url: fixture("role-focus-exceptions.html") });
+  // ダイアログの入れ物のように、スクリプトがフォーカスを置くだけの祖先。中の部品は、これまでどおり不適合。
+  assert.deepEqual(of(result, "2.1.1", "#in-panel").map(({ severity }) => severity), ["fail"]);
+});
+
+test("2.1.1: 負の tabindex が付いた role は、Tab で届かないので要確認にする", async () => {
+  const result = await checkKeyboardFocus({ url: fixture("role-focus-exceptions.html") });
+  assert.deepEqual(of(result, "2.1.1", "#minus-one").map(({ severity, doubt }) => [severity, doubt]), [["review", "negative-tabindex"]]);
+});
+
+test("2.1.1: 矢印キーで移る部品の集まりでは、負の tabindex の項目を指摘しない", async () => {
+  const result = await checkKeyboardFocus({ url: fixture("role-focus-exceptions.html") });
+  assert.deepEqual(of(result, "2.1.1", "#rove-a"), []);
+  assert.deepEqual(of(result, "2.1.1", "#rove-b"), []);
+  // tabindex のない項目は、スクリプトからもフォーカスできないので、不適合のまま。
+  assert.deepEqual(of(result, "2.1.1", "#rove-c").map(({ severity }) => severity), ["fail"]);
 });
