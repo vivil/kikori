@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Sign up</title>
+<style>
+.msg { display: none; color: #b00020; }
+.field.has-error .msg { display: block; }
+.field.has-error input { border-color: #b00020; }
+form.invalid .msg { display: block; }
+</style>
+</head>
+<body>
+<main>
+<h1>Sign up</h1>
+<form id="wrapper" novalidate>
+  <div class="field"><label for="email">Email</label> <input id="email" type="email" aria-describedby="email-error"><p class="msg" id="email-error">Enter an email address like name@example.com</p></div>
+  <button>Send</button>
+</form>
+<form id="whole" novalidate>
+  <div><label for="code">Code</label> <input id="code" type="text" aria-describedby="code-error"><p class="msg" id="code-error">Enter the six-digit code from the letter</p></div>
+  <button>Check</button>
+</form>
+</main>
+<script>
+  document.getElementById("wrapper").addEventListener("submit", (event) => {
+    event.preventDefault();
+    const input = document.getElementById("email");
+    if (!input.value || !input.value.includes("@")) {
+      input.closest(".field").classList.add("has-error");
+      input.setAttribute("aria-invalid", "true");
+      input.focus();
+    }
+  });
+  document.getElementById("whole").addEventListener("submit", (event) => {
+    event.preventDefault();
+    const input = document.getElementById("code");
+    if (!/^\d{6}$/.test(input.value)) {
+      event.currentTarget.classList.add("invalid");
+      input.setAttribute("aria-invalid", "true");
+      input.focus();
+    }
+  });
+</script>
+</body>
+</html>

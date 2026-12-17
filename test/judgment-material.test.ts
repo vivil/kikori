@@ -268,7 +268,7 @@ test("判断材料: 見出しとラベルの文字に、中の画像の代替テ
 
   // 画像のない見出しとラベルだけのページでは、材料の形は変わらない。
   const plain = await collectEvidence({ url: `${origin}/plain-headings`, criteria: ["2.4.6"], screenshot: false });
-  assert.deepEqual(Object.keys(plain.items[0]!.evidence), ["headings", "labels"]);
+  assert.deepEqual(Object.keys(plain.items[0]!.evidence), ["headings", "headingsTotal", "headingsTruncated", "labels", "labelsTotal", "labelsTruncated"]);
   assert.deepEqual((plain.items[0]!.evidence.headings as Heading[]).map(({ evidenceId: _id, selector: _selector, following: _following, ...rest }) => rest), [{ level: "1", text: "Plain" }]);
 });
 
