@@ -169,7 +169,6 @@ export function analyseFrames(frames: Bitmap[], cycleMs: number, scale = 1, cycl
     if (high[i]! - low[i]! >= MIN_SWING && low[i]! < DARK_SIDE_MAX) flashing.push(i);
     if (saturated[i] === 1 && redHigh[i]! - redLow[i]! > 20) redFlashing.push(i);
   }
-  const mean = (values: Float32Array, of: number[]): number => of.reduce((sum, i) => sum + values[i]!, 0) / of.length;
   // 1 秒のどの区間にも、1 秒に入る周期の数ぶんの明滅しか入らない。繰り返しの回数が決まっていれば、全体の回数より多くは入らない。
   // 200 ミリ秒の周期で 3 回だけ明滅するものは、全体で 3 回なので、1 秒に 3 回を超えない。
   const perSecond = (perCycle: number): number => Math.round(Math.min((perCycle * 1000) / cycleMs, perCycle * cycles) * 10) / 10;
@@ -177,27 +176,86 @@ export function analyseFrames(frames: Bitmap[], cycleMs: number, scale = 1, cycl
   // 視野 10 度にあたる範囲。画像の画素で数える。
   const windowWidth = Math.floor(341 * scale);
   const windowHeight = Math.floor(256 * scale);
-  const areaOf = (of: number[]): number => {
+
+  // 明滅の回数は、BLOCK 画素四方のますごとに数える (analyseSamples と同じ大きさのます)。
+  // 画像全体の平均で数えると、速く明滅する小さい部分と、ゆっくり変わる広い部分が混ざり、
+  // 小さい部分の回数と広い部分の面積を組み合わせて、閾値を超えたと見誤る。
+  // そこで、1 秒に 3 回を超えて明滅するますだけを集め、その面積を視野 10 度の範囲ごとに数える。
+  const blocksAcross = Math.ceil(first.width / BLOCK);
+  const blocks = blocksAcross * Math.ceil(first.height / BLOCK);
+  const blockIndex = new Int32Array(pixels);
+  for (let i = 0; i < pixels; i++) blockIndex[i] = Math.floor(Math.floor(i / first.width) / BLOCK) * blocksAcross + Math.floor((i % first.width) / BLOCK);
+  const blockOf = (i: number): number => blockIndex[i]!;
+  /** 明滅している画素について、ますごとの明滅の回数 (1 秒あたり) と、ますの平均の値の幅を求める。 */
+  const perBlock = (of: number[], values: Float32Array[], floor: number): { rate: Float64Array; swing: Float64Array; members: Int32Array } => {
+    const members = new Int32Array(blocks);
+    for (const i of of) members[blockOf(i)]!++;
+    const series = values.map((frame) => {
+      const sums = new Float32Array(blocks);
+      for (const i of of) sums[blockOf(i)]! += frame[i]!;
+      return sums;
+    });
+    // 回数は 1 秒あたりの小数 (3.3 など) なので、丸めの誤差が出ないよう 64 ビットで持つ。
+    const rate = new Float64Array(blocks);
+    const swing = new Float64Array(blocks);
+    for (let block = 0; block < blocks; block++) {
+      const count = members[block]!;
+      if (count === 0) continue;
+      const means = series.map((sums) => sums[block]! / count);
+      rate[block] = perSecond(countFlashes(means, floor));
+      swing[block] = Math.max(...means) - Math.min(...means);
+    }
+    return { rate, swing, members };
+  };
+  /** 条件に合うますの、明滅している画素が最も多い範囲の面積 (CSS px の 2 乗) */
+  const areaOf = (of: number[], keep: (block: number) => boolean): number => {
     const mask = new Uint8Array(pixels);
-    for (const i of of) mask[i] = 1;
-    return toCss(densestWindow(mask, first.width, first.height, windowWidth, windowHeight));
+    let any = false;
+    for (const i of of) {
+      if (!keep(blockOf(i))) continue;
+      mask[i] = 1;
+      any = true;
+    }
+    return any ? toCss(densestWindow(mask, first.width, first.height, windowWidth, windowHeight)) : 0;
+  };
+  /** 条件に合うますのうち、最も多い回数と、画素の数で重みをつけた値の幅の平均 */
+  const summary = (measured: { rate: Float64Array; swing: Float64Array; members: Int32Array }, keep: (block: number) => boolean): { flashesPerSecond: number; swing: number } => {
+    let most = 0;
+    let swing = 0;
+    let weight = 0;
+    for (let block = 0; block < blocks; block++) {
+      const count = measured.members[block]!;
+      if (count === 0 || !keep(block)) continue;
+      most = Math.max(most, measured.rate[block]!);
+      swing += measured.swing[block]! * count;
+      weight += count;
+    }
+    return { flashesPerSecond: most, swing: weight > 0 ? swing / weight : 0 };
   };
 
-  let general = { flashesPerSecond: 0, areaPx: 0, swing: 0 };
+  // 閾値を超えるますと、余裕をもって超えるます。余裕は、回数が 3.5 回以上、明るさの差が下限の 2 倍以上。
+  let general = { flashesPerSecond: 0, areaPx: 0, swing: 0, sureAreaPx: 0 };
   if (flashing.length > 0) {
-    const series = lums.map((values) => mean(values, flashing));
-    general = { flashesPerSecond: perSecond(countFlashes(series, 0.02)), areaPx: areaOf(flashing), swing: Math.max(...series) - Math.min(...series) };
+    const measured = perBlock(flashing, lums, 0.02);
+    const over = (block: number): boolean => measured.rate[block]! > 3;
+    const sure = (block: number): boolean => measured.rate[block]! >= 3.5 && measured.swing[block]! >= MIN_SWING * 2;
+    const areaPx = areaOf(flashing, over);
+    // 閾値を超えるますがなければ、明滅しているますの中で、最も多い回数を示す。
+    const shown = summary(measured, areaPx > 0 ? over : () => true);
+    general = { ...shown, areaPx, sureAreaPx: areaOf(flashing, sure) };
   }
   let red = { flashesPerSecond: 0, areaPx: 0 };
   if (redFlashing.length > 0) {
-    const series = reds.map((values) => mean(values, redFlashing));
-    red = { flashesPerSecond: perSecond(countFlashes(series, 4)), areaPx: areaOf(redFlashing) };
+    const measured = perBlock(redFlashing, reds, 4);
+    const over = (block: number): boolean => measured.rate[block]! > 3;
+    const areaPx = areaOf(redFlashing, over);
+    red = { flashesPerSecond: summary(measured, areaPx > 0 ? over : () => true).flashesPerSecond, areaPx };
   }
-  const generalOver = general.flashesPerSecond > 3 && general.areaPx >= SAFE_AREA_PX;
-  const redOver = red.flashesPerSecond > 3 && red.areaPx >= SAFE_AREA_PX;
+  const generalOver = general.areaPx >= SAFE_AREA_PX;
+  const redOver = red.areaPx >= SAFE_AREA_PX;
   const verdict: FlashVerdict =
-    // 余裕をもって超えるときだけ、不適合とする。閾値のあたりは、測定だけでは決めない。
-    generalOver && general.flashesPerSecond >= 3.5 && general.areaPx >= SAFE_AREA_PX * 2 && general.swing >= MIN_SWING * 2
+    // 余裕をもって超えるときだけ、不適合とする。余裕をもって超えるますだけで、面積が閾値の 2 倍に届くこと。閾値のあたりは、測定だけでは決めない。
+    general.sureAreaPx >= SAFE_AREA_PX * 2
       ? "fail"
       : // 赤の閃光は、明るさの閃光ほど確かめられていないので、要確認にとどめる。
         generalOver || redOver
