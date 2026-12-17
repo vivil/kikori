@@ -47,7 +47,7 @@ const MAX_EVENTS = 10;
 
 declare global {
   interface Window {
-    __kikoriNotices?: { found: { detail: string; selector: string }[]; seen: Set<Element> };
+    __kikoriNotices?: { found: { detail: string; selector: string }[]; seen: { el: Element; text: string }[] };
   }
 }
 
@@ -156,17 +156,19 @@ function watchNotices(): void {
   const kikori = window.__kikori;
   const TIMEOUT =
     /time(d)?\s?out|session|expire|inactiv|logged out|log you out|ran out|run(s)? out|time('s| is) up|time left|time remaining|\d+\s*(seconds?|minutes?|secs?|mins?)\s*(left|remaining)|will be released|be released in|extend (my |your )?(time|session)|タイムアウト|セッション|有効期限|時間切れ|一定時間|自動的にログアウト|操作がない|残り時間|残り\s*\d+\s*(秒|分)|解放されます|時間を延長/i;
-  const state: NonNullable<Window["__kikoriNotices"]> = { found: [], seen: new Set() };
+  const state: NonNullable<Window["__kikoriNotices"]> = { found: [], seen: [] };
   const consider = (el: Element): void => {
-    if (state.seen.has(el) || !el.isConnected || !kikori.isVisible(el)) return;
+    if (!el.isConnected || !kikori.isVisible(el)) return;
     const text = (el.textContent ?? "").replace(/\s+/g, " ").trim();
     if (text.length === 0) return;
     // 知らせとして現れる要素 (ダイアログと role="alert") は、文面を問わず記録する。それ以外は、時間切れを知らせる文面だけを記録する。
     const dialog = el.matches('dialog[open], [role="dialog"], [role="alertdialog"], [role="alert"]');
     if (!dialog && !(text.length <= 300 && TIMEOUT.test(text))) return;
-    // 同じ知らせを、外側と内側の要素で二重に数えない。
-    for (const seen of state.seen) if (seen.contains(el) || el.contains(seen)) return;
-    state.seen.add(el);
+    // 同じ知らせを、外側と内側の要素で二重に数えない。同じ要素でも、文面が変われば別の知らせとして記録する。
+    // ライブリージョンは、同じ要素に予告と時間切れを続けて出すことがある。カウントダウンのように数だけが変わるものは、同じ知らせとする。
+    const gist = text.replace(/\d+/g, "#");
+    for (const seen of state.seen) if ((seen.el.contains(el) || el.contains(seen.el)) && (seen.text.includes(gist) || gist.includes(seen.text))) return;
+    state.seen.push({ el, text: gist });
     state.found.push({ detail: text.slice(0, 200), selector: kikori.selector(el) });
   };
   new MutationObserver((records) => {

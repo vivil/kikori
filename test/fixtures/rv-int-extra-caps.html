@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>要確認の候補が多いページ</title>
+</head>
+<body>
+<main>
+  <h1>要確認の候補が多いページ</h1>
+  <p>この文章は書き換わりません。</p>
+  <!-- どのセルにも結び付かない見出しセルを持つ表が 6 つ。 -->
+  <div role="table" aria-label="表 1"><div role="row"><span role="columnheader">見出し 1</span></div></div>
+  <div role="table" aria-label="表 2"><div role="row"><span role="columnheader">見出し 2</span></div></div>
+  <div role="table" aria-label="表 3"><div role="row"><span role="columnheader">見出し 3</span></div></div>
+  <div role="table" aria-label="表 4"><div role="row"><span role="columnheader">見出し 4</span></div></div>
+  <div role="table" aria-label="表 5"><div role="row"><span role="columnheader">見出し 5</span></div></div>
+  <div role="table" aria-label="表 6"><div role="row"><span role="columnheader">見出し 6</span></div></div>
+  <!-- tabindex が負で、中にボタンがある iframe が 6 つ。 -->
+  <iframe tabindex="-1" title="操作 1" srcdoc="<button>押す 1</button>"></iframe>
+  <iframe tabindex="-1" title="操作 2" srcdoc="<button>押す 2</button>"></iframe>
+  <iframe tabindex="-1" title="操作 3" srcdoc="<button>押す 3</button>"></iframe>
+  <iframe tabindex="-1" title="操作 4" srcdoc="<button>押す 4</button>"></iframe>
+  <iframe tabindex="-1" title="操作 5" srcdoc="<button>押す 5</button>"></iframe>
+  <iframe tabindex="-1" title="操作 6" srcdoc="<button>押す 6</button>"></iframe>
+  <!-- 同じ名前で中身の違う iframe の組が 6 つ。 -->
+  <iframe title="地図 1" srcdoc="<p>東の地図 1</p>"></iframe><iframe title="地図 1" srcdoc="<p>西の地図 1</p>"></iframe>
+  <iframe title="地図 2" srcdoc="<p>東の地図 2</p>"></iframe><iframe title="地図 2" srcdoc="<p>西の地図 2</p>"></iframe>
+  <iframe title="地図 3" srcdoc="<p>東の地図 3</p>"></iframe><iframe title="地図 3" srcdoc="<p>西の地図 3</p>"></iframe>
+  <iframe title="地図 4" srcdoc="<p>東の地図 4</p>"></iframe><iframe title="地図 4" srcdoc="<p>西の地図 4</p>"></iframe>
+  <iframe title="地図 5" srcdoc="<p>東の地図 5</p>"></iframe><iframe title="地図 5" srcdoc="<p>西の地図 5</p>"></iframe>
+  <iframe title="地図 6" srcdoc="<p>東の地図 6</p>"></iframe><iframe title="地図 6" srcdoc="<p>西の地図 6</p>"></iframe>
+  <!-- 書き換わり続ける文字が 6 か所。 -->
+  <p>値 1: <span class="tick">0</span></p>
+  <p>値 2: <span class="tick">0</span></p>
+  <p>値 3: <span class="tick">0</span></p>
+  <p>値 4: <span class="tick">0</span></p>
+  <p>値 5: <span class="tick">0</span></p>
+  <p>値 6: <span class="tick">0</span></p>
+</main>
+<script>
+  let n = 0;
+  setInterval(() => { n++; for (const el of document.querySelectorAll(".tick")) el.textContent = String(n); }, 400);
+</script>
+</body>
+</html>
