@@ -130,11 +130,14 @@ test("--allow-host: 画像の転送が許可していないホストへ向かう
   );
 });
 
-test("ページから SharedWorker と RTCPeerConnection を取り除く", async () => {
+test("ページから SharedWorker、RTCPeerConnection、WebTransport を取り除く", async () => {
   const seen = await withPage({ url: `${base}/au-net-redirect-image.html`, viewport: { width: 800, height: 600 } }, (page) =>
-    page.evaluate(() => [typeof window.SharedWorker, typeof window.RTCPeerConnection, typeof (window as unknown as Record<string, unknown>).webkitRTCPeerConnection]),
+    page.evaluate(() => {
+      const scope = window as unknown as Record<string, unknown>;
+      return [typeof scope.SharedWorker, typeof scope.RTCPeerConnection, typeof scope.webkitRTCPeerConnection, typeof scope.WebTransport];
+    }),
   );
-  assert.deepEqual(seen, ["undefined", "undefined", "undefined"]);
+  assert.deepEqual(seen, ["undefined", "undefined", "undefined", "undefined"]);
 });
 
 test("通信の凍結: 凍結のあとは、SharedWorker と worker の要求も、worker が新しく開く WebSocket も、開いてよいホストへ届かない", async () => {

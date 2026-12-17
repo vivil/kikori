@@ -853,10 +853,10 @@ export function retryFailedCaptures(page: Pick<Page, "screenshot" | "waitForTime
 /**
  * route を通らずに通信を始める API を、ページから取り除く。
  * SharedWorker の要求は Playwright の route を通らず、RTCPeerConnection は STUN の要求を UDP で直接送る。
- * どちらも、開いてよいホストの制限と通信の凍結をすり抜ける。
+ * WebTransport は HTTP/3 (QUIC) で、やはり route を通らない。どれも、開いてよいホストの制限と通信の凍結をすり抜ける。
  */
 function removeUnroutedApis(): void {
-  for (const name of ["SharedWorker", "RTCPeerConnection", "webkitRTCPeerConnection"]) {
+  for (const name of ["SharedWorker", "RTCPeerConnection", "webkitRTCPeerConnection", "WebTransport"]) {
     try {
       delete (window as unknown as Record<string, unknown>)[name];
     } catch {
@@ -967,8 +967,11 @@ export async function withPage<T>(
     let blockedTop: URL | undefined;
     const sockets: WebSocketRoute[] = [];
     let page!: Page;
-    /** 転送の傍受で、送る前に止めた読み込みの URL。下の見張りが、送られた転送と取り違えないようにする。 */
-    const stoppedHops = new Set<string>();
+    /**
+     * 転送の傍受で、送る前に止めた読み込みの URL と、その回数。下の見張りが、送られた転送と取り違えないようにする。
+     * 止めた回数だけ見逃す。同じ URL へのほかの転送が本当に送られたときは、見逃さない。
+     */
+    const stoppedHops = new Map<string, number>();
     /** 新しく開いたウィンドウ */
     const popups: { url: string; method: string; fromRequest: boolean }[] = [];
     /** ウィンドウより先に届いた、新しいウィンドウの最初の読み込みの URL */
@@ -1117,7 +1120,7 @@ export async function withPage<T>(
         if (resourceAllowed(target)) return go();
         // 転送の先へは送らずに止める。直接止めた読み込みと同じく、補足に書くだけにする。
         blockedResources.add(target.protocol === "file:" ? target.pathname : target.host);
-        stoppedHops.add(event.request.url);
+        stoppedHops.set(event.request.url, (stoppedHops.get(event.request.url) ?? 0) + 1);
         return stop();
       }
       const child = event.frameId !== mainFrameId;
@@ -1148,7 +1151,13 @@ export async function withPage<T>(
         return;
       }
       // 上の傍受で止めたものは、送られていない。それ以外は送られたので、結果を返さない。
-      if (!resourceAllowed(target) && !stoppedHops.has(request.url())) violation ??= redirectedLoad(target);
+      if (resourceAllowed(target)) return;
+      const stopped = stoppedHops.get(request.url()) ?? 0;
+      if (stopped > 0) {
+        stoppedHops.set(request.url(), stopped - 1);
+        return;
+      }
+      violation ??= redirectedLoad(target);
     });
     // 最上位のフレームが表示している文書の、HTTP の状態。読み込みのあとにページが自分から移ったときも、移った先の状態を覚える。
     // 転送と中身のない応答では、文書は替わらないので数えない。応答が届いたあと、文書が替わったところで、その応答の状態にする。
