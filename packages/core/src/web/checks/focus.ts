@@ -1178,8 +1178,16 @@ function recordFocusin(): void {
       const target = event.target as Element;
       log.push(target);
       if (target instanceof Element) {
-        const rect = target.getBoundingClientRect();
-        boxes.set(target, { x: rect.x + window.scrollX, y: rect.y + window.scrollY, width: rect.width, height: rect.height });
+        // getBoundingClientRect は、ページが位置を測られたことに反応する作り (測られると動くスライドなど) で置き換えていることがある。
+        // フォーカスを受けた瞬間に測ってページの動きを変えないよう、getClientRects の箱を合わせて求める。
+        const rects = Array.from(target.getClientRects());
+        if (rects.length > 0) {
+          const left = Math.min(...rects.map((r) => r.left));
+          const top = Math.min(...rects.map((r) => r.top));
+          const width = Math.max(...rects.map((r) => r.right)) - left;
+          const height = Math.max(...rects.map((r) => r.bottom)) - top;
+          boxes.set(target, { x: left + window.scrollX, y: top + window.scrollY, width, height });
+        }
       }
     },
     true,
@@ -1327,8 +1335,12 @@ function describeFocusJump(): FocusJump | null {
     const ATTRIBUTES = ["role", "type", "name", "href", "aria-label", "aria-labelledby", "value"];
     const alike = first.tagName === active.tagName && text(first) === text(active) && ATTRIBUTES.every((name) => first.getAttribute(name) === active.getAttribute(name));
     const before = window.__kikoriFocusBoxes?.get(first);
-    const rect = active.getBoundingClientRect();
-    const near = before !== undefined && Math.abs(before.x - (rect.x + window.scrollX)) <= 2 && Math.abs(before.y - (rect.y + window.scrollY)) <= 2 && Math.abs(before.width - rect.width) <= 2 && Math.abs(before.height - rect.height) <= 2;
+    // 記録した箱と同じく、getClientRects の箱を合わせて比べる。
+    const rects = Array.from(active.getClientRects());
+    const left = rects.length > 0 ? Math.min(...rects.map((r) => r.left)) : 0;
+    const top = rects.length > 0 ? Math.min(...rects.map((r) => r.top)) : 0;
+    const rect = { x: left, y: top, width: rects.length > 0 ? Math.max(...rects.map((r) => r.right)) - left : 0, height: rects.length > 0 ? Math.max(...rects.map((r) => r.bottom)) - top : 0 };
+    const near = before !== undefined && rects.length > 0 && Math.abs(before.x - (rect.x + window.scrollX)) <= 2 && Math.abs(before.y - (rect.y + window.scrollY)) <= 2 && Math.abs(before.width - rect.width) <= 2 && Math.abs(before.height - rect.height) <= 2;
     replacement = !alike ? "different" : near ? "same" : "similar";
     if (replacement === "same") return null;
   }
