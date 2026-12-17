@@ -224,7 +224,7 @@ async function openOne(page: Page, widget: Widget, options: { frozen: boolean; k
     }
     return route.fallback();
   });
-  if (options.frozen) freezeNetwork(page);
+  if (options.frozen) await freezeNetwork(page);
   // ログイン状態がなくても、開いている WebSocket は、押した操作をサーバーへ伝えうる。GET 以外の要求と同じく、押す前に閉じる。
   // 通信の全体は止めない。開いたときに GET で読み込む内容は、現れるようにする。
   else await closeWebSockets(page);

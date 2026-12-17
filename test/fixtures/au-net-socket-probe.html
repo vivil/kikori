@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="en">
+<title>Socket on input</title>
+<p>Each key, hover and timer is sent to the server.</p>
+<button type="button" id="item">Item</button>
+<a href="#top" class="spin">Spin</a>
+<style>.spin:hover { transition: transform 1s; transform: rotate(90deg); }</style>
+<script>
+  window.socket = new WebSocket("ws://" + location.host + "/socket");
+  const send = (what) => {
+    if (window.socket.readyState === 1) window.socket.send(what);
+  };
+  document.addEventListener("keydown", (event) => send("key " + event.key));
+  document.addEventListener("mouseover", () => send("hover"));
+  setTimeout(() => send("timer"), 30000);
+</script>
+</html>

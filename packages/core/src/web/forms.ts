@@ -132,7 +132,7 @@ export async function probeForms(options: Omit<PageOptions, "viewport"> & { view
 
 async function attemptOn(page: Page, plan: FormPlan, attempt: Attempt): Promise<FormAttempt> {
   // 以後、このページからの通信はすべて止まる。送信の要求も、検証のための問い合わせも外に出ない。
-  freezeNetwork(page);
+  await freezeNetwork(page);
   let navigated = false;
   page.on("request", (request) => {
     if (request.isNavigationRequest() && isMainFrameRequest(page, request)) navigated = true;

@@ -1,0 +1,14 @@
+<!doctype html>
+<html lang="en">
+<title>Frozen page</title>
+<p>Workers that write after the network is frozen.</p>
+<script>
+  // 凍結の前に開いておき、凍結のあとで書き込ませる。
+  window.shared = typeof SharedWorker === "function" ? new SharedWorker("/au-shared-post.js") : null;
+  window.worker = new Worker("/au-worker-later.js");
+  window.write = () => {
+    window.shared?.port.postMessage("go");
+    window.worker.postMessage("go");
+  };
+</script>
+</html>

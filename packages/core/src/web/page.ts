@@ -275,10 +275,11 @@ export function isNetworkFrozen(page: Page): boolean {
 /**
  * このページからの通信を凍結する。以後、すべての要求が止まり、開いている WebSocket も閉じる。
  * ログイン済みの状態で操作を試すとき、本人の権限で何かが実行されるのを防ぐために使う。元には戻せない。
+ * 待ち終えたときには、WebSocket は閉じている。
  */
-export function freezeNetwork(page: Page): void {
+export async function freezeNetwork(page: Page): Promise<void> {
   frozen.add(page);
-  void closeWebSockets(page, "frozen");
+  await closeWebSockets(page, "frozen");
 }
 
 /**
@@ -286,12 +287,28 @@ export function freezeNetwork(page: Page): void {
  * WebSocket のメッセージは、GET 以外の要求と同じく、サーバー側のデータを変えうる。部品を押して試す前に使う。
  */
 export async function closeWebSockets(page: Page, reason = "closed"): Promise<void> {
+  const first = !socketsClosed.has(page);
   socketsClosed.add(page);
-  await Promise.all(
-    (socketsOf.get(page) ?? []).map((socket) =>
+  // worker の中の WebSocket は、Playwright の routeWebSocket を通らない。worker からは、新しい WebSocket を開けないようにする。
+  // これから作られる worker では、その worker の最初のスクリプトが先に動くことがあり、そこで開いた WebSocket は止められない。
+  if (first) page.on("worker", (worker) => void worker.evaluate(withoutWebSocket).catch(() => undefined));
+  await Promise.all([
+    ...(socketsOf.get(page) ?? []).map((socket) =>
       socket.close({ code: 1001, reason }).catch(() => undefined),
     ),
-  );
+    ...page.workers().map((worker) => worker.evaluate(withoutWebSocket).catch(() => undefined)),
+  ]);
+}
+
+/** worker の中で、WebSocket を使えなくする。すでに開いている WebSocket は、閉じられない。 */
+function withoutWebSocket(): void {
+  const scope = globalThis as unknown as Record<string, unknown>;
+  try {
+    delete scope.WebSocket;
+  } catch {
+    // 消せないときは、下で上書きする。
+  }
+  if (typeof scope.WebSocket === "function") scope.WebSocket = undefined;
 }
 
 /** 最上位のフレームの移動で、まだ応答が届いていないもの。ページごとに 1 つ覚える。 */
@@ -834,6 +851,21 @@ export function retryFailedCaptures(page: Pick<Page, "screenshot" | "waitForTime
 }
 
 /**
+ * route を通らずに通信を始める API を、ページから取り除く。
+ * SharedWorker の要求は Playwright の route を通らず、RTCPeerConnection は STUN の要求を UDP で直接送る。
+ * どちらも、開いてよいホストの制限と通信の凍結をすり抜ける。
+ */
+function removeUnroutedApis(): void {
+  for (const name of ["SharedWorker", "RTCPeerConnection", "webkitRTCPeerConnection"]) {
+    try {
+      delete (window as unknown as Record<string, unknown>)[name];
+    } catch {
+      // 消せないときは、そのままにする。
+    }
+  }
+}
+
+/**
  * ページを開いて検査関数を実行する。呼び出しごとにブラウザを開いて閉じるので、
  * 検査どうしが Cookie やフォーカス状態を引き継ぐことはない。
  */
@@ -866,6 +898,7 @@ export async function withPage<T>(
       // ログイン済みの状態を読み込む。開いてよいホストに属さない Cookie は、持ち込まない。
       ...(storageState ? { storageState } : {}),
     });
+    await context.addInitScript(removeUnroutedApis);
     // 時間の上限を過ぎたら、ブラウザの文脈を閉じて、検査を止める。止まっていた問い合わせは、閉じたことで失敗して返る。
     const closing = context;
     watchdog = setTimeout(() => {
@@ -934,6 +967,8 @@ export async function withPage<T>(
     let blockedTop: URL | undefined;
     const sockets: WebSocketRoute[] = [];
     let page!: Page;
+    /** 転送の傍受で、送る前に止めた読み込みの URL。下の見張りが、送られた転送と取り違えないようにする。 */
+    const stoppedHops = new Set<string>();
     /** 新しく開いたウィンドウ */
     const popups: { url: string; method: string; fromRequest: boolean }[] = [];
     /** ウィンドウより先に届いた、新しいウィンドウの最初の読み込みの URL */
@@ -1080,7 +1115,9 @@ export async function withPage<T>(
       }
       if (event.resourceType !== "Document") {
         if (resourceAllowed(target)) return go();
-        violation ??= redirectedLoad(target);
+        // 転送の先へは送らずに止める。直接止めた読み込みと同じく、補足に書くだけにする。
+        blockedResources.add(target.protocol === "file:" ? target.pathname : target.host);
+        stoppedHops.add(event.request.url);
         return stop();
       }
       const child = event.frameId !== mainFrameId;
@@ -1110,7 +1147,8 @@ export async function withPage<T>(
         watch(target.href, child);
         return;
       }
-      if (!resourceAllowed(target)) violation ??= redirectedLoad(target);
+      // 上の傍受で止めたものは、送られていない。それ以外は送られたので、結果を返さない。
+      if (!resourceAllowed(target) && !stoppedHops.has(request.url())) violation ??= redirectedLoad(target);
     });
     // 最上位のフレームが表示している文書の、HTTP の状態。読み込みのあとにページが自分から移ったときも、移った先の状態を覚える。
     // 転送と中身のない応答では、文書は替わらないので数えない。応答が届いたあと、文書が替わったところで、その応答の状態にする。

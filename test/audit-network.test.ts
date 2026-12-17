@@ -1,0 +1,175 @@
+import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+import { createSocket, type Socket as UdpSocket } from "node:dgram";
+import { readFileSync } from "node:fs";
+import { createServer, type Server } from "node:http";
+import type { AddressInfo } from "node:net";
+import { after, before, test } from "node:test";
+import { checkExtraReviews } from "../packages/core/src/web/checks/extraReviews.js";
+import { checkInteraction } from "../packages/core/src/web/checks/interaction.js";
+import { findInteractionMotion } from "../packages/core/src/web/interaction-motion.js";
+import { freezeNetwork, withPage } from "../packages/core/src/web/page.js";
+import { getWebSettings, LOOPBACK_HOSTS, setWebSettings } from "../packages/core/src/web/settings.js";
+import { probeTimeLimits } from "../packages/core/src/web/timing.js";
+
+// --allow-host の制限と通信の凍結は、Playwright の route を通らない要求にも効く。
+// 127.0.0.1 は開いてよいホスト (既定の LOOPBACK_HOSTS)、127.0.0.2 は許可していないホストとして使う。
+const fixture = (name: string): string => readFileSync(new URL(`../../test/fixtures/${name}`, import.meta.url), "utf8");
+const original = getWebSettings();
+let allowed: Server;
+let other: Server;
+let udp: UdpSocket;
+let base: string;
+let away: string;
+/** 許可していないホストに届いたもの (HTTP の要求、WebSocket、UDP) */
+const reachedAway: string[] = [];
+/** 開いてよいホストに届いた要求 */
+const reachedHere: string[] = [];
+/** 開いてよいホストに、WebSocket で届いた文字のメッセージ */
+const socketMessages: string[] = [];
+
+const scripts: Record<string, (search: URLSearchParams) => string> = {
+  "/au-worker.js": (search) => `fetch(${JSON.stringify(search.get("u"))}).catch(() => 0);`,
+  "/au-shared-post.js": () => "onconnect = (event) => { event.ports[0].onmessage = () => fetch('/sink', { method: 'POST', body: 'x' }).catch(() => 0); };",
+  "/au-worker-later.js": () => "onmessage = () => { try { new WebSocket('ws://' + location.host + '/later-ws'); } catch {} fetch('/later-get').catch(() => 0); };",
+};
+
+/** 受け入れた WebSocket。終わりに閉じる。 */
+const accepted = new Set<import("node:stream").Duplex>();
+
+/** WebSocket の最小限の受け手。文字のメッセージを記録する。 */
+function acceptSocket(req: { headers: Record<string, string | string[] | undefined> }, socket: import("node:stream").Duplex): void {
+  const accept = createHash("sha1").update(`${String(req.headers["sec-websocket-key"])}258EAFA5-E914-47DA-95CA-C5AB0DC85B11`).digest("base64");
+  socket.write(`HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ${accept}\r\n\r\n`);
+  socket.on("data", (data: Buffer) => {
+    for (let at = 0; at + 6 <= data.length; ) {
+      const opcode = data[at]! & 0x0f;
+      const length = data[at + 1]! & 0x7f;
+      if (length >= 126) break;
+      const mask = data.subarray(at + 2, at + 6);
+      const payload = Buffer.from(data.subarray(at + 6, at + 6 + length).map((byte, index) => byte ^ mask[index % 4]!));
+      if (opcode === 1) socketMessages.push(payload.toString("utf8"));
+      at += 6 + length;
+    }
+  });
+  socket.on("error", () => undefined);
+  accepted.add(socket);
+}
+
+before(async () => {
+  other = createServer((req, res) => {
+    reachedAway.push(`${req.method} ${req.url}`);
+    res.writeHead(200, { "content-type": "text/plain", "access-control-allow-origin": "*" }).end("ok");
+  });
+  other.on("upgrade", (req, socket) => {
+    reachedAway.push(`UPGRADE ${req.url}`);
+    socket.destroy();
+  });
+  await new Promise<void>((resolve) => other.listen(0, "127.0.0.2", resolve));
+  const port = (other.address() as AddressInfo).port;
+  away = `http://127.0.0.2:${port}`;
+  udp = createSocket("udp4");
+  udp.on("message", () => reachedAway.push("UDP"));
+  await new Promise<void>((resolve) => udp.bind(port, "127.0.0.2", resolve));
+  const fill = (html: string): string =>
+    html.replaceAll("__OTHER_HOST__", `127.0.0.2:${port}`).replaceAll("__OTHER__", away);
+  allowed = createServer((req, res) => {
+    reachedHere.push(`${req.method} ${req.url}`);
+    const url = new URL(req.url ?? "/", "http://localhost");
+    if (url.pathname === "/hop-image") return void res.writeHead(302, { location: `${away}/image` }).end();
+    const script = scripts[url.pathname];
+    if (script) return void res.writeHead(200, { "content-type": "text/javascript" }).end(script(url.searchParams));
+    if (/^\/au-net-[a-z-]+\.html$/.test(url.pathname)) return void res.writeHead(200, { "content-type": "text/html; charset=utf-8" }).end(fill(fixture(url.pathname.slice(1))));
+    res.writeHead(404, { "content-type": "text/plain" }).end("missing");
+  });
+  allowed.on("upgrade", (req, socket) => {
+    reachedHere.push(`UPGRADE ${req.url}`);
+    if (req.url === "/socket") return acceptSocket(req, socket);
+    socket.destroy();
+  });
+  await new Promise<void>((resolve) => allowed.listen(0, "127.0.0.1", resolve));
+  base = `http://127.0.0.1:${(allowed.address() as AddressInfo).port}`;
+  setWebSettings({ ...original, allowedHosts: [...LOOPBACK_HOSTS], allowedFrameHosts: ["self"], storageState: null, experimental: [] });
+});
+
+after(async () => {
+  setWebSettings(original);
+  for (const socket of accepted) socket.destroy();
+  allowed.closeAllConnections();
+  other.closeAllConnections();
+  await new Promise((resolve) => allowed.close(resolve));
+  await new Promise((resolve) => other.close(resolve));
+  await new Promise<void>((resolve) => udp.close(() => resolve()));
+});
+
+/** ページを開いて少し待ち、許可していないホストに届いたものを返す。結果は返ってくる。 */
+async function reachedFrom(page: string): Promise<{ reached: string[]; notes: string[] }> {
+  reachedAway.length = 0;
+  const result = await withPage({ url: `${base}/${page}`, viewport: { width: 800, height: 600 } }, async (opened) => {
+    await opened.waitForTimeout(2000);
+    return { check: "network", notes: [] as string[] };
+  });
+  await new Promise((resolve) => setTimeout(resolve, 300));
+  return { reached: [...reachedAway], notes: result.notes };
+}
+
+test("--allow-host: SharedWorker の要求も、許可していないホストへは届かない", async () => {
+  assert.deepEqual((await reachedFrom("au-net-shared-worker.html")).reached, []);
+});
+
+test("--allow-host: WebRTC の STUN (UDP) も、許可していないホストへは届かない", async () => {
+  assert.deepEqual((await reachedFrom("au-net-webrtc.html")).reached, []);
+});
+
+test("--allow-host: 画像の転送が許可していないホストへ向かうときは、送らずに止め、結果は返して補足に書く", async () => {
+  const { reached, notes } = await reachedFrom("au-net-redirect-image.html");
+  assert.deepEqual(reached, []);
+  assert.ok(
+    notes.some((note) => note.includes(new URL(away).host) && note.includes("--allow-host")),
+    JSON.stringify(notes),
+  );
+});
+
+test("ページから SharedWorker と RTCPeerConnection を取り除く", async () => {
+  const seen = await withPage({ url: `${base}/au-net-redirect-image.html`, viewport: { width: 800, height: 600 } }, (page) =>
+    page.evaluate(() => [typeof window.SharedWorker, typeof window.RTCPeerConnection, typeof (window as unknown as Record<string, unknown>).webkitRTCPeerConnection]),
+  );
+  assert.deepEqual(seen, ["undefined", "undefined", "undefined"]);
+});
+
+test("通信の凍結: 凍結のあとは、SharedWorker と worker の要求も、worker が新しく開く WebSocket も、開いてよいホストへ届かない", async () => {
+  await withPage({ url: `${base}/au-net-frozen.html`, viewport: { width: 800, height: 600 } }, async (page) => {
+    // worker が読み込み終わるのを待つ。
+    await page.waitForTimeout(1000);
+    reachedHere.length = 0;
+    await freezeNetwork(page);
+    await page.evaluate(() => (window as unknown as { write(): void }).write());
+    await page.waitForTimeout(1500);
+    return { check: "network" };
+  });
+  assert.deepEqual(reachedHere, []);
+});
+
+test("通信の凍結: freezeNetwork を待てば、ページの WebSocket は閉じている", async () => {
+  await withPage({ url: `${base}/au-net-socket-probe.html`, viewport: { width: 800, height: 600 } }, async (page) => {
+    await page.waitForFunction(() => (window as unknown as { socket: WebSocket }).socket.readyState === 1);
+    await freezeNetwork(page);
+    const state = await page.evaluate(() => (window as unknown as { socket: WebSocket }).socket.readyState);
+    assert.ok(state >= 2, `readyState ${state}`);
+    return { check: "network" };
+  });
+});
+
+for (const [name, run] of [
+  ["checkInteraction", () => checkInteraction({ url: `${base}/au-net-socket-probe.html` })],
+  ["checkExtraReviews", () => checkExtraReviews({ url: `${base}/au-net-socket-probe.html` })],
+  ["findInteractionMotion", () => findInteractionMotion({ url: `${base}/au-net-socket-probe.html`, viewport: { width: 1280, height: 720 } })],
+  ["probeTimeLimits", () => probeTimeLimits({ url: `${base}/au-net-socket-probe.html` })],
+] as const) {
+  test(`WebSocket: ${name} は、キーやホバーを試す前に、ページの WebSocket を閉じる`, async () => {
+    socketMessages.length = 0;
+    await (run as () => Promise<unknown>)();
+    assert.deepEqual(socketMessages, []);
+  });
+}
+

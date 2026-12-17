@@ -78,12 +78,19 @@ function fileResourceAllowed(url: URL): boolean {
   }
 }
 
+/**
+ * 検査用のブラウザの起動時の指定。
+ * WebRTC の UDP は、Playwright の route を通らず、開いてよいホストの制限をすり抜ける。プロキシを通らない UDP を使わせない設定にする。
+ * kikori はプロキシを使わないので、WebRTC は UDP を送れない。
+ */
+const LAUNCH_ARGS = ["--force-webrtc-ip-handling-policy=disable_non_proxied_udp"];
+
 /** このコンピューターで、検査用のブラウザを起動する。 */
 async function open({ viewport }: { viewport: { width: number; height: number } }): Promise<OpenedBrowser> {
   let browser;
   try {
     // ブラウザ本体がまだなければ、設定に応じて、ここで 1 度だけ取得する。
-    browser = await launchWithInstall(() => chromium.launch(), getSettings().autoInstall);
+    browser = await launchWithInstall(() => chromium.launch({ args: LAUNCH_ARGS }), getSettings().autoInstall);
   } catch (error) {
     if (!(error instanceof MissingBrowserError)) throw error;
     throw new Error(
