@@ -53,3 +53,16 @@ test("読み上げ: 1.3.2 の要確認は、ほかの種類の一覧の上限と
   // ほかの種類の一覧は、これまでどおり上限で打ち切る。
   assert.equal((result.data?.readingNotes as unknown[]).length, 40);
 });
+
+test("3.1.4: 日本語の文章の中の略語を、大文字だけの文と取り違えない。全角の英字も略語として拾う", async () => {
+  const result = await collectEvidence({ url: fixture("rv-write-mixed.html"), criteria: ["3.1.4"], screenshot: false });
+  const item = result.items.find((each) => each.id === "3.1.4");
+  assert.ok(item);
+  const candidates = item.evidence.candidates as { text: string; occurrences: number; firstContext: string }[];
+  const texts = candidates.map((c) => c.text);
+  for (const text of ["WCAG", "ARIA", "HTML", "JIS", "PDF"]) assert.ok(texts.includes(text), text);
+  // 全角の ＷＣＡＧ は、半角の WCAG と同じ略語として数える。
+  assert.equal(candidates.find((c) => c.text === "WCAG")?.occurrences, 2);
+  // 大文字だけで書いた英語の文の語は、略語にしない。同じ段落の、ふつうの文の略語は拾う。
+  for (const text of ["PLEASE", "READ", "TERMS", "NASA", "THIS", "NOW"]) assert.ok(!texts.includes(text), text);
+});
