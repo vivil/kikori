@@ -46,7 +46,8 @@ test("操作: 文字キーのショートカットと、値を変えただけで
   const result = await checkInteraction({ url: fixture("interaction-bad.html") });
   const keys = result.findings.find((f) => f.sc.id === "2.1.4");
   assert.deepEqual(keys?.details?.keys, ["s"]);
-  assert.ok(has(result, "3.2.2", "fail", "#sort"));
+  // 欄に結び付いた知らせはないが、欄の近くの文章で知らせているかもしれないので、要確認にする (達成方法 G13)。
+  assert.ok(has(result, "3.2.2", "review", "#sort"));
   assert.ok(!result.findings.some((f) => f.selector === "#quiet"));
 });
 

@@ -103,6 +103,8 @@ const DRAG_PX = 40;
 const DRAG_DISTANCES = [DRAG_PX, DRAG_PX * 2];
 const PROBE_KEYS = [..."abcdefghijklmnopqrstuvwxyz0123456789", "?", "/"];
 const MAX_HOVER_TARGETS = 40;
+/** ホバーで現れた内容のうち、載せられるか、消せるかまで試す数 */
+const MAX_HOVER_CONTENTS = 8;
 const MAX_INPUT_TARGETS = 10;
 
 /**
@@ -181,9 +183,34 @@ export async function checkInteraction(options: InteractionOptions): Promise<Che
     const sampledFlash = measuredFlashes?.sampled ?? null;
     await page.emulateMedia({ reducedMotion: "reduce" });
 
-    const lowContrast = report.lowContrastControls.slice(0, MAX_REPORTED);
-    await confirmBoundaries(page, lowContrast);
-    for (const control of lowContrast) {
+    // 先に不適合かを確かめてから、不適合と要確認を別々に上限で切る。確かめる前に切ると、要確認が上限を埋めて、
+    // 後ろにある確かな不適合が報告から落ちる。確かめるには画面を撮るので、不適合が上限を超えたら、残りは確かめない。
+    const unconfirmed = await confirmBoundaries(page, report.lowContrastControls, MAX_REPORTED + 1);
+    const boundaryFails = report.lowContrastControls.filter((control) => control.doubts.length === 0 && !unconfirmed.includes(control));
+    const boundaryReviews = report.lowContrastControls.filter((control) => control.doubts.length > 0);
+    if (unconfirmed.length > 0) {
+      notes.push(
+        tr(
+          `1.4.11: 境界のコントラストが 3:1 に届かず、不適合と確かめた入力欄が ${MAX_REPORTED} 件を超えたので、文書の順に最初の ${MAX_REPORTED} 件だけを報告しています。残りの ${unconfirmed.length} 個の欄は確かめていません。`,
+          `1.4.11: More than ${MAX_REPORTED} fields were confirmed to fail because their boundary contrast is below 3:1, so only the first ${MAX_REPORTED} in document order are reported. The remaining ${unconfirmed.length} fields were not checked.`,
+        ),
+      );
+    }
+    for (const [kind, count] of [
+      [tr("不適合", "failures"), unconfirmed.length > 0 ? 0 : boundaryFails.length],
+      [tr("要確認", "review items"), boundaryReviews.length],
+    ] as const) {
+      if (count > MAX_REPORTED) {
+        notes.push(
+          tr(
+            `1.4.11: 境界のコントラストが 3:1 に届かない入力欄のうち、${kind}は ${count} 件あり、文書の順に最初の ${MAX_REPORTED} 件だけを報告しています。`,
+            `1.4.11: Of the fields whose boundary contrast is below 3:1, ${count} are ${kind}; only the first ${MAX_REPORTED} in document order are reported.`,
+          ),
+        );
+      }
+    }
+    const reportedBoundaries = new Set([...boundaryFails.slice(0, MAX_REPORTED), ...boundaryReviews.slice(0, MAX_REPORTED)]);
+    for (const control of report.lowContrastControls.filter((each) => reportedBoundaries.has(each))) {
       const measured = tr(`入力欄の境界 (${control.boundary}) と周りの背景 (${control.background}) のコントラスト比が ${control.ratio.toFixed(2)}:1 で、3:1 に届きません。`, `The contrast between the field boundary (${control.boundary}) and the surrounding background (${control.background}) is ${control.ratio.toFixed(2)}:1, below 3:1.`);
       const certain = control.doubts.length === 0;
       findings.push({
@@ -368,15 +395,18 @@ export async function checkInteraction(options: InteractionOptions): Promise<Che
     } else {
       for (const field of report.passwordFields) {
         if (field.pasteBlocked) {
+          // 試したのは、合成した paste イベントが取り消されるかどうかだけ。取り消したあとに、前後の空白を除くなどして
+          // 自分で値を入れる処理があり、そのときは貼り付けで入力できる。パスワード管理ツールで入力できても、3.3.8 を満たす。
+          // どちらもできないとは確かめていないので、要確認にする。
           findings.push({
             sc: SC.accessibleAuthentication,
-            severity: "fail",
+            severity: "review",
             selector: field.selector,
             message: tr(
-              "パスワードの欄が貼り付けを拒否しています。パスワード管理ツールや貼り付けで入力できないと、覚えるか書き写すしかなくなります。貼り付けを許可してください。",
-              "The password field rejects paste. Without paste or a password manager, users have to memorise or transcribe the password. Allow pasting.",
+              `パスワードの欄の paste イベントの処理が、ブラウザによる貼り付けを取り消しています。取り消したあとに、値を整えて自分で入れる処理もあり、そのときは貼り付けで入力できます。実際に貼り付けて値が入るか、パスワード管理ツールで入力できるかを確認してください。どちらもできなければ、覚えるか書き写すしかなくなるので、不適合です。${field.autocompleteOff ? 'この欄には autocomplete="off" も指定されています。current-password か new-password を指定してください。' : ""}`,
+              `A paste handler on the password field cancels the browser's paste. Some handlers then tidy the value and insert it themselves, and then pasting still works. Check that a pasted value is entered, and that a password manager can fill the field. If neither works, users have to memorise or transcribe the password, and this fails.${field.autocompleteOff ? ' The field also has autocomplete="off"; set current-password or new-password.' : ""}`,
             ),
-            details: { text: field.text },
+            details: { text: field.text, pasteIntercepted: true, ...(field.autocompleteOff ? { autocompleteOff: true } : {}) },
           });
         } else if (field.autocompleteOff) {
           findings.push({
@@ -437,7 +467,16 @@ export async function checkInteraction(options: InteractionOptions): Promise<Che
     const hover = await tryOut("ホバー", "hover", () => probeHover(page));
     if (hover) {
       findings.push(...hover.findings);
-      checked.push("1.4.13");
+      // 上限で試さなかった内容が残るときは、確かめたことにしない。
+      if (hover.skipped === 0) checked.push("1.4.13");
+      else {
+        notes.push(
+          tr(
+            `ホバーで現れる内容が ${hover.found} 個見つかり、先頭の ${MAX_HOVER_CONTENTS} 個だけを試しました。残りの ${hover.skipped} 個は、ポインタを載せても消えないか、消せるか、キーボードのフォーカスでも現れるかを試していません。そのため、1.4.13 は確かめたことにしていません。`,
+            `${hover.found} pieces of content shown on hover were found, and only the first ${MAX_HOVER_CONTENTS} were tried. For the other ${hover.skipped}, whether they stay while the pointer is over them, whether they can be dismissed, and whether they also appear on keyboard focus were not tried. So 1.4.13 is not counted as checked.`,
+          ),
+        );
+      }
     }
     if (hover?.truncated) notes.push(tr(`ホバーを試したのは先頭の ${MAX_HOVER_TARGETS} 個の要素だけです。`, `Hover was tried on the first ${MAX_HOVER_TARGETS} elements only.`));
 
@@ -744,7 +783,7 @@ async function reachedByFocus(page: Page, index: number, contentSelector: string
   return { shown, ...inside };
 }
 
-async function probeHover(page: Page): Promise<{ findings: Finding[]; found: number; truncated: boolean }> {
+async function probeHover(page: Page): Promise<{ findings: Finding[]; found: number; skipped: number; truncated: boolean }> {
   const findings: Finding[] = [];
   const total = await page.evaluate((max) => {
     const kikori = window.__kikori;
@@ -760,14 +799,33 @@ async function probeHover(page: Page): Promise<{ findings: Finding[]; found: num
         for (const el of document.body.querySelectorAll("*")) if (kikori.isVisible(el)) set.add(el);
         return set;
       },
-      /** 基準の時点から新しく見えるようになった要素のうち、いちばん外側のもの */
-      appeared(): Element | null {
+      /**
+       * 基準の時点から新しく見えるようになった要素のうち、部品に載せたことで現れたと思われるもの。
+       * 新しく見えた部分ごとに、いちばん外側の要素を候補にする。部品と関係のない要素が同時に現れることがあるので、
+       * 文書の順で最初のものではなく、部品が aria-describedby などで指すものを先に選ぶ。なければ、部品にいちばん近いものを選ぶ。
+       */
+      appeared(trigger: Element | undefined): Element | null {
+        const candidates: Element[] = [];
         for (const el of store.visibleNow()) {
-          if (store.baseline.has(el)) continue;
+          if (store.baseline.has(el) || candidates.some((outer) => outer.contains(el))) continue;
           const rect = el.getBoundingClientRect();
-          if (rect.width >= 4 && rect.height >= 4) return el;
+          if (rect.width >= 4 && rect.height >= 4) candidates.push(el);
         }
-        return null;
+        if (!trigger || candidates.length <= 1) return candidates[0] ?? null;
+        const referenced = ["aria-describedby", "aria-controls", "aria-details", "aria-owns"]
+          .flatMap((name) => (trigger.getAttribute(name) ?? "").split(/\s+/))
+          .map((id) => (id ? document.getElementById(id) : null))
+          .filter((el): el is HTMLElement => el !== null);
+        const pointed = candidates.find((el) => referenced.some((ref) => el.contains(ref) || ref.contains(el)));
+        if (pointed) return pointed;
+        const own = trigger.getBoundingClientRect();
+        const gap = (el: Element): number => {
+          const rect = el.getBoundingClientRect();
+          const dx = Math.max(0, rect.left - own.right, own.left - rect.right);
+          const dy = Math.max(0, rect.top - own.bottom, own.top - rect.bottom);
+          return Math.hypot(dx, dy);
+        };
+        return candidates.reduce((best, el) => (gap(el) < gap(best) ? el : best));
       },
     };
     (window as unknown as { __kikoriHover: typeof store }).__kikoriHover = store;
@@ -777,9 +835,9 @@ async function probeHover(page: Page): Promise<{ findings: Finding[]; found: num
   type Probe = { trigger: ElementInfo; triggerBox: { x: number; y: number }; content: ElementInfo; contentBox: { x: number; y: number } } | null;
   const appeared = (index: number): Promise<Probe> =>
     page.evaluate((i) => {
-      const store = (window as unknown as { __kikoriHover: { targets: Element[]; appeared(): Element | null } }).__kikoriHover;
-      const el = store.appeared();
+      const store = (window as unknown as { __kikoriHover: { targets: Element[]; appeared(trigger: Element | undefined): Element | null } }).__kikoriHover;
       const trigger = store.targets[i];
+      const el = store.appeared(trigger);
       if (!el || !trigger) return null;
       const center = (e: Element): { x: number; y: number } => {
         const r = e.getBoundingClientRect();
@@ -812,6 +870,8 @@ async function probeHover(page: Page): Promise<{ findings: Finding[]; found: num
     );
 
   let found = 0;
+  /** 上限を超えたので、試さなかった内容の数 */
+  let skipped = 0;
   for (let i = 0; i < total.picked; i++) {
     await page.mouse.move(0, 0);
     await page.waitForTimeout(60);
@@ -833,7 +893,10 @@ async function probeHover(page: Page): Promise<{ findings: Finding[]; found: num
     if (!probe) continue;
     found++;
     await snap(page, "hover", { description: `Pointer on ${probe.trigger.selector}, with the content that appeared (${probe.content.selector})`, selector: probe.trigger.selector, criteria: ["1.4.13"] });
-    if (found > 8) continue;
+    if (found > MAX_HOVER_CONTENTS) {
+      skipped++;
+      continue;
+    }
 
     // 2.1.1: ホバーで現れた内容にリンクやボタンがあるのに、キーボードでフォーカスしても現れないなら、キーボードではそこへ届かない。
     const keyboard = await reachedByFocus(page, i, probe.content.selector).catch(() => null);
@@ -909,7 +972,7 @@ async function probeHover(page: Page): Promise<{ findings: Finding[]; found: num
     }
   }
   await page.mouse.move(0, 0);
-  return { findings, found, truncated: total.all > total.picked };
+  return { findings, found, skipped, truncated: total.all > total.picked };
 }
 
 /**
@@ -1461,11 +1524,16 @@ async function probeInputs(page: Page, hold: NavigationHold, popupCount: () => n
               ),
               details: { text: target.info.text, description: target.described, ...(onValue ? { movedTo: onValue } : {}) },
             }
-          : {
+          : // 事前の知らせは、欄に結び付いていなくてもよい。欄の前に置いた文章でも、G13 と 3.2.2 の解説は認めている。
+            // 結び付いた説明が見つからなくても、近くの文章で知らせているかは機械では確かめられないので、要確認にする。
+            {
               sc: SC.onInput,
-              severity: "fail",
+              severity: "review",
               selector: target.info.selector,
-              message: tr(`値を変えただけで、${whatJa}。送信ボタンを押したときに実行するか、変化が起きることを事前に知らせてください。`, `Merely changing the value ${whatEn}. Run this when a submit button is pressed, or tell users beforehand that the change will happen.`),
+              message: tr(
+                `値を変えただけで、${whatJa}。この欄に結び付いた説明 (aria-describedby など) には、変化を事前に知らせる文章が見つかりませんでした。欄の前の文章などで、値を変えると何が起きるかを事前に知らせていれば、適合します (達成方法 G13)。欄の近くの文章を確認してください。知らせていなければ、送信ボタンを押したときに実行するか、変化が起きることを事前に知らせてください。`,
+                `Merely changing the value ${whatEn}. kikori found no advance notice tied to the field (such as aria-describedby). If text before the field, or elsewhere near it, tells users beforehand what changing the value does, this conforms (technique G13). Check the text near the field. If there is no such notice, run this when a submit button is pressed, or tell users beforehand that the change will happen.`,
+              ),
               details: { text: target.info.text, ...(onValue ? { movedTo: onValue } : {}) },
             },
       );
@@ -1574,13 +1642,18 @@ function boundaryDoubt(doubt: BoundaryDoubt): string {
  * ラベルなどの手がかりがなく、薄い枠線だけが存在を示す欄である。
  * 同じ文書の「Boundaries」は、見える内容が部品の存在を示していれば、境界は必須ではないとする。
  * そこで、図 45 と同じ状況だと確かめられたときだけ、不適合にする。
+ * 不適合と確かめた欄が enough 件に届いたら、そこで止めて、確かめていない欄を返す。
  */
-async function confirmBoundaries(page: Page, controls: StaticReport["lowContrastControls"]): Promise<void> {
+async function confirmBoundaries(page: Page, controls: StaticReport["lowContrastControls"], enough: number): Promise<StaticReport["lowContrastControls"]> {
   const candidates = controls.filter((control) => control.doubts.length === 0);
-  if (candidates.length === 0) return;
+  if (candidates.length === 0) return [];
   const authored = await authorStyledBoundaries(page, candidates.map((control) => control.selector)).catch(() => null);
   const scroll = await page.evaluate(() => ({ x: window.scrollX, y: window.scrollY }));
-  for (const [index, control] of candidates.entries()) {
+  /** 不適合と確かめた数。enough 件に届いたら、残りは確かめずに返す。 */
+  let confirmed = 0;
+  let index = 0;
+  for (; index < candidates.length && confirmed < enough; index++) {
+    const control = candidates[index]!;
     // 作成者の指定が見つからなければ、例外にあたるかもしれない。読み取れなかった場合も同じに扱う。
     if (authored?.[index] !== true) {
       control.doubts.push("ua-default");
@@ -1589,8 +1662,10 @@ async function confirmBoundaries(page: Page, controls: StaticReport["lowContrast
     const spread = await contrastAround(page, control.selector).catch(() => null);
     if (spread === null) control.doubts.push("unmeasured");
     else if (spread >= 3) control.doubts.push("nearby");
+    else confirmed++;
   }
   await page.evaluate(({ x, y }) => window.scrollTo({ left: x, top: y, behavior: "instant" }), scroll).catch(() => undefined);
+  return candidates.slice(index);
 }
 
 /**
@@ -1980,6 +2055,7 @@ function collectStatic(): StaticReport {
       .filter((el) => !el.disabled)
       .map((el) => {
         // 貼り付けを取り消す処理があるかを、取り消せる paste イベントを送って確かめる。値は変わらない。
+        // 取り消しても、処理が自分で値を入れることがあるので、貼り付けができないとまでは言えない。
         const probe = new ClipboardEvent("paste", { bubbles: true, cancelable: true });
         const pasteBlocked = !el.dispatchEvent(probe);
         return { ...kikori.describe(el), text: (el.labels?.[0]?.innerText ?? el.getAttribute("aria-label") ?? "").trim().slice(0, 80), autocompleteOff: el.getAttribute("autocomplete") === "off", pasteBlocked };

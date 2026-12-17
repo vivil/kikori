@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>境界の薄い欄が多いページ</title>
+<style>
+  body { background: #fff; color: #222; }
+  input { border: 1px solid #ddd; background: #fff; }
+  .gap { margin: 160px 0; }
+</style>
+</head>
+<body>
+<main>
+  <h1>境界の薄い欄が多いページ</h1>
+  <!-- 値の入った欄は、値が欄の存在を示すので要確認になる。文書の順で先に 16 個置く。 -->
+  <input class="filled" type="text" value="値 1" aria-label="値 1">
+  <input class="filled" type="text" value="値 2" aria-label="値 2">
+  <input class="filled" type="text" value="値 3" aria-label="値 3">
+  <input class="filled" type="text" value="値 4" aria-label="値 4">
+  <input class="filled" type="text" value="値 5" aria-label="値 5">
+  <input class="filled" type="text" value="値 6" aria-label="値 6">
+  <input class="filled" type="text" value="値 7" aria-label="値 7">
+  <input class="filled" type="text" value="値 8" aria-label="値 8">
+  <input class="filled" type="text" value="値 9" aria-label="値 9">
+  <input class="filled" type="text" value="値 10" aria-label="値 10">
+  <input class="filled" type="text" value="値 11" aria-label="値 11">
+  <input class="filled" type="text" value="値 12" aria-label="値 12">
+  <input class="filled" type="text" value="値 13" aria-label="値 13">
+  <input class="filled" type="text" value="値 14" aria-label="値 14">
+  <input class="filled" type="text" value="値 15" aria-label="値 15">
+  <input class="filled" type="text" value="値 16" aria-label="値 16">
+  <!-- 17 個目の欄は空で、見えるラベルもない。境界だけが欄の位置を示すので不適合。 -->
+  <div class="gap"><input id="late" type="text" aria-label="検索する語"></div>
+</main>
+</body>
+</html>
