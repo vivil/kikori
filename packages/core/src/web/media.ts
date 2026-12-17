@@ -129,6 +129,8 @@ export interface MediaReport {
    * プレーヤーによっては、ここに宣言のある字幕が、動画の要素のトラックには現れない。
    */
   streams: StreamManifest[];
+  /** 上限を超えたため、調べなかった video と audio の要素の数。ないときは省く。 */
+  skipped?: number;
 }
 
 /** 字幕のキューが、メディアの長さのこの割合より手前で終わるか、この割合より後に始まれば、一部にしかないとみなす。 */
@@ -236,6 +238,15 @@ export function judgeMedia(report: MediaReport): MediaVerdict {
     notes.push(tr("音声トラックの有無を確かめられなかったメディアがあります。", "For some media, whether there is an audio track could not be determined."));
   }
   if (embeds.length > 0) notes.push(embedNote(embeds));
+  const skipped = report.skipped ?? 0;
+  if (skipped > 0) {
+    notes.push(
+      tr(
+        `1 ページで調べるメディアは ${MAX_MEDIA} 個までです。残りの ${skipped} 個の動画と音声は調べていません。その中に音声のある動画があるかもしれないので、1.2 の達成基準を該当しないとはしていません。`,
+        `At most ${MAX_MEDIA} media elements are examined per page. The other ${skipped} video and audio element(s) were not examined. They may include video with sound, so no criterion under 1.2 is reported as not applicable.`,
+      ),
+    );
+  }
   const declared = report.streams.flatMap((stream) => stream.tracks);
   if (declared.length > 0) {
     const count = (kind: string): number => declared.filter((track) => track.kind === kind).length;
@@ -248,7 +259,8 @@ export function judgeMedia(report: MediaReport): MediaVerdict {
   }
 
   // 埋め込みやほかのフレームがあるページでは、その中にメディアがあるかもしれないので、該当しないとは言わない。
-  const onlyElements = embeds.length === 0 && report.otherFrames === 0;
+  // 上限を超えて調べなかったメディアがあるページでも、その中身が分からないので、該当しないとは言わない。
+  const onlyElements = embeds.length === 0 && report.otherFrames === 0 && skipped === 0;
   // ライブ配信かどうかを決められなかったメディアがあるページでも、1.2.4 と 1.2.9 を該当しないとは言わない。
   const live = media.some((item) => item.live || item.lengthUnreadable === "undetermined");
   const inapplicable = onlyElements ? [...["1.2.1", "1.2.2", "1.2.3", "1.2.5", "1.2.8"].filter((id) => !needs.has(id)), ...(live ? [] : ["1.2.4", "1.2.9"])] : [];
@@ -310,7 +322,8 @@ export async function probeMedia(page: Page, only?: string[]): Promise<MediaRepo
   const collected = await page.evaluate(collectMedia, { limit: MAX_MEDIA, only: only ?? null });
   const streams = only ? [] : await streamsOf(page);
   const media = collected.media.map(({ feed, ...item }) => ({ ...item, ...liveness(feed, streams, (url) => mediaResponseEnded(page, url)) }));
-  return { ...collected, media, streams };
+  const { skipped, ...rest } = collected;
+  return { ...rest, media, streams, ...(skipped > 0 ? { skipped } : {}) };
 }
 
 /** ブラウザ側で集める、メディアの出どころ。ライブ配信かどうかを決めるのに使う。 */
@@ -396,7 +409,7 @@ export async function seekMedia(page: Page, selector: string, fraction: number):
 }
 
 /** ブラウザ側で実行する。外側の変数は参照できない。 */
-async function collectMedia({ limit, only }: { limit: number; only: string[] | null }): Promise<{ media: (Omit<MediaInfo, "live" | "liveSignal" | "lengthUnreadable"> & { feed: MediaFeed })[]; embeds: EmbeddedPlayer[]; otherFrames: number }> {
+async function collectMedia({ limit, only }: { limit: number; only: string[] | null }): Promise<{ media: (Omit<MediaInfo, "live" | "liveSignal" | "lengthUnreadable"> & { feed: MediaFeed })[]; embeds: EmbeddedPlayer[]; otherFrames: number; skipped: number }> {
   const kikori = window.__kikori;
   const clean = (value: string | null | undefined, max: number): string => (value ?? "").replace(/\s+/g, " ").trim().slice(0, max);
   const wait = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
@@ -585,6 +598,7 @@ async function collectMedia({ limit, only }: { limit: number; only: string[] | n
   const media: (Omit<MediaInfo, "live" | "liveSignal" | "lengthUnreadable"> & { feed: MediaFeed })[] = [];
   const wanted = only?.map((selector) => document.querySelector(selector)) ?? null;
   const targets = Array.from(document.querySelectorAll<HTMLMediaElement>("video, audio")).filter((el) => wanted === null || wanted.includes(el));
+  const skipped = Math.max(0, targets.length - limit);
   for (const el of targets.slice(0, limit)) {
     const tag = el.tagName.toLowerCase() as "video" | "audio";
     const box = el.getBoundingClientRect();
@@ -731,5 +745,5 @@ async function collectMedia({ limit, only }: { limit: number; only: string[] | n
     }
     embeds.push({ selector: kikori.selector(el), tag: el.tagName.toLowerCase(), service, host: host || null, title: clean(el.getAttribute("title") ?? el.getAttribute("aria-label"), 80) || null });
   }
-  return { media, embeds, otherFrames };
+  return { media, embeds, otherFrames, skipped };
 }

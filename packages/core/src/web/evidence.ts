@@ -621,6 +621,13 @@ export async function collectEvidence(options: EvidenceOptions): Promise<Evidenc
       embeddedPlayers: report.embeds,
       streams: report.streams,
       note: mediaNote,
+      // 上限を超えて調べなかったメディアがあれば、そのことを伝える。ページのメディアは、media がすべてではない。
+      ...(report.skipped
+        ? {
+            notExamined: report.skipped,
+            notExaminedNote: tr(`上限を超えたため、${report.skipped} 個の動画と音声は調べておらず、media に含めていません。`, `${report.skipped} video and audio element(s) beyond the limit were not examined and are not in media.`),
+          }
+        : {}),
     });
     // メディアのないページでは、求められていない限り、動画と音声の項目を返さない。
     if (!explicit && report.media.length === 0) wanted = wanted.filter((id) => !MEDIA_CRITERIA.includes(id));
