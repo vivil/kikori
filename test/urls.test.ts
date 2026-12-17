@@ -106,7 +106,10 @@ before(async () => {
         .writeHead(200, { "content-type": "text/html; charset=utf-8" })
         .end(pages[path]!());
     } else {
-      res.writeHead(404).end();
+      // 見つからないページも、HTML で返す。本文も Content-Type もない応答は、ブラウザがテキストの文書として扱い、検査しない。
+      res
+        .writeHead(404, { "content-type": "text/html; charset=utf-8" })
+        .end('<!doctype html><html lang="ja"><head><title>見つかりません</title></head><body><main><h1>見つかりません</h1></main></body></html>');
     }
   });
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
