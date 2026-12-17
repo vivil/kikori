@@ -15,5 +15,5 @@ It holds what both platforms use:
 
 - The core checks a page it is given. It does not launch a browser, talk to a device or read platform-specific settings. Each package supplies its browser through `Platform` (`web/page.ts`).
 - Nothing here may know which platform it runs on. What differs between platforms is passed in by the package.
-- Lists that depend on what a platform can gather evidence for, such as the criteria that always need a judgment, stay in the packages. The core takes them as arguments (`PlatformRules`).
+- Lists that depend on what a platform can gather evidence for, such as the criteria that always need a judgment, reach the summary as arguments (`PlatformRules` in `summary.ts`), not as constants inside it. Today the only such list is `ALWAYS_JUDGED` in `web/evidence.ts`, which `web/checks/audit.ts` passes in for every package.
 - Raise `CORE_VERSION` when the catalogue, the statuses, the way judgments are applied or what the page checks do changes. Every package reports it in its results, so a result shows which core produced it. When the behaviour of the core changes, release the packages in the same cycle.

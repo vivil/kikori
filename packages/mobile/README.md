@@ -30,7 +30,7 @@ kikori-mobile is not affiliated with Deque Systems, axe-core or Google.
 
 How each check works, how to read `audit_page` and how the model is asked to judge are the same as in the [kikori README](https://github.com/vivil/kikori#readme).
 
-Three tools in kikori are not in kikori-mobile.
+The following tools in kikori are not in kikori-mobile.
 
 | Tool | Why it is not available |
 |---|---|
@@ -76,13 +76,13 @@ Which browser is used and which hosts are checked are decided by a person at sta
 | `--browser <package>` | `KIKORI_ANDROID_BROWSER` | Browser to run the checks in. Required |
 | `--serial <id>` | `KIKORI_ANDROID_SERIAL` | Serial of the device, as listed by `adb devices`. When omitted, the only connected device is used |
 | `--lang <ja\|en>` | `KIKORI_LANG` | Language for results and errors. Defaults to `ja` when the system locale is Japanese, otherwise `en` |
-| `--allow-host <host>` | `KIKORI_ALLOWED_HOSTS` | Host that may be opened. Repeatable, or comma-separated. When omitted, only `localhost` and `127.0.0.1` may be opened. `*` means every host |
+| `--allow-host <host>` | `KIKORI_ALLOWED_HOSTS` | Host that may be opened. Repeatable, or comma-separated. When omitted, only `localhost`, `*.localhost`, `127.0.0.1` and `[::1]` may be opened. `*` means every host |
 | `--allow-frame-host <host>` | `KIKORI_ALLOWED_FRAME_HOSTS` | Host that iframes in the page may load. `self` means the host of the audited page, `*` means any host. When omitted, every iframe load is blocked |
 | `--storage-state <path>` | `KIKORI_STORAGE_STATE` | File holding a logged-in state (Playwright storageState format) |
 | `--keep-record <directory>` | `KIKORI_KEEP_RECORD` | Keep a record of the checks (screenshots and a manifest) in this directory, one folder for each page. On a device the screenshots cover the viewport. They show the page as it was displayed, including any personal data on it, and are not sent anywhere |
 | `--keep-record-scope <review\|all>` | `KIKORI_KEEP_RECORD_SCOPE` | Which pages to keep. `review` (default) keeps pages with a failed or to-review criterion, `all` keeps every page |
 | `--keep-record-trace` | `KIKORI_KEEP_RECORD_TRACE=1` | Also keep a Playwright trace of the checks that operate the page |
-| `--experimental <name>` | `KIKORI_EXPERIMENTAL` | Turns on an experimental check: `media`, `form-errors`, `time-limits`, `flashes`, `ja-reading`, `site-scope` or `extra-reviews`. Repeatable, or comma-separated. They are described in the [kikori README](https://github.com/vivil/kikori/blob/main/README.md#experimental-checks), and none of them has been run on a device yet |
+| `--experimental <name>` | `KIKORI_EXPERIMENTAL` | Turns on an experimental check: `media`, `form-errors`, `time-limits`, `interaction-motion`, `ja-reading`, `site-scope` or `extra-reviews`. Repeatable, or comma-separated. They are described in the [kikori README](https://github.com/vivil/kikori/blob/main/README.md#experimental-checks), and none of them has been run on a device yet |
 | `--states` | `KIKORI_STATES=1` | Turns on the check `states`, which presses controls that declare they open something and checks what appears. It is described in the [kikori README](https://github.com/vivil/kikori/blob/main/README.md#checks-that-run-only-when-asked), and has not been run on a device yet |
 
 Options take precedence over environment variables.
@@ -147,6 +147,7 @@ Even so, two cases are not covered. When a check starts, a port to the remote de
 - The height of the viewport is an estimate, because the browser does not report the height of its toolbar.
 - Bringing in a logged-in state with `--storage-state` has not been verified yet.
 - Assistive technology on the device is not used. This check does not show how TalkBack actually reads a page.
+- A request to the device itself is recognised by its host name only: `localhost`, `*.localhost`, an address in `127.0.0.0/8`, `0.0.0.0`, `[::1]` and IPv4 addresses embedded in IPv6. A host allowed with `--allow-host` whose DNS name points at `127.0.0.1` is not recognised, so its requests reach services running on the device. Allow only hosts you trust.
 
 ## Roadmap
 

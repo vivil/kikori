@@ -30,7 +30,7 @@ kikori-mobile は、Deque Systems、axe-core、Google とは関係がありま�
 
 それぞれの検査のしくみ、`audit_page` の読み方、モデルに判断させる流れは、[kikori の README](https://github.com/vivil/kikori/blob/main/README.ja.md) と同じです。
 
-kikori にあって kikori-mobile にないツールは、次の 3 つです。
+kikori にあって kikori-mobile にないツールは、次のとおりです。
 
 | ツール | 使えない理由 |
 |---|---|
@@ -76,13 +76,13 @@ kikori-mobile は標準入出力で通信する MCP サーバーです。MCP に
 | `--browser <パッケージ名>` | `KIKORI_ANDROID_BROWSER` | 検査に使うブラウザ。必ず指定します |
 | `--serial <番号>` | `KIKORI_ANDROID_SERIAL` | 端末のシリアル番号。`adb devices` で確かめられます。指定しないときは、つながっている 1 台を使います |
 | `--lang <ja\|en>` | `KIKORI_LANG` | 検査結果やエラーの文面に使う言語。既定では、環境の言語設定が日本語なら `ja`、それ以外は `en` |
-| `--allow-host <ホスト>` | `KIKORI_ALLOWED_HOSTS` | 開いてよいホスト。複数回の指定と、カンマ区切りができます。指定しないときは、`localhost` と `127.0.0.1` だけを開きます。`*` はすべてのホストを表します |
+| `--allow-host <ホスト>` | `KIKORI_ALLOWED_HOSTS` | 開いてよいホスト。複数回の指定と、カンマ区切りができます。指定しないときは、`localhost`、`*.localhost`、`127.0.0.1`、`[::1]` だけを開きます。`*` はすべてのホストを表します |
 | `--allow-frame-host <ホスト>` | `KIKORI_ALLOWED_FRAME_HOSTS` | ページの中の iframe が読み込んでよいホスト。`self` は検査しているページと同じホスト、`*` はすべてのホストを表します。指定しないときは、iframe の読み込みをすべて止めます |
 | `--storage-state <パス>` | `KIKORI_STORAGE_STATE` | ログイン済みの状態を保存したファイル (Playwright の storageState 形式) |
 | `--keep-record <フォルダ>` | `KIKORI_KEEP_RECORD` | 検査の記録 (スクリーンショットと目録) を、ページごとのフォルダに分けて、このフォルダに残す。端末では、スクリーンショットは表示領域の範囲になる。ページに表示された内容がそのまま写り、個人の情報も残る。どこにも送らない |
 | `--keep-record-scope <review\|all>` | `KIKORI_KEEP_RECORD_SCOPE` | 記録を残す範囲。`review` (既定) は不適合か要確認の達成基準があるページだけ、`all` はすべてのページ |
 | `--keep-record-trace` | `KIKORI_KEEP_RECORD_TRACE=1` | ページを操作する検査の Playwright の trace も残す |
-| `--experimental <名前>` | `KIKORI_EXPERIMENTAL` | 実験的な検査を有効にします。`media`、`form-errors`、`time-limits`、`flashes`、`ja-reading`、`site-scope`、`extra-reviews` を指定できます。複数回の指定と、カンマ区切りができます。内容は [kikori の README](https://github.com/vivil/kikori/blob/main/README.ja.md#実験的な検査) を参照。どれも、実機ではまだ動かしていません |
+| `--experimental <名前>` | `KIKORI_EXPERIMENTAL` | 実験的な検査を有効にします。`media`、`form-errors`、`time-limits`、`interaction-motion`、`ja-reading`、`site-scope`、`extra-reviews` を指定できます。複数回の指定と、カンマ区切りができます。内容は [kikori の README](https://github.com/vivil/kikori/blob/main/README.ja.md#実験的な検査) を参照。どれも、実機ではまだ動かしていません |
 | `--states` | `KIKORI_STATES=1` | 開閉を宣言している部品を押して、現れた内容を調べる検査 `states` を有効にします。内容は [kikori の README](https://github.com/vivil/kikori/blob/main/README.ja.md#指定したときだけ動く検査) を参照。実機ではまだ動かしていません |
 
 オプションと環境変数の両方があるときは、オプションを使います。
@@ -147,6 +147,7 @@ Playwright をブラウザのリモートデバッグにそのままつなぐと
 - ビューポートの高さは概算です。ブラウザのツールバーの高さを、ブラウザから取得する方法がないためです。
 - `--storage-state` でログイン済みの状態を持ち込む使い方は、まだ確かめていません。
 - 端末で動かす支援技術は使いません。TalkBack で実際にどう読み上げられるかは、この検査では分かりません。
+- 端末自身への要求かどうかは、ホスト名だけで見分けます。対象は、`localhost`、`*.localhost`、`127.0.0.0/8` のアドレス、`0.0.0.0`、`[::1]`、IPv6 に埋め込んだ IPv4 のアドレスです。`--allow-host` で許可したホストの名前が DNS で `127.0.0.1` を指していても、端末自身への要求とは見なしません。そのため、その要求は端末で動くサービスに届きます。許可するのは、信頼できるホストだけにしてください。
 
 ## 今後の予定
 
