@@ -780,6 +780,8 @@ function collectStatic(minTarget: number): StaticReport {
    * この要素自身の文字も操作部品の中の文字なので、答えは行を作る祖先ごとに決まる。祖先ごとに 1 度だけ調べる。
    */
   const looseText = new Map<Element, boolean>();
+  /** 行を作る祖先ごとに、見つけた文章の文字。行の高さを測るのに使う。 */
+  const looseNodes = new Map<Element, Node>();
   const inSentence = (el: Element): boolean => {
     const box = lineBox(el);
     if (!box) return false;
@@ -796,6 +798,7 @@ function collectStatic(minTarget: number): StaticReport {
       // 入れ子のブロック (別の段落など) の中の文字は、同じ行の並びに入らない。
       if ((flowsInLine(parent) ? lineBox(parent) : parent) !== box) continue;
       found = true;
+      looseNodes.set(box, node);
     }
     looseText.set(box, found);
     return found;
@@ -1076,6 +1079,38 @@ function collectStatic(minTarget: number): StaticReport {
   };
 
   /**
+   * Inline の例外にあたるか。Understanding 2.5.8 は、文章の中にあるか、大きさが文章の行の高さで決まるものを Inline とし、display の値は問わない。
+   * そこで、文章の中のリンクは、inline に加えて、inline-block、inline-flex、inline-grid のものも例外にあたる (脚注の参照番号、アイコンを添えたリンクなど)。
+   * リンクに限るのは、標準のボタンや入力欄がもとから inline-block で、ラベルの文字の隣に置いたチェックボックスや、項目の隣の削除ボタンまで、文章の中とみなさないため。
+   * また、inline 以外のものは、行の高さに収まるときだけにする。上下の padding で行より高くしたタグなどは、行の高さに縛られず、作成者が大きさを決めているので、これまでどおり測る。
+   * 行の高さは、行を作る祖先の line-height で、端数のずれに 1px の余裕をみる。normal は書体によって変わるので、文字の大きさの 1.2 倍と、同じ行の並びにある文章の文字の高さの、大きいほうにする。
+   * 描かれた行の高さと比べないのは、高い inline-block がその行を自分で高くするため。縦書きでは、行の高さは横の幅にあたる。
+   */
+  const INLINE_LEVEL = /^inline-(block|flex|grid)$/;
+  const LINK = 'a[href], [role="link"]';
+  const inLine = (el: Element, rect: DOMRect): boolean => {
+    const display = getComputedStyle(el).display;
+    if (display === "inline") return inSentence(el);
+    if (!INLINE_LEVEL.test(display) || !el.matches(LINK) || !inSentence(el)) return false;
+    const box = lineBox(el);
+    if (!box) return false;
+    const style = getComputedStyle(box);
+    const vertical = style.writingMode.startsWith("vertical") || style.writingMode.startsWith("sideways");
+    let lineHeight = parseFloat(style.lineHeight);
+    if (style.lineHeight === "normal") {
+      lineHeight = parseFloat(style.fontSize) * 1.2;
+      const text = looseNodes.get(box);
+      if (text) {
+        const range = document.createRange();
+        range.selectNodeContents(text);
+        for (const part of range.getClientRects()) lineHeight = Math.max(lineHeight, vertical ? part.width : part.height);
+      }
+    }
+    if (!lineHeight) return false;
+    return (vertical ? rect.width : rect.height) <= lineHeight + 1;
+  };
+
+  /**
    * 画面上の操作部品。文書の順に並ぶ。rect は押せる範囲 (祖先に切り取られずに見えている部分)。
    * whole は切り取る前の大きさ。inline は文章の中に置かれたもの (Inline の例外にあたる)。
    */
@@ -1103,7 +1138,7 @@ function collectStatic(minTarget: number): StaticReport {
     }
     if (rect.width <= 0 || rect.height <= 0) continue;
     // 文章の中に置かれたリンクは、達成基準の例外にあたる。
-    targets.push({ el, rect, whole, inline: getComputedStyle(el).display === "inline" && inSentence(el) });
+    targets.push({ el, rect, whole, inline: inLine(el, whole) });
   }
   /** 間隔を確かめる対象。文章の中のリンクは含めない。 */
   const placed = targets.filter(({ inline }) => !inline);

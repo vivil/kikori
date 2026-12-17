@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Inline blocks in sentences</title>
+<style>
+  body { font: 14px/1.2 sans-serif; }
+  p { margin: 0 0 60px; }
+  sup a { display: inline-block; }
+  .iflex { display: inline-flex; align-items: center; gap: 2px; }
+  .iflex svg { width: 12px; height: 12px; }
+  #tall, #tall-link { display: inline-block; width: 16px; height: 40px; padding: 0; vertical-align: middle; }
+  /* line-height: normal with a font whose normal line height is well above 1.2em. */
+  .cjk { font: 16px "Noto Sans CJK JP", sans-serif; line-height: normal; }
+  .cjk a { display: inline-block; }
+  #check { width: 12px; height: 12px; margin: 0; }
+  .remove { width: 16px; height: 16px; padding: 0; }
+</style>
+</head>
+<body>
+<main>
+  <p>Earlier studies found the opposite effect.<sup><a id="r1" href="#n1">1</a>,<a id="r2" href="#n2">2</a></sup> Later work disagreed with them.</p>
+  <p>Read <a id="docs" class="iflex" href="/docs">the guide<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2 6h8"/></svg></a> before you start. It explains each step.</p>
+  <p>Press <button id="tall" type="button" aria-label="Go"></button> to continue. The next page opens.</p>
+  <p>Open <a id="tall-link" href="/next" aria-label="Next page"></a> to continue. The next page opens.</p>
+  <p class="cjk">先行研究は逆の結果を示した<a id="cjk-ref" href="#n1">[1]</a>。その後の研究は異なる。</p>
+  <p><label><input id="check" type="checkbox"> Remember me on this device</label></p>
+  <ul><li>Apples from the market <button id="remove" class="remove" type="button" aria-label="Remove apples">×</button></li></ul>
+  <ol><li id="n1">First note.</li><li id="n2">Second note.</li></ol>
+</main>
+</body>
+</html>
