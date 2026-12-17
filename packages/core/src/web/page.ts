@@ -43,6 +43,37 @@ export interface PageOptions {
    * quiet: 補足は書かない。ページを操作する検査に指定する。検査は holdNavigations() で同じ見張りを受け取り、止めた移動を指摘にする。
    */
   holdMoves?: "note" | "quiet";
+  /**
+   * ページを開いてから検査を終えるまでの時間の上限 (ミリ秒)。既定値は DEFAULT_DEADLINE_MS。
+   * ページのスクリプトがメインスレッドを止め続けると、ページへの問い合わせは返ってこない。上限を過ぎたら、ブラウザの文脈を閉じて検査を打ち切る。
+   */
+  deadlineMs?: number;
+}
+
+/**
+ * 1 つの検査に許す時間の既定値 (ミリ秒)。
+ * 操作を試す検査は、部品ごとにページを開き直すので、大きなページでは数分かかることがある。それより十分に長くとり、止まったページだけを打ち切る。
+ */
+export const DEFAULT_DEADLINE_MS = 10 * 60_000;
+
+/** 検査が、時間の上限までに終わらなかった。 */
+export class CheckTimeoutError extends Error {
+  constructor(
+    readonly url: string,
+    readonly check: string | undefined,
+    readonly deadlineMs: number,
+    cause?: unknown,
+  ) {
+    const seconds = Math.round(deadlineMs / 1000);
+    super(
+      tr(
+        `${check ? `検査 ${check} は` : "この検査は"}、${seconds} 秒たっても終わらなかったため、打ち切りました (${url})。ページのスクリプトがメインスレッドを使い続けていて、ブラウザが応答しなくなった可能性があります。`,
+        `${check ? `The ${check} check` : "The check"} did not finish within ${seconds} seconds and was stopped (${url}). The page's scripts may be keeping the main thread busy so that the browser no longer responds.`,
+      ),
+      cause === undefined ? undefined : { cause },
+    );
+    this.name = "CheckTimeoutError";
+  }
 }
 
 /** 検査のために開いたブラウザ。開き方と閉じ方は、プラットフォームが決める。 */
@@ -801,6 +832,9 @@ export async function withPage<T>(
   let opened: OpenedBrowser | undefined;
   let context: BrowserContext | undefined;
   let endTrace: (() => Promise<void>) | null = null;
+  const deadlineMs = options.deadlineMs ?? DEFAULT_DEADLINE_MS;
+  let watchdog: ReturnType<typeof setTimeout> | undefined;
+  let timedOut = false;
   try {
     opened = await getPlatform().open({ url, viewport: options.viewport });
     const browser = opened.browser;
@@ -818,6 +852,12 @@ export async function withPage<T>(
       // ログイン済みの状態を読み込む。開いてよいホストに属さない Cookie は、持ち込まない。
       ...(storageState ? { storageState } : {}),
     });
+    // 時間の上限を過ぎたら、ブラウザの文脈を閉じて、検査を止める。止まっていた問い合わせは、閉じたことで失敗して返る。
+    const closing = context;
+    watchdog = setTimeout(() => {
+      timedOut = true;
+      void closing.close().catch(() => undefined);
+    }, deadlineMs);
     // 記録として trace を残す設定のときは、ページを操作する検査の間、trace を取る。
     endTrace = await beginTrace(context, options.check, options.url);
     const allowsHere = opened.allows;
@@ -1000,23 +1040,79 @@ export async function withPage<T>(
     page.on("framenavigated", (frame) =>
       watch(frame.url(), frame.parentFrame() !== null),
     );
-    // 読み込みの転送も、送る前の確認を通らない。許可したホストが一覧にないホストへ転送したら、
-    // その中身が画面に写っているおそれがあるので、結果を返さない。
+    const redirectedLoad = (target: URL): string =>
+      tr(
+        `読み込みが、開いてよいホストに含まれない ${target.host} へ転送されました。読み込ませるには、起動時のオプション --allow-host で指定してください。`,
+        `A load was redirected to ${target.host}, which is not among the allowed hosts. To let it load, start the server with --allow-host.`,
+      );
+    // 転送の 2 歩め以降の要求は、上の page.route の確認を通らない (Playwright は、転送を確かめずに続ける)。
+    // 許可していない宛先へ要求を 1 つも送らないよう、ブラウザの通信の傍受 (CDP の Fetch) で、転送の 1 歩ずつを送る前に確かめる。
+    // 止めた転送は、ページの移動でも読み込みでも、結果を返さない理由として残す。転送の前の応答が画面に写っているおそれがあるため。
+    const interceptor = await created.newCDPSession(page);
+    const mainFrameId = (await interceptor.send("Page.getFrameTree")).frameTree.frame.id;
+    interceptor.on("Fetch.requestPaused", (event) => {
+      const go = (): void =>
+        void interceptor.send("Fetch.continueRequest", { requestId: event.requestId }).catch(() => undefined);
+      const stop = (): void =>
+        void interceptor.send("Fetch.failRequest", { requestId: event.requestId, errorReason: "BlockedByClient" }).catch(() => undefined);
+      // 転送ではない要求は、page.route で確かめている。
+      if (event.redirectedRequestId === undefined) return go();
+      if (frozen.has(page)) return stop();
+      let target: URL;
+      try {
+        target = new URL(event.request.url);
+      } catch {
+        return stop();
+      }
+      if (event.resourceType !== "Document") {
+        if (resourceAllowed(target)) return go();
+        violation ??= redirectedLoad(target);
+        return stop();
+      }
+      const child = event.frameId !== mainFrameId;
+      if (child ? frameAllowed(target) : topAllowed(target)) return go();
+      watch(target.href, child);
+      return stop();
+    });
+    await interceptor.send("Fetch.enable", { patterns: [{ urlPattern: "*", requestStage: "Request" }] });
+    // 上の傍受が届かない要求 (別のプロセスの iframe の中など) のために、送られた転送も見張る。
+    // 許可していない宛先へ転送されていたら、その中身が画面に写っているおそれがあるので、結果を返さない。
     page.on("request", (request) => {
-      if (request.redirectedFrom() === null || request.isNavigationRequest())
-        return;
+      if (request.redirectedFrom() === null) return;
       let target: URL;
       try {
         target = new URL(request.url());
       } catch {
         return;
       }
-      if (!resourceAllowed(target)) {
-        violation ??= tr(
-          `読み込みが、開いてよいホストに含まれない ${target.host} へ転送されました。読み込ませるには、起動時のオプション --allow-host で指定してください。`,
-          `A load was redirected to ${target.host}, which is not among the allowed hosts. To let it load, start the server with --allow-host.`,
-        );
+      if (request.isNavigationRequest()) {
+        // ページや iframe の移動の転送は、途中で許可していない場所を通っていないかを確かめる。行き着いた先は framenavigated で確かめる。
+        let child: boolean;
+        try {
+          child = request.frame().parentFrame() !== null;
+        } catch {
+          return;
+        }
+        watch(target.href, child);
+        return;
       }
+      if (!resourceAllowed(target)) violation ??= redirectedLoad(target);
+    });
+    // 最上位のフレームが表示している文書の、HTTP の状態。読み込みのあとにページが自分から移ったときも、移った先の状態を覚える。
+    // 転送と中身のない応答では、文書は替わらないので数えない。応答が届いたあと、文書が替わったところで、その応答の状態にする。
+    let arriving: number | null = null;
+    let documentStatus = 0;
+    page.on("response", (response) => {
+      const request = response.request();
+      if (!request.isNavigationRequest() || !isMainFrameRequest(page, request)) return;
+      const code = response.status();
+      if (code === 204 || code === 205 || (code >= 300 && code < 400 && response.headers()["location"] !== undefined)) return;
+      arriving = code;
+    });
+    page.on("framenavigated", (frame) => {
+      if (frame !== page.mainFrame() || arriving === null) return;
+      documentStatus = arriving;
+      arriving = null;
     });
     // 最上位のフレームの移動は、応答が届いて文書が替わるか、文書を替えない応答で終わるまで、覚えておく。
     const pendingMove: { request: unknown } = { request: null };
@@ -1052,7 +1148,11 @@ export async function withPage<T>(
       if (violation) throw new Error(violation);
     };
     if (options.beforeLoad) await options.beforeLoad(page);
-    const response = await page.goto(url.href, { waitUntil: "load", timeout });
+    const response = await page.goto(url.href, { waitUntil: "load", timeout }).catch((error: unknown) => {
+      // 転送を止めたために開けなかったときは、そのことを伝える。
+      if (violation) throw new Error(violation, { cause: error });
+      throw error;
+    });
     assertStayed();
     // file: の URL には応答が無い。転送されたときは、最後の応答の状態を見る。
     const status = response?.status() ?? 0;
@@ -1086,6 +1186,8 @@ export async function withPage<T>(
     assertStayed();
     let startedAt = page.url();
     homes.set(page, { url: startedAt, timeout });
+    /** 検査した文書の、HTTP の状態 */
+    let auditedStatus = status;
     let result: T;
     let held: NavigationHold | null = null;
     try {
@@ -1106,6 +1208,15 @@ export async function withPage<T>(
         startedAt = page.url();
         homes.set(page, { url: startedAt, timeout });
       }
+      // 読み込みのあとにページが自分から移った先 (スクリプトや meta refresh による移動) も、エラーの応答なら、最初からエラーだったときと同じく扱う。
+      if (documentStatus >= 400 && errorPages.getStore() !== true)
+        throw new ErrorPageError(page.url(), documentStatus);
+      auditedStatus = documentStatus;
+      // HTML ではない文書 (文字、JSON、画像など) は、ブラウザが表示のために HTML で包む。その包みを調べても、ページを検査したことにならない。
+      // XML の文書 (SVG と XHTML を含む) は、これまでどおり開き、扱えない検査だけが NotHtmlPageError を返す。
+      const contentType = await page.evaluate(() => document.contentType).catch(() => null);
+      if (contentType !== null && !/^text\/html$/i.test(contentType) && !/[+/]xml$/i.test(contentType))
+        throw new NotHtmlPageError(page.url(), contentType, options.check, undefined);
       result = await inCheck(options.check, options.url, async () => {
         // 記録を残しているときは、検査が手を加える前の画面を残す。
         await snap(page, "loaded", { description: "The page as loaded, before the check changed anything", fullPage: getPlatform().capturesBeyondViewport });
@@ -1160,8 +1271,8 @@ export async function withPage<T>(
     )
       (result as { viewport: unknown }).viewport = opened.viewport;
     if (opened.note) addNote(result, opened.note);
-    if (status >= 400) {
-      addNote(result, errorPageNote(status));
+    if (auditedStatus >= 400) {
+      addNote(result, errorPageNote(auditedStatus));
     }
     if (options.holdMoves === "note" && held && held.attempts.length > 0) {
       const to = [...new Set(held.attempts.map((attempt) => attempt.url))]
@@ -1194,8 +1305,15 @@ export async function withPage<T>(
         ),
       );
     }
+    // 時間の上限で文脈を閉じたあと、失敗を受け止めて終わった検査の結果は、途中までのものなので返さない。
+    if (timedOut) throw new CheckTimeoutError(options.url, options.check, deadlineMs);
     return result;
+  } catch (error) {
+    if (timedOut && !(error instanceof CheckTimeoutError))
+      throw new CheckTimeoutError(options.url, options.check, deadlineMs, error);
+    throw error;
   } finally {
+    clearTimeout(watchdog);
     await endTrace?.();
     await context?.close().catch(() => undefined);
     await opened?.close();
