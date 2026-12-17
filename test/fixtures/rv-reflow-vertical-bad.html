@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>縦書きではみ出すページ</title>
+<style>
+  html { writing-mode: vertical-rl; }
+  body { margin: 8px; font: 16px/1.8 serif; }
+  #tall { height: 600px; background: #eee; }
+</style>
+</head>
+<body>
+<h1>縦書きではみ出す</h1>
+<p>この段落は、画面の高さに合わせて折り返します。</p>
+<div id="tall">この箱は高さが決まっていて、狭い画面では下にはみ出します。読むには、縦と横の両方に動かす必要があります。</div>
+</body>
+</html>

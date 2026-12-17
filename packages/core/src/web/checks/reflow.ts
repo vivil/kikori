@@ -13,22 +13,35 @@ export interface ReflowOptions {
   waitMs?: number;
 }
 
+/** はみ出した向き。横書きのページでは右 (右から左に書くページでは左)、縦書きのページでは下。 */
+type Side = "right" | "left" | "bottom";
+
 interface Overflowing extends ElementInfo {
   overflowPx: number;
+  side: Side;
   /** 表や画像など、2 次元のレイアウトが必要なコンテンツか */
   twoDimensional: boolean;
   fixed: boolean;
+  /** ページと違う向きで書かれているか (縦書きのページの中の横書き、またはその逆) */
+  mixed: boolean;
 }
 
 interface ScrollRegion extends ElementInfo {
-  scrollWidth: number;
-  clientWidth: number;
+  /** スクロールする向きの、内容の長さと、見えている長さ */
+  scrollSize: number;
+  clientSize: number;
   twoDimensional: boolean;
 }
 
 interface OverflowReport {
   viewportWidth: number;
+  viewportHeight: number;
   documentScrollWidth: number;
+  documentScrollHeight: number;
+  /** ページが縦書きか。縦書きでは、行が右から左 (または左から右) へ進み、横のスクロールはふつうの読み方になる。 */
+  vertical: boolean;
+  /** html か body が、はみ出しを隠しているか。隠していれば、利用者はスクロールできない。 */
+  clippedBy: "html" | "body" | null;
   overflowing: Overflowing[];
   scrollRegions: ScrollRegion[];
 }
@@ -73,56 +86,112 @@ export async function checkReflow(options: ReflowOptions): Promise<CheckResult> 
     const report = await page.evaluate(collectOverflow);
 
     const findings: Finding[] = [];
-    const pageScrolls = report.documentScrollWidth > report.viewportWidth + 1;
+    const notes: string[] = [];
+    // 1.4.10 は、横に書く内容では幅 320px で横のスクロールを、縦に書く内容では高さ 256px で縦のスクロールを、求めないことを求める。
+    // 縦書きのページでは、行が横に進むので、横のスクロールはふつうの読み方になる。そのときは、縦のはみ出しを調べる。
+    // https://www.w3.org/WAI/WCAG22/Understanding/reflow.html
+    const vertical = report.vertical;
+    const scrollSize = vertical ? report.documentScrollHeight : report.documentScrollWidth;
+    const viewportSize = vertical ? report.viewportHeight : report.viewportWidth;
+    // html か body が、はみ出しを隠していれば (overflow: hidden か clip)、ページはスクロールしない。はみ出した部分は見えなくなる。
+    const pageScrolls = scrollSize > viewportSize + 1 && report.clippedBy === null;
+    const at = vertical ? tr(`高さ ${viewport.height}px で`, `at ${viewport.height}px high`) : tr(`幅 ${viewport.width}px で`, `at ${viewport.width}px wide`);
+    const toward = (side: Side): { ja: string; en: string } => ({ ja: { right: "右", left: "左", bottom: "下" }[side], en: { right: "right", left: "left", bottom: "bottom" }[side] });
+    const way = vertical ? { ja: "縦", en: "vertically" } : { ja: "横", en: "horizontally" };
 
-    for (const el of report.overflowing.slice(0, MAX_REPORTED)) {
-      const details = { overflowPx: el.overflowPx, text: el.text, viewportWidth: report.viewportWidth };
+    // 不適合と要確認は、別々に上限で切る。はみ出し量の大きい順に並べたまま切ると、表などの要確認が上限を埋めて、不適合が報告から落ちる。
+    const classified = report.overflowing.map((el) => {
+      const side = toward(el.side);
+      const details = { overflowPx: el.overflowPx, side: el.side, text: el.text, viewportWidth: report.viewportWidth, ...(vertical ? { viewportHeight: report.viewportHeight } : {}) };
+      const overflows = tr(`${at}${side.ja}に ${el.overflowPx}px はみ出しています。`, `Overflows the ${side.en} edge by ${el.overflowPx}px ${at}.`);
       if (el.twoDimensional) {
-        findings.push({
+        return {
           sc: SC.reflow,
           severity: "review",
           selector: el.selector,
-          message: tr(`幅 ${viewport.width}px で右に ${el.overflowPx}px はみ出しています。表や画像など 2 次元の表示が欠かせない内容であれば例外にあたるため、必要性を確認してください。`, `Overflows the right edge by ${el.overflowPx}px at ${viewport.width}px wide. Content that needs a two-dimensional layout, such as tables or images, is exempt; confirm that this is such content.`),
+          message: tr(
+            `${at}${side.ja}に ${el.overflowPx}px はみ出しています。表や画像など 2 次元の表示が欠かせない内容であれば例外にあたるため、必要性を確認してください。`,
+            `Overflows the ${side.en} edge by ${el.overflowPx}px ${at}. Content that needs a two-dimensional layout, such as tables or images, is exempt; confirm that this is such content.`,
+          ),
           details,
-        });
-      } else if (el.fixed || !pageScrolls) {
-        findings.push({
-          sc: SC.reflow,
-          severity: "review",
-          selector: el.selector,
-          message: tr(`幅 ${viewport.width}px で右に ${el.overflowPx}px はみ出し、画面の外に出た部分が見えません。内容が欠けていないか確認してください。`, `Overflows the right edge by ${el.overflowPx}px at ${viewport.width}px wide, and the part outside the viewport cannot be seen. Check that no content is lost.`),
-          details,
-        });
-      } else {
-        findings.push({
-          sc: SC.reflow,
-          severity: "fail",
-          selector: el.selector,
-          message: tr(`幅 ${viewport.width}px で右に ${el.overflowPx}px はみ出し、ページに横スクロールが発生しています。`, `Overflows the right edge by ${el.overflowPx}px at ${viewport.width}px wide and makes the page scroll horizontally.`),
-          details,
-        });
+        } satisfies Finding;
       }
+      if (el.mixed) {
+        return {
+          sc: SC.reflow,
+          severity: "review",
+          selector: el.selector,
+          message:
+            overflows +
+            tr(
+              "この要素は、ページと違う向きで書かれています (縦書きと横書きが混ざっています)。読むのに縦と横の 2 方向のスクロールが要るかどうかは、機械的に決められないので確認してください。",
+              " This element is written in a different direction from the page (vertical and horizontal writing are mixed). Whether reading it needs scrolling in two directions cannot be decided automatically, so check it.",
+            ),
+          details: { ...details, mixed: true },
+        } satisfies Finding;
+      }
+      if (el.fixed || !pageScrolls) {
+        const clipped =
+          report.clippedBy !== null && !el.fixed
+            ? tr(`${report.clippedBy} 要素の overflow が、はみ出した部分を隠しているので、ページはスクロールしません。`, ` The overflow of the ${report.clippedBy} element hides what overflows, so the page does not scroll.`)
+            : "";
+        return {
+          sc: SC.reflow,
+          severity: "review",
+          selector: el.selector,
+          message: tr(
+            `${at}${side.ja}に ${el.overflowPx}px はみ出し、画面の外に出た部分が見えません。${clipped}内容が欠けていないか確認してください。`,
+            `Overflows the ${side.en} edge by ${el.overflowPx}px ${at}, and the part outside the viewport cannot be seen.${clipped} Check that no content is lost.`,
+          ),
+          details: { ...details, ...(clipped ? { clippedBy: report.clippedBy } : {}) },
+        } satisfies Finding;
+      }
+      return {
+        sc: SC.reflow,
+        severity: "fail",
+        selector: el.selector,
+        message: tr(`${at}${side.ja}に ${el.overflowPx}px はみ出し、ページに${way.ja}スクロールが発生しています。`, `Overflows the ${side.en} edge by ${el.overflowPx}px ${at} and makes the page scroll ${way.en}.`),
+        details,
+      } satisfies Finding;
+    });
+    const overflowFails = classified.filter((f) => f.severity === "fail");
+    const overflowReviews = classified.filter((f) => f.severity === "review");
+    findings.push(...overflowFails.slice(0, MAX_REPORTED), ...overflowReviews.slice(0, MAX_REPORTED));
+    if (overflowFails.length > MAX_REPORTED) {
+      notes.push(tr(`はみ出した要素のうち、不適合は ${overflowFails.length} 件あり、はみ出し量の大きい ${MAX_REPORTED} 件だけを報告しています。`, `Of the overflowing elements, ${overflowFails.length} are failures; only the ${MAX_REPORTED} largest are reported.`));
+    }
+    if (overflowReviews.length > MAX_REPORTED) {
+      notes.push(tr(`はみ出した要素のうち、要確認は ${overflowReviews.length} 件あり、はみ出し量の大きい ${MAX_REPORTED} 件だけを報告しています。`, `Of the overflowing elements, ${overflowReviews.length} are review items; only the ${MAX_REPORTED} largest are reported.`));
     }
 
-    if (pageScrolls && !findings.some((f) => f.severity === "fail")) {
+    if (pageScrolls && overflowFails.length === 0) {
       findings.push({
         sc: SC.reflow,
         severity: report.overflowing.length > 0 ? "review" : "fail",
         selector: "html",
-        message: tr(`幅 ${viewport.width}px でページ全体が横に ${report.documentScrollWidth - report.viewportWidth}px スクロールします。`, `The whole page scrolls horizontally by ${report.documentScrollWidth - report.viewportWidth}px at ${viewport.width}px wide.`),
-        details: { documentScrollWidth: report.documentScrollWidth, viewportWidth: report.viewportWidth },
+        message: tr(`${at}ページ全体が${way.ja}に ${scrollSize - viewportSize}px スクロールします。`, `The whole page scrolls ${way.en} by ${scrollSize - viewportSize}px ${at}.`),
+        details: vertical
+          ? { documentScrollHeight: report.documentScrollHeight, viewportHeight: report.viewportHeight }
+          : { documentScrollWidth: report.documentScrollWidth, viewportWidth: report.viewportWidth },
       });
     }
 
-    for (const region of report.scrollRegions.slice(0, MAX_REPORTED)) {
-      if (region.twoDimensional) continue;
+    // 表などを含む領域を除いてから、上限で切る。先に切ると、除く領域が上限を埋めて、文章の領域が報告から落ちる。
+    const textRegions = report.scrollRegions.filter((region) => !region.twoDimensional);
+    for (const region of textRegions.slice(0, MAX_REPORTED)) {
       findings.push({
         sc: SC.reflow,
         severity: "review",
         selector: region.selector,
-        message: tr(`幅 ${viewport.width}px で、この領域の中に横スクロールが発生しています (内容 ${region.scrollWidth}px / 表示 ${region.clientWidth}px)。文章を読むのに縦横 2 方向のスクロールが要らないか確認してください。`, `This region scrolls horizontally at ${viewport.width}px wide (content ${region.scrollWidth}px / visible ${region.clientWidth}px). Check that reading the text does not require scrolling in two directions.`),
-        details: { scrollWidth: region.scrollWidth, clientWidth: region.clientWidth, text: region.text },
+        message: tr(
+          `${at}、この領域の中に${way.ja}スクロールが発生しています (内容 ${region.scrollSize}px / 表示 ${region.clientSize}px)。文章を読むのに縦横 2 方向のスクロールが要らないか確認してください。`,
+          `This region scrolls ${way.en} ${at} (content ${region.scrollSize}px / visible ${region.clientSize}px). Check that reading the text does not require scrolling in two directions.`,
+        ),
+        details: vertical ? { scrollHeight: region.scrollSize, clientHeight: region.clientSize, text: region.text } : { scrollWidth: region.scrollSize, clientWidth: region.clientSize, text: region.text },
       });
+    }
+    if (textRegions.length > MAX_REPORTED) {
+      notes.push(tr(`${way.ja}にスクロールする領域は ${textRegions.length} 件あり、先頭の ${MAX_REPORTED} 件だけを報告しています。`, `${textRegions.length} regions scroll ${way.en}; only the first ${MAX_REPORTED} are reported.`));
     }
 
     const newlyClipped: number[] = [];
@@ -243,7 +312,6 @@ export async function checkReflow(options: ReflowOptions): Promise<CheckResult> 
       });
     }
 
-    const notes: string[] = [];
     if (clippedWhenZoomed.length > MAX_REPORTED) {
       notes.push(
         tr(
@@ -251,9 +319,6 @@ export async function checkReflow(options: ReflowOptions): Promise<CheckResult> 
           `${clippedWhenZoomed.length} elements have clipped text at 200% zoom; only the first ${MAX_REPORTED} are reported.`,
         ),
       );
-    }
-    if (report.overflowing.length > MAX_REPORTED) {
-      notes.push(tr(`はみ出した要素は ${report.overflowing.length} 件あり、はみ出し量の大きい ${MAX_REPORTED} 件だけを報告しています。`, `${report.overflowing.length} elements overflow; only the ${MAX_REPORTED} largest are reported.`));
     }
     if (newlyClipped.length > MAX_REPORTED) {
       notes.push(tr(`文字が切れた要素は ${newlyClipped.length} 件あり、先頭の ${MAX_REPORTED} 件だけを報告しています。`, `${newlyClipped.length} elements have clipped text; only the first ${MAX_REPORTED} are reported.`));
@@ -266,7 +331,12 @@ export async function checkReflow(options: ReflowOptions): Promise<CheckResult> 
       summary: summarize(findings),
       findings,
       checked: ["1.4.4", "1.4.10"],
-      data: { viewportWidth: report.viewportWidth, documentScrollWidth: report.documentScrollWidth },
+      data: {
+        viewportWidth: report.viewportWidth,
+        documentScrollWidth: report.documentScrollWidth,
+        ...(vertical ? { writingMode: "vertical", viewportHeight: report.viewportHeight, documentScrollHeight: report.documentScrollHeight } : {}),
+        ...(report.clippedBy !== null ? { clippedBy: report.clippedBy } : {}),
+      },
       ...(notes.length > 0 ? { notes } : {}),
     };
   });
@@ -317,47 +387,75 @@ function findLostText(indexes: number[]): LostText {
 
 function collectOverflow(): OverflowReport {
   const kikori = window.__kikori;
-  const viewportWidth = document.documentElement.clientWidth;
-  const documentScrollWidth = Math.max(document.documentElement.scrollWidth, document.body.scrollWidth);
+  const html = document.documentElement;
+  const body = document.body;
+  const viewportWidth = html.clientWidth;
+  const viewportHeight = html.clientHeight;
+  const documentScrollWidth = Math.max(html.scrollWidth, body.scrollWidth);
+  const documentScrollHeight = Math.max(html.scrollHeight, body.scrollHeight);
   const TWO_DIMENSIONAL = "table, pre, img, picture, video, canvas, svg, iframe, object, embed, math";
+  // ページの書字の向きは、body の指定で決まる (CSS Writing Modes の principal writing mode)。
+  const isVertical = (el: Element): boolean => /^(vertical|sideways)/.test(getComputedStyle(el).writingMode);
+  const vertical = isVertical(body);
+  const rtl = !vertical && getComputedStyle(body).direction === "rtl";
+  /** 調べる向きの overflow。横書きでは横 (overflow-x)、縦書きでは縦 (overflow-y)。 */
+  const overflowOf = (el: Element): string => {
+    const style = getComputedStyle(el);
+    return vertical ? style.overflowY : style.overflowX;
+  };
+  // html の overflow が visible なら、body の overflow がビューポートに移る。どちらで隠しても、ページはその向きにスクロールしない。
+  const hides = (value: string): boolean => value === "hidden" || value === "clip";
+  const clippedBy = hides(overflowOf(html)) ? "html" : hides(overflowOf(body)) ? "body" : null;
 
-  /** 祖先のどこかで横方向が切られているか、スクロールできるなら、ページ全体の横幅には影響しない。 */
+  /** 祖先のどこかで、調べる向きが切られているか、スクロールできるなら、ページ全体には影響しない。 */
   const containedByAncestor = (el: Element): boolean => {
-    for (let cur = el.parentElement; cur && cur !== document.body && cur !== document.documentElement; cur = cur.parentElement) {
-      if (getComputedStyle(cur).overflowX !== "visible") return true;
+    for (let cur = el.parentElement; cur && cur !== body && cur !== html; cur = cur.parentElement) {
+      if (overflowOf(cur) !== "visible") return true;
     }
     return false;
+  };
+  /** ビューポートの外へはみ出した向きと量。はみ出していなければ null。 */
+  const overflowOfRect = (rect: DOMRect): { side: Side; px: number } | null => {
+    if (vertical) return rect.bottom > viewportHeight + 1 && rect.top < viewportHeight ? { side: "bottom", px: rect.bottom - viewportHeight } : null;
+    if (rect.right > viewportWidth + 1 && rect.left < viewportWidth) return { side: "right", px: rect.right - viewportWidth };
+    // 右から左に書くページは、左へスクロールする。左から右に書くページでは、左端より左にはみ出した部分にスクロールで届かないので、これまでどおり数えない。
+    if (rtl && rect.left < -1 && rect.right > 0) return { side: "left", px: -rect.left };
+    return null;
   };
 
   const candidates = new Set<Element>();
   const scrollRegions: ScrollRegion[] = [];
-  for (const el of document.body.querySelectorAll("*")) {
+  for (const el of body.querySelectorAll("*")) {
     if (!kikori.isVisible(el)) continue;
-    const style = getComputedStyle(el);
-    if ((style.overflowX === "auto" || style.overflowX === "scroll") && el.scrollWidth > el.clientWidth + 1) {
+    const scrolls = overflowOf(el) === "auto" || overflowOf(el) === "scroll";
+    const scrollSize = vertical ? el.scrollHeight : el.scrollWidth;
+    const clientSize = vertical ? el.clientHeight : el.clientWidth;
+    if (scrolls && scrollSize > clientSize + 1) {
       scrollRegions.push({
         ...kikori.describe(el),
-        scrollWidth: el.scrollWidth,
-        clientWidth: el.clientWidth,
+        scrollSize,
+        clientSize,
         twoDimensional: el.matches(TWO_DIMENSIONAL) || el.querySelector(TWO_DIMENSIONAL) !== null,
       });
     }
-    const rect = el.getBoundingClientRect();
-    if (rect.right > viewportWidth + 1 && rect.left < viewportWidth && !containedByAncestor(el)) candidates.add(el);
+    if (overflowOfRect(el.getBoundingClientRect()) && !containedByAncestor(el)) candidates.add(el);
   }
 
   // 親子がそろってはみ出しているときは、原因に近い子のほうだけを残す。
   const overflowing: Overflowing[] = [];
   for (const el of candidates) {
     if (Array.from(el.children).some((child) => candidates.has(child))) continue;
-    const rect = el.getBoundingClientRect();
+    const over = overflowOfRect(el.getBoundingClientRect());
+    if (!over) continue;
     overflowing.push({
       ...kikori.describe(el),
-      overflowPx: Math.round(rect.right - viewportWidth),
+      overflowPx: Math.round(over.px),
+      side: over.side,
       twoDimensional: el.closest(TWO_DIMENSIONAL) !== null,
       fixed: getComputedStyle(el).position === "fixed",
+      mixed: isVertical(el) !== vertical,
     });
   }
   overflowing.sort((a, b) => b.overflowPx - a.overflowPx);
-  return { viewportWidth, documentScrollWidth, overflowing, scrollRegions };
+  return { viewportWidth, viewportHeight, documentScrollWidth, documentScrollHeight, vertical, clippedBy, overflowing, scrollRegions };
 }
