@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Coupon in a modal dialog</title>
+<style>
+  [role="dialog"] { position: fixed; inset: 15% 20%; padding: 1.5rem; background: #fff; border: 2px solid #333; }
+  .bad:focus { outline: none; }
+</style>
+</head>
+<body>
+<!-- An aria-modal dialog open at load. A script keeps Tab inside it. Esc closes it; the page behind has a button without a focus indicator. -->
+<div id="coupon" role="dialog" aria-modal="true" aria-labelledby="coupon-title">
+  <h1 id="coupon-title">Coupon</h1>
+  <p><a id="view" href="#view">View the coupon</a></p>
+  <p><button id="apply" type="button">Apply</button></p>
+</div>
+<main>
+  <p><button class="bad" id="behind1" type="button">Behind 1</button> <a id="behind2" href="#help">Help</a></p>
+</main>
+<script>
+  const dialog = document.getElementById("coupon");
+  const stops = [...dialog.querySelectorAll("a[href], button")];
+  dialog.addEventListener("keydown", (event) => {
+    if (event.key !== "Tab") return;
+    const edge = event.shiftKey ? stops[0] : stops[stops.length - 1];
+    if (document.activeElement !== edge) return;
+    event.preventDefault();
+    (event.shiftKey ? stops[stops.length - 1] : stops[0]).focus();
+  });
+  document.addEventListener("keydown", (event) => { if (event.key === "Escape") dialog.hidden = true; });
+</script>
+</body>
+</html>

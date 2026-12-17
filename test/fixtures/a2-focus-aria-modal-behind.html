@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Settings in a modal dialog</title>
+<style>
+  [role="dialog"] { position: fixed; inset: 15% 20%; padding: 1.5rem; background: #fff; border: 2px solid #333; }
+  .bad:focus { outline: none; }
+</style>
+</head>
+<body>
+<!-- An aria-modal dialog open at load. A script keeps Tab inside it. The Close button closes it, but Esc does not. -->
+<div id="settings" role="dialog" aria-modal="true" aria-labelledby="settings-title">
+  <h1 id="settings-title">Notifications</h1>
+  <p><label for="mail">Email</label> <input id="mail" type="email"></p>
+  <p><button id="save" type="button">Save</button> <button id="close" type="button">Close</button></p>
+</div>
+<main>
+  <p><button class="bad" id="behind1" type="button">Behind 1</button> <button class="bad" id="behind2" type="button">Behind 2</button></p>
+</main>
+<script>
+  const dialog = document.getElementById("settings");
+  const stops = [document.getElementById("mail"), document.getElementById("save"), document.getElementById("close")];
+  dialog.addEventListener("keydown", (event) => {
+    if (event.key !== "Tab") return;
+    const edge = event.shiftKey ? stops[0] : stops[stops.length - 1];
+    if (document.activeElement !== edge) return;
+    event.preventDefault();
+    (event.shiftKey ? stops[stops.length - 1] : stops[0]).focus();
+  });
+  document.getElementById("close").addEventListener("click", () => { dialog.hidden = true; });
+</script>
+</body>
+</html>

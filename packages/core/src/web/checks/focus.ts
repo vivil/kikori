@@ -1,7 +1,7 @@
 import { tr } from "../../i18n.js";
 import { saveImage } from "../record.js";
 import type { Page } from "playwright";
-import { assertSupported, documentReplaced, holdNavigations, isNavigationError, openedWindows, withPage } from "../page.js";
+import { assertSupported, closeWebSockets, documentReplaced, holdNavigations, isNavigationError, openedWindows, withPage } from "../page.js";
 import { changedOutsideMotion, decodePng, measureChange, type Bitmap, type ChangeMeasure } from "../pixels.js";
 import { SC, summarize, type CheckResult, type Finding, type Unexamined } from "../../types.js";
 import type { ElementInfo } from "../helpers.js";
@@ -100,6 +100,8 @@ const MAX_FRAME_STEPS = 50;
 const MAX_INNER_STEPS = 12;
 /** 閉じた Shadow DOM を持つ要素で、同じ要素にとどまることを許す回数。中の部品は外から数えられない。 */
 const MAX_CLOSED_STEPS = 50;
+/** 検査がキーでモーダルを閉じて、走査を続ける回数の上限。閉じても開き直すページで、走査が長引かないようにする。 */
+const MAX_MODAL_CLOSES = 3;
 
 /** 上限で切った指摘についての補足。kind を渡すと、不適合と要確認を別々に切ったことを述べる。 */
 function cutNote(sc: string, what: readonly [string, string], count: number, kind?: "fail" | "review"): string {
@@ -126,6 +128,8 @@ export async function checkKeyboardFocus(options: FocusOptions): Promise<CheckRe
     const startUrl = withoutHash(page.url());
     // フォーカスの処理でページが別の文書へ移ると、移った先では検査を続けられない。移動は止めて、あとで指摘にする。
     const hold = await holdNavigations(page);
+    // Tab、Esc、矢印などのキーを押す。ページがキー入力を WebSocket でサーバーへ送る作りなら、押したキーが外へ届く。先に閉じておく。
+    await closeWebSockets(page);
     const reportedMoves = new Set<string>();
     /**
      * 止めた移動を指摘にする。同じ要素の同じ処理による移動は、何度起きても 1 回だけ報告する。
@@ -216,8 +220,10 @@ export async function checkKeyboardFocus(options: FocusOptions): Promise<CheckRe
       const closedHosts = new Set<number>();
       /** 閉じ込めの疑いで走査を止めたことを補足する。 */
       let stopped = false;
-      /** 開いているモーダルの中を巡って走査を終えた。モーダルの外に届かないのは意図された動きなので、見ていない範囲とはしない。 */
+      /** 開いているモーダルの中を巡って走査を終えた。モーダルの外に届かないのは意図された動きなので、閉じ込めとはしない。裏のページを見ていないことは、あとで補足する。 */
       let inModal = false;
+      /** 検査がキーでモーダルを閉じて、ページの走査を続けた回数 */
+      let modalsClosed = 0;
       const stoppedAt = (selector: string): void => {
         stopped = true;
         notes.push(
@@ -382,12 +388,17 @@ export async function checkKeyboardFocus(options: FocusOptions): Promise<CheckRe
           }
 
           if (state.revisit) {
+            /** モーダルの中を巡っていて、検査が押したキーでモーダルが閉じたか。閉じたなら、ページの残りの走査を続ける。 */
+            let closed = false;
+            const canClose = modalsClosed < MAX_MODAL_CLOSES;
             if (sequence[0]?.selector === state.info.selector) {
               // ブラウザは、最後の要素の次で一度フォーカスを文書の外へ出す (上の kind: "none")。そこを通らずに最初の要素へ戻ったのは、ページが戻したからである。
               // Tab で止まるはずの要素がまだ残っていれば、一巡ではなく、最初の要素を含む領域にフォーカスが閉じ込められている。
               const unreached = await page.evaluate(unreachedTabStops).catch(() => [] as string[]);
-              const modal = unreached.length === 0 ? null : await modalFinding(page, state.info.selector, indexes.slice(), sequence.map((s) => s.selector));
-              if (unreached.length === 0 || modal === "leaves") {
+              const modal = unreached.length === 0 ? null : await modalFinding(page, state.info.selector, indexes.slice(), sequence.map((s) => s.selector), canClose);
+              if (modal === "closed") {
+                closed = true;
+              } else if (unreached.length === 0 || modal === "leaves") {
                 // 開いているモーダルの中を巡っていて、閉じる手段もある。モーダルの外に届かないのは、意図された動きである。
                 completed = true;
               } else if (modal) {
@@ -401,13 +412,19 @@ export async function checkKeyboardFocus(options: FocusOptions): Promise<CheckRe
             } else {
               const loopStart = sequence.findIndex((s) => s.selector === state.info.selector);
               const loop = indexes.slice(loopStart);
-              const modal = await modalFinding(page, state.info.selector, loop, sequence.slice(loopStart).map((s) => s.selector));
-              if (modal === null) findings.push(await trapFinding(page, state.info.selector, loop, sequence.slice(loopStart).map((s) => s.selector), loop.some((i) => closedHosts.has(i))));
+              const modal = await modalFinding(page, state.info.selector, loop, sequence.slice(loopStart).map((s) => s.selector), canClose);
+              if (modal === "closed") closed = true;
+              else if (modal === null) findings.push(await trapFinding(page, state.info.selector, loop, sequence.slice(loopStart).map((s) => s.selector), loop.some((i) => closedHosts.has(i))));
               else if (modal !== "leaves") findings.push(modal);
-              if (modal !== "leaves") stoppedAt(state.info.selector);
-              else inModal = true;
+              if (modal === "leaves") inModal = true;
+              else if (modal !== "closed") stoppedAt(state.info.selector);
             }
-            break;
+            if (!closed) break;
+            // 検査が Esc キーなどでモーダルを閉じた。モーダルから離れられるので、閉じ込めとはしない。
+            // モーダルの裏にあったページの要素を調べるため、閉じたところから Tab キーでの走査を続ける。
+            modalsClosed++;
+            previous = undefined;
+            continue;
           }
 
           indexes.push(state.index);
@@ -456,7 +473,17 @@ export async function checkKeyboardFocus(options: FocusOptions): Promise<CheckRe
       }
       // 一巡しなかったときは、最後に調べた要素より後の要素のフォーカス表示と隠れを見ていない。達成基準の補足に残す。
       const gaps: Unexamined[] = [];
-      if (!completed && !contextChanged && !inModal && sequence.length > 0) {
+      // 開いたままのモーダルの中だけを巡ったときは、その裏のページの要素に Tab キーで届いていない。
+      // 裏のページのフォーカス表示、隠れ、順序、キーボードでの操作は、どれも調べていない。モーダルを閉じたあとの状態は、別に確かめる必要がある。
+      const behind = contextChanged ? null : await page.evaluate(modalBehind, indexes.slice()).catch(() => null);
+      if (behind) {
+        const what = tr(
+          `開いているモーダルダイアログ (${behind}) の中だけを Tab キーで巡ったため、その裏にあるページの要素は調べていません。ダイアログを閉じた状態のページを、別に確かめてください。`,
+          `Tab moved only inside the open modal dialog (${behind}), so the elements of the page behind it were not checked. Check the page with the dialog closed separately.`,
+        );
+        notes.push(what);
+        for (const id of ["2.1.1", "2.4.3", "2.4.7", "2.4.11", "2.4.12", "2.4.13"]) gaps.push({ id, feature: "keyboard_focus", what });
+      } else if (!completed && !contextChanged && !inModal && sequence.length > 0) {
         const after = sequence.at(-1)!.selector;
         const what = exhausted
           ? tr(
@@ -764,12 +791,13 @@ const NOT_FROM_KEYS = /^(focus|blur|focusin|focusout|load|DOMContentLoaded|ready
  * 2.1.2 が求めるのは、キーボードでそこから離れられることで、モーダルでは、閉じることがそれにあたる。
  * 部品は押さない。押すと送信や確定が起きうるので、名前と、押しても安全なキーの結果だけで決める。
  * - モーダルの中でなければ null を返す。ふつうの閉じ込めとして調べる。
- * - 閉じられると言えるときは "leaves" を返す。指摘しない。閉じるための部品だと名前から言い切れるか、Esc などのキーでモーダルが実際に閉じたとき。
+ * - 閉じられると言えるときは "leaves" を返す。指摘しない。閉じるための部品だと名前から言い切れるとき。モーダルは開いたままである。
+ * - Esc などのキーでモーダルが実際に閉じたときは "closed" を返す。指摘しない。canClose が false なら "leaves" を返す。
  * - それ以外は、要確認の指摘を返す。「閉じる手段がない」とは、機械的には言い切れない。別のキーや部品で閉じる作りを否定できないからである。
  *   名前が「OK」「完了」のように、閉じるとも進むとも取れる部品しかないときは、その部品を名指しする。
  *   キーでフォーカスが外へ出ても、モーダルが開いたままなら、閉じたとはみなさない。
  */
-async function modalFinding(page: Page, selector: string, loop: number[], selectors: string[]): Promise<Finding | "leaves" | null> {
+async function modalFinding(page: Page, selector: string, loop: number[], selectors: string[], canClose = true): Promise<Finding | "leaves" | "closed" | null> {
   const modal = await page.evaluate(modalAround, loop).catch(() => null);
   if (!modal) return null;
   if (modal.closer?.certain) return "leaves";
@@ -780,7 +808,7 @@ async function modalFinding(page: Page, selector: string, loop: number[], select
     const probe = await tryStandardExits(page, loop).catch(() => ({ exit: "unknown" as string | null, tried: [] as string[] }));
     if (probe.exit !== null && probe.exit !== "unknown") {
       // フォーカスが外へ出ただけでは足りない。モーダルが閉じたことまで確かめる。
-      if (await page.evaluate(modalClosed).catch(() => false)) return "leaves";
+      if (await page.evaluate(modalClosed).catch(() => false)) return canClose ? "closed" : "leaves";
       leftOpenBy = probe.exit;
     }
   }
@@ -858,6 +886,37 @@ function modalAround(loop: number[]): { dialog: string; closer: { selector: stri
     if (!ambiguous && AMBIGUOUS.test(words)) ambiguous = { selector: kikori.selector(el), name: name.slice(0, 60), certain: false };
   }
   return { dialog: kikori.selector(dialog), closer: ambiguous };
+}
+
+/**
+ * ブラウザ側で実行する。走査を終えたときに、開いたままのモーダルダイアログがあり、その外に Tab キーで届いていない要素が残っていれば、そのダイアログを返す。
+ * showModal() で開いた dialog は、外の要素をブラウザが操作できなくする。aria-modal="true" のダイアログは、最後に調べた要素を含むものだけを見る。
+ * スクリプトが Tab をその中に留めているときにあたる。
+ */
+function modalBehind(walked: number[]): string | null {
+  const kikori = window.__kikori;
+  const seenList = window.__kikoriFocus?.seen ?? [];
+  const last = walked.length > 0 ? seenList[walked[walked.length - 1]!] : undefined;
+  let dialog: Element | null = Array.from(document.querySelectorAll("dialog")).filter((el) => el.open && el.matches(":modal")).at(-1) ?? null;
+  if (!dialog && last instanceof Element) {
+    for (let cur: Element | null = last; cur; cur = cur.parentElement) {
+      const role = (cur.getAttribute("role") ?? "").trim().toLowerCase();
+      if ((role === "dialog" || role === "alertdialog") && cur.getAttribute("aria-modal") === "true") {
+        dialog = cur;
+        break;
+      }
+    }
+  }
+  if (!dialog || !kikori.isVisible(dialog)) return null;
+  const seen = new Set(seenList);
+  const CANDIDATES = "a[href], area[href], button, input:not([type='hidden']), select, textarea, summary, [tabindex], [contenteditable]:not([contenteditable='false']), audio[controls], video[controls]";
+  for (const el of document.querySelectorAll<HTMLElement>(CANDIDATES)) {
+    if (dialog.contains(el) || seen.has(el) || el.tabIndex < 0 || el.matches(":disabled") || el.closest("[inert]") || !kikori.isVisible(el)) continue;
+    const closed = el.closest("details:not([open])");
+    if (closed && !(el.matches("summary") && el.parentElement === closed)) continue;
+    return kikori.selector(dialog);
+  }
+  return null;
 }
 
 /** ブラウザ側で実行する。modalAround が覚えたダイアログが、閉じたか。取り除かれたか、見えなくなったか、dialog の open が外れたとき。 */

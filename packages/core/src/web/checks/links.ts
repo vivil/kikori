@@ -204,14 +204,21 @@ function collectLinkFacts({ pattern, flags, maxLinks }: { pattern: string; flags
   /** フレックスやグリッドの入れ物。中の項目は、インラインの要素でもブロックの箱になり、文の流れが項目ごとに切れる。 */
   const isLayoutContainer = (el: Element): boolean => ["flex", "grid", "inline-flex", "inline-grid"].includes(getComputedStyle(el).display);
   /**
-   * リンクを項目として並べるフレックスやグリッドの入れ物のうち、リンクにいちばん近いもの。最も近いブロックの外へは探さない。
+   * リンクを項目として並べるフレックスやグリッドの入れ物のうち、リンクにいちばん近いもの。
    * 同じ行に並ぶ別の項目の文字は、見た目では文の続きとして読めることがあるが、文の流れからは決められない。
+   * リンクを包む最も近いブロックが、それ自体フレックスやグリッドの項目のこともある (項目はブロックの箱になる。CSS Flexbox 1 と CSS Grid 1 の blockification)。
+   * そのときは、ブロックから上へ、次のブロックに当たるまでの間にある入れ物を探す。それより外へは探さない。
    */
   const layoutContainer = (link: Element): Element | null => {
-    const block = nearestBlock(link);
-    for (let node = link.parentElement; node && node !== document.documentElement; node = node.parentElement) {
+    let node = link.parentElement;
+    for (; node && node !== document.documentElement; node = node.parentElement) {
       if (isLayoutContainer(node)) return node;
-      if (node === block) break;
+      if (isBlock(node)) break;
+    }
+    if (!node || node === document.documentElement) return null;
+    for (let up = node.parentElement; up && up !== document.documentElement; up = up.parentElement) {
+      if (isLayoutContainer(up)) return up;
+      if (isBlock(up)) break;
     }
     return null;
   };
@@ -219,13 +226,15 @@ function collectLinkFacts({ pattern, flags, maxLinks }: { pattern: string; flags
     for (let node = el.parentElement; node && node !== document.documentElement; node = node.parentElement) if (isBlock(node)) return node;
     return document.body;
   };
-  const textExcept = (root: Element, link: Element): string => {
+  /** root の中の、link の外の文字。otherLinks が false なら、ほかのリンクの中の文字も省く。 */
+  const textExcept = (root: Element, link: Element, otherLinks = true): string => {
     const parts: string[] = [];
     const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
     for (let node = walker.nextNode(); node; node = walker.nextNode()) {
       if (link.contains(node)) continue;
       const parent = node.parentElement;
       if (!parent || parent.closest("script, style, noscript, template") || parent.closest("[aria-hidden='true']")) continue;
+      if (!otherLinks && parent.closest("a[href], area[href], [role='link']")) continue;
       parts.push(node.textContent ?? "");
     }
     return clean(parts.join(" "));
@@ -529,8 +538,9 @@ function collectLinkFacts({ pattern, flags, maxLinks }: { pattern: string; flags
     const blockGenerated = !context ? hasGenerated(nearestBlock(link)) : false;
     if (!context && blockGenerated) uncertain.push("generated-context");
     // フレックスやグリッドの行で、ほかの項目に文字があれば、それが文脈になるかは決められない。不適合にせず要確認にする。
+    // ほかのリンクの文字は、そのリンク自身の名前であり、このリンクの文脈にはならない (文の流れの inlineFlow と同じ扱い)。
     const container = !context ? layoutContainer(link) : null;
-    if (container && addsContext(textExcept(container, link), named.name)) uncertain.push("layout");
+    if (container && addsContext(textExcept(container, link, false), named.name)) uncertain.push("layout");
     const uncertainName = uncertain.includes("shadow") || uncertain.includes("slot") || uncertain.includes("generated-name") || uncertain.includes("labelledby");
     const uncertainContext = !context && uncertain.length > 0;
     const fact: LinkFact = { selector: selectorOf(link), name: named.name, context, uncertainName, uncertainContext, uncertain: [...new Set(uncertain)] };

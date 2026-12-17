@@ -31,6 +31,11 @@ export interface SiteOptions {
 interface LinkInfo {
   name: string;
   href: string;
+  /**
+   * repeatedLinks のリンクがある領域。名前のあるナビゲーションは "nav:名前"、それ以外は "header"、"footer"、"nav" のどれか。
+   * 古い記録や手で作った記録では持たない。
+   */
+  region?: string;
 }
 
 interface NavInfo {
@@ -344,9 +349,19 @@ function collectSnapshot(): Omit<PageSnapshot, "url"> {
 
   // ヘッダーの中のナビゲーションのように、領域が入れ子になっていても、同じリンクは 1 回だけ数える。文書の順に並べる。
   const regionLinks = new Set(Array.from(document.querySelectorAll("nav, [role='navigation'], header, footer, [role='banner'], [role='contentinfo']")).flatMap((region) => Array.from(region.querySelectorAll("a[href]"))));
+  // 領域は、名前のあるナビゲーションを先に見る。ヘッダーの中のパンくずのように、ヘッダーの中でも別の部品として扱うためである。
+  const navKey = new Map(navElements.map((nav, index) => [nav, navs[index]!] as const));
+  const regionOf = (a: Element): string => {
+    const nav = a.closest("nav, [role='navigation']");
+    const info = nav ? navKey.get(nav) : undefined;
+    if (info?.named) return `nav:${info.key}`;
+    if (a.closest("header, [role='banner']")) return "header";
+    if (a.closest("footer, [role='contentinfo']")) return "footer";
+    return "nav";
+  };
   const repeatedLinks = Array.from(document.querySelectorAll<HTMLAnchorElement>("a[href]"))
     .filter((a) => regionLinks.has(a) && /^(https?|file):$/.test(a.protocol) && kikori.isVisible(a))
-    .map((a) => ({ name: nameOf(a), href: a.href }));
+    .map((a) => ({ name: nameOf(a), href: a.href, region: regionOf(a) }));
 
   // file: の URL はオリジンを比べられないので、同じディレクトリ以下を同じサイトとみなす。
   const base = location.href.slice(0, location.href.lastIndexOf("/") + 1);
@@ -620,6 +635,29 @@ export function comparePages(pages: PageSnapshot[]): CheckResult {
       const commonThere = there.filter((href) => here.includes(href));
       return common.filter((href, i) => commonThere[i] !== href && (page.helpLinks.includes(href) || reference.helpLinks.includes(href)));
     };
+    /**
+     * リンクがある領域。記録が領域を持たないときは、そのリンクを含む名前のあるナビゲーションから決める。決まらなければ空。
+     * 同じ行き先のリンクが、同じページで 1 回だけ現れるときにだけ使う。
+     */
+    const regionOf = (page: PageSnapshot, href: string): string => {
+      const link = page.repeatedLinks.find((l) => l.href === href);
+      if (link?.region !== undefined) return link.region;
+      const nav = page.navs.find((n) => n.named && n.links.some((l) => l.href === href));
+      return nav ? `nav:${nav.key}` : "";
+    };
+    /**
+     * movedHelp が動いたとしたヘルプへの案内のうち、本当に動いたもの。
+     * ほかのリンクが別の領域へ移る (ヘッダーのリンクが、別のページではパンくずに出るなど) と、ページ全体の並びでは、ヘルプへの案内まで動いたように見える。
+     * そこで、ヘルプへの案内が、どちらのページでも同じ領域にあり、その領域の中で、両方のページの同じ領域にあるリンクに対して同じ順に並ぶなら、動いていないとする。
+     * 領域が変わったもの (ヘッダーからフッターへ移ったなど) は、動いたものとする。
+     */
+    const reallyMoved = (page: PageSnapshot, candidates: string[], once: (href: string) => boolean): string[] =>
+      candidates.filter((href) => {
+        const region = regionOf(page, href);
+        if (region !== regionOf(reference, href)) return true;
+        const inRegion = (href: string): boolean => once(href) && regionOf(page, href) === region && regionOf(reference, href) === region;
+        return movedHelp(page, inRegion).includes(href);
+      });
     const countsThere = counts(reference);
     for (const page of withHelp.slice(1)) {
       // 同じ行き先のリンクが、ページのどこかに何度も現れることがある (ページだけの補助ナビゲーションなど)。
@@ -628,7 +666,7 @@ export function comparePages(pages: PageSnapshot[]): CheckResult {
       // ヘルプへの案内そのものが繰り返し現れて、どれとどれを比べるかが決まらないときは、要確認にする。
       const countsHere = counts(page);
       const once = (href: string): boolean => (countsHere.get(href) ?? 0) <= 1 && (countsThere.get(href) ?? 0) <= 1;
-      const moved = movedHelp(page, once);
+      const moved = reallyMoved(page, movedHelp(page, once), once);
       if (moved.length > 0) {
         findings.push({
           sc: SC.consistentHelp,
