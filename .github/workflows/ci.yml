@@ -1,16 +1,26 @@
 name: CI
 
-# A change that touches only documentation does not start the tests: no test reads these files.
+# A change that touches only Markdown files or LICENSE does not start the tests, except the skills:
+# the server serves skills/ and test/skills.test.ts reads skills/kikori/SKILL.md.
+# paths-ignore takes no "!" pattern, so the filter is written with paths. Later patterns win:
+# "**" takes every file, "!" leaves out the documents, ".github/**" makes sure the workflows count
+# even if "**" skipped folders that start with a dot, and "skills/**" takes the skills back.
 on:
   pull_request:
-    paths-ignore:
-      - "**/*.md"
-      - "LICENSE"
+    paths:
+      - "**"
+      - "!**/*.md"
+      - "!LICENSE"
+      - ".github/**"
+      - "skills/**"
   push:
     branches: [main]
-    paths-ignore:
-      - "**/*.md"
-      - "LICENSE"
+    paths:
+      - "**"
+      - "!**/*.md"
+      - "!LICENSE"
+      - ".github/**"
+      - "skills/**"
 
 permissions:
   contents: read
