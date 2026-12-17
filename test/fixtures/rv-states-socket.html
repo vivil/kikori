@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Live panel</title>
+</head>
+<body>
+<main>
+<h1>Live panel</h1>
+<!-- 押すと、WebSocket でサーバーへ知らせてから、パネルを開く。 -->
+<button type="button" id="open" aria-expanded="false" aria-controls="live">Show live panel</button>
+<div id="live" hidden style="padding: 16px"><p>Live updates appear here.</p></div>
+</main>
+<script>
+const socket = new WebSocket(`ws://${location.host}/socket`);
+document.getElementById("open").addEventListener("click", (event) => {
+  if (socket.readyState === WebSocket.OPEN) socket.send("pressed");
+  document.getElementById("live").hidden = false;
+  event.currentTarget.setAttribute("aria-expanded", "true");
+});
+</script>
+</body>
+</html>

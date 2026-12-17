@@ -1,0 +1,11 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Busy page</title>
+</head>
+<body>
+<main><h1>This page keeps its main thread busy after loading</h1></main>
+<script>addEventListener("load", () => setTimeout(() => { for (;;) {} }, 200));</script>
+</body>
+</html>
