@@ -1,0 +1,8 @@
+<!doctype html>
+<html lang="en">
+<title>Worker waiting for a message</title>
+<p>A dedicated worker opens a WebTransport session when the page sends it an address.</p>
+<script>
+  window.worker = new Worker("/a2-wt-later.js");
+</script>
+</html>

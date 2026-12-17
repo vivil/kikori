@@ -289,26 +289,29 @@ export async function freezeNetwork(page: Page): Promise<void> {
 export async function closeWebSockets(page: Page, reason = "closed"): Promise<void> {
   const first = !socketsClosed.has(page);
   socketsClosed.add(page);
-  // worker の中の WebSocket は、Playwright の routeWebSocket を通らない。worker からは、新しい WebSocket を開けないようにする。
-  // これから作られる worker では、その worker の最初のスクリプトが先に動くことがあり、そこで開いた WebSocket は止められない。
-  if (first) page.on("worker", (worker) => void worker.evaluate(withoutWebSocket).catch(() => undefined));
+  // worker の中の WebSocket は、Playwright の routeWebSocket を通らない。WebTransport も route を通らない。
+  // worker からは、どちらも新しく開けないようにする。
+  // これから作られる worker では、その worker の最初のスクリプトが先に動くことがあり、そこで開いたものは止められない。
+  if (first) page.on("worker", (worker) => void worker.evaluate(withoutSockets).catch(() => undefined));
   await Promise.all([
     ...(socketsOf.get(page) ?? []).map((socket) =>
       socket.close({ code: 1001, reason }).catch(() => undefined),
     ),
-    ...page.workers().map((worker) => worker.evaluate(withoutWebSocket).catch(() => undefined)),
+    ...page.workers().map((worker) => worker.evaluate(withoutSockets).catch(() => undefined)),
   ]);
 }
 
-/** worker の中で、WebSocket を使えなくする。すでに開いている WebSocket は、閉じられない。 */
-function withoutWebSocket(): void {
+/** worker の中で、WebSocket と WebTransport を使えなくする。すでに開いているものは、閉じられない。 */
+function withoutSockets(): void {
   const scope = globalThis as unknown as Record<string, unknown>;
-  try {
-    delete scope.WebSocket;
-  } catch {
-    // 消せないときは、下で上書きする。
+  for (const name of ["WebSocket", "WebTransport"]) {
+    try {
+      delete scope[name];
+    } catch {
+      // 消せないときは、下で上書きする。
+    }
+    if (typeof scope[name] === "function") scope[name] = undefined;
   }
-  if (typeof scope.WebSocket === "function") scope.WebSocket = undefined;
 }
 
 /** 最上位のフレームの移動で、まだ応答が届いていないもの。ページごとに 1 つ覚える。 */
@@ -854,6 +857,7 @@ export function retryFailedCaptures(page: Pick<Page, "screenshot" | "waitForTime
  * route を通らずに通信を始める API を、ページから取り除く。
  * SharedWorker の要求は Playwright の route を通らず、RTCPeerConnection は STUN の要求を UDP で直接送る。
  * WebTransport は HTTP/3 (QUIC) で、やはり route を通らない。どれも、開いてよいホストの制限と通信の凍結をすり抜ける。
+ * worker の中の WebTransport は、worker の最初のスクリプトより先には取り除けない。そこで開いたものは、開いてよいホストの制限をすり抜ける (README の限界に書いている)。
  */
 function removeUnroutedApis(): void {
   for (const name of ["SharedWorker", "RTCPeerConnection", "webkitRTCPeerConnection", "WebTransport"]) {

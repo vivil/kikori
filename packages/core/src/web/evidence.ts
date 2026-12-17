@@ -6,7 +6,8 @@ import { getPlatform, withPage } from "./page.js";
 import { probePseudoHeadings, type PseudoHeadingReport } from "./pseudoHeadings.js";
 import { hasPurposeTargets, probePurpose } from "./purpose.js";
 import { probeReading } from "./reading.js";
-import { MAX_CLICKED_LINKS, probeScriptLinks, readScriptDestinations, safeToOpen, type UrlFrom } from "./scriptLinks.js";
+import { RISKY_LINK_NAME, safeToOpen } from "./riskyLinks.js";
+import { MAX_CLICKED_LINKS, probeScriptLinks, readScriptDestinations, type UrlFrom } from "./scriptLinks.js";
 import { getWebSettings, isExperimental } from "./settings.js";
 import { watchStreams } from "./streams.js";
 import { sharedTitles } from "./titles.js";
@@ -1077,30 +1078,9 @@ function sameNameTargets(links: { name: string; url: string | null; ignoredByAss
 
 const squeeze = (value: string): string => value.replace(/\s+/g, " ").trim();
 
-/**
- * 開くとログアウトや削除のような操作を起こしかねないリンクの文言。リンク先を開いて読むときに外す。
- * scriptLinks.ts で押さないリンクを決める文言 (RISKY) の語をすべて含み、配信停止、解約、ログオフのような語も加えている。
- */
-export const RISKY_LINK_NAME =
-  /log\s*-?\s*(?:out|off)|sign\s*-?\s*(?:out|off)|opt\s*-?\s*out|ログアウト|ログオフ|サインアウト|delete|remove|unsubscribe|cancel|purchase|buy|pay|order|submit|send|削除|退会|解除|解約|取り消|取消|キャンセル|配信停止|購読停止|購入|注文|支払|決済|送信|申し込|申込/i;
-
-/**
- * 開くと操作になりかねない URL の語。パスと問い合わせの部分に、語として現れるものを数える。
- * scriptLinks.ts の RISKY_URL の語をすべて含み、stop、opt-out、log-off のような語も加えている。
- */
-export const RISKY_LINK_URL =
-  /(?<![a-z])(?:log-?out|log-?off|sign-?out|sign-?off|opt-?out|delete|remove|destroy|unsubscribe|unsub|stop|cancel|purchase|buy|pay|checkout|order|cart|add|submit|send|update|create|save|edit|vote|confirm|approve|reset|toggle|api)(?![a-z])/i;
-
 /** リンク先を、内容やタイトルを読むために GET で開いてよいか。文言か URL が操作を思わせるリンクは開かない。 */
 function mayOpenLink(link: { name: string; url: string | null }): boolean {
-  if (!link.url || RISKY_LINK_NAME.test(link.name)) return false;
-  // safeToOpen は scriptLinks.ts の語で見る。ここでは、それより広い語で見る。URL として読めないものは、どちらでも開かない。
-  try {
-    const { pathname, search } = new URL(link.url);
-    return safeToOpen(link.url) && !RISKY_LINK_URL.test(decodeURIComponent(pathname + search));
-  } catch {
-    return false;
-  }
+  return Boolean(link.url) && !RISKY_LINK_NAME.test(link.name) && safeToOpen(link.url!);
 }
 
 /** タイトルを比べるために開く、同じオリジンのページ。ログアウトや削除のような操作を起こしかねないリンクは開かない。 */

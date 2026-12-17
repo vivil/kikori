@@ -1,5 +1,6 @@
 import { randomBytes } from "node:crypto";
-import { getPlatform, holdNavigations, openedWindows, withPage, type PageOptions } from "./page.js";
+import { closeWebSockets, getPlatform, holdNavigations, openedWindows, withPage, type PageOptions } from "./page.js";
+import { RISKY_LINK_NAME, safeToOpen } from "./riskyLinks.js";
 import { getWebSettings } from "./settings.js";
 
 /**
@@ -108,24 +109,10 @@ export function readScriptDestinations(links: ScriptLink[], base: string, page: 
   }
 }
 
-/** 押すと取り返しのつかない操作になりかねない文言。こうした文言のリンクは押さない。 */
-const RISKY = /log\s*-?\s*out|sign\s*-?\s*out|ログアウト|サインアウト|delete|remove|unsubscribe|cancel|purchase|buy|pay|order|submit|send|削除|退会|解除|取り消|キャンセル|購入|注文|支払|決済|送信|申し込|申込/i;
+/** 押すと取り返しのつかない操作になりかねない文言。こうした文言のリンクは押さない。語は riskyLinks.ts で決める。 */
+const RISKY = RISKY_LINK_NAME;
 
-/** 開くと操作になりかねない URL の語。パスと問い合わせの部分に、語として現れるものを数える。 */
-const RISKY_URL = /(?<![a-z])(?:log-?out|sign-?out|delete|remove|destroy|unsubscribe|cancel|purchase|buy|pay|checkout|order|cart|add|submit|send|update|create|save|edit|vote|confirm|approve|reset|toggle|api)(?![a-z])/i;
-
-/**
- * スクリプトから得た行き先を、内容を比べるために開いてよいか。
- * スクリプトで向かう先は、文書ではなく操作のことがある (カートに入れる、など)。そう読める URL は、開かない。
- */
-export function safeToOpen(url: string): boolean {
-  try {
-    const { pathname, search } = new URL(url);
-    return !RISKY_URL.test(decodeURIComponent(pathname + search));
-  } catch {
-    return false;
-  }
-}
+export { safeToOpen };
 
 const TIMED_OUT = Symbol("timed out");
 /** 処理が終わるのを、決めた長さまで待つ。ページの処理が返らないと、ページへの問い合わせも返らないため。 */
@@ -213,6 +200,8 @@ export async function probeScriptLinks(options: Omit<PageOptions, "viewport">, l
   try {
     await withPage({ ...options, viewport: { width: 1280, height: 720 } }, async (page) => {
       const hold = await holdNavigations(page, { blockWrites: true });
+      // WebSocket のメッセージは、GET 以外の要求と同じく、サーバー側のデータを変えうる。押す前に閉じる。
+      await closeWebSockets(page);
       // 開こうとした先を覚える配列の名前。ページのスクリプトが先回りして書けないよう、毎回変える。
       const opens = `__kikoriOpens_${randomBytes(8).toString("hex")}`;
       for (const [index, link] of candidates.entries()) {

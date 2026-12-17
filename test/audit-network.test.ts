@@ -5,12 +5,14 @@ import { readFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { after, before, test } from "node:test";
+import { chromium } from "playwright";
 import { checkExtraReviews } from "../packages/core/src/web/checks/extraReviews.js";
 import { checkInteraction } from "../packages/core/src/web/checks/interaction.js";
 import { findInteractionMotion } from "../packages/core/src/web/interaction-motion.js";
 import { freezeNetwork, withPage } from "../packages/core/src/web/page.js";
 import { getWebSettings, LOOPBACK_HOSTS, setWebSettings } from "../packages/core/src/web/settings.js";
 import { probeTimeLimits } from "../packages/core/src/web/timing.js";
+import { LAUNCH_ARGS } from "../src/desktop.js";
 
 // --allow-host の制限と通信の凍結は、Playwright の route を通らない要求にも効く。
 // 127.0.0.1 は開いてよいホスト (既定の LOOPBACK_HOSTS)、127.0.0.2 は許可していないホストとして使う。
@@ -117,8 +119,24 @@ test("--allow-host: SharedWorker の要求も、許可していないホスト�
   assert.deepEqual((await reachedFrom("au-net-shared-worker.html")).reached, []);
 });
 
-test("--allow-host: WebRTC の STUN (UDP) も、許可していないホストへは届かない", async () => {
-  assert.deepEqual((await reachedFrom("au-net-webrtc.html")).reached, []);
+test("--allow-host: WebRTC の STUN (UDP) は、検査用のブラウザの起動時の指定で、許可していないホストへ届かない", async () => {
+  /** RTCPeerConnection を取り除かないページで STUN を試し、許可していないホストに届いた UDP の数を返す。 */
+  const stunWith = async (args: string[]): Promise<number> => {
+    reachedAway.length = 0;
+    const browser = await chromium.launch({ args });
+    try {
+      const page = await browser.newPage();
+      await page.goto(`${base}/au-net-webrtc.html`);
+      await page.waitForTimeout(2000);
+    } finally {
+      await browser.close();
+    }
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    return reachedAway.filter((each) => each === "UDP").length;
+  };
+  // 指定のないブラウザでは STUN が届くことを、先に確かめる。届かなければ、下の確認は何も確かめていない。
+  assert.ok((await stunWith([])) > 0, "the plain browser sent no STUN");
+  assert.equal(await stunWith(LAUNCH_ARGS), 0);
 });
 
 test("--allow-host: 画像の転送が許可していないホストへ向かうときは、送らずに止め、結果は返して補足に書く", async () => {

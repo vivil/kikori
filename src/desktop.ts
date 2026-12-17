@@ -82,9 +82,10 @@ function fileResourceAllowed(url: URL): boolean {
  * 検査用のブラウザの起動時の指定。
  * WebRTC の UDP は、Playwright の route を通らず、開いてよいホストの制限をすり抜ける。プロキシを通らない UDP を使わせない設定にする。
  * kikori はプロキシを使わないので、WebRTC は UDP を送れない。
- * HTTP/3 (QUIC) も止める。WebTransport は QUIC だけで通信し、route を通らないため。
+ * 通常の読み込みでは、HTTP/3 (QUIC) も使わせない。ただし、この指定では WebTransport の QUIC は止まらない。
+ * ページの WebTransport は取り除けるが、worker の最初のスクリプトより先には手を入れられない。
  */
-const LAUNCH_ARGS = ["--force-webrtc-ip-handling-policy=disable_non_proxied_udp", "--disable-quic"];
+export const LAUNCH_ARGS = ["--force-webrtc-ip-handling-policy=disable_non_proxied_udp", "--disable-quic"];
 
 /** このコンピューターで、検査用のブラウザを起動する。 */
 async function open({ viewport }: { viewport: { width: number; height: number } }): Promise<OpenedBrowser> {
