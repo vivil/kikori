@@ -180,8 +180,9 @@ test("提示: 小さいターゲット、文章の体裁、動き続ける要素
   const result = await checkPresentation({ url: fixture("presentation-bad.html") });
   assert.ok(has(result, "2.5.5", "fail", "#small"));
   assert.ok(!result.findings.some((f) => f.selector === "#big" || f.selector === "#inline" || f.selector === "#fine"));
-  assert.ok(has(result, "1.4.8", "fail", "#justified"));
-  assert.ok(has(result, "1.4.8", "fail", "#tight"));
+  // 両端揃えと行の高さは、利用者が変えられる仕組みがあれば満たすので、要確認にする。
+  assert.ok(has(result, "1.4.8", "review", "#justified"));
+  assert.ok(has(result, "1.4.8", "review", "#tight"));
   assert.ok(has(result, "1.4.8", "review", "#long"));
   assert.ok(has(result, "2.2.2", "review", "#spinner"));
   assert.ok(result.inapplicable?.includes("1.2.2"));

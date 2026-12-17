@@ -46,10 +46,10 @@ test("1.4.8: 行の数は、padding を除いた内容の高さで数える", as
   assert.deepEqual(severities(result, "1.4.8", "#one-line"), []);
 });
 
-test("1.4.8: 1 文だけの段落は文章の塊ではないので、問わない。2 文以上なら、これまでどおり不適合", async () => {
+test("1.4.8: 1 文だけの段落は文章の塊ではないので、問わない。2 文以上なら、要確認にする", async () => {
   const result = await checkPresentation({ url: fixture("rv-pres-text.html"), motion: false });
   assert.deepEqual(severities(result, "1.4.8", "#one-sentence"), []);
-  assert.deepEqual(severities(result, "1.4.8", "#block"), ["fail", "fail"]);
+  assert.deepEqual(severities(result, "1.4.8", "#block"), ["review", "review"]);
 });
 
 test("1.4.8: 1 行の長さは、padding を除いた内容の幅で見積もる", async () => {
