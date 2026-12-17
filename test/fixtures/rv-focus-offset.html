@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Indicators drawn away from the element</title>
+<style>
+body { margin: 40px; font: 16px sans-serif; }
+button { outline: none; }
+/* The outline is drawn 10px away from the button. */
+#offset:focus { outline: 2px solid #000; outline-offset: 10px; }
+/* The card around the button shows focus, 22px away from it. */
+.card { display: inline-block; padding: 20px; border: 2px solid transparent; }
+.card:focus-within { border-color: #000; }
+</style>
+</head>
+<body>
+<p><button id="offset">Offset outline</button></p>
+<p><span class="card"><button id="within">Card border</button></span></p>
+<p><button id="nothing">No indicator</button></p>
+</body>
+</html>

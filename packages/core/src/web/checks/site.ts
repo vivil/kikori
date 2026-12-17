@@ -34,7 +34,12 @@ interface LinkInfo {
 }
 
 interface NavInfo {
+  /** 名前のあるナビゲーションは名前。名前のないものは、ページの中での順番 (nav 1 など) で、表示にだけ使う */
   key: string;
+  /** aria-labelledby か aria-label で名前が付いているか。持たないときは、key で組み合わせる */
+  named?: boolean;
+  /** rel="prev" や rel="next" のリンク、または名前から、ページ送りに見えるか */
+  pagination?: boolean;
   selector: string;
   links: LinkInfo[];
 }
@@ -322,10 +327,19 @@ function collectSnapshot(): Omit<PageSnapshot, "url"> {
       .map((a) => ({ name: nameOf(a), href: a.href }));
 
   const navElements = Array.from(document.querySelectorAll("nav, [role='navigation']"));
+  // 名前は、名前の計算 (accname 1.2) の順に、aria-labelledby の参照先すべてを先に使い、なければ aria-label を使う。
+  const squeeze = (value: string | null | undefined): string => (value ?? "").replace(/\s+/g, " ").trim();
+  const PAGINATION_NAME = /pagination|paging|pager|ページ送り|ページネーション|ページ番号/i;
   const navs = navElements.map((nav, index) => {
-    const labelledBy = nav.getAttribute("aria-labelledby");
-    const label = nav.getAttribute("aria-label") ?? (labelledBy ? document.getElementById(labelledBy)?.textContent : null) ?? "";
-    return { key: label.trim() || `nav ${index + 1}`, selector: kikori.selector(nav), links: linksIn(nav) };
+    const labelledBy = squeeze(
+      (nav.getAttribute("aria-labelledby") ?? "")
+        .split(/\s+/)
+        .map((id) => (id ? (document.getElementById(id)?.textContent ?? "") : ""))
+        .join(" "),
+    );
+    const label = labelledBy || squeeze(nav.getAttribute("aria-label"));
+    const pagination = PAGINATION_NAME.test(`${label} ${nav.id} ${typeof nav.className === "string" ? nav.className : ""}`) || nav.querySelector("a[rel~='prev' i], a[rel~='next' i]") !== null;
+    return { key: label || `nav ${index + 1}`, named: label !== "", pagination, selector: kikori.selector(nav), links: linksIn(nav) };
   });
 
   const repeatedLinks = Array.from(document.querySelectorAll("nav, [role='navigation'], header, footer, [role='banner'], [role='contentinfo']")).flatMap(linksIn);
@@ -389,32 +403,96 @@ export function comparePages(pages: PageSnapshot[]): CheckResult {
   }
 
   // 3.2.3: 同じナビゲーションの中で、共通する項目の並び順がページによって変わらないか。
+  // 3.2.3 が求めるのは、繰り返し現れるナビゲーションの仕組みの並びが変わらないこと。ページ送りは、ページごとに
+  // 並ぶ番号が変わるのが当然なので、比べない。
+  // 名前のあるナビゲーションは、名前で組み合わせる。名前のないものは、ページの中での順番では別のナビゲーションと
+  // 組み合わさることがあるので、共通するリンクの多いものどうしを組み合わせる。決めきれないときは、不適合にせず要確認にする。
   const firstSeen = new Map<string, { page: PageSnapshot; nav: NavInfo }>();
+  const unnamedSeen: { page: PageSnapshot; nav: NavInfo }[] = [];
   let comparedNavs = 0;
+  let skippedPagination = 0;
+  const hrefsOf = (nav: NavInfo): string[] => unique(nav.links.map((l) => l.href));
+  const compareNav = (page: PageSnapshot, nav: NavInfo, reference: { page: PageSnapshot; nav: NavInfo }, certain: boolean): void => {
+    comparedNavs++;
+    const here = hrefsOf(nav);
+    const there = hrefsOf(reference.nav);
+    const commonHere = here.filter((href) => there.includes(href));
+    const commonThere = there.filter((href) => here.includes(href));
+    if (commonHere.length < 2 || commonHere.join("\n") === commonThere.join("\n")) return;
+    const names = (hrefs: string[], links: LinkInfo[]): string[] => hrefs.map((href) => links.find((l) => l.href === href)?.name || href);
+    const details = { page: page.url, order: names(commonHere, nav.links), comparedWith: reference.page.url, expectedOrder: names(commonThere, reference.nav.links) };
+    findings.push(
+      certain
+        ? {
+            sc: SC.consistentNavigation,
+            severity: "fail",
+            selector: nav.selector,
+            message: tr(`ナビゲーション「${nav.key}」の項目の並び順が、${reference.page.url} と違います。同じ項目はどのページでも同じ順序で並べてください。`, `The items of navigation "${nav.key}" are in a different order than on ${reference.page.url}. Keep the same items in the same order on every page.`),
+            details,
+          }
+        : {
+            sc: SC.consistentNavigation,
+            severity: "review",
+            selector: nav.selector,
+            message: tr(
+              `名前のないナビゲーション (${nav.selector}) の項目の並び順が、${reference.page.url} にある名前のないナビゲーション (${reference.nav.selector}) と違います。名前がなく、共通するリンクの数でも、どのナビゲーションどうしが同じものかを決めきれませんでした。同じナビゲーションなら、同じ項目を同じ順序で並べてください。`,
+              `The items of an unnamed navigation (${nav.selector}) are in a different order than those of an unnamed navigation on ${reference.page.url} (${reference.nav.selector}). With no names, the shared links did not settle which navigations are the same one. If they are the same navigation, keep the same items in the same order.`,
+            ),
+            details: { ...details, doubt: "unmatched-navigation" },
+          },
+    );
+  };
+  const looksLikePagination = (nav: NavInfo): boolean => {
+    if (nav.pagination || /pagination|paging|pager|ページ送り|ページネーション|ページ番号/i.test(nav.key)) return true;
+    const links = nav.links.filter((l) => l.name !== "");
+    const numbered = links.filter((l) => /^\d+$/.test(l.name)).length;
+    const paged = nav.links.filter((l) => /[?&](page|paged|pg)=\d+(&|$)|\/page\/\d+\/?$/i.test(l.href)).length;
+    return (numbered >= 2 && numbered * 2 >= links.length) || (paged >= 2 && paged * 2 >= nav.links.length);
+  };
   for (const page of pages) {
+    const unnamed: NavInfo[] = [];
     for (const nav of page.navs) {
       if (nav.links.length === 0) continue;
+      if (looksLikePagination(nav)) {
+        skippedPagination++;
+        continue;
+      }
+      // 名前の有無を持たないときは、名前で組み合わせる。
+      if (nav.named === false) {
+        unnamed.push(nav);
+        continue;
+      }
       const reference = firstSeen.get(nav.key);
       if (!reference) {
         firstSeen.set(nav.key, { page, nav });
         continue;
       }
-      comparedNavs++;
-      const here = unique(nav.links.map((l) => l.href));
-      const there = unique(reference.nav.links.map((l) => l.href));
-      const commonHere = here.filter((href) => there.includes(href));
-      const commonThere = there.filter((href) => here.includes(href));
-      if (commonHere.length >= 2 && commonHere.join("\n") !== commonThere.join("\n")) {
-        const names = (hrefs: string[], links: LinkInfo[]): string[] => hrefs.map((href) => links.find((l) => l.href === href)?.name || href);
-        findings.push({
-          sc: SC.consistentNavigation,
-          severity: "fail",
-          selector: nav.selector,
-          message: tr(`ナビゲーション「${nav.key}」の項目の並び順が、${reference.page.url} と違います。同じ項目はどのページでも同じ順序で並べてください。`, `The items of navigation "${nav.key}" are in a different order than on ${reference.page.url}. Keep the same items in the same order on every page.`),
-          details: { page: page.url, order: names(commonHere, nav.links), comparedWith: reference.page.url, expectedOrder: names(commonThere, reference.nav.links) },
-        });
-      }
+      compareNav(page, nav, reference, true);
     }
+    // 共通するリンクの多い組から順に、1 対 1 で組み合わせる。同じ数で並ぶ相手がほかにもあれば、決めきれないものとする。
+    const references = unnamedSeen.filter((each) => each.page !== page);
+    const pairs = unnamed
+      .flatMap((nav) => references.map((reference) => ({ nav, reference, common: hrefsOf(nav).filter((href) => hrefsOf(reference.nav).includes(href)).length })))
+      .filter((pair) => pair.common >= 2)
+      .sort((a, b) => b.common - a.common);
+    const usedNavs = new Set<NavInfo>();
+    const usedReferences = new Set<{ page: PageSnapshot; nav: NavInfo }>();
+    for (const pair of pairs) {
+      if (usedNavs.has(pair.nav) || usedReferences.has(pair.reference)) continue;
+      const rival = pairs.some((other) => other !== pair && other.common === pair.common && !usedNavs.has(other.nav) && !usedReferences.has(other.reference) && (other.nav === pair.nav || other.reference === pair.reference));
+      usedNavs.add(pair.nav);
+      usedReferences.add(pair.reference);
+      compareNav(page, pair.nav, pair.reference, !rival);
+    }
+    for (const nav of unnamed) if (!usedNavs.has(nav)) unnamedSeen.push({ page, nav });
+  }
+  if (skippedPagination > 0) {
+    notes.push(
+      tr(
+        "ページ送りに見えるナビゲーションは、ページごとに並ぶ番号が変わるので、3.2.3 の並び順の比較に含めていません。",
+        "Navigation that looks like pagination changes its page numbers from page to page, so it was left out of the 3.2.3 order comparison.",
+      ),
+    );
   }
   if (comparedNavs > 0) checked.push("3.2.3");
   else notes.push(tr("複数のページに共通するナビゲーション (nav 要素) が見つからなかったため、3.2.3 は検査していません。", "No navigation (nav element) shared by several pages was found, so 3.2.3 was not checked."));

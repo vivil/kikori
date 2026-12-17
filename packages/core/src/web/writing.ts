@@ -160,6 +160,36 @@ function collectWriting(): WritingReport {
   // 3.1.4: 略語の候補。大文字が 2 つ以上ある語と、1 文字ごとにピリオドを打った語。
   // 後読みを使えないブラウザがあるので、前の 1 文字は一致に含めて、位置をずらす。
   const ABBREVIATION = /(^|[^A-Za-z0-9.])(?:([A-Z][A-Z0-9&]*[A-Z0-9])s?|((?:[A-Za-z]\.){2,}))(?![A-Za-z0-9])/g;
+  /**
+   * 全角の英数字 (ＷＣＡＧ) も略語として拾えるよう、NFKC で正規化した文字列で探す。
+   * 1 文字ずつ正規化し、正規化した文字列の位置から、元の文字列の位置を引けるようにする。
+   */
+  const normalize = (value: string): { text: string; origin: number[] } => {
+    let text = "";
+    const origin: number[] = [];
+    for (let i = 0; i < value.length; ) {
+      const size = (value.codePointAt(i) ?? 0) > 0xffff ? 2 : 1;
+      const piece = value.slice(i, i + size).normalize("NFKC");
+      text += piece;
+      for (let k = 0; k < piece.length; k++) origin.push(i);
+      i += size;
+    }
+    origin.push(value.length);
+    return { text, origin };
+  };
+  /**
+   * 大文字だけで書いた英語の文の範囲。そうした文の語は、略語の並びではない。
+   * かなや漢字、文の終わりで区切った英字の並びごとに決める。日本語の文に混じる略語 (本サイトは WCAG と ARIA に従う) は、文全体では大文字の語だけになるが、略語である。
+   */
+  const SEGMENT = /(?:[^.!?\u3000-\u30ff\u3400-\u9fff\uf900-\ufaff]|[.!?](?=[^\s\u3000-\u30ff\u3400-\u9fff\uf900-\ufaff]))+[.!?]*/g;
+  const shoutingSpans = (text: string): [number, number][] => {
+    const spans: [number, number][] = [];
+    for (const segment of text.matchAll(SEGMENT)) {
+      const latin = segment[0].match(/[A-Za-z]{2,}/g) ?? [];
+      if (latin.length >= 3 && latin.every((word) => word === word.toUpperCase())) spans.push([segment.index, segment.index + segment[0].length]);
+    }
+    return spans;
+  };
   /** 39 までのローマ数字。章や世代の番号で、略語ではない。 */
   const ROMAN = /^X{0,3}(?:IX|IV|V?I{0,3})$/;
   interface Found {
@@ -215,36 +245,37 @@ function collectWriting(): WritingReport {
     if (!parent || SKIP_TEXT.includes(parent.tagName) || !value.trim() || !shown(parent)) continue;
 
     if (!parent.closest(NOT_WORDS)) {
-      const latin = value.match(/[A-Za-z]{2,}/g) ?? [];
-      // 大文字だけで書いた文は、略語の並びではない。
-      const shouting = latin.length >= 3 && latin.every((word) => word === word.toUpperCase());
-      if (!shouting) {
-        for (const match of value.matchAll(ABBREVIATION)) {
-          const text = match[2] ?? match[3]!;
-          if (match[2] && ((text.match(/[A-Z]/g)?.length ?? 0) < 2 || ROMAN.test(text))) continue;
-          const start = match.index + match[1]!.length;
-          let entry = found.get(text);
-          if (!entry && found.size >= MAX_EXAMINED) {
-            uncounted.add(text);
-            continue;
-          }
-          const block = nearestBlock(parent);
-          if (!entry) {
-            entry = { text, occurrences: 0, first: { block, ...around(block, node, start, start + text.length) }, abbrTitle: null, nearParentheses: null, linkedTo: null, inProse: false };
-            found.set(text, entry);
-          }
-          entry.occurrences++;
-          entry.inProse ||= !parent.closest(HEADING) && !parent.closest(NOT_PROSE);
-          entry.abbrTitle ??= collapse(parent.closest("abbr[title], acronym[title]")?.getAttribute("title")) || null;
-          entry.linkedTo ??= parent.closest("a[href]")?.getAttribute("href") ?? null;
-          // 元の語句を括弧で添える書き方を探す。最初の 5 か所まで。
-          if (!entry.nearParentheses && entry.occurrences <= 5) {
-            const { before, after } = entry.occurrences === 1 ? entry.first : around(block, node, start, start + text.length);
-            const following = /^s?\s*[(（]([^)）]{2,80})[)）]/.exec(after);
-            const inside = /[(（]\s*$/.test(before) && /^s?\s*[)）]/.test(after);
-            if (following) entry.nearParentheses = { text: collapse(following[1]), occurrence: entry.occurrences };
-            else if (inside) entry.nearParentheses = { text: collapse(before.replace(/[(（]\s*$/, "")).slice(-80), occurrence: entry.occurrences };
-          }
+      const normalized = normalize(value);
+      const shouting = shoutingSpans(normalized.text);
+      for (const match of normalized.text.matchAll(ABBREVIATION)) {
+        const text = match[2] ?? match[3]!;
+        if (match[2] && ((text.match(/[A-Z]/g)?.length ?? 0) < 2 || ROMAN.test(text))) continue;
+        const at = match.index + match[1]!.length;
+        if (shouting.some(([from, to]) => at >= from && at < to)) continue;
+        // 前後の文章は、元の文字列から取る。
+        const start = normalized.origin[at]!;
+        const end = normalized.origin[at + text.length]!;
+        let entry = found.get(text);
+        if (!entry && found.size >= MAX_EXAMINED) {
+          uncounted.add(text);
+          continue;
+        }
+        const block = nearestBlock(parent);
+        if (!entry) {
+          entry = { text, occurrences: 0, first: { block, ...around(block, node, start, end) }, abbrTitle: null, nearParentheses: null, linkedTo: null, inProse: false };
+          found.set(text, entry);
+        }
+        entry.occurrences++;
+        entry.inProse ||= !parent.closest(HEADING) && !parent.closest(NOT_PROSE);
+        entry.abbrTitle ??= collapse(parent.closest("abbr[title], acronym[title]")?.getAttribute("title")) || null;
+        entry.linkedTo ??= parent.closest("a[href]")?.getAttribute("href") ?? null;
+        // 元の語句を括弧で添える書き方を探す。最初の 5 か所まで。
+        if (!entry.nearParentheses && entry.occurrences <= 5) {
+          const { before, after } = entry.occurrences === 1 ? entry.first : around(block, node, start, end);
+          const following = /^s?\s*[(（]([^)）]{2,80})[)）]/.exec(after);
+          const inside = /[(（]\s*$/.test(before) && /^s?\s*[)）]/.test(after);
+          if (following) entry.nearParentheses = { text: collapse(following[1]), occurrence: entry.occurrences };
+          else if (inside) entry.nearParentheses = { text: collapse(before.replace(/[(（]\s*$/, "")).slice(-80), occurrence: entry.occurrences };
         }
       }
     }
@@ -295,7 +326,7 @@ function collectWriting(): WritingReport {
     while (next && next.tagName === "DT") next = next.nextElementSibling;
     return next?.tagName === "DD" ? clip(next.textContent, 120) : "";
   };
-  const wordIn = (text: string, word: string): boolean => text.split(/[^A-Za-z0-9.&]+/).includes(word);
+  const wordIn = (text: string, word: string): boolean => text.normalize("NFKC").split(/[^A-Za-z0-9.&]+/).includes(word);
 
   const links = Array.from(document.body.querySelectorAll<HTMLAnchorElement>("a[href]")).filter((a) => shown(a));
   const named = (pattern: RegExp, max: number): NamedLink[] =>

@@ -58,7 +58,7 @@ const USAGE_JA = `使い方: kikori [オプション]
   --lang <ja|en>          検査結果やエラーの文面に使う言語。
                           指定しないときは、環境の言語設定が日本語なら ja、それ以外は en。
   --allow-host <ホスト>   開いてよいホスト。複数回の指定と、カンマ区切りができる。
-                          指定しないときは、localhost と 127.0.0.1 だけを開く。
+                          指定しないときは、localhost、*.localhost、127.0.0.1、[::1] だけを開く。
                           * を指定すると、すべてのホストを開く。
                           例: localhost:3000  example.com  *.example.com
   --allow-frame-host <ホスト>
@@ -103,7 +103,7 @@ const USAGE_EN = `Usage: kikori [options]
   --lang <ja|en>          Language for results and errors.
                           Defaults to ja when the system locale is Japanese, otherwise en.
   --allow-host <host>     Host that may be opened. Repeatable, or comma-separated.
-                          When omitted, only localhost and 127.0.0.1 may be opened.
+                          When omitted, only localhost, *.localhost, 127.0.0.1 and [::1] may be opened.
                           "*" allows every host.
                           Examples: localhost:3000  example.com  *.example.com
   --allow-frame-host <host>
@@ -170,6 +170,10 @@ export function parseArgs(argv: string[], env: NodeJS.ProcessEnv = process.env):
       if (next === undefined || next === "") throw new Error(say(settings.lang, `${name} には値が必要です。`, `${name} requires a value.`));
       return next;
     };
+    // 値を取らないオプションに =値 が付いていたら止める。--no-file=false のように、意図と逆の設定になるのを防ぐ。
+    const flag = (): void => {
+      if (inline !== undefined) throw new Error(say(settings.lang, `${name} には値を指定できません: ${arg}`, `${name} does not take a value: ${arg}`));
+    };
     switch (name) {
       case "--lang": {
         const chosen = value().toLowerCase();
@@ -187,12 +191,15 @@ export function parseArgs(argv: string[], env: NodeJS.ProcessEnv = process.env):
         settings.fileRoot = value();
         break;
       case "--no-file":
+        flag();
         settings.allowFile = false;
         break;
       case "--no-auto-install":
+        flag();
         settings.autoInstall = false;
         break;
       case "--states":
+        flag();
         states = true;
         break;
       case "--experimental":
@@ -217,10 +224,12 @@ export function parseArgs(argv: string[], env: NodeJS.ProcessEnv = process.env):
         renamed.push(name);
       // fallthrough
       case "--keep-record-trace":
+        flag();
         settings.keepRecordTrace = true;
         break;
       case "--help":
       case "-h":
+        flag();
         help = true;
         break;
       default:

@@ -12,7 +12,7 @@ kikori is an MCP server that audits WCAG success criteria in a real browser. It 
 - The tools are named `audit_page`, `audit_site`, `collect_evidence`, `capture_screenshot` and `check_*`. If you got this skill from the kikori server, they come from that same server. If you have the skill but not the tools, tell the user to register the server, for example with `claude mcp add kikori -- npx -y kikori`.
 - Some tools exist only when the server was started with an option: `check_states` with `--states`, and the experimental checks with `--experimental`. Do not ask for a tool you were not given. If the user wants what it covers, tell them which option to start the server with.
 - The first check may take up to a minute, because kikori downloads its browser once. If a tool reports that the browser is not installed or could not be downloaded, tell the user to run `npx kikori install`.
-- By default kikori opens only `localhost` and `127.0.0.1`. If a tool reports that a host is not allowed, do not try to work around it. Tell the user which host to add with `--allow-host` when starting the server.
+- By default kikori opens only `localhost`, `*.localhost`, `127.0.0.1` and `[::1]`. If a tool reports that a host is not allowed, do not try to work around it. Tell the user which host to add with `--allow-host` when starting the server.
 
 ## Workflow
 
@@ -22,7 +22,8 @@ kikori is an MCP server that audits WCAG success criteria in a real browser. It 
    - `review`: look at the findings and decide.
    - `needs_judgment`: the content has to be looked at. Continue with step 3.
    - `no_issue_found`: nothing was found within what automation covers.
-   - `inapplicable`: no relevant element exists on the page.
+   - `judged_pass`: a judgment in `judgments` said the criterion is met, and the automatic checks found no failure.
+   - `inapplicable`: kikori presumes the page has no relevant content, for example no video for the media criteria.
    - `not_checked`: kikori has no way to check it, so a person has to. Report these to the user.
 3. For `needs_judgment` and `review`, run `collect_evidence`. For each item, read `question`, `failWhen` and `unsureWhen`, then look at `evidence` and the screenshot. Use `capture_screenshot` to zoom in when the overview lacks detail.
 4. Run the audit again with your decisions in `judgments`, each as `{ id, verdict, reason, evidenceIds }`. `verdict` is `pass`, `fail`, `inapplicable` or `unsure`. `evidenceIds` lists the `evidenceId` values of the material you relied on, copied from `collect_evidence`.

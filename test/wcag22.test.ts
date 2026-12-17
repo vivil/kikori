@@ -46,7 +46,9 @@ test("2.4.12 / 2.4.13: 一部が隠れるフォーカスと、細いフォーカ
 test("2.5.7 / 3.3.8: ドラッグで操作する要素と、認証を妨げる指定を報告する", async () => {
   const result = await checkInteraction({ url });
   assert.ok(has(result, "2.5.7", "review", "#card"));
-  assert.ok(has(result, "3.3.8", "fail", "#no-paste"));
+  // 合成した貼り付けを取り消すだけでは、貼り付けもパスワード管理ツールも使えないとは言えないので、要確認にする。
+  assert.ok(has(result, "3.3.8", "review", "#no-paste"));
+  assert.equal(result.findings.find((f) => f.sc.id === "3.3.8" && f.selector === "#no-paste")?.details?.pasteIntercepted, true);
   assert.ok(has(result, "3.3.8", "review", "#no-fill"));
   assert.ok(has(result, "3.3.8", "review", "#captcha-box"));
   assert.ok(has(result, "3.3.9", "review", "#captcha-box"));
@@ -65,7 +67,7 @@ test("2.5.7 / 3.3.8: ドラッグで操作する要素と、認証を妨げる�
 test("監査: 2.2 を対象にすると新しい達成基準が判定に入り、2.1 では入らない", async () => {
   const v22 = await auditPage({ url });
   assert.equal(v22.criteria.find((c) => c.id === "2.5.8")?.status, "fail");
-  assert.equal(v22.criteria.find((c) => c.id === "3.3.8")?.status, "fail");
+  assert.equal(v22.criteria.find((c) => c.id === "3.3.8")?.status, "review");
   assert.equal(v22.conformance.verdict, "nonconformant");
 
   const v21 = await auditPage({ url, wcag: "2.1" });

@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Flashes that stop</title>
+<style>
+  body { margin: 20px; background: #fff; font: 16px/1.5 sans-serif; }
+  .box { width: 400px; height: 300px; background: #000; margin: 1rem 0; }
+  /* 30 秒後に始まる。3 回だけ明滅して止まる。 */
+  #three { animation: blink 200ms steps(1) 30s 3; }
+  /* 30 秒後に始まる。4 回明滅する。0.8 秒の間に 4 回なので、1 秒に 3 回を超える。 */
+  #four { animation: blink 200ms steps(1) 30s 4; }
+  @keyframes blink { 0% { opacity: 1; } 50% { opacity: 0; } 100% { opacity: 1; } }
+</style>
+</head>
+<body>
+<h1>Flashes that stop</h1>
+<div id="three" class="box"></div>
+<div id="four" class="box"></div>
+</body>
+</html>

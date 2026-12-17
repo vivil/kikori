@@ -355,7 +355,7 @@ export function registerTools(server: McpServer): void {
   register(
     "check_reflow",
     {
-      title: tr("リフローの検査 (WCAG 1.4.10)", "Reflow check (WCAG 1.4.10)"),
+      title: tr("リフローと拡大の検査 (WCAG 1.4.4 / 1.4.10)", "Reflow and resize check (WCAG 1.4.4 / 1.4.10)"),
       description: tr(
         "ページを幅 320px (1280px を 400% に拡大した状態) で表示し、横スクロールの発生、画面の外にはみ出す要素、狭めたときに切れる文字を検出する。指摘には達成基準の番号と、対象要素の CSS セレクタが付く。severity が fail のものは機械的に確認できた不適合、review は人の判断が必要なもの。",
         "Renders the page at 320px wide (1280px zoomed to 400%) and detects horizontal scrolling, elements that overflow the viewport and text that gets clipped when narrowed. Each finding carries the success criterion and a CSS selector for the element. Severity fail is a failure confirmed mechanically; review needs a human decision.",

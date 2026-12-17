@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Links named by aria-labelledby</title>
+<style>.off { display: none; }</style>
+</head>
+<body>
+<main>
+  <!-- Each link is alone in its block, so no sentence or paragraph gives it context. The labels are in the next block. -->
+  <h1>Links named by aria-labelledby</h1>
+  <!-- The referenced element has aria-label, which wins over its text (accname step 2C). Name: "Read more about pricing". -->
+  <div><a id="by-label" href="pricing.html" aria-labelledby="l1">go</a></div>
+  <div><span id="l1" aria-label="Read more about pricing">Read more</span></div>
+  <!-- The referenced element holds an image whose alt is part of the name. Name: "Read more about the annual report". -->
+  <div><a id="by-alt" href="report.html" aria-labelledby="l2">go</a></div>
+  <div><span id="l2">Read more <img src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" alt="about the annual report"></span></div>
+  <!-- A hidden descendant of a visible referenced element is not part of the name. Name: "Read more". -->
+  <div><a id="by-hidden-part" href="shipping.html" aria-labelledby="l3">go</a></div>
+  <div><span id="l3">Read more<span class="off"> about shipping</span></span></div>
+  <!-- The referenced element holds a text field; its value enters the name, which kikori does not compute. -->
+  <div><a id="by-control" href="returns.html" aria-labelledby="l4">go</a></div>
+  <div><span id="l4">Read more <input type="text" value="" aria-label="topic"></span></div>
+</main>
+</body>
+</html>

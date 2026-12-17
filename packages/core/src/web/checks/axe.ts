@@ -92,8 +92,15 @@ const TAGS: Record<Level, string[]> = {
   AAA: ["wcag2a", "wcag21a", "wcag2aa", "wcag21aa", "wcag2aaa"],
 };
 
-/** 達成基準に対応しているが、既定では無効になっている試験的なルール */
+/**
+ * 達成基準に対応しているが、既定では無効になっている試験的なルール。
+ * 試験的なルールは、誤検出が残っていることを axe 自身が認めている。違反と言われても、不適合ではなく要確認にする。
+ * たとえば css-orientation-lock は、画面の向きが欠かせない内容 (1.3.4 の例外) を見分けない。
+ */
 const EXPERIMENTAL_RULES = ["css-orientation-lock", "p-as-heading", "table-fake-caption", "td-has-header"];
+
+/** axe のタグか、上の一覧で、試験的とされたルールか */
+const isExperimentalRule = (rule: AxeRuleResult): boolean => rule.tags.includes("experimental") || EXPERIMENTAL_RULES.includes(rule.id);
 
 const MAX_NODES_PER_RULE = 10;
 
@@ -189,7 +196,9 @@ export function readAxeResults(results: AxeResults, level: Level, version: WcagV
       .filter((sc): sc is SuccessCriterion => sc !== undefined && !tagged.includes(sc))
       .filter(inScope);
   };
-  const push = (rule: AxeRuleResult, severity: "fail" | "review"): void => {
+  const push = (rule: AxeRuleResult, verdict: "fail" | "review"): void => {
+    const experimental = verdict === "fail" && isExperimentalRule(rule);
+    const severity = experimental ? "review" : verdict;
     // 1 つのルールが複数の達成基準にまたがる場合は、範囲内のものすべてに記録する。
     const tagged = criteriaFromTags(rule.tags).filter(inScope);
     // 違反のときだけ、タグにない達成基準を要確認として加える。
@@ -205,9 +214,19 @@ export function readAxeResults(results: AxeResults, level: Level, version: WcagV
           sc,
           severity: also.includes(sc) ? "review" : severity,
           selector: node.target.map((t) => (Array.isArray(t) ? t.join(" >>> ") : String(t))).join(" > "),
-          message: also.includes(sc) ? ALSO_REVIEW[rule.id]![sc.id]!() : severity === "fail" ? rule.help : tr(`${rule.help} (自動では判定できなかったため、確認が必要です)`, `${rule.help} (axe could not decide automatically; needs review)`),
+          message: also.includes(sc)
+            ? ALSO_REVIEW[rule.id]![sc.id]!()
+            : severity === "fail"
+              ? rule.help
+              : experimental
+                ? tr(
+                    `${rule.help} (axe の試験的なルールが違反としました。試験的なルールは誤検出がありうるので、確認が必要です)`,
+                    `${rule.help} (an experimental axe rule reported a violation; experimental rules may be wrong, so this needs review)`,
+                  )
+                : tr(`${rule.help} (自動では判定できなかったため、確認が必要です)`, `${rule.help} (axe could not decide automatically; needs review)`),
           details: {
             rule: rule.id,
+            ...(experimental ? { experimental: true } : {}),
             impact: rule.impact ?? null,
             helpUrl: rule.helpUrl,
             html: node.html.slice(0, 200),

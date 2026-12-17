@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>貼り付けを自分で入れる欄</title>
+</head>
+<body>
+<main>
+  <h1>ログイン</h1>
+  <form>
+    <label for="user">ユーザー名</label>
+    <input id="user" name="user" autocomplete="username">
+    <label for="pw">パスワード</label>
+    <!-- 貼り付けを取り消し、前後の空白を除いた値を自分で入れる。貼り付けは使える。 -->
+    <input id="pw" type="password" name="pw" autocomplete="current-password">
+    <button>ログイン</button>
+  </form>
+</main>
+<script>
+  document.getElementById("pw").addEventListener("paste", (event) => {
+    event.preventDefault();
+    const text = (event.clipboardData ? event.clipboardData.getData("text") : "").trim();
+    event.target.setRangeText(text, event.target.selectionStart, event.target.selectionEnd, "end");
+  });
+</script>
+</body>
+</html>

@@ -46,7 +46,8 @@ test("操作: 文字キーのショートカットと、値を変えただけで
   const result = await checkInteraction({ url: fixture("interaction-bad.html") });
   const keys = result.findings.find((f) => f.sc.id === "2.1.4");
   assert.deepEqual(keys?.details?.keys, ["s"]);
-  assert.ok(has(result, "3.2.2", "fail", "#sort"));
+  // 欄に結び付いた知らせはないが、欄の近くの文章で知らせているかもしれないので、要確認にする (達成方法 G13)。
+  assert.ok(has(result, "3.2.2", "review", "#sort"));
   assert.ok(!result.findings.some((f) => f.selector === "#quiet"));
 });
 
@@ -273,7 +274,7 @@ test("1.3.1: 見出しをマークアップしたページでは候補がなく�
   assert.notEqual(audit.criteria.find((c) => c.id === "1.3.1")?.status, "needs_judgment");
 });
 
-test("1.3.1: 候補があれば判断待ちになり、判断を渡すとその結果になる。自動検査の不適合はそのまま残す", async () => {
+test("1.3.1: 候補があれば判断待ちになり、判断を渡すとその結果になる。自動検査の指摘はそのまま残す", async () => {
   // 標語と価格は div で、axe の p-as-heading は当てはまらない。候補があるので判断待ちになる。
   const url = fixture("price-slogan.html");
   const before = await auditPage({ url, motion: false });
@@ -283,11 +284,12 @@ test("1.3.1: 候補があれば判断待ちになり、判断を渡すとその�
   const unsure = await auditPage({ url, motion: false, judgments: [{ id: "1.3.1", verdict: "unsure", reason: "標語か見出しか決められない" }] });
   assert.equal(unsure.criteria.find((c) => c.id === "1.3.1")?.status, "review");
 
-  // 後ろに p が続く p は axe も不適合にする。候補があっても、不適合は不適合のまま。
+  // 後ろに p が続く p は、axe の試験的なルール p-as-heading が違反とする。試験的なルールなので、不適合ではなく要確認になる。
+  // 候補があっても、自動検査の要確認は判断待ちに置き換わらない。
   const styled = await auditPage({ url: fixture("pseudo-headings.html"), motion: false });
-  assert.ok(styled.results.some((r) => r.check === "axe" && r.findings.some((f) => f.sc.id === "1.3.1" && f.severity === "fail")));
+  assert.ok(styled.results.some((r) => r.check === "axe" && r.findings.some((f) => f.sc.id === "1.3.1" && f.severity === "review" && f.details?.rule === "p-as-heading")));
   assert.ok(styled.results.some((r) => r.check === "presentation" && r.needsJudgment?.includes("1.3.1")));
-  assert.equal(styled.criteria.find((c) => c.id === "1.3.1")?.status, "fail");
+  assert.equal(styled.criteria.find((c) => c.id === "1.3.1")?.status, "review");
 });
 
 test("1.3.1: 判断材料は候補と本文の大きさを返し、強調を不適合の理由にしない", async () => {

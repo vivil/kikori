@@ -14,7 +14,8 @@ for (const framework of ["react", "vue", "angular"]) {
   test(`${framework}: 操作して確かめる検査が、フレームワーク経由の処理を検出する`, async () => {
     const result = await checkInteraction(options);
     const found = result.findings.map((f) => `${f.sc.id} ${f.severity} ${f.selector}`).sort();
-    assert.deepEqual(found, ["1.4.13 fail #help", "2.1.4 review html", "2.5.2 review #pad", "3.2.2 fail #sort"]);
+    // 値を変えると移る欄は、欄の近くの文章で事前に知らせているかもしれないので、要確認にする (達成方法 G13)。
+    assert.deepEqual(found, ["1.4.13 fail #help", "2.1.4 review html", "2.5.2 review #pad", "3.2.2 review #sort"]);
     assert.deepEqual(result.findings.find((f) => f.sc.id === "2.1.4")?.details?.keys, ["k"]);
     // 個々の要素の処理を読み取れたので、判断待ちにはしない。
     assert.ok(result.checked.includes("2.5.1") && result.checked.includes("2.5.2"));

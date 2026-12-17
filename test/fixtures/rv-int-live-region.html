@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>同じ場所に続けて知らせが出るページ</title>
+</head>
+<body>
+<main>
+  <h1>同じ場所に続けて知らせが出るページ</h1>
+  <p>操作がないまま時間が過ぎると、ログインの画面へ戻ります。</p>
+  <!-- 同じライブリージョンに、まず予告、次に時間切れを出す。 -->
+  <div id="notice" role="status"></div>
+</main>
+<script>
+  const notice = document.getElementById("notice");
+  setTimeout(() => { notice.textContent = "あと 5 分でセッションの有効期限が切れます。"; }, 60 * 1000);
+  setTimeout(() => { notice.textContent = "セッションの有効期限が切れました。もう一度ログインしてください。"; }, 6 * 60 * 1000);
+</script>
+</body>
+</html>

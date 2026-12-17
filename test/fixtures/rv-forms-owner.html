@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Forms with owners outside</title>
+</head>
+<body>
+<main>
+<h1>Contact</h1>
+<!-- 欄も送信ボタンも、form 属性でフォームに結び付いていて、フォームの外にある。 -->
+<form id="contact" action="/rv-never-sent"></form>
+<p><label for="email">Email</label> <input id="email" form="contact" type="email" name="email" required></p>
+<p><button form="contact">Send</button></p>
+<!-- 欄はフォームの中にあり、送信ボタンだけが外にある。 -->
+<h2>Search</h2>
+<form id="search" action="/rv-never-sent"><p><label for="q">Keyword</label> <input id="q" name="q" required></p></form>
+<p><input type="submit" form="search" value="Search"></p>
+</main>
+</body>
+</html>

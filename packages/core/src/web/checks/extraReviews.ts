@@ -63,10 +63,22 @@ export async function checkExtraReviews(options: ExtraReviewsOptions): Promise<C
     const started = Date.now();
 
     const frames = await collectFrames(page);
-    findings.push(...judgeFrames(frames));
+    const judged = judgeFrames(frames);
+    findings.push(...judged.findings);
+    notes.push(...judged.notes);
     if (frames.length >= MAX_FRAMES) notes.push(tr(`iframe は、先頭の ${MAX_FRAMES} 個だけを調べました。`, `Only the first ${MAX_FRAMES} iframes were looked at.`));
 
-    for (const header of await page.evaluate(collectUnassignedHeaders, MAX_REPORTED)) {
+    // 上限を 1 件超えて集め、超えたかどうかを補足に書く。
+    const headers = await page.evaluate(collectUnassignedHeaders, MAX_REPORTED + 1);
+    if (headers.length > MAX_REPORTED) {
+      notes.push(
+        tr(
+          `ARIA で作った表で、どのセルにも結び付かない見出しセルが ${MAX_REPORTED} 件を超えたので、先頭の ${MAX_REPORTED} 件だけを報告しています。`,
+          `More than ${MAX_REPORTED} header cells in tables built with ARIA have no cell assigned to them; only the first ${MAX_REPORTED} are reported.`,
+        ),
+      );
+    }
+    for (const header of headers.slice(0, MAX_REPORTED)) {
       findings.push({
         sc: criterion("1.3.1"),
         severity: "review",
@@ -81,6 +93,14 @@ export async function checkExtraReviews(options: ExtraReviewsOptions): Promise<C
 
     await page.waitForTimeout(Math.max(0, WATCH_AFTER_MS + WATCH_FOR_MS - (Date.now() - started)));
     const watched = await page.evaluate(stopTextWatch, MAX_REPORTED);
+    if (watched.total > MAX_REPORTED) {
+      notes.push(
+        tr(
+          `読み込みから 5 秒を過ぎても書き換わり続ける文字が ${watched.total} か所あり、先頭の ${MAX_REPORTED} か所だけを報告しています。`,
+          `Text is still being rewritten more than 5 seconds after load in ${watched.total} places; only the first ${MAX_REPORTED} are reported.`,
+        ),
+      );
+    }
     for (const changed of watched.changed) {
       findings.push({
         sc: SC.pauseStopHide,
@@ -185,8 +205,9 @@ async function collectFrames(page: Page): Promise<FrameFacts[]> {
   return facts;
 }
 
-function judgeFrames(frames: FrameFacts[]): Finding[] {
+function judgeFrames(frames: FrameFacts[]): { findings: Finding[]; notes: string[] } {
   const findings: Finding[] = [];
+  const notes: string[] = [];
   const seen = frames.filter((frame) => !frame.hidden);
 
   // 同じ名前のフレームは、同じ目的のものとして読み上げられる。中身が違えば、名前で見分けられない。
@@ -196,10 +217,17 @@ function judgeFrames(frames: FrameFacts[]): Finding[] {
     const key = frame.name.toLowerCase();
     byName.set(key, [...(byName.get(key) ?? []), frame]);
   }
-  for (const group of byName.values()) {
-    // srcdoc などの about: の URL は、どのフレームでも同じなので、中身の違いだけで比べる。
-    const different = group.filter((frame) => (frame.url !== group[0]!.url || frame.url.startsWith("about:")) && frame.text !== group[0]!.text);
-    if (different.length === 0 || findings.length >= MAX_REPORTED) continue;
+  // srcdoc などの about: の URL は、どのフレームでも同じなので、中身の違いだけで比べる。
+  const differing = [...byName.values()].filter((group) => group.some((frame) => (frame.url !== group[0]!.url || frame.url.startsWith("about:")) && frame.text !== group[0]!.text));
+  if (differing.length > MAX_REPORTED) {
+    notes.push(
+      tr(
+        `同じ名前で中身の違う iframe の組が ${differing.length} 組あり、先頭の ${MAX_REPORTED} 組だけを報告しています。`,
+        `${differing.length} groups of iframes share a name but differ in content; only the first ${MAX_REPORTED} are reported.`,
+      ),
+    );
+  }
+  for (const group of differing.slice(0, MAX_REPORTED)) {
     findings.push({
       sc: criterion("4.1.2"),
       severity: "review",
@@ -213,7 +241,16 @@ function judgeFrames(frames: FrameFacts[]): Finding[] {
   }
 
   // tabindex が負の iframe は、中の要素ごと Tab キーの順路から外すブラウザがある。
-  for (const frame of seen.filter((each) => !each.inert && each.tabindex !== null && each.tabindex < 0 && each.focusable > 0).slice(0, MAX_REPORTED)) {
+  const outOfOrder = seen.filter((each) => !each.inert && each.tabindex !== null && each.tabindex < 0 && each.focusable > 0);
+  if (outOfOrder.length > MAX_REPORTED) {
+    notes.push(
+      tr(
+        `tabindex が負の iframe で、中にキーボードで操作できる要素があるものが ${outOfOrder.length} 個あり、先頭の ${MAX_REPORTED} 個だけを報告しています。`,
+        `${outOfOrder.length} iframes with a negative tabindex hold elements that take keyboard focus; only the first ${MAX_REPORTED} are reported.`,
+      ),
+    );
+  }
+  for (const frame of outOfOrder.slice(0, MAX_REPORTED)) {
     findings.push({
       sc: criterion("2.1.1"),
       severity: "review",
@@ -225,7 +262,7 @@ function judgeFrames(frames: FrameFacts[]): Finding[] {
       details: { tabindex: frame.tabindex, focusable: frame.focusable, url: frame.url },
     });
   }
-  return findings;
+  return { findings, notes };
 }
 
 /** ブラウザ側で実行する。文字の書き換わりを数えはじめる。after ミリ秒が過ぎるまでの変化は数えない。 */
@@ -248,9 +285,9 @@ function startTextWatch(after: number): void {
 }
 
 /** ブラウザ側で実行する。書き換わった要素のうち、見えていて文字のあるものを返す。 */
-function stopTextWatch(max: number): { mutations: number; changed: { selector: string; text: string; changes: number }[] } {
+function stopTextWatch(max: number): { mutations: number; total: number; changed: { selector: string; text: string; changes: number }[] } {
   const watch = (window as unknown as { __kikoriTextWatch?: { counts: Map<Element, number>; observer: MutationObserver; mutations: number } }).__kikoriTextWatch;
-  if (!watch) return { mutations: 0, changed: [] };
+  if (!watch) return { mutations: 0, total: 0, changed: [] };
   watch.observer.disconnect();
   const kikori = window.__kikori;
   const found: { el: Element; changes: number }[] = [];
@@ -267,9 +304,10 @@ function stopTextWatch(max: number): { mutations: number; changed: { selector: s
   const squeeze = (value: string | null | undefined): string => (value ?? "").replace(/\s+/g, "");
   const whole = squeeze(document.body.innerText).length;
   const alone = found.reduce((sum, { el }) => sum + squeeze((el as HTMLElement).innerText).length, 0) >= whole;
-  if (alone) return { mutations: watch.mutations, changed: [] };
+  if (alone) return { mutations: watch.mutations, total: 0, changed: [] };
   return {
     mutations: watch.mutations,
+    total: found.length,
     changed: found.slice(0, max).map(({ el, changes }) => ({ selector: kikori.selector(el), text: ((el as HTMLElement).innerText ?? "").replace(/\s+/g, " ").trim().slice(0, 80), changes })),
   };
 }

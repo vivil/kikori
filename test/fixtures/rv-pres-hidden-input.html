@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Labels of hidden inputs</title>
+<style>
+  body { margin: 0; font: 16px/1.5 sans-serif; }
+  h1 { position: absolute; left: 20px; top: 600px; margin: 0; font-size: 20px; }
+  .box { position: absolute; display: block; width: 40px; height: 40px; background: #ddd; }
+  .small { position: absolute; font-size: 10px; line-height: 1; }
+</style>
+</head>
+<body>
+<h1>Labels of hidden inputs</h1>
+<!-- The input is hidden; only its label can be pressed. -->
+<input id="hidden-box" type="checkbox" hidden>
+<label id="hidden-label" for="hidden-box" class="box" style="left: 200px; top: 200px;">A</label>
+<a id="far-a" class="small" href="/a" style="left: 100px; top: 100px;">a</a>
+<!-- The input is moved off screen; only its label can be pressed. -->
+<input id="off-box" type="checkbox" style="position: absolute; left: -10000px; top: 400px;">
+<label for="off-box" class="box" style="left: 600px; top: 400px;">B</label>
+<a id="far-b" class="small" href="/b" style="left: 300px; top: 410px;">b</a>
+<!-- The label is not shown; only the input can be pressed. -->
+<input id="lone-box" type="checkbox" style="position: absolute; left: 800px; top: 100px;">
+<label for="lone-box" style="display: none;">C</label>
+<a id="far-c" class="small" href="/c" style="left: 500px; top: 50px;">c</a>
+</body>
+</html>

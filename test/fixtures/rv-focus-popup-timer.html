@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>A timer opens a window</title>
+<style>button:focus { outline: 3px solid #000; }</style>
+</head>
+<body>
+<script>
+for (let i = 1; i <= 60; i++) document.write(`<p><button>Button ${i}</button></p>`);
+// Opened by a timer, not by focus.
+setTimeout(() => window.open("rv-focus-cover.html#timer", "_blank"), 1500);
+</script>
+</body>
+</html>

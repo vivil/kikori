@@ -59,13 +59,15 @@ interface Target {
   cycleMs: number;
   /** 同じ要素に、周期の違うアニメーションが重なっているか */
   mixed: boolean;
+  /** アニメーション全体の周期の数。終わりなく繰り返すものは null */
+  cycles: number | null;
 }
 
 type Rect = { x: number; y: number; width: number; height: number };
 
 declare global {
   interface Window {
-    __kikoriFlash?: { groups: { element: Element; animations: Animation[]; base: number[] }[]; paused: Animation[] };
+    __kikoriFlash?: { groups: { element: Element; animations: Animation[]; base: number[]; original: number[] }[]; paused: Animation[] };
   }
 }
 
@@ -98,10 +100,37 @@ function countFlashes(series: number[], floor: number): number {
 }
 
 /**
+ * 印の付いた画素が最も多い、windowWidth × windowHeight の範囲と、その数。範囲が画像より大きければ、画像の大きさに縮める。
+ * analyseSamples の中の densest と同じ求め方。
+ */
+function densestWindow(mask: Uint8Array, width: number, height: number, windowWidth: number, windowHeight: number): number {
+  const ww = Math.max(1, Math.min(width, windowWidth));
+  const wh = Math.max(1, Math.min(height, windowHeight));
+  const sums = new Int32Array((width + 1) * (height + 1));
+  for (let y = 0; y < height; y++) {
+    let row = 0;
+    for (let x = 0; x < width; x++) {
+      row += mask[y * width + x]!;
+      sums[(y + 1) * (width + 1) + x + 1] = sums[y * (width + 1) + x + 1]! + row;
+    }
+  }
+  let best = 0;
+  for (let y = 0; y + wh <= height; y++) {
+    for (let x = 0; x + ww <= width; x++) {
+      const count = sums[(y + wh) * (width + 1) + x + ww]! - sums[y * (width + 1) + x + ww]! - sums[(y + wh) * (width + 1) + x]! + sums[y * (width + 1) + x]!;
+      if (count > best) best = count;
+    }
+  }
+  return best;
+}
+
+/**
  * 1 周期ぶんのコマから、明滅の回数、面積、明るさの差を求める。
  * scale は、画像の 1 辺が CSS px の何倍かを表す。端末の画素で撮った画像の面積を、CSS px に直すために使う。
+ * cycles は、アニメーション全体の周期の数。繰り返しの回数が決まっているものは、全体の明滅の回数を超えて数えない。
+ * 面積は、要素全体ではなく、視野 10 度にあたる 341 × 256 px の範囲ごとに数え、その最大をとる (analyseSamples と同じ)。
  */
-export function analyseFrames(frames: Bitmap[], cycleMs: number, scale = 1): Pick<FlashMeasure, "flashesPerSecond" | "areaPx" | "luminanceSwing" | "saturatedRed" | "verdict"> {
+export function analyseFrames(frames: Bitmap[], cycleMs: number, scale = 1, cycles = Infinity): Pick<FlashMeasure, "flashesPerSecond" | "areaPx" | "luminanceSwing" | "saturatedRed" | "verdict"> {
   const first = frames[0]!;
   const pixels = first.width * first.height;
   const low = new Float32Array(pixels).fill(1);
@@ -141,18 +170,28 @@ export function analyseFrames(frames: Bitmap[], cycleMs: number, scale = 1): Pic
     if (saturated[i] === 1 && redHigh[i]! - redLow[i]! > 20) redFlashing.push(i);
   }
   const mean = (values: Float32Array, of: number[]): number => of.reduce((sum, i) => sum + values[i]!, 0) / of.length;
-  const perSecond = (perCycle: number): number => Math.round(((perCycle * 1000) / cycleMs) * 10) / 10;
+  // 1 秒のどの区間にも、1 秒に入る周期の数ぶんの明滅しか入らない。繰り返しの回数が決まっていれば、全体の回数より多くは入らない。
+  // 200 ミリ秒の周期で 3 回だけ明滅するものは、全体で 3 回なので、1 秒に 3 回を超えない。
+  const perSecond = (perCycle: number): number => Math.round(Math.min((perCycle * 1000) / cycleMs, perCycle * cycles) * 10) / 10;
   const toCss = (count: number): number => Math.round(count / (scale * scale));
+  // 視野 10 度にあたる範囲。画像の画素で数える。
+  const windowWidth = Math.floor(341 * scale);
+  const windowHeight = Math.floor(256 * scale);
+  const areaOf = (of: number[]): number => {
+    const mask = new Uint8Array(pixels);
+    for (const i of of) mask[i] = 1;
+    return toCss(densestWindow(mask, first.width, first.height, windowWidth, windowHeight));
+  };
 
   let general = { flashesPerSecond: 0, areaPx: 0, swing: 0 };
   if (flashing.length > 0) {
     const series = lums.map((values) => mean(values, flashing));
-    general = { flashesPerSecond: perSecond(countFlashes(series, 0.02)), areaPx: toCss(flashing.length), swing: Math.max(...series) - Math.min(...series) };
+    general = { flashesPerSecond: perSecond(countFlashes(series, 0.02)), areaPx: areaOf(flashing), swing: Math.max(...series) - Math.min(...series) };
   }
   let red = { flashesPerSecond: 0, areaPx: 0 };
   if (redFlashing.length > 0) {
     const series = reds.map((values) => mean(values, redFlashing));
-    red = { flashesPerSecond: perSecond(countFlashes(series, 4)), areaPx: toCss(redFlashing.length) };
+    red = { flashesPerSecond: perSecond(countFlashes(series, 4)), areaPx: areaOf(redFlashing) };
   }
   const generalOver = general.flashesPerSecond > 3 && general.areaPx >= SAFE_AREA_PX;
   const redOver = red.flashesPerSecond > 3 && red.areaPx >= SAFE_AREA_PX;
@@ -214,7 +253,7 @@ export async function measureFlashes(page: Page, holdMeasured = false): Promise<
         frames.push(decodePng(await page.screenshot({ type: "png", clip: rect, caret: "hide" })));
       }
       // 端末では、画像が CSS px より細かい画素で撮られる。面積は CSS px で数える。
-      results.push({ ...base, ...analyseFrames(frames, target.cycleMs, frames[0]!.width / rect.width) });
+      results.push({ ...base, ...analyseFrames(frames, target.cycleMs, frames[0]!.width / rect.width, target.cycles ?? Infinity) });
     }
   } finally {
     await page.evaluate(resumeFlashes, holdMeasured).catch(() => undefined);
@@ -231,21 +270,29 @@ function prepareFlashes({ limit, maxCycleMs }: { limit: number; maxCycleMs: numb
     const box = el.getBoundingClientRect();
     return box.width > 0 && box.height > 0 && getComputedStyle(el).display !== "none";
   };
-  const byElement = new Map<Element, { animation: Animation; cycleMs: number }[]>();
+  const byElement = new Map<Element, { animation: Animation; cycleMs: number; cycles: number | null; base: number }[]>();
   for (const animation of document.getAnimations()) {
     const effect = animation.effect;
     if (animation.playState !== "running" || !(effect instanceof KeyframeEffect) || !effect.target) continue;
     const timing = effect.getComputedTiming();
     const duration = Number(timing.duration);
-    const repeats = timing.iterations === Infinity || Number(timing.iterations) >= 3;
-    if (!repeats || !(duration > 0)) continue;
+    if (!(duration > 0)) continue;
     // 行って戻る指定では、明るさが元に戻るまでに 2 回ぶんかかる。
     const cycleMs = duration * (/alternate/.test(String(timing.direction)) ? 2 : 1);
     // 1 周期の中で何度も明滅するものがあるので、周期の長いものも測る。回数は、測った結果から数える。
     if (cycleMs >= maxCycleMs) continue;
+    // 繰り返しの回数が決まっているものは、全体の周期の数を覚えておき、全体の明滅の回数を超えて数えない。
+    // 1 周期に満たないものは、周期を刻んで測れないので除く。
+    const endless = timing.iterations === Infinity;
+    const active = Number(timing.activeDuration);
+    if (!endless && !(active >= cycleMs)) continue;
     if (!effect.getKeyframes().some((frame) => FLASHING.some((prop) => prop in frame))) continue;
     if (!occupiesSpace(effect.target)) continue;
-    byElement.set(effect.target, [...(byElement.get(effect.target) ?? []), { animation, cycleMs }]);
+    // 刻む 1 周期は、アニメーションが動いている間に収める。始まる前 (animation-delay の間) や終わった後を刻むと、明滅が写らない。
+    const delay = Number(timing.delay) || 0;
+    const now = Number(animation.currentTime ?? 0);
+    const base = endless ? Math.max(now, delay) : Math.min(Math.max(now, delay), delay + active - cycleMs);
+    byElement.set(effect.target, [...(byElement.get(effect.target) ?? []), { animation, cycleMs, cycles: endless ? null : active / cycleMs, base }]);
   }
   const groups = [...byElement.entries()].slice(0, limit);
   const paused: Animation[] = [];
@@ -255,11 +302,13 @@ function prepareFlashes({ limit, maxCycleMs }: { limit: number; maxCycleMs: numb
       paused.push(animation);
     }
   }
-  window.__kikoriFlash = { groups: groups.map(([element, list]) => ({ element, animations: list.map((each) => each.animation), base: list.map((each) => Number(each.animation.currentTime ?? 0)) })), paused };
+  window.__kikoriFlash = { groups: groups.map(([element, list]) => ({ element, animations: list.map((each) => each.animation), base: list.map((each) => each.base), original: list.map((each) => Number(each.animation.currentTime ?? 0)) })), paused };
   return groups.map(([el, list]) => ({
     selector: kikori.selector(el),
     cycleMs: list[0]!.cycleMs,
     mixed: list.some((each) => Math.abs(each.cycleMs - list[0]!.cycleMs) > 1),
+    // 重なったアニメーションのうち、最も長く続くものの周期の数。
+    cycles: list.some((each) => each.cycles === null) ? null : Math.max(...list.map((each) => each.cycles ?? 0)),
   }));
 }
 
@@ -292,6 +341,16 @@ function resumeFlashes(holdMeasured: boolean): void {
   const state = window.__kikoriFlash;
   if (!state) return;
   const held = new Set(holdMeasured ? state.groups.flatMap((group) => group.animations) : []);
+  // 刻むために動かした時刻を、測る前の時刻に戻す。
+  for (const group of state.groups) {
+    group.animations.forEach((animation, i) => {
+      try {
+        animation.currentTime = group.original[i]!;
+      } catch {
+        // 取り除かれたアニメーションは動かせない。
+      }
+    });
+  }
   for (const animation of state.paused) {
     if (held.has(animation)) continue;
     try {

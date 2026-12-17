@@ -17,7 +17,8 @@ const MAX_REPORTED = 20;
  *
  * 不適合にするのは、操作するための部品だと分かり、キーボードで動く道がほかにないと言えるときだけにする。
  * - 部品であること: button 要素か、ボタンやタブのような、操作する部品の role を持つ。
- * - ほかに道がないこと: 部品に既定の動作 (リンクの移動、フォームの送信、入力) がなく、部品にも祖先にも文書にも、click やキーの処理がない。
+ * - ほかに道がないこと: 部品に既定の動作 (リンクの移動、フォームの送信、入力、popovertarget や commandfor による開閉) がなく、
+ *   部品にも祖先にも文書にも window にも、click やキーの処理がない。
  *
  * そう言えないときは、要確認にとどめる。F54 が失敗とするのは「機能を」ポインタ専用の処理だけで動かすことで、
  * 2.1.1 が求めるのは、機能がキーボードで使えることである。次の場合は、機能がほかの手段で使えるかを、機械的には決められない。
@@ -25,26 +26,59 @@ const MAX_REPORTED = 20;
  * - 操作する部品の role がない。スワイプする領域、ドラッグで動かす領域、計測のために押下を記録しているだけの要素かもしれない。
  * - 処理がタッチのイベントだけ。スワイプなどの身ぶりを受ける領域で、同じ機能に別のボタンがあることが多い。
  */
-export async function findPointerOnlyControls(page: Page): Promise<Finding[]> {
+export async function findPointerOnlyControls(page: Page): Promise<{ findings: Finding[]; notes: string[] }> {
   const report = await collectListeners(page, [...POINTER_ONLY, ...KEYBOARD_REACHES]).catch(() => null);
-  if (!report) return [];
+  if (!report) return { findings: [], notes: [] };
   const pick = (types: string[]): string[] => [...new Set(report.listeners.filter((l) => types.includes(l.type)).map((l) => l.selector))];
   const found = await page.evaluate(pointerOnlyIn, { pointer: pick(POINTER_ONLY), reaches: pick(KEYBOARD_REACHES), delegated: report.delegated && !report.resolved });
   // 要素ごとに、登録されていたポインタ専用のイベントの種類を、属性で書かれたものと合わせる。
   const typesOf = (selector: string): string[] => [...new Set(report.listeners.filter((l) => l.selector === selector && POINTER_ONLY.includes(l.type)).map((l) => l.type))];
-  return found.slice(0, MAX_REPORTED).map(({ info, events: fromAttributes, elsewhere, control }) => {
+  const all = found.map(({ info, events: fromAttributes, elsewhere, control }) => {
     const events = [...new Set([...fromAttributes, ...typesOf(info.selector)])];
     if (elsewhere !== null) return finding(info, events, elsewhere);
     // タッチのイベントだけを受ける要素と、操作する部品だと分からない要素は、不適合と言い切らない。
     const touchOnly = events.length > 0 && events.every((type) => type.startsWith("touch"));
-    return touchOnly || !control ? unsure(info, events, touchOnly ? "touch-only" : "not-a-control") : finding(info, events, null);
+    if (touchOnly || !control) return unsure(info, events, touchOnly ? "touch-only" : "not-a-control");
+    // 処理が多すぎて読み切れなかったときは、読まなかった処理が外側にあるかもしれないので、言い切らない。
+    return report.truncated ? unsure(info, events, "listeners-truncated") : finding(info, events, null);
   });
+  const notes: string[] = [];
+  if (report.truncated && all.some((f) => f.details?.doubt === "listeners-truncated")) {
+    notes.push(
+      tr(
+        "2.1.1 (F54): ページにはイベントの処理が多く、すべては読んでいません。読まなかった処理が外側の要素にあるかもしれないので、ポインタ専用の処理しか見つからなかった部品も、要確認にしています。",
+        "2.1.1 (F54): The page has too many event handlers for all of them to be read. A handler that was not read may sit on an outer element, so controls with only pointer handlers found are review items.",
+      ),
+    );
+  }
+  // 不適合と要確認は、別々に上限で切る。要確認が上限を埋めて、不適合が報告から落ちないようにする。
+  const fails = all.filter((f) => f.severity === "fail");
+  const reviews = all.filter((f) => f.severity !== "fail");
+  for (const [kind, count] of [
+    [tr("不適合", "failures"), fails.length],
+    [tr("要確認", "review items"), reviews.length],
+  ] as const) {
+    if (count > MAX_REPORTED) {
+      notes.push(
+        tr(
+          `2.1.1 (F54): ポインタ専用の処理しか持たない部品のうち、${kind}は ${count} 件あり、文書の順に最初の ${MAX_REPORTED} 件だけを報告しています。`,
+          `2.1.1 (F54): Of the controls with only pointer handlers, ${count} are ${kind}; only the first ${MAX_REPORTED} in document order are reported.`,
+        ),
+      );
+    }
+  }
+  return { findings: [...fails.slice(0, MAX_REPORTED), ...reviews.slice(0, MAX_REPORTED)], notes };
 }
 
 /** 機能がほかの手段で使えるかを決められないときの、要確認の指摘。 */
-function unsure(info: ElementInfo, events: string[], doubt: "touch-only" | "not-a-control"): Finding {
+function unsure(info: ElementInfo, events: string[], doubt: "touch-only" | "not-a-control" | "listeners-truncated"): Finding {
   const why =
-    doubt === "touch-only"
+    doubt === "listeners-truncated"
+      ? tr(
+          "部品にも、その外側にも、読んだ範囲では click やキー操作の処理がありません。ただし、ページにはイベントの処理が多く、すべては読んでいません。読まなかった処理で同じ操作ができるかもしれないので、キーボードだけで操作できるか、確認してください。",
+          "Among the handlers read, neither the control nor anything around it has a click or key handler. The page has too many event handlers for all of them to be read, though, and one that was not read may do the same. Check that the control can be operated with the keyboard alone.",
+        )
+      : doubt === "touch-only"
       ? tr(
           "処理はタッチのイベントだけなので、スワイプなどの身ぶりを受ける領域かもしれません。同じ機能を、キーボードで押せるボタンなどで使えるか、確認してください。",
           "Its handlers are touch events only, so it may be an area that takes gestures such as a swipe. Check that the same function can be used with the keyboard, for example through buttons.",
@@ -110,11 +144,23 @@ function pointerOnlyIn({ pointer, reaches, delegated }: { pointer: string[]; rea
     }
     return set;
   };
+  // popovertarget や commandfor で、ほかの要素を開閉するボタン。押すとブラウザが動かすので、Enter キーやスペースキーでも動く。
+  // 指す先が文書にあるときに限る。popovertarget は、指す先に popover 属性があり、commandfor は、command 属性があるときに動く。
+  const invokes = (el: Element): boolean => {
+    if (!(el instanceof HTMLButtonElement)) return false;
+    const root = el.getRootNode() as Document | ShadowRoot;
+    const target = (id: string | null): Element | null => (id ? root.getElementById(id) : null);
+    const popover = target(el.getAttribute("popovertarget"));
+    if (popover?.hasAttribute("popover")) return true;
+    return target(el.getAttribute("commandfor")) !== null && (el.getAttribute("command") ?? "").trim() !== "";
+  };
   const withPointer = resolve(pointer.filter((s) => s !== "document" && s !== "window"));
   for (const el of document.querySelectorAll(POINTER_ATTRS.map((a) => `[${a}]`).join(", "))) withPointer.add(el);
   const withReach = resolve(reaches.filter((s) => s !== "document" && s !== "window"));
   for (const el of document.querySelectorAll(REACH_ATTRS.map((a) => `[${a}]`).join(", "))) withReach.add(el);
-  const pageWide = reaches.some((s) => s === "document" || s === "window") || delegated;
+  // 文書や window でまとめてキーやクリックを受ける処理は、どの部品のためのものかもしれない。
+  const onDocument = reaches.includes("document") || delegated;
+  const onWindow = reaches.includes("window");
 
   // 押して動かす部品の role。これらを持つ要素か button 要素は、操作するための部品だと分かる。
   const CONTROL_ROLES = new Set(["button", "link", "checkbox", "radio", "switch", "tab", "menuitem", "menuitemcheckbox", "menuitemradio", "option", "treeitem"]);
@@ -124,7 +170,7 @@ function pointerOnlyIn({ pointer, reaches, delegated }: { pointer: string[]; rea
   for (const el of withPointer) {
     if (!(el instanceof HTMLElement) || el === document.body || el === document.documentElement) continue;
     if (el.tabIndex < 0 || el.matches(":disabled") || !kikori.isVisible(el)) continue;
-    if (withReach.has(el) || el.matches(HAS_DEFAULT_ACTION)) continue;
+    if (withReach.has(el) || el.matches(HAS_DEFAULT_ACTION) || invokes(el)) continue;
     // フォームを送信する、または入力を戻すボタンは、押すとブラウザが動かす。
     if (el instanceof HTMLButtonElement && el.form !== null && el.type !== "button") continue;
     // 絵を描く領域のように、ポインタの動きそのものが入力になる要素は、キーボードで操作できなくてもよい (2.1.1 の例外)。
@@ -137,7 +183,7 @@ function pointerOnlyIn({ pointer, reaches, delegated }: { pointer: string[]; rea
         break;
       }
     }
-    if (elsewhere === null && pageWide) elsewhere = "document";
+    if (elsewhere === null && (onDocument || onWindow)) elsewhere = onDocument ? "document" : "window";
     out.push({ info: kikori.describe(el), events, elsewhere, control: isControl(el) });
   }
   return out;

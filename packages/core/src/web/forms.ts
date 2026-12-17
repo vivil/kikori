@@ -324,9 +324,13 @@ function planForms(limit: number): { plans: FormPlan[]; skipped: number } {
   const plans: FormPlan[] = [];
   let skipped = 0;
   for (const form of Array.from(document.querySelectorAll("form"))) {
-    const fields = Array.from(form.querySelectorAll<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>(FIELD)).filter((el) => kikori.isVisible(el) && !el.disabled);
+    // フォームに属する部品は、form 属性でフォームの外から結び付けることもできる。子孫ではなく、部品が属するフォームで集める。
+    // form.elements は、画像の送信ボタン (input type="image") を含まない (HTML の仕様) ので、部品の form で確かめる。
+    const owned = <T extends HTMLElement>(selector: string): T[] =>
+      Array.from(document.querySelectorAll<T>(selector)).filter((el) => (el as unknown as { form?: HTMLFormElement | null }).form === form);
+    const fields = owned<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>(FIELD).filter((el) => kikori.isVisible(el) && !el.disabled);
     if (fields.length === 0) continue;
-    const submit = Array.from(form.querySelectorAll<HTMLElement>('button:not([type="button"]):not([type="reset"]), input[type="submit"], input[type="image"]')).find((el) => kikori.isVisible(el));
+    const submit = owned<HTMLElement>('button:not([type="button"]):not([type="reset"]), input[type="submit"], input[type="image"]').find((el) => kikori.isVisible(el));
     if (!submit || plans.length >= limit) {
       skipped++;
       continue;
@@ -339,7 +343,7 @@ function planForms(limit: number): { plans: FormPlan[]; skipped: number } {
       submitLabel: clean(submit instanceof HTMLInputElement ? submit.value || submit.alt : submit.textContent || submit.getAttribute("aria-label")),
       submitSelector: kikori.selector(submit),
       purposes: [...new Set(fields.map((el) => el.getAttribute("autocomplete") ?? "").filter((value) => value && value !== "off" && value !== "on"))].slice(0, 12),
-      safeguards: Array.from(form.querySelectorAll<HTMLElement>('input[type="checkbox"], button, a[href], [role="button"]'))
+      safeguards: Array.from(new Set([...form.querySelectorAll<HTMLElement>('input[type="checkbox"], button, a[href], [role="button"]'), ...owned<HTMLElement>('input[type="checkbox"], button')]))
         .map((el) => clean(el instanceof HTMLInputElement ? (el.labels?.[0]?.textContent ?? el.getAttribute("aria-label")) : el.textContent || el.getAttribute("aria-label")))
         .filter((text) => SAFEGUARD.test(text))
         .slice(0, 5),
@@ -405,7 +409,8 @@ function watchForm(selector: string): void {
     defaultPrevented: false,
     focusBefore: document.activeElement,
     changed: new Set(),
-    before: new Map(Array.from(form?.querySelectorAll(FIELD) ?? []).map((el) => [el, { style: styleOf(el), linked: linkedText(el) }])),
+    // 欄は、form 属性でフォームの外から結び付いたものも含める (planForms と同じ集め方)。
+    before: new Map(Array.from(document.querySelectorAll(FIELD)).filter((el) => form !== null && (el as HTMLInputElement).form === form).map((el) => [el, { style: styleOf(el), linked: linkedText(el) }])),
     observer: new MutationObserver((records) => {
       for (const record of records) {
         if (record.type === "childList") record.addedNodes.forEach((node) => state.changed.add(node));

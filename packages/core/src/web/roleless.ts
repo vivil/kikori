@@ -13,48 +13,73 @@ const MAX_REPORTED = 20;
  * tabindex でフォーカスできるようにし、クリックかキーの処理を付けたのに、役割 (role) のない要素を探す (WCAG の失敗例 F59)。
  * 支援技術は、その要素を操作部品として伝えられない。roots を渡すと、その中の要素だけを見る。
  */
-export async function findRolelessControls(page: Page, roots?: string[]): Promise<{ findings: Finding[]; delegated: boolean }> {
+export async function findRolelessControls(page: Page, roots?: string[]): Promise<{ findings: Finding[]; delegated: boolean; notes: string[] }> {
   const listeners = await collectListeners(page, ACTIVATION_EVENTS).catch(() => null);
   const selectors = [...new Set((listeners?.listeners ?? []).map((l) => l.selector))];
   const clicks = [...new Set((listeners?.listeners ?? []).filter((l) => l.type === "click").map((l) => l.selector))];
   const found = await page.evaluate(rolelessIn, { selectors, clicks, roots: roots ?? null });
-  return {
-    delegated: listeners?.delegated ?? false,
-    findings: found.slice(0, MAX_REPORTED).map(({ info, handledBy, keyOnly }) =>
-      handledBy === null && keyOnly
-        ? {
-            sc: criterion("4.1.2"),
-            severity: "review" as const,
-            selector: info.selector,
-            message: tr(
-              `tabindex でフォーカスできるようにし、キー操作の処理を付けていますが、役割 (role) がなく、クリックの処理もありません。矢印キーで動かす領域のように、部品ではないものかもしれません。操作できる部品なら、スクリーンリーダーはそれを伝えられないので、button などのネイティブの要素を使うか、合う role を付けてください (WCAG の失敗例 F59)。`,
-              `This element is made focusable with tabindex and has a key handler, but it has no role and no click handler. It may not be a control, such as an area moved with the arrow keys. If it is a control, screen readers cannot tell users so; use a native element such as button, or add a role that fits (WCAG failure F59).`,
-            ),
-            details: { text: info.text, tag: info.tag, technique: "F59", keyOnly: true },
-          }
-        : handledBy === null
-        ? {
-            sc: criterion("4.1.2"),
-            severity: "fail" as const,
-            selector: info.selector,
-            message: tr(
-              `tabindex でフォーカスできるようにし、クリックかキー操作の処理を付けていますが、役割 (role) がありません。スクリーンリーダーは、これを操作できる部品として伝えられません。button などのネイティブの要素を使うか、合う role を付けてください (WCAG の失敗例 F59)。`,
-              `This element is made focusable with tabindex and has a click or key handler, but it has no role. Screen readers cannot tell users that it is a control. Use a native element such as button, or add a role that fits (WCAG failure F59).`,
-            ),
-            details: { text: info.text, tag: info.tag, technique: "F59" },
-          }
-        : {
-            sc: criterion("4.1.2"),
-            severity: "review" as const,
-            selector: info.selector,
-            message: tr(
-              `tabindex でフォーカスできるようにした、役割 (role) のない要素です。すぐ外側の ${handledBy} に、クリックかキー操作の処理があります。この処理がこの要素を操作できる部品にしているなら、スクリーンリーダーはそれを伝えられません。操作できる部品なら、button などのネイティブの要素を使うか、合う role を付けてください (WCAG の失敗例 F59)。`,
-              `This element is made focusable with tabindex and has no role. ${handledBy}, just outside it, has a click or key handler. If that handler makes this element a control, screen readers cannot tell users so. If it is a control, use a native element such as button, or add a role that fits (WCAG failure F59).`,
-            ),
-            details: { text: info.text, tag: info.tag, technique: "F59", handledBy },
-          },
-    ),
-  };
+  const all = found.map(({ info, handledBy, keyOnly }): Finding =>
+    handledBy === null && keyOnly
+      ? {
+          sc: criterion("4.1.2"),
+          severity: "review" as const,
+          selector: info.selector,
+          message: tr(
+            `tabindex でフォーカスできるようにし、キー操作の処理を付けていますが、役割 (role) がなく、クリックの処理もありません。矢印キーで動かす領域のように、部品ではないものかもしれません。操作できる部品なら、スクリーンリーダーはそれを伝えられないので、button などのネイティブの要素を使うか、合う role を付けてください (WCAG の失敗例 F59)。`,
+            `This element is made focusable with tabindex and has a key handler, but it has no role and no click handler. It may not be a control, such as an area moved with the arrow keys. If it is a control, screen readers cannot tell users so; use a native element such as button, or add a role that fits (WCAG failure F59).`,
+          ),
+          details: { text: info.text, tag: info.tag, technique: "F59", keyOnly: true },
+        }
+      : handledBy === null
+      ? {
+          sc: criterion("4.1.2"),
+          severity: "fail" as const,
+          selector: info.selector,
+          message: tr(
+            `tabindex でフォーカスできるようにし、クリックかキー操作の処理を付けていますが、役割 (role) がありません。スクリーンリーダーは、これを操作できる部品として伝えられません。button などのネイティブの要素を使うか、合う role を付けてください (WCAG の失敗例 F59)。`,
+            `This element is made focusable with tabindex and has a click or key handler, but it has no role. Screen readers cannot tell users that it is a control. Use a native element such as button, or add a role that fits (WCAG failure F59).`,
+          ),
+          details: { text: info.text, tag: info.tag, technique: "F59" },
+        }
+      : {
+          sc: criterion("4.1.2"),
+          severity: "review" as const,
+          selector: info.selector,
+          message: tr(
+            `tabindex でフォーカスできるようにした、役割 (role) のない要素です。すぐ外側の ${handledBy} に、クリックかキー操作の処理があります。この処理がこの要素を操作できる部品にしているなら、スクリーンリーダーはそれを伝えられません。操作できる部品なら、button などのネイティブの要素を使うか、合う role を付けてください (WCAG の失敗例 F59)。`,
+            `This element is made focusable with tabindex and has no role. ${handledBy}, just outside it, has a click or key handler. If that handler makes this element a control, screen readers cannot tell users so. If it is a control, use a native element such as button, or add a role that fits (WCAG failure F59).`,
+          ),
+          details: { text: info.text, tag: info.tag, technique: "F59", handledBy },
+        },
+  );
+  const notes: string[] = [];
+  // 処理が多すぎて読み切れなかったときは、処理を持つ要素を見落としているかもしれない。
+  // 不適合は、要素そのものに処理があると読めたものだけなので、読まなかった処理があっても変わらない。
+  if (listeners?.truncated) {
+    notes.push(
+      tr(
+        "4.1.2 (F59): ページにはイベントの処理が多く、すべては読んでいません。読まなかった処理を持つ、役割 (role) のない部品を見落としているかもしれません。",
+        "4.1.2 (F59): The page has too many event handlers for all of them to be read. Controls without a role whose handlers were not read may have been missed.",
+      ),
+    );
+  }
+  // 不適合と要確認は、別々に上限で切る。要確認が上限を埋めて、不適合が報告から落ちないようにする。
+  const fails = all.filter((f) => f.severity === "fail");
+  const reviews = all.filter((f) => f.severity !== "fail");
+  for (const [kind, count] of [
+    [tr("不適合", "failures"), fails.length],
+    [tr("要確認", "review items"), reviews.length],
+  ] as const) {
+    if (count > MAX_REPORTED) {
+      notes.push(
+        tr(
+          `4.1.2 (F59): 役割 (role) のない部品のうち、${kind}は ${count} 件あり、文書の順に最初の ${MAX_REPORTED} 件だけを報告しています。`,
+          `4.1.2 (F59): Of the controls without a role, ${count} are ${kind}; only the first ${MAX_REPORTED} in document order are reported.`,
+        ),
+      );
+    }
+  }
+  return { delegated: listeners?.delegated ?? false, findings: [...fails.slice(0, MAX_REPORTED), ...reviews.slice(0, MAX_REPORTED)], notes };
 }
 
 /** ブラウザ側で実行する。外側の変数は参照できない。 */

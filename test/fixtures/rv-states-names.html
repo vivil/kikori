@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Account settings</title>
+</head>
+<body>
+<main>
+<h1>Account settings</h1>
+<!-- 名前が value にある入力のボタン。削除を思わせる名前なので、押してはいけない。 -->
+<input type="button" id="delete" value="Delete account" aria-expanded="false" aria-controls="deleted" onclick="document.getElementById('deleted').hidden = false; this.setAttribute('aria-expanded', 'true');">
+<div id="deleted" hidden><p>Your account has been deleted. This cannot be undone.</p></div>
+<!-- 名前が label 要素にあるボタン。 -->
+<p><label for="purge">Remove all data</label> <button type="button" id="purge" aria-expanded="false" aria-controls="purged" onclick="document.getElementById('purged').hidden = false; this.setAttribute('aria-expanded', 'true');">&#x2026;</button></p>
+<div id="purged" hidden><p>All data has been removed.</p></div>
+<!-- フォームの外にあるが、form 属性でフォームに結び付いた送信ボタン。押すとフォームが送られる。 -->
+<form id="profile" action="/rv-never-sent"><p><label>Name <input name="name"></label></p></form>
+<p><button id="outside" form="profile" aria-expanded="false" aria-controls="more">More options</button></p>
+<div id="more" hidden><p>More options.</p></div>
+<!-- 開いた中に、ネイティブのチェックボックスで作った切り替えスイッチがある。 -->
+<p><button type="button" id="settings" aria-expanded="false" aria-controls="panel" onclick="const panel = document.getElementById('panel'); panel.hidden = !panel.hidden; this.setAttribute('aria-expanded', String(!panel.hidden));">Display settings</button></p>
+<div id="panel" hidden style="padding: 16px; border: 1px solid #333">
+<p><input type="checkbox" role="switch" id="dark" onchange="this.className = this.checked ? 'on' : 'off';"> <label for="dark">Dark mode</label></p>
+</div>
+</main>
+</body>
+</html>

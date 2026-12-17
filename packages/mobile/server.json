@@ -1,6 +1,6 @@
 {
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
-  "description": "An MCP server that audits WCAG 2.2 in a browser on an Android device.",
+  "description": "An accessibility MCP server that audits web pages against WCAG 2.2 and 2.1 on an Android device.",
   "name": "io.github.vivil/kikori-mobile",
   "packages": [
     {

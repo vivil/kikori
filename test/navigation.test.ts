@@ -218,9 +218,10 @@ test("タイマーで始まる移動が欄の操作に重なっても、欄の�
   assert.deepEqual(sequence(focus), ["#q", "#area", "#send"]);
 });
 
-test("値を変えた処理がフォームを送信するときは、送信が遅れて始まっても 3.2.2 の不適合にする", async () => {
+test("値を変えた処理がフォームを送信するときは、送信が遅れて始まっても 3.2.2 で報告する", async () => {
   const result = await checkInteraction({ url: `${base}change-submits.html` });
-  assert.deepEqual(found(result, "3.2.2", "fail").sort(), ["#sort", "#stock"]);
+  // 欄に結び付いた知らせはないが、欄の近くの文章で知らせているかもしれないので、要確認にする (達成方法 G13)。
+  assert.deepEqual(found(result, "3.2.2", "review").sort(), ["#sort", "#stock"]);
 });
 
 test("ページのスクリプトが引き受けて、文書を替えずに切り替える移動は、止めない", async () => {

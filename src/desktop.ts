@@ -29,9 +29,10 @@ function resolveFile(url: URL): URL {
     throw new Error(tr("ホスト名つきの file: URL は開けません。", "file: URLs with a host name cannot be opened."));
   }
   const root = fileRoot();
+  // 名前が .. で始まるファイル (..notes.html) は範囲の中にある。外を指すのは、.. そのものか、../ で始まるときだけ。
   const outside = (candidate: string): boolean => {
     const relative = path.relative(root, candidate);
-    return relative.startsWith("..") || path.isAbsolute(relative);
+    return relative === ".." || relative.startsWith(`..${path.sep}`) || path.isAbsolute(relative);
   };
   const outsideError = (): Error =>
     new Error(
@@ -68,7 +69,7 @@ function fileResourceAllowed(url: URL): boolean {
     const root = fileRoot();
     const outside = (candidate: string): boolean => {
       const relative = path.relative(root, candidate);
-      return relative.startsWith("..") || path.isAbsolute(relative);
+      return relative === ".." || relative.startsWith(`..${path.sep}`) || path.isAbsolute(relative);
     };
     const lexical = path.resolve(fileURLToPath(url));
     return !outside(lexical) && !outside(realpathSync(lexical));

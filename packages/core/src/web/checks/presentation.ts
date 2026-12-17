@@ -34,10 +34,13 @@ interface SmallTarget extends ElementInfo {
    * 達成基準の例外にあたるかもしれない理由。あれば、不適合ではなく要確認にする。
    * user-agent-control: 作成者が大きさを変えていない、ブラウザ標準の部品。
    * equivalent: 同じ機能とみられる、大きさを満たす部品がページの別の場所にある。
+   * inline-neighbour: 2.5.8 で、間隔が足りない相手が、文章の中のリンクだけ。
    */
-  doubt?: "user-agent-control" | "equivalent";
+  doubt?: "user-agent-control" | "equivalent" | "inline-neighbour";
   /** doubt が equivalent のとき、同じ機能とみられる部品のセレクタ */
   equivalent?: string;
+  /** doubt が inline-neighbour のとき、近くにある文章の中のリンクのセレクタ */
+  neighbour?: string;
 }
 
 interface TextBlock extends ElementInfo {
@@ -47,6 +50,8 @@ interface TextBlock extends ElementInfo {
   /** 1 行に入るおよその文字数 */
   charsPerLine: number;
   charLimit: number;
+  /** 文の数。many は 2 文以上、one は 1 文、unknown は文の区切りを見分けられない言語 */
+  sentences: "many" | "one" | "unknown";
 }
 
 interface StaticReport {
@@ -139,6 +144,8 @@ interface MovingElement extends ElementInfo {
 }
 
 const MAX_REPORTED = 15;
+/** 撮り比べで変わった範囲のうち、要素に結び付けて調べる数の上限 */
+const MAX_REGIONS = 60;
 const MIN_TARGET = 44;
 /** 読み込みからこの時間が過ぎたあとの動きを調べる (ミリ秒) */
 const MOTION_AFTER_MS = 5000;
@@ -242,7 +249,7 @@ interface SwitchGroup {
  * 同じ親で、0.5 秒以上離れた 2 回以上の切り替わりがあり、そのうち 1 回が 5 秒より後のものだけを数える。
  * 撮り比べですでに報告した部分と重なるものは除く。見えていない部分も除く。
  */
-async function findSwitching(page: Page, loadedAt: number, offset: number, reported: string[]): Promise<SwitchGroup[]> {
+async function findSwitching(page: Page, loadedAt: number, offset: number, reported: string[]): Promise<{ groups: SwitchGroup[]; total: number }> {
   const collect = (): Promise<{ candidates: boolean; groups: SwitchGroup[] }> =>
     page.evaluate(
       ({ offset, reported }) => {
@@ -300,7 +307,7 @@ async function findSwitching(page: Page, loadedAt: number, offset: number, repor
     await page.waitForTimeout(Math.min(1000, SWITCH_WAIT_UNTIL_MS - (Date.now() - loadedAt)));
     result = await collect().catch(() => ({ candidates: false, groups: [] as SwitchGroup[] }));
   }
-  return result.groups.slice(0, MAX_REPORTED);
+  return { groups: result.groups.slice(0, MAX_REPORTED), total: result.groups.length };
 }
 
 /** 2 つの範囲が重なるか、升目 1 つ分より近くにあるか。同じ内容でも、書き換わるたびに変わる範囲は少しずれる。 */
@@ -374,22 +381,36 @@ export async function checkPresentation(options: PresentationOptions): Promise<C
     const justified = report.textBlocks.filter((b) => b.justified);
     const tight = report.textBlocks.filter((b) => b.lineHeightRatio < 1.5);
     const long = report.textBlocks.filter((b) => b.charsPerLine > b.charLimit);
+    // 文の区切りを見分けられない言語では、文章の塊 (1 文より多い文章) かどうかを決められないので、要確認にする。
+    const unsure = (block: TextBlock): Pick<Finding, "severity"> & { note: string; doubt?: { doubt: "sentences" } } =>
+      block.sentences === "unknown"
+        ? {
+            severity: "review",
+            note: tr(
+              "この言語では文の区切りを見分けられないため、文章の塊 (1 文より多い文章) かどうかを確かめていません。2 文以上あれば、不適合です。",
+              " Sentence boundaries cannot be told apart in this language, so whether this is a block of text (more than one sentence) was not confirmed. If it has two or more sentences, this fails.",
+            ),
+            doubt: { doubt: "sentences" },
+          }
+        : { severity: "fail", note: "" };
     for (const block of justified.slice(0, MAX_REPORTED)) {
+      const { severity, note, doubt } = unsure(block);
       findings.push({
         sc: SC.visualPresentation,
-        severity: "fail",
+        severity,
         selector: block.selector,
-        message: tr("文章が両端揃えになっています。単語や文字の間隔が不ぞろいになるため、左揃えにしてください。", "The text is justified. Spacing between words and characters becomes uneven; align it to the left."),
-        details: { text: block.text },
+        message: tr("文章が両端揃えになっています。単語や文字の間隔が不ぞろいになるため、左揃えにしてください。", "The text is justified. Spacing between words and characters becomes uneven; align it to the left.") + note,
+        details: { text: block.text, ...doubt },
       });
     }
     for (const block of tight.slice(0, MAX_REPORTED)) {
+      const { severity, note, doubt } = unsure(block);
       findings.push({
         sc: SC.visualPresentation,
-        severity: "fail",
+        severity,
         selector: block.selector,
-        message: tr(`行の高さが文字サイズの ${block.lineHeightRatio.toFixed(2)} 倍で、1.5 倍に届きません。`, `Line height is ${block.lineHeightRatio.toFixed(2)} times the font size, below 1.5.`),
-        details: { lineHeightRatio: Number(block.lineHeightRatio.toFixed(2)), text: block.text },
+        message: tr(`行の高さが文字サイズの ${block.lineHeightRatio.toFixed(2)} 倍で、1.5 倍に届きません。`, `Line height is ${block.lineHeightRatio.toFixed(2)} times the font size, below 1.5.`) + note,
+        details: { lineHeightRatio: Number(block.lineHeightRatio.toFixed(2)), text: block.text, ...doubt },
       });
     }
     for (const block of long.slice(0, MAX_REPORTED)) {
@@ -412,6 +433,7 @@ export async function checkPresentation(options: PresentationOptions): Promise<C
       }
     }
 
+    notes.push(...cutNote("autocomplete 属性がない欄", "fields have no autocomplete attribute", report.missingAutocomplete.length));
     for (const input of report.missingAutocomplete.slice(0, MAX_REPORTED)) {
       findings.push({
         sc: SC.inputPurpose,
@@ -432,6 +454,7 @@ export async function checkPresentation(options: PresentationOptions): Promise<C
     // https://www.w3.org/TR/2017/REC-html52-20171214/sec-forms.html#autofilling-form-controls-the-autocomplete-attribute
     // https://www.w3.org/WAI/WCAG22/Techniques/failures/F107
     // https://www.w3.org/WAI/standards-guidelines/act/rules/73f2c2/
+    notes.push(...cutNote("autocomplete の値が type と合わない欄", "fields have an autocomplete value that does not match their type", report.mismatchedAutocomplete.length));
     for (const input of report.mismatchedAutocomplete.slice(0, MAX_REPORTED)) {
       findings.push({
         sc: SC.inputPurpose,
@@ -450,6 +473,7 @@ export async function checkPresentation(options: PresentationOptions): Promise<C
     // プレースホルダーは、入力を始めると消える。axe が欄の名前を合格にしていても、それは支援技術に伝わる名前の話で、画面に見えるラベルとは別である。
     // ただし、不適合とは言い切れない。解説は、求めに応じて示すラベルや説明も認めている。離れた場所の文章が欄を示していることもある。そのため要確認にする。
     // https://www.w3.org/WAI/WCAG22/Understanding/labels-or-instructions.html
+    notes.push(...cutNote("見える手がかりがプレースホルダーだけの欄", "fields have a placeholder as their only visible cue", report.placeholderOnly.length));
     for (const input of report.placeholderOnly.slice(0, MAX_REPORTED)) {
       findings.push({
         sc: SC.labelsOrInstructions,
@@ -498,7 +522,7 @@ export async function checkPresentation(options: PresentationOptions): Promise<C
       // 1 回変わっただけでは、動き続けているとは言えない。遅れて出る通知や、遅れて読み込まれる書体は、1 回変わって止まる。
       // 変わった範囲があるときだけ、同じ長さでもう一度見て、同じ場所がまた変わるかを確かめる。変わらないページでは、時間は延びない。
       // 宣言から見つけたアニメーションだけが動いているページでも、延びない。
-      const unexplained = first.regions.length > 0 && (await page.evaluate(locateMotion, { regions: first.regions.slice(0, 60), declared })).length > 0;
+      const unexplained = first.regions.length > 0 && (await page.evaluate(locateMotion, { regions: first.regions.slice(0, MAX_REGIONS), declared })).length > 0;
       let again: Region[] = [];
       if (unexplained) {
         await page.waitForTimeout(MOTION_SETTLE_MS);
@@ -520,8 +544,17 @@ export async function checkPresentation(options: PresentationOptions): Promise<C
         );
       }
     }
-    const watched = regions.slice(0, 60);
+    const watched = regions.slice(0, MAX_REGIONS);
+    if (regions.length > MAX_REGIONS) {
+      notes.push(
+        tr(
+          `画面の撮り比べで変わった範囲は ${regions.length} 個あり、繰り返し変わったものを先にして、${MAX_REGIONS} 個だけを要素に結び付けて調べています。`,
+          `Comparing screenshots found ${regions.length} changed areas; only ${MAX_REGIONS} of them, repeated changes first, were traced to elements.`,
+        ),
+      );
+    }
     const undeclared = await page.evaluate(locateMotion, { regions: watched.map((item) => item.region), declared });
+    notes.push(...cutNote("宣言のない動きのある部分", "parts move without a declared animation", undeclared.length));
     for (const el of undeclared.slice(0, MAX_REPORTED)) {
       const repeated = watched[el.index]?.repeated === true;
       findings.push({
@@ -544,7 +577,9 @@ export async function checkPresentation(options: PresentationOptions): Promise<C
     // 撮り比べで見つからなかった、間隔の長い切り替わり。
     if (options.motion !== false && !heldWhileWatching) {
       const reported = findings.filter((f) => f.sc.id === "2.2.2").map((f) => f.selector);
-      for (const group of await findSwitching(page, loadedAt, switchesFrom, reported)) {
+      const switching = await findSwitching(page, loadedAt, switchesFrom, reported);
+      notes.push(...cutNote("切り替わり続ける部分", "parts keep switching", switching.total));
+      for (const group of switching.groups) {
         findings.push({
           sc: SC.pauseStopHide,
           severity: "review",
@@ -561,6 +596,7 @@ export async function checkPresentation(options: PresentationOptions): Promise<C
     await page.emulateMedia({ reducedMotion: "reduce" });
     await page.waitForTimeout(100);
     const stillMoving = new Set((await page.evaluate(collectMoving)).map((m) => m.selector));
+    notes.push(...cutNote("自動で動くアニメーション", "animations start automatically", moving.length));
     for (const el of moving.slice(0, MAX_REPORTED)) {
       const respects = !stillMoving.has(el.selector);
       findings.push({
@@ -656,6 +692,11 @@ export async function checkPresentation(options: PresentationOptions): Promise<C
   });
 }
 
+/** 指摘を上限で切ったときの注記。切っていなければ、何も返さない。 */
+function cutNote(ja: string, en: string, total: number): string[] {
+  return total > MAX_REPORTED ? [tr(`${ja}は ${total} 件あり、先頭の ${MAX_REPORTED} 件だけを報告しています。`, `${total} ${en}; only the first ${MAX_REPORTED} are reported.`)] : [];
+}
+
 /** ターゲットの指摘を上限で切ったときの注記。不適合と要確認は、別々に小さい順で上限まで報告する。 */
 function cutTargets(what: string, fails: number, reviews: number): string[] {
   const notes: string[] = [];
@@ -677,16 +718,28 @@ function targetException(sc: Finding["sc"], target: SmallTarget, need: number): 
           `押せる範囲が ${size} で、${need} × ${need}px に届きません。ただし、ブラウザ標準の部品で、作成者が大きさを変えた形跡がありません。この場合は達成基準の例外 (ユーザーエージェントによる制御) にあたるので、大きさを変えていないことを確認してください。`,
           `The target is ${size}, smaller than ${need} × ${need}px. It is a control of the browser, though, and nothing shows that the author changed its size. That is an exception of the criterion (user agent control), so check that its size is not modified.`,
         )
-      : tr(
-          `押せる範囲が ${size} で、${need} × ${need}px に届きません。ただし、同じ機能とみられる、大きさを満たす部品 (${target.equivalent ?? "不明"}) がページにあります。同じ機能なら達成基準の例外 (同等のもの) にあたるので、2 つが同じ機能かどうかを確認してください。`,
-          `The target is ${size}, smaller than ${need} × ${need}px. The page has another control that seems to do the same and is large enough, though (${target.equivalent ?? "unknown"}). If the two do the same, that is an exception of the criterion (equivalent), so check that they do.`,
-        );
+      : target.doubt === "inline-neighbour"
+        ? tr(
+            `押せる範囲が ${size} で、${need} × ${need}px に届きません。中心に置いた直径 ${need}px の円が、文章の中のリンク (${target.neighbour ?? "不明"}) に重なります。ほかのターゲットとの間隔は足りています。文章の中のリンクを、間隔を測る相手に数えるかは、達成基準の書き方から決めきれません。押し間違えのおそれがないか確認してください。`,
+            `The target is ${size}, smaller than ${need} × ${need}px. A circle of ${need}px diameter centred on it overlaps a link inside a sentence (${target.neighbour ?? "unknown"}). It is spaced well enough from other targets. Whether a link inside a sentence counts as a neighbour for the spacing exception cannot be settled from the wording of the criterion, so check that the two are not easily mistaken for each other.`,
+          )
+        : tr(
+            `押せる範囲が ${size} で、${need} × ${need}px に届きません。ただし、同じ機能とみられる、大きさを満たす部品 (${target.equivalent ?? "不明"}) がページにあります。同じ機能なら達成基準の例外 (同等のもの) にあたるので、2 つが同じ機能かどうかを確認してください。`,
+            `The target is ${size}, smaller than ${need} × ${need}px. The page has another control that seems to do the same and is large enough, though (${target.equivalent ?? "unknown"}). If the two do the same, that is an exception of the criterion (equivalent), so check that they do.`,
+          );
   return {
     sc,
     severity: "review",
     selector: target.selector,
     message,
-    details: { width: target.width, height: target.height, text: target.text, doubt: target.doubt, ...(target.equivalent ? { equivalent: target.equivalent } : {}) },
+    details: {
+      width: target.width,
+      height: target.height,
+      text: target.text,
+      doubt: target.doubt,
+      ...(target.equivalent ? { equivalent: target.equivalent } : {}),
+      ...(target.neighbour ? { neighbour: target.neighbour } : {}),
+    },
   };
 }
 
@@ -696,13 +749,40 @@ function collectStatic(minTarget: number): StaticReport {
   const INTERACTIVE =
     'a[href], button, input:not([type="hidden"]), select, textarea, summary, [role="button"], [role="link"], [role="checkbox"], [role="radio"], [role="switch"], [role="tab"], [role="menuitem"], [tabindex]:not([tabindex="-1"])';
 
-  const hasSiblingText = (el: Element): boolean => {
-    const parent = el.parentElement;
-    if (!parent) return false;
-    for (const node of parent.childNodes) {
-      if (node.nodeType === Node.TEXT_NODE && (node.textContent ?? "").trim() !== "") return true;
+  /** 行の中に並ぶ要素か。display が inline のものは、祖先の行に並ぶ。 */
+  const flowsInLine = (node: Element): boolean => getComputedStyle(node).display === "inline";
+  /** 行を作る、最も近い祖先。inline の祖先 (em、span など) は通り抜ける。 */
+  const lineBox = (node: Element): Element | null => {
+    let cur = node.parentElement;
+    while (cur && flowsInLine(cur)) cur = cur.parentElement;
+    return cur;
+  };
+  /**
+   * 文章の中に置かれているか (Inline の例外)。行を作る祖先の中に、この要素の外の文字があり、その文字が同じ行の並びに入っているかで決める。
+   * <p>文 <em><a>リンク</a></em> 文</p> のように、リンクを em などで包んでも、文章の中にある。
+   * ほかの操作部品の中の文字は、文章に数えない。ボタンが並ぶだけの場所のリンクを、文章の中とみなさないため。
+   * この要素自身の文字も操作部品の中の文字なので、答えは行を作る祖先ごとに決まる。祖先ごとに 1 度だけ調べる。
+   */
+  const looseText = new Map<Element, boolean>();
+  const inSentence = (el: Element): boolean => {
+    const box = lineBox(el);
+    if (!box) return false;
+    const known = looseText.get(box);
+    if (known !== undefined) return known;
+    let found = false;
+    const walker = document.createTreeWalker(box, NodeFilter.SHOW_TEXT);
+    for (let node = walker.nextNode(); node && !found; node = walker.nextNode()) {
+      if ((node.textContent ?? "").trim() === "") continue;
+      const parent = node.parentElement;
+      if (!parent) continue;
+      const owner = parent.closest(INTERACTIVE);
+      if (owner && owner !== box && box.contains(owner)) continue;
+      // 入れ子のブロック (別の段落など) の中の文字は、同じ行の並びに入らない。
+      if ((flowsInLine(parent) ? lineBox(parent) : parent) !== box) continue;
+      found = true;
     }
-    return false;
+    looseText.set(box, found);
+    return found;
   };
 
   // --- 2.5.5 と 2.5.8 の例外 (User Agent Control、Equivalent) ---
@@ -847,24 +927,43 @@ function collectStatic(minTarget: number): StaticReport {
     return raw === "" || raw === "#" || /^javascript:/i.test(raw) ? null : el.href;
   };
 
+  /**
+   * 押せる範囲として数える、要素の矩形。場所を占めていなければ null。
+   * hidden の入力欄は (0, 0) に幅 0 の矩形を返し、画面の外に出した入力欄や、1px に縮めて切り取った入力欄は、遠く離れた矩形を返す。
+   * これをラベルの矩形とまとめると、間にある広い範囲を押せる範囲と見誤る。
+   * 透明にした入力欄は、押せるので含める (見た目を作り変えたチェックボックスなど)。
+   */
+  const occupied = (node: Element): DOMRect | null => {
+    const rect = node.getBoundingClientRect();
+    if (rect.width <= 1 || rect.height <= 1) return null;
+    if (getComputedStyle(node).visibility !== "visible") return null;
+    if (typeof node.checkVisibility === "function" && !node.checkVisibility({ visibilityProperty: true })) return null;
+    // 文書の左端または上端より外に出ていれば、スクロールしても届かない。
+    if (rect.right + window.scrollX <= 0 || rect.bottom + window.scrollY <= 0) return null;
+    return rect;
+  };
+
   /** 画面上の操作部品。inline は文章の中に置かれたもの (Inline の例外にあたる)。文書の順に並ぶ。 */
   const targets: { el: Element; rect: DOMRect; inline: boolean }[] = [];
   for (const el of document.querySelectorAll(INTERACTIVE)) {
     if ((el as HTMLInputElement).disabled || el.closest("[inert], [aria-hidden='true']")) continue;
-    let rect = el.getBoundingClientRect();
-    // ラベルと結び付いた入力欄は、ラベルも押せる範囲に含まれる。
+    let rect: DOMRect | null;
+    // ラベルと結び付いた入力欄は、ラベルも押せる範囲に含まれる。入力欄とラベルのうち、場所を占めているものだけをまとめる。
     const label = (el as HTMLInputElement).labels?.[0];
     if (label) {
-      const l = label.getBoundingClientRect();
-      const left = Math.min(rect.left, l.left);
-      const top = Math.min(rect.top, l.top);
-      rect = new DOMRect(left, top, Math.max(rect.right, l.right) - left, Math.max(rect.bottom, l.bottom) - top);
+      const parts = [occupied(el), occupied(label)].filter((part): part is DOMRect => part !== null);
+      if (parts.length === 0) continue;
+      const left = Math.min(...parts.map((part) => part.left));
+      const top = Math.min(...parts.map((part) => part.top));
+      rect = new DOMRect(left, top, Math.max(...parts.map((part) => part.right)) - left, Math.max(...parts.map((part) => part.bottom)) - top);
     } else if (!kikori.isVisible(el)) {
       continue;
+    } else {
+      rect = el.getBoundingClientRect();
     }
     if (rect.width <= 0 || rect.height <= 0) continue;
     // 文章の中に置かれたリンクは、達成基準の例外にあたる。
-    targets.push({ el, rect, inline: getComputedStyle(el).display === "inline" && hasSiblingText(el) });
+    targets.push({ el, rect, inline: getComputedStyle(el).display === "inline" && inSentence(el) });
   }
   /** 間隔を確かめる対象。文章の中のリンクは含めない。 */
   const placed = targets.filter(({ inline }) => !inline);
@@ -875,18 +974,36 @@ function collectStatic(minTarget: number): StaticReport {
   const MIN = 24;
   const undersized = placed.filter(({ rect }) => rect.width < MIN || rect.height < MIN);
   const center = (rect: DOMRect): { x: number; y: number } => ({ x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 });
+  /** 円の中心から矩形までの距離が、円の半径より短いか */
+  const reaches = (c: { x: number; y: number }, rect: DOMRect): boolean => {
+    const dx = Math.max(rect.left - c.x, 0, c.x - rect.right);
+    const dy = Math.max(rect.top - c.y, 0, c.y - rect.bottom);
+    return Math.hypot(dx, dy) < MIN / 2;
+  };
+  const apart = (a: Element, b: Element): boolean => a !== b && !a.contains(b) && !b.contains(a);
+  // 文章の中のリンクは、それ自身は例外にあたるが、ほかのターゲットにとっては、円が重なってはいけない相手になる。
+  // 折り返したリンクは、全体を囲む箱が行の間の広い範囲を含むので、行ごとの矩形 (getClientRects) で測る。
+  // 文章の中のリンクを相手に数えるかは、解説の書き方からは決めきれないので、その相手だけで間隔が足りないものは要確認にする。
+  const inlineFragments = targets
+    .filter(({ inline }) => inline)
+    .map(({ el }) => ({ el, rects: [...el.getClientRects()].filter((rect) => rect.width > 0 && rect.height > 0) }));
+  /** 文章の中のリンクとだけ間隔が足りないターゲットと、そのリンク */
+  const inlineNeighbours = new Map<Element, Element>();
   const crowded = undersized.filter((target) => {
     const c = center(target.rect);
-    return placed.some((other) => {
-      if (other.el === target.el || other.el.contains(target.el) || target.el.contains(other.el)) return false;
+    const byTarget = placed.some((other) => {
+      if (!apart(other.el, target.el)) return false;
       if (other.rect.width < MIN || other.rect.height < MIN) {
         const o = center(other.rect);
         return Math.hypot(c.x - o.x, c.y - o.y) < MIN;
       }
-      const dx = Math.max(other.rect.left - c.x, 0, c.x - other.rect.right);
-      const dy = Math.max(other.rect.top - c.y, 0, c.y - other.rect.bottom);
-      return Math.hypot(dx, dy) < MIN / 2;
+      return reaches(c, other.rect);
     });
+    if (byTarget) return true;
+    const inline = inlineFragments.find((other) => apart(other.el, target.el) && other.rects.some((rect) => reaches(c, rect)));
+    if (!inline) return false;
+    inlineNeighbours.set(target.el, inline.el);
+    return true;
   });
   const crowdedSet = new Set(crowded.map(({ el }) => el));
 
@@ -946,7 +1063,9 @@ function collectStatic(minTarget: number): StaticReport {
       smallTargets.push({ ...kikori.describe(el), width: Math.round(rect.width), height: Math.round(rect.height), ...exception(el, rect, minTarget, false) });
     }
     for (const { el, rect } of crowded) {
-      crowdedTargets.push({ ...kikori.describe(el), width: Math.round(rect.width), height: Math.round(rect.height), ...exception(el, rect, MIN, true) });
+      const neighbour = inlineNeighbours.get(el);
+      const doubt = exception(el, rect, MIN, true) ?? (neighbour ? { doubt: "inline-neighbour" as const, neighbour: kikori.selector(neighbour) } : undefined);
+      crowdedTargets.push({ ...kikori.describe(el), width: Math.round(rect.width), height: Math.round(rect.height), ...doubt });
     }
   } finally {
     (referenceHost as HTMLElement | null)?.remove();
@@ -954,28 +1073,76 @@ function collectStatic(minTarget: number): StaticReport {
   smallTargets.sort((a, b) => a.width * a.height - b.width * b.height);
   crowdedTargets.sort((a, b) => a.width * a.height - b.width * b.height);
 
+  // 1.4.8 の対象は、文章の塊 (block of text)。WCAG の用語集では、1 文より多くの文章を言う。
+  // 文の区切りは、文末の記号の後に、さらに文字が続くことで見分ける。欧文の記号 (. ! ?) は、後に空白があるときだけ区切りとみなす。
+  // タイ語とラオ語は、文末の記号を使わずに書くので、区切りが見つからなくても 1 文とは言えない。そのときは決めない。
+  // https://www.w3.org/TR/WCAG22/#dfn-blocks-of-text
+  const LATIN_END = /[.!?]["'”’)\]]*\s+\S/;
+  const OTHER_END = /[。！？｡．।॥؟۔።។။][」』”’）)]*\s*\S/;
+  const NO_SENTENCE_MARKS = /[\u0E00-\u0EFF]/;
+  const sentencesOf = (text: string): TextBlock["sentences"] => {
+    if (LATIN_END.test(text) || OTHER_END.test(text)) return "many";
+    return NO_SENTENCE_MARKS.test(text) ? "unknown" : "one";
+  };
+  /** 文字を並べる、最も近いブロックの要素 */
+  const blockOf = (node: Element): Element | null => (flowsInLine(node) ? lineBox(node) : node);
+  /**
+   * 要素の中の文字が並ぶ行の数。文字の矩形 (Range.getClientRects) の位置を、行の高さの半分より離れたものを別の行として数える。
+   * padding や、入れ子のブロック (段落の中のリストなど) の高さは数えない。
+   */
+  const linesOf = (el: Element, lineHeight: number, vertical: boolean): number => {
+    const positions: number[] = [];
+    const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    const range = document.createRange();
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      if ((node.textContent ?? "").trim() === "" || !node.parentElement || blockOf(node.parentElement) !== el) continue;
+      range.selectNodeContents(node);
+      for (const rect of range.getClientRects()) {
+        if (rect.width > 0 && rect.height > 0) positions.push(vertical ? rect.left + rect.width / 2 : rect.top + rect.height / 2);
+      }
+    }
+    positions.sort((a, b) => a - b);
+    let lines = 0;
+    let last = -Infinity;
+    for (const position of positions) {
+      if (position - last > lineHeight / 2) lines++;
+      last = position;
+    }
+    return lines;
+  };
+
   const textBlocks: TextBlock[] = [];
   for (const el of document.body.querySelectorAll("p, li, dd, blockquote")) {
     if (!kikori.isVisible(el)) continue;
     const text = ((el as HTMLElement).innerText ?? "").replace(/\s+/g, " ").trim();
     if (text.length < 20) continue;
+    // 1 文だけのものは、文章の塊ではない。
+    const sentences = sentencesOf(text);
+    if (sentences === "one") continue;
     const style = getComputedStyle(el);
     const fontSize = parseFloat(style.fontSize);
     if (!fontSize) continue;
     // line-height: normal は書体によるが、おおむね 1.2 倍前後になる。
     const lineHeight = style.lineHeight === "normal" ? fontSize * 1.2 : parseFloat(style.lineHeight);
-    const rect = el.getBoundingClientRect();
-    const lines = Math.round(rect.height / lineHeight);
+    const vertical = style.writingMode.startsWith("vertical") || style.writingMode.startsWith("sideways");
+    const lines = linesOf(el, lineHeight, vertical);
+    // 1 行に入る文字数は、padding と枠を除いた内容の幅 (縦書きでは高さ) で見積もる。
+    const html = el as HTMLElement;
+    const content = vertical
+      ? html.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom)
+      : html.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
     // 和文は全角 1 文字が 1em、欧文は 1 文字がおよそ 0.5em として見積もる。
     const cjk = (text.match(/[぀-ヿ㐀-鿿＀-￯]/g) ?? []).length / text.length > 0.3;
-    const capacity = rect.width / (cjk ? fontSize : fontSize * 0.5);
+    const capacity = content / (cjk ? fontSize : fontSize * 0.5);
+    // 1 行しかない文章では、行の高さも行の長さも読みやすさに影響しない。両端揃えも、1 行だけの行は伸ばさない。
+    if (lines < 2) continue;
     textBlocks.push({
       ...kikori.describe(el),
       justified: style.textAlign === "justify",
-      // 1 行しかない文章では、行の高さも行の長さも読みやすさに影響しない。
-      lineHeightRatio: lines >= 2 ? lineHeight / fontSize : 1.5,
-      charsPerLine: lines >= 2 ? capacity : 0,
+      lineHeightRatio: lineHeight / fontSize,
+      charsPerLine: capacity,
       charLimit: cjk ? 40 : 80,
+      sentences,
     });
   }
 

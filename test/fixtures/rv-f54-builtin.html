@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Buttons that the browser activates by itself</title>
+</head>
+<body>
+<button id="pop" popovertarget="tip" onmousedown="window.pressed = 'pop'">Open the tip</button>
+<div id="tip" popover>A tip <button popovertarget="tip" popovertargetaction="hide">Close</button></div>
+<button id="cmd" commandfor="box" command="show-modal" onmousedown="window.pressed = 'cmd'">Open the dialog</button>
+<dialog id="box">Hello</dialog>
+<button id="glob" onmousedown="go()">Run</button>
+<script>
+function go() { document.title = "ran"; }
+// The page handles Enter and Space for the button on window.
+window.addEventListener("keydown", (event) => {
+  if ((event.key === "Enter" || event.key === " ") && document.activeElement.id === "glob") go();
+});
+</script>
+</body>
+</html>

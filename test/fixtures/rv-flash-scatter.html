@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Scattered flashing squares</title>
+<style>
+  body { margin: 0; background: #fff; font: 16px/1.5 sans-serif; }
+  h1 { margin: 0; padding: 4px 8px; font-size: 16px; }
+  #field { position: relative; width: 1000px; height: 640px; background: #000; }
+  /* 50 × 50 px ごとに 20 × 20 px の白い四角。面積の 16% が明滅する。 */
+  #dots { position: absolute; inset: 0; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='50' height='50'%3E%3Crect width='20' height='20' fill='white'/%3E%3C/svg%3E"); animation: blink 100ms steps(1) infinite; }
+  @keyframes blink { 0% { opacity: 1; } 50% { opacity: 0; } 100% { opacity: 1; } }
+</style>
+</head>
+<body>
+<h1>Scattered flashing squares</h1>
+<div id="field"><div id="dots"></div></div>
+</body>
+</html>
