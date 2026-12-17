@@ -7,7 +7,7 @@
 // The pages are in benchmarks/operated/cases and are listed, with the expected outcome of each, in
 // benchmarks/operated/manifest-*.json. They were written for this benchmark from the text of WCAG 2.2,
 // by an author who did not see kikori's code. They are served from a local HTTP server.
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { createRequire } from "node:module";
 import path from "node:path";
@@ -53,8 +53,16 @@ const axeSource = readFileSync(require.resolve("axe-core/axe.min.js"), "utf8");
 
 const TYPES = { ".html": "text/html; charset=utf-8", ".json": "application/json", ".svg": "image/svg+xml", ".wav": "audio/wav", ".css": "text/css", ".js": "text/javascript" };
 const server = createServer((request, response) => {
-  const file = path.join(root, decodeURIComponent(new URL(request.url, "http://localhost").pathname));
-  if (!file.startsWith(root) || !existsSync(file)) {
+  // Only regular files inside root are served. A folder, a sibling folder whose name starts with the
+  // same letters as root, or a malformed escape answers 404 instead of throwing and ending the run.
+  let file;
+  try {
+    file = path.join(root, decodeURIComponent(new URL(request.url, "http://localhost").pathname));
+  } catch {
+    response.writeHead(404).end();
+    return;
+  }
+  if (!file.startsWith(root + path.sep) || !existsSync(file) || !statSync(file).isFile()) {
     response.writeHead(404).end();
     return;
   }
@@ -148,6 +156,8 @@ const data = {
   kikori: packageVersion(),
   axeCore: axe.version,
   experimental: experimentalChecks,
+  // Kept so that --report-only describes the run as it was measured.
+  jobs,
   cases: rows.map(({ url: _url, ...entry }, index) => ({ ...entry, axe: axeResults[index], kikori: defaultResults[index], experimental: experimentalResults[index] })),
 };
 // Pages whose expected outcome reviewers can disagree on are listed, but left out of the totals.
@@ -159,9 +169,9 @@ console.log(JSON.stringify(data.totals, null, 2));
 process.exit(0);
 
 /** Counts per tool. On a page expected to fail: reported, flagged for review, asked for a judgment, or missed. */
-function timingLine(timing) {
+function timingLine(timing, concurrent) {
   const part = (name, t) => (t ? `${name}: median ${t.median} s, longest ${t.max} s` : `${name}: not recorded`);
-  return `Time for one \`audit_page\` call, in seconds (${part("kikori", timing?.kikori)}; ${part("kikori + experimental checks", timing?.experimental)}). ${jobs} pages were audited at the same time, so a page audited alone takes less.`;
+  return `Time for one \`audit_page\` call, in seconds (${part("kikori", timing?.kikori)}; ${part("kikori + experimental checks", timing?.experimental)}). ${concurrent} pages were audited at the same time, so a page audited alone takes less.`;
 }
 
 function totals(list) {
@@ -255,7 +265,7 @@ ${TOOLS.map(([tool, name]) => {
   return `| ${name} | ${t.reported} (${percent(t.reported, fail)}) | ${surfaced(t)} (${percent(surfaced(t), fail)}) | ${t.judgment} (${percent(t.judgment, fail)}) | ${t.missed} (${percent(t.missed, fail)}) | ${t.falseAlarms} |`;
 }).join("\n")}
 
-${timingLine(data.timing)}
+${timingLine(data.timing, data.jobs ?? jobs)}
 
 "Flagged" means the tool pointed at the place and left the decision to a person. "Asks for a judgment" means kikori found no failure by itself and returned the criterion as \`needs_judgment\`, which hands the page to a model or a person without pointing at a place. Neither counts as right or wrong. The model's judgment was not measured here.
 
