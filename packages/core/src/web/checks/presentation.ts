@@ -30,6 +30,14 @@ export interface PresentationOptions {
 interface SmallTarget extends ElementInfo {
   width: number;
   height: number;
+  /**
+   * 達成基準の例外にあたるかもしれない理由。あれば、不適合ではなく要確認にする。
+   * user-agent-control: 作成者が大きさを変えていない、ブラウザ標準の部品。
+   * equivalent: 同じ機能とみられる、大きさを満たす部品がページの別の場所にある。
+   */
+  doubt?: "user-agent-control" | "equivalent";
+  /** doubt が equivalent のとき、同じ機能とみられる部品のセレクタ */
+  equivalent?: string;
 }
 
 interface TextBlock extends ElementInfo {
@@ -331,7 +339,10 @@ export async function checkPresentation(options: PresentationOptions): Promise<C
     // 1.3.3: 形、色、大きさ、位置、音に触れている文章。感覚的な特徴だけで対象を示しているかは、文章を見ないと決められないので、要確認にする。
     findings.push(...sensoryFindings((await page.evaluate(probeSensory)).review));
 
-    for (const target of report.smallTargets.slice(0, MAX_REPORTED)) {
+    // 不適合と要確認は、別々に上限で切る。小さい順に並べたまま切ると、標準の部品の要確認が上限を埋めて、不適合が報告から落ちる。
+    const smallFails = report.smallTargets.filter((target) => !target.doubt);
+    const smallReviews = report.smallTargets.filter((target) => target.doubt);
+    for (const target of smallFails.slice(0, MAX_REPORTED)) {
       findings.push({
         sc: SC.targetSize,
         severity: "fail",
@@ -340,11 +351,12 @@ export async function checkPresentation(options: PresentationOptions): Promise<C
         details: { width: target.width, height: target.height, text: target.text },
       });
     }
-    if (report.smallTargets.length > MAX_REPORTED) {
-      notes.push(tr(`小さいターゲットは ${report.smallTargets.length} 件あり、小さい順に ${MAX_REPORTED} 件だけを報告しています。`, `${report.smallTargets.length} small targets found; only the ${MAX_REPORTED} smallest are reported.`));
-    }
+    for (const target of smallReviews.slice(0, MAX_REPORTED)) findings.push(targetException(SC.targetSize, target, MIN_TARGET));
+    notes.push(...cutTargets(tr(`${MIN_TARGET}px に届かないターゲット`, `targets below ${MIN_TARGET}px`), smallFails.length, smallReviews.length));
 
-    for (const target of report.crowdedTargets.slice(0, MAX_REPORTED)) {
+    const crowdedFails = report.crowdedTargets.filter((target) => !target.doubt);
+    const crowdedReviews = report.crowdedTargets.filter((target) => target.doubt);
+    for (const target of crowdedFails.slice(0, MAX_REPORTED)) {
       findings.push({
         sc: SC.targetSizeMinimum,
         severity: "fail",
@@ -356,14 +368,8 @@ export async function checkPresentation(options: PresentationOptions): Promise<C
         details: { width: target.width, height: target.height, text: target.text },
       });
     }
-    if (report.crowdedTargets.length > MAX_REPORTED) {
-      notes.push(
-        tr(
-          `24px に届かず間隔も足りないターゲットは ${report.crowdedTargets.length} 件あり、小さい順に ${MAX_REPORTED} 件だけを報告しています。`,
-          `${report.crowdedTargets.length} targets are below 24px without enough spacing; only the ${MAX_REPORTED} smallest are reported.`,
-        ),
-      );
-    }
+    for (const target of crowdedReviews.slice(0, MAX_REPORTED)) findings.push(targetException(SC.targetSizeMinimum, target, 24));
+    notes.push(...cutTargets(tr("24px に届かず間隔も足りないターゲット", "targets below 24px without enough spacing"), crowdedFails.length, crowdedReviews.length));
 
     const justified = report.textBlocks.filter((b) => b.justified);
     const tight = report.textBlocks.filter((b) => b.lineHeightRatio < 1.5);
@@ -650,6 +656,40 @@ export async function checkPresentation(options: PresentationOptions): Promise<C
   });
 }
 
+/** ターゲットの指摘を上限で切ったときの注記。不適合と要確認は、別々に小さい順で上限まで報告する。 */
+function cutTargets(what: string, fails: number, reviews: number): string[] {
+  const notes: string[] = [];
+  if (fails > MAX_REPORTED) notes.push(tr(`${what}のうち、不適合は ${fails} 件あり、小さい順に ${MAX_REPORTED} 件だけを報告しています。`, `Of the ${what}, ${fails} are failures; only the ${MAX_REPORTED} smallest are reported.`));
+  if (reviews > MAX_REPORTED) notes.push(tr(`${what}のうち、要確認は ${reviews} 件あり、小さい順に ${MAX_REPORTED} 件だけを報告しています。`, `Of the ${what}, ${reviews} are review items; only the ${MAX_REPORTED} smallest are reported.`));
+  return notes;
+}
+
+/**
+ * 大きさが足りないが、達成基準の例外にあたるかもしれないターゲットの指摘。2.5.5 と 2.5.8 には同じ例外がある。
+ * User Agent Control: ターゲットの大きさをブラウザが決めていて、作成者が変えていない。
+ * Equivalent: 同じ機能を、大きさを満たす別の部品でも使える。同じ機能かどうかは機械では決められないので、人が確かめる。
+ */
+function targetException(sc: Finding["sc"], target: SmallTarget, need: number): Finding {
+  const size = `${target.width} × ${target.height}px`;
+  const message =
+    target.doubt === "user-agent-control"
+      ? tr(
+          `押せる範囲が ${size} で、${need} × ${need}px に届きません。ただし、ブラウザ標準の部品で、作成者が大きさを変えた形跡がありません。この場合は達成基準の例外 (ユーザーエージェントによる制御) にあたるので、大きさを変えていないことを確認してください。`,
+          `The target is ${size}, smaller than ${need} × ${need}px. It is a control of the browser, though, and nothing shows that the author changed its size. That is an exception of the criterion (user agent control), so check that its size is not modified.`,
+        )
+      : tr(
+          `押せる範囲が ${size} で、${need} × ${need}px に届きません。ただし、同じ機能とみられる、大きさを満たす部品 (${target.equivalent ?? "不明"}) がページにあります。同じ機能なら達成基準の例外 (同等のもの) にあたるので、2 つが同じ機能かどうかを確認してください。`,
+          `The target is ${size}, smaller than ${need} × ${need}px. The page has another control that seems to do the same and is large enough, though (${target.equivalent ?? "unknown"}). If the two do the same, that is an exception of the criterion (equivalent), so check that they do.`,
+        );
+  return {
+    sc,
+    severity: "review",
+    selector: target.selector,
+    message,
+    details: { width: target.width, height: target.height, text: target.text, doubt: target.doubt, ...(target.equivalent ? { equivalent: target.equivalent } : {}) },
+  };
+}
+
 /** ブラウザ側で実行する。外側の変数は参照できない。 */
 function collectStatic(minTarget: number): StaticReport {
   const kikori = window.__kikori;
@@ -665,9 +705,150 @@ function collectStatic(minTarget: number): StaticReport {
     return false;
   };
 
-  const smallTargets: SmallTarget[] = [];
-  /** 画面上の操作部品の位置。24px の基準で、間隔を確かめるのに使う。 */
-  const placed: { el: Element; rect: DOMRect }[] = [];
+  // --- 2.5.5 と 2.5.8 の例外 (User Agent Control、Equivalent) ---
+  // 作成者のスタイルシートが届かない場所。ブラウザ標準の部品の、もとの大きさを知るのに使う。
+  // Shadow DOM の中には、ページのスタイルシートの規則が届かない。入れ物の指定を all: initial で戻すので、
+  // 継承される指定も届かない。入れ物は独自の要素名にし、指定に !important を付ける。そのため、div { zoom: 1.5 !important } や
+  // html > div { display: none !important } のようなページの規則も、入れ物には届かない。html の子に置くので、html の拡大率はページと同じになる。
+  // HTML の文字列を渡さずに DOM の操作だけで作るので、Trusted Types を強制するページでも作れる。
+  // undefined はまだ作っていない、null は作れなかった。
+  let reference: ShadowRoot | null | undefined;
+  let referenceHost: HTMLElement | null = null;
+  const referenceRoot = (): ShadowRoot | null => {
+    if (reference !== undefined) return reference;
+    reference = null;
+    try {
+      const host = document.createElement("kikori-size-reference");
+      host.setAttribute("aria-hidden", "true");
+      host.style.cssText = ["all:initial", "display:block", "position:fixed", "left:-10000px", "top:0", "visibility:hidden", "zoom:1", "transform:none"]
+        .map((declaration) => `${declaration} !important`)
+        .join(";");
+      document.documentElement.append(host);
+      referenceHost = host;
+      reference = host.attachShadow({ mode: "closed" });
+    } catch {
+      reference = null;
+    }
+    return reference;
+  };
+  /** 大きさに関わる属性。もとの大きさを比べる部品に、これだけを写す。 */
+  const SIZE_ATTRIBUTES = ["type", "size", "multiple", "rows", "cols", "min", "max", "step", "value", "checked"];
+  /** 書字の向き。縦書きでは標準の部品も幅と高さが入れ替わるので、比べる部品に写す。 */
+  const WRITING = ["writing-mode", "direction", "text-orientation"];
+  /**
+   * 作成者の指定なしに描いたときの大きさ。layout は拡大や変形の前の大きさ (offsetWidth と offsetHeight)、
+   * rendered は描かれた大きさ。sameStyle は、appearance と、要素自身の zoom、transform、scale が標準と同じか。
+   */
+  interface Standard {
+    layout: { width: number; height: number };
+    rendered: { width: number; height: number };
+    sameStyle: boolean;
+  }
+  /** 標準と比べる指定。appearance と、要素自身に付けた拡大や変形。 */
+  const OWN_STYLES = ["appearance", "zoom", "transform", "scale"];
+  /** 要素ごとの結果。false は対象外の部品、null は比べられなかった。2.5.5 と 2.5.8 で同じ要素を 2 度描かないように覚えておく。 */
+  const standards = new Map<Element, Standard | false | null>();
+  const standardOf = (el: Element): Standard | false | null => {
+    const known = standards.get(el);
+    if (known !== undefined) return known;
+    let value: Standard | false | null = false;
+    // 入力欄、選択欄、テキストエリアだけを対象にする。ボタンやリンクの大きさは、
+    // 作成者が書いた中身で決まるので、ブラウザが決めた大きさとは言えない。
+    const native =
+      (el instanceof HTMLInputElement && !["submit", "button", "reset", "image"].includes(el.type)) || el instanceof HTMLSelectElement || el instanceof HTMLTextAreaElement;
+    if (native) {
+      const root = referenceRoot();
+      value = null;
+      let twin: HTMLElement | null = null;
+      if (root) {
+        try {
+          // 選択欄の幅は選択肢の文字で決まるので、選択肢ごと写す。
+          twin = el.cloneNode(el instanceof HTMLSelectElement) as HTMLElement;
+          for (const name of twin.getAttributeNames()) if (!SIZE_ATTRIBUTES.includes(name)) twin.removeAttribute(name);
+          const actual = getComputedStyle(el);
+          for (const name of WRITING) twin.style.setProperty(name, actual.getPropertyValue(name));
+          root.append(twin);
+          const rect = twin.getBoundingClientRect();
+          // 比べる部品を描けなかったときは、比べられなかったことにする。
+          if (rect.width > 0 && rect.height > 0) {
+            const standard = getComputedStyle(twin);
+            value = {
+              layout: { width: twin.offsetWidth, height: twin.offsetHeight },
+              rendered: { width: rect.width, height: rect.height },
+              sameStyle: OWN_STYLES.every((name) => standard.getPropertyValue(name) === actual.getPropertyValue(name)),
+            };
+          }
+        } catch {
+          value = null;
+        } finally {
+          twin?.remove();
+        }
+      }
+    }
+    standards.set(el, value);
+    return value;
+  };
+  /**
+   * ブラウザ標準の部品で、作成者が大きさを変えていないか。true は変えていない、false は変えている、null は比べられなかった。
+   * 変えたとみなすのは、次のときだけ。appearance か、要素自身の zoom、transform、scale が標準と違う。基準に届かない辺の、
+   * 拡大や変形の前の長さが標準と違う。祖先の拡大や変形で、基準に届かない辺が標準より短く描かれている。
+   * box-sizing や padding のリセットがあっても、大きさが標準と同じなら変えていない。基準に届いている辺 (width: 100% にした幅など) は問わない。
+   * 拡大や変形の前の長さで比べるので、祖先を拡大して、小さくした部品を標準の大きさに近づけても、変えていないことにはならない。
+   */
+  const sizedByBrowser = (el: Element, target: DOMRect, need: number): boolean | null => {
+    const standard = standardOf(el);
+    if (standard === false || standard === null) return standard === null ? null : false;
+    if (!standard.sameStyle) return false;
+    const html = el as HTMLElement;
+    const own = el.getBoundingClientRect();
+    const sides = [
+      [target.width < need, html.offsetWidth, standard.layout.width, own.width, standard.rendered.width],
+      [target.height < need, html.offsetHeight, standard.layout.height, own.height, standard.rendered.height],
+    ] as const;
+    for (const [short, layout, standardLayout, rendered, standardRendered] of sides) {
+      if (!short) continue;
+      if (Math.abs(layout - standardLayout) >= 1) return false;
+      if (rendered <= standardRendered - 1) return false;
+    }
+    return true;
+  };
+  const textOf = (node: Element): string => (node.textContent ?? "").replace(/\s+/g, " ").trim();
+  /** 部品のおおよその名前。同じ機能の候補を探すためのもので、アクセシブルネームの計算のすべてには従わない。 */
+  const nameOf = (el: Element): string => {
+    const by = el.getAttribute("aria-labelledby");
+    if (by) {
+      const named = by
+        .split(/\s+/)
+        .map((id) => document.getElementById(id))
+        .filter((node): node is HTMLElement => node !== null)
+        .map(textOf)
+        .join(" ")
+        .trim();
+      if (named) return named;
+    }
+    const label = el.getAttribute("aria-label")?.trim();
+    if (label) return label;
+    const labelled = (el as HTMLInputElement).labels?.[0];
+    if (labelled) return textOf(labelled);
+    if (el instanceof HTMLInputElement) {
+      if (["submit", "button", "reset"].includes(el.type)) return el.value.trim();
+      if (el.type === "image") return el.alt.trim();
+    }
+    const own = textOf(el);
+    if (own) return own;
+    const image = el.querySelector("img[alt]:not([alt='']), svg[aria-label]");
+    const alt = (image?.getAttribute("alt") ?? image?.getAttribute("aria-label") ?? "").trim();
+    return alt || (el.getAttribute("title") ?? "").trim();
+  };
+  /** ページ内のどこかへ行くリンクかどうかを決める href。"#" だけ、javascript: は、行き先を表さない。 */
+  const destination = (el: Element): string | null => {
+    if (!(el instanceof HTMLAnchorElement)) return null;
+    const raw = (el.getAttribute("href") ?? "").trim();
+    return raw === "" || raw === "#" || /^javascript:/i.test(raw) ? null : el.href;
+  };
+
+  /** 画面上の操作部品。inline は文章の中に置かれたもの (Inline の例外にあたる)。文書の順に並ぶ。 */
+  const targets: { el: Element; rect: DOMRect; inline: boolean }[] = [];
   for (const el of document.querySelectorAll(INTERACTIVE)) {
     if ((el as HTMLInputElement).disabled || el.closest("[inert], [aria-hidden='true']")) continue;
     let rect = el.getBoundingClientRect();
@@ -683,23 +864,20 @@ function collectStatic(minTarget: number): StaticReport {
     }
     if (rect.width <= 0 || rect.height <= 0) continue;
     // 文章の中に置かれたリンクは、達成基準の例外にあたる。
-    const inline = getComputedStyle(el).display === "inline" && hasSiblingText(el);
-    if (!inline) placed.push({ el, rect });
-    if (rect.width >= minTarget && rect.height >= minTarget) continue;
-    if (inline) continue;
-    smallTargets.push({ ...kikori.describe(el), width: Math.round(rect.width), height: Math.round(rect.height) });
+    targets.push({ el, rect, inline: getComputedStyle(el).display === "inline" && hasSiblingText(el) });
   }
-  smallTargets.sort((a, b) => a.width * a.height - b.width * b.height);
+  /** 間隔を確かめる対象。文章の中のリンクは含めない。 */
+  const placed = targets.filter(({ inline }) => !inline);
+  const smallCandidates = placed.filter(({ rect }) => rect.width < minTarget || rect.height < minTarget);
 
   // 2.5.8: 24 × 24px に届かないターゲットは、中心に置いた直径 24px の円が、ほかのターゲットにも、
   // ほかの小さいターゲットの円にも重ならなければ、間隔による例外として認められる。
   const MIN = 24;
   const undersized = placed.filter(({ rect }) => rect.width < MIN || rect.height < MIN);
   const center = (rect: DOMRect): { x: number; y: number } => ({ x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 });
-  const crowdedTargets: SmallTarget[] = [];
-  for (const target of undersized) {
+  const crowded = undersized.filter((target) => {
     const c = center(target.rect);
-    const crowded = placed.some((other) => {
+    return placed.some((other) => {
       if (other.el === target.el || other.el.contains(target.el) || target.el.contains(other.el)) return false;
       if (other.rect.width < MIN || other.rect.height < MIN) {
         const o = center(other.rect);
@@ -709,8 +887,71 @@ function collectStatic(minTarget: number): StaticReport {
       const dy = Math.max(other.rect.top - c.y, 0, c.y - other.rect.bottom);
       return Math.hypot(dx, dy) < MIN / 2;
     });
-    if (crowded) crowdedTargets.push({ ...kikori.describe(target.el), width: Math.round(target.rect.width), height: Math.round(target.rect.height) });
+  });
+  const crowdedSet = new Set(crowded.map(({ el }) => el));
+
+  // 同じ機能の候補は、同じページにある、達成基準を満たす部品 (Understanding の Equivalent)。大きさが基準に届くもの、
+  // 文章の中のリンク、2.5.8 では間隔の例外を満たすものが入る。候補を名前と行き先から引く表を、基準ごとに 1 度だけ作る。
+  const names = new Map<Element, string>();
+  const nameKey = (el: Element): string => {
+    let key = names.get(el);
+    if (key === undefined) {
+      key = nameOf(el).toLowerCase();
+      names.set(el, key);
+    }
+    return key;
+  };
+  const indexes = new Map<string, { byHref: Map<string, Element[]>; byName: Map<string, Element[]> }>();
+  const indexFor = (need: number, spacing: boolean): { byHref: Map<string, Element[]>; byName: Map<string, Element[]> } => {
+    const id = `${need}:${spacing}`;
+    const known = indexes.get(id);
+    if (known) return known;
+    const index = { byHref: new Map<string, Element[]>(), byName: new Map<string, Element[]>() };
+    const add = (map: Map<string, Element[]>, key: string, el: Element): void => {
+      const list = map.get(key);
+      if (list) list.push(el);
+      else map.set(key, [el]);
+    };
+    for (const { el, rect, inline } of targets) {
+      const meets = inline || (rect.width >= need && rect.height >= need) || (spacing && !crowdedSet.has(el));
+      if (!meets) continue;
+      const href = destination(el);
+      if (href !== null) add(index.byHref, href, el);
+      const key = nameKey(el);
+      if (key !== "") add(index.byName, key, el);
+    }
+    indexes.set(id, index);
+    return index;
+  };
+  /**
+   * 大きさの足りないターゲットが、達成基準の例外にあたるかもしれない理由。なければ undefined。
+   * 同じ機能の候補は、リンクなら同じ行き先のリンク、それ以外なら同じ名前の部品。
+   */
+  const exception = (el: Element, rect: DOMRect, need: number, spacing: boolean): Pick<SmallTarget, "doubt" | "equivalent"> | undefined => {
+    // 比べられなかったときは、不適合とは言い切れないので要確認にする。
+    if (sizedByBrowser(el, rect, need) !== false) return { doubt: "user-agent-control" };
+    const index = indexFor(need, spacing);
+    const href = destination(el);
+    const key = href === null ? nameKey(el) : "";
+    const list = href !== null ? index.byHref.get(href) : key !== "" ? index.byName.get(key) : undefined;
+    const other = list?.find((candidate) => candidate !== el && !candidate.contains(el) && !el.contains(candidate));
+    return other ? { doubt: "equivalent", equivalent: kikori.selector(other) } : undefined;
+  };
+
+  const smallTargets: SmallTarget[] = [];
+  const crowdedTargets: SmallTarget[] = [];
+  // 例外を調べる間だけ、比べるための入れ物がページにある。途中で失敗しても、finally で必ず外す。
+  try {
+    for (const { el, rect } of smallCandidates) {
+      smallTargets.push({ ...kikori.describe(el), width: Math.round(rect.width), height: Math.round(rect.height), ...exception(el, rect, minTarget, false) });
+    }
+    for (const { el, rect } of crowded) {
+      crowdedTargets.push({ ...kikori.describe(el), width: Math.round(rect.width), height: Math.round(rect.height), ...exception(el, rect, MIN, true) });
+    }
+  } finally {
+    (referenceHost as HTMLElement | null)?.remove();
   }
+  smallTargets.sort((a, b) => a.width * a.height - b.width * b.height);
   crowdedTargets.sort((a, b) => a.width * a.height - b.width * b.height);
 
   const textBlocks: TextBlock[] = [];

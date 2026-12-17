@@ -73,7 +73,12 @@ type AppearanceDoubt = NonNullable<Appearance["doubt"]> | "ua-default" | "proxy"
 
 interface StaticReport {
   positiveTabindex: ElementInfo[];
-  unreachableRoles: ElementInfo[];
+  /**
+   * doubt があるものは、不適合とは言い切れない。
+   * focusable-ancestor: Tab で届く祖先の中にある。negative-tabindex: tabindex が負で、Tab では届かない。
+   * owner-not-tabbable: aria-activedescendant で項目を示す入れ物の中にあるが、その入れ物に Tab では届かない。
+   */
+  unreachableRoles: (ElementInfo & { doubt?: "focusable-ancestor" | "negative-tabindex" | "owner-not-tabbable"; ancestor?: string })[];
   clickOnly: ElementInfo[];
 }
 
@@ -438,7 +443,62 @@ export async function checkKeyboardFocus(options: FocusOptions): Promise<CheckRe
           details: { text: info.text },
         });
       }
-      for (const info of report.unreachableRoles.slice(0, MAX_REPORTED)) {
+      // 不適合と要確認は、別々に上限で切る。負の tabindex などの要確認が上限を埋めて、不適合が報告から落ちないようにする。
+      const unreachableFails = report.unreachableRoles.filter((info) => !info.doubt);
+      const unreachableReviews = report.unreachableRoles.filter((info) => info.doubt);
+      for (const [kind, count] of [
+        [tr("不適合", "failures"), unreachableFails.length],
+        [tr("要確認", "review items"), unreachableReviews.length],
+      ] as const) {
+        if (count > MAX_REPORTED) {
+          notes.push(
+            tr(
+              `2.1.1: 部品の role があるのに Tab キーで届かない要素のうち、${kind}は ${count} 件あり、文書の順に最初の ${MAX_REPORTED} 件だけを報告しています。`,
+              `2.1.1: Of the elements with a widget role that the Tab key does not reach, ${count} are ${kind}; only the first ${MAX_REPORTED} in document order are reported.`,
+            ),
+          );
+        }
+      }
+      for (const info of [...unreachableFails.slice(0, MAX_REPORTED), ...unreachableReviews.slice(0, MAX_REPORTED)]) {
+        if (info.doubt === "owner-not-tabbable") {
+          findings.push({
+            sc: SC.keyboard,
+            severity: "review",
+            selector: info.selector,
+            message: tr(
+              `role="${info.role}" が付いていて、この要素にはフォーカスできません。aria-activedescendant でこの項目を示す入れ物 (${info.ancestor ?? "不明"}) は、フォーカスはできますが、Tab キーでは届きません。キーボードだけで入れ物に届き、この部品を操作できるか確認してください。`,
+              `Has role="${info.role}" and cannot take focus itself. The container that points to it with aria-activedescendant (${info.ancestor ?? "unknown"}) can take focus, but the Tab key does not reach it. Check that the container can be reached with the keyboard alone and that this control can be operated from there.`,
+            ),
+            details: { text: info.text, doubt: info.doubt, ...(info.ancestor ? { ancestor: info.ancestor } : {}) },
+          });
+          continue;
+        }
+        if (info.doubt === "focusable-ancestor") {
+          findings.push({
+            sc: SC.keyboard,
+            severity: "review",
+            selector: info.selector,
+            message: tr(
+              `role="${info.role}" が付いていて、この要素にはフォーカスできませんが、フォーカスできる祖先 (${info.ancestor ?? "不明"}) の中にあります。祖先にフォーカスした状態で、この部品をキーボードだけで操作できるか確認してください。`,
+              `Has role="${info.role}" and cannot take focus itself, but it is inside an ancestor that can (${info.ancestor ?? "unknown"}). Check that this control can be operated with the keyboard alone while the ancestor has focus.`,
+            ),
+            details: { text: info.text, doubt: info.doubt, ...(info.ancestor ? { ancestor: info.ancestor } : {}) },
+          });
+          continue;
+        }
+        if (info.doubt === "negative-tabindex") {
+          findings.push({
+            sc: SC.keyboard,
+            severity: "review",
+            selector: info.selector,
+            message: tr(
+              `role="${info.role}" と負の tabindex が付いていて、Tab キーでは届きません。スクリプトがフォーカスを移す作りなら問題ありません。キーボードだけでこの部品に届き、操作できるか確認してください。`,
+              `Has role="${info.role}" and a negative tabindex, so the Tab key does not reach it. That is fine when a script moves focus to it. Check that this control can be reached and operated with the keyboard alone.`,
+            ),
+            details: { text: info.text, doubt: info.doubt },
+          });
+          continue;
+        }
         findings.push({
           sc: SC.keyboard,
           severity: "fail",
@@ -1661,19 +1721,96 @@ function collectStatic(clickSelectors: string[]): StaticReport {
   const kikori = window.__kikori;
   // 複合ウィジェットの中で tabindex="-1" を使い分ける役割 (tab, menuitem, option など) は含めない。
   const STANDALONE_ROLES = ["button", "link", "checkbox", "switch", "textbox", "searchbox", "combobox", "slider", "spinbutton"];
-  const NATIVE = "a[href], button, input, select, textarea, summary, [contenteditable]";
+  // contenteditable="false" は編集できず、フォーカスもできない。
+  const NATIVE = 'a[href], button, input, select, textarea, summary, [contenteditable]:not([contenteditable="false" i])';
 
   const usable = (el: Element): boolean =>
     kikori.isVisible(el) && el.getAttribute("aria-disabled") !== "true" && el.closest("[inert], [aria-hidden='true']") === null;
-  const focusable = (el: Element): boolean => el.hasAttribute("tabindex") || el.matches(NATIVE);
+  /**
+   * tabindex の値。HTML の整数の読み取りと同じく、先頭の空白と符号のあとの数字だけを読む ("0abc" は 0、"+1" と "1.5" は 1)。
+   * 数字で始まらない値 (""、"abc") は、属性がないのと同じで null。
+   */
+  const tabindexOf = (el: Element): number | null => {
+    const match = /^\s*([+-]?\d+)/.exec(el.getAttribute("tabindex") ?? "");
+    return match ? Number(match[1]) : null;
+  };
+  const focusable = (el: Element): boolean => tabindexOf(el) !== null || el.matches(NATIVE);
+  /** Tab キーで届くか。tabindex が負の要素は、スクリプトからフォーカスできるだけで、Tab では届かない。 */
+  const tabbable = (el: Element): boolean => {
+    const value = tabindexOf(el);
+    return value === null ? el.matches(NATIVE) : value >= 0;
+  };
 
   const positiveTabindex = Array.from(document.querySelectorAll("[tabindex]"))
-    .filter((el) => Number(el.getAttribute("tabindex")) > 0 && kikori.isVisible(el))
+    .filter((el) => (tabindexOf(el) ?? 0) > 0 && kikori.isVisible(el))
     .map(kikori.describe);
 
-  const unreachableRoles = Array.from(document.querySelectorAll(STANDALONE_ROLES.map((r) => `[role="${r}"]`).join(",")))
-    .filter((el) => usable(el) && !focusable(el))
-    .map(kikori.describe);
+  // aria-activedescendant で項目を示すウィジェットでは、フォーカスは入れ物に置いたままにする。中の項目にフォーカスが
+  // 来ないのが正しい作りである (WAI-ARIA の aria-activedescendant、APG の "Managing Focus in Composites")。
+  // 数えるのは、表示されていて、フォーカスできる入れ物だけ。Tab で届かない入れ物の中の項目は、キーボードで届くとは言い切れない。
+  const owners = Array.from(document.querySelectorAll("[aria-activedescendant]")).filter((owner) => focusable(owner) && kikori.isVisible(owner));
+  const idList = (el: Element, name: string): Element[] =>
+    (el.getAttribute(name) ?? "")
+      .split(/\s+/)
+      .filter(Boolean)
+      .map((id) => document.getElementById(id))
+      .filter((node): node is HTMLElement => node !== null);
+  // 矢印キーで項目を移るウィジェット。項目の 1 つだけを Tab で届くようにし、ほかは tabindex="-1" にする作り (roving tabindex) が
+  // 正しい。メニューは、開いたときにスクリプトが項目へフォーカスを移すので、Tab で届く項目がなくてもよい。メニューバーには、
+  // Tab で届く項目が 1 つ要る (APG の Menu and Menubar Pattern)。
+  const COMPOSITE = '[role="toolbar"], [role="tablist"], [role="menu"], [role="menubar"], [role="listbox"], [role="tree"], [role="treegrid"], [role="grid"], [role="radiogroup"]';
+  /** el が、入れ物 owner の aria-activedescendant が示す項目か、そのウィジェットの中の項目か。 */
+  const managedBy = (owner: Element, el: Element): boolean => {
+    // いま示されている項目と、その中の要素。
+    if (idList(owner, "aria-activedescendant").some((active) => active === el || active.contains(el))) return true;
+    // 入れ物の子孫。
+    if (owner.contains(el)) return true;
+    // 入れ物が aria-controls や aria-owns で結び付けた要素 (コンボボックスの一覧など) の中では、composite の role の中の項目だけ。
+    // aria-owns で結び付けた要素は入れ物の子になるので、入れ物が composite の role を持てば、その中の項目も composite の中にある。
+    const composite = el.parentElement?.closest(COMPOSITE);
+    const inComposite = (part: Element): boolean => composite != null && part.contains(composite);
+    if (idList(owner, "aria-controls").some((part) => part.contains(el) && inComposite(part))) return true;
+    return idList(owner, "aria-owns").some((part) => part.contains(el) && (owner.matches(COMPOSITE) || inComposite(part)));
+  };
+  const inManagedGroup = (el: Element): boolean => {
+    const group = el.parentElement?.closest(COMPOSITE);
+    if (!group) return false;
+    if (group.getAttribute("role") === "menu") return true;
+    return tabbable(group) || Array.from(group.querySelectorAll(`[tabindex], ${NATIVE}`)).some((other) => other !== el && tabbable(other) && usable(other));
+  };
+  /** 祖先へたどる。slot に差し込まれた要素は slot へ、Shadow DOM の最上位の要素は、その host へ進む。 */
+  const up = (node: Element): Element | null => {
+    if (node.assignedSlot) return node.assignedSlot;
+    if (node.parentElement) return node.parentElement;
+    const parent = node.parentNode;
+    return parent instanceof ShadowRoot ? parent.host : null;
+  };
+  const candidates = Array.from(document.querySelectorAll(STANDALONE_ROLES.map((r) => `[role="${r}"]`).join(",")))
+    // roving tabindex の項目として認めるのは、負の tabindex が付いたものだけ。tabindex のない項目は、スクリプトからもフォーカスできない。
+    .filter((el) => usable(el) && !tabbable(el) && !(focusable(el) && inManagedGroup(el)));
+  const unreachableRoles: StaticReport["unreachableRoles"] = [];
+  for (const el of candidates) {
+    const managing = owners.filter((owner) => managedBy(owner, el));
+    if (managing.some(tabbable)) continue;
+    // フォーカスはできても Tab で届かない入れ物の中の項目。入れ物にスクリプトがフォーカスを移すのかどうかは、分からない。
+    if (managing.length > 0) {
+      unreachableRoles.push({ ...kikori.describe(el), doubt: "owner-not-tabbable", ancestor: kikori.selector(managing[0]!) });
+      continue;
+    }
+    // 負の tabindex が付いた部品は、スクリプトがフォーカスを移せば使える。Tab では届かないので、問題がないとも言い切れない。
+    if (focusable(el)) {
+      unreachableRoles.push({ ...kikori.describe(el), doubt: "negative-tabindex" });
+      continue;
+    }
+    // Tab で届く祖先の中にあるときは、祖先がキー操作を受けて中の部品を動かしているかもしれない。
+    // 中の部品だけを単独で操作できないこともあるので、問題がないとも言い切れない。
+    // tabindex が負の祖先 (ダイアログの入れ物など) は、中の部品を操作する場所とは言えないので、数えない。
+    // body と html も数えない。ページ全体に tabindex="0" が付いていても、中の部品を操作する場所にはならない。
+    let ancestor = up(el);
+    while (ancestor && ancestor !== document.body && ancestor !== document.documentElement && !tabbable(ancestor)) ancestor = up(ancestor);
+    if (ancestor === document.body || ancestor === document.documentElement) ancestor = null;
+    unreachableRoles.push(ancestor ? { ...kikori.describe(el), doubt: "focusable-ancestor", ancestor: kikori.selector(ancestor) } : kikori.describe(el));
+  }
 
   const withClick = new Set<Element>(document.querySelectorAll("[onclick]"));
   for (const selector of clickSelectors) {

@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>div を拡大するページのターゲット</title>
+<style>
+  /* div を拡大する規則。比べるための入れ物には届かない。 */
+  div { zoom: 1.5 !important; }
+  section { margin: 40px; }
+  .shrunk { width: 10px; height: 10px; margin: 0 2px; }
+</style>
+</head>
+<body>
+<h1>div を拡大するページのターゲット</h1>
+<section aria-label="標準のチェックボックス">
+  <input id="plain-a" type="checkbox" aria-label="案内を受け取る"><input id="plain-b" type="checkbox" aria-label="広告を受け取る">
+</section>
+<section aria-label="標準の入力欄">
+  <!-- 上下に隣り合っていて、間隔の例外にあたらない。 -->
+  <input id="text-a" type="text" aria-label="姓" style="display:block"><input id="text-b" type="text" aria-label="名" style="display:block">
+</section>
+<section aria-label="小さくしたチェックボックス">
+  <input id="shrunk-a" class="shrunk" type="checkbox" aria-label="朝に届ける"><input id="shrunk-b" class="shrunk" type="checkbox" aria-label="夜に届ける">
+</section>
+</body>
+</html>

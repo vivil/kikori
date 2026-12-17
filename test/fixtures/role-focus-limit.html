@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>上限を超える、フォーカスできない role</title>
+<style>
+  body { font-family: sans-serif; margin: 40px; }
+  [role] { display: inline-block; padding: 12px 16px; border: 1px solid #555; margin: 8px; }
+  :focus { outline: 3px solid #0a58ca; outline-offset: 2px; }
+</style>
+</head>
+<body>
+<h1>上限を超える、フォーカスできない role</h1>
+<!-- 負の tabindex の部品 (要確認) が 22 個並び、そのあとに、フォーカスできない部品 (不適合) がある。 -->
+<p>
+  <span id="later-1" role="button" tabindex="-1">あとで読む 1</span>
+  <span id="later-2" role="button" tabindex="-1">あとで読む 2</span>
+  <span id="later-3" role="button" tabindex="-1">あとで読む 3</span>
+  <span id="later-4" role="button" tabindex="-1">あとで読む 4</span>
+  <span id="later-5" role="button" tabindex="-1">あとで読む 5</span>
+  <span id="later-6" role="button" tabindex="-1">あとで読む 6</span>
+  <span id="later-7" role="button" tabindex="-1">あとで読む 7</span>
+  <span id="later-8" role="button" tabindex="-1">あとで読む 8</span>
+  <span id="later-9" role="button" tabindex="-1">あとで読む 9</span>
+  <span id="later-10" role="button" tabindex="-1">あとで読む 10</span>
+  <span id="later-11" role="button" tabindex="-1">あとで読む 11</span>
+  <span id="later-12" role="button" tabindex="-1">あとで読む 12</span>
+  <span id="later-13" role="button" tabindex="-1">あとで読む 13</span>
+  <span id="later-14" role="button" tabindex="-1">あとで読む 14</span>
+  <span id="later-15" role="button" tabindex="-1">あとで読む 15</span>
+  <span id="later-16" role="button" tabindex="-1">あとで読む 16</span>
+  <span id="later-17" role="button" tabindex="-1">あとで読む 17</span>
+  <span id="later-18" role="button" tabindex="-1">あとで読む 18</span>
+  <span id="later-19" role="button" tabindex="-1">あとで読む 19</span>
+  <span id="later-20" role="button" tabindex="-1">あとで読む 20</span>
+  <span id="later-21" role="button" tabindex="-1">あとで読む 21</span>
+  <span id="later-22" role="button" tabindex="-1">あとで読む 22</span>
+</p>
+<p><span id="lone" role="button">送信する</span></p>
+</body>
+</html>

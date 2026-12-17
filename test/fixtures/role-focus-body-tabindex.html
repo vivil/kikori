@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="ja" tabindex="0">
+<head>
+<meta charset="utf-8">
+<title>body と html に tabindex があるページ</title>
+<style>
+  body { font-family: sans-serif; margin: 40px; }
+  [role] { display: inline-block; padding: 12px 16px; border: 1px solid #555; margin: 8px; }
+  :focus { outline: 3px solid #0a58ca; outline-offset: 2px; }
+</style>
+</head>
+<body tabindex="0">
+<h1>body と html に tabindex があるページ</h1>
+<!-- body と html は、中の部品を操作する場所にはならない。単独で置かれた部品として扱う。 -->
+<p><span id="lone" role="button">送信する</span></p>
+</body>
+</html>
