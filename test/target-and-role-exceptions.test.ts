@@ -222,3 +222,16 @@ test("2.1.1: 要確認が上限を超えても、不適合を報告から落と�
   assert.ok(result.findings.filter((f) => f.sc.id === "2.1.1" && f.severity === "review").length <= 20);
   assert.ok(result.notes?.some((note) => note.startsWith("2.1.1") && note.includes("要確認は 22 件")), "要確認を切ったことの注記");
 });
+
+test("2.5.8: 祖先の拡大で標準の大きさに近づいても、小さくした部品は不適合のまま", async () => {
+  const zoom = await checkPresentation({ url: fixture("target-ancestor-zoom.html") });
+  // ページ全体の拡大は、標準の部品の大きさを作成者が変えたことにはならない。
+  assert.deepEqual(pairs(zoom, "2.5.8", "#plain-a"), uaReview);
+  assert.deepEqual(pairs(zoom, "2.5.8", "#shrunk-a"), [["fail", undefined]]);
+  const transform = await checkPresentation({ url: fixture("target-ancestor-transform.html") });
+  assert.deepEqual(pairs(transform, "2.5.8", "#grown-a"), [["fail", undefined]]);
+  // 祖先の縮小で標準より小さく描かれた部品と、自身を縮小した部品は、作成者が大きさを変えたもの。
+  assert.deepEqual(pairs(transform, "2.5.8", "#scaled-a"), [["fail", undefined]]);
+  assert.deepEqual(pairs(transform, "2.5.8", "#own-a"), [["fail", undefined]]);
+  assert.deepEqual(pairs(transform, "2.5.8", "#plain-a"), uaReview);
+});

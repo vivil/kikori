@@ -735,12 +735,17 @@ function collectStatic(minTarget: number): StaticReport {
   const SIZE_ATTRIBUTES = ["type", "size", "multiple", "rows", "cols", "min", "max", "step", "value", "checked"];
   /** 書字の向き。縦書きでは標準の部品も幅と高さが入れ替わるので、比べる部品に写す。 */
   const WRITING = ["writing-mode", "direction", "text-orientation"];
-  /** 作成者の指定なしに描いたときの大きさと、appearance が標準と同じか。 */
+  /**
+   * 作成者の指定なしに描いたときの大きさ。layout は拡大や変形の前の大きさ (offsetWidth と offsetHeight)、
+   * rendered は描かれた大きさ。sameStyle は、appearance と、要素自身の zoom、transform、scale が標準と同じか。
+   */
   interface Standard {
-    width: number;
-    height: number;
-    sameAppearance: boolean;
+    layout: { width: number; height: number };
+    rendered: { width: number; height: number };
+    sameStyle: boolean;
   }
+  /** 標準と比べる指定。appearance と、要素自身に付けた拡大や変形。 */
+  const OWN_STYLES = ["appearance", "zoom", "transform", "scale"];
   /** 要素ごとの結果。false は対象外の部品、null は比べられなかった。2.5.5 と 2.5.8 で同じ要素を 2 度描かないように覚えておく。 */
   const standards = new Map<Element, Standard | false | null>();
   const standardOf = (el: Element): Standard | false | null => {
@@ -765,7 +770,14 @@ function collectStatic(minTarget: number): StaticReport {
           root.append(twin);
           const rect = twin.getBoundingClientRect();
           // 比べる部品を描けなかったときは、比べられなかったことにする。
-          if (rect.width > 0 && rect.height > 0) value = { width: rect.width, height: rect.height, sameAppearance: getComputedStyle(twin).appearance === actual.appearance };
+          if (rect.width > 0 && rect.height > 0) {
+            const standard = getComputedStyle(twin);
+            value = {
+              layout: { width: twin.offsetWidth, height: twin.offsetHeight },
+              rendered: { width: rect.width, height: rect.height },
+              sameStyle: OWN_STYLES.every((name) => standard.getPropertyValue(name) === actual.getPropertyValue(name)),
+            };
+          }
         } catch {
           value = null;
         } finally {
@@ -778,16 +790,26 @@ function collectStatic(minTarget: number): StaticReport {
   };
   /**
    * ブラウザ標準の部品で、作成者が大きさを変えていないか。true は変えていない、false は変えている、null は比べられなかった。
-   * 変えたとみなすのは、appearance が標準と違うときと、基準に届かない寸法が標準と違うときだけ。box-sizing や padding の
-   * リセットがあっても、描かれた大きさが標準と同じなら変えていない。基準に届いている寸法 (width: 100% にした幅など) は問わない。
+   * 変えたとみなすのは、次のときだけ。appearance か、要素自身の zoom、transform、scale が標準と違う。基準に届かない辺の、
+   * 拡大や変形の前の長さが標準と違う。祖先の拡大や変形で、基準に届かない辺が標準より短く描かれている。
+   * box-sizing や padding のリセットがあっても、大きさが標準と同じなら変えていない。基準に届いている辺 (width: 100% にした幅など) は問わない。
+   * 拡大や変形の前の長さで比べるので、祖先を拡大して、小さくした部品を標準の大きさに近づけても、変えていないことにはならない。
    */
   const sizedByBrowser = (el: Element, target: DOMRect, need: number): boolean | null => {
     const standard = standardOf(el);
     if (standard === false || standard === null) return standard === null ? null : false;
-    if (!standard.sameAppearance) return false;
+    if (!standard.sameStyle) return false;
+    const html = el as HTMLElement;
     const own = el.getBoundingClientRect();
-    if (target.width < need && Math.abs(own.width - standard.width) >= 1) return false;
-    if (target.height < need && Math.abs(own.height - standard.height) >= 1) return false;
+    const sides = [
+      [target.width < need, html.offsetWidth, standard.layout.width, own.width, standard.rendered.width],
+      [target.height < need, html.offsetHeight, standard.layout.height, own.height, standard.rendered.height],
+    ] as const;
+    for (const [short, layout, standardLayout, rendered, standardRendered] of sides) {
+      if (!short) continue;
+      if (Math.abs(layout - standardLayout) >= 1) return false;
+      if (rendered <= standardRendered - 1) return false;
+    }
     return true;
   };
   const textOf = (node: Element): string => (node.textContent ?? "").replace(/\s+/g, " ").trim();
