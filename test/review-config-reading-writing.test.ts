@@ -34,3 +34,22 @@ test("起動時の引数: 値を取らないオプションに =値 を付ける
   assert.equal(parseMobileArgs([...browser, "--states"], {}).settings.experimental.includes("states"), true);
   assert.equal(parseMobileArgs(["--browser=com.android.chrome"], {}).settings.browser, "com.android.chrome");
 });
+
+test("読み上げ: 1.3.2 の要確認は、ほかの種類の一覧の上限とは別に数え、打ち切ったときは伝える", async () => {
+  const result = await checkJaReading({ url: fixture("rv-read-many-notes.html") });
+  const findings = result.findings.filter((f) => f.sc.id === "1.3.2");
+  // 先にほかの種類の箇所が 40 件並んでいても、1.3.2 の要確認は落とさない。
+  assert.equal(findings.length, 20);
+  assert.ok(findings.every((f) => f.severity === "review"));
+  assert.deepEqual(findings.slice(0, 2).map((f) => [f.selector, f.details?.text]), [
+    ["#spaced-1", "日 の 字"],
+    ["#spaced-2", "月 の 字"],
+  ]);
+  const counts = result.data?.counts as Record<string, number>;
+  assert.equal(counts["spaced-characters"], 22);
+  assert.equal(counts["broken-by-line-breaks"], 1);
+  assert.deepEqual(result.data?.truncated, ["notes", "reviews"]);
+  assert.match((result.notes ?? []).join("\n"), /1\.3\.2 の要確認は、先頭の 20 件だけ/);
+  // ほかの種類の一覧は、これまでどおり上限で打ち切る。
+  assert.equal((result.data?.readingNotes as unknown[]).length, 40);
+});
