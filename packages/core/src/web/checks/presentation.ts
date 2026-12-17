@@ -989,14 +989,25 @@ function collectStatic(minTarget: number): StaticReport {
     return false;
   };
 
+  /**
+   * 文書の左端または上端より外に出ているか。スクロールしても届かないので、押せる範囲がない。
+   * スキップリンクを left: -9999px で外に出す書き方 (WebAIM など) は、フォーカスを受けて戻るまで、ターゲットにも隣の部品にも数えない。
+   * 右から左に書くページと、右から左へ行を進める縦書きのページは、左へスクロールするので、左端の外にも届く。
+   * 縦書きで下から上に書くページ (sideways-lr か、direction: rtl) は、上へスクロールするので、上端の外にも届く。
+   */
+  const flow = getComputedStyle(document.body ?? document.documentElement);
+  const verticalFlow = /^(vertical|sideways)/.test(flow.writingMode);
+  const leftReachable = verticalFlow ? /-rl$/.test(flow.writingMode) : flow.direction === "rtl";
+  const topReachable = verticalFlow && (flow.writingMode === "sideways-lr") !== (flow.direction === "rtl");
+  const offDocument = (rect: DOMRect): boolean => (!leftReachable && rect.right + window.scrollX <= 0) || (!topReachable && rect.bottom + window.scrollY <= 0);
+
   const occupied = (node: Element): DOMRect | null => {
     const rect = node.getBoundingClientRect();
     if (rect.width <= 1 || rect.height <= 1) return null;
     if (clippedAway(node)) return null;
     if (getComputedStyle(node).visibility !== "visible") return null;
     if (typeof node.checkVisibility === "function" && !node.checkVisibility({ visibilityProperty: true })) return null;
-    // 文書の左端または上端より外に出ていれば、スクロールしても届かない。
-    if (rect.right + window.scrollX <= 0 || rect.bottom + window.scrollY <= 0) return null;
+    if (offDocument(rect)) return null;
     return rect;
   };
 
@@ -1017,6 +1028,7 @@ function collectStatic(minTarget: number): StaticReport {
       continue;
     } else {
       rect = el.getBoundingClientRect();
+      if (offDocument(rect)) continue;
     }
     if (rect.width <= 0 || rect.height <= 0) continue;
     // 文章の中に置かれたリンクは、達成基準の例外にあたる。

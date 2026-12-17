@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Clipped text</title>
+<style>
+  body { margin: 0; font: 16px sans-serif; }
+  /* a11yproject の visually-hidden。overflow: hidden を付けず、clip で何も見せない。文字は 1px の箱の外へ続く。 */
+  .vh { position: absolute; width: 1px; height: 1px; clip: rect(0 0 0 0); white-space: nowrap; right: 10px; }
+  /* clip-path: inset(50%) で何も見せない。 */
+  .vh-path { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); white-space: nowrap; right: 10px; top: 40px; }
+</style>
+</head>
+<body>
+<p>Intro text that wraps normally in the narrow viewport here.</p>
+<div style="position: relative"><span id="vh" class="vh">Open the navigation menu for this site</span></div>
+<div style="position: relative"><span id="vh-path" class="vh-path">Close the navigation menu for this site</span></div>
+</body>
+</html>

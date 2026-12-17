@@ -125,6 +125,14 @@ function densestWindow(mask: Uint8Array, width: number, height: number, windowWi
 }
 
 /**
+ * analyseFrames で明滅の回数を数える、ますの 1 辺 (CSS px)。
+ * WCAG は、1 辺が視野 0.1 度より小さい市松模様のように、細かく明暗がつりあった模様を閃光に数えない。
+ * 視野 10 度を 341 px とする目安では、0.1 度は約 3.4 px にあたるので、それを切り上げた 4 px とする。
+ * @see https://www.w3.org/WAI/WCAG22/Understanding/three-flashes-or-below-threshold.html
+ */
+const CELL_CSS_PX = 4;
+
+/**
  * 1 周期ぶんのコマから、明滅の回数、面積、明るさの差を求める。
  * scale は、画像の 1 辺が CSS px の何倍かを表す。端末の画素で撮った画像の面積を、CSS px に直すために使う。
  * cycles は、アニメーション全体の周期の数。繰り返しの回数が決まっているものは、全体の明滅の回数を超えて数えない。
@@ -171,20 +179,23 @@ export function analyseFrames(frames: Bitmap[], cycleMs: number, scale = 1, cycl
   }
   // 1 秒のどの区間にも、1 秒に入る周期の数ぶんの明滅しか入らない。繰り返しの回数が決まっていれば、全体の回数より多くは入らない。
   // 200 ミリ秒の周期で 3 回だけ明滅するものは、全体で 3 回なので、1 秒に 3 回を超えない。
-  const perSecond = (perCycle: number): number => Math.round(Math.min((perCycle * 1000) / cycleMs, perCycle * cycles) * 10) / 10;
+  // 明滅のない周期は、終わりなく繰り返しても 0 回 (0 × Infinity を NaN にしない)。
+  const perSecond = (perCycle: number): number => (perCycle === 0 ? 0 : Math.round(Math.min((perCycle * 1000) / cycleMs, perCycle * cycles) * 10) / 10);
   const toCss = (count: number): number => Math.round(count / (scale * scale));
   // 視野 10 度にあたる範囲。画像の画素で数える。
   const windowWidth = Math.floor(341 * scale);
   const windowHeight = Math.floor(256 * scale);
 
-  // 明滅の回数は、BLOCK 画素四方のますごとに数える (analyseSamples と同じ大きさのます)。
+  // 明滅の回数は、CELL_CSS_PX 四方のますごとに数える。ますは CSS px で決め、画像では scale 倍の画素になる。
   // 画像全体の平均で数えると、速く明滅する小さい部分と、ゆっくり変わる広い部分が混ざり、
   // 小さい部分の回数と広い部分の面積を組み合わせて、閾値を超えたと見誤る。
   // そこで、1 秒に 3 回を超えて明滅するますだけを集め、その面積を視野 10 度の範囲ごとに数える。
-  const blocksAcross = Math.ceil(first.width / BLOCK);
-  const blocks = blocksAcross * Math.ceil(first.height / BLOCK);
+  // ますより細かく、明暗がつりあった模様は、ますの平均が変わらないので、閃光に数えない。
+  const cell = Math.max(1, Math.round(CELL_CSS_PX * scale));
+  const blocksAcross = Math.ceil(first.width / cell);
+  const blocks = blocksAcross * Math.ceil(first.height / cell);
   const blockIndex = new Int32Array(pixels);
-  for (let i = 0; i < pixels; i++) blockIndex[i] = Math.floor(Math.floor(i / first.width) / BLOCK) * blocksAcross + Math.floor((i % first.width) / BLOCK);
+  for (let i = 0; i < pixels; i++) blockIndex[i] = Math.floor(Math.floor(i / first.width) / cell) * blocksAcross + Math.floor((i % first.width) / cell);
   const blockOf = (i: number): number => blockIndex[i]!;
   /** 明滅している画素について、ますごとの明滅の回数 (1 秒あたり) と、ますの平均の値の幅を求める。 */
   const perBlock = (of: number[], values: Float32Array[], floor: number): { rate: Float64Array; swing: Float64Array; members: Int32Array } => {

@@ -457,6 +457,44 @@ function collectOverflow(): OverflowReport {
     }
     return left === Infinity ? null : new DOMRect(left, top, right - left, bottom - top);
   };
+  /**
+   * 要素の文字が、切り取られて見えないか。スクリーンリーダー向けに隠した文字 (a11yproject の visually-hidden など) は、
+   * 1px の箱の外へ続いても見えないので、はみ出した文字として示さない。次のどれかにあたれば、切り取ったとみなす。
+   * - 要素か祖先の clip (絶対配置の要素に効く) が、1px 以下の範囲しか残さない
+   * - 要素か祖先の clip-path: inset() が、1px 以下の範囲しか残さない
+   * - 要素か祖先が overflow: hidden か clip で、その箱が 1px 以下
+   * 1px の箱でも、何も切り取らなければ、文字は見えるので除かない。
+   */
+  const textClippedAway = (el: Element): boolean => {
+    const length = (value: string, base: number): number | null => {
+      const number = parseFloat(value);
+      if (Number.isNaN(number)) return null;
+      return value.trim().endsWith("%") ? (number / 100) * base : number;
+    };
+    const clipping = (value: string): boolean => value === "hidden" || value === "clip";
+    for (let cur: Element | null = el; cur && cur !== html; cur = cur.parentElement) {
+      const style = getComputedStyle(cur);
+      const box = cur.getBoundingClientRect();
+      if (style.display !== "inline" && ((clipping(style.overflowX) && box.width <= 1) || (clipping(style.overflowY) && box.height <= 1))) return true;
+      // clip: rect(上, 右, 下, 左)。右と下は左上からの位置で、auto は箱の端を表す。
+      const rect = /^rect\((.*)\)$/.exec(style.clip);
+      if (rect && (style.position === "absolute" || style.position === "fixed")) {
+        const [top, right, bottom, left] = rect[1]!.split(/\s*,\s*|\s+/).map((part) => (part === "auto" ? null : parseFloat(part)));
+        if ((right ?? box.width) - (left ?? 0) <= 1 || (bottom ?? box.height) - (top ?? 0) <= 1) return true;
+      }
+      // clip-path: inset(上 右 下 左 round ...)。値の数が少ないときは、margin と同じ規則で補う。
+      const inset = /^inset\(([^)]*)\)$/.exec(style.clipPath);
+      if (inset) {
+        const [top = "0", right = top, bottom = top, left = right] = inset[1]!.split(/\s+round\s+/)[0]!.trim().split(/\s+/);
+        const t = length(top, box.height);
+        const r = length(right, box.width);
+        const b = length(bottom, box.height);
+        const l = length(left, box.width);
+        if (t !== null && r !== null && b !== null && l !== null && (box.width - l - r <= 1 || box.height - t - b <= 1)) return true;
+      }
+    }
+    return false;
+  };
   /** 画面に固定した箱の中にあるか。固定した箱は、ページのスクロールの幅を広げない (CSS Overflow の scrollable overflow に入らない)。 */
   const insideFixed = (el: Element): boolean => {
     for (let cur: Element | null = el; cur && cur !== html; cur = cur.parentElement) {
@@ -482,7 +520,7 @@ function collectOverflow(): OverflowReport {
       });
     }
     const box = el.getBoundingClientRect();
-    const text = overflowOfRect(box) ? null : ownTextRect(el);
+    const text = overflowOfRect(box) || textClippedAway(el) ? null : ownTextRect(el);
     const rect = text && overflowOfRect(text) ? text : box;
     if (overflowOfRect(rect) && !containedByAncestor(el)) candidates.set(el, rect);
   }
