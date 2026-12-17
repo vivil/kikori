@@ -66,3 +66,26 @@ test("3.1.4: 日本語の文章の中の略語を、大文字だけの文と取�
   // 大文字だけで書いた英語の文の語は、略語にしない。同じ段落の、ふつうの文の略語は拾う。
   for (const text of ["PLEASE", "READ", "TERMS", "NASA", "THIS", "NOW"]) assert.ok(!texts.includes(text), text);
 });
+
+test("file: の範囲: 名前が .. で始まるファイルも、範囲の中なら開ける", () => {
+  const saved = getSettings();
+  const dir = mkdtempSync(path.join(tmpdir(), "kikori-dots-"));
+  const root = path.join(dir, "root");
+  try {
+    writeFileSync(path.join(dir, "outside.html"), "<p>outside</p>");
+    // 範囲にするディレクトリの中に、名前が .. で始まるファイルを置く。
+    mkdirSync(root);
+    writeFileSync(path.join(root, "..rv-write-dots.html"), "<p>dots</p>");
+    writeFileSync(path.join(root, "..rv-write-dots.css"), "p { color: red; }");
+    configure({ ...saved, fileRoot: root, allowFile: true });
+    const page = pathToFileURL(path.join(root, "..rv-write-dots.html"));
+    assert.equal(assertAllowedUrl(page.href).protocol, "file:");
+    assert.equal(getPlatform().fileResourceAllowed(pathToFileURL(path.join(root, "..rv-write-dots.css"))), true);
+    // 範囲の外は、これまでどおり開けない。
+    assert.throws(() => assertAllowedUrl(pathToFileURL(path.join(dir, "outside.html")).href), /の中だけを開けます/);
+    assert.equal(getPlatform().fileResourceAllowed(pathToFileURL(path.join(dir, "outside.html"))), false);
+  } finally {
+    configure(saved);
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
