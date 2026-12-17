@@ -72,7 +72,8 @@ test("閃光: 宣言されたアニメーションを 1 周期ぶん刻んで測
   assert.deepEqual([flashes[2]?.details?.cycleMs, flashes[2]?.details?.flashesPerSecond], [600, 3.3]);
   // 明るさの差が小さい赤の明滅も拾う。
   assert.deepEqual([flashes[3]?.details?.saturatedRed, flashes[3]?.details?.luminanceSwing], [true, 0]);
-  assert.deepEqual(flashes[0]?.details, { cycleMs: 100, flashesPerSecond: 10, areaPx: 120000, safeAreaPx: SAFE_AREA_PX, luminanceSwing: 1, saturatedRed: false });
+  // 面積は、400 × 300 の箱全体ではなく、視野 10 度にあたる 341 × 256 px の範囲の中で数える。
+  assert.deepEqual(flashes[0]?.details, { cycleMs: 100, flashesPerSecond: 10, areaPx: 341 * 256, safeAreaPx: SAFE_AREA_PX, luminanceSwing: 1, saturatedRed: false });
   // 行って戻る指定は、明るさが元に戻るまでを 1 周期として数える。
   assert.equal(flashes[1]?.details?.cycleMs, 300);
   assert.equal(flashes[1]?.details?.flashesPerSecond, 3.3);
