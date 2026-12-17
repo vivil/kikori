@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Small buttons near inline links</title>
+<style>
+  body { margin: 20px; font: 16px/1.5 sans-serif; }
+  .tiny { position: absolute; width: 16px; height: 16px; padding: 0; border: 1px solid #555; background: #eee; }
+</style>
+</head>
+<body>
+<h1>Small buttons near inline links</h1>
+<p style="position: absolute; left: 20px; top: 100px; margin: 0;">Read the <a id="inline-a" href="/a">terms</a></p>
+<button id="tiny-near" class="tiny" type="button" aria-label="Close notice" style="left: 132px; top: 104px;"></button>
+<!-- A link that wraps over two lines. Its union box covers the right end of the first line, but no fragment does. -->
+<p style="position: absolute; left: 20px; top: 300px; width: 300px; margin: 0;">Some words come first and then <a id="wrapped" href="/b">a link that wraps onto the next line</a> and more.</p>
+<button id="tiny-gap" class="tiny" type="button" aria-label="Show help" style="left: 92px; top: 303px;"></button>
+</body>
+</html>
