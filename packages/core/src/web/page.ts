@@ -264,20 +264,34 @@ export function watchingUrlChanges<T>(
 
 const frozen = new WeakSet<Page>();
 const socketsOf = new WeakMap<Page, WebSocketRoute[]>();
+/** WebSocket を閉じたページ。以後の接続も断る。 */
+const socketsClosed = new WeakSet<Page>();
 
-/**
- * このページからの通信を凍結する。以後、すべての要求が止まり、開いている WebSocket も閉じる。
- * ログイン済みの状態で操作を試すとき、本人の権限で何かが実行されるのを防ぐために使う。元には戻せない。
- */
 /** このページの通信を凍結しているか */
 export function isNetworkFrozen(page: Page): boolean {
   return frozen.has(page);
 }
 
+/**
+ * このページからの通信を凍結する。以後、すべての要求が止まり、開いている WebSocket も閉じる。
+ * ログイン済みの状態で操作を試すとき、本人の権限で何かが実行されるのを防ぐために使う。元には戻せない。
+ */
 export function freezeNetwork(page: Page): void {
   frozen.add(page);
-  for (const socket of socketsOf.get(page) ?? [])
-    void socket.close({ code: 1001, reason: "frozen" }).catch(() => undefined);
+  void closeWebSockets(page, "frozen");
+}
+
+/**
+ * このページの WebSocket を閉じ、以後の接続も断る。ほかの要求は止めない。元には戻せない。
+ * WebSocket のメッセージは、GET 以外の要求と同じく、サーバー側のデータを変えうる。部品を押して試す前に使う。
+ */
+export async function closeWebSockets(page: Page, reason = "closed"): Promise<void> {
+  socketsClosed.add(page);
+  await Promise.all(
+    (socketsOf.get(page) ?? []).map((socket) =>
+      socket.close({ code: 1001, reason }).catch(() => undefined),
+    ),
+  );
 }
 
 /** 最上位のフレームの移動で、まだ応答が届いていないもの。ページごとに 1 つ覚える。 */
@@ -981,7 +995,7 @@ export async function withPage<T>(
       } catch {
         allowed = false;
       }
-      if (allowed && !frozen.has(page)) {
+      if (allowed && !frozen.has(page) && !socketsClosed.has(page)) {
         ws.connectToServer();
         sockets.push(ws);
       } else if (allowed) {

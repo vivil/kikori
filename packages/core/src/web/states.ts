@@ -5,7 +5,7 @@ import { tr } from "../i18n.js";
 import { SC, type Finding } from "../types.js";
 import { runAxe } from "./checks/axe.js";
 import { findRolelessControls } from "./roleless.js";
-import { freezeNetwork, getPlatform, withPage, type PageOptions } from "./page.js";
+import { closeWebSockets, freezeNetwork, getPlatform, withPage, type PageOptions } from "./page.js";
 import { getWebSettings } from "./settings.js";
 
 /**
@@ -225,6 +225,9 @@ async function openOne(page: Page, widget: Widget, options: { frozen: boolean; k
     return route.fallback();
   });
   if (options.frozen) freezeNetwork(page);
+  // ログイン状態がなくても、開いている WebSocket は、押した操作をサーバーへ伝えうる。GET 以外の要求と同じく、押す前に閉じる。
+  // 通信の全体は止めない。開いたときに GET で読み込む内容は、現れるようにする。
+  else await closeWebSockets(page);
   // 新しく開いたウィンドウは、すぐに閉じる。
   page.on("popup", (popup) => {
     navigated = true;
