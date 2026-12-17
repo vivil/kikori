@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>A wrapper click handler after many other click handlers</title>
+</head>
+<body>
+<div id="many"></div>
+<div id="wrap"><button id="ctl" onmousedown="void 0">Act</button></div>
+<script>
+const many = document.getElementById("many");
+for (let i = 0; i < 350; i++) {
+  const dot = document.createElement("span");
+  dot.textContent = ".";
+  dot.addEventListener("click", () => {});
+  many.appendChild(dot);
+}
+// The wrapper handles the click (Enter and Space on a button fire click too).
+document.getElementById("wrap").addEventListener("click", (event) => {
+  if (event.target.id === "ctl") document.title = "done";
+});
+</script>
+</body>
+</html>
