@@ -57,18 +57,27 @@ export async function checkLinkPurpose(options: LinkPurposeOptions): Promise<Che
     const report = await page.evaluate(collectLinkFacts, { pattern: GENERIC.source, flags: GENERIC.flags, maxLinks: MAX_LINKS });
     const findings: Finding[] = [];
     const notes: string[] = [];
-    const reported = report.links.slice(0, MAX_REPORTED);
-    for (const link of reported) findings.push(...findingsFor(link));
+    // 不適合を含むリンクと、要確認だけのリンクは、別々に上限で切る。要確認のリンクが上限を埋めて、不適合が報告から落ちないようにする。
+    const judged = report.links.map((link) => ({ link, findings: findingsFor(link) }));
+    const failing = judged.filter((each) => each.findings.some((finding) => finding.severity === "fail"));
+    const reviewOnly = judged.filter((each) => !failing.includes(each));
+    const reported = new Set([...failing.slice(0, MAX_REPORTED), ...reviewOnly.slice(0, MAX_REPORTED)]);
+    for (const each of judged) if (reported.has(each)) findings.push(...each.findings);
     if (report.truncated) {
       notes.push(tr(`リンクが多いため、先頭の ${MAX_LINKS} 件だけを調べました。`, `Too many links; only the first ${MAX_LINKS} were looked at.`));
     }
-    if (report.links.length > MAX_REPORTED) {
-      notes.push(
-        tr(
-          `決まった文言のリンクが多いため、先頭の ${MAX_REPORTED} 件だけを報告しています。`,
-          `Too many links use a generic phrase; only the first ${MAX_REPORTED} are reported.`,
-        ),
-      );
+    for (const [kind, count] of [
+      [tr("不適合を含むもの", "include a failure"), failing.length],
+      [tr("要確認だけのもの", "are review items only"), reviewOnly.length],
+    ] as const) {
+      if (count > MAX_REPORTED) {
+        notes.push(
+          tr(
+            `決まった文言のリンクのうち、${kind}は ${count} 件あり、文書の順に最初の ${MAX_REPORTED} 件だけを報告しています。`,
+            `Of the links that use a generic phrase, ${count} ${kind}; only the first ${MAX_REPORTED} in document order are reported.`,
+          ),
+        );
+      }
     }
     return {
       check: "link_purpose",
@@ -335,23 +344,37 @@ function collectLinkFacts({ pattern, flags, maxLinks }: { pattern: string; flags
     if (nodes.length > 400) return "too-many";
     return nodes.some((el) => generated(el, "::before") || generated(el, "::after"));
   };
-  const contentsOf = (el: Element): string => {
+  /** 参照先の中にあると、aria-label ではなく値や選んだ項目が名前に入る部品。kikori は値を正しく計算できないので、名前を決めきれないものにする。 */
+  const EMBEDDED = "input:not([type='hidden']), select, textarea, [role='textbox'], [role='searchbox'], [role='combobox'], [role='listbox'], [role='spinbutton'], [role='slider'], [role='scrollbar'], [role='progressbar'], [role='meter']";
+  /**
+   * 子孫から名前の文字を集める。referenced は、aria-labelledby の参照先から集めるとき。
+   * そのときは、名前の計算 (accname 1.2) の手順 2B のとおり、参照先の中の aria-labelledby はたどらない。
+   * また、参照先が見えていれば、隠れた子孫を除く (手順 2A)。
+   */
+  const contentsOf = (el: Element, referenced: { skipHidden: boolean } | null = null): string => {
     const parts: string[] = [];
     const visit = (node: Node): void => {
       for (const child of node.childNodes) {
         if (child.nodeType === Node.TEXT_NODE) {
+          if (referenced?.skipHidden && child.parentElement && getComputedStyle(child.parentElement).visibility !== "visible") continue;
           parts.push(child.textContent ?? "");
           continue;
         }
         if (child.nodeType !== Node.ELEMENT_NODE) continue;
         const childEl = child as Element;
         if (childEl.getAttribute("aria-hidden") === "true" || ["script", "style", "noscript", "template"].includes(childEl.localName)) continue;
+        if (referenced?.skipHidden && (getComputedStyle(childEl).display === "none" || (childEl instanceof HTMLElement && childEl.hidden))) continue;
+        // 参照先の中の部品は、aria-label ではなく値が名前に入る (手順 2C、2E)。値のない部品は何も足さない。
+        if (referenced && childEl.matches(EMBEDDED)) {
+          if (childEl instanceof HTMLInputElement || childEl instanceof HTMLTextAreaElement) parts.push(childEl.value);
+          continue;
+        }
         if (childEl.localName === "img" || childEl.localName === "area") {
           const alt = childEl.getAttribute("alt");
           parts.push(alt !== null ? alt : (childEl.getAttribute("title") ?? ""));
           continue;
         }
-        if (childEl.hasAttribute("aria-labelledby")) {
+        if (!referenced && childEl.hasAttribute("aria-labelledby")) {
           parts.push(clean(childEl.getAttribute("aria-labelledby")!.split(/\s+/).map((id) => document.getElementById(id)?.textContent ?? "").join(" ")));
           continue;
         }
@@ -372,10 +395,30 @@ function collectLinkFacts({ pattern, flags, maxLinks }: { pattern: string; flags
     visit(el);
     return clean(parts.join(" "));
   };
-  const accessibleName = (el: Element): { name: string; source: "aria" | "contents" | "title" | "empty" } => {
+  /**
+   * aria-labelledby の参照先から、名前の計算 (accname 1.2 の手順 2B) のとおりに文字を集める。
+   * 参照先の aria-label を先に使い (手順 2C)、なければ中身から、画像の代替テキストを含め、隠れた子孫を除いて集める。
+   * 参照先の中の部品や、CSS で足した文字、隠れた参照先のように、計算を決めきれないものがあれば uncertain を立てる。
+   */
+  const referencedName = (target: Element): { text: string; uncertain: boolean } => {
+    const label = clean(target.getAttribute("aria-label"));
+    if (label) return { text: label, uncertain: false };
+    if (target.localName === "img" || target.localName === "area") return { text: clean(target.getAttribute("alt") ?? target.getAttribute("title")), uncertain: false };
+    if (target.matches(EMBEDDED)) return { text: "", uncertain: true };
+    const hidden = !target.checkVisibility({ visibilityProperty: true });
+    const uncertain = hidden || target.querySelector(EMBEDDED) !== null || hasGenerated(target) !== false;
+    return { text: contentsOf(target, { skipHidden: !hidden }), uncertain };
+  };
+  const accessibleName = (el: Element): { name: string; source: "aria" | "contents" | "title" | "empty"; uncertain?: boolean } => {
     if ((el.getAttribute("aria-labelledby") ?? "").trim()) {
-      const text = clean((el.getAttribute("aria-labelledby") ?? "").split(/\s+/).map((id) => (id ? (document.getElementById(id)?.textContent ?? "") : "")).join(" "));
-      return { name: text, source: "aria" };
+      const parts = (el.getAttribute("aria-labelledby") ?? "")
+        .split(/\s+/)
+        .map((id) => (id ? document.getElementById(id) : null))
+        .filter((target): target is HTMLElement => target !== null)
+        .map(referencedName);
+      const text = clean(parts.map((part) => part.text).join(" "));
+      // 参照先がどれも見つからなければ、aria-labelledby は使われず、次の手順へ進む。
+      if (parts.length > 0) return { name: text, source: "aria", uncertain: parts.some((part) => part.uncertain) };
     }
     if (el.hasAttribute("aria-label")) return { name: clean(el.getAttribute("aria-label")), source: "aria" };
     // area の名前は、子孫ではなく要素自身の alt から採る。
@@ -444,6 +487,7 @@ function collectLinkFacts({ pattern, flags, maxLinks }: { pattern: string; flags
     if (slotted) uncertain.push("slot");
     const generatedOnLink = hasGenerated(link);
     if (generatedOnLink && named.source !== "aria") uncertain.push("generated-name");
+    if (named.uncertain) uncertain.push("labelledby");
     let context = false;
     const paragraph = paragraphOf(link);
     if (paragraph && addsContext(textExcept(paragraph, link), named.name)) context = true;
@@ -468,7 +512,7 @@ function collectLinkFacts({ pattern, flags, maxLinks }: { pattern: string; flags
     if (!context && unresolved) uncertain.push("reference");
     const blockGenerated = !context ? hasGenerated(nearestBlock(link)) : false;
     if (!context && blockGenerated) uncertain.push("generated-context");
-    const uncertainName = uncertain.includes("shadow") || uncertain.includes("slot") || uncertain.includes("generated-name");
+    const uncertainName = uncertain.includes("shadow") || uncertain.includes("slot") || uncertain.includes("generated-name") || uncertain.includes("labelledby");
     const uncertainContext = !context && uncertain.length > 0;
     const fact: LinkFact = { selector: selectorOf(link), name: named.name, context, uncertainName, uncertainContext, uncertain: [...new Set(uncertain)] };
     links.push(fact);
