@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Hidden drawer</title>
+<style>
+  body { margin: 0; position: relative; font: 16px/1.5 sans-serif; }
+  /* 画面の右の外に置いた、見えないメニュー。ページの幅を広げるが、読む内容はない。 */
+  .drawer { position: absolute; top: 0; right: 0; width: 260px; transform: translateX(100%); visibility: hidden; background: #eee; }
+</style>
+</head>
+<body>
+<main>
+<h1>Title</h1>
+<p>Some text here that wraps fine.</p>
+</main>
+<nav class="drawer" aria-label="menu"><a href="/x">Home</a></nav>
+</body>
+</html>

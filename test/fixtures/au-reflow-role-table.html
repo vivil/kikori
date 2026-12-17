@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Table built with ARIA</title>
+<style>
+  body { margin: 0; font: 16px/1.5 sans-serif; }
+  [role=row] { display: flex; }
+  [role=cell], [role=columnheader] { flex: 0 0 120px; border: 1px solid #000; }
+  [role=grid] { display: grid; grid-template-columns: repeat(4, 120px); }
+</style>
+</head>
+<body>
+<main>
+<h1>Prices</h1>
+<div id="prices" role="table" aria-label="Prices">
+  <div role="row"><span role="columnheader">Plan</span><span role="columnheader">Monthly</span><span role="columnheader">Yearly</span><span role="columnheader">Seats</span></div>
+  <div role="row"><span role="cell">Basic</span><span role="cell">$5</span><span role="cell">$50</span><span role="cell">1</span></div>
+</div>
+<div id="sheet" role="grid" aria-label="Sheet">
+  <span role="gridcell">A1</span><span role="gridcell">B1</span><span role="gridcell">C1</span><span role="gridcell">D1</span>
+</div>
+</main>
+</body>
+</html>
