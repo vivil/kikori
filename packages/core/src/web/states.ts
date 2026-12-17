@@ -83,7 +83,7 @@ export interface StateReport extends Widget {
 export interface SwitchReport {
   selector: string;
   name: string;
-  /** 宣言している属性 (aria-checked か aria-pressed) */
+  /** 状態を伝える属性 (aria-checked か aria-pressed)。ネイティブのチェックボックスとラジオボタンでは checked */
   attribute: string;
   before: string | null;
   after: string | null;
@@ -303,13 +303,20 @@ async function pressSwitches(page: Page, roots: string[]): Promise<SwitchReport[
   const read = (input: { roots: string[]; only: string | null }): SwitchLook[] => {
     const kikori = window.__kikori;
     const SWITCH = '[role="switch"], [role="checkbox"]:not(input), [role="menuitemcheckbox"], button[aria-pressed], [role="button"][aria-pressed]';
+    // 名前は、aria-labelledby、aria-label、label 要素、入力のボタンの value、内容の順に探す (HTML-AAM)。
     const nameOf = (el: Element): string => {
       const labelledBy = (el.getAttribute("aria-labelledby") ?? "")
         .split(/\s+/)
         .map((id) => document.getElementById(id)?.textContent ?? "")
         .join(" ");
-      return (el.getAttribute("aria-label") || labelledBy.trim() || (el as HTMLElement).innerText || "").replace(/\s+/g, " ").trim().slice(0, 80);
+      const labels = Array.from((el as HTMLInputElement).labels ?? [])
+        .map((label) => label.innerText)
+        .join(" ");
+      const own = el instanceof HTMLInputElement ? (["button", "submit", "reset"].includes(el.type) ? el.value : el.type === "image" ? el.alt : "") : (el as HTMLElement).innerText;
+      return (el.getAttribute("aria-label") || labelledBy.trim() || labels.trim() || own || "").replace(/\s+/g, " ").trim().slice(0, 80);
     };
+    /** ネイティブのチェックボックスとラジオボタンは、状態を checked で伝える。aria-checked は使わない (ARIA in HTML)。 */
+    const native = (el: Element): el is HTMLInputElement => el instanceof HTMLInputElement && (el.type === "checkbox" || el.type === "radio");
     const lookOf = (el: Element): string => {
       // 計算後のスタイルは見ない。押すとフォーカスが当たり、:focus の見た目だけが変わることがある。
       const parts: string[] = [];
@@ -328,6 +335,10 @@ async function pressSwitches(page: Page, roots: string[]): Promise<SwitchReport[
         seen.add(el);
         const own = kikori.selector(el);
         if (input.only !== null && own !== input.only) continue;
+        if (native(el)) {
+          found.push({ selector: own, name: nameOf(el), attribute: "checked", value: String(el.checked), look: lookOf(el) });
+          continue;
+        }
         const attribute = el.hasAttribute("aria-pressed") && !el.hasAttribute("aria-checked") ? "aria-pressed" : "aria-checked";
         found.push({ selector: own, name: nameOf(el), attribute, value: el.getAttribute(attribute), look: lookOf(el) });
       }
@@ -577,12 +588,25 @@ function planStates(limits: { max: number; perGroup: number; maxUndeclared: numb
   const MENU = /メニュー|ナビゲーション|ナビ|menu|navigation|hamburger|drawer/i;
   const skipped: Plan["skipped"] = { "risky-name": 0, toggle: 0, link: 0, submit: 0, "not-a-button": 0, disabled: 0, hidden: 0, "same-group": 0, "over-limit": 0 };
 
+  // 名前は、aria-labelledby、aria-label、label 要素、入力のボタンの value と画像の alt、内容、title の順に探す (HTML-AAM)。
+  // 入力のボタンは内容を持たないので、value を読まないと、名前が空になり、危ない名前でも押してしまう。
   const nameOf = (el: Element): string => {
     const labelledBy = (el.getAttribute("aria-labelledby") ?? "")
       .split(/\s+/)
       .map((id) => document.getElementById(id)?.textContent ?? "")
       .join(" ");
-    const text = el.getAttribute("aria-label") || labelledBy.trim() || (el as HTMLElement).innerText || el.getAttribute("title") || el.querySelector("img[alt]")?.getAttribute("alt") || "";
+    const labels = Array.from((el as HTMLInputElement).labels ?? [])
+      .map((label) => label.innerText)
+      .join(" ");
+    const own =
+      el instanceof HTMLInputElement
+        ? ["button", "submit", "reset"].includes(el.type)
+          ? el.value || (el.type === "submit" ? "Submit" : el.type === "reset" ? "Reset" : "")
+          : el.type === "image"
+            ? el.alt || el.value
+            : ""
+        : (el as HTMLElement).innerText;
+    const text = el.getAttribute("aria-label") || labelledBy.trim() || labels.trim() || own || el.getAttribute("title") || el.querySelector("img[alt]")?.getAttribute("alt") || "";
     return text.replace(/\s+/g, " ").trim().slice(0, 80);
   };
 
@@ -620,7 +644,8 @@ function planStates(limits: { max: number; perGroup: number; maxUndeclared: numb
       return "link";
     }
     const type = (el.getAttribute("type") ?? "").toLowerCase();
-    if ((tag === "BUTTON" || tag === "INPUT") && el.closest("form") && (type === "submit" || type === "image" || (tag === "BUTTON" && type === ""))) return "submit";
+    // 送信先のフォームは、form 属性で外から結び付けることもできる。祖先ではなく、要素が属するフォームを見る。
+    if ((tag === "BUTTON" || tag === "INPUT") && (el as HTMLButtonElement).form && (type === "submit" || type === "image" || (tag === "BUTTON" && type === ""))) return "submit";
     const pressable =
       tag === "BUTTON" ||
       tag === "SUMMARY" ||
