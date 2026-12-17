@@ -195,9 +195,25 @@ function collectLinkFacts({ pattern, flags, maxLinks }: { pattern: string; flags
     if (getComputedStyle(el).visibility !== "visible") return false;
     return true;
   };
+  // 文の流れでは、inline-block、inline-flex、inline-grid の要素も、行の中に並ぶインラインの箱として扱う。
+  // 外から見れば文の一部であり、区切りにはならない (CSS Display 3 の inline-level box)。
   const isBlock = (el: Element): boolean => {
     const display = getComputedStyle(el).display;
-    return ["block", "flow-root", "flex", "grid", "table", "list-item", "table-cell", "table-caption", "inline-block", "inline-flex", "inline-grid"].includes(display);
+    return ["block", "flow-root", "flex", "grid", "table", "list-item", "table-cell", "table-caption"].includes(display);
+  };
+  /** フレックスやグリッドの入れ物。中の項目は、インラインの要素でもブロックの箱になり、文の流れが項目ごとに切れる。 */
+  const isLayoutContainer = (el: Element): boolean => ["flex", "grid", "inline-flex", "inline-grid"].includes(getComputedStyle(el).display);
+  /**
+   * リンクを項目として並べるフレックスやグリッドの入れ物のうち、リンクにいちばん近いもの。最も近いブロックの外へは探さない。
+   * 同じ行に並ぶ別の項目の文字は、見た目では文の続きとして読めることがあるが、文の流れからは決められない。
+   */
+  const layoutContainer = (link: Element): Element | null => {
+    const block = nearestBlock(link);
+    for (let node = link.parentElement; node && node !== document.documentElement; node = node.parentElement) {
+      if (isLayoutContainer(node)) return node;
+      if (node === block) break;
+    }
+    return null;
   };
   const nearestBlock = (el: Element): Element => {
     for (let node = el.parentElement; node && node !== document.documentElement; node = node.parentElement) if (isBlock(node)) return node;
@@ -512,6 +528,9 @@ function collectLinkFacts({ pattern, flags, maxLinks }: { pattern: string; flags
     if (!context && unresolved) uncertain.push("reference");
     const blockGenerated = !context ? hasGenerated(nearestBlock(link)) : false;
     if (!context && blockGenerated) uncertain.push("generated-context");
+    // フレックスやグリッドの行で、ほかの項目に文字があれば、それが文脈になるかは決められない。不適合にせず要確認にする。
+    const container = !context ? layoutContainer(link) : null;
+    if (container && addsContext(textExcept(container, link), named.name)) uncertain.push("layout");
     const uncertainName = uncertain.includes("shadow") || uncertain.includes("slot") || uncertain.includes("generated-name") || uncertain.includes("labelledby");
     const uncertainContext = !context && uncertain.length > 0;
     const fact: LinkFact = { selector: selectorOf(link), name: named.name, context, uncertainName, uncertainContext, uncertain: [...new Set(uncertain)] };
