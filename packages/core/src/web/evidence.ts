@@ -628,7 +628,7 @@ export async function collectEvidence(options: EvidenceOptions): Promise<Evidenc
     if (wantsLinks) {
       // 開くと操作になりかねない行き先は、開かない。URL に cart、delete のような語を含むものと、文言がログアウトや購読の解除のようなもの。
       // href に書かれた行き先も、スクリプトから得た行き先と同じく扱う。GET で開くだけでも、操作が実行されるサイトがあるため。
-      const notOpened = new Set(raw.links.filter((link) => link.url && (!safeToOpen(link.url) || RISKY_NAME.test(link.name))).map((link) => link.url!));
+      const notOpened = new Set(raw.links.filter((link) => link.url && !mayOpenLink(link)).map((link) => link.url!));
       const origin = new URL(page.url()).origin;
       const groups = sameNameTargets(raw.links);
       // ログイン状態を読み込んでいるときは、リンク先を取りにいかない。ログアウトのような操作を起こしかねないため。
@@ -1077,8 +1077,31 @@ function sameNameTargets(links: { name: string; url: string | null; ignoredByAss
 
 const squeeze = (value: string): string => value.replace(/\s+/g, " ").trim();
 
-/** 開くとログアウトや削除のような操作を起こしかねないリンクの文言。リンク先を開いて読むときに外す。 */
-const RISKY_NAME = /log\s*-?\s*out|sign\s*-?\s*out|ログアウト|サインアウト|delete|remove|unsubscribe|削除|退会|解除/i;
+/**
+ * 開くとログアウトや削除のような操作を起こしかねないリンクの文言。リンク先を開いて読むときに外す。
+ * scriptLinks.ts で押さないリンクを決める文言 (RISKY) の語をすべて含み、配信停止、解約、ログオフのような語も加えている。
+ */
+export const RISKY_LINK_NAME =
+  /log\s*-?\s*(?:out|off)|sign\s*-?\s*(?:out|off)|opt\s*-?\s*out|ログアウト|ログオフ|サインアウト|delete|remove|unsubscribe|cancel|purchase|buy|pay|order|submit|send|削除|退会|解除|解約|取り消|取消|キャンセル|配信停止|購読停止|購入|注文|支払|決済|送信|申し込|申込/i;
+
+/**
+ * 開くと操作になりかねない URL の語。パスと問い合わせの部分に、語として現れるものを数える。
+ * scriptLinks.ts の RISKY_URL の語をすべて含み、stop、opt-out、log-off のような語も加えている。
+ */
+export const RISKY_LINK_URL =
+  /(?<![a-z])(?:log-?out|log-?off|sign-?out|sign-?off|opt-?out|delete|remove|destroy|unsubscribe|unsub|stop|cancel|purchase|buy|pay|checkout|order|cart|add|submit|send|update|create|save|edit|vote|confirm|approve|reset|toggle|api)(?![a-z])/i;
+
+/** リンク先を、内容やタイトルを読むために GET で開いてよいか。文言か URL が操作を思わせるリンクは開かない。 */
+function mayOpenLink(link: { name: string; url: string | null }): boolean {
+  if (!link.url || RISKY_LINK_NAME.test(link.name)) return false;
+  // safeToOpen は scriptLinks.ts の語で見る。ここでは、それより広い語で見る。URL として読めないものは、どちらでも開かない。
+  try {
+    const { pathname, search } = new URL(link.url);
+    return safeToOpen(link.url) && !RISKY_LINK_URL.test(decodeURIComponent(pathname + search));
+  } catch {
+    return false;
+  }
+}
 
 /** タイトルを比べるために開く、同じオリジンのページ。ログアウトや削除のような操作を起こしかねないリンクは開かない。 */
 function sameSiteLinks(links: { name: string; url: string | null; urlFrom?: UrlFrom; ignoredByAssistiveTech: boolean; inNavigation?: boolean }[], here: string): string[] {
@@ -1089,7 +1112,7 @@ function sameSiteLinks(links: { name: string; url: string | null; urlFrom?: UrlF
   for (const link of links) {
     if (urls.length >= 4) break;
     // 押して確かめた行き先は使わない。リンクを押すのは 2.4.4 と 2.4.9 の材料を集めるときだけなので、ほかの材料がそれに左右されないようにする。
-    if (!link.url || link.urlFrom === "click-probe" || link.ignoredByAssistiveTech || RISKY_NAME.test(link.name) || RISKY_NAME.test(link.url)) continue;
+    if (!link.url || link.urlFrom === "click-probe" || link.ignoredByAssistiveTech || !mayOpenLink(link)) continue;
     const url = new URL(link.url);
     if (url.origin !== origin || !/^https?:$/.test(url.protocol) || link.url === here || urls.includes(link.url)) continue;
     urls.push(link.url);
@@ -1215,6 +1238,17 @@ function collectRaw(language: "ja" | "en") {
     clean(el.querySelector(":scope > title")?.textContent) ||
     clean(el.getAttribute("title"));
   /**
+   * aria-label か aria-labelledby で名前を付けた要素か。
+   * WAI-ARIA 1.2 の「Presentational Roles Conflict Resolution」により、こうした画像は role が presentation や none でも装飾にならず、名前が伝わる。
+   * 画像の一覧と、リンクやボタンの名前の見積もりで、同じ判定を使う。
+   * followReferences が false のときは、参照先の文字を読まず、参照先があるかだけを見る。参照をたどり続けないようにするため。
+   */
+  const namedByAria = (el: Element, followReferences = true): boolean =>
+    clean(el.getAttribute("aria-label")) !== "" ||
+    (followReferences
+      ? referencedText(el, "aria-labelledby") !== ""
+      : (el.getAttribute("aria-labelledby") ?? "").split(/\s+/).some((id) => id !== "" && document.getElementById(id) !== null));
+  /**
    * 要素の中身を文字にする。画像は、その代替テキストに置き換える。代替テキストのない画像と、装飾の画像は、何も足さない。
    * - images: false なら、画像を数えず、文字だけを集める。
    * - forAssistiveTech: true なら、aria-hidden で隠された部分を除く。
@@ -1248,7 +1282,9 @@ function collectRaw(language: "ja" | "en") {
         if (invisible(node)) return;
         if (options.images === false || (options.shownOnly && !options.shownOnly(node))) return;
         const role = node.getAttribute("role");
-        const name = hiddenFromAssistiveTech || role === "presentation" || role === "none" ? "" : imageName(node, options.followReferences !== false);
+        const follow = options.followReferences !== false;
+        const presentational = (role === "presentation" || role === "none") && !namedByAria(node, follow);
+        const name = hiddenFromAssistiveTech || presentational ? "" : imageName(node, follow);
         if (count) {
           count.images++;
           if (!name) count.withoutTextAlternative++;
@@ -1309,8 +1345,7 @@ function collectRaw(language: "ja" | "en") {
       const tag = el.tagName.toLowerCase();
       // alt が空でも、role が presentation や none でも、aria-label や aria-labelledby で名前を付けた画像は、装飾にならない。
       // WAI-ARIA 1.2 の「Presentational Roles Conflict Resolution」により、ブラウザはグローバルな ARIA 属性のある要素を、装飾として扱わないため。
-      const namedByAria = clean(el.getAttribute("aria-label")) !== "" || referencedText(el, "aria-labelledby") !== "";
-      const decorative = !namedByAria && (role === "presentation" || role === "none" || el.getAttribute("alt") === "");
+      const decorative = !namedByAria(el) && (role === "presentation" || role === "none" || el.getAttribute("alt") === "");
       const exposure =
         el.closest("[aria-hidden='true']") !== null
           ? "hidden"

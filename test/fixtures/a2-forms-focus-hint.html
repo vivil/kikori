@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Join</title>
+<style>
+.hint { display: none; }
+input:focus + .hint { display: block; position: absolute; top: 0; right: 0; margin: 0; }
+.tip { display: none; }
+button:hover .tip { display: inline; }
+.error { visibility: hidden; color: #b00020; }
+form.submitted input:invalid ~ .error { visibility: visible; }
+</style>
+</head>
+<body>
+<main>
+<h1>Join</h1>
+<form id="join" novalidate>
+  <div><label for="nick">Nickname</label> <input id="nick" type="text" required pattern="[a-z]{3,}" aria-describedby="nick-error"><p class="hint">Use at least three small letters</p><p class="error" id="nick-error">Enter a nickname of three or more small letters</p></div>
+  <button>Join <span class="tip">now and get news</span></button>
+</form>
+</main>
+<script>
+  document.getElementById("join").addEventListener("submit", (event) => {
+    event.preventDefault();
+    const form = event.currentTarget;
+    form.classList.add("submitted");
+    const input = document.getElementById("nick");
+    if (!input.checkValidity()) {
+      input.setAttribute("aria-invalid", "true");
+      input.focus();
+    }
+  });
+</script>
+</body>
+</html>
