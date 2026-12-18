@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Ten small dots that change several times a second</title>
+<style>
+  /* Each dot is 30 x 30 px and changes from black to white five times within its one-second cycle. */
+  @keyframes pulse { 0%, 19% { background: #000; } 20%, 39% { background: #fff; } 40%, 59% { background: #000; } 60%, 79% { background: #fff; } 80%, 100% { background: #000; } }
+  .dot { display: inline-block; width: 30px; height: 30px; margin: 4px; animation: pulse 1s infinite; }
+</style>
+</head>
+<body>
+<main>
+<h1>Dots</h1>
+<div class="dot" id="d0"></div>
+<div class="dot" id="d1"></div>
+<div class="dot" id="d2"></div>
+<div class="dot" id="d3"></div>
+<div class="dot" id="d4"></div>
+<div class="dot" id="d5"></div>
+<div class="dot" id="d6"></div>
+<div class="dot" id="d7"></div>
+<div class="dot" id="d8"></div>
+<div class="dot" id="d9"></div>
+</main>
+</body>
+</html>

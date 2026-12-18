@@ -149,3 +149,34 @@ test("F54 の探索が失敗したか、処理を読めなかったときは、2
   assert.equal(pointerSearchCoverage({}, { complete: false }).keyboardChecked, false);
   assert.deepEqual(pointerSearchCoverage({}, { complete: true }), { keyboardChecked: true, notes: [] });
 });
+
+// --- 呼び出し側の変更 2: 上限で測らなかった閃光と、測れなかった閃光 ---
+
+test("2.3.1: 上限で測らなかった明滅を要確認にし、2.3.1 を確かめたことにしない", async () => {
+  const result = await checkInteraction({ url: fixture("a5h-flash-many.html") });
+  const skipped = of(result, "2.3.1").filter((f) => f.details?.measured === false);
+  assert.deepEqual(brief(skipped), ["review #d8", "review #d9"]);
+  assert.equal(skipped[0]?.details?.cycleMs, 1000);
+  assert.ok(!result.checked.includes("2.3.1"));
+  assert.match(notes(result), /2\.3\.1: 測る数の上限 \(8 個\) を超えた 2 個の明滅は、測っていません/);
+});
+
+test("2.3.1: 宣言されたアニメーションを測れなかったときは、2.3.1 を確かめたことにせず、補足に書く", async () => {
+  const result = await checkInteraction({ url: fixture("a5h-flash-broken.html") });
+  assert.ok(!result.checked.includes("2.3.1"));
+  assert.match(notes(result), /宣言されたアニメーションの明滅を測る途中で失敗した/);
+});
+
+test("2.3.1: 表示領域の全体を撮って測った明滅は、そのことを伝える要確認にする", async () => {
+  const result = await checkInteraction({ url: fixture("a5h-flash-glow.html") });
+  const glow = of(result, "2.3.1").filter((f) => f.selector === "#dot");
+  assert.deepEqual(brief(glow), ["review #dot"]);
+  assert.match(glow[0]!.message, /表示領域の全体を撮って測りました/);
+  assert.equal(glow[0]?.details?.wholeViewport, true);
+});
+
+test("2.3.1: shadow root の中の canvas も、明滅しうるものとして判断待ちにする", async () => {
+  const result = await checkInteraction({ url: fixture("a5h-flash-shadow-canvas.html") });
+  assert.ok((result.needsJudgment ?? []).includes("2.3.1"));
+  assert.ok(!result.checked.includes("2.3.1"));
+});

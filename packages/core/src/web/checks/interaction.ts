@@ -55,7 +55,6 @@ type BoundaryDoubt = "inactive" | "content" | "label" | "wrapper" | "ua-default"
 
 interface StaticReport {
   lowContrastControls: (ElementInfo & { ratio: number; boundary: string; background: string; doubts: BoundaryDoubt[] })[];
-  fastAnimations: (ElementInfo & { periodMs: number })[];
   hasFlashingMedia: boolean;
   liveRegions: number;
   statusCandidates: ElementInfo[];
@@ -267,6 +266,7 @@ export async function checkInteraction(options: InteractionOptions): Promise<Che
         luminanceSwing: flash.luminanceSwing,
         saturatedRed: flash.saturatedRed,
         ...(flash.reducedBy !== undefined ? { reducedBy: flash.reducedBy } : {}),
+        ...(flash.wholeViewport ? { wholeViewport: true } : {}),
       };
       findings.push({
         sc: SC.threeFlashes,
@@ -284,6 +284,12 @@ export async function checkInteraction(options: InteractionOptions): Promise<Che
                   `1 秒に ${flash.flashesPerSecond} 回の明滅が、${flash.areaPx} 平方ピクセルの範囲で起きています。要素が大きいので、画面のコマを縦横とも ${flash.reducedBy} 倍に縮めて測りました。縮めると細かい部分の明暗が平均されて精度が下がるため、不適合としては報告していません。面積と明るさの差を確認してください。`,
                   `An area of ${flash.areaPx} square pixels flashes ${flash.flashesPerSecond} times a second. The element is large, so its frames were measured reduced ${flash.reducedBy} times in each direction. Reducing averages out the light and dark of small details and lowers the precision, so this is not reported as a failure. Check the area and the difference in brightness.`,
                 )
+              : flash.verdict === "review" && flash.wholeViewport
+              ? // 影や outline、擬似要素のように要素の枠の外に描く明滅は、表示領域の全体を撮って測る。ほかの部分の変化も写りうるので、不適合とは言い切らない。
+                tr(
+                  `1 秒に ${flash.flashesPerSecond} 回の明滅が、${flash.areaPx} 平方ピクセルの範囲で起きています。この要素の明滅は枠の外 (影、輪郭線、擬似要素など) にも描かれるので、表示領域の全体を撮って測りました。ほかの部分の変化も写りうるため、不適合としては報告していません。明滅している範囲、面積、明るさの差を確認してください。`,
+                  `An area of ${flash.areaPx} square pixels flashes ${flash.flashesPerSecond} times a second. This element's flashing is also drawn outside its box (a shadow, an outline or a pseudo-element), so the whole viewport was captured to measure it. Other changes on screen may have been captured too, so this is not reported as a failure. Check what flashes, its area and the difference in brightness.`,
+                )
               : flash.verdict === "review"
               ? tr(
                   `1 秒に ${flash.flashesPerSecond} 回の明滅が、${flash.areaPx} 平方ピクセルの範囲で起きています。閾値のあたりなので、面積と明るさの差を確認してください。`,
@@ -296,18 +302,37 @@ export async function checkInteraction(options: InteractionOptions): Promise<Che
         details: measured,
       });
     }
-    // 測った要素は、上の結果に従う。数の上限で測らなかったものは、これまでどおり要確認にする。
-    const measuredSelectors = new Set(flashes.map((flash) => flash.selector));
-    const unmeasured = report.fastAnimations.filter((each) => !measuredSelectors.has(each.selector));
-    if (unmeasured.length > MAX_REPORTED) cutNote("2.3.1", "測っていない、色や透明度の速い繰り返し", "fast repeating changes of color or opacity that were not measured");
-    for (const animation of unmeasured.slice(0, MAX_REPORTED)) {
+    // 測る数の上限で測らなかった明滅は、閃光にあたるかが分からないので、要確認にする。
+    const skippedFlashes = measuredFlashes?.skipped ?? [];
+    if (skippedFlashes.length > 0) {
+      notes.push(
+        tr(
+          `2.3.1: 測る数の上限 (${flashes.length} 個) を超えた ${skippedFlashes.length} 個の明滅は、測っていません。明滅しうる面積の広いものから測りました。測っていないものは要確認にし、2.3.1 は確かめたことにしていません。`,
+          `2.3.1: ${skippedFlashes.length} flashing elements beyond the limit of ${flashes.length} measured were not measured. The ones that may flash over the largest areas were measured first. Those not measured are review items, and 2.3.1 is not counted as checked.`,
+        ),
+      );
+    }
+    if (skippedFlashes.length > MAX_REPORTED) cutNote("2.3.1", "測っていない、色や透明度の繰り返し", "repeating changes of color or opacity that were not measured");
+    for (const each of skippedFlashes.slice(0, MAX_REPORTED)) {
       findings.push({
         sc: SC.threeFlashes,
         severity: "review",
-        selector: animation.selector,
-        message: tr(`色や透明度が ${Math.round(animation.periodMs)} ミリ秒の周期で繰り返し変わります。1 秒に 3 回を超える閃光にあたらないか、面積と明るさの差を確認してください。`, `Color or opacity changes repeatedly every ${Math.round(animation.periodMs)} ms. Check its area and brightness difference to make sure it is not a flash occurring more than three times a second.`),
-        details: { periodMs: Math.round(animation.periodMs) },
+        selector: each.selector,
+        message: tr(
+          `色や透明度が ${Math.round(each.cycleMs)} ミリ秒の周期で繰り返し変わりますが、測る数の上限を超えたので測っていません。1 秒に 3 回を超える閃光にあたらないか、面積と明るさの差を確認してください。`,
+          `Color or opacity changes repeatedly every ${Math.round(each.cycleMs)} ms, but it was not measured because the limit on measured elements was reached. Check its area and brightness difference to make sure it is not a flash occurring more than three times a second.`,
+        ),
+        details: { cycleMs: Math.round(each.cycleMs), measured: false },
       });
+    }
+    const declaredUnmeasured = measuredFlashes === null || measuredFlashes.declaredFailed;
+    if (declaredUnmeasured) {
+      notes.push(
+        tr(
+          "2.3.1: 宣言されたアニメーションの明滅を測る途中で失敗したため、CSS などで宣言された明滅は測っていません。そのため、2.3.1 は確かめたことにしていません。",
+          "2.3.1: Measuring declared animations failed partway, so flashing declared in CSS and the like was not measured. So 2.3.1 is not counted as checked.",
+        ),
+      );
     }
     if (sampledFlash && sampledFlash.verdict !== "below") {
       const failed = sampledFlash.verdict === "fail";
@@ -335,7 +360,7 @@ export async function checkInteraction(options: InteractionOptions): Promise<Che
     // https://www.w3.org/WAI/WCAG22/Understanding/three-flashes-or-below-threshold.html
     const scriptsUnmeasured = report.hasScripts && sampledFlash === null;
     if (report.hasFlashingMedia) needsJudgment.push("2.3.1");
-    else if (!scriptsUnmeasured) checked.push("2.3.1");
+    else if (!scriptsUnmeasured && !declaredUnmeasured && skippedFlashes.length === 0) checked.push("2.3.1");
 
     // フォームは、iframe や frame の中、閉じた shadow root の中にもありうる。その中は調べないので、フォームの達成基準を該当しないとは言わない。
     // 開いた shadow root の中の欄は数えるが、値を変えて試さず、認知機能のテストも探さないので、確かめたとも言わない。
@@ -2485,21 +2510,6 @@ function collectStatic(): StaticReport {
     }
   }
 
-  const fastAnimations: StaticReport["fastAnimations"] = [];
-  const FLASHING = ["opacity", "visibility", "backgroundColor", "color", "filter"];
-  for (const animation of document.getAnimations()) {
-    const effect = animation.effect;
-    if (animation.playState !== "running" || !(effect instanceof KeyframeEffect) || !effect.target) continue;
-    const timing = effect.getComputedTiming();
-    const period = Number(timing.duration);
-    const repeats = timing.iterations === Infinity || Number(timing.iterations) >= 3;
-    if (!repeats || !(period > 0) || period >= 334) continue;
-    if (!effect.getKeyframes().some((frame) => FLASHING.some((prop) => prop in frame))) continue;
-    // 明滅する要素は、調べた瞬間に透明なことがある。透明かどうかではなく、場所を占めているかで決める。
-    const box = effect.target.getBoundingClientRect();
-    if (box.width > 0 && box.height > 0 && getComputedStyle(effect.target).display !== "none") fastAnimations.push({ ...kikori.describe(effect.target), periodMs: period });
-  }
-
   // --- 3.3.8 / 3.3.9: 認知機能のテストの候補 ---
   // 認知機能のテストは、覚える、書き写す、計算する、パズルを解くといった作業を指す。
   // 氏名、メールアドレス、電話番号を入れることは、認知機能のテストに数えない。
@@ -2732,8 +2742,8 @@ function collectStatic(): StaticReport {
 
   return {
     lowContrastControls,
-    fastAnimations,
-    hasFlashingMedia: document.querySelector("video, canvas, img[src$='.gif' i], img[src*='.gif?' i]") !== null,
+    // 動画、canvas、GIF は、開いた shadow root の中にあっても明滅しうる。
+    hasFlashingMedia: [document, ...shadowRoots].some((root) => root.querySelector("video, canvas, img[src$='.gif' i], img[src*='.gif?' i]") !== null),
     liveRegions: document.querySelectorAll(LIVE).length,
     statusCandidates,
     hasScriptsOrForms: document.scripts.length > 0 || document.querySelector("form, input, select, textarea") !== null,
