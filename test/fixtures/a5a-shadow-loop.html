@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Loop through the second of two components</title>
+<style>a:focus, button:focus { outline: 3px solid #000; }</style>
+</head>
+<body>
+<!-- Two components each hold a button in their shadow root, so both buttons have the selector "button".
+     Tab on the light button after them sends focus back to the second component's button, so focus cycles between two elements. -->
+<p><a id="start" href="#s">Start</a></p>
+<x-b n="1"></x-b>
+<x-b id="second" n="2"></x-b>
+<button id="back" type="button">Back</button>
+<p><a href="#after">After</a></p>
+<script>
+  customElements.define("x-b", class extends HTMLElement {
+    constructor() {
+      super();
+      this.attachShadow({ mode: "open" }).innerHTML = '<style>button:focus { outline: 3px solid #000; }</style><button type="button">Part ' + this.getAttribute("n") + "</button>";
+    }
+  });
+  document.getElementById("back").addEventListener("keydown", (event) => {
+    if (event.key !== "Tab" || event.shiftKey) return;
+    event.preventDefault();
+    document.getElementById("second").shadowRoot.querySelector("button").focus();
+  });
+</script>
+</body>
+</html>

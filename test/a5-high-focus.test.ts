@@ -117,3 +117,11 @@ test("H-28: Tab を押すたびにフォーカスを受けた要素が取り除�
   assert.deepEqual(result.unexamined?.map((u) => u.id), ["2.1.1", "2.4.3", "2.4.7", "2.4.11", "2.4.12", "2.4.13", "3.2.1"]);
   assert.ok(result.notes?.some((note) => note.includes("取り除かれた")));
 });
+
+test("M-02: 同じセレクターを持つ Shadow DOM の部品でも、巡回の始まりを要素で見分ける", async () => {
+  const result = await checkKeyboardFocus({ url: fixture("a5a-shadow-loop.html") });
+  const traps = result.findings.filter((f) => f.sc.id === "2.1.2");
+  assert.equal(traps.length, 1);
+  // 巡るのは、2 つ目の部品のボタンと、その後ろのボタンの 2 つ。1 つ目の部品のボタンは含まない。
+  assert.deepEqual(traps[0]?.details?.loop, ["button", "#back"]);
+});

@@ -454,7 +454,8 @@ export async function checkKeyboardFocus(options: FocusOptions): Promise<CheckRe
             /** モーダルの中を巡っていて、検査が押したキーでモーダルが閉じたか。閉じたなら、ページの残りの走査を続ける。 */
             let closed = false;
             const canClose = modalsClosed < MAX_MODAL_CLOSES;
-            if (sequence[0]?.selector === state.info.selector) {
+            // 要素は、セレクターではなく番号で見分ける。Shadow DOM の中の要素は、別の要素でも同じセレクターになることがある。
+            if (indexes[0] === state.index) {
               // ブラウザは、最後の要素の次で一度フォーカスを文書の外へ出す (上の kind: "none")。そこを通らずに最初の要素へ戻ったのは、ページが戻したからである。
               // Tab で止まるはずの要素がまだ残っていれば、一巡ではなく、最初の要素を含む領域にフォーカスが閉じ込められている。
               const unreached = await page.evaluate(unreachedTabStops).catch(() => [] as string[]);
@@ -473,7 +474,7 @@ export async function checkKeyboardFocus(options: FocusOptions): Promise<CheckRe
                 stoppedAt(state.info.selector);
               }
             } else {
-              const loopStart = sequence.findIndex((s) => s.selector === state.info.selector);
+              const loopStart = indexes.indexOf(state.index);
               const loop = indexes.slice(loopStart);
               const modal = await modalFinding(page, state.info.selector, loop, sequence.slice(loopStart).map((s) => s.selector), canClose);
               if (modal === "closed") closed = true;
