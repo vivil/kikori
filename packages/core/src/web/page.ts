@@ -596,10 +596,10 @@ declare global {
 }
 
 /**
- * 移動の原因を知るために、検査が window に置くイベントの処理。ページに登録された処理を数えるときは、これを除く。
+ * 移動の原因を知るためと、ほかのウィンドウへの送信を見張るために、検査が置くイベントの処理。ページに登録された処理を数えるときは、これを除く。
  * Chromium が返す処理の中身は、関数の定義で始まる。
  */
-export const OWN_LISTENER = /^function kikoriHoldWatch\(/;
+export const OWN_LISTENER = /^function kikori(HoldWatch|WindowGuard|WindowGuardLate)\(/;
 
 type HeldInPage = Omit<NavigationAttempt, "held"> & { held: boolean };
 
@@ -956,6 +956,212 @@ function removeUnroutedApis(): void {
 }
 
 /**
+ * ほかのウィンドウへ、ページが書き込みの要求 (POST) を送れないようにする。すべてのフレームで、ページのスクリプトより先に動く。
+ * 名前の付いたウィンドウがすでにあると、そこへ送ったフォームは、Playwright がそのウィンドウの要求を確かめ始める前に送られることがある。
+ * その要求は、どの route も通らないので、holdNavigations の blockWrites と freezeNetwork をすり抜けてサーバーに届く。
+ * そこで、window.open() (3 つの引数の document.open() も同じ) は、名前のない、開いた側から触れないウィンドウ (noopener) を開き、null を返す。
+ * 開いたウィンドウは、これまでどおり新しいウィンドウとして記録される。この文書、祖先、iframe を指す呼び出しは、そのまま通す。
+ * GET 以外のフォームの送信で、行き先がこの文書、祖先、iframe のどれでもないものは、新しいウィンドウ (_blank) へ送り直す。
+ * 新しいウィンドウの最初の読み込みは、openAndRun の route で止まる。ただし、ページが window.open() でその名前のウィンドウを開いていたときは、
+ * 本来はそのウィンドウへ送られる送信なので、新しいウィンドウは開かずに、送信をやめる。
+ * ページのスクリプトが、あとから組み込みの関数を書き換えても効くよう、使う関数は、ここで先に取っておく。
+ */
+function guardOtherWindows(): void {
+  const apply = Reflect.apply;
+  const defineProperty = Object.defineProperty;
+  const getter = (proto: object, name: string): ((this: unknown) => unknown) | undefined => Object.getOwnPropertyDescriptor(proto, name)?.get as ((this: unknown) => unknown) | undefined;
+  const open = window.open;
+  const documentOpen = Document.prototype.open;
+  const submit = HTMLFormElement.prototype.submit;
+  const preventDefault = Event.prototype.preventDefault;
+  const getAttribute = Element.prototype.getAttribute;
+  const hasAttribute = Element.prototype.hasAttribute;
+  const setAttribute = Element.prototype.setAttribute;
+  const removeAttribute = Element.prototype.removeAttribute;
+  const querySelector = Document.prototype.querySelector;
+  const querySelectorAll = Document.prototype.querySelectorAll;
+  const localName = getter(Element.prototype, "localName")!;
+  const ownerDocument = getter(Node.prototype, "ownerDocument")!;
+  const windowName = getter(Window.prototype, "name") ?? getter(window, "name");
+  const parentOf = getter(Window.prototype, "parent") ?? getter(window, "parent");
+  const frameWindow = getter(HTMLIFrameElement.prototype, "contentWindow")!;
+  const frameSetWindow = getter(HTMLFrameElement.prototype, "contentWindow")!;
+  const objectWindow = getter(HTMLObjectElement.prototype, "contentWindow")!;
+  const submitterOf = getter(SubmitEvent.prototype, "submitter")!;
+  const cancelable = getter(Event.prototype, "cancelable")!;
+  const later = window.setTimeout;
+  const test = RegExp.prototype.test;
+  const KEYWORD = /^_(self|parent|top)$/i;
+  /** ページが window.open() で開こうとした、名前の付いたウィンドウ */
+  const openedNames = new Set<string>();
+  const READ = /^(get|dialog)$/i;
+  /** ウィンドウの名前。読めない (別のオリジン) ときは null。 */
+  const nameOf = (win: unknown): string | null => {
+    try {
+      return windowName ? String(apply(windowName, win, [])) : null;
+    } catch {
+      return null;
+    }
+  };
+  /** この文書の中のフレーム (iframe、frame、object) のどれかの名前か。同じオリジンのものは、その中のフレームも見る。 */
+  const inFrames = (doc: Document, name: string, depth: number): boolean => {
+    if (depth > 10) return false;
+    for (const el of Array.from(apply(querySelectorAll, doc, ["iframe, frame, object"]) as NodeListOf<Element>)) {
+      const tag = apply(localName, el, []);
+      let win: unknown = null;
+      try {
+        win = apply(tag === "iframe" ? frameWindow : tag === "frame" ? frameSetWindow : objectWindow, el, []);
+      } catch {
+        win = null;
+      }
+      if (!win) continue;
+      // 名前は、要素の name 属性ではなく、そのウィンドウの名前で決まる。名前を読めない、別のオリジンのフレームは、数えない。
+      if (nameOf(win) === name) return true;
+      let inner: Document | null = null;
+      try {
+        inner = (win as Window).document;
+      } catch {
+        inner = null;
+      }
+      if (inner && inFrames(inner, name, depth + 1)) return true;
+    }
+    return false;
+  };
+  /** 行き先の名前が、この文書、その祖先、この文書の中のフレームを指すか (HTML の、閲覧の文脈を名前で選ぶ規則)。 */
+  const isOwn = (name: string): boolean => {
+    if (name === "" || apply(test, KEYWORD, [name])) return true;
+    let win: unknown = window;
+    for (let depth = 0; depth < 20 && win; depth++) {
+      if (nameOf(win) === name) return true;
+      let parent: unknown = null;
+      try {
+        parent = parentOf ? apply(parentOf, win, []) : null;
+      } catch {
+        parent = null;
+      }
+      if (parent === win) break;
+      win = parent;
+    }
+    return inFrames(document, name, 0);
+  };
+  const attribute = (el: Element | null | undefined, name: string): string | null => (el && apply(hasAttribute, el, [name]) ? (apply(getAttribute, el, [name]) as string) : null);
+  /** 送信の行き先の名前。送信ボタンの formtarget、フォームの target、文書の base の target の順に決まる。 */
+  const targetOf = (form: HTMLFormElement, submitter: Element | null): string => {
+    const own = attribute(submitter, "formtarget") ?? attribute(form, "target");
+    if (own !== null) return own;
+    const base = apply(querySelector, apply(ownerDocument, form, []), ["base[target]"]) as Element | null;
+    return attribute(base, "target") ?? "";
+  };
+  /** 行き先を新しいウィンドウに替えるべき送信か。読むだけの送信 (GET) と、自分の文書の中への送信は替えない。 */
+  const elsewhere = (form: HTMLFormElement, submitter: Element | null): boolean => {
+    const method = attribute(submitter, "formmethod") ?? attribute(form, "method");
+    if (method === null || apply(test, READ, [method])) return false;
+    return !isOwn(targetOf(form, submitter));
+  };
+  /** フォームを、新しいウィンドウへ送る。送信ボタンの formaction などはフォームに移し、送ったあとで元に戻す。 */
+  const sendToNewWindow = (form: HTMLFormElement, submitter: Element | null): void => {
+    if (openedNames.has(targetOf(form, submitter))) return;
+    const saved: [string, string | null][] = [];
+    const put = (name: string, value: string | null): void => {
+      if (value === null) return;
+      saved.push([name, attribute(form, name)]);
+      apply(setAttribute, form, [name, value]);
+    };
+    put("target", "_blank");
+    put("action", attribute(submitter, "formaction"));
+    put("method", attribute(submitter, "formmethod"));
+    put("enctype", attribute(submitter, "formenctype"));
+    try {
+      apply(submit, form, []);
+    } finally {
+      for (const [name, value] of saved.reverse()) {
+        if (value === null) apply(removeAttribute, form, [name]);
+        else apply(setAttribute, form, [name, value]);
+      }
+    }
+  };
+
+  const guardedOpen = function (this: unknown, url?: string | URL, target?: string, features?: string): WindowProxy | null {
+    const name = target === undefined ? "" : String(target);
+    if (name !== "" && name.toLowerCase() !== "_blank" && isOwn(name)) return apply(open, this ?? window, [url, target, features]) as WindowProxy | null;
+    if (name !== "" && name.toLowerCase() !== "_blank") openedNames.add(name);
+    apply(open, window, [url === undefined ? "" : url, "_blank", "noopener"]);
+    return null;
+  };
+  defineProperty(window, "open", { value: guardedOpen, writable: true, configurable: true, enumerable: true });
+  // 引数が 3 つの document.open() は、window.open() と同じ働きをする (HTML の仕様)。
+  Document.prototype.open = function (this: Document, ...args: unknown[]): Document | WindowProxy | null {
+    if (args.length >= 3) return apply(guardedOpen, window, args);
+    return apply(documentOpen, this, args) as Document;
+  } as typeof Document.prototype.open;
+  HTMLFormElement.prototype.submit = function (this: HTMLFormElement): void {
+    if (elsewhere(this, null)) return sendToNewWindow(this, null);
+    return apply(submit, this, []) as void;
+  };
+  // requestSubmit() と送信ボタンは、submit イベントを送る。ページの処理より先に、捕捉の段階で受け、ページの処理のあとの泡立ちの段階でも見直す。
+  // 送信は取り消し、ページが自分で取り消さなかったときだけ、新しいウィンドウへ送り直す。
+  // ページのスクリプトからは、ページが取り消したかどうかだけが見えるようにする。
+  const handled = new WeakSet<Event>();
+  const prevented = getter(Event.prototype, "defaultPrevented")!;
+  /** late は、ページの処理のあと (泡立ちの段階) に見直すとき。ページが送信の処理の中で、行き先や method を書き換えることがあるため。 */
+  const onSubmit = (event: Event, late = false): void => {
+    if (handled.has(event)) return;
+    // 見直すときは、ページが自分で取り消した送信には、手を出さない。
+    if (late && apply(prevented, event, [])) return;
+    const form = event.target as HTMLFormElement;
+    let submitter: Element | null = null;
+    try {
+      if (apply(localName, form, []) !== "form") return;
+      submitter = (apply(submitterOf, event, []) as Element | null) ?? null;
+    } catch {
+      return;
+    }
+    if (!elsewhere(form, submitter)) return;
+    handled.add(event);
+    apply(preventDefault, event, []);
+    let cancelled = false;
+    const cancel = (): void => {
+      if (apply(cancelable, event, [])) cancelled = true;
+    };
+    defineProperty(event, "preventDefault", { value: cancel, configurable: true });
+    defineProperty(event, "defaultPrevented", { get: () => cancelled, configurable: true });
+    defineProperty(event, "returnValue", { get: () => !cancelled, set: (value: unknown) => (value === false ? cancel() : undefined), configurable: true });
+    apply(later, window, [() => (cancelled ? undefined : sendToNewWindow(form, submitter)), 0]);
+  };
+  // 処理の名前は OWN_LISTENER に合わせる。ページの処理を読む検査 (listeners.ts) が、これらを除けるように。
+  function kikoriWindowGuard(event: Event): void {
+    onSubmit(event);
+  }
+  function kikoriWindowGuardLate(event: Event): void {
+    onSubmit(event, true);
+  }
+  const addEventListener = EventTarget.prototype.addEventListener;
+  const rootNode = Node.prototype.getRootNode;
+  const hooked = new WeakSet<object>();
+  /** submit イベントは shadow root の外へ出ない (composed でない) ので、shadow root にも同じ見張りを置く。 */
+  const watch = (root: object): void => {
+    if (hooked.has(root)) return;
+    hooked.add(root);
+    apply(addEventListener, root, ["submit", kikoriWindowGuard, true]);
+    // 泡立ちの段階でも見直す。ページの処理が伝わりを止めると、ここには届かない。
+    apply(addEventListener, root, ["submit", kikoriWindowGuardLate, false]);
+  };
+  watch(window);
+  const attachShadow = Element.prototype.attachShadow;
+  Element.prototype.attachShadow = function (this: Element, init: ShadowRootInit): ShadowRoot {
+    const root = apply(attachShadow, this, [init]) as ShadowRoot;
+    watch(root);
+    return root;
+  };
+  // HTML に書いた shadow root (shadowrootmode) は attachShadow を通らない。requestSubmit() で送るときは、その場で見張りを置く。
+  const requestSubmit = HTMLFormElement.prototype.requestSubmit;
+  HTMLFormElement.prototype.requestSubmit = function (this: HTMLFormElement, submitter?: HTMLElement | null): void {
+    watch(apply(rootNode, this, []) as object);
+    return apply(requestSubmit, this, submitter === undefined ? [] : [submitter]) as void;
+  };
+}
+
+/**
  * ページを開いて検査関数を実行する。呼び出しごとにブラウザを開いて閉じるので、
  * 検査どうしが Cookie やフォーカス状態を引き継ぐことはない。
  */
@@ -1022,6 +1228,7 @@ async function openAndRun<T>(
       ...(storageState ? { storageState } : {}),
     });
     await context.addInitScript(removeUnroutedApis);
+    await context.addInitScript(guardOtherWindows);
     // 時間の上限を過ぎたら、ブラウザの文脈を閉じて、検査を止める。止まっていた問い合わせは、閉じたことで失敗して返る。
     // 上限は、ブラウザを開く前から数えている。この中で開くページと同じ時刻に終わるよう、残りの時間で見張る。
     const closing = context;
@@ -1135,6 +1342,15 @@ async function openAndRun<T>(
       // 通信を凍結している間は、ここに届いた要求をすべて止める。iframe の読み込みも、
       // 新しく開いたウィンドウからの要求も含む。
       if (frozen.has(page)) return route.abort("blockedbyclient");
+      // 新しく開いたウィンドウの中身は検査しないので、そのウィンドウからの要求は、どれも送らない。
+      // 検査しているページのものと分かる要求だけを、下で確かめて通す。frame() が例外を投げるものは、下で扱う。
+      let owner: Page | null = null;
+      try {
+        owner = request.frame().page();
+      } catch {
+        owner = null;
+      }
+      if (owner !== null && owner !== page) return route.abort("blockedbyclient");
       if (!request.isNavigationRequest()) {
         if (resourceAllowed(target)) return route.fallback();
         blockedResources.add(
