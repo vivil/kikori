@@ -93,7 +93,13 @@ export class TimeBudgetError extends CheckTimeoutError {
 }
 
 /** いま実行している検査の全体に許した時間。endsAt はその終わりの時刻、ms は長さ。 */
-const sharedDeadline = new AsyncLocalStorage<{ endsAt: number; ms: number }>();
+interface Deadline {
+  endsAt: number;
+  ms: number;
+  /** 外側の上限。内側の上限を早めたときは、外側も同じ時刻までに早める。 */
+  outer?: Deadline;
+}
+const sharedDeadline = new AsyncLocalStorage<Deadline>();
 
 /**
  * この中で開くページすべてに、合わせて ms ミリ秒の上限を設ける。
@@ -104,7 +110,23 @@ export function withDeadline<T>(ms: number, run: () => Promise<T>): Promise<T> {
   const outer = sharedDeadline.getStore();
   const endsAt = Date.now() + ms;
   if (outer && outer.endsAt <= endsAt) return run();
-  return sharedDeadline.run({ endsAt, ms }, run);
+  return sharedDeadline.run({ endsAt, ms, ...(outer ? { outer } : {}) }, run);
+}
+
+/**
+ * いまの上限 (外側の上限も含む) を、あとから早めるための手がかり。上限がなければ null。
+ * テストが、ページの読み込みの速さに頼らずに「ここで時間を使い切った」場面を作るために使う。
+ * endIn(ms) は、いまから ms ミリ秒後に上限を早める。いまより遅くはしない。すでに開いているページの見張りは、開いたときの上限のまま動く。
+ */
+export function currentDeadline(): { endIn(ms: number): void } | null {
+  const store = sharedDeadline.getStore();
+  if (!store) return null;
+  return {
+    endIn(ms: number): void {
+      const endsAt = Date.now() + ms;
+      for (let each: Deadline | undefined = store; each; each = each.outer) each.endsAt = Math.min(each.endsAt, endsAt);
+    },
+  };
 }
 
 /** 全体の上限までの残りの時間 (ミリ秒)。上限がなければ Infinity。 */

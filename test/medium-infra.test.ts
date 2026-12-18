@@ -1,29 +1,68 @@
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { createServer, type Server } from "node:http";
+import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { after, afterEach, test } from "node:test";
+import { after, afterEach, before, test } from "node:test";
 import { parseArgs } from "../src/config.js";
 import { judgeForms, probeForms, type FormsReport } from "../packages/core/src/web/forms.js";
-import { withDeadline } from "../packages/core/src/web/page.js";
+import { currentDeadline, withDeadline } from "../packages/core/src/web/page.js";
 import { readRecord } from "../packages/core/src/web/recordResources.js";
-import { getWebSettings, setWebSettings } from "../packages/core/src/web/settings.js";
+import { getWebSettings, LOOPBACK_HOSTS, setWebSettings } from "../packages/core/src/web/settings.js";
 import { collectSiteUrls } from "../packages/core/src/web/siteScope.js";
 import { judgeStates, probeStates, type StatesReport } from "../packages/core/src/web/states.js";
 
 // 基盤の不具合の修正: 1 回の呼び出しの時間の上限、起動時のオプションの読み方、trace をリソースとして出さないこと。
 
-const fixture = (name: string): string => new URL(`../../test/fixtures/${name}`, import.meta.url).href;
 const original = getWebSettings();
 afterEach(() => setWebSettings(original));
+
+// 時間の上限のテストは、ページの読み込みの速さに頼らない。fixture を配るサーバーが、決めた回数目の読み込みを受けたところで、
+// 呼び出しの上限を「いま」に早める。そのページは最後まで調べ、次に開くページから打ち切る。速い機械でも遅い機械でも、同じところで切れる。
+let server: Server;
+let base = "";
+/** 読み込みを受けるたびに呼ぶ。テストごとに差し替える。 */
+let onPage: (url: URL) => void = () => undefined;
+before(async () => {
+  server = createServer((req, res) => {
+    const url = new URL(req.url ?? "/", "http://localhost");
+    if (!/^\/md1-[a-z-]+\.html$/.test(url.pathname)) return void res.writeHead(404, { "content-type": "text/plain" }).end("missing");
+    onPage(url);
+    res.writeHead(200, { "content-type": "text/html; charset=utf-8" }).end(readFileSync(new URL(`../../test/fixtures${url.pathname}`, import.meta.url)));
+  });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+});
+after(() => new Promise<void>((resolve) => server.close(() => resolve())));
+
+/** 呼び出しの全体の上限を 1 分にして run を実行し、条件に合う読み込みが n 回目に来たところで、上限を使い切らせる。 */
+async function endingAt<T>(n: number, counts: (url: URL) => boolean, run: () => Promise<T>): Promise<T> {
+  setWebSettings({ ...original, allowedHosts: [...LOOPBACK_HOSTS] });
+  return withDeadline(60_000, async () => {
+    const deadline = currentDeadline()!;
+    let seen = 0;
+    onPage = (url) => {
+      if (counts(url) && ++seen === n) deadline.endIn(0);
+    };
+    try {
+      return await run();
+    } finally {
+      onPage = () => undefined;
+    }
+  });
+}
 
 type Cut<T> = { outOfTime?: { deadlineMs: number } & T };
 
 test("時間の上限: 部品ごとにページを開き直しても、上限は検査の全体で 1 つ。押さなかった部品を結果に書く", async () => {
-  // 部品は 6 個。1 つ押すたびに、ページを開いて 1.5 秒待つ。全体の上限の 5 秒では、全部は押せない。
-  const report = (await probeStates({ url: fixture("md1-states-six.html"), level: "AA", wcag: "2.2", waitMs: 1500, deadlineMs: 5000 })) as StatesReport & Cut<{ widgets: { selector: string }[] }>;
+  // 部品は 6 個。1 つ押すたびに、ページを開き直す。部品を探す読み込みと、2 個目の部品の読み込みのあとで、時間を使い切る。
+  // 読み込みの速さによらず、押すのは 2 個、時間で押さないのは 4 個になる。
+  const report = (await endingAt(3, (url) => url.search === "", () =>
+    probeStates({ url: `${base}/md1-states-six.html`, level: "AA", wcag: "2.2" }),
+  )) as StatesReport & Cut<{ widgets: { selector: string }[] }>;
   assert.ok(report.outOfTime, "時間を使い切って押さなかった部品が、結果にない");
-  assert.ok(report.outOfTime.widgets.length > 0);
+  assert.equal(report.outOfTime.widgets.length, 4);
   // 押した部品と、時間で押さなかった部品を合わせると、押す予定の 6 個になる。時間で打ち切ったものを「押せなかった」に数えない。
   assert.equal(report.states.length + report.outOfTime.widgets.length, 6);
   assert.ok(report.states.every((state) => state.outcome !== "could-not-press"), JSON.stringify(report.states.map((state) => state.outcome)));
@@ -35,8 +74,9 @@ test("時間の上限: 部品ごとにページを開き直しても、上限は
 });
 
 test("時間の上限: フォームの送信を試すたびにページを開き直しても、上限は検査の全体で 1 つ。試さなかった送信を結果に書く", async () => {
-  // フォームは 3 つ。空のままと形式の合わない値で、6 回試す。全体の上限の 6 秒では、全部は試せない。
-  const report = (await probeForms({ url: fixture("md1-forms-three.html"), waitMs: 1500, deadlineMs: 6000 })) as FormsReport & Cut<{ attempts: { form: string }[] }>;
+  // フォームは 3 つ。空のままと形式の合わない値で、6 回試す。3 回目の読み込みのあとで、時間を使い切る。
+  const report = (await endingAt(3, (url) => url.search === "", () => probeForms({ url: `${base}/md1-forms-three.html` }))) as FormsReport &
+    Cut<{ attempts: { form: string }[] }>;
   assert.equal(report.forms.length, 3);
   assert.ok(report.outOfTime, "時間を使い切って試さなかった送信が、結果にない");
   const tried = report.forms.reduce((sum, form) => sum + form.attempts.length, 0);
@@ -48,11 +88,12 @@ test("時間の上限: フォームの送信を試すたびにページを開き
 });
 
 test("時間の上限: リンクを集めるために開くページも、呼び出しの全体の上限で打ち切り、そのことを notes に書く", async () => {
-  // 起点のページのリンク先を 4 ページ開く。開くたびに 1.5 秒待つ。全体の上限の 3 秒では、全部は開けない。
-  const collected = await withDeadline(3000, () => collectSiteUrls({ url: fixture("md1-crawl.html"), sources: ["links"], depth: 2, waitMs: 1500 }));
+  // 起点のページのリンク先を 4 ページ開く。1 ページ目のリンク先を読み込んだところで、時間を使い切る。
+  const collected = await endingAt(1, (url) => url.search !== "", () => collectSiteUrls({ url: `${base}/md1-crawl.html`, sources: ["links"], depth: 2 }));
   // 候補は、起点のページのリンクから集めたもの。打ち切っても失わない。
   assert.equal(collected.candidates.length, 5);
-  assert.ok(collected.crawled < 5, `開いたページ: ${collected.crawled}`);
+  // 開いたのは、起点のページと 1 ページ目のリンク先だけ。
+  assert.equal(collected.crawled, 2, `開いたページ: ${collected.crawled}`);
   assert.ok(collected.notes.some((note) => note.includes("使い切った") && note.includes("ページは開いておらず")), collected.notes.join("\n"));
 });
 
