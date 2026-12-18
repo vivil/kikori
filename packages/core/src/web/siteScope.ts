@@ -417,8 +417,10 @@ async function collectWithin(options: CollectOptions): Promise<Collected> {
     if (queue.length > 0) notes.push(tr(`sitemap は ${MAX_SITEMAPS} つまで読みました。残りは読んでいません。`, `Up to ${MAX_SITEMAPS} sitemaps were read. The rest were not.`));
   }
 
-  let crawled = 0;
-  if (sources.includes("links")) {
+    let crawled = 0;
+    /** 1 ページのリンクを 2000 件で打ち切ったページの数 */
+    let linkCutPages = 0;
+    if (sources.includes("links")) {
     // ログイン状態のままリンクをたどると、ログアウトや削除のような操作のリンクを開きかねない。
     const loggedIn = getWebSettings().storageState !== null;
     const maxDepth = loggedIn ? Math.min(depth, 1) : depth;
@@ -463,7 +465,8 @@ async function collectWithin(options: CollectOptions): Promise<Collected> {
           return null;
         });
         if (!links) continue;
-        for (const link of links) {
+        if (links.truncated) linkCutPages++;
+        for (const link of links.links) {
           const candidate = add(link.href, "links", link.name);
           // 印の付いた URL は、リンクを集めるためには開かない。
           if (candidate && !candidate.caution && !candidate.disallowed && !opened.has(urlKey(candidate.url))) next.push(candidate.url);
@@ -488,6 +491,14 @@ async function collectWithin(options: CollectOptions): Promise<Collected> {
         ),
       );
     }
+    if (linkCutPages > 0) {
+      notes.push(
+        tr(
+          `${linkCutPages} ページで、リンクを ${MAX_LINKS_PER_PAGE} 件集めたところで打ち切りました。それ以降のリンク (開いた shadow root の中、SVG の a、area を含む) は集めていません。`,
+          `On ${linkCutPages} page(s), link collection stopped after ${MAX_LINKS_PER_PAGE} links. Links after that point, including ones in open shadow roots, SVG a elements and area elements, were not collected.`,
+        ),
+      );
+    }
   }
 
   if (truncated) {
@@ -496,15 +507,58 @@ async function collectWithin(options: CollectOptions): Promise<Collected> {
   return { start: cleanUrl(start.href) ?? start.href, candidates: [...found.values()], truncated, crawled, notes };
 }
 
-/** ブラウザ側で実行する。ページの中のリンクと、その名前を集める。 */
-function collectLinks(): { href: string; name: string }[] {
+/** 1 ページから集めるリンクの上限。超えた分は、打ち切った印と注記で伝える。 */
+const MAX_LINKS_PER_PAGE = 2000;
+
+/**
+ * ブラウザ側で実行する。ページの中のリンクと、その名前を集める。
+ * 開いた shadow root、image map の area、SVG の a (href は SVGAnimatedString の baseVal) も含める。
+ */
+function collectLinks(): { links: { href: string; name: string }[]; truncated: boolean } {
   const links: { href: string; name: string }[] = [];
-  for (const a of document.querySelectorAll<HTMLAnchorElement>("a[href]")) {
-    if (links.length >= 2000) break;
-    if (!/^(https?|file):$/.test(a.protocol) || a.hasAttribute("download")) continue;
-    // 空や空白だけの aria-label は、名前にならない (accname 1.2)。
-    const name = (a.getAttribute("aria-label")?.trim() || a.textContent || "").replace(/\s+/g, " ").trim().slice(0, 80);
-    links.push({ href: a.href, name });
-  }
-  return links;
+  let truncated = false;
+  const absolute = (raw: string): string | null => {
+    try {
+      const url = new URL(raw, document.baseURI);
+      return /^(https?|file):$/.test(url.protocol) ? url.href : null;
+    } catch {
+      return null;
+    }
+  };
+  const nameOf = (el: Element): string => (el.getAttribute("aria-label")?.trim() || el.getAttribute("alt") || el.textContent || "").replace(/\s+/g, " ").trim().slice(0, 80);
+  const push = (href: string | null, el: Element): void => {
+    if (links.length >= 2000) {
+      truncated = true;
+      return;
+    }
+    if (!href) return;
+    links.push({ href, name: nameOf(el) });
+  };
+  const visit = (root: ParentNode): void => {
+    if (truncated) return;
+    for (const el of root.querySelectorAll("a[href], area[href]")) {
+      if (truncated) return;
+      if (el instanceof SVGAElement) {
+        // SVG の a の href は SVGAnimatedString。HTMLAnchorElement の href や protocol ではない。
+        push(absolute(el.href.baseVal), el);
+        continue;
+      }
+      if (el instanceof HTMLAnchorElement) {
+        if (el.hasAttribute("download") || !/^(https?|file):$/.test(el.protocol)) continue;
+        push(el.href, el);
+        continue;
+      }
+      if (el instanceof HTMLAreaElement) {
+        if (!/^(https?|file):$/.test(el.protocol)) continue;
+        push(el.href, el);
+      }
+    }
+    if (truncated) return;
+    for (const el of root.querySelectorAll("*")) {
+      if (el.shadowRoot) visit(el.shadowRoot);
+      if (truncated) return;
+    }
+  };
+  visit(document);
+  return { links, truncated };
 }

@@ -621,6 +621,9 @@ export async function collectEvidence(options: EvidenceOptions): Promise<Evidenc
 
   return withPage({ ...options, viewport: { width: 1280, height: 720 }, ...(beforeLoad ? { beforeLoad } : {}) }, async (page) => {
     const raw = await page.evaluate(collectRaw, lang());
+    // 閉じた shadow root の中は、ページのスクリプトからも query できない。中の一覧が欠けても Truncated は立たないので、別に数えて材料に残す。
+    const closedShadowHosts = await countClosedShadowHosts(page);
+    const shadowUnseen = closedShadowHosts === null || closedShadowHosts > 0;
     const actions = wanted.includes("3.3.4") ? await page.evaluate(findConsequentialActions).catch(() => [] as ConsequentialAction[]) : [];
     if (!explicit && formsReport.forms.length === 0 && actions.length === 0) wanted = wanted.filter((id) => id !== "3.3.4");
     // スクリプトで移動するリンクの行き先を、属性に書かれた処理の文字から読む。読めなかったものは、条件を絞って、別に開いたページで押して確かめる。
@@ -935,9 +938,30 @@ export async function collectEvidence(options: EvidenceOptions): Promise<Evidenc
       "4.1.3": { liveRegions: raw.liveRegions, forms: raw.forms, ...(wantsForms ? { formAttempts: formsReport.forms.map(({ selector, attempts }) => ({ selector, attempts: attempts.map(({ attempt, outcome, appeared, focusMovedTo }) => ({ attempt, outcome, appeared, focusMovedTo })) })) } : {}) },
     };
 
+    const shadowUnsure = !shadowUnseen
+      ? ""
+      : closedShadowHosts === null
+        ? tr(
+            "閉じた shadow root があるかを確かめられませんでした。中に一覧にない画像、リンク、見出し、ラベル、文章があるかもしれません。その中を確かめられないなら、ページ全体を pass にせず unsure にしてください。",
+            "Whether the page has closed shadow roots could not be determined. They may hold images, links, headings, labels or text that are not in the lists. If you cannot check that inside, answer unsure for the page rather than pass.",
+          )
+        : tr(
+            `closedShadowHosts が ${closedShadowHosts} です。閉じた shadow root の中は見ていません。その中に、一覧にない画像、リンク、見出し、ラベル、文章があるかもしれません。その中を確かめられないなら、ページ全体を pass にせず unsure にしてください。`,
+            `closedShadowHosts is ${closedShadowHosts}. The inside of closed shadow roots was not seen. They may hold images, links, headings, labels or text that are not in the lists. If you cannot check that inside, answer unsure for the page rather than pass.`,
+          );
     const items = wanted.map((id): EvidenceItem => {
       const sc = criterion(id);
-      return { id, name: sc.name, level: sc.level, ...guide[id]!, evidenceId: wholeEvidenceId(id), evidence: evidenceFor[id] ?? {} };
+      const itemGuide = guide[id]!;
+      const evidence = evidenceFor[id] ?? {};
+      return {
+        id,
+        name: sc.name,
+        level: sc.level,
+        ...itemGuide,
+        ...(shadowUnsure ? { unsureWhen: [itemGuide.unsureWhen, shadowUnsure].filter(Boolean).join(" ") } : {}),
+        evidenceId: wholeEvidenceId(id),
+        evidence: shadowUnsure ? { ...evidence, ...(closedShadowHosts === null ? { closedShadowHostsUnknown: true } : { closedShadowHosts }) } : evidence,
+      };
     });
 
     const screenshots: Screenshot[] = [];
@@ -1200,12 +1224,34 @@ async function renderDestinations(groups: string[][], origin: string, notOpened:
   return result;
 }
 
+/**
+ * 作者が閉じた shadow root の数。ユーザーエージェントの shadow root (入力欄の内部など) は数えない。
+ * ページの中からは閉じた shadow root を見分けられないので、ブラウザのデバッグ用プロトコルで数える。
+ * 失敗したときは null。中を見ていないのに、見ていないものがないとは言えない。
+ */
+async function countClosedShadowHosts(page: Page): Promise<number | null> {
+  const cdp = await page.context().newCDPSession(page);
+  try {
+    type DomNode = { children?: DomNode[]; shadowRoots?: (DomNode & { shadowRootType?: string })[] };
+    const { root } = (await cdp.send("DOM.getDocument", { depth: -1, pierce: true })) as { root: DomNode };
+    const count = (node: DomNode): number =>
+      (node.shadowRoots ?? []).reduce((sum, shadow) => sum + (shadow.shadowRootType === "closed" ? 1 : shadow.shadowRootType === "user-agent" ? 0 : count(shadow)), 0) +
+      (node.children ?? []).reduce((sum, child) => sum + count(child), 0);
+    return count(root);
+  } catch {
+    return null;
+  } finally {
+    await cdp.detach().catch(() => undefined);
+  }
+}
+
 /** ブラウザ側で実行する。外側の変数は参照できない。 */
 function collectRaw(language: "ja" | "en") {
   const kikori = window.__kikori;
   const clean = (value: string | null | undefined, max = 80): string => (value ?? "").replace(/\s+/g, " ").trim().slice(0, max);
+  // 開いた shadow root の中も数える。document.querySelectorAll だけでは、中の一覧が黙って欠け、上限の印も立たない。
   const visible = <T extends Element>(selector: string, max: number): T[] =>
-    Array.from(document.querySelectorAll<T>(selector)).filter((el) => kikori.isVisible(el)).slice(0, max);
+    kikori.queryAll<T>(selector).filter((el) => kikori.isVisible(el)).slice(0, max);
 
   const NO_CONTENT = ["SCRIPT", "STYLE", "NOSCRIPT", "TEMPLATE"];
   const isImage = (el: Element): boolean => ["IMG", "SVG", "CANVAS"].includes(el.tagName.toUpperCase()) || el.getAttribute("role") === "img" || (el instanceof HTMLInputElement && el.type === "image");
@@ -1863,7 +1909,7 @@ function collectRaw(language: "ja" | "en") {
   };
   // ラベルを見る欄。ボタンの類 (submit、button、reset、image) は、値を入力する欄ではないので含めない。
   // 欄も、結び付いたラベルも見えていない欄は、画面を見ている人に何も示さないので含めない。
-  const labelledFields = Array.from(document.querySelectorAll<HTMLInputElement>("input:not([type='hidden']):not([type='submit']):not([type='button']):not([type='reset']):not([type='image']), select, textarea")).filter(
+  const labelledFields = kikori.queryAll<HTMLInputElement>("input:not([type='hidden']):not([type='submit']):not([type='button']):not([type='reset']):not([type='image']), select, textarea").filter(
     (field) => kikori.isVisible(field) || Array.from(field.labels ?? []).some((label) => kikori.isVisible(label)),
   );
   const labels = labelledFields
@@ -2069,8 +2115,8 @@ function collectRaw(language: "ja" | "en") {
 
   const LIVE = "[role='status'], [role='alert'], [role='log'], [aria-live]:not([aria-live='off']), output";
   // 見えない部分でも、名前や説明として参照されていれば読み上げられる。
-  const languagePartElements = Array.from(document.body.querySelectorAll<HTMLElement>("[lang]")).filter((el) => kikori.isVisible(el) || referenced.has(el));
-  const messageElements = Array.from(document.querySelectorAll<HTMLElement>("[aria-invalid='true'], [role='alert'], [aria-errormessage], [class*='error' i], [id*='error' i]")).filter((el) => kikori.isVisible(el) || referenced.has(el));
+  const languagePartElements = kikori.queryAll<HTMLElement>("[lang]", document.body ?? document.documentElement).filter((el) => kikori.isVisible(el) || referenced.has(el));
+  const messageElements = kikori.queryAll<HTMLElement>("[aria-invalid='true'], [role='alert'], [aria-errormessage], [class*='error' i], [id*='error' i]").filter((el) => kikori.isVisible(el) || referenced.has(el));
   return {
     fieldHelp,
     formInstructions,

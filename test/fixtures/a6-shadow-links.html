@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>Shadow links</title>
+</head>
+<body>
+<a href="a6-light-target.html">Light</a>
+<my-nav></my-nav>
+<map name="m"><area href="a6-area-target.html" alt="Area link" shape="rect" coords="0,0,10,10"></map>
+<svg xmlns="http://www.w3.org/2000/svg" width="80" height="20"><a href="a6-svg-target.html"><text y="16">SVG link</text></a></svg>
+<script>
+  customElements.define("my-nav", class extends HTMLElement {
+    constructor() {
+      super();
+      this.attachShadow({ mode: "open" }).innerHTML = '<a href="a6-shadow-target.html">Inside</a>';
+    }
+  });
+</script>
+</body>
+</html>

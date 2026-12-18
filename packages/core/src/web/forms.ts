@@ -360,11 +360,37 @@ function planForms(limit: number): { plans: FormPlan[]; skipped: number } {
   for (const form of Array.from(document.querySelectorAll("form"))) {
     // フォームに属する部品は、form 属性でフォームの外から結び付けることもできる。子孫ではなく、部品が属するフォームで集める。
     // form.elements は、画像の送信ボタン (input type="image") を含まない (HTML の仕様) ので、部品の form で確かめる。
+    // 開いた shadow root の中の入力欄は、document の query にも form.elements にも入らないことがある。
     const owned = <T extends HTMLElement>(selector: string): T[] =>
       Array.from(document.querySelectorAll<T>(selector)).filter((el) => (el as unknown as { form?: HTMLFormElement | null }).form === form);
-    const fields = owned<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>(FIELD).filter((el) => kikori.isVisible(el) && !el.disabled);
-    if (fields.length === 0) continue;
-    const submit = owned<HTMLElement>('button:not([type="button"]):not([type="reset"]), input[type="submit"], input[type="image"]').find((el) => kikori.isVisible(el));
+    const inShadow = (root: ParentNode, found: Set<Element>): void => {
+      for (const el of root.querySelectorAll(FIELD)) found.add(el);
+      for (const el of root.querySelectorAll("*")) if (el.shadowRoot) inShadow(el.shadowRoot, found);
+    };
+    const shadowFields = new Set<Element>();
+    inShadow(form, shadowFields);
+    const fromElements = Array.from(form.elements).filter((el) => {
+      if (el instanceof HTMLInputElement && ["hidden", "submit", "button", "reset", "image"].includes(el.type)) return false;
+      return el instanceof HTMLInputElement || el instanceof HTMLSelectElement || el instanceof HTMLTextAreaElement;
+    });
+    const fields = [...new Set<Element>([...owned(FIELD), ...fromElements, ...shadowFields])].filter(
+      (el): el is HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement =>
+        (el instanceof HTMLInputElement || el instanceof HTMLSelectElement || el instanceof HTMLTextAreaElement) && kikori.isVisible(el) && !el.matches(":disabled"),
+    );
+    // フォームに関連付けたカスタム要素だけ、または閉じた shadow root の中にしか欄がないときは、試さずに数える。黙って捨てない。
+    const customOnly = fields.length === 0 && Array.from(form.elements).some((el) => el.tagName.includes("-"));
+    const shadowOnly = fields.length === 0 && shadowFields.size > 0;
+    if (fields.length === 0) {
+      if (customOnly || shadowOnly) skipped++;
+      continue;
+    }
+    const submitInShadow = new Set<HTMLElement>();
+    const findSubmit = (root: ParentNode): void => {
+      for (const el of root.querySelectorAll<HTMLElement>('button:not([type="button"]):not([type="reset"]), input[type="submit"], input[type="image"]')) submitInShadow.add(el);
+      for (const el of root.querySelectorAll("*")) if (el.shadowRoot) findSubmit(el.shadowRoot);
+    };
+    findSubmit(form);
+    const submit = [...owned<HTMLElement>('button:not([type="button"]):not([type="reset"]), input[type="submit"], input[type="image"]'), ...submitInShadow].find((el) => kikori.isVisible(el));
     if (!submit || plans.length >= limit) {
       skipped++;
       continue;

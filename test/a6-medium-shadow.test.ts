@@ -1,0 +1,91 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { checkKeyboardFocus } from "../packages/core/src/web/checks/focus.js";
+import { checkFormErrors } from "../packages/core/src/web/checks/formErrors.js";
+import { checkReflow } from "../packages/core/src/web/checks/reflow.js";
+import { checkStates } from "../packages/core/src/web/checks/states.js";
+import { checkTimeLimits } from "../packages/core/src/web/checks/timing.js";
+import { collectEvidence } from "../packages/core/src/web/evidence.js";
+import { collectSiteUrls } from "../packages/core/src/web/siteScope.js";
+
+const fixture = (name: string): string => new URL(`../../test/fixtures/${name}`, import.meta.url).href;
+
+test("M-01: 開いた shadow root の中の固定ヘッダーを見つけ、戻る向きの 2.4.11 を調べる", async () => {
+  const result = await checkKeyboardFocus({ url: fixture("a6-shadow-header.html") });
+  const backward = result.findings.filter((f) => f.sc.id === "2.4.11" && f.details?.direction === "backward");
+  assert.ok(backward.some((f) => f.severity === "fail"), JSON.stringify(backward.map((f) => [f.severity, f.details?.text])));
+  const cut = await checkKeyboardFocus({ url: fixture("a6-shadow-header.html"), maxSteps: 3 });
+  assert.equal(cut.data?.completedCycle, false);
+  assert.ok(cut.notes?.some((note) => note.includes("2.4.11") && note.includes("Shift+Tab")));
+});
+
+test("M-02: フォーカス中だけ同じ id になる別の要素を、戻る向きで両方報告する", async () => {
+  const result = await checkKeyboardFocus({ url: fixture("a6-same-id-backward.html") });
+  const backward = result.findings.filter((f) => f.sc.id === "2.4.11" && f.severity === "fail" && f.details?.direction === "backward");
+  const texts = [...new Set(backward.map((f) => f.details?.text))];
+  // フォーカス中はどれもセレクターが #current になる。番号で照合しないと、2 件目以降が落ちる。
+  assert.ok(texts.length >= 2, JSON.stringify(texts));
+});
+
+test("M-03: 開いた shadow root の中で端を越える文字を、1.4.10 の不適合として特定する", async () => {
+  const result = await checkReflow({ url: fixture("a6-shadow-overflow.html") });
+  const fails = result.findings.filter((f) => f.sc.id === "1.4.10" && f.severity === "fail");
+  assert.ok(fails.some((f) => f.selector.includes(">>") && f.selector.includes("#line")), JSON.stringify(fails.map((f) => f.selector)));
+  assert.ok(!fails.some((f) => f.selector === "html"));
+});
+
+test("M-04: shadow の中を移る Tab を、ホストが繰り返しただけで閉じ込めとしない", async () => {
+  const result = await checkStates({ url: fixture("a6-shadow-modal.html") });
+  const escaped = result.findings.filter((f) => f.sc.id === "2.4.3" && f.selector === "#dialog");
+  assert.equal(escaped.length, 1);
+  assert.match(escaped[0]!.message, /外へ出/);
+});
+
+test("M-05: 開いた shadow root の画像と開閉部品を一覧に入れ、閉じた shadow root は見ていないと伝える", async () => {
+  const open = await collectEvidence({ url: fixture("a6-shadow-evidence.html"), criteria: ["1.1.1"], screenshot: false });
+  const images = (open.items.find((item) => item.id === "1.1.1")?.evidence as { images?: { name: string | null }[] }).images ?? [];
+  assert.ok(images.some((image) => image.name === "売上のグラフ"), JSON.stringify(images));
+
+  const states = await checkStates({ url: fixture("a6-shadow-evidence.html") });
+  const pressed = (states.data?.states as { name: string; outcome: string }[]) ?? [];
+  assert.ok(pressed.some((state) => state.name === "詳細" && state.outcome === "opened"), JSON.stringify(pressed));
+
+  const closed = await collectEvidence({ url: fixture("a6-shadow-closed.html"), criteria: ["1.1.1"], screenshot: false });
+  const item = closed.items.find((each) => each.id === "1.1.1");
+  const evidence = item?.evidence as { images?: { name: string | null }[]; closedShadowHosts?: number };
+  assert.ok(evidence.images?.some((image) => image.name === "見えるグラフ"));
+  assert.ok(!evidence.images?.some((image) => image.name === "隠れたグラフ"));
+  assert.ok((evidence.closedShadowHosts ?? 0) >= 1);
+  assert.match(item?.unsureWhen ?? "", /閉じた shadow root/);
+});
+
+test("M-06: shadow root、area、SVG の a を集め、2000 件で打ち切ったことを注記する", async () => {
+  const found = await collectSiteUrls({ url: fixture("a6-shadow-links.html"), sources: ["links"], depth: 1 });
+  const urls = found.candidates.map((candidate) => candidate.url);
+  assert.ok(urls.some((url) => url.includes("a6-shadow-target.html")), JSON.stringify(urls));
+  assert.ok(urls.some((url) => url.includes("a6-area-target.html")), JSON.stringify(urls));
+  assert.ok(urls.some((url) => url.includes("a6-svg-target.html")), JSON.stringify(urls));
+
+  const cut = await collectSiteUrls({ url: fixture("a6-link-cut.html"), sources: ["links"], depth: 1 });
+  assert.ok(cut.notes.some((note) => note.includes("2000")));
+});
+
+test("M-07: shadow root の欄があるフォームは試し、カスタム要素だけのフォームは数える", async () => {
+  const shadow = await checkFormErrors({ url: fixture("a6-shadow-form.html") });
+  const forms = shadow.data?.forms as { selector: string }[];
+  assert.ok(forms.some((form) => form.selector === "#mail"), JSON.stringify(forms));
+
+  const custom = await checkFormErrors({ url: fixture("a6-custom-form.html") });
+  assert.ok(custom.notes?.some((note) => note.includes("試していません")));
+});
+
+test("M-08: 祖先の class と shadow root で現れる時間制限の知らせを記録する", async () => {
+  const byClass = await checkTimeLimits({ url: fixture("a6-class-notice.html") });
+  const classEvents = byClass.data?.events as { kind: string; detail: string }[];
+  assert.ok(classEvents.some((event) => event.kind === "notice" && event.detail.includes("有効期限")), JSON.stringify(classEvents));
+
+  const byShadow = await checkTimeLimits({ url: fixture("a6-shadow-notice.html") });
+  const shadowEvents = byShadow.data?.events as { kind: string; detail: string }[];
+  assert.ok(shadowEvents.some((event) => event.kind === "notice" && event.detail.includes("有効期限")), JSON.stringify(shadowEvents));
+  assert.ok(byShadow.notes?.some((note) => note.includes("サーバー側")));
+});

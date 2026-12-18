@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>Shadow form</title>
+</head>
+<body>
+<form id="mail">
+  <my-fields></my-fields>
+</form>
+<script>
+  customElements.define("my-fields", class extends HTMLElement {
+    constructor() {
+      super();
+      this.attachShadow({ mode: "open" }).innerHTML = '<label>メール <input type="email" required></label> <button type="submit">送信</button>';
+    }
+  });
+</script>
+</body>
+</html>

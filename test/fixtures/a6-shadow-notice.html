@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>Shadow notice</title>
+</head>
+<body>
+<my-toast></my-toast>
+<script>
+  customElements.define("my-toast", class extends HTMLElement {
+    constructor() {
+      super();
+      const root = this.attachShadow({ mode: "open" });
+      root.innerHTML = '<p id="n" hidden>あと 5 分でセッションの有効期限が切れます。</p>';
+      setTimeout(() => { root.getElementById("n").hidden = false; }, 1000);
+    }
+  });
+</script>
+</body>
+</html>

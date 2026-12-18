@@ -139,15 +139,13 @@ export function judgeTimeLimits(report: TimeReport): TimeVerdict {
             ),
     details: { kind: event.kind, withinSeconds: event.withinSeconds },
   }));
-  const notes =
-    report.events.length > 0
-      ? [
-          tr(
-            "時間制限は、ページの時計を進めて探しました。サーバー側で切れるセッションは、この方法では見つかりません。",
-            "Time limits were looked for by advancing the page's clock. A session that expires on the server cannot be found this way.",
-          ),
-        ]
-      : [];
+  // 何も見つからなくても、見ていない範囲がある。空の記録を、時間制限がないことの確認にしない。
+  const notes = [
+    tr(
+      "時間制限は、ページの時計を進めて探しました。サーバー側で切れるセッションは、この方法では見つかりません。閉じた shadow root の中と、時計を進めても DOM が変わらない知らせは、記録していません。",
+      "Time limits were looked for by advancing the page's clock. A session that expires on the server cannot be found this way. Notices inside a closed shadow root, and notices that do not change the DOM when the clock advances, were not recorded.",
+    ),
+  ];
   // 2.2.3 は、同じ記録を材料にして判断させる。延長や調整の手段があっても満たせないので、2.2.1 とは別に問う。
   // https://www.w3.org/WAI/WCAG22/Understanding/no-timing.html
   return { findings, needsJudgment: report.events.length > 0 ? ["2.2.1", "2.2.3"] : [], notes };
@@ -173,20 +171,45 @@ function watchNotices(): void {
     state.seen.push({ el, text: gist });
     state.found.push({ detail: text.slice(0, 200), selector: kikori.selector(el) });
   };
-  new MutationObserver((records) => {
+  // 変わった要素の下を探し直す。大きな祖先の class が切り替わって、中の知らせが見えるようになる作りがある。
+  const considerTree = (el: Element): void => {
+    consider(el);
+    let seen = 0;
+    for (const node of el.querySelectorAll("*")) {
+      if (++seen > 400) break;
+      if (node.shadowRoot) observe(node.shadowRoot);
+      consider(node);
+    }
+  };
+  const observer = new MutationObserver((records) => {
     for (const record of records) {
       const target = record.target instanceof Element ? record.target : record.target.parentElement;
       if (record.type === "childList") {
         record.addedNodes.forEach((node) => {
           const el = node instanceof Element ? node : node.parentElement;
           if (!el) return;
-          const dialog = el.closest('dialog[open], [role="dialog"], [role="alertdialog"], [role="alert"]') ?? el.querySelector('dialog[open], [role="dialog"], [role="alertdialog"], [role="alert"]');
-          consider(dialog ?? el);
+          if (el.shadowRoot) observe(el.shadowRoot);
+          considerTree(el);
         });
       } else if (target) {
-        consider(target.closest('dialog[open], [role="dialog"], [role="alertdialog"], [role="alert"]') ?? target);
+        // 祖先の class や style が変わったときも、その下の知らせを読む。変わった要素自身だけを見ると、中の文を落とす。
+        considerTree(target);
       }
     }
-  }).observe(document.documentElement, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ["open", "hidden", "class", "style", "aria-hidden"] });
+  });
+  const observe = (root: ParentNode): void => {
+    observer.observe(root, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ["open", "hidden", "class", "style", "aria-hidden", "popover"] });
+    // Popover API は、表示の切替で class や hidden を変えないことがある。toggle を聞く。
+    root.addEventListener(
+      "toggle",
+      (event) => {
+        const el = event.target;
+        if (el instanceof Element) considerTree(el);
+      },
+      true,
+    );
+    for (const el of root.querySelectorAll("*")) if (el.shadowRoot) observe(el.shadowRoot);
+  };
+  observe(document.documentElement);
   window.__kikoriNotices = state;
 }

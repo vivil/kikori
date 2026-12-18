@@ -37,6 +37,16 @@ export interface KikoriHelpers {
   measureText(): TextMeasure[];
   /** collectText で集めた要素のうち、新しく重なった組を返す */
   overlappingPairs(): string[];
+  /**
+   * 開いた shadow root もたどって、セレクタに合う要素を集める。閉じた shadow root の中は見えない。
+   * document.querySelectorAll は shadow root をまたがない (DOM の仕様)。
+   */
+  queryAll<T extends Element>(selector: string, root?: ParentNode): T[];
+  /**
+   * selector() が返した文字列を要素に戻す。shadow root をまたぐ " >> " は CSS のセレクタではないので、
+   * document.querySelector では解決できない。木ごとに、その木の中のセレクタで探す。
+   */
+  find(selector: string): Element | null;
   textElement(index: number): Element | undefined;
   textElements: Element[];
   /**
@@ -108,14 +118,66 @@ export function installHelpers(): void {
   };
 
   const isVisible = (el: Element): boolean => {
+    const style = getComputedStyle(el);
+    // visibility と display: none は、箱の有無より先に見る。display: contents は箱を持たないが、中身は見える (CSS Display)。
+    if (style.visibility !== "visible" || style.display === "none") return false;
+    if (style.display === "contents") {
+      // 要素自身の箱は空になる。見えているかは、直接の文字の範囲と、子の見え方で決める。
+      // getBoundingClientRect が空でも、中の文字が画面にあれば、文章の材料から落とさない。
+      const range = document.createRange();
+      for (const node of el.childNodes) {
+        if (node.nodeType !== Node.TEXT_NODE || (node.textContent ?? "").trim() === "") continue;
+        range.selectNodeContents(node);
+        for (const rect of range.getClientRects()) if (rect.width > 0 && rect.height > 0) return true;
+      }
+      for (const child of el.children) if (isVisible(child)) return true;
+      return false;
+    }
     const rect = el.getBoundingClientRect();
     if (rect.width <= 0 || rect.height <= 0) return false;
-    const style = getComputedStyle(el);
-    if (style.visibility !== "visible" || style.display === "none") return false;
     if (typeof el.checkVisibility === "function") {
       return el.checkVisibility({ opacityProperty: true, visibilityProperty: true });
     }
     return true;
+  };
+
+  /** 開いた shadow root を深さ優先でたどる。閉じたものは shadowRoot が null なので、ここには現れない。 */
+  const shadowScopes = (root: ParentNode): ParentNode[] => {
+    const scopes: ParentNode[] = [root];
+    for (let i = 0; i < scopes.length; i++) {
+      for (const el of scopes[i]!.querySelectorAll("*")) if (el.shadowRoot) scopes.push(el.shadowRoot);
+    }
+    return scopes;
+  };
+
+  const queryAll = <T extends Element>(selector: string, root: ParentNode = document): T[] => {
+    const found: T[] = [];
+    for (const scope of shadowScopes(root)) {
+      try {
+        for (const el of scope.querySelectorAll<T>(selector)) found.push(el);
+      } catch {
+        // セレクタとして読めない文字列は、その木では何も返さない。
+      }
+    }
+    return found;
+  };
+
+  const find = (wanted: string): Element | null => {
+    const parts = wanted.split(" >> ");
+    try {
+      if (parts.length === 1) return document.querySelector(wanted);
+      let found: Element | null = null;
+      for (let i = 0; i < parts.length; i++) {
+        const scope: Document | ShadowRoot | null = found ? found.shadowRoot : document;
+        if (!scope) return null;
+        const path = parts.slice(0, i + 1).join(" >> ");
+        found = Array.from(scope.querySelectorAll(parts[i]!)).find((match) => selector(match) === path) ?? null;
+        if (!found) return null;
+      }
+      return found;
+    } catch {
+      return null;
+    }
   };
 
   const paintsOver = (cover: Element, target: Element): boolean => {
@@ -257,8 +319,9 @@ export function installHelpers(): void {
     textElements: [],
     collectText(limit) {
       const found: Element[] = [];
-      // SVG のように body のない文書では、文書の根から探す。
-      for (const el of (document.body ?? document.documentElement).querySelectorAll("*")) {
+      // SVG のように body のない文書では、文書の根から探す。開いた shadow root の中の文字も、同じ上限で数える。
+      const root = document.body ?? document.documentElement;
+      for (const el of queryAll<Element>("*", root)) {
         if (found.length >= limit) break;
         if (["SCRIPT", "STYLE", "NOSCRIPT", "TEMPLATE"].includes(el.tagName)) continue;
         if (hasDirectText(el) && isVisible(el)) found.push(el);
@@ -305,11 +368,14 @@ export function installHelpers(): void {
     textElement(index) {
       return helpers.textElements[index];
     },
+    queryAll,
+    find,
     inputFields() {
       const ROLES = ["textbox", "searchbox", "combobox", "listbox", "spinbutton", "slider", "checkbox", "radio", "switch"];
       const query = ["input", "select", "textarea", "[contenteditable]", ...ROLES.map((role) => `[role="${role}"]`)].join(", ");
       const found: Element[] = [];
-      for (const el of document.body.querySelectorAll(query)) {
+      const scope = document.body ?? document.documentElement;
+      for (const el of queryAll(query, scope)) {
         if (el instanceof HTMLInputElement && ["hidden", "submit", "reset", "button", "image"].includes(el.type)) continue;
         const native = el instanceof HTMLInputElement || el instanceof HTMLSelectElement || el instanceof HTMLTextAreaElement;
         // contenteditable は、編集できる範囲のいちばん外側だけを数える。

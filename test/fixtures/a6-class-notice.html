@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>Class notice</title>
+<style>
+  #shell.waiting .notice { display: none; }
+  #pad { min-height: 80px; }
+</style>
+</head>
+<body>
+<div id="shell" class="waiting">
+  <p id="pad">このページには、時間制限とは関係のない説明が長く続いています。時計を進めたときに祖先の class が外れると、下の短い知らせが見えるようになります。祖先そのものの文章は長く、知らせの文面だけを祖先の textContent から拾うと、長さの条件で落とされます。知らせそのものを、変わった要素の下から探す必要があります。ここまでで、祖先の文章は三百字を超えます。追加の文章です。追加の文章です。追加の文章です。さらに説明を足して、祖先の textContent が三百字を確実に超えるようにします。この段落は時間制限の文面ではなく、ページの説明です。同じ説明をもう一度書きます。この段落は時間制限の文面ではなく、ページの説明です。</p>
+  <p class="notice">あと 5 分でセッションの有効期限が切れます。</p>
+</div>
+<script>
+  setTimeout(() => document.getElementById("shell").classList.remove("waiting"), 1000);
+</script>
+</body>
+</html>
