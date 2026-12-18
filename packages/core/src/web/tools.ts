@@ -16,14 +16,54 @@ import { checkTextSpacing } from "./checks/textSpacing.js";
 import { checkExtraReviews } from "./checks/extraReviews.js";
 import { checkLinkPurpose } from "./checks/links.js";
 import { checkTimeLimits } from "./checks/timing.js";
-import { auditUrls, listSiteUrls } from "./checks/urls.js";
+import { auditUrls, listSiteUrls, MAX_URLS } from "./checks/urls.js";
 import { captureScreenshot, collectEvidence, judgeable } from "./evidence.js";
 import { tr } from "../i18n.js";
 import { allowingErrorPages, getPlatform } from "./page.js";
 import { withProgress } from "./progress.js";
 import { configNotices, isExperimental, type Experimental } from "./settings.js";
 
-const annotations = { readOnlyHint: true, openWorldHint: true } as const;
+/**
+ * ツールの注記 (MCP の tool annotations)。どのツールも、利用者が許可したホストのページを開くので openWorldHint は true。
+ * readOnlyHint は、相手のページやサーバーを変えうるかで決める。ページを読み込んで調べるだけのツールは true。
+ * キーを押す、部品を押す、フォームを送るなど、ページを操作するツールは false にする。ページのスクリプトが、操作を受けて通信することがあるため。
+ * そのうち、操作する間に GET 以外の要求を止めるツールは destructiveHint を false にする。止めないツールは true のままにする。
+ * 記録 (--keep-record) は、利用者が起動時に決めたフォルダへ kikori の出力を書くだけなので、注記には含めない。
+ */
+const READS = { readOnlyHint: true, openWorldHint: true } as const;
+/** ページを操作するが、操作する間は GET 以外の要求を止める (フォームの検査は、要求をすべて止める)。 */
+const OPERATES_WITHOUT_WRITES = { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true } as const;
+/** ページを操作し、その間も通信を止めない。キーボードの検査と、それを含む監査。 */
+const OPERATES = { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true } as const;
+const ANNOTATIONS: Record<string, typeof READS | typeof OPERATES_WITHOUT_WRITES | typeof OPERATES> = {
+  check_reflow: READS,
+  check_text_spacing: READS,
+  check_axe: READS,
+  check_link_purpose: READS,
+  check_presentation: READS,
+  check_time_limits: READS,
+  check_ja_reading: READS,
+  capture_screenshot: READS,
+  list_site_urls: READS,
+  check_interaction: OPERATES_WITHOUT_WRITES,
+  check_form_errors: OPERATES_WITHOUT_WRITES,
+  check_states: OPERATES_WITHOUT_WRITES,
+  check_extra_reviews: OPERATES_WITHOUT_WRITES,
+  collect_evidence: OPERATES_WITHOUT_WRITES,
+  check_keyboard_focus: OPERATES,
+  audit_page: OPERATES,
+  audit_site: OPERATES,
+  audit_urls: OPERATES,
+};
+
+/** URL の入力の長さの上限。ブラウザはもっと長い URL も扱えるが、多くのサーバーが受け付ける長さに合わせる。 */
+const MAX_URL_LENGTH = 8192;
+/** CSS セレクタの入力の長さの上限。kikori が指摘に付けるセレクタを、そのまま渡せる長さにする。 */
+const MAX_SELECTOR_LENGTH = 4096;
+/** 判断の理由など、自由に書く文字列の長さの上限 */
+const MAX_TEXT_LENGTH = 20_000;
+/** 達成基準の番号と、判断材料の ID の長さの上限 */
+const MAX_ID_LENGTH = 256;
 
 type Content =
   | { type: "text"; text: string }
@@ -191,6 +231,7 @@ export function registerTools(server: McpServer): void {
   const common = {
     url: z
       .string()
+      .max(MAX_URL_LENGTH)
       .describe(
         tr(
           `検査するページの URL (${platform.opensFiles ? "http / https / file" : "http / https"})。開発サーバーの http://localhost:3000/ なども指定できる。`,
@@ -199,6 +240,7 @@ export function registerTools(server: McpServer): void {
       ),
     waitForSelector: z
       .string()
+      .max(MAX_SELECTOR_LENGTH)
       .optional()
       .describe(
         tr(
@@ -301,6 +343,7 @@ export function registerTools(server: McpServer): void {
       z.object({
         id: z
           .string()
+          .max(MAX_ID_LENGTH)
           .describe(
             tr(
               "達成基準の番号 (例: 2.4.4)",
@@ -317,6 +360,7 @@ export function registerTools(server: McpServer): void {
           ),
         reason: z
           .string()
+          .max(MAX_TEXT_LENGTH)
           .describe(
             tr(
               "判断の理由。何を見てそう判断したかを、自由に書く。",
@@ -324,7 +368,7 @@ export function registerTools(server: McpServer): void {
             ),
           ),
         evidenceIds: z
-          .array(z.string())
+          .array(z.string().max(MAX_ID_LENGTH))
           .optional()
           .describe(
             tr(
@@ -387,7 +431,7 @@ export function registerTools(server: McpServer): void {
             ),
           ),
       },
-      annotations,
+      annotations: ANNOTATIONS.check_reflow,
     },
     (args) => respond(() => checkReflow(args)),
   );
@@ -404,7 +448,7 @@ export function registerTools(server: McpServer): void {
         "Overrides line height to 1.5, paragraph spacing to 2em, letter spacing to 0.12em and word spacing to 0.16em, then compares before and after to detect text that becomes clipped or starts to overlap. Finds the problems typical of buttons, cards and headings with a fixed height or width.",
       ),
       inputSchema: { ...common, ...viewport },
-      annotations,
+      annotations: ANNOTATIONS.check_text_spacing,
     },
     (args) => respond(() => checkTextSpacing(args)),
   );
@@ -436,7 +480,7 @@ export function registerTools(server: McpServer): void {
             ),
           ),
       },
-      annotations,
+      annotations: ANNOTATIONS.check_keyboard_focus,
     },
     (args) => respond(() => checkKeyboardFocus(args)),
   );
@@ -450,7 +494,7 @@ export function registerTools(server: McpServer): void {
         "Runs the axe-core rules and detects problems with text alternatives, contrast, labels, ARIA, language declarations, heading structure and more. Results are organised by success criterion. Anything axe could not decide becomes review.",
       ),
       inputSchema: { ...common, level, wcag, ...viewport },
-      annotations,
+      annotations: ANNOTATIONS.check_axe,
     },
     (args) => respond(() => checkAxe(args)),
   );
@@ -467,7 +511,7 @@ export function registerTools(server: McpServer): void {
         'Checks links whose accessible name is only a generic phrase, such as "click here", "here", "more" or "read more", including the same kind of phrase in Japanese. For 2.4.4, a link fails when nothing in the same sentence or paragraph, list item, table cell or its header, or aria-describedby gives it context. For 2.4.9, the phrase alone fails, because the link text has to describe the purpose. When the context or the name cannot be determined, the link is returned for review. A link with no such context that is the only generic link under the heading before it is also a review item for 2.4.4, because a link can be identified together with its preceding heading (technique H80). Other link text is still left to judgment.',
       ),
       inputSchema: { ...common, ...viewport },
-      annotations,
+      annotations: ANNOTATIONS.check_link_purpose,
     },
     (args) => respond(() => checkLinkPurpose(args)),
   );
@@ -484,7 +528,7 @@ export function registerTools(server: McpServer): void {
         "Detects controls whose target is smaller than 44 × 44px, controls below 24 × 24px that are also too close to a neighbour, text that is justified or whose line height or line length is out of range, animations and other content that keep moving for more than 5 seconds (found from the declared animations and by comparing screenshots taken after 5 seconds), autoplaying media with sound, personal-data fields without autocomplete, and autocomplete values that do not fit a field of type email or url. 2.5.5 and 1.4.8 are Level AAA criteria; 2.5.8 is a Level AA criterion of WCAG 2.2. When there are candidates for text styled to stand out like a heading that is not marked up as one, 1.3.1 is returned as needing judgment; the candidates are not reported as findings. When there are fields that take input, 3.3.2 is returned as needing judgment, so that their labels or instructions can be checked; a form with buttons only does not count. A field whose only visible cue seems to be its placeholder is a review item for 3.3.2, because a placeholder disappears once the user starts typing. It also compares the language a lang attribute names with the script of the text. A page with lang set to en whose text is almost all kana and kanji, for example, is a failure of 3.1.1 (of 3.1.2 for a lang attribute on a part). Text in Latin letters may be romanized, so it is a review item only. A passage in a script other than the page language's that has no lang attribute is a review item for 3.1.2, because proper names and technical terms are exempt from 3.1.2. A mix-up between languages that share a script is not decided and is left to judgment. Sentences that mention shape, color, size, position or sound are review items for 1.3.3. When a name in the sentence identifies a button or a heading, that sentence is left out of the review items.",
       ),
       inputSchema: { ...common, ...viewport, motion, ...media },
-      annotations,
+      annotations: ANNOTATIONS.check_presentation,
     },
     (args) => respond(() => checkPresentation(args)),
   );
@@ -501,7 +545,7 @@ export function registerTools(server: McpServer): void {
         "Checks by actually operating the page. Hovers elements to see whether the revealed content can be dismissed and hovered, looks for shortcuts triggered by a character key alone, and checks that changing a field's value does not move the page. Holds the pointer down on elements that listen for the down event and moves it; an element that follows the pointer is a review item for 2.5.7, as one operated by dragging. The mousedown and pointerdown handlers of the tried elements run. Controls activated by pressing, such as buttons and links, are not pressed unless their styling points to dragging. Also inspects event listeners for pointer and device motion, the contrast of field boundaries, fast flashing, status message regions, elements operated by dragging, password fields that reject paste, and candidates for a cognitive function test such as CAPTCHAs and arithmetic questions. With the experimental check interaction-motion turned on, it also reopens the page to scroll and hover, and returns motion that does not stop under the reduced motion preference (2.3.3) as review items. Navigation requests and non-GET requests are blocked, so no data on the server is changed.",
       ),
       inputSchema: { ...common, ...viewport },
-      annotations,
+      annotations: ANNOTATIONS.check_interaction,
     },
     (args) => respond(() => checkInteraction(args)),
   );
@@ -518,7 +562,7 @@ export function registerTools(server: McpServer): void {
         "Submits each form empty and with wrongly formatted values, and records how errors are shown: whether error text appears, whether it is tied to its field, whether it is announced to assistive technology, and where focus moves. All requests are blocked while trying, so nothing is submitted. Only predefined values are entered. Errors from validation on the server cannot be checked. Whether the text says what is wrong and how to fix it (3.3.1, 3.3.3), and whether the form needs error prevention (3.3.4), is judged from data.forms.",
       ),
       inputSchema: { ...common, ...viewport },
-      annotations,
+      annotations: ANNOTATIONS.check_form_errors,
     },
     (args) => respond(() => checkFormErrors(args)),
   );
@@ -532,7 +576,7 @@ export function registerTools(server: McpServer): void {
         "Advances the page's clock by two hours and looks for script-driven moves to another page, dialogs and notices of expiry. What it finds is returned as review items. Whether it is a time limit, and whether it can be turned off or extended, is judged from data.events. A session that expires on the server cannot be found. Finding nothing is not proof that there is no time limit.",
       ),
       inputSchema: { ...common, ...viewport },
-      annotations,
+      annotations: ANNOTATIONS.check_time_limits,
     },
     (args) => respond(() => checkTimeLimits(args)),
   );
@@ -549,7 +593,7 @@ export function registerTools(server: McpServer): void {
         "Looks for Japanese text that a screen reader is likely to read differently from what the author meant. Words written one character at a time with spaces or line breaks are returned as review items for 1.3.2. Half-width katakana, characters such as circled numbers, symbols in the names of headings and links, text art and abbreviated dates are returned apart from the WCAG findings, in data.readingNotes. Words with more than one reading are returned in data.ambiguousReadings, and when there are any, 3.1.6 is marked as needing a judgment. Only horizontal text in parts whose lang is ja is looked at, and text with ruby is left out. How the text is actually read depends on the screen reader.",
       ),
       inputSchema: { ...common, ...viewport },
-      annotations,
+      annotations: ANNOTATIONS.check_ja_reading,
     },
     (args) => respond(() => checkJaReading(args)),
   );
@@ -566,7 +610,7 @@ export function registerTools(server: McpServer): void {
         "Presses, one at a time, controls that reveal content when pressed, such as dialogs, menus, tabs and accordions, and checks what appears. It presses controls whose markup declares that they open something (aria-expanded, aria-haspopup, an unselected role=tab, a closed details, popovertarget, commandfor). Only when the page has a hidden dialog or menu does it also press up to 3 buttons that declare nothing. The caller cannot choose what is pressed. Links, form submit buttons, toggles that change a state, and controls whose names suggest deleting or buying are not pressed. The page is opened anew for each control, and requests other than GET are blocked before pressing; with a login state loaded, every request is blocked. axe is run on the revealed content, and for a dialog, whether focus moves into it is checked (2.4.3). A control that reveals content without changing aria-expanded (4.1.2), and a button that looks like a menu but declares nothing, are returned as review items. Up to 3 switches inside the revealed content are pressed, and one whose look changes while aria-checked or aria-pressed does not is returned as a review item (4.1.2). At most 10 controls are pressed per page.",
       ),
       inputSchema: { ...common, ...viewport, level, wcag },
-      annotations,
+      annotations: ANNOTATIONS.check_states,
     },
     (args) => respond(() => checkStates(args)),
   );
@@ -583,7 +627,7 @@ export function registerTools(server: McpServer): void {
         "Looks at patterns the default checks leave out and flags them for review. It reports no failures. Five things are looked at: iframes that share a name while their content differs (4.1.2); an iframe with a negative tabindex that holds elements taking keyboard focus (2.1.1); header cells assigned to no cell in a table built with ARIA roles (1.3.1); text that is still being rewritten more than 5 seconds after load (2.2.2); and shortcuts triggered by a symbol key alone (2.1.4). While keys are tried, navigation and requests other than GET are blocked. Only some patterns are covered, so finding nothing is not reported as having checked the criterion.",
       ),
       inputSchema: { ...common, ...viewport },
-      annotations,
+      annotations: ANNOTATIONS.check_extra_reviews,
     },
     (args) => respond(() => checkExtraReviews(args)),
   );
@@ -599,7 +643,7 @@ export function registerTools(server: McpServer): void {
       inputSchema: {
         ...common,
         criteria: z
-          .array(z.string())
+          .array(z.string().max(MAX_ID_LENGTH))
           .optional()
           .describe(
             tr(
@@ -619,7 +663,7 @@ export function registerTools(server: McpServer): void {
         ...media,
         ...mediaFrames,
       },
-      annotations,
+      annotations: ANNOTATIONS.collect_evidence,
     },
     (args) =>
       respondWithImages(async () => {
@@ -640,6 +684,7 @@ export function registerTools(server: McpServer): void {
         ...common,
         selector: z
           .string()
+          .max(MAX_SELECTOR_LENGTH)
           .optional()
           .describe(
             tr(
@@ -658,7 +703,7 @@ export function registerTools(server: McpServer): void {
           ),
         ...viewport,
       },
-      annotations,
+      annotations: ANNOTATIONS.capture_screenshot,
     },
     (args) =>
       respondWithImages(async () => {
@@ -682,7 +727,7 @@ export function registerTools(server: McpServer): void {
         "Runs axe-core and every check in this server, and returns a status for every WCAG 2.2 success criterion up to the target level (set wcag to audit against 2.1 instead). criteria holds the status of each one: fail is a failure, review has spots that need checking, needs_judgment requires a look at the content, no_issue_found means nothing was found within what automation covers, inapplicable means no relevant element was found so it is presumed not to apply, and not_checked means kikori has no way to check it and a person must check. For needs_judgment and review, gather material with collect_evidence, decide, and run again with judgments to turn them into judged_pass and so on. conformance.verdict is nonconformant when there is a failure, undetermined while anything is open, and no_failure_found once everything is resolved. When the page has something that only an experimental check that is turned off looks at, the note of that criterion says what was not looked at and names the check.",
       ),
       inputSchema: { ...common, level, wcag, judgments, motion, ...media },
-      annotations,
+      annotations: ANNOTATIONS.audit_page,
     },
     // 廃止した evidence は、型の上では判断の一部ではない。受け取ったまま渡し、判断を照らし合わせるところで見分ける。
     (args) => respond(() => auditPage(args as Parameters<typeof auditPage>[0])),
@@ -703,6 +748,7 @@ export function registerTools(server: McpServer): void {
         ...common,
         url: z
           .string()
+          .max(MAX_URL_LENGTH)
           .describe(
             tr(
               "起点のページの URL。urls を省いたときは、このページから同じサイト内のリンクをたどる。",
@@ -710,7 +756,7 @@ export function registerTools(server: McpServer): void {
             ),
           ),
         urls: z
-          .array(z.string())
+          .array(z.string().max(MAX_URL_LENGTH))
           .max(20)
           .optional()
           .describe(
@@ -737,7 +783,7 @@ export function registerTools(server: McpServer): void {
         motion,
         ...media,
       },
-      annotations,
+      annotations: ANNOTATIONS.audit_site,
     },
     (args) => respond(() => auditSite(args as Parameters<typeof auditSite>[0])),
   );
@@ -754,6 +800,7 @@ export function registerTools(server: McpServer): void {
         ...common,
         url: z
           .string()
+          .max(MAX_URL_LENGTH)
           .describe(tr("起点のページの URL。", "URL of the start page.")),
         sources: z
           .array(z.enum(["links", "sitemap"]))
@@ -777,7 +824,7 @@ export function registerTools(server: McpServer): void {
             ),
           ),
         urls: z
-          .array(z.string())
+          .array(z.string().max(MAX_URL_LENGTH))
           .max(500)
           .optional()
           .describe(
@@ -787,7 +834,7 @@ export function registerTools(server: McpServer): void {
             ),
           ),
       },
-      annotations,
+      annotations: ANNOTATIONS.list_site_urls,
     },
     (args) => respond(() => listSiteUrls(args)),
   );
@@ -805,13 +852,13 @@ export function registerTools(server: McpServer): void {
       ),
       inputSchema: {
         urls: z
-          .array(z.string())
+          .array(z.string().max(MAX_URL_LENGTH))
           .min(1)
-          .max(100)
+          .max(MAX_URLS)
           .describe(
             tr(
-              "監査する URL の一覧。20 件まで。",
-              "The URLs to audit. At most 20.",
+              `監査する URL の一覧。${MAX_URLS} 件まで。それより多いときは、何も監査せずにエラーを返すので、分けて呼び出す。`,
+              `The URLs to audit. At most ${MAX_URLS}. A longer list is refused with an error and nothing is audited, so split it over several calls.`,
             ),
           ),
         waitForSelector: common.waitForSelector,
@@ -822,11 +869,11 @@ export function registerTools(server: McpServer): void {
         judgments: z
           .array(
             z.object({
-              url: z.string(),
-              id: z.string(),
+              url: z.string().max(MAX_URL_LENGTH),
+              id: z.string().max(MAX_ID_LENGTH),
               verdict: z.enum(["pass", "fail", "inapplicable", "unsure"]),
-              reason: z.string(),
-              evidenceIds: z.array(z.string()).optional(),
+              reason: z.string().max(MAX_TEXT_LENGTH),
+              evidenceIds: z.array(z.string().max(MAX_ID_LENGTH)).optional(),
               // 廃止した形。古い形で渡されたことを結果で伝えるために受け取る。中身は使わない。
               evidence: z.unknown().optional(),
             }),
@@ -853,7 +900,7 @@ export function registerTools(server: McpServer): void {
         motion,
         ...media,
       },
-      annotations,
+      annotations: ANNOTATIONS.audit_urls,
     },
     (args) => respond(() => auditUrls(args as Parameters<typeof auditUrls>[0])),
   );

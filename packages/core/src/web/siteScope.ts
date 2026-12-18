@@ -454,13 +454,15 @@ async function collectWithin(options: CollectOptions): Promise<Collected> {
           { url: pageUrl, viewport: { width: 1280, height: 720 }, ...(options.waitForSelector ? { waitForSelector: options.waitForSelector } : {}), ...(options.waitMs ? { waitMs: options.waitMs } : {}) },
           (page) => page.evaluate(collectLinks),
         ).catch((error: unknown) => {
-          if (at > 0 && error instanceof CheckTimeoutError && outOfTime()) unopenedForTime++;
+          // 起点のページを開けなかったときは、その理由を添えて止める。
+          if (at === 0) {
+            const reason = error instanceof Error ? (error.message.split("\n")[0] ?? "") : String(error);
+            throw new Error(tr(`起点のページを開けませんでした: ${pageUrl} (${reason})`, `The start page could not be opened: ${pageUrl} (${reason})`), { cause: error });
+          }
+          if (error instanceof CheckTimeoutError && outOfTime()) unopenedForTime++;
           return null;
         });
-        if (!links) {
-          if (at === 0) throw new Error(tr(`起点のページを開けませんでした: ${pageUrl}`, `The start page could not be opened: ${pageUrl}`));
-          continue;
-        }
+        if (!links) continue;
         for (const link of links) {
           const candidate = add(link.href, "links", link.name);
           // 印の付いた URL は、リンクを集めるためには開かない。

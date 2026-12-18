@@ -1,4 +1,5 @@
 import { AsyncLocalStorage } from "node:async_hooks";
+import { createRequire } from "node:module";
 import { tr } from "../../i18n.js";
 import {
   CheckTimeoutError,
@@ -239,10 +240,17 @@ export function summarizeCriteria(
   }, scope);
 }
 
+/**
+ * 検査に使った axe-core の版。axe のルールは版ごとに変わるので、どの版で調べた結果なのかを、あとから確かめられるよう結果に残す。
+ */
+export const AXE_VERSION = (createRequire(import.meta.url)("axe-core/package.json") as { version: string }).version;
+
 export interface AuditResult {
   url: string;
   /** 達成基準の一覧と状態のまとめ方を決めている、核のバージョン */
   coreVersion: string;
+  /** 検査に使った axe-core の版 */
+  axeVersion: string;
   target: string;
   conformance: {
     /** nonconformant: 不適合が見つかった / undetermined: 不適合は見つからないが、人の確認が残っている */
@@ -561,6 +569,7 @@ async function auditWithin(options: AuditOptions): Promise<AuditResult> {
   return {
     url: options.url,
     coreVersion: CORE_VERSION,
+    axeVersion: AXE_VERSION,
     durationMs: Date.now() - startedAt,
     target: tr(
       `WCAG ${version} レベル ${level}`,
