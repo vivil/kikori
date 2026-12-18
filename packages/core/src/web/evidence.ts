@@ -244,8 +244,15 @@ function guides(): Record<string, { question: string; failWhen: string; unsureWh
       ),
     },
     "1.4.11": {
-      question: tr("スクリーンショットを見て、アイコン、入力欄の境界、グラフなどは、隣り合う色と 3:1 以上の差がありますか。", "Looking at the screenshot, do icons, field boundaries, charts and similar have at least 3:1 contrast against adjacent colors?"),
-      failWhen: tr("内容の理解や操作に必要な図やアイコン、部品の境界が、背景に溶け込んで見分けにくい。", "A graphic, icon or component boundary needed to understand or operate the content blends into the background."),
+      question: tr("アイコン、入力欄の境界、グラフなどは、隣り合う色と 3:1 以上の差がありますか。スクリーンショットは、どこを確かめるかを探すのに使います。", "Do icons, field boundaries, charts and similar have at least 3:1 contrast against adjacent colors? Use the screenshot to find what to check."),
+      failWhen: tr(
+        "内容の理解に必要な図やアイコンの部分、または部品とその状態を見分けるのに必要な見た目 (境界など) が、隣り合う色と 3:1 に届かないと、色を測った値で分かっている。このスクリーンショットは JPEG で圧縮しており、境目の色が変わるので、画像を目で見ただけでは不適合にしない。次は例外で、不適合にしない。無効にした (操作できない) 部品。見た目をブラウザに任せ、作り手が変えていない標準の部品。その見た目が情報に欠かせない図 (ロゴ、写真、実物の色を示す図など)。境界がなくても、文字などのほかの手がかりで部品だと分かるもの。",
+        "A part of a graphic needed to understand the content, or the visual information needed to identify a component and its states (such as its boundary), is known from a measurement of its colors to be below 3:1 against adjacent colors. The screenshot is a compressed JPEG that changes colors at edges, so do not fail from looking at the image alone. These are exceptions and do not fail: inactive (disabled) components; standard components whose look is left to the browser and not changed by the author; graphics whose particular presentation is essential to the information (logos, photographs, graphics showing real-world colors and similar); and components that can be identified without a boundary, for example by their text.",
+      ),
+      unsureWhen: tr(
+        "比を測った値がない。スクリーンショットで薄く見えても、測っていなければ、不適合ではなく、この判断にする。または、比が 3:1 に近い。または、部品が無効か、見た目がブラウザの標準のままか、図のその部分が理解に必要かを決められない。",
+        "There is no measured ratio. If something looks faint in the screenshot but was not measured, give this answer rather than a failure. Or the ratio is close to 3:1. Or you cannot tell whether a component is inactive, whether its look is the browser's default, or whether that part of the graphic is needed for understanding.",
+      ),
     },
     "2.2.1": {
       question: tr(
@@ -298,8 +305,8 @@ function guides(): Record<string, { question: string; failWhen: string; unsureWh
     "2.4.6": {
       question: tr("見出しとラベルは、続く内容や入力欄の目的を表していますか。", "Do headings and labels describe the content that follows or the purpose of the field?"),
       failWhen: tr(
-        "見出しやラベルが内容と合っていない、または何を指すのか分からない。同じラベルの入力欄が複数あり、見分ける手がかりが一部の利用者にしか伝わらない場合も含む。画面の外に置かれた見出し (offscreen) や、nearbyHiddenText にしかない文章は、画面を見ている人には伝わらない。ラベルの一部が見えていない (visibleLabel が label と違う) ときは、見えている部分だけで欄の目的が分かるかも見る。見えている部分がまったくないラベル (visibleLabel が空) は、ここでは判断しない。",
-        "A heading or label does not match the content, or it is unclear what it refers to. This includes fields that share a label when what tells them apart reaches only some users: a heading placed off screen (offscreen) and text found only in nearbyHiddenText do not reach people who see the page. When part of a label is not visible (visibleLabel differs from label), also ask whether the visible part alone tells what the field is for. A label with no visible part at all (visibleLabel is empty) is not judged here.",
+        "見出しやラベルが内容と合っていない、または何を指すのか分からない。同じラベルの入力欄が複数あり、見分ける手がかりが一部の利用者にしか伝わらない場合も含む。画面の外に置かれたか、切り抜いて見えなくした見出し (offscreen) や、nearbyHiddenText にしかない文章は、画面を見ている人には伝わらない。ラベルの一部が見えていない (visibleLabel が label と違う) ときは、見えている部分だけで欄の目的が分かるかも見る。見えている部分がまったくないラベル (visibleLabel が空) は、ここでは判断しない。",
+        "A heading or label does not match the content, or it is unclear what it refers to. This includes fields that share a label when what tells them apart reaches only some users: a heading placed off screen or clipped out of sight (offscreen) and text found only in nearbyHiddenText do not reach people who see the page. When part of a label is not visible (visibleLabel differs from label), also ask whether the visible part alone tells what the field is for. A label with no visible part at all (visibleLabel is empty) is not judged here.",
       ),
       unsureWhen: tr(
         "見出しに続く内容や、入力欄の目的を示す手がかりが evidence にない。見出しが、続く内容の一部にしか当てはまらない、または別の話題の内容が先に続いている。または、headingsTruncated か labelsTruncated が true で、一覧にない見出しやラベルがあり (全体は headingsTotal 個と labelsTotal 個)、それを確かめられない。",
@@ -494,7 +501,14 @@ function guides(): Record<string, { question: string; failWhen: string; unsureWh
     },
     "4.1.3": {
       question: tr("操作の結果を知らせるメッセージ (送信の完了、検索結果の件数、エラーなど) は、フォーカスを移さなくても支援技術に伝わりますか。", "Are messages about the result of an action (submission complete, number of results, errors) conveyed to assistive technology without moving focus?"),
-      failWhen: tr("メッセージを表示する領域に role=\"status\"、role=\"alert\"、aria-live のいずれもない。", "The region that shows the message has none of role=\"status\", role=\"alert\" or aria-live."),
+      failWhen: tr(
+        "状態のメッセージ (操作の成否や結果、待ち状態、処理の進み具合、エラーを知らせる内容の変化で、フォーカスを受けないもの) を表示する領域が、role=\"status\"、role=\"alert\"、role=\"log\"、output 要素 (暗黙に status)、aria-live (off 以外) のどれでもなく、その中にもない。liveRegions にある領域は、どれもこれにあたる。表示と同時にフォーカスを受けるメッセージ (送信のあとにフォーカスが移るエラーの一覧など。focusMovedTo を見る) と、別のページへ移って表示するメッセージは、状態のメッセージではないので、不適合にしない。",
+        "A status message (a change of content that tells the success or result of an action, a waiting state, the progress of a process, or an error, and that does not receive focus) is shown in a region that is none of role=\"status\", role=\"alert\", role=\"log\", an output element (implicitly status) or aria-live (other than off), and is not inside one. Every region in liveRegions is one of these. A message that receives focus when it is shown (such as an error summary that focus moves to after submission; see focusMovedTo) and a message shown on another page are not status messages, so they do not fail.",
+      ),
+      unsureWhen: tr(
+        "メッセージを表示する要素が、材料から分からない。たとえば、liveRegions にも formAttempts の appeared にもなく、スクリーンショットにも写っていない。または、メッセージを出す操作を試していない。または、その内容の変化が状態のメッセージか、文脈の変化や常に表示している内容かを決められない。または、role=\"progressbar\"、role=\"timer\"、role=\"marquee\" の領域で、どう伝わるかが材料から分からない。",
+        "The material does not show which element shows the message. For example, it is in neither liveRegions nor the appeared entries of formAttempts, and the screenshot does not show it. Or the action that would show the message was not tried. Or you cannot tell whether the change is a status message rather than a change of context or content that is always shown. Or it is in a role=\"progressbar\", role=\"timer\" or role=\"marquee\" region and the material does not show how it is conveyed.",
+      ),
     },
   };
 }
@@ -898,7 +912,7 @@ export async function collectEvidence(options: EvidenceOptions): Promise<Evidenc
           "actions lists visible buttons and links whose names suggest deleting, paying, ordering, transferring money or submitting answers. They were picked by name alone, so unrelated ones may be included. They were not pressed, so whether a confirmation or a way to undo appears was not seen.",
         ),
       },
-      "1.4.11": { note: tr("check_interaction が入力欄の境界のコントラストを測っています。ここではアイコンや図をスクリーンショットで確認してください。", "check_interaction measures the contrast of field boundaries. Use the screenshot here to check icons and graphics."), iconCount: raw.iconCount },
+      "1.4.11": { note: tr("check_interaction が入力欄の境界のコントラストを測っています。アイコンや図は、スクリーンショットで場所を探し、色を測って確かめてください。スクリーンショットは圧縮した JPEG なので、色が少し変わっています。", "check_interaction measures the contrast of field boundaries. For icons and graphics, find them in the screenshot and measure their colors. The screenshot is a compressed JPEG, so its colors are slightly off."), iconCount: raw.iconCount },
       "2.3.1": { media: raw.media },
       "2.4.4": { links: raw.links, ...linkCount, ...destinationsNote, ...scriptLinksNote },
       "2.4.6": {
@@ -1728,6 +1742,92 @@ function collectRaw(language: "ja" | "en") {
     else range.setEndAfter(document.body.lastChild ?? document.body);
     return clean(range.toString(), 160);
   };
+  /**
+   * 切り抜きで、文字が見えなくなっているか。sr-only や visually-hidden のクラスは、1px の箱と overflow: hidden、
+   * clip: rect(0 0 0 0)、clip-path: inset(50%) で、支援技術には読ませたまま画面から消す (WCAG の技術 C7)。
+   * isVisible は箱の大きさが 0 でないかだけを見るので、こうした文字を見えているものとして扱う。
+   * 要素の箱ではなく、中の文字の範囲の矩形を、祖先の切り抜きと重ねて、残る幅か高さが 1px 以下なら見えないとする。
+   */
+  const clippedAway = (el: Element): boolean => {
+    const range = document.createRange();
+    range.selectNodeContents(el);
+    let left = Infinity;
+    let top = Infinity;
+    let right = -Infinity;
+    let bottom = -Infinity;
+    for (const r of range.getClientRects()) {
+      if (r.width === 0 || r.height === 0) continue;
+      left = Math.min(left, r.left);
+      top = Math.min(top, r.top);
+      right = Math.max(right, r.right);
+      bottom = Math.max(bottom, r.bottom);
+    }
+    // 文字の矩形がないものは、ここでは決めない (箱のない要素は isVisible が見る)。
+    if (left === Infinity) return false;
+    /** 長さを px で読む。% は基準の長さに対する割合。読めないものは 0 とする。 */
+    const length = (value: string, basis: number): number => {
+      const match = /^(-?[\d.]+)(px|%)?$/.exec(value.trim());
+      if (!match) return 0;
+      return match[2] === "%" ? (Number(match[1]) * basis) / 100 : Number(match[1]);
+    };
+    /** overflow で切り抜く祖先を、飛ばして外へ出る要素の間か。absolute は位置の基準になる祖先まで、fixed は最上位まで、祖先の overflow で切られない。 */
+    let escaping: "none" | "absolute" | "fixed" = "none";
+    for (let cur: Element | null = el; cur; cur = cur.parentElement) {
+      const style = getComputedStyle(cur);
+      if (style.display === "contents") continue;
+      const box = cur.getBoundingClientRect();
+      if (escaping === "absolute" && style.position !== "static") escaping = "none";
+      // overflow は、その要素を位置の基準にする子孫だけを切る (CSS Overflow 3、CSS 2.2 の 11.1.1)。
+      // 見るのは hidden と clip だけ。auto と scroll の外にある文字は、利用者がスクロールすれば見える。
+      // html と body の overflow は、ビューポートに移って、その箱では切らない。
+      if (escaping === "none" && cur !== document.body && cur !== document.documentElement) {
+        if (/^(hidden|clip)$/.test(style.overflowX)) {
+          left = Math.max(left, box.left);
+          right = Math.min(right, box.right);
+        }
+        if (/^(hidden|clip)$/.test(style.overflowY)) {
+          top = Math.max(top, box.top);
+          bottom = Math.min(bottom, box.bottom);
+        }
+      }
+      // clip は、absolute か fixed の要素だけに効き、その要素と中身を切る (CSS 2.2 の 11.1.2)。auto の辺は切らない。
+      const rect = /^rect\(([^)]*)\)$/.exec(style.clip);
+      if (rect && (style.position === "absolute" || style.position === "fixed")) {
+        const [t, r, b, l] = rect[1]!.split(/[\s,]+/);
+        if (t && t !== "auto") top = Math.max(top, box.top + length(t, box.height));
+        if (r && r !== "auto") right = Math.min(right, box.left + length(r, box.width));
+        if (b && b !== "auto") bottom = Math.min(bottom, box.top + length(b, box.height));
+        if (l && l !== "auto") left = Math.max(left, box.left + length(l, box.width));
+      }
+      // clip-path: inset() は、要素と中身を、外側の箱から内へ切る (CSS Masking 1)。round の角は見ない。
+      const inset = /^inset\(([^)]*)\)/.exec(style.clipPath);
+      if (inset) {
+        const values = inset[1]!.split(/\s+round\s+/)[0]!.trim().split(/\s+/);
+        const [t = "0", r = t, b = t, l = r] = values;
+        top = Math.max(top, box.top + length(t, box.height));
+        right = Math.min(right, box.right - length(r, box.width));
+        bottom = Math.min(bottom, box.bottom - length(b, box.height));
+        left = Math.max(left, box.left + length(l, box.width));
+      }
+      if (right - left <= 1 || bottom - top <= 1) return true;
+      if (style.position === "fixed") escaping = "fixed";
+      else if (style.position === "absolute" && escaping !== "fixed") escaping = "absolute";
+    }
+    return false;
+  };
+  const sightCache = new Map<Element, boolean>();
+  /**
+   * 画面を見ている人に、文字が見えないか。position で画面の外へ飛ばした文章と、切り抜いて消した文章は、innerText には残る。
+   * isVisible が見る隠し方 (display、visibility、大きさ 0) は、呼び出し側で見る。
+   */
+  const offscreen = (el: Element): boolean => {
+    const known = sightCache.get(el);
+    if (known !== undefined) return known;
+    const rect = el.getBoundingClientRect();
+    const hidden = rect.bottom + scrollY < 0 || rect.right + scrollX < 0 || clippedAway(el);
+    sightCache.set(el, hidden);
+    return hidden;
+  };
   const headings = headingElements.map((h, i) => {
     // 画像だけの見出しもある。見出しの文字には、中の画像の代替テキストを含める。
     const inside = { images: 0, withoutTextAlternative: 0 };
@@ -1741,16 +1841,11 @@ function collectRaw(language: "ja" | "en") {
       ...(inside.images > 0 ? { imagesInside: inside.images } : {}),
       ...(inside.withoutTextAlternative > 0 ? { imagesWithoutTextAlternative: inside.withoutTextAlternative } : {}),
       following: following(h, allHeadings[i + 1]),
-      // 画面の外に置かれた見出しは、見えている人には伝わらない。
-      ...(h.getBoundingClientRect().bottom + scrollY < 0 || h.getBoundingClientRect().right + scrollX < 0 ? { offscreen: true } : {}),
+      // 画面の外に置かれた見出しと、切り抜いて見えなくした見出し (sr-only など) は、見えている人には伝わらない。
+      ...(offscreen(h) ? { offscreen: true } : {}),
       selector: kikori.selector(h),
     };
   });
-  /** 画面の外に追い出されているか。position で遠くへ飛ばした文章は、innerText には残る。 */
-  const offscreen = (el: Element): boolean => {
-    const rect = el.getBoundingClientRect();
-    return rect.bottom + scrollY < 0 || rect.right + scrollX < 0;
-  };
   /** 要素の中の文章を、画面に見えているものと、見えていないものに分ける。 */
   const splitText = (root: Element | null): { shown: string; hidden: string } => {
     const shown: string[] = [];
