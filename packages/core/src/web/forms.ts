@@ -186,18 +186,20 @@ async function attemptOn(page: Page, plan: FormPlan, attempt: Attempt): Promise<
   // 送信ボタンを押したポインタが載ったままだと、ホバーで見える文章 (:hover のヒントなど) が、送信で現れた文章に見える。読む前に、ポインタを画面の隅へ動かす。
   await page.mouse.move(0, 0).catch(() => undefined);
 
-  const after = await page.evaluate(readForm, plan.selector).catch(() => null);
+  const after = await page.evaluate(readForm, { selector: plan.selector, submitter: clicked ? plan.submitSelector : null }).catch(() => null);
   if (!after) {
     // 送信でページが入れ替わると、読み取れない。送信されたものとして扱う。
     return { attempt, outcome: "sent", fields: [], appeared: [], focusMovedTo: null };
   }
+  // ブラウザの吹き出しが出るのは、検証を外す指定 (novalidate、formnovalidate) がなく、ブラウザが invalid を送り、ページがそれを取り消さなかったときだけ。
+  // 欄が不正なだけでは、ブラウザが示したとは言えない。novalidate のフォームでボタンの処理が送信を止めると、何も示されない。
   const outcome: Outcome = after.submitFired
     ? after.defaultPrevented
       ? "handled-by-script"
       : "sent"
     : navigated
       ? "sent"
-      : after.fields.some((field) => field.invalid)
+      : after.browserBubble
         ? "native-validation"
         : after.appeared.length > 0 || after.fields.some((field) => field.ariaInvalid || field.styleChanged)
           ? "handled-by-script"
@@ -410,6 +412,10 @@ function planForms(limit: number): { plans: FormPlan[]; skipped: number } {
 interface WatchState {
   submitFired: boolean;
   defaultPrevented: boolean;
+  /** ブラウザが送った invalid のうち、ページが取り消さなかったものがあったか。あれば、ブラウザが吹き出しで誤りを示した。 */
+  browserBubble: boolean;
+  /** 送信のあとを読み始めたか。読むときに検査が起こしたイベントは、数えない。 */
+  reading: boolean;
   focusBefore: Element | null;
   changed: Set<Node>;
   /** 属性 (class、style、hidden、aria-hidden) が変わった要素 */
@@ -480,6 +486,8 @@ function watchForm(selector: string): void {
   const state: WatchState = {
     submitFired: false,
     defaultPrevented: false,
+    browserBubble: false,
+    reading: false,
     focusBefore: document.activeElement,
     changed: new Set(),
     restyled: new Set(),
@@ -505,14 +513,41 @@ function watchForm(selector: string): void {
     },
     true,
   );
+  // ページのスクリプトが checkValidity() を呼んでも、ブラウザは invalid を送るが、吹き出しは出さない。その間の invalid は数えない。
+  // reportValidity() は吹き出しを出すので、数える。
+  let checking = 0;
+  for (const proto of [HTMLFormElement, HTMLInputElement, HTMLSelectElement, HTMLTextAreaElement, HTMLButtonElement, HTMLFieldSetElement, HTMLOutputElement, HTMLObjectElement].map((type) => type.prototype)) {
+    const check = proto.checkValidity;
+    proto.checkValidity = function (this: HTMLElement): boolean {
+      checking++;
+      try {
+        return Reflect.apply(check, this, []) as boolean;
+      } finally {
+        checking--;
+      }
+    };
+  }
+  // invalid は泡立たないので、捕捉の段階で受ける。ページのスクリプトが送った invalid (isTrusted が false) は、ブラウザの検証ではない。
+  // ページが取り消したかは、ページ自身の処理が終わったあとで読む。
+  window.addEventListener(
+    "invalid",
+    (event) => {
+      if (state.reading || checking > 0 || !event.isTrusted || !(event.target instanceof Element) || (event.target as HTMLInputElement).form !== form) return;
+      setTimeout(() => {
+        if (!event.defaultPrevented && !state.reading) state.browserBubble = true;
+      }, 0);
+    },
+    true,
+  );
   state.observer.observe(document.body, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ["hidden", "class", "style", "aria-hidden"] });
   window.__kikoriForm = state;
 }
 
 /** ブラウザ側で実行する。送信のあとの状態を読む。 */
-function readForm(selector: string): { submitFired: boolean; defaultPrevented: boolean; fields: Omit<FieldState, "entered">[]; appeared: AppearedText[]; focusMovedTo: string | null } {
+function readForm({ selector, submitter }: { selector: string; submitter: string | null }): { submitFired: boolean; defaultPrevented: boolean; browserBubble: boolean; fields: Omit<FieldState, "entered">[]; appeared: AppearedText[]; focusMovedTo: string | null } {
   const kikori = window.__kikori;
   const state = window.__kikoriForm!;
+  state.reading = true;
   state.observer.disconnect();
   const form = document.querySelector(selector)!;
   const clean = (value: string | null | undefined, max = 160): string => (value ?? "").replace(/\s+/g, " ").trim().slice(0, max);
@@ -557,7 +592,8 @@ function readForm(selector: string): { submitFired: boolean; defaultPrevented: b
       label: clean(input.labels?.[0]?.textContent || el.getAttribute("aria-label")?.trim() || el.getAttribute("placeholder") || el.getAttribute("name"), 80),
       type: el instanceof HTMLInputElement ? el.type : el.tagName.toLowerCase(),
       required: input.required === true || el.getAttribute("aria-required") === "true",
-      invalid: typeof input.checkValidity === "function" && !input.checkValidity(),
+      // checkValidity() は invalid を送るので、validity を読む。
+      invalid: input.validity !== undefined && !input.validity.valid,
       ariaInvalid: el.getAttribute("aria-invalid") === "true",
       validationMessage: clean(input.validationMessage),
       linkedMessage: linkedNow !== previous.linked ? linkedNow : "",
@@ -603,13 +639,17 @@ function readForm(selector: string): { submitFired: boolean; defaultPrevented: b
       selector: kikori.selector(el),
       text,
       field: field ? kikori.selector(field) : null,
-      announced: el.closest('[role="alert"], [role="status"], [aria-live="polite"], [aria-live="assertive"]') !== null,
+      // 状態のメッセージを伝える領域。role の log と、暗黙に status の役割を持つ output も含める (WAI-ARIA 1.2、HTML-AAM)。
+      announced: el.closest('[role="alert"], [role="status"], [role="log"], output, [aria-live="polite" i], [aria-live="assertive" i]') !== null,
     });
     if (appeared.length >= 12) break;
   }
 
   // 入力した最後の欄にフォーカスが残っていることがある。その欄が誤りなら、フォーカスは誤りの場所にある。
-  const onInvalidField = active !== null && state.before.has(active) && (active.getAttribute("aria-invalid") === "true" || !(active as HTMLInputElement).checkValidity());
+  const onInvalidField = active !== null && state.before.has(active) && (active.getAttribute("aria-invalid") === "true" || (active as HTMLInputElement).validity?.valid === false);
   const moved = active && (active !== state.focusBefore || onInvalidField) && active !== document.body && !active.matches('button, input[type="submit"], input[type="image"]');
-  return { submitFired: state.submitFired, defaultPrevented: state.defaultPrevented, fields, appeared, focusMovedTo: moved ? kikori.selector(active) : null };
+  // novalidate のフォームと、formnovalidate の送信ボタンでは、ブラウザは誤りを示さない。ページのスクリプトが checkValidity() を呼んでも、invalid は届く。
+  const pressed = submitter ? (document.querySelector(submitter) as HTMLButtonElement | HTMLInputElement | null) : null;
+  const validationOff = (form as HTMLFormElement).noValidate === true || pressed?.formNoValidate === true;
+  return { submitFired: state.submitFired, defaultPrevented: state.defaultPrevented, browserBubble: state.browserBubble && !validationOff, fields, appeared, focusMovedTo: moved ? kikori.selector(active) : null };
 }
