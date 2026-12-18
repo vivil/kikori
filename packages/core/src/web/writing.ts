@@ -161,15 +161,18 @@ function collectWriting(): WritingReport {
   // 後読みを使えないブラウザがあるので、前の 1 文字は一致に含めて、位置をずらす。
   const ABBREVIATION = /(^|[^A-Za-z0-9.])(?:([A-Z][A-Z0-9&]*[A-Z0-9])s?|((?:[A-Za-z]\.){2,}))(?![A-Za-z0-9])/g;
   /**
-   * 全角の英数字 (ＷＣＡＧ) も略語として拾えるよう、NFKC で正規化した文字列で探す。
+   * 全角の英数字 (ＷＣＡＧ) も略語として拾えるよう、全角と半角の形の文字 (U+FF00 から U+FFEF) だけを NFKC で正規化した文字列で探す。
+   * ™ や № のような記号は、NFKC では TM や No になるが、略語ではない。記号は正規化せず、語の区切りとして残す。
    * 1 文字ずつ正規化し、正規化した文字列の位置から、元の文字列の位置を引けるようにする。
    */
   const normalize = (value: string): { text: string; origin: number[] } => {
     let text = "";
     const origin: number[] = [];
     for (let i = 0; i < value.length; ) {
-      const size = (value.codePointAt(i) ?? 0) > 0xffff ? 2 : 1;
-      const piece = value.slice(i, i + size).normalize("NFKC");
+      const code = value.codePointAt(i) ?? 0;
+      const size = code > 0xffff ? 2 : 1;
+      const original = value.slice(i, i + size);
+      const piece = code >= 0xff00 && code <= 0xffef ? original.normalize("NFKC") : original;
       text += piece;
       for (let k = 0; k < piece.length; k++) origin.push(i);
       i += size;
@@ -326,12 +329,12 @@ function collectWriting(): WritingReport {
     while (next && next.tagName === "DT") next = next.nextElementSibling;
     return next?.tagName === "DD" ? clip(next.textContent, 120) : "";
   };
-  const wordIn = (text: string, word: string): boolean => text.normalize("NFKC").split(/[^A-Za-z0-9.&]+/).includes(word);
+  const wordIn = (text: string, word: string): boolean => normalize(text).text.split(/[^A-Za-z0-9.&]+/).includes(word);
 
   const links = Array.from(document.body.querySelectorAll<HTMLAnchorElement>("a[href]")).filter((a) => shown(a));
   const named = (pattern: RegExp, max: number): NamedLink[] =>
     links
-      .map((a) => ({ name: clip(a.getAttribute("aria-label") ?? a.innerText, 80), href: a.getAttribute("href") ?? "" }))
+      .map((a) => ({ name: clip(a.getAttribute("aria-label")?.trim() || a.innerText, 80), href: a.getAttribute("href") ?? "" }))
       .filter((link) => pattern.test(link.name) || pattern.test(link.href))
       .slice(0, max);
   const GLOSSARY = /glossar|dictionar|definition|abbreviation|acronym|terminolog|用語|略語|辞書|辞典|語句の説明/i;
