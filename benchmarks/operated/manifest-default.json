@@ -8,7 +8,7 @@
     "title": "Recipe cards with fixed pixel height clip text when zoomed",
     "basis": "F69",
     "why": "On wide screens the recipe cards have a fixed height of 168px with overflow hidden. At 200% zoom (or with text enlarged to 200%) the cards are narrower relative to the text, the description wraps onto more lines and its last lines are cut off.",
-    "how_to_observe": "On a 1280 px wide window, zoom to 200% (equivalent to a 640 CSS px viewport) or double the text size, and check whether the end of each card's description is still visible."
+    "how_to_observe": "On a 1280 px wide window, zoom to 200% (equivalent to a 640 CSS px viewport) or double the text size, and check whether the end of each card's description is still visible. The fixed height applies only while the viewport is at least 600 CSS px wide, so zooming a window narrower than 1200 px to 200% gives a one-column layout that does not clip."
   },
   {
     "id": "1.4.4-fail-viewport-unit-font-sizes",
@@ -18,7 +18,7 @@
     "expected": "fail",
     "title": "Article text sized only in viewport units",
     "basis": "F94",
-    "why": "Every font size on the page is set in vw units only. When the page is zoomed the viewport width in CSS pixels shrinks by the same factor, so the text stays the same physical size and cannot be enlarged to 200%.",
+    "why": "Every font size in the header and article is set in vw units only (only the footer uses rem). When the page is zoomed the viewport width in CSS pixels shrinks by the same factor, so the text stays the same physical size and cannot be enlarged to 200%.",
     "how_to_observe": "Zoom the browser to 200% (or emulate it with a viewport half as wide and a device scale factor of 2) and compare the rendered size of the paragraph text with the size at 100%; it does not grow."
   },
   {
@@ -74,7 +74,7 @@
     "expected": "fail",
     "title": "Fixed-width layout cut off by overflow-x: hidden",
     "basis": "Success criterion text 'without loss of information or functionality'",
-    "why": "The layout keeps a 960 px fixed width but the page hides horizontal overflow, so at 320 CSS px the right part of the description and the whole buy box, including the Add to basket button, are cut off and cannot be reached by scrolling.",
+    "why": "The layout keeps a 960 px fixed width but the page hides horizontal overflow, so at 320 CSS px the right part of the description and the whole buy box, including the Add to basket button, are cut off. Pointer and touch users cannot scroll them into view (only moving keyboard focus to a hidden control scrolls the clipped overflow), and the description text stays cut at the right edge.",
     "how_to_observe": "Set the viewport to 320 CSS px wide and look for text cut off at the right edge and for the size selector and Add to basket button, which are not visible."
   },
   {
@@ -140,7 +140,7 @@
     "expected": "fail",
     "title": "Book descriptions clipped by a fixed-height box",
     "basis": "F104",
-    "why": "Each book description sits in a box exactly two lines high (height 2.5em at line-height 1.25) with overflow hidden. With line-height 1.5 and wider letter and word spacing the text needs more room and its second line is cut off.",
+    "why": "Each book description sits in a box exactly three lines high (height 3.75em at line-height 1.25) with overflow hidden. With line-height 1.5 and wider letter and word spacing the text needs more room (three taller lines, or four in the first card) and its last line is cut off.",
     "how_to_observe": "Apply a user style that sets line-height 1.5, paragraph spacing (margin after p) 2em, letter-spacing 0.12em and word-spacing 0.16em to all elements (for example the W3C text spacing bookmarklet) and look for descriptions whose last line is cut off or missing."
   },
   {
@@ -205,10 +205,10 @@
     "criterion": "1.4.13",
     "level": "AA",
     "expected": "fail",
-    "title": "Tooltip covering the next field cannot be dismissed with Escape",
+    "title": "Tooltip covering form fields cannot be dismissed with Escape",
     "basis": "Success criterion text 'Dismissible: A mechanism is available to dismiss the additional content without moving pointer hover or keyboard focus, unless the additional content communicates an input error or does not obscure or replace other content'",
-    "why": "The tooltip overlays the label and input of the following field, and it can only be closed by moving the pointer away or moving focus; pressing Escape does nothing.",
-    "how_to_observe": "Hover the pointer over a '?' button next to a field (and separately Tab to it) so its tooltip appears, then press Escape without moving the pointer or focus; the tooltip stays and keeps covering the next field."
+    "why": "The tooltip covers most of the field's own input, the label of the following field and the top of its input, and it can only be closed by moving the pointer away or moving focus; pressing Escape does nothing.",
+    "how_to_observe": "Hover the pointer over a '?' button next to a field (and separately Tab to it) so its tooltip appears, then press Escape without moving the pointer or focus; the tooltip stays and keeps covering the fields."
   },
   {
     "id": "1.4.13-fail-tooltip-not-hoverable",
@@ -305,7 +305,7 @@
     "level": "A",
     "expected": "pass",
     "title": "Custom div buttons with tabindex and Enter/Space handling",
-    "basis": "SCR35 (making actions keyboard accessible by using the onclick event of anchors and buttons) / ARIA button pattern; success criterion text 'operable through a keyboard interface'",
+    "basis": "SCR29 (adding keyboard-accessible actions to static HTML elements); SCR20 (using both keyboard and other device-specific functions); ARIA button pattern; success criterion text 'operable through a keyboard interface'",
     "why": "The Add to basket controls are div elements, but each has role=button, tabindex=0 and handlers for Enter and Space, so they work from the keyboard exactly as with a mouse.",
     "how_to_observe": "Tab to an Add to basket control and press Enter or Space; the basket count increases."
   },
@@ -638,7 +638,7 @@
     "level": "AA",
     "expected": "pass",
     "title": "Buttons with a box-shadow focus ring instead of an outline",
-    "basis": "C40 (creating a two-color focus indicator); G149 (using user interface components that are highlighted by the user agent when they receive focus)",
+    "basis": "C40 (creating a two-color focus indicator); G195 (using an author-supplied, visible focus indicator)",
     "why": "The buttons remove the default outline but draw a clear two-colour ring with box-shadow whenever they have keyboard focus.",
     "how_to_observe": "Tab through the quantity, Remove and checkout buttons; each shows a thick dark ring when focused."
   },
@@ -648,9 +648,9 @@
     "criterion": "2.4.7",
     "level": "AA",
     "expected": "pass",
-    "title": "Links that invert colours on focus instead of showing an outline",
+    "title": "Article links that invert colours on focus instead of showing an outline",
     "basis": "G195 (using an author-supplied, visible focus indicator)",
-    "why": "Links have no outline, but on keyboard focus their background becomes dark blue with white text (white with dark text in the header) and the underline disappears, a strong visible change.",
+    "why": "Links in the article have no outline, but on keyboard focus their background becomes dark blue with white text and the underline disappears, a strong visible change. Header links keep their white outline and also turn white with dark text.",
     "how_to_observe": "Tab through the article links; each focused link is shown with inverted colours."
   },
   {
@@ -683,7 +683,7 @@
     "expected": "fail",
     "title": "Fixed booking summary panel covers the Extras checkboxes",
     "basis": "Success criterion text 'When a user interface component receives keyboard focus, the component is not entirely hidden due to author-created content'",
-    "why": "On wide screens the Booking summary panel is fixed to the bottom right corner, over the column of Extras checkboxes. The browser scrolls a newly focused checkbox to the middle of the viewport, which is still under the panel, so focused checkboxes are entirely hidden.",
+    "why": "On wide screens the Booking summary panel is fixed to the bottom right corner, over the column of Extras checkboxes. At 1280 x 800 the checkboxes are already inside the viewport, so the browser does not scroll when they receive focus, and those in the lower part of the column are entirely hidden behind the panel.",
     "how_to_observe": "At 1280 x 800, Tab into the Extras list and continue through it; most of the checkboxes receive focus while completely behind the Booking summary panel."
   },
   {
@@ -694,7 +694,7 @@
     "expected": "fail",
     "title": "Tall fixed header hides items when moving focus backwards",
     "basis": "Success criterion text 'When a user interface component receives keyboard focus, the component is not entirely hidden due to author-created content'",
-    "why": "The header is fixed to the top of the viewport and about 150px tall. When focus moves backwards up the list, the browser only scrolls each Add button to the top edge of the viewport (or not at all if it is already in view), which is behind the header, so the focused button is entirely hidden.",
+    "why": "The header is fixed to the top of the viewport and 144px (9rem) tall. When focus moves backwards up the list, the browser only scrolls each Add button to the top edge of the viewport (or not at all if it is already in view), which is behind the header, so the focused button is entirely hidden.",
     "how_to_observe": "At 1280 x 800, Tab to the end of the page (or scroll to the bottom), then press Shift+Tab repeatedly; Add buttons receive focus while completely covered by the header."
   },
   {
@@ -726,7 +726,7 @@
     "level": "AA",
     "expected": "pass",
     "title": "Booking summary that sticks within its own grid column",
-    "basis": "Success criterion text 'the component is not entirely hidden due to author-created content'; C43-style layout where persistent content does not overlap focusable content",
+    "basis": "Success criterion text 'the component is not entirely hidden due to author-created content'; a layout in which persistent content never overlaps focusable content (no specific technique)",
     "why": "The Booking summary stays in view while scrolling, but it is position:sticky inside its own grid column rather than fixed over the page, so it never overlaps the Extras checkboxes or any other focusable element.",
     "how_to_observe": "At 1280 x 800, Tab through the Extras checkboxes and the rest of the page; every focused control is fully visible and the summary sits beside them."
   },
@@ -761,7 +761,7 @@
     "title": "Notifications archived only by swiping left",
     "basis": "Success criterion text 'can be operated with a single pointer without a path-based gesture'",
     "why": "Each notification can be archived by swiping it to the left along a roughly horizontal path (a path-based gesture; the notification does not follow the pointer). Keyboard users can press Delete, but for pointer users there is no Archive button, menu or other single-tap control.",
-    "how_to_observe": "Using only a mouse or touch, look for a way to archive a notification without swiping; there is none. A quick horizontal swipe of more than 80px to the left archives it (a swipe that strays vertically is ignored)."
+    "how_to_observe": "Using only a mouse or touch, look for a way to archive a notification without swiping; there is none. A horizontal swipe of more than 80px to the left archives it (a swipe that strays vertically is ignored)."
   },
   {
     "id": "2.5.1-pass-pinch-floor-plan-with-zoom-buttons",
@@ -1025,7 +1025,7 @@
     "title": "Report section links that navigate when they receive focus",
     "basis": "Success criterion text 'When any user interface component receives focus, it does not initiate a change of context'",
     "why": "Focusing one of the section links (Finances, People, Outlook) acts like following it: the displayed section, URL fragment and document title change and focus is moved to the new section's heading, so keyboard users cannot move along the links without being taken away.",
-    "how_to_observe": "Tab to Summary, then press Tab once more; instead of focus moving to Finances, the Finances section opens and focus lands on its heading."
+    "how_to_observe": "Tab to Summary, then press Tab once more; as soon as focus reaches Finances, the Finances section opens and focus is moved to its heading."
   },
   {
     "id": "3.2.1-pass-combobox-suggestions-on-focus",
@@ -1069,7 +1069,7 @@
     "title": "Country selector that reloads the page as soon as it changes",
     "basis": "Success criterion text 'Changing the setting of any user interface component does not automatically cause a change of context unless the user has been advised of the behavior before using the component'",
     "why": "Changing the Shop in select immediately loads a new page (the URL changes and the page reloads with the new country), with no button and no prior warning. A keyboard user pressing the down arrow to look through the options is taken to a new page at the first change.",
-    "how_to_observe": "Focus the Shop in select and press the down arrow once (without opening the list); the page reloads for Ireland."
+    "how_to_observe": "Focus the Shop in select and press the down arrow once (without opening the list; this is Windows and Linux behaviour, while on macOS the arrow opens the list, so choose Ireland there); the page reloads for Ireland."
   },
   {
     "id": "3.2.2-fail-delivery-radio-advances-step",
@@ -1080,7 +1080,7 @@
     "title": "Delivery option radios that jump to the payment step",
     "basis": "Success criterion text 'Changing the setting of any user interface component does not automatically cause a change of context unless the user has been advised of the behavior before using the component'",
     "why": "Selecting any delivery method immediately replaces the delivery step with the payment step and moves focus to its heading. Arrow-key users cannot compare the options, and nothing warns that choosing one moves on.",
-    "how_to_observe": "Tab into the Delivery method group (or click an option); as soon as an option is selected the page moves on to Checkout: payment."
+    "how_to_observe": "Tab into the Delivery method group and press an arrow key or Space (or click an option); as soon as an option is selected the page moves on to Checkout: payment."
   },
   {
     "id": "3.2.2-fail-payment-submits-on-last-digit",
@@ -1155,8 +1155,8 @@
     "level": "AA",
     "expected": "fail",
     "title": "Sign-in form that blocks pasting into the password field",
-    "basis": "Success criterion text 'A cognitive function test (such as remembering a password or solving a puzzle) is not required for any step in an authentication process unless that step provides ... Mechanism: A mechanism is available to assist the user in completing the cognitive function test'",
-    "why": "The password field cancels paste and drop events and sets autocomplete=off, so a user cannot paste a password from a password manager or notes and must recall and type it; no other sign-in method is offered.",
+    "basis": "Success criterion text 'A cognitive function test (such as remembering a password or solving a puzzle) is not required for any step in an authentication process unless that step provides ... Mechanism: A mechanism is available to assist the user in completing the cognitive function test'; Understanding 3.3.8: '... or users are prevented from copy and paste operations (as they may rely on standalone/external third party password managers), then the page would fail this criterion unless an alternative is provided'",
+    "why": "The password field cancels paste and drop events, so a password copied from a standalone password manager or from notes cannot be pasted and has to be typed; no other sign-in method is offered.",
     "how_to_observe": "Copy any text, focus the Password field and paste (Ctrl+V or the context menu); nothing is inserted and a message asks you to type it."
   },
   {
@@ -1189,7 +1189,7 @@
     "expected": "pass",
     "title": "Six-box one-time code entry that accepts paste and autofill",
     "basis": "Success criterion 'Mechanism' option; Understanding 3.3.8 (a code sent to the user's device meets the criterion when the user can copy and paste it or the device can fill it in)",
-    "why": "The code is split into six boxes, which looks like a transcription test, but pasting the whole code into any box fills all of them, and the first box has autocomplete=one-time-code so the device can fill it in.",
+    "why": "The code is split into six boxes, which looks like a transcription test, but pasting the whole code into the first box fills all six, and the first box has autocomplete=one-time-code so the device can fill it in.",
     "how_to_observe": "Copy '483920', focus the first box and paste; all six boxes fill and focus moves to the last one."
   }
 ]
