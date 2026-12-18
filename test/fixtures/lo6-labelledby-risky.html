@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Disclosure named by aria-labelledby</title>
+</head>
+<body>
+<main>
+<h1>Account</h1>
+<span id="risky-name">Delete all data</span>
+<!-- aria-labelledby が aria-label より先に名前になる (accname 1.2)。名前は「Delete all data」。 -->
+<button id="risky" type="button" aria-expanded="false" aria-controls="panel" aria-labelledby="risky-name" aria-label="Open panel">More</button>
+<div id="panel" hidden><p>Your data will be deleted.</p></div>
+<button id="safe" type="button" aria-expanded="false" aria-controls="more">Show details</button>
+<div id="more" hidden><p>Details.</p></div>
+</main>
+<script>
+  for (const id of ["risky", "safe"]) {
+    const button = document.getElementById(id);
+    button.addEventListener("click", () => {
+      const open = button.getAttribute("aria-expanded") !== "true";
+      button.setAttribute("aria-expanded", String(open));
+      document.getElementById(button.getAttribute("aria-controls")).hidden = !open;
+    });
+  }
+</script>
+</body>
+</html>

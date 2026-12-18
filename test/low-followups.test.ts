@@ -174,3 +174,10 @@ test("3.2.1: Tab の走査が途中で止まったときと、モーダルの中
   const modal = await checkKeyboardFocus({ url: `${origin}/lo6-focus-modal.html` });
   assert.deepEqual(unexaminedIds(modal), ["2.1.1", "2.4.11", "2.4.12", "2.4.13", "2.4.3", "2.4.7", "3.2.1"]);
 });
+
+test("操作のあとの検査は、aria-label より aria-labelledby を名前にする。参照先が削除を思わせる部品は押さない", { timeout: 180_000 }, async () => {
+  const result = await checkStates({ url: `${origin}/lo6-labelledby-risky.html` });
+  const data = result.data as { states: { selector: string }[]; skipped: Record<string, number> };
+  assert.ok(!data.states.some((state) => state.selector.includes("#risky")), JSON.stringify(data.states.map((state) => state.selector)));
+  assert.ok(data.states.some((state) => state.selector.includes("#safe")), JSON.stringify(data.states.map((state) => state.selector)));
+});
