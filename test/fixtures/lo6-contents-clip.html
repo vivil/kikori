@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Clipped through display: contents</title>
+<style>
+  .box { width: 120px; height: 24px; overflow: hidden; white-space: nowrap; border: 1px solid #333; }
+  .contents { display: contents; }
+  .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+</style>
+</head>
+<body>
+<main>
+<h1>Clipped through display: contents</h1>
+<div class="box"><div class="contents"><span id="cut">This sentence is far too long for the small box around it.</span></div></div>
+<div class="box"><span id="fits">Short.</span></div>
+<span class="sr-only"><span class="contents"><span id="hidden-text">Only for screen readers, and longer than one pixel.</span></span></span>
+</main>
+</body>
+</html>

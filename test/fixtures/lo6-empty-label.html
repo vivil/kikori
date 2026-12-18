@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Empty labels</title>
+<style>
+  .big { display: block; width: 120px; height: 120px; background: #ccc; }
+</style>
+</head>
+<body>
+<main>
+<h1>Empty labels</h1>
+<!-- 空白だけの aria-label は、名前にならない (accname 1.2)。中の文字が名前になる。 -->
+<div><a id="blank-more" href="lo6-report.html" aria-label=" ">more</a></div>
+<div><a id="child-more" href="lo6-survey.html"><span aria-label="">more</span></a></div>
+<p><button id="delete" type="button" aria-label="">Delete account</button></p>
+<p><a id="leave" href="lo6-session.html" aria-label=" ">Unsubscribe</a></p>
+<p><a id="describe" href="lo6-describe.html" aria-label="">Shown text</a></p>
+<p><button id="sensory" type="button" aria-label=" ">Start</button></p>
+<p><img id="figure" class="big" alt="Sales by region" aria-label="" src="data:image/gif;base64,R0lGODlhAQABAIAAAP///wAAACH5BAEAAAAALAAAAAABAAEAAAICRAEAOw=="></p>
+<div id="panel-delete-wrap"><button id="risky" type="button" aria-expanded="false" aria-controls="panel" aria-label=" ">Delete all data</button></div>
+<div id="panel" hidden><p>Gone.</p></div>
+</main>
+<script>
+  document.getElementById("risky").addEventListener("click", (event) => {
+    const panel = document.getElementById("panel");
+    panel.hidden = !panel.hidden;
+    event.currentTarget.setAttribute("aria-expanded", String(!panel.hidden));
+  });
+</script>
+</body>
+</html>

@@ -207,8 +207,11 @@ test("ページから SharedWorker、RTCPeerConnection、WebTransport を取り�
   assert.deepEqual(seen, ["undefined", "undefined", "undefined", "undefined"]);
 });
 
-test("通信の凍結: 凍結のあとは、SharedWorker と worker の要求も、worker が新しく開く WebSocket も、開いてよいホストへ届かない", async () => {
+// SharedWorker は、検査で開くページから取り除くので (上のテスト)、ここでは確かめられない。worker だけを確かめる。
+test("通信の凍結: 凍結のあとは、worker の要求も、worker が新しく開く WebSocket も、開いてよいホストへ届かない", async () => {
   await withPage({ url: `${base}/au-net-frozen.html`, viewport: { width: 800, height: 600 } }, async (page) => {
+    // ページの SharedWorker は取り除かれていて、作られない。
+    assert.equal(await page.evaluate(() => (window as unknown as { shared: unknown }).shared), null);
     // 凍結の前からある worker で確かめるため、worker が読み込み終わるのを待つ。
     await workerListening(page, "/au-worker-later.js");
     reachedHere.length = 0;
