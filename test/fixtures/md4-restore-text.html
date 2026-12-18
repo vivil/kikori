@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Search</title>
+</head>
+<body>
+<h1>Search</h1>
+<form action="md4-restore-text.html">
+<p><label>Keyword <input type="text" id="keyword" name="q"></label></p>
+<p><label>Area <input type="text" id="area" name="area"></label></p>
+<p><button>Search</button></p>
+</form>
+<script>
+  // The area field searches right away, but only when a keyword is already given.
+  document.getElementById("area").addEventListener("change", () => {
+    if (document.getElementById("keyword").value !== "") location.assign("md4-restore-text.html?searched=1");
+  });
+</script>
+</body>
+</html>

@@ -2,9 +2,9 @@ import type { Frame, Page } from "playwright";
 import { criterion } from "../../criteria.js";
 import { tr } from "../../i18n.js";
 import { SC, summarize, type CheckResult, type Finding } from "../../types.js";
-import { closeWebSockets, freezeNetwork, holdNavigations, withPage } from "../page.js";
+import { holdNavigations, withPage } from "../page.js";
 import { getWebSettings } from "../settings.js";
-import { probeCharacterKeys } from "./interaction.js";
+import { closeSocketsBeforeActing, probeCharacterKeys } from "./interaction.js";
 
 export interface ExtraReviewsOptions {
   url: string;
@@ -20,6 +20,8 @@ const WATCH_AFTER_MS = 5000;
 const WATCH_FOR_MS = 2500;
 /** check_interaction が試さない、記号のキー。 */
 const SYMBOL_KEYS = [..."+-=[];',.\\`!@#$%^&*()_{}|:\"<>~"];
+/** WebSocket を閉じたあと、ページが書き換わらないかを見る長さ */
+const QUIET_WATCH_MS = 1500;
 const MAX_REPORTED = 5;
 const MAX_FRAMES = 30;
 
@@ -57,8 +59,7 @@ export async function checkExtraReviews(options: ExtraReviewsOptions): Promise<C
     // キーを試す間は、ページの移動と、GET 以外の通信を止める。サーバー側のデータは変えない。
     page.on("popup", (popup) => void popup.close().catch(() => undefined));
     const navigations = (await holdNavigations(page, { blockWrites: true })).attempts;
-    // 開いている WebSocket は、キーやポインタの操作をサーバーへ伝えうる。GET 以外の要求と同じく、試す前に閉じる。
-    await closeWebSockets(page);
+    // 開いている WebSocket は、キーを試す直前まで閉じない。閉じると「再接続しています」のような表示が現れ、文字の書き換わりとして拾うため。
 
     // 文字の書き換わりは、ほかの調べものより先に見はじめる。待つ間に、読むだけの調べものを済ませる。
     await page.evaluate(startTextWatch, WATCH_AFTER_MS);
@@ -116,10 +117,8 @@ export async function checkExtraReviews(options: ExtraReviewsOptions): Promise<C
       });
     }
 
-    // 記号のキー。ログイン状態を読み込んでいるときは、試す間の通信をすべて止める。
-    if (getWebSettings().storageState !== null) await freezeNetwork(page);
-    // ひとりでに書き換わるページでは、変化がキーのせいかどうかを見分けられないので、試さない。
-    const reacted = watched.mutations > 0 ? [] : await probeCharacterKeys(page, navigations, SYMBOL_KEYS);
+    // 記号のキー。ひとりでに書き換わるページでは、変化がキーのせいかどうかを見分けられないので、試さない。
+    let reacted: string[] = [];
     if (watched.mutations > 0) {
       notes.push(
         tr(
@@ -127,6 +126,20 @@ export async function checkExtraReviews(options: ExtraReviewsOptions): Promise<C
           "The page keeps rewriting itself, so shortcuts on symbol keys were not looked at: a change caused by a key could not be told apart.",
         ),
       );
+    } else {
+      // キーを押す直前に WebSocket を閉じる。ログイン状態を読み込んでいるときは、試す間の通信をすべて止める。
+      await closeSocketsBeforeActing(page, getWebSettings().storageState !== null);
+      // 閉じたあとも書き換わり続けるなら (再接続までの秒読みなど)、キーによる変化と見分けられないので、試さない。
+      if ((await page.evaluate(countMutations, QUIET_WATCH_MS)) > 0) {
+        notes.push(
+          tr(
+            "WebSocket を閉じたあと、キーを試す前に、ページが書き換わりました。キーによる変化と見分けられないので、記号のキーのショートカットは調べていません。",
+            "After WebSocket connections were closed and before any key was tried, the page was rewritten. A change caused by a key could not be told apart, so shortcuts on symbol keys were not looked at.",
+          ),
+        );
+      } else {
+        reacted = await probeCharacterKeys(page, navigations, SYMBOL_KEYS);
+      }
     }
     if (reacted.length > 0) {
       findings.push({
@@ -265,6 +278,16 @@ function judgeFrames(frames: FrameFacts[]): { findings: Finding[]; notes: string
     });
   }
   return { findings, notes };
+}
+
+/** ブラウザ側で実行する。ms ミリ秒の間に起きた DOM の変化を数える。 */
+async function countMutations(ms: number): Promise<number> {
+  let count = 0;
+  const observer = new MutationObserver((records) => (count += records.length));
+  observer.observe(document.documentElement, { subtree: true, childList: true, attributes: true, characterData: true });
+  await new Promise((resolve) => setTimeout(resolve, ms));
+  observer.disconnect();
+  return count;
 }
 
 /** ブラウザ側で実行する。文字の書き換わりを数えはじめる。after ミリ秒が過ぎるまでの変化は数えない。 */

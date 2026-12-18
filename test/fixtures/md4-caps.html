@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Many parts</title>
+<style>.pad { touch-action: none; width: 40px; height: 20px; background: #eee; display: inline-block; }</style>
+</head>
+<body>
+<h1>Many parts</h1>
+<div id="parts"></div>
+<script>
+  const parts = document.getElementById("parts");
+  let html = "";
+  for (let i = 1; i <= 17; i++) html += `<div class="notice" id="notice-${i}">Notice ${i}</div>`;
+  for (let i = 1; i <= 17; i++) html += `<p><a href="md4-caps.html#${i}" target="_blank" id="out-${i}">Out ${i}</a></p>`;
+  for (let i = 1; i <= 17; i++) html += `<div class="captcha-box" id="cap-${i}">Box ${i}</div>`;
+  for (let i = 1; i <= 17; i++) html += `<span class="swipe" id="swipe-${i}">Swipe ${i}</span> `;
+  for (let i = 1; i <= 12; i++) html += `<p><label>Field ${i} <input type="text" id="field-${i}"></label></p>`;
+  parts.innerHTML = html;
+  for (const el of document.querySelectorAll(".swipe")) el.addEventListener("touchmove", () => {});
+</script>
+</body>
+</html>

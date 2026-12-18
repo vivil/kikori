@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Order</title>
+</head>
+<body>
+<h1>Order</h1>
+<p><label><input type="checkbox" id="express"> Express checkout</label></p>
+<fieldset>
+<legend>Delivery</legend>
+<label><input type="radio" name="delivery" id="standard" checked> Standard</label>
+<label><input type="radio" name="delivery" id="pickup"> Pick up</label>
+</fieldset>
+<p><label>Coupon <input type="text" id="coupon"></label></p>
+<p><label>Note <input type="text" id="note"></label></p>
+<script>
+  // With express checkout on, a coupon moves the user to the next step.
+  document.getElementById("coupon").addEventListener("input", () => {
+    if (document.getElementById("express").checked) document.querySelector("h1").textContent = "Payment";
+  });
+  // With pick up chosen, a note moves the user to the store finder.
+  document.getElementById("note").addEventListener("input", () => {
+    if (document.getElementById("pickup").checked) document.title = "Store finder";
+  });
+</script>
+</body>
+</html>
