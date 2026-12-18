@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Errors in live regions</title></head>
+<body>
+<h1>Errors in live regions</h1>
+<form id="log-form" novalidate action="/nowhere" method="post">
+<p><label for="log-name">Name</label> <input id="log-name" name="name" required aria-describedby="log-error"></p>
+<div role="log" id="log-error"></div>
+<p><button>Send</button></p>
+</form>
+<form id="output-form" novalidate action="/nowhere" method="post">
+<p><label for="output-name">City</label> <input id="output-name" name="city" required aria-describedby="output-error"></p>
+<output id="output-error"></output>
+<p><button>Save</button></p>
+</form>
+<script>
+for (const [form, field, box, text] of [["log-form", "log-name", "log-error", "Enter your name."], ["output-form", "output-name", "output-error", "Enter your city."]]) {
+  document.getElementById(form).addEventListener("submit", (event) => {
+    if (document.getElementById(field).value.trim() !== "") return;
+    event.preventDefault();
+    document.getElementById(box).textContent = text;
+  });
+}
+</script>
+</body>
+</html>
