@@ -65,11 +65,12 @@ export async function checkExtraReviews(options: ExtraReviewsOptions): Promise<C
     await page.evaluate(startTextWatch, WATCH_AFTER_MS);
     const started = Date.now();
 
-    const frames = await collectFrames(page);
+    const { facts: frames, cut: framesCut } = await collectFrames(page);
     const judged = judgeFrames(frames);
     findings.push(...judged.findings);
     notes.push(...judged.notes);
-    if (frames.length >= MAX_FRAMES) notes.push(tr(`iframe は、先頭の ${MAX_FRAMES} 個だけを調べました。`, `Only the first ${MAX_FRAMES} iframes were looked at.`));
+    // 上限で調べずに残したフレームがあるときだけ書く。ちょうど上限の数なら、すべて調べている。
+    if (framesCut) notes.push(tr(`iframe は、先頭の ${MAX_FRAMES} 個だけを調べました。`, `Only the first ${MAX_FRAMES} iframes were looked at.`));
 
     // 上限を 1 件超えて集め、超えたかどうかを補足に書く。
     const headers = await page.evaluate(collectUnassignedHeaders, MAX_REPORTED + 1);
@@ -168,16 +169,21 @@ export async function checkExtraReviews(options: ExtraReviewsOptions): Promise<C
   });
 }
 
-/** ページの中のフレームを、入れ子のものも含めて調べる。 */
-async function collectFrames(page: Page): Promise<FrameFacts[]> {
+/** ページの中のフレームを、入れ子のものも含めて調べる。cut は、上限に達したために調べなかったフレームがあるか。 */
+async function collectFrames(page: Page): Promise<{ facts: FrameFacts[]; cut: boolean }> {
   const depthOf = (frame: Frame): number => {
     let depth = 0;
     for (let cur: Frame | null = frame; cur && cur !== page.mainFrame(); cur = cur.parentFrame()) depth++;
     return depth;
   };
   const facts: FrameFacts[] = [];
+  let cut = false;
   for (const frame of page.frames()) {
-    if (frame === page.mainFrame() || facts.length >= MAX_FRAMES) continue;
+    if (frame === page.mainFrame()) continue;
+    if (facts.length >= MAX_FRAMES) {
+      cut = true;
+      break;
+    }
     try {
       const element = await frame.frameElement();
       const outer = await element.evaluate((node) => {
@@ -217,7 +223,7 @@ async function collectFrames(page: Page): Promise<FrameFacts[]> {
       // 読み込みの途中で消えたフレームや、中を読めないフレームは数えない。
     }
   }
-  return facts;
+  return { facts, cut };
 }
 
 function judgeFrames(frames: FrameFacts[]): { findings: Finding[]; notes: string[] } {
