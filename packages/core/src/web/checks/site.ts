@@ -423,6 +423,22 @@ function normalize(href: string): string {
   return url.href;
 }
 
+/**
+ * 末尾のスラッシュの違いだけを無視し、フラグメントは残す。ナビゲーションの項目の比べ方 (3.2.3) に使う。
+ * 「Contact」が index.html#contact を指すナビゲーションで、フラグメントを消すと「Home」と同じ行き先になり、項目の並びを取り違えるためである。
+ */
+function normalizeKeepingFragment(href: string): string {
+  const url = new URL(href);
+  const hash = url.hash;
+  return `${normalize(href)}${hash}`;
+}
+
+/** フラグメントを除く。フラグメントを残した行き先を、ほかの記録と比べるときに使う。 */
+function withoutFragment(href: string): string {
+  const at = href.indexOf("#");
+  return at < 0 ? href : href.slice(0, at);
+}
+
 export async function takeSnapshot(options: { url: string; waitForSelector?: string | undefined; waitMs?: number | undefined }): Promise<PageSnapshot> {
   return withPage(
     {
@@ -448,14 +464,15 @@ export async function takeSnapshot(options: { url: string; waitForSelector?: str
       // 着いた先は、読み込んだ文書の URL にする。history.replaceState などでスクリプトが変えた URL は、転送ではない。
       // スクリプトで別の文書へ移ったときは、移った先の文書の URL になる。
       const landedAt = navigation.url || page.url();
-      const fix = (links: LinkInfo[]): LinkInfo[] => links.map((l) => ({ ...l, href: normalize(l.href) }));
+      const fix = (links: LinkInfo[], keepFragment = false): LinkInfo[] => links.map((l) => ({ ...l, href: keepFragment ? normalizeKeepingFragment(l.href) : normalize(l.href) }));
       const helpLinks = unique(raw.helpLinks.map(normalize));
       return {
         ...raw,
         url: normalize(page.url()),
         landedAt,
         ...(status > 0 ? { status } : {}),
-        navs: raw.navs.map((nav) => ({ ...nav, links: fix(nav.links) })),
+        // ナビゲーションのリンクは、3.2.3 で項目を見分けるために、フラグメントを残す。巡回に使う internalLinks は、フラグメントを除く。
+        navs: raw.navs.map((nav) => ({ ...nav, links: fix(nav.links, true) })),
         repeatedLinks: fix(raw.repeatedLinks),
         internalLinks: unique(raw.internalLinks.map(normalize)),
         helpLinks,
@@ -600,15 +617,78 @@ export function comparePages(pages: PageSnapshot[]): CheckResult {
   let skippedPagination = 0;
   const hrefsOf = (nav: NavInfo): string[] => unique(nav.links.map((l) => l.href));
   const sharedLinks = (a: NavInfo, b: NavInfo): number => hrefsOf(a).filter((href) => hrefsOf(b).includes(href)).length;
+  /** 共通するリンクが、どちらのナビゲーションでも、この割合に満たなければ、同じ仕組みの繰り返しとは決めない。 */
+  const SAME_MECHANISM_SHARE = 0.8;
+  /** a のリンクのうち、b にもあるもの。key が同じものを、b にある数まで、a の順に取る。 */
+  const matched = (a: LinkInfo[], b: LinkInfo[], key: (link: LinkInfo) => string): LinkInfo[] => {
+    const left = new Map<string, number>();
+    for (const link of b) left.set(key(link), (left.get(key(link)) ?? 0) + 1);
+    return a.filter((link) => {
+      const rest = left.get(key(link)) ?? 0;
+      if (rest <= 0) return false;
+      left.set(key(link), rest - 1);
+      return true;
+    });
+  };
   const compareNav = (page: PageSnapshot, nav: NavInfo, reference: { page: PageSnapshot; nav: NavInfo }, certain: boolean): void => {
     comparedNavs++;
-    const here = hrefsOf(nav);
-    const there = hrefsOf(reference.nav);
-    const commonHere = here.filter((href) => there.includes(href));
-    const commonThere = there.filter((href) => here.includes(href));
-    if (commonHere.length < 2 || commonHere.join("\n") === commonThere.join("\n")) return;
-    const names = (hrefs: string[], links: LinkInfo[]): string[] => hrefs.map((href) => links.find((l) => l.href === href)?.name || href);
-    const details = { page: page.url, order: names(commonHere, nav.links), comparedWith: reference.page.url, expectedOrder: names(commonThere, reference.nav.links) };
+    const counts = (links: LinkInfo[]): Map<string, number> => {
+      const count = new Map<string, number>();
+      for (const link of links) count.set(link.href, (count.get(link.href) ?? 0) + 1);
+      return count;
+    };
+    const countsHere = counts(nav.links);
+    const countsThere = counts(reference.nav.links);
+    // 並び順は、重複を除かずに比べる。まず、どちらのナビゲーションにも 1 回だけ現れる行き先の並びを比べる。ここで違えば、項目の並びが違う。
+    const once = (link: LinkInfo): boolean => countsHere.get(link.href) === 1 && countsThere.get(link.href) === 1;
+    const sameOrder = (a: LinkInfo[], b: LinkInfo[], key: (link: LinkInfo) => string): boolean => a.map(key).join("\n") === b.map(key).join("\n");
+    let here = nav.links.filter(once);
+    let there = reference.nav.links.filter(once);
+    let repeated = false;
+    if (here.length < 2 || sameOrder(here, there, (link) => link.href)) {
+      // 同じ行き先へのリンクを繰り返すナビゲーションでは、繰り返す行き先を名前で見分けて、もう一度比べる。
+      // 現在のページの項目をリンクにしないナビゲーションでは、親の項目と「概要」のように同じ行き先のリンクの片方だけが消えるためである。
+      // ここで違っても、どの項目どうしを比べるべきかは決めきれないので、要確認にする。
+      const key = (link: LinkInfo): string => (once(link) ? link.href : `${link.href}\n${link.name}`);
+      here = matched(nav.links, reference.nav.links, key);
+      there = matched(reference.nav.links, nav.links, key);
+      if (here.length < 2 || sameOrder(here, there, key)) return;
+      repeated = true;
+    }
+    const names = (links: LinkInfo[]): string[] => links.map((link) => link.name || link.href);
+    const details = { page: page.url, order: names(here), comparedWith: reference.page.url, expectedOrder: names(there) };
+    // 関連記事の一覧のように、ページごとに中身の変わるナビゲーションは、3.2.3 のいう、複数のページで繰り返す同じ仕組みとは限らない。
+    // 共通するリンクが、どちらのナビゲーションでも 8 割に満たないときは、同じ仕組みとは決めず、要確認にする。
+    const distinctHere = new Set(nav.links.map((link) => link.href));
+    const distinctThere = new Set(reference.nav.links.map((link) => link.href));
+    const shared = [...distinctHere].filter((href) => distinctThere.has(href)).length;
+    const partial = shared < distinctHere.size * SAME_MECHANISM_SHARE || shared < distinctThere.size * SAME_MECHANISM_SHARE;
+    if (certain && (repeated || partial)) {
+      findings.push(
+        repeated
+          ? {
+              sc: SC.consistentNavigation,
+              severity: "review",
+              selector: nav.selector,
+              message: tr(
+                `ナビゲーション「${nav.key}」の項目の並び順が、${reference.page.url} と違うように見えます。ただし、同じ行き先へのリンクがナビゲーションの中に何度も現れるため、どの項目どうしを比べるべきかを決めきれませんでした。同じ項目がどのページでも同じ順序で並んでいるか確認してください。`,
+                `The items of navigation "${nav.key}" seem to be in a different order than on ${reference.page.url}. The navigation links to the same destination more than once, so kikori could not settle which items to compare. Check that the same items are in the same order on every page.`,
+              ),
+              details: { ...details, doubt: "repeated-link" },
+            }
+          : {
+              sc: SC.consistentNavigation,
+              severity: "review",
+              selector: nav.selector,
+              message: tr(
+                `ナビゲーション「${nav.key}」の項目の並び順が、${reference.page.url} と違います。ただし、2 つのページで共通するリンクは一部だけです。関連記事の一覧のように、ページごとに中身が変わるナビゲーションかもしれません。どのページにも現れる同じナビゲーションなら、同じ項目を同じ順序で並べてください。`,
+                `The items of navigation "${nav.key}" are in a different order than on ${reference.page.url}. Only some of the links are shared by the two pages, so this may be a list whose content depends on the page, such as related articles. If it is the same navigation repeated on every page, keep the same items in the same order.`,
+              ),
+              details: { ...details, doubt: "content-dependent-navigation" },
+            },
+      );
+      return;
+    }
     findings.push(
       certain
         ? {
@@ -678,7 +758,10 @@ export function comparePages(pages: PageSnapshot[]): CheckResult {
       if (navs.length === seen.navs.length) {
         navs.forEach((nav, i) => {
           const partner = seen.navs[i]!;
-          const beaten = seen.navs.some((other) => other !== partner && sharedLinks(nav, other) > sharedLinks(nav, partner));
+          // 位置の相手より共通するリンクの多い相手が、どちらの側にもいないときだけ、確かな組とする。
+          const beaten =
+            seen.navs.some((other) => other !== partner && sharedLinks(nav, other) > sharedLinks(nav, partner)) ||
+            navs.some((other) => other !== nav && sharedLinks(other, partner) > sharedLinks(nav, partner));
           compareNav(page, nav, { page: seen.page, nav: partner }, !beaten);
         });
         continue;
@@ -691,23 +774,27 @@ export function comparePages(pages: PageSnapshot[]): CheckResult {
       const usedThere = new Set<NavInfo>();
       for (const pair of candidates) {
         if (usedHere.has(pair.nav) || usedThere.has(pair.other)) continue;
-        const rival = candidates.some((other) => other !== pair && other.common === pair.common && !usedHere.has(other.nav) && !usedThere.has(other.other) && (other.nav === pair.nav || other.other === pair.other));
+        // 確かさは、組を使う前の、すべての組で決める。どちらかの側に、同じかより多く共通する別の相手がいれば、確かな組とはしない。
+        const rival = candidates.some((other) => other !== pair && other.common >= pair.common && (other.nav === pair.nav || other.other === pair.other));
         usedHere.add(pair.nav);
         usedThere.add(pair.other);
         compareNav(page, pair.nav, { page: seen.page, nav: pair.other }, !rival);
       }
     }
-    // 共通するリンクの多い組から順に、1 対 1 で組み合わせる。同じ数で並ぶ相手がほかにもあれば、決めきれないものとする。
+    // 共通するリンクの多い組から順に、1 対 1 で組み合わせる。同じ数なら、ページの中での順番が同じ組を先にする。
+    // 確かさは、組を使う前の、すべての組で決める。どちらかの側に、同じかより多く共通する別の相手がいれば、決めきれないものとする。
+    // 使った組から順に除いて決めると、最良の組に相手を取られた組が確かになり、ヘッダーとフッターを比べてしまう。
     const references = unnamedSeen.filter((each) => each.page !== page);
+    const positionOf = (owner: PageSnapshot, nav: NavInfo): number => owner.navs.filter((each) => each.named === false).indexOf(nav);
     const pairs = unnamed
-      .flatMap((nav) => references.map((reference) => ({ nav, reference, common: hrefsOf(nav).filter((href) => hrefsOf(reference.nav).includes(href)).length })))
+      .flatMap((nav) => references.map((reference) => ({ nav, reference, common: sharedLinks(nav, reference.nav), samePosition: positionOf(page, nav) === positionOf(reference.page, reference.nav) })))
       .filter((pair) => pair.common >= 2)
-      .sort((a, b) => b.common - a.common);
+      .sort((a, b) => b.common - a.common || Number(b.samePosition) - Number(a.samePosition));
     const usedNavs = new Set<NavInfo>();
     const usedReferences = new Set<{ page: PageSnapshot; nav: NavInfo }>();
     for (const pair of pairs) {
       if (usedNavs.has(pair.nav) || usedReferences.has(pair.reference)) continue;
-      const rival = pairs.some((other) => other !== pair && other.common === pair.common && !usedNavs.has(other.nav) && !usedReferences.has(other.reference) && (other.nav === pair.nav || other.reference === pair.reference));
+      const rival = pairs.some((other) => other !== pair && other.common >= pair.common && (other.nav === pair.nav || other.reference === pair.reference));
       usedNavs.add(pair.nav);
       usedReferences.add(pair.reference);
       compareNav(page, pair.nav, pair.reference, !rival);
@@ -786,7 +873,14 @@ export function comparePages(pages: PageSnapshot[]): CheckResult {
   // 3.2.6: 問い合わせやヘルプへの案内が、ほかの繰り返し現れるリンクに対して、いつも同じ順に並ぶか。
   const withHelp = pages.filter((page) => page.helpLinks.length > 0);
   if (withHelp.length === 0) {
-    inapplicable.push("3.2.6");
+    // ヘルプは、文字だけの電話番号、チャットのボタン、問い合わせのフォームなど、リンクでないこともある。
+    // リンクを見つけられないだけでは、ヘルプがないとは言えないので、該当なしにせず、調べていないものとする。
+    notes.push(
+      tr(
+        "繰り返し現れる問い合わせやヘルプへのリンクが見つからなかったため、3.2.6 は検査していません。電話番号やメールアドレスの文字、チャット、問い合わせのフォームなどのヘルプが複数のページにあれば、同じ順に並んでいるか確認してください。",
+        "No repeated help or contact link was found, so 3.2.6 was not checked. If help such as a phone number or email address in text, a chat, or a contact form appears on several pages, check that it is in the same order relative to the other content.",
+      ),
+    );
   } else {
     checked.push("3.2.6");
     const reference = withHelp[0]!;
@@ -810,7 +904,8 @@ export function comparePages(pages: PageSnapshot[]): CheckResult {
     const regionOf = (page: PageSnapshot, href: string): string => {
       const link = page.repeatedLinks.find((l) => l.href === href);
       if (link?.region !== undefined) return link.region;
-      const nav = page.navs.find((n) => n.named && n.links.some((l) => l.href === href));
+      // ナビゲーションのリンクはフラグメントを残しているので、除いてから比べる。
+      const nav = page.navs.find((n) => n.named && n.links.some((l) => withoutFragment(l.href) === href));
       return nav ? `nav:${nav.key}` : "";
     };
     /**

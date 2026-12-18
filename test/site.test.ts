@@ -116,7 +116,9 @@ test("サイト: 同じ入力欄が複数のページにあると、再入力の
   const findings = repeated.findings.filter((f) => f.sc.id === "3.3.7");
   assert.equal(findings.length, 1);
   assert.equal(findings[0]?.details?.field, "email");
-  assert.ok(repeated.inapplicable?.includes("3.2.6"));
+  // ヘルプへのリンクが見つからなくても、該当なしとはしない。調べていないものとする。
+  assert.ok(!repeated.inapplicable?.includes("3.2.6"));
+  assert.ok(!repeated.checked.includes("3.2.6"));
 
   const none = comparePages([page("https://shop.test/a", []), page("https://shop.test/b", [])]);
   assert.ok(none.inapplicable?.includes("3.3.7"));

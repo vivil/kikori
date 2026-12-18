@@ -4,7 +4,8 @@ import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { after, before, test } from "node:test";
 import { checkLinkPurpose } from "../packages/core/src/web/checks/links.js";
-import type { CheckResult } from "../packages/core/src/types.js";
+import { auditSite, comparePages, takeSnapshot, type PageSnapshot } from "../packages/core/src/web/checks/site.js";
+import type { CheckResult, Finding } from "../packages/core/src/types.js";
 
 const fixtures = new URL("../../test/fixtures/", import.meta.url);
 let server: Server;
@@ -27,6 +28,7 @@ before(async () => {
 after(() => server.close());
 
 const at = (name: string): string => `${origin}/${name}`;
+const of = (result: CheckResult, sc: string): Finding[] => result.findings.filter((f) => f.sc.id === sc);
 const kinds = (result: CheckResult, selector: string): string[] =>
   result.findings
     .filter((f) => f.selector === selector)
@@ -82,4 +84,95 @@ test("2.4.4: 見出しの範囲は、その見出しの区分の中に限る。�
   // 同じ区分に文脈のないリンクが 2 つあれば、見出しでは区別できないので、これまでどおり不適合にする。
   assert.deepEqual(kinds(result, "#first"), ["2.4.4:fail", "2.4.9:fail"]);
   assert.deepEqual(kinds(result, "#second"), ["2.4.4:fail", "2.4.9:fail"]);
+});
+
+// H-34
+test("3.2.3: フラグメントの違うリンクを同じ行き先にまとめず、現在のページの項目がリンクでなくても不適合にしない", async () => {
+  const index = await takeSnapshot({ url: at("a5f-site-frag-index.html") });
+  const about = await takeSnapshot({ url: at("a5f-site-frag-about.html") });
+  const compared = comparePages([index, about]);
+  assert.deepEqual(of(compared, "3.2.3"), []);
+  assert.ok(compared.checked.includes("3.2.3"));
+  // 巡回に使うリンクは、これまでどおりフラグメントを除く。
+  assert.ok(index.internalLinks.every((href) => !href.includes("#")));
+});
+
+test("3.2.3: 同じ行き先のリンクを繰り返すナビゲーションは、重複を除いて並びを比べず、不適合にしない", async () => {
+  const home = await takeSnapshot({ url: at("a5f-site-dup-home.html") });
+  const products = await takeSnapshot({ url: at("a5f-site-dup-products.html") });
+  // 繰り返す行き先は名前で見分ける。「Overview」は、どちらのページでも「News」の後ろにある。
+  assert.deepEqual(of(comparePages([home, products]), "3.2.3"), []);
+
+  // 1 回だけ現れるリンクの並びが本当に違えば、これまでどおり不適合にする。名前は、比べたリンクの名前を示す。
+  const link = (name: string, path: string) => ({ name, href: `https://e.test/${path}` });
+  const page = (url: string, links: { name: string; href: string }[]): PageSnapshot =>
+    ({ url, title: url, navs: [{ key: "Main", named: true, selector: "nav", links }], repeatedLinks: [], internalLinks: [], helpLinks: [], hasSearch: false, hasSitemapLink: false, formFields: [], searchFields: [] }) as unknown as PageSnapshot;
+  const swapped = of(
+    comparePages([
+      page("https://e.test/1", [link("Products", "p"), link("News", "n"), link("Blog", "b"), link("Overview", "p")]),
+      page("https://e.test/2", [link("Blog", "b"), link("News", "n"), link("Overview", "p")]),
+    ]),
+    "3.2.3",
+  );
+  assert.deepEqual(swapped.map((f) => f.severity), ["fail"]);
+  assert.deepEqual(swapped[0]?.details?.order, ["Blog", "News"]);
+  assert.deepEqual(swapped[0]?.details?.expectedOrder, ["News", "Blog"]);
+
+  // 並びの違いが、繰り返す行き先の項目にしかないときは、どれどうしを比べるかを決めきれないので、要確認にする。
+  const repeated = of(
+    comparePages([
+      page("https://e.test/1", [link("Products", "p"), link("News", "n"), link("Overview", "p")]),
+      page("https://e.test/2", [link("Overview", "p"), link("News", "n")]),
+    ]),
+    "3.2.3",
+  );
+  assert.deepEqual(repeated.map((f) => `${f.severity} ${f.details?.doubt}`), ["review repeated-link"]);
+  assert.deepEqual(repeated[0]?.details?.order, ["Overview", "News"]);
+});
+
+// H-35
+test("3.2.3: 名前のないナビゲーションは組み合わせ全体で確かさを決め、ヘッダーとフッターを比べて不適合にしない", async () => {
+  const a = await takeSnapshot({ url: at("a5f-site-pair-a.html") });
+  const b = await takeSnapshot({ url: at("a5f-site-pair-b.html") });
+  // 共通するリンクの数が同じなら、ページの中での順番が同じもの (ヘッダーどうし、フッターどうし) を組み合わせる。どちらも並びは同じ。
+  assert.deepEqual(of(comparePages([a, b]), "3.2.3"), []);
+
+  // 同じ名前で数が違う場合も、ほかの組に負けている組を確かとはしない。
+  const link = (name: string) => ({ name, href: `https://e.test/${name}` });
+  const page = (url: string, navs: { name: string; href: string }[][]): PageSnapshot =>
+    ({ url, title: url, navs: navs.map((links, i) => ({ key: "Site", named: true, selector: `nav:nth-of-type(${i + 1})`, links })), repeatedLinks: [], internalLinks: [], helpLinks: [], hasSearch: false, hasSitemapLink: false, formFields: [], searchFields: [] }) as unknown as PageSnapshot;
+  const named = of(
+    comparePages([
+      page("https://e.test/x", [[link("a"), link("c"), link("b"), link("d")], [link("a"), link("b"), link("c"), link("d")]]),
+      page("https://e.test/d", [[link("a"), link("c"), link("b")], [link("a"), link("b"), link("c"), link("d")], [link("z"), link("y")]]),
+    ]),
+    "3.2.3",
+  );
+  assert.deepEqual(named.filter((f) => f.severity === "fail"), []);
+});
+
+// 3.2.3: ページごとに中身の変わる名前付きのナビゲーション (前の監査の H11)
+test("3.2.3: 「関連記事」のように中身がページで変わるナビゲーションは、不適合にせず要確認にする", async () => {
+  const a = await takeSnapshot({ url: at("a5f-site-related-a.html") });
+  const b = await takeSnapshot({ url: at("a5f-site-related-b.html") });
+  const found = of(comparePages([a, b]), "3.2.3");
+  assert.deepEqual(
+    found.map((f) => `${f.severity} ${f.details?.doubt}`),
+    ["review content-dependent-navigation"],
+  );
+  assert.match(found[0]?.message ?? "", /Related articles/);
+});
+
+// H-25
+test("3.2.6: ヘルプへのリンクを見つけられなくても、該当なしとはしない", async () => {
+  const a = await takeSnapshot({ url: at("a5f-site-plain-a.html") });
+  const b = await takeSnapshot({ url: at("a5f-site-plain-b.html") });
+  assert.deepEqual([a.helpLinks, b.helpLinks], [[], []]);
+  const compared = comparePages([a, b]);
+  assert.ok(!(compared.inapplicable ?? []).includes("3.2.6"), JSON.stringify(compared.inapplicable));
+  assert.ok(!compared.checked.includes("3.2.6"));
+  assert.match((compared.notes ?? []).join("\n"), /3\.2\.6/);
+
+  const site = await auditSite({ url: at("a5f-site-plain-a.html"), urls: [at("a5f-site-plain-b.html")], level: "A", motion: false });
+  assert.equal(site.criteria.find((c) => c.id === "3.2.6")?.status, "not_checked");
 });
