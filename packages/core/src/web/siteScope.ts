@@ -502,7 +502,8 @@ function collectLinks(): { href: string; name: string }[] {
   for (const a of document.querySelectorAll<HTMLAnchorElement>("a[href]")) {
     if (links.length >= 2000) break;
     if (!/^(https?|file):$/.test(a.protocol) || a.hasAttribute("download")) continue;
-    const name = (a.getAttribute("aria-label") ?? a.textContent ?? "").replace(/\s+/g, " ").trim().slice(0, 80);
+    // 空や空白だけの aria-label は、名前にならない (accname 1.2)。
+    const name = (a.getAttribute("aria-label")?.trim() || a.textContent || "").replace(/\s+/g, " ").trim().slice(0, 80);
     links.push({ href: a.href, name });
   }
   return links;

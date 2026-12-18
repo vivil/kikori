@@ -338,7 +338,8 @@ async function pressSwitches(page: Page, roots: string[]): Promise<SwitchReport[
         .map((label) => label.innerText)
         .join(" ");
       const own = el instanceof HTMLInputElement ? (["button", "submit", "reset"].includes(el.type) ? el.value : el.type === "image" ? el.alt : "") : (el as HTMLElement).innerText;
-      return (el.getAttribute("aria-label") || labelledBy.trim() || labels.trim() || own || "").replace(/\s+/g, " ").trim().slice(0, 80);
+      // 空や空白だけの aria-label は、名前にならない (accname 1.2)。
+      return (el.getAttribute("aria-label")?.trim() || labelledBy.trim() || labels.trim() || own || "").replace(/\s+/g, " ").trim().slice(0, 80);
     };
     /** ネイティブのチェックボックスとラジオボタンは、状態を checked で伝える。aria-checked は使わない (ARIA in HTML)。 */
     const native = (el: Element): el is HTMLInputElement => el instanceof HTMLInputElement && (el.type === "checkbox" || el.type === "radio");
@@ -647,7 +648,8 @@ function planStates(limits: { max: number; perGroup: number; maxUndeclared: numb
             ? el.alt || el.value
             : ""
         : (el as HTMLElement).innerText;
-    const text = el.getAttribute("aria-label") || labelledBy.trim() || labels.trim() || own || el.getAttribute("title") || el.querySelector("img[alt]")?.getAttribute("alt") || "";
+    // 空や空白だけの aria-label は、名前にならない (accname 1.2)。空白だけの aria-label で、危ない名前の部品を押さないようにする。
+    const text = el.getAttribute("aria-label")?.trim() || labelledBy.trim() || labels.trim() || own || el.getAttribute("title") || el.querySelector("img[alt]")?.getAttribute("alt") || "";
     return text.replace(/\s+/g, " ").trim().slice(0, 80);
   };
 

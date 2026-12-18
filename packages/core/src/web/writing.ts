@@ -407,7 +407,8 @@ function collectWriting(): WritingReport {
       illustrations: pictures.slice(0, 8).map((el) => ({
         selector: kikori.selector(el),
         tag: el.tagName.toLowerCase(),
-        name: collapse(el.getAttribute("aria-label") ?? el.getAttribute("alt") ?? el.querySelector(":scope > title")?.textContent) || null,
+        // 空や空白だけの aria-label は、名前にならない (accname 1.2)。
+        name: collapse(el.getAttribute("aria-label")?.trim() || (el.getAttribute("alt") ?? el.querySelector(":scope > title")?.textContent)) || null,
       })),
       illustrationsTotal: pictures.length,
       mediaElements: Array.from(document.body.querySelectorAll("video, audio")).filter((el) => shown(el)).length,

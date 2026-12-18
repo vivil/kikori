@@ -440,8 +440,9 @@ function collectLinkFacts({ pattern, flags, maxLinks, mechanisms }: { pattern: s
           parts.push(clean(childEl.getAttribute("aria-labelledby")!.split(/\s+/).map((id) => document.getElementById(id)?.textContent ?? "").join(" ")));
           continue;
         }
-        if (childEl.hasAttribute("aria-label")) {
-          parts.push(childEl.getAttribute("aria-label") ?? "");
+        // 空や空白だけの aria-label は、名前にならない (accname 1.2)。そのときは中身をたどる。
+        if (clean(childEl.getAttribute("aria-label"))) {
+          parts.push(childEl.getAttribute("aria-label")!);
           continue;
         }
         if (childEl.localName === "slot" && "assignedNodes" in childEl) {
@@ -482,7 +483,9 @@ function collectLinkFacts({ pattern, flags, maxLinks, mechanisms }: { pattern: s
       // 参照先がどれも見つからなければ、aria-labelledby は使われず、次の手順へ進む。
       if (parts.length > 0) return { name: text, source: "aria", uncertain: parts.some((part) => part.uncertain) };
     }
-    if (el.hasAttribute("aria-label")) return { name: clean(el.getAttribute("aria-label")), source: "aria" };
+    // 空や空白だけの aria-label は、名前にならない (accname 1.2)。次の手順へ進む。
+    const label = clean(el.getAttribute("aria-label"));
+    if (label) return { name: label, source: "aria" };
     // area の名前は、子孫ではなく要素自身の alt から採る。
     if (el.localName === "area" && el.hasAttribute("alt")) {
       const alt = clean(el.getAttribute("alt"));

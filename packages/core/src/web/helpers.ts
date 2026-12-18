@@ -110,7 +110,8 @@ export function installHelpers(): void {
   };
 
   const describe = (el: Element): ElementInfo => {
-    const label = el.getAttribute("aria-label") ?? (el as HTMLElement).innerText ?? el.textContent ?? "";
+    // 空や空白だけの aria-label は、名前にならない (accname 1.2)。そのときは中の文字を使う。
+    const label = el.getAttribute("aria-label")?.trim() || ((el as HTMLElement).innerText ?? el.textContent ?? "");
     return {
       selector: selector(el),
       tag: el.tagName.toLowerCase(),

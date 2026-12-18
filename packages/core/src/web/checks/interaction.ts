@@ -2166,7 +2166,7 @@ function collectStatic(): StaticReport {
       Array.from(root.querySelectorAll("img, canvas")).find((img) => {
         const box = img.getBoundingClientRect();
         if (box.width < 48 || box.height < 16 || !kikori.isVisible(img) || img.closest("a, button") !== null) return false;
-        const alt = clean(img.getAttribute("alt") ?? img.getAttribute("aria-label") ?? (img instanceof HTMLCanvasElement ? img.textContent : ""));
+        const alt = clean(img.getAttribute("alt") ?? (img.getAttribute("aria-label")?.trim() || (img instanceof HTMLCanvasElement ? img.textContent : "")));
         return alt === "" || CODE_ALT.test(alt);
       }) ?? null;
     // autocomplete で目的が示された入力欄。section-* などの修飾は除いて見る。
@@ -2293,7 +2293,7 @@ function collectStatic(): StaticReport {
           .split(/\s+/)
           .map((id) => (id ? (document.getElementById(id)?.textContent ?? "") : ""))
           .join(" ");
-        const alts = Array.from(el.querySelectorAll("img[alt], [role='img'][aria-label], svg title")).map((img) => img.getAttribute("alt") ?? img.getAttribute("aria-label") ?? img.textContent ?? "");
+        const alts = Array.from(el.querySelectorAll("img[alt], [role='img'][aria-label], svg title")).map((img) => img.getAttribute("alt") ?? (img.getAttribute("aria-label")?.trim() || img.textContent || ""));
         const said = [el.textContent ?? "", el.getAttribute("aria-label") ?? "", el.getAttribute("title") ?? "", described, labelled, ...alts].join(" ");
         const warned = /\b(new|separate)\s+(browser\s+)?(window|tab)\b|\bopens?\s+in\s+a\s+new\b|新(しい|規)\s*(ウィンドウ|ウインドウ|タブ|窓)|別(の)?\s*(ウィンドウ|ウインドウ|タブ|窓)|別窓/i.test(said);
         return { ...kikori.describe(el), warned };

@@ -371,8 +371,9 @@ function planForms(limit: number): { plans: FormPlan[]; skipped: number } {
     const labelled = (form.getAttribute("aria-labelledby") ?? "").split(/\s+/).map((id) => document.getElementById(id)?.textContent ?? "").join(" ");
     plans.push({
       selector: kikori.selector(form),
-      // 空や空白だけの aria-label は、名前にならない (accname 1.2)。
-      name: clean(form.getAttribute("aria-label")?.trim() || labelled || heading?.textContent || form.getAttribute("name") || ""),
+      // 名前の計算 (accname 1.2) の順に、aria-labelledby の参照先の文字を先に使い、なければ aria-label を使う。
+      // 参照先がどれもないときと、空や空白だけの aria-label は、名前にならない。
+      name: clean(labelled.trim() || form.getAttribute("aria-label")?.trim() || heading?.textContent || form.getAttribute("name") || ""),
       submitLabel: clean(submit instanceof HTMLInputElement ? submit.value || submit.alt : submit.textContent || submit.getAttribute("aria-label")),
       submitSelector: kikori.selector(submit),
       purposes: [...new Set(fields.map((el) => el.getAttribute("autocomplete") ?? "").filter((value) => value && value !== "off" && value !== "on"))].slice(0, 12),
