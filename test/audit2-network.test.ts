@@ -5,6 +5,7 @@ import { readFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { after, before, test } from "node:test";
+import type { Page } from "playwright";
 import { freezeNetwork, withPage } from "../packages/core/src/web/page.js";
 import { probeScriptLinks, type ScriptLink } from "../packages/core/src/web/scriptLinks.js";
 import { getWebSettings, LOOPBACK_HOSTS, setWebSettings } from "../packages/core/src/web/settings.js";
@@ -109,10 +110,24 @@ after(async () => {
 const viewport = { width: 800, height: 600 };
 const settle = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 300));
 
+/** worker の最初のスクリプトが動き終わり、メッセージを受け取れるようになるのを待つ。 */
+async function workerListening(page: Page, script: string): Promise<void> {
+  const worker =
+    page.workers().find((each) => each.url().endsWith(script)) ??
+    (await page.waitForEvent("worker", (each) => each.url().endsWith(script)));
+  await worker.evaluate(
+    () =>
+      new Promise<void>((resolve) => {
+        const check = (): void => void (typeof (globalThis as { onmessage?: unknown }).onmessage === "function" ? resolve() : setTimeout(check, 10));
+        check();
+      }),
+  );
+}
+
 test("通信の凍結: 凍結の前からある worker は、凍結のあと、開いてよいホストへも WebTransport を開けない", async () => {
   await withPage({ url: `${base}/a2-net-worker-later.html`, viewport }, async (page) => {
-    // worker が読み込み終わるのを待つ。
-    await page.waitForTimeout(1000);
+    // 凍結の前からある worker で確かめるため、worker が読み込み終わるのを待つ。
+    await workerListening(page, "/a2-wt-later.js");
     await freezeNetwork(page);
     reachedHere.length = 0;
     await page.evaluate((target) => (window as unknown as { worker: Worker }).worker.postMessage(target), `https://127.0.0.1:${here.address().port}/frozen`);

@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { after, before, test } from "node:test";
-import { chromium } from "playwright";
+import { chromium, type Browser, type LaunchOptions, type Page } from "playwright";
 import { checkExtraReviews } from "../packages/core/src/web/checks/extraReviews.js";
 import { checkInteraction } from "../packages/core/src/web/checks/interaction.js";
 import { findInteractionMotion } from "../packages/core/src/web/interaction-motion.js";
@@ -104,6 +104,20 @@ after(async () => {
   await new Promise<void>((resolve) => udp.close(() => resolve()));
 });
 
+/** worker の最初のスクリプトが動き終わり、メッセージを受け取れるようになるのを待つ。 */
+async function workerListening(page: Page, script: string): Promise<void> {
+  const worker =
+    page.workers().find((each) => each.url().endsWith(script)) ??
+    (await page.waitForEvent("worker", (each) => each.url().endsWith(script)));
+  await worker.evaluate(
+    () =>
+      new Promise<void>((resolve) => {
+        const check = (): void => void (typeof (globalThis as { onmessage?: unknown }).onmessage === "function" ? resolve() : setTimeout(check, 10));
+        check();
+      }),
+  );
+}
+
 /** ページを開いて少し待ち、許可していないホストに届いたものを返す。結果は返ってくる。 */
 async function reachedFrom(page: string): Promise<{ reached: string[]; notes: string[] }> {
   reachedAway.length = 0;
@@ -119,24 +133,59 @@ test("--allow-host: SharedWorker の要求も、許可していないホスト�
   assert.deepEqual((await reachedFrom("au-net-shared-worker.html")).reached, []);
 });
 
-test("--allow-host: WebRTC の STUN (UDP) は、検査用のブラウザの起動時の指定で、許可していないホストへ届かない", async () => {
-  /** RTCPeerConnection を取り除かないページで STUN を試し、許可していないホストに届いた UDP の数を返す。 */
-  const stunWith = async (args: string[]): Promise<number> => {
-    reachedAway.length = 0;
-    const browser = await chromium.launch({ args });
-    try {
-      const page = await browser.newPage();
-      await page.goto(`${base}/au-net-webrtc.html`);
-      await page.waitForTimeout(2000);
-    } finally {
-      await browser.close();
-    }
-    await new Promise((resolve) => setTimeout(resolve, 300));
-    return reachedAway.filter((each) => each === "UDP").length;
-  };
+/** RTCPeerConnection を取り除かないページで STUN を試し、許可していないホストに届いた UDP の数を返す。 */
+async function stunIn(browser: Browser): Promise<number> {
+  reachedAway.length = 0;
+  const context = await browser.newContext();
+  try {
+    const page = await context.newPage();
+    await page.goto(`${base}/au-net-webrtc.html`);
+    await page.waitForTimeout(2000);
+  } finally {
+    await context.close();
+  }
+  await new Promise((resolve) => setTimeout(resolve, 300));
+  return reachedAway.filter((each) => each === "UDP").length;
+}
+
+test("--allow-host: WebRTC の STUN (UDP) は、ページから RTCPeerConnection を取り除き、ブラウザの起動時の指定でも止める", async () => {
   // 指定のないブラウザでは STUN が届くことを、先に確かめる。届かなければ、下の確認は何も確かめていない。
-  assert.ok((await stunWith([])) > 0, "the plain browser sent no STUN");
-  assert.equal(await stunWith(LAUNCH_ARGS), 0);
+  const plain = await chromium.launch();
+  try {
+    assert.ok((await stunIn(plain)) > 0, "the plain browser sent no STUN");
+  } finally {
+    await plain.close();
+  }
+  // 検査で開くページからは、RTCPeerConnection を取り除く。
+  // 取り除けなかったときの守りとして、検査で起動したブラウザそのものが、取り除いていないページからも STUN を送らないことを確かめる。
+  const { removed, udp } = await withPage({ url: `${base}/au-net-webrtc.html`, viewport: { width: 800, height: 600 } }, async (page) => {
+    const removed = await page.evaluate(() => {
+      const scope = window as unknown as Record<string, unknown>;
+      return [typeof scope.RTCPeerConnection, typeof scope.webkitRTCPeerConnection];
+    });
+    return { removed, udp: await stunIn(page.context().browser()!) };
+  });
+  assert.deepEqual(removed, ["undefined", "undefined"]);
+  assert.equal(udp, 0);
+});
+
+test("検査用のブラウザは、LAUNCH_ARGS の指定で起動する", async () => {
+  const launches: (LaunchOptions | undefined)[] = [];
+  const launch = chromium.launch;
+  chromium.launch = (options?: LaunchOptions) => {
+    launches.push(options);
+    return launch.call(chromium, options);
+  };
+  try {
+    await withPage({ url: `${base}/au-net-redirect-image.html`, viewport: { width: 800, height: 600 } }, async () => ({ check: "network" }));
+  } finally {
+    chromium.launch = launch;
+  }
+  assert.equal(launches.length, 1);
+  assert.deepEqual(launches[0]?.args, LAUNCH_ARGS);
+  // LAUNCH_ARGS そのものから指定が抜けても気づけるよう、指定の中身も確かめる。
+  assert.ok(LAUNCH_ARGS.includes("--force-webrtc-ip-handling-policy=disable_non_proxied_udp"), JSON.stringify(LAUNCH_ARGS));
+  assert.ok(LAUNCH_ARGS.includes("--disable-quic"), JSON.stringify(LAUNCH_ARGS));
 });
 
 test("--allow-host: 画像の転送が許可していないホストへ向かうときは、送らずに止め、結果は返して補足に書く", async () => {
@@ -160,8 +209,8 @@ test("ページから SharedWorker、RTCPeerConnection、WebTransport を取り�
 
 test("通信の凍結: 凍結のあとは、SharedWorker と worker の要求も、worker が新しく開く WebSocket も、開いてよいホストへ届かない", async () => {
   await withPage({ url: `${base}/au-net-frozen.html`, viewport: { width: 800, height: 600 } }, async (page) => {
-    // worker が読み込み終わるのを待つ。
-    await page.waitForTimeout(1000);
+    // 凍結の前からある worker で確かめるため、worker が読み込み終わるのを待つ。
+    await workerListening(page, "/au-worker-later.js");
     reachedHere.length = 0;
     await freezeNetwork(page);
     await page.evaluate(() => (window as unknown as { write(): void }).write());
