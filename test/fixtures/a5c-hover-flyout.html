@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>横に開くサブメニューと、背の高い部品の横に出る説明</title>
+<style>
+  body { margin: 0; font: 16px sans-serif; }
+  main { padding: 1rem; }
+  nav ul { list-style: none; margin: 0; padding: 0; }
+  nav { position: absolute; left: 20px; top: 200px; width: 200px; }
+  nav > ul > li { position: relative; background: #eee; border-bottom: 1px solid #999; }
+  nav > ul > li > a { display: block; padding: 8px; color: #000; }
+  /* サブメニューは、項目のすぐ右に、すき間なく開く。 */
+  nav li ul { display: none; position: absolute; left: 100%; top: 0; width: 220px; background: #fff; border: 1px solid #000; }
+  nav li:hover > ul, nav li:focus-within > ul { display: block; }
+  nav li ul a { display: block; padding: 10px; color: #000; }
+  /* 背の高い部品の右上に、すき間なく出る説明。 */
+  .tall-wrap { position: absolute; left: 600px; top: 200px; }
+  #tall { display: block; width: 100px; height: 200px; }
+  #tall-tip { display: none; position: absolute; left: 100%; top: 0; width: 200px; height: 40px; background: #222; color: #fff; }
+  .tall-wrap:hover #tall-tip, .tall-wrap:focus-within #tall-tip { display: block; }
+  body.esc nav li ul, body.esc #tall-tip { display: none !important; }
+</style>
+</head>
+<body>
+<main>
+  <h1>横に開くメニュー</h1>
+  <nav aria-label="主な項目">
+    <ul>
+      <li><a id="products" href="#products">商品</a><ul><li><a href="#a1">ノート</a></li><li><a href="#a2">ペン</a></li><li><a href="#a3">鉛筆</a></li><li><a href="#a4">消しゴム</a></li><li><a href="#a5">定規</a></li></ul></li>
+      <li><a id="services" href="#services">サービス</a><ul><li><a href="#b1">名入れ</a></li><li><a href="#b2">修理</a></li></ul></li>
+      <li><a href="#about">会社の案内</a></li>
+    </ul>
+  </nav>
+  <span class="tall-wrap"><button id="tall" type="button" aria-describedby="tall-tip">背の高いボタン</button><span id="tall-tip" role="tooltip">右上に出る説明</span></span>
+</main>
+<script>
+  // Esc キーで、開いている内容を閉じる。ポインタがメニューの外へ出たら、また開けるようにする。
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape") document.body.classList.add("esc"); });
+  document.addEventListener("mouseover", (e) => { if (!e.target.closest("nav li, .tall-wrap")) document.body.classList.remove("esc"); });
+</script>
+</body>
+</html>

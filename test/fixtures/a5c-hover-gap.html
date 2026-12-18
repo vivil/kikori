@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>部品とのあいだにすき間がある説明</title>
+<style>
+  body { margin: 0; font: 16px sans-serif; }
+  main { padding: 2rem; }
+  .wrap { position: relative; display: inline-block; }
+  /* 説明は部品の 24px 下に出る。すき間を通ると閉じるが、説明の上に一度に移せば残る。 */
+  .tip { display: none; position: absolute; left: 0; top: calc(100% + 24px); width: 200px; padding: 0.5rem; background: #222; color: #fff; }
+  .wrap:hover .tip { display: block; }
+</style>
+</head>
+<body>
+<main>
+  <h1>すき間のある説明</h1>
+  <p><span class="wrap"><button id="gap" type="button" aria-describedby="gap-tip">すき間のある説明</button><span id="gap-tip" class="tip" role="tooltip">部品から離れた説明</span></span></p>
+</main>
+</body>
+</html>

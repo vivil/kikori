@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Text that really overlaps when the text spacing grows</title>
+<style>
+  body { font: 16px/1.2 Arial, sans-serif; margin: 20px; }
+  /* The box keeps a fixed height, so the third line spills over the next line of the same paragraph. */
+  #fixed { display: inline-block; vertical-align: top; width: 260px; height: 40px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Real overlap</h1>
+  <p id="para"><span id="fixed">This box has a fixed height and two full lines of text in it today</span><br><span id="below">The next line of the same paragraph</span></p>
+</main>
+</body>
+</html>

@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>境目の一部を別の要素が覆う説明</title>
+<style>
+  body { margin: 0; font: 16px sans-serif; }
+  main { padding: 2rem; }
+  #holder { position: relative; height: 200px; }
+  .wrap { position: absolute; left: 20px; top: 40px; }
+  #detour { display: block; width: 120px; height: 30px; }
+  /* 説明は部品のすぐ下に、すき間なく出る。 */
+  .tip { display: none; position: absolute; left: 0; top: 100%; width: 300px; height: 60px; background: #222; color: #fff; }
+  .wrap:hover .tip { display: block; }
+  /* 透明な帯が、部品と説明の境目の左側だけを覆う。右側を通れば、説明の上へ移れる。 */
+  #strip { position: absolute; left: 10px; top: 67px; width: 90px; height: 9px; z-index: 10; }
+</style>
+</head>
+<body>
+<main>
+  <h1>回り道のある説明</h1>
+  <div id="holder">
+    <span class="wrap"><button id="detour" type="button" aria-describedby="detour-tip">回り道の説明</button><span id="detour-tip" class="tip" role="tooltip">右側から載せられる説明</span></span>
+    <div id="strip"></div>
+  </div>
+</main>
+</body>
+</html>

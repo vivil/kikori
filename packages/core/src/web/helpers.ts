@@ -127,26 +127,51 @@ export function installHelpers(): void {
     return false;
   };
 
-  /** 要素が直接持つテキストノードだけを囲む矩形 */
-  const textRect = (el: Element): DOMRect | null => {
-    let left = Infinity;
-    let top = Infinity;
-    let right = -Infinity;
-    let bottom = -Infinity;
+  /** 要素が直接持つテキストノードの矩形。折り返した文字は、行ごとに別の矩形になる。 */
+  const textLines = (el: Element): DOMRect[] => {
+    const lines: DOMRect[] = [];
     const range = document.createRange();
     for (const node of el.childNodes) {
       if (node.nodeType !== Node.TEXT_NODE || (node.textContent ?? "").trim() === "") continue;
       range.selectNodeContents(node);
       for (const r of range.getClientRects()) {
         if (r.width === 0 || r.height === 0) continue;
-        left = Math.min(left, r.left);
-        top = Math.min(top, r.top);
-        right = Math.max(right, r.right);
-        bottom = Math.max(bottom, r.bottom);
+        lines.push(r);
       }
     }
-    if (left === Infinity) return null;
+    return lines;
+  };
+
+  /** 要素が直接持つテキストノードだけを囲む矩形 */
+  const textRect = (el: Element): DOMRect | null => {
+    const lines = textLines(el);
+    if (lines.length === 0) return null;
+    const left = Math.min(...lines.map((r) => r.left));
+    const top = Math.min(...lines.map((r) => r.top));
+    const right = Math.max(...lines.map((r) => r.right));
+    const bottom = Math.max(...lines.map((r) => r.bottom));
     return new DOMRect(left, top, right - left, bottom - top);
+  };
+
+  /** 2 つの矩形が、縦にも横にも 2px を超えて重なるか */
+  const overlaps = (a: DOMRect, b: DOMRect): boolean =>
+    Math.min(a.right, b.right) - Math.max(a.left, b.left) > 2 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 2;
+
+  /**
+   * 要素が、行の中に並ぶ箱 (流れに沿った display: inline の要素) だけを通って入っている、いちばん近いブロックコンテナー。
+   * 同じブロックコンテナーの行に並ぶ文字は、行の組み立て (CSS Inline Layout) で並べられるので、互いに重ならない。
+   * 要素そのものや途中の要素が inline でない (inline-block など) か、位置をずらしている (position や float) なら null。
+   */
+  const lineContainer = (el: Element): Element | null => {
+    let inline = false;
+    for (let cur: Element | null = el; cur; cur = cur.parentElement) {
+      const style = getComputedStyle(cur);
+      if (style.display === "contents") continue;
+      if (style.display !== "inline") return inline ? cur : null;
+      if (style.position !== "static" || style.float !== "none") return null;
+      inline = true;
+    }
+    return null;
   };
 
   const isClipping = (value: string): boolean => value === "hidden" || value === "clip";
@@ -202,19 +227,27 @@ export function installHelpers(): void {
     overlappingPairs() {
       const els = helpers.textElements;
       const rects = els.map((el) => (el.isConnected && isVisible(el) ? textRect(el) : null));
+      // 行ごとの矩形と、行を並べる箱は、まとめた矩形が重なった組についてだけ求める。
+      const lines = new Map<number, DOMRect[]>();
+      const linesOf = (i: number): DOMRect[] => lines.get(i) ?? (lines.set(i, textLines(els[i]!)), lines.get(i)!);
+      const containers = new Map<number, Element | null>();
+      const containerOf = (i: number): Element | null => (containers.has(i) ? containers.get(i)! : (containers.set(i, lineContainer(els[i]!)), containers.get(i)!));
       const pairs: string[] = [];
       for (let i = 0; i < els.length; i++) {
         const a = rects[i];
         if (!a) continue;
         for (let j = i + 1; j < els.length; j++) {
           const b = rects[j];
-          if (!b) continue;
-          const w = Math.min(a.right, b.right) - Math.max(a.left, b.left);
-          const h = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
-          if (w <= 2 || h <= 2) continue;
+          if (!b || !overlaps(a, b)) continue;
           const ea = els[i]!;
           const eb = els[j]!;
           if (ea.contains(eb) || eb.contains(ea)) continue;
+          // 同じ段落の行に並ぶインライン要素どうしは、重ならない。
+          const box = containerOf(i);
+          if (box && box === containerOf(j)) continue;
+          // 折り返した要素をまとめた矩形は、ほかの行の文字まで覆う。実際に重なるかは、行ごとの矩形で比べる。
+          const linesB = linesOf(j);
+          if (!linesOf(i).some((la) => linesB.some((lb) => overlaps(la, lb)))) continue;
           pairs.push(`${i}:${j}`);
         }
       }

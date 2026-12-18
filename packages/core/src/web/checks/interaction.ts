@@ -105,6 +105,13 @@ const PROBE_KEYS = [..."abcdefghijklmnopqrstuvwxyz0123456789", "?", "/"];
 const MAX_HOVER_TARGETS = 40;
 /** ホバーで現れた内容のうち、載せられるか、消せるかまで試す数 */
 const MAX_HOVER_CONTENTS = 8;
+/**
+ * ホバーで現れた内容へポインタを動かす経路。edge は部品と内容の境目を通り、horizontal と vertical は L 字に曲がる。
+ * この 3 つは途中を細かくたどる。jump は途中を通らずに、内容の上の点へ一度に移す。
+ */
+const HOVER_PATHS = ["edge", "horizontal", "vertical", "jump"] as const;
+/** 経路をたどるとき、1 回のポインタの移動で進む距離 (px)。これより広いすき間は、途中で必ず踏む。 */
+const HOVER_STEP_PX = 4;
 const MAX_INPUT_TARGETS = 10;
 /** ジェスチャの候補として調べる、pointerdown を受け取る要素の数 */
 const MAX_GESTURE_CANDIDATES = 40;
@@ -926,24 +933,143 @@ async function probeHover(page: Page): Promise<{ findings: Finding[]; found: num
         };
         return candidates.reduce((best, el) => (gap(el) < gap(best) ? el : best));
       },
+      /** appeared で選んだ、いま試している内容 */
+      content: null as Element | null,
+      /** 開いた shadow root もたどって、node が el かその子孫か */
+      within(node: Node | null, el: Element): boolean {
+        for (let cur: Node | null = node; cur; cur = cur instanceof ShadowRoot ? cur.host : cur.parentNode) if (cur === el) return true;
+        return false;
+      },
+      /** その点でいちばん上にある要素。開いた shadow root の中までたどる。 */
+      hit(x: number, y: number): Element | null {
+        let el = document.elementFromPoint(x, y);
+        while (el?.shadowRoot) {
+          const inner = el.shadowRoot.elementFromPoint(x, y);
+          if (!inner || inner === el) break;
+          el = inner;
+        }
+        return el;
+      },
+      /** 要素の矩形のうち、画面に入っている部分。入っていなければ null。 */
+      onScreen(el: Element): { left: number; top: number; right: number; bottom: number } | null {
+        const r = el.getBoundingClientRect();
+        const box = { left: Math.max(r.left, 0), top: Math.max(r.top, 0), right: Math.min(r.right, window.innerWidth), bottom: Math.min(r.bottom, window.innerHeight) };
+        return box.right - box.left >= 1 && box.bottom - box.top >= 1 ? box : null;
+      },
+      /**
+       * 要素の画面に入っている部分から、ポインタを載せるとその要素か子孫に当たる点を探す。first を先に試し、
+       * 残りは格子の点を first に近い順に試す。別の要素に覆われている点は使わない。見つからなければ null。
+       */
+      reach(el: Element, box: { left: number; top: number; right: number; bottom: number }, first: { x: number; y: number }): { x: number; y: number } | null {
+        const fractions = [0.5, 0.3, 0.7, 0.1, 0.9];
+        const grid = fractions.flatMap((fx) => fractions.map((fy) => ({ x: box.left + (box.right - box.left) * fx, y: box.top + (box.bottom - box.top) * fy })));
+        grid.sort((a, b) => Math.hypot(a.x - first.x, a.y - first.y) - Math.hypot(b.x - first.x, b.y - first.y));
+        return [first, ...grid].find((p) => store.within(store.hit(p.x, p.y), el)) ?? null;
+      },
+      /** 部品にポインタを載せる点。中心が覆われていれば、部品の見えている別の点を使う。 */
+      triggerPoint(i: number): { x: number; y: number } | null {
+        const el = store.targets[i];
+        if (!el || !el.isConnected) return null;
+        const box = store.onScreen(el);
+        if (!box) return null;
+        const center = { x: (box.left + box.right) / 2, y: (box.top + box.bottom) / 2 };
+        return store.reach(el, box, center) ?? center;
+      },
+      /**
+       * start (部品の上の点) から、現れた内容へポインタを動かす経路を作る。行き先は、内容の画面に入っている部分のうち、
+       * 部品にいちばん近い点を縁から少し内側へずらした点とする。そこが覆われていれば、内容に当たる別の点を探す。
+       * 内容が pointer-events: none なら当たり判定では確かめられないので、その点をそのまま使い、declines を true にする。
+       * 内容が描き直されて別の要素になっていれば (React の再描画など)、selector で探し直す。
+       * 行き先が見つからなければ target は null。
+       */
+      plan(i: number, start: { x: number; y: number }, selector: string): { target: { x: number; y: number } | null; declines: boolean; gap: number; paths: { kind: string; points: { x: number; y: number }[] }[] } {
+        const none = { target: null, declines: false, gap: 0, paths: [] };
+        const trigger = store.targets[i];
+        if (!store.content?.isConnected) {
+          try {
+            store.content = document.querySelector(selector);
+          } catch {
+            store.content = null;
+          }
+        }
+        const content = store.content;
+        if (!trigger || !content || !content.isConnected) return none;
+        const c = store.onScreen(content);
+        if (!c) return none;
+        const t = store.onScreen(trigger) ?? { left: start.x, top: start.y, right: start.x, bottom: start.y };
+        // 部品と内容のあいだのすき間 (px)。接していれば 0。
+        const tb = trigger.getBoundingClientRect();
+        const cb = content.getBoundingClientRect();
+        const gap = Math.hypot(Math.max(0, cb.left - tb.right, tb.left - cb.right), Math.max(0, cb.top - tb.bottom, tb.top - cb.bottom));
+        const inset = (lo: number, hi: number, v: number, pad: number): number => (hi - lo < pad * 2 ? (lo + hi) / 2 : Math.min(Math.max(v, lo + pad), hi - pad));
+        const pad = Math.min(8, (c.right - c.left) / 4, (c.bottom - c.top) / 4);
+        const nearest = { x: inset(c.left, c.right, start.x, pad), y: inset(c.top, c.bottom, start.y, pad) };
+        let target = store.reach(content, c, nearest);
+        const declines = !target && getComputedStyle(content).pointerEvents === "none";
+        if (declines) target = nearest;
+        if (!target) return none;
+        // 部品と内容の境目をはさむ 2 点。向かい合う辺のすぐ内側に置く。重なる範囲があれば、その中で start にいちばん近い位置を使う。
+        const across = (aLo: number, aHi: number, bLo: number, bHi: number, v: number): [number, number] => {
+          if (bLo >= aHi) return [aHi - 1, bLo + 1];
+          if (bHi <= aLo) return [aLo + 1, bHi - 1];
+          const mid = Math.min(Math.max(v, Math.max(aLo, bLo) + 1), Math.min(aHi, bHi) - 1);
+          return [mid, mid];
+        };
+        const [x1, x2] = across(t.left, t.right, c.left, c.right, start.x);
+        const [y1, y2] = across(t.top, t.bottom, c.top, c.bottom, start.y);
+        const paths = [
+          { kind: "edge", points: [start, { x: x1, y: y1 }, { x: x2, y: y2 }, target] },
+          { kind: "horizontal", points: [start, { x: target.x, y: start.y }, target] },
+          { kind: "vertical", points: [start, { x: start.x, y: target.y }, target] },
+          { kind: "jump", points: [start, target] },
+        ];
+        // 同じ点をたどる経路は、一度だけ試す。
+        const seen = new Set<string>();
+        const unique = paths.filter((p) => {
+          const key = p.kind === "jump" ? "jump" : JSON.stringify(p.points);
+          if (seen.has(key)) return false;
+          seen.add(key);
+          return true;
+        });
+        return { target, declines, gap, paths: unique };
+      },
     };
     (window as unknown as { __kikoriHover: typeof store }).__kikoriHover = store;
     return { picked: picked.length, all: targets.length };
   }, MAX_HOVER_TARGETS);
 
-  type Probe = { trigger: ElementInfo; triggerBox: { x: number; y: number }; content: ElementInfo; contentBox: { x: number; y: number } } | null;
+  type Point = { x: number; y: number };
+  type Probe = { trigger: ElementInfo; content: ElementInfo } | null;
   const appeared = (index: number): Promise<Probe> =>
     page.evaluate((i) => {
-      const store = (window as unknown as { __kikoriHover: { targets: Element[]; appeared(trigger: Element | undefined): Element | null } }).__kikoriHover;
+      const store = (window as unknown as { __kikoriHover: { targets: Element[]; content: Element | null; appeared(trigger: Element | undefined): Element | null } }).__kikoriHover;
       const trigger = store.targets[i];
       const el = store.appeared(trigger);
+      store.content = el;
       if (!el || !trigger) return null;
-      const center = (e: Element): { x: number; y: number } => {
-        const r = e.getBoundingClientRect();
-        return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
-      };
-      return { trigger: window.__kikori.describe(trigger), triggerBox: center(trigger), content: window.__kikori.describe(el), contentBox: center(el) };
+      return { trigger: window.__kikori.describe(trigger), content: window.__kikori.describe(el) };
     }, index);
+  type Plan = { target: Point | null; declines: boolean; gap: number; paths: { kind: string; points: Point[] }[] };
+  /** start から、いま試している内容へポインタを動かす経路を、いまの配置で作る。 */
+  const hoverPlan = (index: number, start: Point, selector: string): Promise<Plan> =>
+    page.evaluate(
+      ([i, from, sel]) => (window as unknown as { __kikoriHover: { plan(i: number, start: Point, selector: string): Plan } }).__kikoriHover.plan(i, from, sel),
+      [index, start, selector] as const,
+    );
+  /** 点を順にたどってポインタを動かす。途中は HOVER_STEP_PX ごとに踏む。jump なら、途中を通らずに最後の点へ移す。 */
+  const follow = async (points: Point[], jump: boolean): Promise<void> => {
+    if (jump) {
+      const last = points[points.length - 1]!;
+      await page.mouse.move(last.x, last.y);
+      return;
+    }
+    for (let k = 1; k < points.length; k++) {
+      const from = points[k - 1]!;
+      const to = points[k]!;
+      const steps = Math.min(60, Math.max(1, Math.ceil(Math.hypot(to.x - from.x, to.y - from.y) / HOVER_STEP_PX)));
+      await page.mouse.move(to.x, to.y, { steps });
+    }
+  };
   const stillVisible = (selector: string): Promise<boolean> =>
     page.evaluate((sel) => {
       try {
@@ -954,16 +1080,16 @@ async function probeHover(page: Page): Promise<{ findings: Finding[]; found: num
       }
     }, selector);
 
-  /** 部品の中心の位置を返す。setBaseline が true なら、その時点で見えている要素を基準として覚える。 */
-  const hoverTarget = (index: number, setBaseline: boolean): Promise<{ x: number; y: number } | null> =>
+  /**
+   * 部品にポインタを載せる点を返す。中心を使い、中心が別の要素に覆われていれば、部品の見えている別の点を使う。
+   * setBaseline が true なら、その時点で見えている要素を基準として覚える。
+   */
+  const hoverTarget = (index: number, setBaseline: boolean): Promise<Point | null> =>
     page.evaluate(
       ([i, baseline]) => {
-        const store = (window as unknown as { __kikoriHover: { targets: Element[]; baseline: Set<Element>; visibleNow(): Set<Element> } }).__kikoriHover;
+        const store = (window as unknown as { __kikoriHover: { baseline: Set<Element>; visibleNow(): Set<Element>; triggerPoint(i: number): { x: number; y: number } | null } }).__kikoriHover;
         if (baseline) store.baseline = store.visibleNow();
-        const el = store.targets[i];
-        if (!el || !el.isConnected) return null;
-        const r = el.getBoundingClientRect();
-        return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+        return store.triggerPoint(i);
       },
       [index, setBaseline] as const,
     );
@@ -1019,15 +1145,78 @@ async function probeHover(page: Page): Promise<{ findings: Finding[]; found: num
     }
 
     // ポインタを現れた内容の上へ動かしても、消えずに残るか。
-    await page.mouse.move(probe.contentBox.x, probe.contentBox.y, { steps: 8 });
-    await page.waitForTimeout(250);
-    if (!(await stillVisible(probe.content.selector))) {
+    // 部品の中心から内容の中心へ斜めに動かすと、横に開くサブメニューなどでは、途中で部品から外れて内容が閉じる。
+    // 内容の中心が画面の外や別の要素の下にあることもある。そこで、内容の見えている点へ、部品か内容の上を通る経路で動かす。
+    // 経路を変えて試し、どれかで残れば、載せられる内容とみなす。
+    // 途中を通らずに一度に移しても消えるなら、不適合にする。
+    // 一度に移したときだけ残るなら、要確認にする。試した経路のほかに、すき間を埋める部分などの通れる道があるかもしれないため。
+    // https://www.w3.org/WAI/WCAG22/Understanding/content-on-hover-or-focus.html
+    let held: Point[] | null = null;
+    let jumpHeld = false;
+    let gap = 0;
+    let unsure: "no-point" | "not-shown-again" | null = null;
+    let tried = false;
+    for (const kind of HOVER_PATHS) {
+      if (tried) {
+        // ポインタを外して載せ直し、内容がまた現れてから、次の経路を試す。
+        await page.mouse.move(0, 0);
+        await page.waitForTimeout(60);
+        await page.mouse.move(box.x, box.y);
+        await page.waitForTimeout(250);
+        if (!(await stillVisible(probe.content.selector))) {
+          unsure = "not-shown-again";
+          break;
+        }
+      }
+      // 内容の位置は変わることがあるので、試すたびに測り直す。
+      const plan = await hoverPlan(i, box, probe.content.selector);
+      if (!plan.target) {
+        unsure = "no-point";
+        break;
+      }
+      gap = plan.gap;
+      const path = plan.paths.find((p) => p.kind === kind);
+      if (!path) continue;
+      tried = true;
+      await follow(path.points, kind === "jump");
+      await page.waitForTimeout(250);
+      if (await stillVisible(probe.content.selector)) {
+        if (kind === "jump") jumpHeld = true;
+        else held = path.points;
+        break;
+      }
+    }
+    if (!held) {
+      const gapPx = Math.round(gap);
+      const reason = jumpHeld ? (gapPx >= 1 ? "gap" : "jump-only") : unsure;
+      const sel = probe.content.selector;
       findings.push({
         sc: SC.hoverContent,
-        severity: "fail",
+        severity: reason === null ? "fail" : "review",
         selector: probe.trigger.selector,
-        message: tr(`ホバーで現れる内容 (${probe.content.selector}) が、ポインタを載せようとすると消えます。内容の上にポインタを移しても表示が続くようにしてください。`, `Content shown on hover (${probe.content.selector}) disappears when the pointer moves onto it. Keep it visible while the pointer is over the content.`),
-        details: { content: probe.content.selector, text: probe.content.text },
+        message:
+          reason === null
+            ? tr(`ホバーで現れる内容 (${sel}) が、ポインタを載せようとすると消えます。内容の上にポインタを移しても表示が続くようにしてください。`, `Content shown on hover (${sel}) disappears when the pointer moves onto it. Keep it visible while the pointer is over the content.`)
+            : reason === "gap"
+              ? tr(
+                  `ホバーで現れる内容 (${sel}) と部品のあいだに約 ${gapPx}px のすき間があり、試した経路でポインタがそこを通ると、内容が消えました。一度に移すと残ります。ポインタを部品から内容の上へ動かしても表示が続くかを確認してください。`,
+                  `There is a gap of about ${gapPx}px between the control and the content shown on hover (${sel}). The content disappeared when the pointer crossed it on the paths tried, but stays when the pointer jumps onto it. Check that the content stays visible while the pointer moves from the control onto it.`,
+                )
+              : reason === "jump-only"
+              ? tr(
+                  `ホバーで現れる内容 (${sel}) は、ポインタを一度に移すと残りますが、部品からたどって動かすと消えます。部品と内容のあいだにすき間や別の要素がないか、ポインタを内容の上へ移せるかを確認してください。`,
+                  `Content shown on hover (${sel}) stays when the pointer jumps onto it, but disappears when the pointer moves there from the control. Check for a gap or another element between them, and that the pointer can be moved onto the content.`,
+                )
+              : reason === "no-point"
+                ? tr(
+                    `ホバーで現れる内容 (${sel}) の上に、ポインタを置ける点が見つかりません。内容が画面の外にあるか、別の要素に覆われています。ポインタを内容の上へ移しても表示が続くかを確認してください。`,
+                    `No point was found where the pointer can rest on the content shown on hover (${sel}); it is off screen or covered by another element. Check that the content stays visible while the pointer moves onto it.`,
+                  )
+                : tr(
+                    `ホバーで現れる内容 (${sel}) が、ポインタを載せようとすると消えました。部品に載せ直しても内容が現れなかったため、別の経路は試していません。ポインタを内容の上へ移しても表示が続くかを確認してください。`,
+                    `Content shown on hover (${sel}) disappeared when the pointer moved toward it. It did not appear again when the pointer returned to the control, so no other path was tried. Check that the content stays visible while the pointer moves onto it.`,
+                  ),
+        details: { content: sel, text: probe.content.text, ...(reason === null ? {} : { reason }), ...(reason === "gap" ? { gapPx } : {}) },
       });
       continue;
     }
@@ -1055,9 +1244,11 @@ async function probeHover(page: Page): Promise<{ findings: Finding[]; found: num
       });
       continue;
     }
-    // Esc キーで、ポインタを動かさずに消せるか。
-    await page.mouse.move(probe.triggerBox.x, probe.triggerBox.y, { steps: 4 });
+    // Esc キーで、ポインタを動かさずに消せるか。来た経路を逆にたどって部品へ戻してから試す。
+    // 戻る途中で内容が閉じたなら、Esc で消せるかは確かめられないので、何も報告しない。
+    await follow([...held].reverse(), false);
     await page.waitForTimeout(150);
+    if (!(await stillVisible(probe.content.selector))) continue;
     await page.keyboard.press("Escape");
     await page.waitForTimeout(150);
     if (await stillVisible(probe.content.selector)) {
