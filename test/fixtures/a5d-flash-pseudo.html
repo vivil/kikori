@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>A flash drawn by a pseudo-element</title>
+<style>
+  body { margin: 0; background: #000; }
+  /* The host is 20 x 20 px. Its ::before is 600 x 400 px and flashes black and white five times a second. */
+  @keyframes strobe { 0%, 49% { background: #fff; } 50%, 100% { background: #000; } }
+  #host { width: 20px; height: 20px; margin: 300px; }
+  #host::before { content: ""; position: fixed; left: 0; top: 0; width: 600px; height: 400px; animation: strobe 200ms infinite; }
+  h1 { position: absolute; left: -9999px; }
+</style>
+</head>
+<body>
+<main>
+<h1>A flash drawn by a pseudo-element</h1>
+<div id="host"></div>
+</main>
+</body>
+</html>

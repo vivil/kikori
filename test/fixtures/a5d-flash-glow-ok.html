@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>A small glowing badge</title>
+<style>
+  body { margin: 0; }
+  /* A small badge with a soft shadow pulses slowly. The shadow is drawn outside the badge, but it is small and slow. */
+  @keyframes pulse { 50% { opacity: .4; } }
+  #badge { position: absolute; left: 100px; top: 100px; width: 24px; height: 24px; border-radius: 50%; background: #c00; box-shadow: 0 0 6px #c00; animation: pulse 1500ms infinite; }
+  h1 { position: absolute; left: -9999px; }
+</style>
+</head>
+<body>
+<main>
+<h1>A small glowing badge</h1>
+<div id="badge"></div>
+<p>Text that does not move.</p>
+</main>
+</body>
+</html>

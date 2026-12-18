@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>One flash a second with small ripples</title>
+<style>
+  body { margin: 0; }
+  /* One change of 0.30 in relative luminance a second, then ripples of 0.05 each way. Only the first change is a flash. */
+  @keyframes ripple { 0%{background:rgb(0,0,0)} 8%{background:rgb(149,149,149)} 16%{background:rgb(137,137,137)} 24%{background:rgb(149,149,149)} 32%{background:rgb(137,137,137)} 40%{background:rgb(149,149,149)} 48%{background:rgb(137,137,137)} 56%{background:rgb(149,149,149)} 64%{background:rgb(137,137,137)} 72%{background:rgb(149,149,149)} 80%{background:rgb(137,137,137)} 88%{background:rgb(149,149,149)} 100%{background:rgb(0,0,0)} }
+  #neon { width: 500px; height: 300px; animation: ripple 1000ms steps(1, end) infinite; }
+</style>
+</head>
+<body>
+<main>
+<h1>One flash a second with small ripples</h1>
+<div id="neon"></div>
+</main>
+</body>
+</html>
