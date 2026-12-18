@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { checkInteraction } from "../packages/core/src/web/checks/interaction.js";
+import { checkTextSpacing } from "../packages/core/src/web/checks/textSpacing.js";
 import type { CheckResult } from "../packages/core/src/types.js";
 
 const fixture = (name: string): string => new URL(`../../test/fixtures/${name}`, import.meta.url).href;
@@ -8,6 +9,10 @@ const fixture = (name: string): string => new URL(`../../test/fixtures/${name}`,
 /** 1.4.13 の指摘を、重さ、部品、現れた内容、理由で並べる。 */
 const hover = (result: CheckResult): string[] =>
   result.findings.filter((f) => f.sc.id === "1.4.13").map((f) => `${f.severity} ${f.selector} ${String(f.details?.content)}${f.details?.reason === undefined ? "" : ` ${String(f.details.reason)}`}`);
+
+/** 1.4.12 の指摘を、重さ、要素、重なった相手で並べる。 */
+const spacing = (result: CheckResult): string[] =>
+  result.findings.filter((f) => f.sc.id === "1.4.12").map((f) => `${f.severity} ${f.selector}${f.details?.overlapsWith === undefined ? "" : ` ${String(f.details.overlapsWith)}`}`);
 
 // --- 1.4.13: ポインタは、部品か内容の上だけを通って、内容の見えている点へ動かす ---
 
@@ -50,4 +55,22 @@ test("1.4.13: 内容がすべて別の要素に覆われ、ポインタを置け
   const result = await checkInteraction({ url: fixture("a5c-hover-covered.html") });
   assert.deepEqual(hover(result), ["review #covered #covered-tip no-point"]);
   assert.match(result.findings.find((f) => f.sc.id === "1.4.13")!.message, /#covered-tip.*ポインタを置ける点が見つかりません/);
+});
+
+// --- 1.4.12: 重なりは、まとめた箱ではなく、行ごとの矩形で比べる ---
+
+test("1.4.12: 間隔を広げて折り返したリンクと、次の行の隣のリンクを、重なりとしない", async () => {
+  const result = await checkTextSpacing({ url: fixture("a5c-spacing-wrap.html") });
+  assert.deepEqual(spacing(result), []);
+  assert.equal(result.summary.fail, 0);
+});
+
+test("1.4.12: 高さを固定した箱からあふれた文字が、同じ段落の次の行に本当に重なるときは、不適合にする", async () => {
+  const result = await checkTextSpacing({ url: fixture("a5c-spacing-overlap.html") });
+  assert.deepEqual(spacing(result), ["fail #fixed #below"]);
+});
+
+test("1.4.12: 高さを固定した箱からあふれた文字が、下の段落に重なるときは、これまでどおり不適合にする", async () => {
+  const result = await checkTextSpacing({ url: fixture("text-spacing-bad.html") });
+  assert.ok(spacing(result).includes("fail #spill #next"), spacing(result).join("\n"));
 });

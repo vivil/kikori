@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Links that wrap when the text spacing grows</title>
+<style>
+  body { font: 16px/1.4 Arial, sans-serif; margin: 20px; }
+  #narrow { width: 300px; }
+  #wide { width: 520px; }
+  #list { width: 260px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Inline wrap</h1>
+  <p id="narrow"><a id="guide" href="#a">Installation guide for the package</a> <a id="faq" href="#b">FAQ</a></p>
+  <p id="wide">Read <a href="#a">the detailed installation guide for this package</a> first and then <a href="#b">the frequently asked questions</a> page, or <em>contact</em> our <strong>support team</strong> by email anytime.</p>
+  <ul id="list"><li><a href="#c">Release notes for every version</a> <span>and</span> <a href="#d">the upgrade guide</a></li></ul>
+</main>
+</body>
+</html>
