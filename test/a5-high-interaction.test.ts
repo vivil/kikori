@@ -18,6 +18,20 @@ const original = getWebSettings();
 before(() => setWebSettings({ ...original, experimental: ["flashes", "media"] }));
 after(() => setWebSettings(original));
 
+// --- H-23: 押したまま動かす操作を試していない候補が残るときは、2.5.7 を確かめたことにしない ---
+
+test("H-23: 押したまま動かす操作を先頭の 8 個だけで試したときは、2.5.7 を確かめたことにしない", async () => {
+  const result = await checkInteraction({ url: fixture("a5h-drag-many.html") });
+  assert.ok(!result.checked.includes("2.5.7"));
+  assert.match(notes(result), /先頭の 8 個の要素だけです。.*2\.5\.7 は確かめたことにしていません/);
+});
+
+test("H-23: 別の要素に覆われて押せなかった候補があるときは、2.5.7 を確かめたことにしない", async () => {
+  const result = await checkInteraction({ url: fixture("a5h-drag-covered.html") });
+  assert.ok(!result.checked.includes("2.5.7"));
+  assert.match(notes(result), /1 個は、別の要素に隠れているなどで押せなかった.*2\.5\.7 は確かめたことにしていません/);
+});
+
 // --- H-24: リスナーを上限で切ったときは、補足に書き、ポインタの達成基準を確かめたことにしない ---
 
 test("H-24: リスナーを上限で切ったときは、2.5.1、2.5.2、2.5.4 を判断待ちにし、2.5.7 も確かめたことにしない", async () => {

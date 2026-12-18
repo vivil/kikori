@@ -111,5 +111,6 @@ test("2.5.7: ボタンは押さず、動かなかった要素は外で離して�
   // 試さなかった部品と、押せなかった要素は、結果に書く。
   assert.ok((result.notes ?? []).some((note) => /ボタンやリンクなど 2 個/.test(note)));
   assert.ok((result.notes ?? []).some((note) => /1 個は、別の要素に隠れている/.test(note)));
-  assert.ok(result.checked.includes("2.5.7"));
+  // 押せなかった要素はドラッグで操作するかもしれないので、2.5.7 は確かめたことにしない。
+  assert.ok(!result.checked.includes("2.5.7"));
 });

@@ -594,7 +594,16 @@ export async function checkInteraction(options: InteractionOptions): Promise<Che
       try {
         const probed = await probeDragging(page, dragCandidates);
         dragTargets.push(...probed.found);
-        if (probed.truncated) notes.push(tr(`押したまま動かして試したのは、先頭の ${MAX_DRAG_TARGETS} 個の要素だけです。`, `Pressing and moving was tried on the first ${MAX_DRAG_TARGETS} elements only.`));
+        // 上限で試さなかった候補や、押せなかった候補が残るときは、ドラッグで操作する要素を見落としうるので、確かめたことにしない。
+        if (probed.truncated || probed.unexamined > 0) draggingExamined = false;
+        if (probed.truncated) {
+          notes.push(
+            tr(
+              `押したまま動かして試したのは、先頭の ${MAX_DRAG_TARGETS} 個の要素だけです。残りは試していないので、2.5.7 は確かめたことにしていません。`,
+              `Pressing and moving was tried on the first ${MAX_DRAG_TARGETS} elements only. The rest were not tried, so 2.5.7 is not counted as checked.`,
+            ),
+          );
+        }
         if (probed.controls > 0) {
           notes.push(
             tr(
@@ -606,8 +615,8 @@ export async function checkInteraction(options: InteractionOptions): Promise<Che
         if (probed.unexamined > 0) {
           notes.push(
             tr(
-              `押したときの処理を持つ要素のうち ${probed.unexamined} 個は、別の要素に隠れているなどで押せなかったので、ドラッグで操作するかを確かめていません。`,
-              `${probed.unexamined} elements that listen for the down event could not be pressed, for example because another element covers them, so whether they are operated by dragging was not checked.`,
+              `押したときの処理を持つ要素のうち ${probed.unexamined} 個は、別の要素に隠れているなどで押せなかったので、ドラッグで操作するかを確かめていません。そのため、2.5.7 は確かめたことにしていません。`,
+              `${probed.unexamined} elements that listen for the down event could not be pressed, for example because another element covers them, so whether they are operated by dragging was not checked. So 2.5.7 is not counted as checked.`,
             ),
           );
         }
