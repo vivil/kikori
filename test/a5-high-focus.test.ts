@@ -1,0 +1,61 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { checkKeyboardFocus } from "../packages/core/src/web/checks/focus.js";
+import type { CheckResult } from "../packages/core/src/types.js";
+
+const fixture = (name: string): string => new URL(`../../test/fixtures/${name}`, import.meta.url).href;
+const textsOf = (result: CheckResult): string[] => (result.data?.sequence as { text: string }[]).map((s) => s.text);
+
+test("H-01: 入れ子の Shadow DOM の中のボタンを、外側の部品に隠れているとしない", async () => {
+  // フォーカス表示のよいページ。ボタンはどこも隠れていない。
+  const good = await checkKeyboardFocus({ url: fixture("a5a-nested-good.html") });
+  assert.deepEqual(textsOf(good), ["Inner 1", "Inner 2"]);
+  assert.deepEqual(
+    good.findings.filter((f) => f.sc.id === "2.4.11"),
+    [],
+  );
+  assert.deepEqual(
+    good.findings.filter((f) => f.severity === "fail"),
+    [],
+  );
+
+  // フォーカスで何も変わらないページ。本当の問題は 2.4.7 で、2.4.11 ではない。
+  const none = await checkKeyboardFocus({ url: fixture("a5a-nested-none.html") });
+  assert.deepEqual(
+    none.findings.filter((f) => f.sc.id === "2.4.11"),
+    [],
+  );
+  const invisible = none.findings.filter((f) => f.sc.id === "2.4.7" && f.severity === "fail");
+  assert.deepEqual(
+    invisible.map((f) => f.details?.text),
+    ["Inner 1", "Inner 2"],
+  );
+
+  // 薄い 1px の枠。2.4.13 を測り、不適合にする。
+  const thin = await checkKeyboardFocus({ url: fixture("a5a-nested-thin.html") });
+  assert.deepEqual(
+    thin.findings.filter((f) => f.sc.id === "2.4.11"),
+    [],
+  );
+  assert.deepEqual(
+    thin.findings.filter((f) => f.sc.id === "2.4.13" && f.severity === "fail").map((f) => f.details?.text),
+    ["Inner 1", "Inner 2"],
+  );
+});
+
+test("H-01: 同じ Shadow DOM の中で本当に覆う要素は、これまでどおり隠れとして見つける", async () => {
+  const result = await checkKeyboardFocus({ url: fixture("a5a-nested-cover.html") });
+  const hidden = result.findings.filter((f) => f.sc.id === "2.4.11");
+  // 覆われているのは 2 つ目のボタンだけ。1 つ目は隠れていない。
+  assert.deepEqual(
+    hidden.map((f) => [f.severity, f.details?.text]),
+    [["fail", "Inner 2"]],
+  );
+  // 覆っているのは、外側の部品 (host) ではなく、その Shadow DOM の中の板である。
+  assert.notEqual(hidden[0]?.details?.obscuredBy, "body > my-app");
+  // 1 つ目は、フォーカスで何も変わらないので、2.4.7 の不適合になる。
+  assert.deepEqual(
+    result.findings.filter((f) => f.sc.id === "2.4.7" && f.severity === "fail").map((f) => f.details?.text),
+    ["Inner 1"],
+  );
+});

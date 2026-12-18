@@ -2225,12 +2225,51 @@ function inspectFocus(): FocusState {
    * 背景色 (半透明も含む)、背景画像、画像などの置換要素、フォームの部品、SVG、枠、影、フィルター、::before と ::after の内容、
    * 点の上にある文字のどれかがあれば、描いているとみなす。全体の不透明度が 0 なら、何も描かない。
    */
+  /**
+   * フォーカス中の要素と、その祖先 (平らな木でたどる)。slot に差し込まれた要素は slot へ、Shadow DOM の最上位の要素は、その host へ進む。
+   * 部品が入れ子になると、document.elementFromPoint は一番外側の host を返す。祖先をすべて持っておけば、自分の祖先に当たったと分かる。
+   */
+  const flatUp = (node: Element): Element | null => {
+    if (node.assignedSlot) return node.assignedSlot;
+    if (node.parentElement) return node.parentElement;
+    const parent = node.parentNode;
+    return parent instanceof ShadowRoot ? parent.host : null;
+  };
+  const ownAncestors = new Set<Element>();
+  for (let cur = flatUp(el); cur; cur = flatUp(cur)) ownAncestors.add(cur);
+  /** 当たった要素が、フォーカス中の要素そのものか、その祖先か子孫か。Shadow DOM と slot の境界を越えて見る。 */
+  const isOwn = (hit: Element): boolean => {
+    if (hit === el || ownAncestors.has(hit)) return true;
+    for (let cur = flatUp(hit); cur; cur = flatUp(cur)) if (cur === el) return true;
+    return false;
+  };
+  /** 点の上にある、一番内側の要素。開いた Shadow DOM の中まで入る。 */
+  const deepestAt = (x: number, y: number): Element | null => {
+    let hit = document.elementFromPoint(x, y);
+    while (hit?.shadowRoot) {
+      const inner = hit.shadowRoot.elementFromPoint(x, y);
+      if (!inner || inner === hit || !(hit.shadowRoot.contains(inner) || hit.contains(inner))) break;
+      hit = inner;
+    }
+    return hit;
+  };
+  /**
+   * 重なっている要素の祖先をたどるときに、止まる所の目印。フォーカス中の要素とその祖先のうち、重なっている要素と同じ木にある、一番内側のもの。
+   * 同じ木になければ、フォーカス中の要素を返す (祖先は、その木の最上位で止まる)。
+   */
+  const anchorFor = (hit: Element): Element => {
+    const root = hit.getRootNode();
+    if (el.getRootNode() === root) return el;
+    for (const cur of ownAncestors) if (cur.getRootNode() === root) return cur;
+    return el;
+  };
   const paintsAt = (hit: Element, x: number, y: number): boolean => {
     const alpha = (color: string): number => (color === "transparent" ? 0 : Number(/^rgba\(.*,\s*([\d.]+)\)$/.exec(color)?.[1] ?? /\/\s*([\d.]+)\)$/.exec(color)?.[1] ?? 1));
     const range = document.createRange();
     let opacity = 1;
     let paints = false;
-    for (let cur: Element | null = hit; cur && !cur.contains(el); cur = cur.parentElement) {
+    const anchor = anchorFor(hit);
+    for (let cur: Element | null = hit; cur && !cur.contains(anchor); cur = cur.parentElement) {
       const cs = getComputedStyle(cur);
       opacity *= Number(cs.opacity);
       if (paints) continue;
@@ -2259,8 +2298,6 @@ function inspectFocus(): FocusState {
     return paints && opacity > 0;
   };
   if (clip && !visuallyHidden) {
-    const root = el.getRootNode();
-    const host = root instanceof ShadowRoot ? root.host : null;
     let covered = 0;
     let total = 0;
     for (const fx of [0.1, 0.5, 0.9]) {
@@ -2272,11 +2309,11 @@ function inspectFocus(): FocusState {
           covered++;
           continue;
         }
-        const hit = document.elementFromPoint(x, y);
-        if (!hit || hit === el || el.contains(hit) || hit.contains(el) || (host && (hit === host || hit.contains(host)))) continue;
+        const hit = deepestAt(x, y);
+        if (!hit || isOwn(hit)) continue;
         covered++;
         obscuredBy ??= kikori.selector(hit);
-        if (!kikori.paintsOver(hit, el)) obscuredSolid = false;
+        if (!kikori.paintsOver(hit, anchorFor(hit))) obscuredSolid = false;
         if (!obscuredPaints && paintsAt(hit, x, y)) obscuredPaints = true;
       }
     }

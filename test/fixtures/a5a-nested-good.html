@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Nested components</title>
+<style>body { background: #fff; margin: 20px; }</style>
+</head>
+<body>
+<!-- An app shell component whose shadow root holds two button components with their own shadow roots. The buttons are fully visible and show a thick outline. -->
+<p>Intro</p>
+<my-app></my-app>
+<script>
+  customElements.define("my-btn", class extends HTMLElement {
+    constructor() {
+      super();
+      this.attachShadow({ mode: "open" }).innerHTML =
+        '<style>button { font: 16px sans-serif; padding: 8px 16px; border: 1px solid #333; background: #eee; } button:focus-visible { outline: 3px solid #000; outline-offset: 2px; }</style><button type="button">Inner ' + (this.getAttribute("n") || "") + "</button>";
+    }
+  });
+  customElements.define("my-app", class extends HTMLElement {
+    constructor() {
+      super();
+      this.attachShadow({ mode: "open" }).innerHTML = '<style>:host { display: block; background: #fafafa; padding: 20px; }</style><my-btn n="1"></my-btn> <my-btn n="2"></my-btn>';
+    }
+  });
+</script>
+</body>
+</html>
