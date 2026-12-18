@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Targets in sentences</title>
+<style>
+  body { font: 14px/1.2 sans-serif; }
+  p { margin: 0 0 60px; }
+  .tall { display: inline-block; width: 16px; height: 40px; padding: 0; vertical-align: middle; }
+  #check { width: 12px; height: 12px; margin: 0; }
+</style>
+</head>
+<body>
+<main>
+  <!-- Two links in a sentence, taller than the line and next to each other. -->
+  <p>Open <a id="prev" class="tall" href="/prev" aria-label="Previous page"></a><a id="next" class="tall" href="/next" aria-label="Next page"></a> to move between pages. Each page lists ten results.</p>
+  <!-- A button in a sentence, taller than the line. -->
+  <p>Press <button id="go" class="tall" type="button" aria-label="Go"></button> to continue. The next page opens.</p>
+  <!-- A check box whose only text is its own label. -->
+  <p><label><input id="check" type="checkbox"> Remember me on this device</label></p>
+</main>
+</body>
+</html>

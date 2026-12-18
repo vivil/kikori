@@ -50,14 +50,16 @@ test("2.5.8: 文章の中の inline-block や inline-flex のリンクも、行�
   }
 });
 
-test("2.5.5: 文章の中でも、行より高い inline-block のリンクとボタンは、これまでどおり測る", async () => {
+test("2.5.5: 文章の中のリンクは、行より高い inline-block でも Inline の例外にあたる。ボタンは、文の中にあるかを決めきれないので要確認にする", async () => {
   const result = await checkPresentation({ url: fixture("hi-pres-inline-block.html") });
-  for (const selector of ["#tall", "#tall-link"]) assert.deepEqual(of(result, "2.5.5", selector), [{ severity: "fail", doubt: undefined, width: 16, height: 40 }], selector);
+  // 2.5.5 の Inline の例外は「文や文章の塊の中にある」ことだけを求め、行の高さの条件は 2.5.8 にしかない。
+  assert.deepEqual(of(result, "2.5.5", "#tall-link"), []);
+  assert.deepEqual(of(result, "2.5.5", "#tall"), [{ severity: "review", doubt: "inline", width: 16, height: 40 }]);
 });
 
-test("2.5.5: ラベルの文字の隣のチェックボックスや、項目の隣のボタンは、文章の中のリンクとみなさない", async () => {
+test("2.5.5: 自分のラベルの文字しかないチェックボックスは文章の中とみなさない。項目の隣のボタンは要確認にする", async () => {
   const result = await checkPresentation({ url: fixture("hi-pres-inline-block.html") });
   // チェックボックスの押せる範囲は、ラベルと合わせて測る。
   assert.deepEqual(of(result, "2.5.5", "#check").map(({ severity, doubt }) => [severity, doubt]), [["fail", undefined]]);
-  assert.deepEqual(of(result, "2.5.5", "#remove"), [{ severity: "fail", doubt: undefined, width: 16, height: 16 }]);
+  assert.deepEqual(of(result, "2.5.5", "#remove"), [{ severity: "review", doubt: "inline", width: 16, height: 16 }]);
 });
