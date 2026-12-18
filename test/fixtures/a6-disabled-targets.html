@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>Disabled targets</title>
+<style>
+  button { all: unset; display: inline-block; width: 20px; height: 20px; background: #ccc; }
+</style>
+</head>
+<body>
+<fieldset disabled><button id="off" type="button">Off</button></fieldset>
+<button id="none" type="button" style="pointer-events:none">No</button>
+<button id="aria" type="button" aria-disabled="true">Aria</button>
+<div>
+  <button id="real" type="button">Go</button>
+  <button id="dead" type="button" disabled>X</button>
+</div>
+</body>
+</html>
