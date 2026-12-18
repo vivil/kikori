@@ -24,6 +24,8 @@ interface Overflowing extends ElementInfo {
   fixed: boolean;
   /** ページと違う向きで書かれているか (縦書きのページの中の横書き、またはその逆) */
   mixed: boolean;
+  /** はみ出した部分を、contain: paint の祖先が切り取っているか。切り取られた部分は見えず、ページも広げない。 */
+  paintClipped: boolean;
 }
 
 interface ScrollRegion extends ElementInfo {
@@ -60,7 +62,7 @@ export async function checkReflow(options: ReflowOptions): Promise<CheckResult> 
 
   return withPage({ ...options, check: "reflow", viewport: BASELINE, mustStay: true, holdMoves: "note" }, async (page) => {
     // 広い画面での状態を基準にして、狭めたときに新しく切れた文字だけを拾う。
-    await page.evaluate((limit) => window.__kikori.collectText(limit), TEXT_LIMIT);
+    const textCount = await page.evaluate((limit) => window.__kikori.collectText(limit), TEXT_LIMIT);
     const before = await page.evaluate(() => window.__kikori.measureText());
     const sizesBefore = await page.evaluate(fontSizes);
 
@@ -87,6 +89,15 @@ export async function checkReflow(options: ReflowOptions): Promise<CheckResult> 
 
     const findings: Finding[] = [];
     const notes: string[] = [];
+    // 切れた文字、見えなくなった文字、拡大しても大きくならない文字は、文字を持つ要素を上限まで集めて調べる。はみ出しの検査は、上限なしにページ全体を見る。
+    if (textCount >= TEXT_LIMIT) {
+      notes.push(
+        tr(
+          `文字を持つ要素が多いため、切れた文字、見えなくなった文字、拡大しても大きくならない文字は、先頭の ${TEXT_LIMIT} 件だけを検査しました。`,
+          `Too many elements contain text; clipped text, text that disappears, and text that does not grow when zoomed were checked on the first ${TEXT_LIMIT} only.`,
+        ),
+      );
+    }
     // 1.4.10 は、横に書く内容では幅 320px で横のスクロールを、縦に書く内容では高さ 256px で縦のスクロールを、求めないことを求める。
     // 縦書きのページでは、行が横に進むので、横のスクロールはふつうの読み方になる。そのときは、縦のはみ出しを調べる。
     // https://www.w3.org/WAI/WCAG22/Understanding/reflow.html
@@ -114,6 +125,20 @@ export async function checkReflow(options: ReflowOptions): Promise<CheckResult> 
             `Overflows the ${side.en} edge by ${el.overflowPx}px ${at}. Content that needs a two-dimensional layout, such as tables or images, is exempt; confirm that this is such content.`,
           ),
           details,
+        } satisfies Finding;
+      }
+      if (el.paintClipped) {
+        return {
+          sc: SC.reflow,
+          severity: "review",
+          selector: el.selector,
+          message:
+            overflows +
+            tr(
+              "祖先の contain: paint が、はみ出した部分を切り取っています。ページはスクロールしませんが、切り取られた部分は見えません。内容が欠けていないか確認してください。",
+              " An ancestor with contain: paint clips what overflows. The page does not scroll, but the clipped part cannot be seen. Check that no content is lost.",
+            ),
+          details: { ...details, paintClipped: true },
         } satisfies Finding;
       }
       if (el.mixed) {
@@ -417,12 +442,29 @@ function collectOverflow(): OverflowReport {
   const hides = (value: string): boolean => value === "hidden" || value === "clip";
   const clippedBy = hides(overflowOf(html)) ? "html" : hides(overflowOf(body)) ? "body" : null;
 
-  /** 祖先のどこかで、調べる向きが切られているか、スクロールできるなら、ページ全体には影響しない。 */
-  const containedByAncestor = (el: Element): boolean => {
+  /**
+   * contain: paint (strict と content も paint を含む) の箱か。この箱は、中身を overflow: clip と同じく両方の向きで切り取り、
+   * 中身ははみ出してもページを広げない (CSS Containment の paint containment)。
+   * 箱を作らない要素、inline の要素、セル以外の表の内部の要素、ルビの要素には効かない。
+   * https://www.w3.org/TR/css-contain-2/#paint-containment
+   */
+  const paintContained = (el: Element): boolean => {
+    const style = getComputedStyle(el);
+    if (!/\b(paint|strict|content)\b/.test(style.contain)) return false;
+    return !/^(inline|contents|none|ruby|ruby-base|ruby-text|ruby-base-container|ruby-text-container)$|^table-(row|row-group|header-group|footer-group|column|column-group)$/.test(style.display);
+  };
+  /**
+   * 祖先のどこかで、調べる向きが切られているか、スクロールできるなら、ページ全体には影響しない ("overflow" を返す)。
+   * overflow の祖先がなく、contain: paint の祖先だけが切り取るときは "paint" を返す。ページは広げないが、切り取られた部分は見えないので、要確認にする。
+   * overflow: hidden か clip で切り取られた文字は、文字の切れの検査 (helpers.ts の isClipped) が拾う。contain: paint で切り取られた文字は、そこで拾わないので、ここで拾う。
+   */
+  const containedByAncestor = (el: Element): "overflow" | "paint" | null => {
+    let paint = false;
     for (let cur = el.parentElement; cur && cur !== body && cur !== html; cur = cur.parentElement) {
-      if (overflowOf(cur) !== "visible") return true;
+      if (overflowOf(cur) !== "visible") return "overflow";
+      if (paintContained(cur)) paint = true;
     }
-    return false;
+    return paint ? "paint" : null;
   };
   /** ビューポートの外へはみ出した向きと量。はみ出していなければ null。 */
   const overflowOfRect = (rect: DOMRect): { side: Side; px: number } | null => {
@@ -435,10 +477,10 @@ function collectOverflow(): OverflowReport {
 
   /**
    * 要素の直接の文字を囲む矩形。箱が画面に収まっていても、折り返せない長い語は、箱の外へはみ出してページを広げる。
-   * 要素自身の overflow がはみ出しを切るか、スクロールさせるなら、文字はページを広げないので null を返す。
+   * 要素自身の overflow か contain: paint がはみ出しを切るか、スクロールさせるなら、文字はページを広げないので null を返す。
    */
   const ownTextRect = (el: Element): DOMRect | null => {
-    if (overflowOf(el) !== "visible") return null;
+    if (overflowOf(el) !== "visible" || paintContained(el)) return null;
     let left = Infinity;
     let top = Infinity;
     let right = -Infinity;
@@ -505,6 +547,8 @@ function collectOverflow(): OverflowReport {
 
   /** はみ出した要素と、はみ出しを測った矩形 (箱か、直接の文字) */
   const candidates = new Map<Element, DOMRect>();
+  /** はみ出した部分を、contain: paint の祖先が切り取っている要素 */
+  const paintClipped = new Set<Element>();
   const scrollRegions: ScrollRegion[] = [];
   for (const el of body.querySelectorAll("*")) {
     if (!kikori.isVisible(el)) continue;
@@ -522,7 +566,11 @@ function collectOverflow(): OverflowReport {
     const box = el.getBoundingClientRect();
     const text = overflowOfRect(box) || textClippedAway(el) ? null : ownTextRect(el);
     const rect = text && overflowOfRect(text) ? text : box;
-    if (overflowOfRect(rect) && !containedByAncestor(el)) candidates.set(el, rect);
+    if (!overflowOfRect(rect)) continue;
+    const contained = containedByAncestor(el);
+    if (contained === "overflow") continue;
+    candidates.set(el, rect);
+    if (contained === "paint") paintClipped.add(el);
   }
 
   // 親子がそろってはみ出しているときは、原因に近い子のほうだけを残す。
@@ -539,6 +587,7 @@ function collectOverflow(): OverflowReport {
       // 固定した箱の中身も、固定した箱と同じく、ページを広げない。sticky の箱は、もとの位置でページの幅に数えられるので、含めない。
       fixed: insideFixed(el),
       mixed: isVertical(el) !== vertical,
+      paintClipped: paintClipped.has(el),
     });
   }
   overflowing.sort((a, b) => b.overflowPx - a.overflowPx);

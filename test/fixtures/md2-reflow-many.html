@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Many text elements</title>
+<style>body { margin: 8px; font: 16px/1.5 sans-serif; } span { display: inline-block; margin: 2px; }</style>
+</head>
+<body>
+<main>
+  <h1>Many words</h1>
+  <p id="words"></p>
+  <script>
+    const words = document.getElementById("words");
+    for (let i = 0; i < 3100; i++) {
+      const span = document.createElement("span");
+      span.textContent = "word" + i;
+      words.append(span);
+    }
+  </script>
+</main>
+</body>
+</html>

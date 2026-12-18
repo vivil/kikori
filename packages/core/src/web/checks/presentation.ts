@@ -35,9 +35,10 @@ interface SmallTarget extends ElementInfo {
    * user-agent-control: 作成者が大きさを変えていない、ブラウザ標準の部品。
    * equivalent: 同じ機能とみられる、大きさを満たす部品がページの別の場所にある。
    * inline-neighbour: 2.5.8 で、間隔が足りない相手が、文章の中のリンクだけ。
-   * clipped: 要素の箱は基準を満たすが、祖先の overflow: hidden か clip に切り取られて、見えている部分が足りない。
+   * clipped: 要素の箱は基準を満たすが、祖先の overflow: hidden か clip、または contain: paint に切り取られて、見えている部分が足りない。
+   * pseudo-element: 疑似要素で広げた範囲は基準を満たすが、その範囲のすべてが押せると確かめられなかった。
    */
-  doubt?: "user-agent-control" | "equivalent" | "inline-neighbour" | "clipped";
+  doubt?: "user-agent-control" | "equivalent" | "inline-neighbour" | "clipped" | "pseudo-element";
   /** doubt が equivalent のとき、同じ機能とみられる部品のセレクタ */
   equivalent?: string;
   /** doubt が inline-neighbour のとき、近くにある文章の中のリンクのセレクタ */
@@ -731,8 +732,13 @@ function targetException(sc: Finding["sc"], target: SmallTarget, need: number): 
         )
       : target.doubt === "clipped"
         ? tr(
-            `見えている押せる範囲が ${size} で、${need} × ${need}px に届きません。要素の箱は届いていますが、祖先の overflow: hidden か clip に切り取られています。隠れた部分は押せません。隠れた部分がスクロールや操作で見えるようになるか、見えている部分だけで押すことになるかを確認してください。`,
-            `The visible part of the target is ${size}, smaller than ${need} × ${need}px. Its box is large enough, but an ancestor with overflow: hidden or clip cuts it off, and the hidden part cannot be pointed at. Check whether the hidden part comes into view by scrolling or another action, or whether users have only the visible part to press.`,
+            `見えている押せる範囲が ${size} で、${need} × ${need}px に届きません。要素の箱は届いていますが、祖先の overflow: hidden か clip、または contain: paint に切り取られています。隠れた部分は押せません。隠れた部分がスクロールや操作で見えるようになるか、見えている部分だけで押すことになるかを確認してください。`,
+            `The visible part of the target is ${size}, smaller than ${need} × ${need}px. Its box is large enough, but an ancestor with overflow: hidden or clip, or with contain: paint, cuts it off, and the hidden part cannot be pointed at. Check whether the hidden part comes into view by scrolling or another action, or whether users have only the visible part to press.`,
+          )
+        : target.doubt === "pseudo-element"
+        ? tr(
+            `押せる範囲が ${size} で、${need} × ${need}px に届きません。ただし、絶対配置の疑似要素 (::before か ::after) が、押せる範囲を広げているとみられます。広げた範囲が ${need} × ${need}px に届き、そのすべてが押せるかを確かめられませんでした (画面の外にある、ほかの要素に覆われている、transform がかかっている、位置を読めないなど)。広げた範囲を押して、この部品が動くか確認してください。`,
+            `The target is ${size}, smaller than ${need} × ${need}px. An absolutely positioned pseudo-element (::before or ::after) seems to enlarge the area that can be pressed, though. Whether the enlarged area reaches ${need} × ${need}px and all of it can be pressed could not be confirmed (it is off screen, covered by another element, transformed, or its position could not be read). Press the enlarged area and check that it activates this control.`,
           )
         : target.doubt === "inline-neighbour"
         ? tr(
@@ -758,6 +764,12 @@ function targetException(sc: Finding["sc"], target: SmallTarget, need: number): 
     },
   };
 }
+
+/**
+ * 疑似要素で広げた押せる範囲。rect は要素の箱と疑似要素を合わせた範囲。sure は、そのすべてが押せると確かめられたか。
+ * unknown は、疑似要素の位置か大きさを読めなかったか。
+ */
+type PseudoHit = { rect: DOMRect; sure: boolean; unknown: boolean };
 
 /** ブラウザ側で実行する。外側の変数は参照できない。 */
 function collectStatic(minTarget: number): StaticReport {
@@ -1019,25 +1031,34 @@ function collectStatic(minTarget: number): StaticReport {
     /paint|layout|strict|content/.test(style.contain) ||
     /transform|perspective|filter/.test(style.willChange);
   /**
-   * 祖先の overflow: hidden か clip に切り取られずに残る部分。1px 以下しか残らなければ null。
+   * 祖先の overflow: hidden か clip、または contain: paint に切り取られずに残る部分。1px 以下しか残らなければ null。
    * 祖先の外にはみ出した部分は描かれず、ポインターも届かないので、押せる範囲に入らない (Understanding 2.5.8 は、押せる範囲を測る)。
    * スライドを overflow: hidden のトラックに並べるカルーセルで、見えていないスライドのリンクがこれにあたる。
-   * - 切り取るのは、その向きの overflow が hidden か clip の祖先の、padding の箱。
+   * - 切り取るのは、その向きの overflow が hidden か clip の祖先と、その向きの overflow が visible で contain: paint の祖先の、padding の箱。
    * - 絶対配置の要素は、包含ブロックの外側の祖先にだけ切り取られる。固定配置の要素も同じで、transform などがなければビューポートが包含ブロックになる。
    * - auto か scroll の祖先の中は、スクロールすれば届くので、その向きでは、そこから外側の祖先で切り取らない。
    * - html の overflow は、ビューポートに移る。html が visible なら、body の overflow もビューポートに移るので、どちらでも切り取らない。
    * 見落とした包含ブロックがあれば、切り取らずに数える。これは変更の前と同じ扱いになる。
    */
+  /**
+   * contain: paint (strict と content も paint を含む) の箱か。この箱は、中身を両方の向きで、overflow: clip と同じく padding の箱で切り取る。
+   * inline の要素、セル以外の表の内部の要素、ルビの要素には効かない (CSS Containment の paint containment)。
+   * https://www.w3.org/TR/css-contain-2/#paint-containment
+   */
+  const paintContains = (style: CSSStyleDeclaration): boolean =>
+    /\b(paint|strict|content)\b/.test(style.contain) &&
+    !/^(inline|contents|none|ruby|ruby-base|ruby-text|ruby-base-container|ruby-text-container)$|^table-(row|row-group|header-group|footer-group|column|column-group)$/.test(style.display);
   const rootOverflowVisible = (() => {
     const root = getComputedStyle(document.documentElement);
     return root.overflowX === "visible" && root.overflowY === "visible";
   })();
-  const visiblePart = (node: Element, rect: DOMRect): DOMRect | null => {
+  const visiblePart = (node: Element, rect: DOMRect, from?: { position: string; start: Element }): DOMRect | null => {
     let { left, top, right, bottom } = rect;
     let clipX = true;
     let clipY = true;
-    let position = getComputedStyle(node).position;
-    for (let cur = node.parentElement; cur && (clipX || clipY); cur = cur.parentElement) {
+    // 疑似要素の範囲は、疑似要素の position で、その要素自身から切り取りを調べる。
+    let position = from?.position ?? getComputedStyle(node).position;
+    for (let cur = from ? from.start : node.parentElement; cur && (clipX || clipY); cur = cur.parentElement) {
       if (cur === document.documentElement || (cur === document.body && rootOverflowVisible)) break;
       const style = getComputedStyle(cur);
       // 絶対配置と固定配置の要素は、包含ブロックに着くまで、間の祖先に切り取られない。
@@ -1055,11 +1076,13 @@ function collectStatic(minTarget: number): StaticReport {
       };
       const scaleX = scaleOf(box.width, html?.offsetWidth);
       const scaleY = scaleOf(box.height, html?.offsetHeight);
-      if (clipX && isClippingValue(style.overflowX)) {
+      // contain: paint の箱は、overflow が visible の向きでも、中身を padding の箱で切り取る。auto か scroll の向きでは、スクロールで届く。
+      const paint = paintContains(style);
+      if (clipX && (isClippingValue(style.overflowX) || (paint && style.overflowX === "visible"))) {
         left = Math.max(left, box.left + parseFloat(style.borderLeftWidth) * scaleX);
         right = Math.min(right, box.right - parseFloat(style.borderRightWidth) * scaleX);
       } else if (style.overflowX === "auto" || style.overflowX === "scroll") clipX = false;
-      if (clipY && isClippingValue(style.overflowY)) {
+      if (clipY && (isClippingValue(style.overflowY) || (paint && style.overflowY === "visible"))) {
         top = Math.max(top, box.top + parseFloat(style.borderTopWidth) * scaleY);
         bottom = Math.min(bottom, box.bottom - parseFloat(style.borderBottomWidth) * scaleY);
       } else if (style.overflowY === "auto" || style.overflowY === "scroll") clipY = false;
@@ -1111,12 +1134,130 @@ function collectStatic(minTarget: number): StaticReport {
   };
 
   /**
+   * キーボードでスクロールするためだけにフォーカスできる領域か。横に長いコードを入れた <pre tabindex="0"> のように、
+   * スクロールする箱に tabindex を付けるのは、キーボードでもスクロールできるようにするためで (ACT ルール 0ssw9k)、押しても何も起きない。
+   * 2.5.8 のターゲットは、ポインターの操作を受け付ける範囲なので、こうした領域はターゲットにも隣の部品にも数えない。
+   * 次のすべてにあたるときだけ、そうみなす。
+   * - tabindex のほかに、操作部品になる要素や役割がない。役割は、ないか、region や group などの操作部品でないもの
+   * - 編集できない。on で始まる、押す操作の処理の属性がない。カーソルが pointer でない
+   * - その箱が、どちらかの向きでスクロールする (overflow が auto か scroll)
+   * addEventListener で付けた処理は、ページの外からは見えないので、見落とす。
+   */
+  const WIDGET = INTERACTIVE.replace(', [tabindex]:not([tabindex="-1"])', "");
+  const PASSIVE_ROLE = /^(region|group|document|article|figure|note|log|none|presentation|generic)$/;
+  const POINTER_HANDLER = /^on(click|dblclick|auxclick|contextmenu|mousedown|mouseup|pointerdown|pointerup|touchstart|touchend)$/;
+  const scrollOnly = (el: Element): boolean => {
+    if (el.matches(WIDGET) || (el as HTMLElement).isContentEditable) return false;
+    const role = (el.getAttribute("role") ?? "").trim().split(/\s+/)[0] ?? "";
+    if (role !== "" && !PASSIVE_ROLE.test(role)) return false;
+    if ([...el.attributes].some((attribute) => POINTER_HANDLER.test(attribute.name))) return false;
+    const style = getComputedStyle(el);
+    if (style.cursor === "pointer") return false;
+    const scrolls = (value: string): boolean => value === "auto" || value === "scroll";
+    return scrolls(style.overflowX) || scrolls(style.overflowY);
+  };
+
+  /**
+   * 疑似要素 (::before と ::after) で広げた押せる範囲。疑似要素を押すと、その要素を押したことになる (Understanding 2.5.8 の、押せる範囲)。
+   * アイコンのボタンを絶対配置の疑似要素で 44 × 44px に広げる書き方や、カードの中のリンクの疑似要素でカード全体を覆う書き方 (stretched link) にあたる。
+   * 疑似要素の箱は、計算済みのスタイル (位置、大きさ、余白) と包含ブロックから求め、要素の箱と合わせた範囲にする。
+   * 広げた範囲の点を elementFromPoint で調べて、すべての点でその要素に届くと確かめられたときだけ、sure を true にする。
+   * 画面の外の点、ほかの要素に覆われた点、transform のかかった疑似要素や包含ブロックは、確かめられないので false にする。
+   * 疑似要素の位置や大きさを読めなければ、unknown を true にする。疑似要素が範囲を広げず、読めないものもなければ null を返す。
+   */
+  const pseudoHitArea = (el: Element, own: DOMRect): PseudoHit | null => {
+    let left = own.left;
+    let top = own.top;
+    let right = own.right;
+    let bottom = own.bottom;
+    let sure = true;
+    let grown = false;
+    let unknown = false;
+    const viewportWidth = document.documentElement.clientWidth;
+    const viewportHeight = document.documentElement.clientHeight;
+    for (const which of ["::before", "::after"]) {
+      const style = getComputedStyle(el, which);
+      if (style.content === "none" || style.content === "normal" || style.display === "none") continue;
+      if (style.position !== "absolute" && style.position !== "fixed") continue;
+      if (style.pointerEvents === "none" || style.visibility !== "visible") continue;
+      // 包含ブロックは、absolute なら、その要素から外へたどって最初に位置を決めた祖先、fixed なら transform などを持つ祖先。なければ画面。
+      let holder: Element | null = null;
+      for (let cur: Element | null = el; cur && cur !== document.documentElement; cur = cur.parentElement) {
+        const held = getComputedStyle(cur);
+        if (holdsFixed(held) || (style.position === "absolute" && held.position !== "static")) {
+          holder = cur;
+          break;
+        }
+      }
+      let base: DOMRect;
+      if (holder) {
+        const box = holder.getBoundingClientRect();
+        const held = getComputedStyle(holder);
+        const html = holder instanceof HTMLElement ? holder : null;
+        if (held.transform !== "none" || (html && (Math.abs(box.width - html.offsetWidth) > 1 || Math.abs(box.height - html.offsetHeight) > 1))) sure = false;
+        const bl = parseFloat(held.borderLeftWidth);
+        const bt = parseFloat(held.borderTopWidth);
+        base = new DOMRect(box.left + bl, box.top + bt, box.width - bl - parseFloat(held.borderRightWidth), box.height - bt - parseFloat(held.borderBottomWidth));
+      } else if (style.position === "fixed") {
+        base = new DOMRect(0, 0, viewportWidth, viewportHeight);
+      } else {
+        base = new DOMRect(-window.scrollX, -window.scrollY, viewportWidth, viewportHeight);
+      }
+      const px = (value: string): number => parseFloat(value);
+      const x = px(style.left);
+      const y = px(style.top);
+      let width = px(style.width);
+      let height = px(style.height);
+      if ([x, y, width, height].some((value) => Number.isNaN(value))) {
+        unknown = true;
+        continue;
+      }
+      if (style.boxSizing !== "border-box") {
+        width += px(style.paddingLeft) + px(style.paddingRight) + px(style.borderLeftWidth) + px(style.borderRightWidth);
+        height += px(style.paddingTop) + px(style.paddingBottom) + px(style.borderTopWidth) + px(style.borderBottomWidth);
+      }
+      if (style.transform !== "none") sure = false;
+      const box = new DOMRect(base.left + x + px(style.marginLeft), base.top + y + px(style.marginTop), width, height);
+      // 祖先に切り取られて見えない部分は押せない。
+      const shown = visiblePart(el, box, { position: style.position, start: el });
+      if (!shown) continue;
+      // 要素の箱と離れているか、一部だけ重なる疑似要素は、合わせた範囲のすべてが押せるとは言えない。
+      const covers = shown.left <= own.left + 1 && shown.top <= own.top + 1 && shown.right >= own.right - 1 && shown.bottom >= own.bottom - 1;
+      if (!covers) sure = false;
+      if (shown.left < left - 0.5 || shown.top < top - 0.5 || shown.right > right + 0.5 || shown.bottom > bottom + 0.5) grown = true;
+      left = Math.min(left, shown.left);
+      top = Math.min(top, shown.top);
+      right = Math.max(right, shown.right);
+      bottom = Math.max(bottom, shown.bottom);
+    }
+    if (!grown) return unknown ? { rect: own, sure: false, unknown } : null;
+    const rect = new DOMRect(left, top, right - left, bottom - top);
+    // 範囲の中に 5 × 5 の点を取り、どの点でも、その要素かその中の要素に届くかを確かめる。
+    for (let i = 0; i < 5 && sure; i++) {
+      for (let j = 0; j < 5 && sure; j++) {
+        const px = left + 1 + ((rect.width - 2) * i) / 4;
+        const py = top + 1 + ((rect.height - 2) * j) / 4;
+        if (px < 0 || py < 0 || px >= viewportWidth || py >= viewportHeight) {
+          sure = false;
+          break;
+        }
+        const hit = document.elementFromPoint(px, py);
+        if (!hit || (hit !== el && !el.contains(hit))) sure = false;
+      }
+    }
+    return { rect, sure: sure && !unknown, unknown };
+  };
+
+  /**
    * 画面上の操作部品。文書の順に並ぶ。rect は押せる範囲 (祖先に切り取られずに見えている部分)。
    * whole は切り取る前の大きさ。inline は文章の中に置かれたもの (Inline の例外にあたる)。
+   * hit は、疑似要素で広げた範囲。小さいターゲットだけを調べる。size は大きさを測る範囲で、広げた範囲を確かめられたときはそれ、ほかは rect。
+   * 間隔を測る相手としては、これまでどおり rect を使う。
    */
-  const targets: { el: Element; rect: DOMRect; whole: DOMRect; inline: boolean }[] = [];
+  const targets: { el: Element; rect: DOMRect; whole: DOMRect; inline: boolean; hit: PseudoHit | null; size: DOMRect }[] = [];
   for (const el of document.querySelectorAll(INTERACTIVE)) {
     if ((el as HTMLInputElement).disabled || el.closest("[inert], [aria-hidden='true']")) continue;
+    if (scrollOnly(el)) continue;
     let rect: DOMRect | null;
     let whole: DOMRect;
     // ラベルと結び付いた入力欄は、ラベルも押せる範囲に含まれる。入力欄とラベルのうち、場所を占めているものだけをまとめる。
@@ -1137,17 +1278,18 @@ function collectStatic(minTarget: number): StaticReport {
       if (!rect) continue;
     }
     if (rect.width <= 0 || rect.height <= 0) continue;
+    const hit = rect.width < Math.max(minTarget, 24) || rect.height < Math.max(minTarget, 24) ? pseudoHitArea(el, rect) : null;
     // 文章の中に置かれたリンクは、達成基準の例外にあたる。
-    targets.push({ el, rect, whole, inline: inLine(el, whole) });
+    targets.push({ el, rect, whole, inline: inLine(el, whole), hit, size: hit?.sure ? hit.rect : rect });
   }
   /** 間隔を確かめる対象。文章の中のリンクは含めない。 */
   const placed = targets.filter(({ inline }) => !inline);
-  const smallCandidates = placed.filter(({ rect }) => rect.width < minTarget || rect.height < minTarget);
+  const smallCandidates = placed.filter(({ size }) => size.width < minTarget || size.height < minTarget);
 
   // 2.5.8: 24 × 24px に届かないターゲットは、中心に置いた直径 24px の円が、ほかのターゲットにも、
   // ほかの小さいターゲットの円にも重ならなければ、間隔による例外として認められる。
   const MIN = 24;
-  const undersized = placed.filter(({ rect }) => rect.width < MIN || rect.height < MIN);
+  const undersized = placed.filter(({ size }) => size.width < MIN || size.height < MIN);
   const center = (rect: DOMRect): { x: number; y: number } => ({ x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 });
   /** 円の中心から矩形までの距離が、円の半径より短いか */
   const reaches = (c: { x: number; y: number }, rect: DOMRect): boolean => {
@@ -1165,7 +1307,7 @@ function collectStatic(minTarget: number): StaticReport {
   /** 文章の中のリンクとだけ間隔が足りないターゲットと、そのリンク */
   const inlineNeighbours = new Map<Element, Element>();
   const crowded = undersized.filter((target) => {
-    const c = center(target.rect);
+    const c = center(target.size);
     const byTarget = placed.some((other) => {
       if (!apart(other.el, target.el)) return false;
       if (other.rect.width < MIN || other.rect.height < MIN) {
@@ -1204,8 +1346,8 @@ function collectStatic(minTarget: number): StaticReport {
       if (list) list.push(el);
       else map.set(key, [el]);
     };
-    for (const { el, rect, inline } of targets) {
-      const meets = inline || (rect.width >= need && rect.height >= need) || (spacing && !crowdedSet.has(el));
+    for (const { el, size, inline } of targets) {
+      const meets = inline || (size.width >= need && size.height >= need) || (spacing && !crowdedSet.has(el));
       if (!meets) continue;
       const href = destination(el);
       if (href !== null) add(index.byHref, href, el);
@@ -1235,18 +1377,25 @@ function collectStatic(minTarget: number): StaticReport {
    * 隠れた部分はスクロールや操作で見えるようになるかもしれないので、不適合とは言い切らずに要確認にする。
    */
   const clipped = (whole: DOMRect, need: number): Pick<SmallTarget, "doubt"> | undefined => (whole.width >= need && whole.height >= need ? { doubt: "clipped" } : undefined);
+  /**
+   * 疑似要素で広げた範囲は基準を満たすが、その範囲のすべてが押せると確かめられなかったもの。疑似要素の位置や大きさを読めなかったものも含む。
+   * 不適合とは言い切らずに要確認にする。
+   */
+  const pseudo = (hit: PseudoHit | null, need: number): Pick<SmallTarget, "doubt"> | undefined =>
+    hit && !hit.sure && (hit.unknown || (hit.rect.width >= need && hit.rect.height >= need)) ? { doubt: "pseudo-element" } : undefined;
   const smallTargets: SmallTarget[] = [];
   const crowdedTargets: SmallTarget[] = [];
   // 例外を調べる間だけ、比べるための入れ物がページにある。途中で失敗しても、finally で必ず外す。
   try {
-    for (const { el, rect, whole } of smallCandidates) {
-      const doubt = exception(el, rect, minTarget, false) ?? clipped(whole, minTarget);
-      smallTargets.push({ ...kikori.describe(el), width: Math.round(rect.width), height: Math.round(rect.height), ...doubt });
+    for (const { el, size, whole, hit } of smallCandidates) {
+      const doubt = exception(el, size, minTarget, false) ?? pseudo(hit, minTarget) ?? clipped(whole, minTarget);
+      smallTargets.push({ ...kikori.describe(el), width: Math.round(size.width), height: Math.round(size.height), ...doubt });
     }
-    for (const { el, rect, whole } of crowded) {
+    for (const { el, size, whole, hit } of crowded) {
       const neighbour = inlineNeighbours.get(el);
-      const doubt = exception(el, rect, MIN, true) ?? clipped(whole, MIN) ?? (neighbour ? { doubt: "inline-neighbour" as const, neighbour: kikori.selector(neighbour) } : undefined);
-      crowdedTargets.push({ ...kikori.describe(el), width: Math.round(rect.width), height: Math.round(rect.height), ...doubt });
+      const doubt =
+        exception(el, size, MIN, true) ?? pseudo(hit, MIN) ?? clipped(whole, MIN) ?? (neighbour ? { doubt: "inline-neighbour" as const, neighbour: kikori.selector(neighbour) } : undefined);
+      crowdedTargets.push({ ...kikori.describe(el), width: Math.round(size.width), height: Math.round(size.height), ...doubt });
     }
   } finally {
     (referenceHost as HTMLElement | null)?.remove();

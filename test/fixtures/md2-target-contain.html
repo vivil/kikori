@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Targets inside paint containment</title>
+<style>
+  body { margin: 16px; font: 16px/1.5 sans-serif; }
+  .wrap { position: relative; margin: 24px 0; }
+  .track { contain: paint; width: 200px; height: 50px; display: flex; }
+  .slide { flex: 0 0 200px; }
+  .slide a { display: inline-block; width: 18px; height: 18px; font-size: 10px; line-height: 18px; }
+  #next { position: absolute; left: 204px; top: 15px; width: 20px; height: 20px; padding: 0; font-size: 10px; }
+  .peek { contain: paint; width: 100px; height: 50px; position: relative; }
+  #peek { position: absolute; left: 70px; top: 0; width: 60px; height: 44px; display: block; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Carousel</h1>
+  <div class="wrap">
+    <div class="track">
+      <div class="slide"><p>First slide</p></div>
+      <div class="slide"><a id="s2a" href="#a">A</a><a id="s2b" href="#b">B</a></div>
+    </div>
+    <button id="next" type="button" aria-label="Next">N</button>
+  </div>
+  <div class="peek"><a id="peek" href="#peek-target">More</a></div>
+</main>
+</body>
+</html>

@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Scroll regions next to small buttons</title>
+<style>
+  body { margin: 16px; font: 16px/1.5 sans-serif; }
+  .block { position: relative; width: 400px; margin: 40px 0; }
+  pre, .scroller { overflow: auto; margin: 0; padding: 8px; border: 1px solid #555; white-space: pre; }
+  .copy { position: absolute; top: -21px; right: 0; width: 20px; height: 20px; padding: 0; font-size: 10px; }
+  #inline-code { display: block; overflow-x: auto; white-space: pre; }
+  #list { overflow: auto; height: 60px; border: 1px solid #555; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Code samples</h1>
+  <div class="block">
+    <button id="copy-pre" class="copy" type="button" aria-label="Copy">C</button>
+    <pre id="code" tabindex="0">const answer = 42; // a long line of code that scrolls sideways inside the block when it is too long</pre>
+  </div>
+  <div class="block">
+    <button id="copy-code" class="copy" type="button" aria-label="Copy">C</button>
+    <code id="inline-code" tabindex="0">npm install --save-dev some-package another-package yet-another-package and-more</code>
+  </div>
+  <div class="block">
+    <button id="copy-div" class="copy" type="button" aria-label="Copy">C</button>
+    <div id="region" class="scroller" role="region" aria-label="Output" tabindex="0">Line of output that is long enough to scroll sideways in its box, more and more text</div>
+  </div>
+  <div class="block">
+    <button id="near-list" class="copy" type="button" aria-label="Clear">X</button>
+    <div id="list" role="listbox" aria-label="Fruits" tabindex="0"><div role="option" aria-selected="false">Apple</div><div role="option" aria-selected="false">Banana</div><div role="option" aria-selected="false">Cherry</div></div>
+  </div>
+  <div class="block">
+    <button id="near-click" class="copy" type="button" aria-label="Clear">X</button>
+    <div id="clickable" class="scroller" tabindex="0" onclick="this.textContent = 'clicked'">Click this box to clear it, it is long enough to scroll sideways in its box</div>
+  </div>
+</main>
+</body>
+</html>
