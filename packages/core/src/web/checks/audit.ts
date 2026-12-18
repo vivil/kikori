@@ -1,6 +1,17 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { tr } from "../../i18n.js";
-import { getPlatform, isErrorPageNote, NotHtmlPageError, PageMovedError, watchingUrlChanges } from "../page.js";
+import {
+  CheckTimeoutError,
+  DEFAULT_DEADLINE_MS,
+  deadlineLength,
+  getPlatform,
+  isErrorPageNote,
+  NotHtmlPageError,
+  outOfTime,
+  PageMovedError,
+  watchingUrlChanges,
+  withDeadline,
+} from "../page.js";
 import { urlKey } from "../siteScope.js";
 import { checkAxe } from "./axe.js";
 import { checkKeyboardFocus } from "./focus.js";
@@ -32,6 +43,7 @@ import {
   summarize as summarizeFindings,
   type CheckResult,
   type Finding,
+  type Unexamined,
 } from "../../types.js";
 
 export { limitToLevel };
@@ -251,20 +263,117 @@ export interface AuditResult {
    * その検査が調べる達成基準は確かめていないので、不適合の数は実際より少ないかもしれない。
    */
   notes?: string[];
+  /** 終えられなかった検査と、その理由。1 つでもあれば、判定は no_failure_found にならない。 */
+  incomplete?: IncompleteCheck[];
 }
 
 /**
- * ページが自分から別の文書へ移ったために終えられなかった検査を、指摘のない結果に置き換える。
- * その検査が調べる達成基準は、確かめていないままになる。ほかの検査の結果は失わない。
+ * 終えられなかった検査。
+ * - page_moved: 途中でページが自分から別の文書へ移った
+ * - out_of_time: 時間の上限までに終わらず、打ち切った
+ * - not_run: 呼び出しに許した時間を使い切っていたので、始めなかった
+ */
+export interface IncompleteCheck {
+  check: string;
+  reason: "page_moved" | "out_of_time" | "not_run";
+}
+
+/**
+ * 検査ごとの、終えたときに調べる達成基準。終えられなかった検査の達成基準の補足に、確かめていないことを書くために使う。
+ * 検査の結果の checked と、指摘や判断の材料に使う達成基準 (検査が使う補助のモジュールのものも含む) から選んだ。axe は、どの規則が動くかで調べる達成基準が変わるので挙げない。
+ * axe を終えられなかったときは、全体の補足と判定 (no_failure_found にしない) で伝える。
+ * 実験的な検査は、既定の検査の unexamined が、その検査で調べると挙げている達成基準。
+ */
+const COVERS: Record<string, string[]> = {
+  presentation: [
+    "1.2.1", "1.2.2", "1.2.3", "1.2.4", "1.2.5", "1.2.8", "1.2.9", "1.3.1", "1.3.3", "1.3.5", "1.4.2", "1.4.8",
+    "2.2.2", "2.4.10", "2.5.5", "2.5.8", "3.1.1", "3.1.2", "3.1.3", "3.1.4", "3.1.5", "3.3.2",
+  ],
+  reflow: ["1.4.4", "1.4.10"],
+  text_spacing: ["1.4.12"],
+  keyboard_focus: ["2.1.1", "2.1.2", "2.4.3", "2.4.7", "2.4.11", "2.4.12", "2.4.13", "3.2.1", "4.1.2"],
+  interaction: ["1.4.11", "1.4.13", "2.1.4", "2.3.1", "2.3.3", "2.5.1", "2.5.2", "2.5.4", "2.5.7", "3.2.2", "3.3.8", "3.3.9"],
+  link_purpose: ["2.4.4", "2.4.9"],
+  form_errors: ["3.3.1", "3.3.3", "3.3.4", "3.3.6", "4.1.3"],
+  time_limits: ["2.2.1", "2.2.3"],
+  ja_reading: ["1.3.2", "3.1.6"],
+  states: ["2.4.3", "4.1.2"],
+  extra_reviews: ["1.3.1", "2.1.1", "2.1.4", "2.2.2", "4.1.2"],
+};
+
+/** 時間の長さを、分か秒で書く。 */
+function lengthOf(ms: number): { ja: string; en: string } {
+  if (ms >= 60_000) {
+    const minutes = Math.round(ms / 60_000);
+    return { ja: `${minutes} 分`, en: `${minutes} min` };
+  }
+  const seconds = Math.max(1, Math.round(ms / 1000));
+  return { ja: `${seconds} 秒`, en: `${seconds} s` };
+}
+
+/**
+ * 終えられなかった検査があるときは、すべての達成基準で不適合が見つからなかったとは言わない。
+ * その検査が調べる達成基準を、ほかの検査が調べて問題なしとしていても、その検査が見る範囲は確かめていないため。
+ */
+export function holdVerdict(
+  summary: { verdict: Verdict; explanation: string },
+  incomplete: IncompleteCheck[],
+): { verdict: Verdict; explanation: string } {
+  if (incomplete.length === 0 || summary.verdict !== "no_failure_found") return summary;
+  const names = incomplete.map((each) => each.check);
+  return {
+    verdict: "undetermined",
+    explanation: tr(
+      `自動検査と渡された判断を合わせて、不適合は見つかりませんでした。ただし ${names.length} 個の検査 (${names.join("、")}) を終えられなかったので、判定は決まっていません。notes を見て、もう一度検査してください。`,
+      `The automated checks and the supplied judgments found no failures. But ${names.length} check(s) (${names.join(", ")}) could not be finished, so the verdict is undetermined. See notes and audit again.`,
+    ),
+  };
+}
+
+/**
+ * 終えられなかった検査を、指摘のない結果に置き換える。その検査が調べる達成基準は、確かめていないままになる。ほかの検査の結果は失わない。
+ * 終えられないのは、ページが自分から別の文書へ移ったとき、時間の上限で打ち切ったとき、時間を使い切っていて始めなかったとき。
  * ページを開けない、開いてよい範囲の外へ出た、といった失敗は、ここでは受け止めない。
  */
 async function unlessMoved(
   check: string,
   options: AuditOptions,
-  unfinished: string[],
+  incomplete: IncompleteCheck[],
   run: () => Promise<CheckResult>,
 ): Promise<CheckResult> {
   const started = Date.now();
+  const unfinished = (reason: IncompleteCheck["reason"], note: string): CheckResult => {
+    incomplete.push({ check, reason });
+    const what =
+      reason === "not_run"
+        ? tr(`検査 ${check} は、時間を使い切ったため実行していません。この検査が見る範囲は、確かめていません。`, `The ${check} check was not run because time ran out. What it looks at was not checked.`)
+        : reason === "out_of_time"
+          ? tr(`検査 ${check} は、時間の上限で打ち切りました。この検査が見る範囲は、確かめていません。`, `The ${check} check was stopped at the time limit. What it looks at was not checked.`)
+          : tr(`検査 ${check} は、途中でページが移ったため終えられませんでした。この検査が見る範囲は、確かめていません。`, `The ${check} check could not be finished because the page moved. What it looks at was not checked.`);
+    const gaps: Unexamined[] = (COVERS[check] ?? []).map((id) => ({ id, feature: check, what }));
+    return {
+      durationMs: Date.now() - started,
+      check,
+      url: options.url,
+      viewport: { width: 1280, height: 720 },
+      summary: { fail: 0, review: 0 },
+      findings: [],
+      checked: [],
+      ...(gaps.length > 0 ? { unexamined: gaps } : {}),
+      notes: [note],
+    };
+  };
+  // 呼び出しに許した時間を使い切っていれば、検査を始めない。
+  if (outOfTime()) {
+    const limit = lengthOf(deadlineLength() ?? DEFAULT_DEADLINE_MS);
+    return unfinished(
+      "not_run",
+      tr(
+        `この呼び出しに許した時間 (${limit.ja}) を使い切ったため、この検査 (${check}) は実行していません。この検査が調べる達成基準は、確かめていません。`,
+        `The time allowed for this call (${limit.en}) ran out, so this check (${check}) was not run. The criteria it covers were not checked.`,
+      ),
+    );
+  }
   step(tr(`検査 ${check} を実行しています`, `Running the ${check} check`));
   try {
     // 見張るときは、検査の間に URL が変わったら、結果に urlChanged が付く。不適合は、あとで lowerChanged が要確認に下げる。
@@ -284,23 +393,25 @@ async function unlessMoved(
         notes: [error.message],
       };
     }
-    if (!(error instanceof PageMovedError)) throw error;
-    unfinished.push(check);
-    return {
-      durationMs: Date.now() - started,
-      check,
-      url: options.url,
-      viewport: { width: 1280, height: 720 },
-      summary: { fail: 0, review: 0 },
-      findings: [],
-      checked: [],
-      notes: [
+    // 時間の上限で打ち切った検査は、途中までの結果を返さない (withPage が捨てる)。ほかの検査の結果は残す。
+    if (error instanceof CheckTimeoutError) {
+      const limit = lengthOf(error.deadlineMs);
+      return unfinished(
+        "out_of_time",
         tr(
-          `この検査 (${check}) は、途中でページが自分から別の文書へ移り、移動を止められなかったため、終えられませんでした (${error.from} から ${error.to})。この検査が調べる達成基準は、確かめていません。`,
-          `This check (${check}) could not be finished, because the page moved to another document by itself on the way and the move could not be held back (from ${error.from} to ${error.to}). The criteria it covers were not checked.`,
+          `この検査 (${check}) は、時間の上限 (${limit.ja}) までに終わらなかったため、打ち切りました。この検査が調べる達成基準は、確かめていません。ほかの検査の結果は残しています。`,
+          `This check (${check}) did not finish within the time limit (${limit.en}) and was stopped. The criteria it covers were not checked. The results of the other checks are kept.`,
         ),
-      ],
-    };
+      );
+    }
+    if (!(error instanceof PageMovedError)) throw error;
+    return unfinished(
+      "page_moved",
+      tr(
+        `この検査 (${check}) は、途中でページが自分から別の文書へ移り、移動を止められなかったため、終えられませんでした (${error.from} から ${error.to})。この検査が調べる達成基準は、確かめていません。`,
+        `This check (${check}) could not be finished, because the page moved to another document by itself on the way and the move could not be held back (from ${error.from} to ${error.to}). The criteria it covers were not checked.`,
+      ),
+    );
   }
 }
 
@@ -378,104 +489,23 @@ export function auditPageLoweringUrlChanges(options: AuditOptions): Promise<Audi
   return loweringUrlChanges.run(true, () => auditPage(options));
 }
 
-/** すべての検査を順に実行し、達成基準ごとの状態にまとめる。 */
-export async function auditPage(options: AuditOptions): Promise<AuditResult> {
+/**
+ * すべての検査を順に実行し、達成基準ごとの状態にまとめる。
+ * 呼び出しの全体 (判断の材料を集め直すところも含む) に、上限を 1 つだけ設ける (DEFAULT_DEADLINE_MS)。
+ * 検査ごとに上限を設けると、止まるページで、上限の何倍も続く。audit_site と audit_urls の中では、呼び出しの上限のほうが早ければ、そちらを使う。
+ */
+export function auditPage(options: AuditOptions): Promise<AuditResult> {
+  return withDeadline(DEFAULT_DEADLINE_MS, () => auditWithin(options));
+}
+
+async function auditWithin(options: AuditOptions): Promise<AuditResult> {
   const startedAt = Date.now();
   const level = options.level ?? "AA";
   const version = options.wcag ?? "2.2";
-  /** 途中でページが移り、終えられなかった検査 */
-  const unfinished: string[] = [];
-  // 見た目の検査は、動きを調べるために読み込みから 5 秒待つ。その間にほかの検査を進める。
-  const presentation = unlessMoved("presentation", options, unfinished, () =>
-    checkPresentation(options),
-  );
-  presentation.catch(() => undefined);
-  const axe = await unlessMoved("axe", options, unfinished, () =>
-    checkAxe({ ...options, level, wcag: version }),
-  );
-  // このプラットフォームで使えない検査は飛ばし、そのことを結果に書く。
-  const unsupported = getPlatform().unsupported;
-  const reflow = unsupported.has("check_reflow")
-    ? null
-    : await unlessMoved("reflow", options, unfinished, () =>
-        checkReflow(options),
-      );
-  const textSpacing = await unlessMoved(
-    "text_spacing",
-    options,
-    unfinished,
-    () => checkTextSpacing(options),
-  );
-  const focusAlone = unsupported.has("check_keyboard_focus")
-    ? null
-    : await unlessMoved("keyboard_focus", options, unfinished, () =>
-        checkKeyboardFocus(options),
-      );
-  // 操作で始まる動き (2.3.3) はレベル AAA の達成基準なので、目標がそれより低いときは調べない。
-  const { interaction, focus } = withoutRepeatedMoves(
-    await unlessMoved("interaction", options, unfinished, () =>
-      checkInteraction({ ...options, interactionMotion: level === "AAA" }),
-    ),
-    focusAlone,
-  );
-  const linkPurpose = await unlessMoved(
-    "link_purpose",
-    options,
-    unfinished,
-    () => checkLinkPurpose(options),
-  );
-  // 実験的な検査は、起動時に有効にしたものだけを実行する。
-  const formErrors = isExperimental("form-errors")
-    ? await unlessMoved("form_errors", options, unfinished, () =>
-        checkFormErrors(options),
-      )
-    : null;
-  const timeLimits = isExperimental("time-limits")
-    ? await unlessMoved("time_limits", options, unfinished, () =>
-        checkTimeLimits(options),
-      )
-    : null;
-  const jaReading = isExperimental("ja-reading")
-    ? await unlessMoved("ja_reading", options, unfinished, () =>
-        checkJaReading(options),
-      )
-    : null;
-  const states = isExperimental("states")
-    ? await unlessMoved("states", options, unfinished, () =>
-        checkStates({ ...options, level, wcag: version }),
-      )
-    : null;
-  const extraReviews = isExperimental("extra-reviews")
-    ? await unlessMoved("extra_reviews", options, unfinished, () =>
-        checkExtraReviews(options),
-      )
-    : null;
-  const skipped = ["check_reflow", "check_keyboard_focus"].filter((tool) =>
-    unsupported.has(tool),
-  );
-  if (skipped.length > 0) {
-    axe.notes = [
-      ...(axe.notes ?? []),
-      tr(
-        `このブラウザでは使えないので、${skipped.join("、")} を実行していません。これらの検査が調べる達成基準は、この結果では調べていません。`,
-        `${skipped.join(", ")} cannot be used in this browser and were not run. This result does not cover the criteria they check.`,
-      ),
-    ];
-  }
-  const raw = [
-    axe,
-    reflow,
-    textSpacing,
-    focus,
-    await presentation,
-    interaction,
-    linkPurpose,
-    formErrors,
-    timeLimits,
-    jaReading,
-    states,
-    extraReviews,
-  ].filter((result): result is CheckResult => result !== null);
+  /** 終えられなかった検査と、その理由 */
+  const incomplete: IncompleteCheck[] = [];
+  const timeLimit = deadlineLength() ?? DEFAULT_DEADLINE_MS;
+  const raw = await runChecks(options, level, version, incomplete);
 
   // 目標のレベルを超える達成基準の指摘は、判定にも一覧にも含めない。
   const results = (loweringUrlChanges.getStore() ? lowerChanged(raw) : raw).map((result) =>
@@ -486,19 +516,44 @@ export async function auditPage(options: AuditOptions): Promise<AuditResult> {
     ...(options.waitForSelector !== undefined ? { waitForSelector: options.waitForSelector } : {}),
     ...(options.waitMs !== undefined ? { waitMs: options.waitMs } : {}),
   });
-  const { criteria, beyondTarget, counts, verdict, explanation } =
-    summarizeCriteria(results, level, judgments, version);
+  const summary = summarizeCriteria(results, level, judgments, version);
+  const { criteria, beyondTarget, counts } = summary;
+  // 終えられなかった検査があるうちは、no_failure_found にしない。
+  const { verdict, explanation } = holdVerdict(summary, incomplete);
+  const named = (reason: IncompleteCheck["reason"]): string[] =>
+    incomplete.filter((each) => each.reason === reason).map((each) => each.check);
+  const moved = named("page_moved");
+  const stopped = named("out_of_time");
+  const notRun = named("not_run");
 
   // エラーのページを検査したことは、個々の検査だけでなく、全体の結果でも分かるようにする。
   const topNotes = [
     ...new Set(
       results.flatMap((result) => (result.notes ?? []).filter(isErrorPageNote)),
     ),
-    ...(unfinished.length > 0
+    ...(moved.length > 0
       ? [
           tr(
-            `${unfinished.length} 個の検査 (${unfinished.join("、")}) は、途中でページが自分から別の文書へ移り、移動を止められなかったため、終えられませんでした。これらの検査が調べる達成基準は確かめていないので、不適合と要確認の数は、実際より少ないかもしれません。`,
-            `${unfinished.length} check(s) (${unfinished.join(", ")}) could not be finished, because the page moved to another document by itself on the way and the move could not be held back. The criteria they cover were not checked, so the numbers of failures and review items may be lower than they really are.`,
+            `${moved.length} 個の検査 (${moved.join("、")}) は、途中でページが自分から別の文書へ移り、移動を止められなかったため、終えられませんでした。これらの検査が調べる達成基準は確かめていないので、不適合と要確認の数は、実際より少ないかもしれません。`,
+            `${moved.length} check(s) (${moved.join(", ")}) could not be finished, because the page moved to another document by itself on the way and the move could not be held back. The criteria they cover were not checked, so the numbers of failures and review items may be lower than they really are.`,
+          ),
+        ]
+      : []),
+    ...(stopped.length > 0 || notRun.length > 0
+      ? [
+          tr(
+            [
+              stopped.length > 0 ? `${stopped.length} 個の検査 (${stopped.join("、")}) は、時間の上限までに終わらなかったため、打ち切りました。` : "",
+              notRun.length > 0 ? `時間の上限 (${lengthOf(timeLimit).ja}) を使い切ったため、${notRun.length} 個の検査 (${notRun.join("、")}) は実行していません。` : "",
+              "これらの検査が調べる達成基準は確かめていないので、不適合と要確認の数は、実際より少ないかもしれません。ほかの検査の結果は残しています。",
+            ].join(""),
+            [
+              stopped.length > 0 ? `${stopped.length} check(s) (${stopped.join(", ")}) did not finish within the time limit and were stopped.` : "",
+              notRun.length > 0 ? `The time limit (${lengthOf(timeLimit).en}) ran out, so ${notRun.length} check(s) (${notRun.join(", ")}) were not run.` : "",
+              "The criteria they cover were not checked, so the numbers of failures and review items may be lower than they really are. The results of the other checks are kept.",
+            ]
+              .filter(Boolean)
+              .join(" "),
           ),
         ]
       : []),
@@ -521,5 +576,106 @@ export async function auditPage(options: AuditOptions): Promise<AuditResult> {
     beyondTarget,
     results,
     ...(topNotes.length > 0 ? { notes: topNotes } : {}),
+    ...(incomplete.length > 0 ? { incomplete } : {}),
   };
+}
+
+/** 検査を順に実行する。presentation だけは、読み込みから 5 秒待つ間に、ほかの検査と並んで動く。 */
+async function runChecks(
+  options: AuditOptions,
+  level: Level,
+  version: WcagVersion,
+  incomplete: IncompleteCheck[],
+): Promise<CheckResult[]> {
+  // 見た目の検査は、動きを調べるために読み込みから 5 秒待つ。その間にほかの検査を進める。
+  const presentation = unlessMoved("presentation", options, incomplete, () =>
+    checkPresentation(options),
+  );
+  presentation.catch(() => undefined);
+  const axe = await unlessMoved("axe", options, incomplete, () =>
+    checkAxe({ ...options, level, wcag: version }),
+  );
+  // このプラットフォームで使えない検査は飛ばし、そのことを結果に書く。
+  const unsupported = getPlatform().unsupported;
+  const reflow = unsupported.has("check_reflow")
+    ? null
+    : await unlessMoved("reflow", options, incomplete, () =>
+        checkReflow(options),
+      );
+  const textSpacing = await unlessMoved(
+    "text_spacing",
+    options,
+    incomplete,
+    () => checkTextSpacing(options),
+  );
+  const focusAlone = unsupported.has("check_keyboard_focus")
+    ? null
+    : await unlessMoved("keyboard_focus", options, incomplete, () =>
+        checkKeyboardFocus(options),
+      );
+  // 操作で始まる動き (2.3.3) はレベル AAA の達成基準なので、目標がそれより低いときは調べない。
+  const { interaction, focus } = withoutRepeatedMoves(
+    await unlessMoved("interaction", options, incomplete, () =>
+      checkInteraction({ ...options, interactionMotion: level === "AAA" }),
+    ),
+    focusAlone,
+  );
+  const linkPurpose = await unlessMoved(
+    "link_purpose",
+    options,
+    incomplete,
+    () => checkLinkPurpose(options),
+  );
+  // 実験的な検査は、起動時に有効にしたものだけを実行する。
+  const formErrors = isExperimental("form-errors")
+    ? await unlessMoved("form_errors", options, incomplete, () =>
+        checkFormErrors(options),
+      )
+    : null;
+  const timeLimits = isExperimental("time-limits")
+    ? await unlessMoved("time_limits", options, incomplete, () =>
+        checkTimeLimits(options),
+      )
+    : null;
+  const jaReading = isExperimental("ja-reading")
+    ? await unlessMoved("ja_reading", options, incomplete, () =>
+        checkJaReading(options),
+      )
+    : null;
+  const states = isExperimental("states")
+    ? await unlessMoved("states", options, incomplete, () =>
+        checkStates({ ...options, level, wcag: version }),
+      )
+    : null;
+  const extraReviews = isExperimental("extra-reviews")
+    ? await unlessMoved("extra_reviews", options, incomplete, () =>
+        checkExtraReviews(options),
+      )
+    : null;
+  const skipped = ["check_reflow", "check_keyboard_focus"].filter((tool) =>
+    unsupported.has(tool),
+  );
+  if (skipped.length > 0) {
+    axe.notes = [
+      ...(axe.notes ?? []),
+      tr(
+        `このブラウザでは使えないので、${skipped.join("、")} を実行していません。これらの検査が調べる達成基準は、この結果では調べていません。`,
+        `${skipped.join(", ")} cannot be used in this browser and were not run. This result does not cover the criteria they check.`,
+      ),
+    ];
+  }
+  return [
+    axe,
+    reflow,
+    textSpacing,
+    focus,
+    await presentation,
+    interaction,
+    linkPurpose,
+    formErrors,
+    timeLimits,
+    jaReading,
+    states,
+    extraReviews,
+  ].filter((result): result is CheckResult => result !== null);
 }

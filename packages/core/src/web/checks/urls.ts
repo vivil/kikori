@@ -6,7 +6,13 @@ import { setStage, step } from "../progress.js";
 import {
   assertAllowedUrl,
   assertSupported,
+  CheckTimeoutError,
+  DEFAULT_DEADLINE_MS,
+  deadlineLength,
   errorPageNote,
+  outOfTime,
+  TimeBudgetError,
+  withDeadline,
 } from "../page.js";
 import {
   cleanUrl,
@@ -26,6 +32,7 @@ import {
   lowerChanged,
   type CriterionRow,
   type CriterionStatus,
+  type IncompleteCheck,
   type Judgment,
   type Verdict,
 } from "./audit.js";
@@ -113,7 +120,7 @@ export interface AuditUrlsOptions {
  * - duplicate_of: 着いた先が、一覧のほかの URL だった。検査していない
  * - redirected_out_of_scope: 着いた先が、一覧にない URL だった。検査していない
  * - could_not_open: 開けなかった
- * - not_audited: 予算を使い切ったので、検査していない
+ * - not_audited: 予算か、呼び出しの時間の上限を使い切ったので、検査していない (reason が budget か deadline)
  */
 export type UrlOutcome =
   | "audited"
@@ -134,7 +141,7 @@ export interface UrlResult {
   finalUrl?: string;
   /** duplicate_of のときの、着いた先にあたる一覧の URL */
   duplicateOf?: string;
-  /** could_not_open と not_audited の理由 */
+  /** could_not_open と not_audited の理由。not_audited では、budget (予算) か deadline (呼び出しの時間の上限) */
   reason?: string;
   title?: string;
   /** 主たる応答の HTTP ステータス。400 以上なら、検査したのはエラーのページ */
@@ -149,6 +156,8 @@ export interface UrlResult {
   findings?: UrlFinding[];
   /** 検査の間に URL が変わった検査と、その前後 */
   urlChanges?: { check: string; from: string; to: string }[];
+  /** 終えられなかった検査と、その理由。その検査が調べる達成基準は確かめていない */
+  incomplete?: IncompleteCheck[];
   notes?: string[];
 }
 
@@ -173,6 +182,11 @@ const OPEN_STATUSES: CriterionStatus[] = ["fail", "review", "needs_judgment"];
 
 // 検査の間に URL が変わった検査の扱いは、audit.ts にまとめてある。audit_site と同じにするため。
 export { lowerChanged };
+
+/** 呼び出しの時間の上限で打ち切られたか。ページ自体が止まって、そのページの上限で打ち切られたときは含めない。 */
+function cutByDeadline(error: unknown): boolean {
+  return error instanceof TimeBudgetError || (error instanceof CheckTimeoutError && outOfTime());
+}
 
 /** 渡された URL だけを 1 つずつ検査し、URL ごとの結果を返す。リンクはたどらない。 */
 export async function auditUrls(
@@ -219,130 +233,152 @@ export async function auditUrls(
   }
   const keys = new Set(targets.map((target) => target.key));
 
+  // 呼び出しの全体に、時間の上限を 1 つ設ける。予算 (budgetMinutes) を見るのはページとページの間だけなので、
+  // 予算の終わりに始めたページも、audit_page と同じ上限 (DEFAULT_DEADLINE_MS) までは調べられるよう、その分を足す。
+  // 予算を超えて止まった検査は、そのページの中で終えられなかった検査になり、そのあとの URL は not_audited になる。
+  const deadlineMs = budgetMs + DEFAULT_DEADLINE_MS;
+  let limitMs = deadlineMs;
   const started = Date.now();
   const pages: UrlResult[] = [];
   const snapshots: PageSnapshot[] = [];
-  for (const [index, target] of targets.entries()) {
-    setStage(tr(`${targets.length} ページ中 ${index + 1} ページ目 (${target.url}): `, `Page ${index + 1} of ${targets.length} (${target.url}): `));
-    // 予算を見るのは、ページとページの間だけ。1 ページの検査が残りの予算を超えることはある。最初の URL は必ず調べる。
-    if (pages.length > 0 && Date.now() - started >= budgetMs) {
-      pages.push({
-        requestedUrl: target.url,
-        outcome: "not_audited",
-        reason: "budget",
-      });
-      continue;
-    }
-    let snapshot: PageSnapshot;
-    step(tr("ページを読み込んでいます", "Reading the page"));
-    try {
-      snapshot = await takeSnapshot({ url: target.url, ...wait });
-    } catch (error) {
-      pages.push({
-        requestedUrl: target.url,
-        outcome: "could_not_open",
-        reason:
-          error instanceof Error
-            ? (error.message.split("\n")[0] ?? "")
-            : String(error),
-      });
-      continue;
-    }
-    // 着いた先が、求めた URL と違うページなら、付いていかない。http から https に上がっただけのときは、同じページとみなす。
-    const finalUrl = snapshot.landedAt ?? snapshot.url;
-    const finalKey = urlKey(finalUrl);
-    if (finalKey !== target.key && !onlySchemeUpgraded(target.key, finalKey)) {
-      const other = targets.find(
-        (each) =>
-          each.key === finalKey || onlySchemeUpgraded(each.key, finalKey),
-      );
-      pages.push(
-        other && keys.has(other.key)
-          ? {
-              requestedUrl: target.url,
-              outcome: "duplicate_of",
-              finalUrl,
-              duplicateOf: other.url,
-            }
-          : {
-              requestedUrl: target.url,
-              outcome: "redirected_out_of_scope",
-              finalUrl,
-            },
-      );
-      continue;
-    }
-
-    const judgments = (options.judgments ?? [])
-      .filter((judgment) => {
-        try {
-          return urlKey(judgment.url) === target.key;
-        } catch {
-          return false;
-        }
-      })
-      .map(({ url: _url, ...judgment }) => judgment);
-    try {
-      const audit = await auditPageLoweringUrlChanges({
-        url: target.url,
-        level,
-        wcag: version,
-        judgments,
-        ...wait,
-        ...(options.motion === false ? { motion: false } : {}),
-        ...(options.media === false ? { media: false } : {}),
-      });
-      const findings: UrlFinding[] = audit.results.flatMap((result) =>
-        result.findings.map((finding): UrlFinding => {
-          const pressed = (
-            finding.details as
-              | { state?: { trigger: string; name: string; kind: string } }
-              | undefined
-          )?.state;
-          return { ...finding, state: pressed ?? "initial" };
-        }),
-      );
-      const urlChanges = audit.results.flatMap((result) =>
-        result.urlChanged
-          ? [{ check: result.check, ...result.urlChanged }]
-          : [],
-      );
-      const pageNotes = [
-        ...new Set(audit.results.flatMap((result) => result.notes ?? [])),
-      ];
-      if (snapshot.status !== undefined && snapshot.status >= 400) {
-        const note = errorPageNote(snapshot.status);
-        const at = pageNotes.indexOf(note);
-        if (at >= 0) pageNotes.splice(at, 1);
-        pageNotes.unshift(note);
+  await withDeadline(deadlineMs, async () => {
+    limitMs = deadlineLength() ?? deadlineMs;
+    for (const [index, target] of targets.entries()) {
+      setStage(tr(`${targets.length} ページ中 ${index + 1} ページ目 (${target.url}): `, `Page ${index + 1} of ${targets.length} (${target.url}): `));
+      // 予算を見るのは、ページとページの間だけ。1 ページの検査が残りの予算を超えることはある。最初の URL は必ず調べる。
+      // 呼び出しの時間の上限は、予算に 1 ページ分の上限を足したもの。それも使い切っていれば、検査しない。
+      if (pages.length > 0 && outOfTime()) {
+        pages.push({ requestedUrl: target.url, outcome: "not_audited", reason: "deadline" });
+        continue;
       }
-      pages.push({
-        requestedUrl: target.url,
-        outcome: "audited",
-        finalUrl,
-        title: snapshot.title,
-        ...(snapshot.status !== undefined ? { status: snapshot.status } : {}),
-        conformance: audit.conformance,
-        criteria: audit.criteria.filter((row) =>
-          OPEN_STATUSES.includes(row.status),
-        ),
-        findings,
-        urlChanges,
-        ...(pageNotes.length > 0 ? { notes: pageNotes } : {}),
-      });
-      snapshots.push({ ...snapshot, url: target.url });
-    } catch (error) {
-      pages.push({
-        requestedUrl: target.url,
-        outcome: "could_not_open",
-        finalUrl,
-        reason:
-          error instanceof Error
-            ? (error.message.split("\n")[0] ?? "")
-            : String(error),
-      });
+      if (pages.length > 0 && Date.now() - started >= budgetMs) {
+        pages.push({
+          requestedUrl: target.url,
+          outcome: "not_audited",
+          reason: "budget",
+        });
+        continue;
+      }
+      let snapshot: PageSnapshot;
+      step(tr("ページを読み込んでいます", "Reading the page"));
+      try {
+        snapshot = await takeSnapshot({ url: target.url, ...wait });
+      } catch (error) {
+        if (cutByDeadline(error)) {
+          pages.push({ requestedUrl: target.url, outcome: "not_audited", reason: "deadline" });
+          continue;
+        }
+        pages.push({
+          requestedUrl: target.url,
+          outcome: "could_not_open",
+          reason:
+            error instanceof Error
+              ? (error.message.split("\n")[0] ?? "")
+              : String(error),
+        });
+        continue;
+      }
+      // 着いた先が、求めた URL と違うページなら、付いていかない。http から https に上がっただけのときは、同じページとみなす。
+      const finalUrl = snapshot.landedAt ?? snapshot.url;
+      const finalKey = urlKey(finalUrl);
+      if (finalKey !== target.key && !onlySchemeUpgraded(target.key, finalKey)) {
+        const other = targets.find(
+          (each) =>
+            each.key === finalKey || onlySchemeUpgraded(each.key, finalKey),
+        );
+        pages.push(
+          other && keys.has(other.key)
+            ? {
+                requestedUrl: target.url,
+                outcome: "duplicate_of",
+                finalUrl,
+                duplicateOf: other.url,
+              }
+            : {
+                requestedUrl: target.url,
+                outcome: "redirected_out_of_scope",
+                finalUrl,
+              },
+        );
+        continue;
+      }
+
+      const judgments = (options.judgments ?? [])
+        .filter((judgment) => {
+          try {
+            return urlKey(judgment.url) === target.key;
+          } catch {
+            return false;
+          }
+        })
+        .map(({ url: _url, ...judgment }) => judgment);
+      try {
+        const audit = await auditPageLoweringUrlChanges({
+          url: target.url,
+          level,
+          wcag: version,
+          judgments,
+          ...wait,
+          ...(options.motion === false ? { motion: false } : {}),
+          ...(options.media === false ? { media: false } : {}),
+        });
+        const findings: UrlFinding[] = audit.results.flatMap((result) =>
+          result.findings.map((finding): UrlFinding => {
+            const pressed = (
+              finding.details as
+                | { state?: { trigger: string; name: string; kind: string } }
+                | undefined
+            )?.state;
+            return { ...finding, state: pressed ?? "initial" };
+          }),
+        );
+        const urlChanges = audit.results.flatMap((result) =>
+          result.urlChanged
+            ? [{ check: result.check, ...result.urlChanged }]
+            : [],
+        );
+        const pageNotes = [
+          ...new Set(audit.results.flatMap((result) => result.notes ?? [])),
+        ];
+        if (snapshot.status !== undefined && snapshot.status >= 400) {
+          const note = errorPageNote(snapshot.status);
+          const at = pageNotes.indexOf(note);
+          if (at >= 0) pageNotes.splice(at, 1);
+          pageNotes.unshift(note);
+        }
+        pages.push({
+          requestedUrl: target.url,
+          outcome: "audited",
+          finalUrl,
+          title: snapshot.title,
+          ...(snapshot.status !== undefined ? { status: snapshot.status } : {}),
+          conformance: audit.conformance,
+          criteria: audit.criteria.filter((row) =>
+            OPEN_STATUSES.includes(row.status),
+          ),
+          findings,
+          urlChanges,
+          ...(audit.incomplete ? { incomplete: audit.incomplete } : {}),
+          ...(pageNotes.length > 0 ? { notes: pageNotes } : {}),
+        });
+        snapshots.push({ ...snapshot, url: target.url });
+      } catch (error) {
+        if (cutByDeadline(error)) {
+          pages.push({ requestedUrl: target.url, outcome: "not_audited", finalUrl, reason: "deadline" });
+          continue;
+        }
+        pages.push({
+          requestedUrl: target.url,
+          outcome: "could_not_open",
+          finalUrl,
+          reason:
+            error instanceof Error
+              ? (error.message.split("\n")[0] ?? "")
+              : String(error),
+        });
+      }
     }
-  }
+  });
 
   setStage("");
   const crossPage = limitToLevel(comparePages(snapshots), level);
@@ -374,11 +410,31 @@ export async function auditUrls(
       ),
     );
   }
-  if (count("not_audited") > 0) {
+  const overBudget = pages.filter((page) => page.outcome === "not_audited" && page.reason === "budget").length;
+  if (overBudget > 0) {
     notes.push(
       tr(
-        `時間の予算 (${Math.round(budgetMs / 60_000)} 分) を使い切ったので、${count("not_audited")} 件の URL は検査していません。残りは、もう一度呼び出して検査してください。`,
-        `The time budget (${Math.round(budgetMs / 60_000)} minutes) ran out, so ${count("not_audited")} URL(s) were not audited. Call again to audit the rest.`,
+        `時間の予算 (${Math.round(budgetMs / 60_000)} 分) を使い切ったので、${overBudget} 件の URL は検査していません。残りは、もう一度呼び出して検査してください。`,
+        `The time budget (${Math.round(budgetMs / 60_000)} minutes) ran out, so ${overBudget} URL(s) were not audited. Call again to audit the rest.`,
+      ),
+    );
+  }
+  const overDeadline = pages.filter((page) => page.outcome === "not_audited" && page.reason === "deadline").length;
+  if (overDeadline > 0) {
+    const minutes = Math.max(1, Math.round(limitMs / 60_000));
+    notes.push(
+      tr(
+        `呼び出しの時間の上限 (${minutes} 分) に達したので、${overDeadline} 件の URL は検査していません。開けなかったのではありません。残りは、もう一度呼び出して検査してください。`,
+        `The time limit of the call (${minutes} min) was reached, so ${overDeadline} URL(s) were not audited. They did not fail to open. Call again to audit the rest.`,
+      ),
+    );
+  }
+  const unfinished = audited.filter((page) => (page.incomplete?.length ?? 0) > 0).length;
+  if (unfinished > 0) {
+    notes.push(
+      tr(
+        `${unfinished} 件の URL で、終えられなかった検査があります。その検査が調べる達成基準は確かめていません。pages の incomplete と notes を見てください。`,
+        `${unfinished} URL(s) have checks that could not be finished. The criteria those checks cover were not checked. See incomplete and notes in pages.`,
       ),
     );
   }

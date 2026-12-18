@@ -101,6 +101,13 @@ interface Deadline {
 }
 const sharedDeadline = new AsyncLocalStorage<Deadline>();
 
+/** 上限の終わりの時刻。外側の上限があとから早められていれば、その時刻。 */
+function endOf(deadline: Deadline): number {
+  let endsAt = deadline.endsAt;
+  for (let each = deadline.outer; each; each = each.outer) endsAt = Math.min(endsAt, each.endsAt);
+  return endsAt;
+}
+
 /**
  * この中で開くページすべてに、合わせて ms ミリ秒の上限を設ける。
  * ページを 1 つずつ開き直す検査が、ページごとの上限を何度も使って、1 回の呼び出しが何時間も続くのを防ぐ。
@@ -109,14 +116,15 @@ const sharedDeadline = new AsyncLocalStorage<Deadline>();
 export function withDeadline<T>(ms: number, run: () => Promise<T>): Promise<T> {
   const outer = sharedDeadline.getStore();
   const endsAt = Date.now() + ms;
-  if (outer && outer.endsAt <= endsAt) return run();
+  if (outer && endOf(outer) <= endsAt) return run();
   return sharedDeadline.run({ endsAt, ms, ...(outer ? { outer } : {}) }, run);
 }
 
 /**
  * いまの上限 (外側の上限も含む) を、あとから早めるための手がかり。上限がなければ null。
  * テストが、ページの読み込みの速さに頼らずに「ここで時間を使い切った」場面を作るために使う。
- * endIn(ms) は、いまから ms ミリ秒後に上限を早める。いまより遅くはしない。すでに開いているページの見張りは、開いたときの上限のまま動く。
+ * endIn(ms) は、いまから ms ミリ秒後に上限を早める。いまより遅くはしない。この中で作られた内側の上限も、同じ時刻に終わる。
+ * すでに開いているページの見張りは、開いたときの上限のまま動く。
  */
 export function currentDeadline(): { endIn(ms: number): void } | null {
   const store = sharedDeadline.getStore();
@@ -132,7 +140,7 @@ export function currentDeadline(): { endIn(ms: number): void } | null {
 /** 全体の上限までの残りの時間 (ミリ秒)。上限がなければ Infinity。 */
 export function timeLeft(): number {
   const store = sharedDeadline.getStore();
-  return store ? store.endsAt - Date.now() : Infinity;
+  return store ? endOf(store) - Date.now() : Infinity;
 }
 
 /** 全体の上限に達したか。ページを次に開く前に確かめ、達していれば、残りを打ち切ったことを結果に書く。 */

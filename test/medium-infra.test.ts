@@ -36,10 +36,13 @@ before(async () => {
 });
 after(() => new Promise<void>((resolve) => server.close(() => resolve())));
 
-/** 呼び出しの全体の上限を 1 分にして run を実行し、条件に合う読み込みが n 回目に来たところで、上限を使い切らせる。 */
-async function endingAt<T>(n: number, counts: (url: URL) => boolean, run: () => Promise<T>): Promise<T> {
+/**
+ * 外側に outerMs の上限を設けて run を実行し、条件に合う読み込みが n 回目に来たところで、外側の上限を使い切らせる。
+ * 外側の上限を検査の上限より長くすれば、検査が自分で設けた上限 (内側) も、外側と同じ時刻に終わる。検査が上限を設けたことも確かめられる。
+ */
+async function endingAt<T>(n: number, counts: (url: URL) => boolean, outerMs: number, run: () => Promise<T>): Promise<T> {
   setWebSettings({ ...original, allowedHosts: [...LOOPBACK_HOSTS] });
-  return withDeadline(60_000, async () => {
+  return withDeadline(outerMs, async () => {
     const deadline = currentDeadline()!;
     let seen = 0;
     onPage = (url) => {
@@ -58,10 +61,12 @@ type Cut<T> = { outOfTime?: { deadlineMs: number } & T };
 test("時間の上限: 部品ごとにページを開き直しても、上限は検査の全体で 1 つ。押さなかった部品を結果に書く", async () => {
   // 部品は 6 個。1 つ押すたびに、ページを開き直す。部品を探す読み込みと、2 個目の部品の読み込みのあとで、時間を使い切る。
   // 読み込みの速さによらず、押すのは 2 個、時間で押さないのは 4 個になる。
-  const report = (await endingAt(3, (url) => url.search === "", () =>
-    probeStates({ url: `${base}/md1-states-six.html`, level: "AA", wcag: "2.2" }),
+  // 検査の上限は 30 秒 (deadlineMs)。外側の 60 秒より短いので、検査が自分で設けた上限で打ち切ったことになる。
+  const report = (await endingAt(3, (url) => url.search === "", 60_000, () =>
+    probeStates({ url: `${base}/md1-states-six.html`, level: "AA", wcag: "2.2", deadlineMs: 30_000 }),
   )) as StatesReport & Cut<{ widgets: { selector: string }[] }>;
   assert.ok(report.outOfTime, "時間を使い切って押さなかった部品が、結果にない");
+  assert.equal(report.outOfTime.deadlineMs, 30_000);
   assert.equal(report.outOfTime.widgets.length, 4);
   // 押した部品と、時間で押さなかった部品を合わせると、押す予定の 6 個になる。時間で打ち切ったものを「押せなかった」に数えない。
   assert.equal(report.states.length + report.outOfTime.widgets.length, 6);
@@ -75,10 +80,11 @@ test("時間の上限: 部品ごとにページを開き直しても、上限は
 
 test("時間の上限: フォームの送信を試すたびにページを開き直しても、上限は検査の全体で 1 つ。試さなかった送信を結果に書く", async () => {
   // フォームは 3 つ。空のままと形式の合わない値で、6 回試す。3 回目の読み込みのあとで、時間を使い切る。
-  const report = (await endingAt(3, (url) => url.search === "", () => probeForms({ url: `${base}/md1-forms-three.html` }))) as FormsReport &
+  const report = (await endingAt(3, (url) => url.search === "", 60_000, () => probeForms({ url: `${base}/md1-forms-three.html`, deadlineMs: 30_000 }))) as FormsReport &
     Cut<{ attempts: { form: string }[] }>;
   assert.equal(report.forms.length, 3);
   assert.ok(report.outOfTime, "時間を使い切って試さなかった送信が、結果にない");
+  assert.equal(report.outOfTime.deadlineMs, 30_000);
   const tried = report.forms.reduce((sum, form) => sum + form.attempts.length, 0);
   assert.equal(tried + report.outOfTime.attempts.length, 6);
   const { notes, checked } = judgeForms(report);
@@ -89,12 +95,13 @@ test("時間の上限: フォームの送信を試すたびにページを開き
 
 test("時間の上限: リンクを集めるために開くページも、呼び出しの全体の上限で打ち切り、そのことを notes に書く", async () => {
   // 起点のページのリンク先を 4 ページ開く。1 ページ目のリンク先を読み込んだところで、時間を使い切る。
-  const collected = await endingAt(1, (url) => url.search !== "", () => collectSiteUrls({ url: `${base}/md1-crawl.html`, sources: ["links"], depth: 2 }));
+  // 外側の上限は 60 分。リンクを集める呼び出しが自分で設ける 10 分の上限で打ち切ったことを、notes の分数で確かめる。
+  const collected = await endingAt(1, (url) => url.search !== "", 60 * 60_000, () => collectSiteUrls({ url: `${base}/md1-crawl.html`, sources: ["links"], depth: 2 }));
   // 候補は、起点のページのリンクから集めたもの。打ち切っても失わない。
   assert.equal(collected.candidates.length, 5);
   // 開いたのは、起点のページと 1 ページ目のリンク先だけ。
   assert.equal(collected.crawled, 2, `開いたページ: ${collected.crawled}`);
-  assert.ok(collected.notes.some((note) => note.includes("使い切った") && note.includes("ページは開いておらず")), collected.notes.join("\n"));
+  assert.ok(collected.notes.some((note) => note.includes("(10 分) を使い切った") && note.includes("ページは開いておらず")), collected.notes.join("\n"));
 });
 
 test("起動時のオプション: 値を取るオプションは、次のオプションを値として取り込まない", () => {

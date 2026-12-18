@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Tab hangs the page</title>
+</head>
+<body>
+<main>
+<h1>Tab hangs the page</h1>
+<p>The image below has no text alternative, so axe reports a failure of 1.1.1.</p>
+<img src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==" width="40" height="40">
+<p><a href="md5-plain.html">Plain page</a></p>
+<button type="button">Press</button>
+</main>
+<script>
+  // Tab を押すと、メインスレッドを止め続ける。Tab を押す検査 (keyboard_focus) だけが止まり、その前の検査は終わる。
+  document.addEventListener("keydown", (event) => {
+    if (event.key !== "Tab") return;
+    for (;;) {}
+  });
+</script>
+</body>
+</html>
