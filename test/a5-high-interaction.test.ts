@@ -18,6 +18,15 @@ const original = getWebSettings();
 before(() => setWebSettings({ ...original, experimental: ["flashes", "media"] }));
 after(() => setWebSettings(original));
 
+// --- H-21: DOM の変化を見張れなかったときは、2.1.4 を確かめたことにしない ---
+
+test("H-21: ひとりでに書き換わり続けるページでは、2.1.4 を判断待ちにし、補足に書く", async () => {
+  const result = await checkInteraction({ url: fixture("a5h-keys.html") });
+  assert.ok(!result.checked.includes("2.1.4"));
+  assert.ok((result.needsJudgment ?? []).includes("2.1.4"));
+  assert.match(notes(result), /2\.1\.4: ページがひとりでに書き換わり続けている/);
+});
+
 // --- H-22: ホバーを試していない部品が残るときは、1.4.13 を確かめたことにしない ---
 
 test("H-22: 先頭の 40 個のあとにある部品はホバーを試していないので、1.4.13 を確かめたことにしない", async () => {

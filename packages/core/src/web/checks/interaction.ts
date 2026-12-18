@@ -541,7 +541,8 @@ export async function checkInteraction(options: InteractionOptions): Promise<Che
     }
 
     // --- 2.1.4: 文字キーだけで動くショートカットがないか ---
-    const reacted = await tryOut("文字キー", "character keys", () => probeCharacterKeys(page, navigations));
+    const keyWatch = { dom: true };
+    const reacted = await tryOut("文字キー", "character keys", () => probeCharacterKeys(page, navigations, PROBE_KEYS, keyWatch));
     if (reacted && reacted.length > 0) {
       findings.push({
         sc: SC.characterKeyShortcuts,
@@ -551,7 +552,17 @@ export async function checkInteraction(options: InteractionOptions): Promise<Che
         details: { keys: reacted },
       });
     }
-    if (reacted) checked.push("2.1.4");
+    if (reacted && keyWatch.dom) checked.push("2.1.4");
+    else if (reacted) {
+      // DOM の変化を見張れなかったので、URL、スクロール、フォーカス、移動しか比べていない。内容を開くだけのショートカットは見えない。
+      needsJudgment.push("2.1.4");
+      notes.push(
+        tr(
+          "2.1.4: ページがひとりでに書き換わり続けているので、文字キーを押したあとの DOM の変化は見ていません。URL、スクロール、フォーカス、移動だけを比べたので、内容を開くだけのショートカットは見つけられません。そのため、2.1.4 は確かめたことにしていません。",
+          "2.1.4: The page keeps rewriting itself, so changes to the DOM after each character key were not watched. Only the URL, scrolling, focus and navigation were compared, so a shortcut that only shows content cannot be found. So 2.1.4 is not counted as checked.",
+        ),
+      );
+    }
     // 試すのは、英字、数字、? と / だけ。ショートカットはスクリプトが作るので、スクリプトのないページには補足を付けない。
     if (report.hasScripts) gaps.push(...unexamined("extra-reviews", ["2.1.4"], "記号のキーだけで動くショートカットは、試していません。", "Shortcuts on symbol keys alone were not tried."));
     // 操作で始まる動きは CSS だけでも作れるので、ページの作りでは絞らない。
@@ -817,7 +828,12 @@ function probePaste(selectors: string[]): (boolean | null)[] {
 /** キーを押した処理が受けるイベント */
 const KEY_EVENTS = new Set(["keydown", "keypress", "keyup", "input"]);
 
-export async function probeCharacterKeys(page: Page, navigations: NavigationAttempt[], keys: readonly string[] = PROBE_KEYS): Promise<string[]> {
+/**
+ * 文字キーを 1 つずつ押し、画面が変化したキーを返す。
+ * watch を渡すと、DOM の変化を見張れたかを watch.dom に書く。ページがひとりでに書き換わり続けるときは見張らないので false になり、
+ * そのときは、内容を開くだけのショートカットは見えない。
+ */
+export async function probeCharacterKeys(page: Page, navigations: NavigationAttempt[], keys: readonly string[] = PROBE_KEYS, watch?: { dom: boolean }): Promise<string[]> {
   // キーの処理の中で始まった移動だけを、キーへの反応に数える。タイマーで始まった移動が、押した直後にたまたま重なることがあるため。
   // 要求の段階で止めた移動は、何の処理が始めたのかが分からないので、これまでどおり数える。
   const moves = (): number => navigations.filter((each) => each.held === "request" || (each.trigger !== null && KEY_EVENTS.has(each.trigger))).length;
@@ -844,6 +860,7 @@ export async function probeCharacterKeys(page: Page, navigations: NavigationAtte
     }
     (window as unknown as { __kikoriKeys: typeof state }).__kikoriKeys = state;
   }, idle === 0);
+  if (watch) watch.dom = idle === 0;
 
   const snapshot = (): Promise<string> =>
     page.evaluate(() => {
