@@ -50,6 +50,22 @@ test("H-11: 閉じた shadow root があれば、中に欄があるかもしれ�
   assert.match(notes(result), /閉じた shadow root/);
 });
 
+// --- H-16: ポインタと関係なく見え方が変わる要素を、ホバーで現れた内容と取り違えない ---
+
+test("H-16: 自分で点滅するバッジを、ホバーで現れた内容として不適合にしない。本物のツールチップは見つける", async () => {
+  // 点滅の位相とホバーの時刻の重なり方で結果が変わっていたので、何度か試す。
+  for (let run = 0; run < 3; run++) {
+    const result = await checkInteraction({ url: fixture("a5h-blink.html") });
+    assert.deepEqual(
+      of(result, "1.4.13").filter((f) => f.details?.content === "#badge"),
+      [],
+      `run ${run}: ${JSON.stringify(brief(of(result, "1.4.13")))}`,
+    );
+    assert.equal(result.data?.hoverContentFound, 1, `run ${run}`);
+    assert.ok(result.checked.includes("1.4.13"), `run ${run}`);
+  }
+});
+
 // --- H-20: 試していない種類の入力欄が残るときは、3.2.2 を確かめたことにしない ---
 
 test("H-20: 日付、時刻、範囲、色、パスワードの欄も値を変えて試し、値を変えると移動する欄を 3.2.2 で指摘する", async () => {

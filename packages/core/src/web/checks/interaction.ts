@@ -992,6 +992,14 @@ function findPointerGestures(selectors: string[]): { gestures: { selector: strin
   return { gestures: result, unresolved };
 }
 
+/** ホバーで現れたのかを確かめるときに、見え方を確かめる間隔 (ミリ秒) */
+const HOVER_POLL_MS = 50;
+/** ポインタを外してから、内容が消えるのを待つ時間。消えるまでに少し間を置くツールチップがある。 */
+const HOVER_LEAVE_MS = 1000;
+/** ポインタを外したまま、内容が現れないことを見張る時間 */
+const HOVER_AWAY_MS = 500;
+/** ポインタを載せ直してから、内容が現れるのを待つ時間 */
+const HOVER_SHOW_MS = 500;
 /** ホバーで現れた内容を、ポインタを載せたまま見張る時間 */
 const HOVER_PERSIST_MS = 3000;
 const HOVER_PERSIST_STEP_MS = 500;
@@ -1074,6 +1082,8 @@ async function probeHover(page: Page): Promise<{ findings: Finding[]; found: num
     const store = {
       targets: picked,
       baseline: new Set<Element>(),
+      /** ポインタと関係なく見え方が変わると確かめた要素。ホバーで現れた内容の候補から外す。 */
+      ignored: new Set<Element>(),
       visibleNow(): Set<Element> {
         const set = new Set<Element>();
         for (const el of document.body.querySelectorAll("*")) if (kikori.isVisible(el)) set.add(el);
@@ -1087,7 +1097,7 @@ async function probeHover(page: Page): Promise<{ findings: Finding[]; found: num
       appeared(trigger: Element | undefined): Element | null {
         const candidates: Element[] = [];
         for (const el of store.visibleNow()) {
-          if (store.baseline.has(el) || candidates.some((outer) => outer.contains(el))) continue;
+          if (store.baseline.has(el) || [...store.ignored].some((own) => own.contains(el)) || candidates.some((outer) => outer.contains(el))) continue;
           const rect = el.getBoundingClientRect();
           if (rect.width >= 4 && rect.height >= 4) candidates.push(el);
         }
@@ -1258,6 +1268,36 @@ async function probeHover(page: Page): Promise<{ findings: Finding[]; found: num
       [index, setBaseline] as const,
     );
 
+  /** 内容が見えているかを、消えるか現れるまで、または ms ミリ秒たつまで、短い間隔で確かめる。最後に見た状態を返す。 */
+  const pollVisible = async (selector: string, want: boolean, ms: number): Promise<boolean> => {
+    let seen = await stillVisible(selector);
+    for (let waited = 0; seen !== want && waited < ms; waited += HOVER_POLL_MS) {
+      await page.waitForTimeout(HOVER_POLL_MS);
+      seen = await stillVisible(selector);
+    }
+    return seen;
+  };
+  /**
+   * 部品にポインタを載せた直後に見えるようになった内容が、ホバーで現れたのかを確かめる。ポインタを外すと消え、外したままでは
+   * 現れず、載せ直すと現れることを、2 回確かめる。外したまま現れたり、載せ直しても現れなかったりすれば、ポインタと関係なく
+   * 見え方が変わる要素なので、false を返す。ポインタを外しても消えない内容は、ホバーで開いて残る内容かもしれないので、true を返す。
+   * true のときは、ポインタを部品に載せ、内容が見えている状態で返る。
+   */
+  const causedByHover = async (point: Point, selector: string): Promise<boolean> => {
+    for (let round = 0; round < 2; round++) {
+      await page.mouse.move(0, 0);
+      if (await pollVisible(selector, false, HOVER_LEAVE_MS)) {
+        if (round > 0) return false;
+        await page.mouse.move(point.x, point.y);
+        return pollVisible(selector, true, HOVER_SHOW_MS);
+      }
+      if (await pollVisible(selector, true, HOVER_AWAY_MS)) return false;
+      await page.mouse.move(point.x, point.y);
+      if (!(await pollVisible(selector, true, HOVER_SHOW_MS))) return false;
+    }
+    return true;
+  };
+
   let found = 0;
   /** 上限を超えたので、試さなかった内容の数 */
   let skipped = 0;
@@ -1280,6 +1320,14 @@ async function probeHover(page: Page): Promise<{ findings: Finding[]; found: num
     await page.waitForTimeout(250);
     const probe = await appeared(i);
     if (!probe) continue;
+    // ホバーで現れたのかを確かめる。点滅するバッジのように、ポインタと関係なく見え方が変わる要素が、たまたま現れたのかもしれない。
+    if (!(await causedByHover(box, probe.content.selector))) {
+      await page.evaluate(() => {
+        const store = (window as unknown as { __kikoriHover: { content: Element | null; ignored: Set<Element> } }).__kikoriHover;
+        if (store.content) store.ignored.add(store.content);
+      });
+      continue;
+    }
     found++;
     await snap(page, "hover", { description: `Pointer on ${probe.trigger.selector}, with the content that appeared (${probe.content.selector})`, selector: probe.trigger.selector, criteria: ["1.4.13"] });
     if (found > MAX_HOVER_CONTENTS) {
