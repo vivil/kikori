@@ -717,9 +717,10 @@ export async function probeCharacterKeys(page: Page, navigations: NavigationAtte
     return count;
   });
   await page.evaluate((watchDom) => {
-    const state = { mutations: 0 };
+    const state: { mutations: number; observer: MutationObserver | null } = { mutations: 0, observer: null };
     if (watchDom) {
-      new MutationObserver((records) => (state.mutations += records.length)).observe(document.documentElement, {
+      state.observer = new MutationObserver((records) => (state.mutations += records.length));
+      state.observer.observe(document.documentElement, {
         subtree: true,
         childList: true,
         attributes: true,
@@ -737,19 +738,31 @@ export async function probeCharacterKeys(page: Page, navigations: NavigationAtte
     });
 
   const reacted: string[] = [];
-  let before = `${await snapshot()}|${moves()}`;
-  for (const key of keys) {
-    await page.keyboard.press(key);
-    await page.waitForTimeout(25);
-    const after = `${await snapshot()}|${moves()}`;
-    if (after !== before) {
-      reacted.push(key);
-      // 開いたダイアログなどを閉じ、次のキーを同じ条件で試す。
-      await page.keyboard.press("Escape");
-      await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  try {
+    let before = `${await snapshot()}|${moves()}`;
+    for (const key of keys) {
+      await page.keyboard.press(key);
       await page.waitForTimeout(25);
-      before = `${await snapshot()}|${moves()}`;
+      const after = `${await snapshot()}|${moves()}`;
+      if (after !== before) {
+        reacted.push(key);
+        // 開いたダイアログなどを閉じ、次のキーを同じ条件で試す。
+        await page.keyboard.press("Escape");
+        await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+        await page.waitForTimeout(25);
+        before = `${await snapshot()}|${moves()}`;
+      }
     }
+  } finally {
+    // 試し終えたら、DOM の変化を数える仕掛けを外す。残すと、このあとの検査の間も、ページの変化を数え続ける。
+    // ページが移ったあとは、外す相手がないので、失敗しても構わない。
+    await page
+      .evaluate(() => {
+        const win = window as unknown as { __kikoriKeys?: { observer: MutationObserver | null } };
+        win.__kikoriKeys?.observer?.disconnect();
+        delete win.__kikoriKeys;
+      })
+      .catch(() => undefined);
   }
   return reacted;
 }
@@ -777,7 +790,8 @@ function findPointerGestures(selectors: string[]): { selector: string; touchActi
       ...new Set(
         [...scope.querySelectorAll("button, [role='button']")]
           .filter((b) => kikori.isVisible(b))
-          .map((b) => (b.getAttribute("aria-label") ?? b.textContent ?? "").replace(/\s+/g, " ").trim())
+          // 空や空白だけの aria-label は、名前にならない (accname 1.2)。そのときは中の文字を使う。
+          .map((b) => (b.getAttribute("aria-label")?.trim() || b.textContent || "").replace(/\s+/g, " ").trim())
           .filter((name) => name.length > 0),
       ),
     ].slice(0, 6);
@@ -1257,7 +1271,8 @@ async function draggingFindings(page: Page, targets: DragTarget[]): Promise<Find
             .slice(0, 6)
             .map(([control, relation]) => ({
               selector: kikori.selector(control),
-              text: clean(control.getAttribute("aria-label") ?? (control as HTMLElement).innerText ?? (control as HTMLInputElement).value),
+              // 空や空白だけの aria-label は、名前にならない (accname 1.2)。
+              text: clean(control.getAttribute("aria-label")?.trim() || ((control as HTMLElement).innerText ?? (control as HTMLInputElement).value)),
               relation,
             }));
         });
@@ -2113,7 +2128,8 @@ function collectStatic(): StaticReport {
     };
     const altsIn = (root: Element): string =>
       Array.from(root.querySelectorAll("img[alt], [role='img'][aria-label], iframe[title]"))
-        .map((img) => img.getAttribute("alt") ?? img.getAttribute("aria-label") ?? img.getAttribute("title") ?? "")
+        // 空や空白だけの aria-label は、名前にならないので、title へ進む (accname 1.2)。
+        .map((img) => img.getAttribute("alt") ?? (img.getAttribute("aria-label")?.trim() || img.getAttribute("title")) ?? "")
         .join(" ");
     // 入力欄の説明にあたる文言。ラベルが行に含まれるときのように、同じ文言が重なるものは 1 つにまとめる。
     const wordingOf = (field: Field, row: Element | null): string => {
@@ -2213,7 +2229,8 @@ function collectStatic(): StaticReport {
     for (const img of document.querySelectorAll("img[alt], [role='img'][aria-label], iframe[title]")) {
       if (found.length >= LIMIT) break;
       if (isCovered(img) || !kikori.isVisible(img)) continue;
-      const matched = match(CAPTCHA_NAME, clean(img.getAttribute("alt") ?? img.getAttribute("aria-label") ?? img.getAttribute("title")));
+      // 空や空白だけの aria-label は、名前にならないので、title へ進む (accname 1.2)。
+      const matched = match(CAPTCHA_NAME, clean(img.getAttribute("alt") ?? (img.getAttribute("aria-label")?.trim() || img.getAttribute("title"))));
       if (matched !== "") add(img, "captcha-wording", matched);
     }
     return found;

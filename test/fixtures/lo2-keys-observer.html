@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Observers</title>
+<script>
+  // つながったままの MutationObserver を数える。
+  window.liveObservers = new Set();
+  const observe = MutationObserver.prototype.observe;
+  const disconnect = MutationObserver.prototype.disconnect;
+  MutationObserver.prototype.observe = function (...args) {
+    window.liveObservers.add(this);
+    return observe.apply(this, args);
+  };
+  MutationObserver.prototype.disconnect = function () {
+    window.liveObservers.delete(this);
+    return disconnect.apply(this);
+  };
+</script>
+</head>
+<body>
+<main><h1>Observers</h1><p id="out">Ready</p></main>
+</body>
+</html>

@@ -371,7 +371,8 @@ function planForms(limit: number): { plans: FormPlan[]; skipped: number } {
     const labelled = (form.getAttribute("aria-labelledby") ?? "").split(/\s+/).map((id) => document.getElementById(id)?.textContent ?? "").join(" ");
     plans.push({
       selector: kikori.selector(form),
-      name: clean(form.getAttribute("aria-label") || labelled || heading?.textContent || form.getAttribute("name") || ""),
+      // 空や空白だけの aria-label は、名前にならない (accname 1.2)。
+      name: clean(form.getAttribute("aria-label")?.trim() || labelled || heading?.textContent || form.getAttribute("name") || ""),
       submitLabel: clean(submit instanceof HTMLInputElement ? submit.value || submit.alt : submit.textContent || submit.getAttribute("aria-label")),
       submitSelector: kikori.selector(submit),
       purposes: [...new Set(fields.map((el) => el.getAttribute("autocomplete") ?? "").filter((value) => value && value !== "off" && value !== "on"))].slice(0, 12),
@@ -552,7 +553,7 @@ function readForm(selector: string): { submitFired: boolean; defaultPrevented: b
     const focused = el === active;
     return {
       selector: kikori.selector(el),
-      label: clean(input.labels?.[0]?.textContent || el.getAttribute("aria-label") || el.getAttribute("placeholder") || el.getAttribute("name"), 80),
+      label: clean(input.labels?.[0]?.textContent || el.getAttribute("aria-label")?.trim() || el.getAttribute("placeholder") || el.getAttribute("name"), 80),
       type: el instanceof HTMLInputElement ? el.type : el.tagName.toLowerCase(),
       required: input.required === true || el.getAttribute("aria-required") === "true",
       invalid: typeof input.checkValidity === "function" && !input.checkValidity(),
