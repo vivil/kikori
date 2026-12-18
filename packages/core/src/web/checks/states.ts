@@ -34,6 +34,8 @@ export async function checkStates(options: StatesCheckOptions): Promise<CheckRes
       states: report.states.map(({ findings: _findings, ...state }) => state),
       skipped: report.skipped,
       undeclared: report.undeclared,
+      // 時間の上限に達したため、押さなかった部品
+      ...(report.outOfTime ? { notPressedForTime: report.outOfTime.widgets.map(({ selector, name, kind }) => ({ selector, name, kind })) } : {}),
     },
     ...(verdict.notes.length > 0 ? { notes: verdict.notes } : {}),
   };

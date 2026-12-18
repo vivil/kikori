@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Six disclosures</title>
+<style>[hidden] { display: none; }</style>
+</head>
+<body>
+<main>
+<h1>Six disclosures</h1>
+<button type="button" id="d1" aria-expanded="false" aria-controls="p1">Shipping</button>
+<div id="p1" hidden><p>Shipping details.</p></div>
+<button type="button" id="d2" aria-expanded="false" aria-controls="p2">Returns</button>
+<div id="p2" hidden><p>Returns details.</p></div>
+<button type="button" id="d3" aria-expanded="false" aria-controls="p3">Sizes</button>
+<div id="p3" hidden><p>Size details.</p></div>
+<button type="button" id="d4" aria-expanded="false" aria-controls="p4">Materials</button>
+<div id="p4" hidden><p>Material details.</p></div>
+<button type="button" id="d5" aria-expanded="false" aria-controls="p5">Care</button>
+<div id="p5" hidden><p>Care details.</p></div>
+<button type="button" id="d6" aria-expanded="false" aria-controls="p6">Warranty</button>
+<div id="p6" hidden><p>Warranty details.</p></div>
+</main>
+<script>
+  for (const button of document.querySelectorAll("button[aria-controls]")) {
+    button.addEventListener("click", () => {
+      const open = button.getAttribute("aria-expanded") === "true";
+      button.setAttribute("aria-expanded", String(!open));
+      document.getElementById(button.getAttribute("aria-controls")).hidden = open;
+    });
+  }
+</script>
+</body>
+</html>
