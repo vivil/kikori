@@ -200,14 +200,40 @@ export function installHelpers(): void {
   const isClipping = (value: string): boolean => value === "hidden" || value === "clip";
   const isScrolling = (value: string): boolean => value === "auto" || value === "scroll";
 
-  /** 文字の矩形が、祖先の overflow: hidden / clip の外にはみ出しているか */
+  /** 固定配置の要素の包含ブロックになるか。transform などを持つ要素は、絶対配置と固定配置の両方の包含ブロックになる (CSS Transforms、Filter Effects、CSS Containment)。 */
+  const holdsFixed = (style: CSSStyleDeclaration): boolean =>
+    style.transform !== "none" ||
+    style.perspective !== "none" ||
+    style.filter !== "none" ||
+    (style.backdropFilter ?? "none") !== "none" ||
+    /paint|layout|strict|content/.test(style.contain) ||
+    /transform|perspective|filter/.test(style.willChange);
+
+  /**
+   * 文字の矩形が、祖先の overflow: hidden / clip の外にはみ出しているか。
+   * overflow が切り取るのは、包含ブロックの連なりがその箱を通る子孫だけ (CSS 2 の 11.1.1、CSS Overflow)。
+   * - 絶対配置の要素は、位置を決めた祖先 (position が static でないか、transform などを持つ祖先) に着くまで、間の祖先に切り取られない。
+   * - 固定配置の要素は、transform などを持つ祖先に着くまで、間の祖先に切り取られない。なければビューポートが包含ブロックになる。
+   * - html の overflow は、ビューポートに移る。html が visible なら、body の overflow もビューポートに移る。ビューポートの外の文字は、切れたとはみなさない。
+   * presentation.ts の visiblePart と同じたどり方をする。
+   */
   const isClipped = (el: Element, rect: DOMRect): boolean => {
     let checkX = true;
     let checkY = true;
+    const root = getComputedStyle(document.documentElement);
+    const rootOverflowVisible = root.overflowX === "visible" && root.overflowY === "visible";
+    // たどっている途中の要素の position。要素自身の overflow は、自分の文字を切り取るので、要素自身は飛ばさない。
+    let position: string | null = null;
     for (let cur: Element | null = el; cur && (checkX || checkY); cur = cur.parentElement) {
+      if (cur === document.documentElement || (cur === document.body && rootOverflowVisible)) break;
       const style = getComputedStyle(cur);
       // display: contents の要素は箱を持たない。大きさ 0 の箱を、視覚的に隠すための箱と取り違えないよう、飛ばして外側を見る (CSS Display)。
-      if (style.display === "inline" || style.display === "contents") continue;
+      // 包含ブロックにもならない。
+      if (style.display === "contents") continue;
+      if (position === "absolute" && style.position === "static" && !holdsFixed(style)) continue;
+      if (position === "fixed" && !holdsFixed(style)) continue;
+      position = style.position;
+      if (style.display === "inline") continue;
       const box = cur.getBoundingClientRect();
       // 視覚的に隠すための 1px の箱 (sr-only など) は対象外にする。
       if (box.width <= 1 || box.height <= 1) return false;
