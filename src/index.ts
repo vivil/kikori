@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { StdioServerTransport } from "@modelcontextprotocol/server/stdio";
-import { configure, getSettings, parseArgs, usage } from "./config.js";
+import { assertFileRoot, configure, getSettings, parseArgs, usage } from "./config.js";
 import { setConfigNotices } from "../packages/core/src/web/settings.js";
 import { useDesktop } from "./desktop.js";
 import { installBrowser } from "./install.js";
@@ -21,6 +21,7 @@ try {
     console.error(usage(settings.lang));
     process.exit(0);
   }
+  assertFileRoot(settings);
   configure(settings);
 } catch (error) {
   console.error(`${error instanceof Error ? error.message : String(error)}\n\n${usage(getSettings().lang)}`);

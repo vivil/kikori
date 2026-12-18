@@ -1,3 +1,4 @@
+import { statSync } from "node:fs";
 import { detectLang, setLang } from "../packages/core/src/i18n.js";
 import { assertWebSettings, hostList, promotedNotices, renamedEnv, renamedNotices, traceCredentialNotices, setWebSettings, splitList, type Experimental, type WebSettings } from "../packages/core/src/web/settings.js";
 
@@ -264,4 +265,27 @@ export function parseArgs(argv: string[], env: NodeJS.ProcessEnv = process.env):
     throw new Error(say(settings.lang, `--keep-record-scope には review か all を指定してください: ${String(settings.keepRecordScope)}`, `--keep-record-scope takes review or all: ${String(settings.keepRecordScope)}`));
   assertWebSettings(settings, settings.lang);
   return { settings, help, warnings };
+}
+
+/**
+ * file: の URL で開いてよいディレクトリが、実在するディレクトリかを、起動の時点で確かめる。
+ * 確かめないと、指定の誤りは、最初に file: の URL を検査するまで分からない。
+ * file: の URL を受け付けない設定 (--no-file) では、使わないので確かめない。
+ */
+export function assertFileRoot(settings: Settings): void {
+  if (!settings.allowFile || settings.fileRoot === null) return;
+  let directory = false;
+  try {
+    directory = statSync(settings.fileRoot).isDirectory();
+  } catch {
+    directory = false;
+  }
+  if (!directory)
+    throw new Error(
+      say(
+        settings.lang,
+        `--file-root (KIKORI_FILE_ROOT) に指定したパスは、存在しないか、ディレクトリではありません: ${settings.fileRoot}`,
+        `The directory given to --file-root (KIKORI_FILE_ROOT) does not exist or is not a directory: ${settings.fileRoot}`,
+      ),
+    );
 }
