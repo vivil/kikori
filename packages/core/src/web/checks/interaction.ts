@@ -248,7 +248,15 @@ export async function checkInteraction(options: InteractionOptions): Promise<Che
 
     for (const flash of flashes) {
       if (flash.verdict === "below") continue;
-      const measured = { cycleMs: Math.round(flash.cycleMs), flashesPerSecond: flash.flashesPerSecond, areaPx: flash.areaPx, safeAreaPx: SAFE_AREA_PX, luminanceSwing: flash.luminanceSwing, saturatedRed: flash.saturatedRed };
+      const measured = {
+        cycleMs: Math.round(flash.cycleMs),
+        flashesPerSecond: flash.flashesPerSecond,
+        areaPx: flash.areaPx,
+        safeAreaPx: SAFE_AREA_PX,
+        luminanceSwing: flash.luminanceSwing,
+        saturatedRed: flash.saturatedRed,
+        ...(flash.reducedBy !== undefined ? { reducedBy: flash.reducedBy } : {}),
+      };
       findings.push({
         sc: SC.threeFlashes,
         severity: flash.verdict === "fail" ? "fail" : "review",
@@ -259,7 +267,13 @@ export async function checkInteraction(options: InteractionOptions): Promise<Che
                 `1 秒に ${flash.flashesPerSecond} 回の明滅が、${flash.areaPx} 平方ピクセルの範囲で起きています。1 秒に 3 回を超え、面積も閾値 (${SAFE_AREA_PX} 平方ピクセル) を大きく超えています。回数を 3 回以下にするか、範囲を小さくしてください。`,
                 `An area of ${flash.areaPx} square pixels flashes ${flash.flashesPerSecond} times a second. That is more than three times a second, over an area well above the threshold (${SAFE_AREA_PX} square pixels). Reduce it to three flashes or fewer, or make the area smaller.`,
               )
-            : flash.verdict === "review"
+            : flash.verdict === "review" && flash.reducedBy !== undefined
+              ? // 大きな要素は、コマを縮めて測る。細かい部分の明暗が平均されて精度が下がるので、不適合とは言い切らない。
+                tr(
+                  `1 秒に ${flash.flashesPerSecond} 回の明滅が、${flash.areaPx} 平方ピクセルの範囲で起きています。要素が大きいので、画面のコマを縦横とも ${flash.reducedBy} 倍に縮めて測りました。縮めると細かい部分の明暗が平均されて精度が下がるため、不適合としては報告していません。面積と明るさの差を確認してください。`,
+                  `An area of ${flash.areaPx} square pixels flashes ${flash.flashesPerSecond} times a second. The element is large, so its frames were measured reduced ${flash.reducedBy} times in each direction. Reducing averages out the light and dark of small details and lowers the precision, so this is not reported as a failure. Check the area and the difference in brightness.`,
+                )
+              : flash.verdict === "review"
               ? tr(
                   `1 秒に ${flash.flashesPerSecond} 回の明滅が、${flash.areaPx} 平方ピクセルの範囲で起きています。閾値のあたりなので、面積と明るさの差を確認してください。`,
                   `An area of ${flash.areaPx} square pixels flashes ${flash.flashesPerSecond} times a second. This is near the threshold, so check the area and the difference in brightness.`,
