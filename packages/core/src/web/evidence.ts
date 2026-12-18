@@ -86,8 +86,8 @@ function guides(): Record<string, { question: string; failWhen: string; unsureWh
     "1.1.1": {
       question: tr("それぞれの画像の代替テキストは、画像が伝えている情報や役割を表していますか。", "Does each image's text alternative convey the information or function of the image?"),
       failWhen: tr(
-        "まず exposure を見る。exposed は支援技術に伝わる画像、decorative-by-author は作者が装飾の印を付けた画像 (alt が空、role が presentation か none で、aria-label や aria-labelledby の名前もないもの)、hidden は aria-hidden などで支援技術から隠された画像、unnamed-svg-canvas は名前のない svg か canvas である。exposed なら、name が画像の情報や役割を表しているかを見る。それ以外なら、画像が情報を伝えているかを見る。伝えていて、同じ情報がそばの文字にも、画像を含む部品の名前にもなければ不適合にする。伝えていない装飾の画像は不適合にしない。hidden の画像の name は null で、作者が書いた名前は unexposedName にある。この名前は支援技術に伝わらないので、名前が適切でも、それだけで適合にしない。exposed の画像では、代替テキストがファイル名や「画像」のような意味のない語である、内容と食い違っている、または装飾でない画像の代替テキストが空である場合に不適合にする。リンクやボタンの中の画像では、linkOrButton がその部品の名前で、linkOrButtonNameFrom が名前の出どころ (aria-labelledby、aria-label、text、image-alternative、title) である。部品に名前があり、その名前が画像の役割を伝えているなら、画像そのものの代替テキストが空でも、支援技術から隠されていても、不適合にしない。linkOrButton が「(名前なし)」のときは、部品にも画像にも名前がない。",
-        "Look at exposure first. exposed: the image reaches assistive technology. decorative-by-author: the author marked it as decoration (empty alt, or role presentation or none, with no name from aria-label or aria-labelledby). hidden: it is hidden from assistive technology, by aria-hidden for example. unnamed-svg-canvas: an svg or canvas without a name. For an exposed image, ask whether name conveys the information or function of the image. For any other image, ask whether the image conveys information. When it does, and neither the text beside it nor the name of the component that contains it gives the same information, it fails. A decorative image that conveys nothing does not fail. A hidden image has name null, and the name the author wrote is in unexposedName. That name does not reach assistive technology, so a fitting name alone does not make it pass. An exposed image fails when its text alternative is a file name or a meaningless word such as \"image\", contradicts the image, or is empty on an image that is not decorative. For an image inside a link or a button, linkOrButton is the accessible name of that component and linkOrButtonNameFrom says where the name comes from (aria-labelledby, aria-label, text, image-alternative or title). When the component has a name that conveys what the image is for, the image does not fail for having an empty text alternative of its own or for being hidden from assistive technology. When linkOrButton is \"(no accessible name)\", neither the component nor the image has a name.",
+        "まず exposure を見る。exposed は支援技術に伝わる画像、decorative-by-author は作者が装飾の印を付けた画像 (alt が空、role が presentation か none で、aria-label や aria-labelledby の名前もないもの。押せる画像ボタンの input type=image は、alt が空でも装飾にしない)、hidden は aria-hidden などで支援技術から隠された画像、unnamed-svg-canvas は名前のない svg か canvas である。exposed なら、name が画像の情報や役割を表しているかを見る。それ以外なら、画像が情報を伝えているかを見る。伝えていて、同じ情報がそばの文字にも、画像を含む部品の名前にもなければ不適合にする。伝えていない装飾の画像は不適合にしない。hidden の画像の name は null で、作者が書いた名前は unexposedName にある。この名前は支援技術に伝わらないので、名前が適切でも、それだけで適合にしない。exposed の画像では、代替テキストがファイル名や「画像」のような意味のない語である、内容と食い違っている、または装飾でない画像の代替テキストが空である場合に不適合にする。リンクやボタンの中の画像では、linkOrButton がその部品の名前で、linkOrButtonNameFrom が名前の出どころ (aria-labelledby、aria-label、text、image-alternative、title) である。部品に名前があり、その名前が画像の役割を伝えているなら、画像そのものの代替テキストが空でも、支援技術から隠されていても、不適合にしない。linkOrButton が「(名前なし)」のときは、部品にも画像にも名前がない。",
+        "Look at exposure first. exposed: the image reaches assistive technology. decorative-by-author: the author marked it as decoration (empty alt, or role presentation or none, with no name from aria-label or aria-labelledby). An image button (input type=image) is a control and is never decorative, even with an empty alt. hidden: it is hidden from assistive technology, by aria-hidden for example. unnamed-svg-canvas: an svg or canvas without a name. For an exposed image, ask whether name conveys the information or function of the image. For any other image, ask whether the image conveys information. When it does, and neither the text beside it nor the name of the component that contains it gives the same information, it fails. A decorative image that conveys nothing does not fail. A hidden image has name null, and the name the author wrote is in unexposedName. That name does not reach assistive technology, so a fitting name alone does not make it pass. An exposed image fails when its text alternative is a file name or a meaningless word such as \"image\", contradicts the image, or is empty on an image that is not decorative. For an image inside a link or a button, linkOrButton is the accessible name of that component and linkOrButtonNameFrom says where the name comes from (aria-labelledby, aria-label, text, image-alternative or title). When the component has a name that conveys what the image is for, the image does not fail for having an empty text alternative of its own or for being hidden from assistive technology. When linkOrButton is \"(no accessible name)\", neither the component nor the image has a name.",
       ),
       unsureWhen: tr(
         "画像の中身を自分の目で確かめられないまま、代替テキストだけを見て決めようとしている。または、imagesTruncated が true で images にない画像があり (全体は imagesTotal 個)、その画像をスクリーンショットでも確かめられない。",
@@ -708,7 +708,7 @@ export async function collectEvidence(options: EvidenceOptions): Promise<Evidenc
           Array.from(document.querySelectorAll<HTMLElement>('button, [role="button"], input[type="button"], input[type="range"], [role="slider"], a[href]'))
             .filter((el) => window.__kikori.isVisible(el))
             .slice(0, 15)
-            .map((el) => ({ selector: window.__kikori.selector(el), name: (el.getAttribute("aria-label") || el.textContent || (el as HTMLInputElement).value || el.getAttribute("title") || "").replace(/\s+/g, " ").trim().slice(0, 60) })),
+            .map((el) => ({ selector: window.__kikori.selector(el), name: (el.getAttribute("aria-label")?.trim() || el.textContent?.trim() || (el as HTMLInputElement).value || el.getAttribute("title") || "").replace(/\s+/g, " ").trim().slice(0, 60) })),
         )
       : [];
 
@@ -1196,19 +1196,56 @@ function collectRaw(language: "ja" | "en") {
   const NO_CONTENT = ["SCRIPT", "STYLE", "NOSCRIPT", "TEMPLATE"];
   const isImage = (el: Element): boolean => ["IMG", "SVG", "CANVAS"].includes(el.tagName.toUpperCase()) || el.getAttribute("role") === "img" || (el instanceof HTMLInputElement && el.type === "image");
   /**
-   * aria-labelledby などが指す要素の文字。指された要素の中の画像は、その代替テキストに置き換える。
-   * 指された要素は、表示されていなくても名前になる。指された先からさらに参照をたどることはしない。
+   * 疑似要素 (::before、::after) の content が足す文字。accname 1.2 は、CSS で足した文字も名前に含める。
+   * - 文字列だけを読む。counter() や attr()、url() の画像のような関数の値は、取り除いてから読む。
+   * - 代替の文字 (content: "★" / "お気に入り") があれば、そちらを使う。空の代替は、何も足さない。
+   * - 私用領域の文字は、アイコンの字形に使われ、読み上げても意味を持たないので除く。
    */
-  const referencedText = (el: Element, attribute: string): string =>
+  const generatedText = (style: CSSStyleDeclaration): string => {
+    const value = style.content;
+    if (!value || value === "none" || value === "normal" || style.display === "none") return "";
+    const bare = value.replace(/[a-z-]+\((?:[^()"]|"(?:[^"\\]|\\.)*")*\)/gi, "");
+    const strings = (part: string): string[] => Array.from(part.matchAll(/"((?:[^"\\]|\\.)*)"/g), (match) => match[1]!.replace(/\\(.)/g, "$1"));
+    // 引用符の外にある / で、内容と代替の文字を分ける。
+    let quoted = false;
+    let slash = -1;
+    for (let i = 0; i < bare.length; i++) {
+      const char = bare[i]!;
+      if (char === "\\") i++;
+      else if (char === '"') quoted = !quoted;
+      else if (char === "/" && !quoted) slash = i;
+    }
+    const text = (slash >= 0 ? strings(bare.slice(slash + 1)) : strings(bare)).join("");
+    return text.replace(/[\uE000-\uF8FF\u{F0000}-\u{FFFFD}\u{100000}-\u{10FFFD}]/gu, "");
+  };
+  /**
+   * aria-labelledby や aria-describedby が指す 1 つの要素の文字。accname 1.2 の名前の求め方に、おおよそ従う。
+   * - 指された要素が画像なら、その代替テキスト。空白だけでない aria-label があれば、それを使う。
+   * - 中身は、::before と ::after の content を含め、画像はその代替テキストに置き換える。
+   * - 指された要素そのものが隠れていれば (表示されていない、visibility が visible でない、aria-hidden)、中身をすべて使う。
+   *   見えている要素なら、中の隠れた部分 (display: none、visibility: hidden、aria-hidden) は除く。
+   * 指された先からさらに参照をたどることはしない。
+   */
+  const referencedNodeText = (target: Element, max = 80): string => {
+    if (isImage(target)) return imageName(target, false);
+    const label = clean(target.getAttribute("aria-label"), max);
+    if (label) return label;
+    const hidden =
+      target.closest("[aria-hidden='true']") !== null ||
+      (typeof target.checkVisibility === "function" ? !target.checkVisibility({ visibilityProperty: true }) : target.getClientRects().length === 0);
+    return contentText(target, { evenHidden: hidden, forAssistiveTech: !hidden, followReferences: false, forName: true, max });
+  };
+  /** aria-labelledby などが指す要素の文字を、指された順につなげたもの。 */
+  const referencedText = (el: Element, attribute: string, max = 80): string =>
     clean(
       (el.getAttribute(attribute) ?? "")
         .split(/\s+/)
         .map((id) => {
           const target = id ? document.getElementById(id) : null;
-          if (!target) return "";
-          return isImage(target) ? imageName(target, false) : contentText(target, { evenHidden: true, followReferences: false });
+          return target ? referencedNodeText(target, max) : "";
         })
         .join(" "),
+      max,
     );
   /** 画像の、支援技術に伝わる名前の、おおよその見積もり。優先順位は、参照先、aria-label、alt、svg の title、title 属性。 */
   const imageName = (el: Element, followReferences = true): string =>
@@ -1236,14 +1273,26 @@ function collectRaw(language: "ja" | "en") {
    * - shownOnly: 文字や画像が画面に見えているものだけを集める。
    * - evenHidden: true なら、表示されていない部分も集める。ほかの要素から名前として参照された要素に使う。
    * - followReferences: false なら、中の画像の aria-labelledby をたどらない。
+   * - max: 返す文字数の上限。既定は 80 字。
+   * - forName: true なら、名前を求めるときの扱いにする (accname 1.2)。::before と ::after の content を含め、
+   *   中にある選択肢の一覧は選んだ項目の文字、入力欄はその値に置き換える。
    * count を渡すと、中にあった画像の数と、そのうち文字を足さなかった画像の数を入れる。
    */
   const contentText = (
     root: Element,
-    options: { images?: boolean; forAssistiveTech?: boolean; shownOnly?: (el: Element) => boolean; evenHidden?: boolean; followReferences?: boolean } = {},
+    options: { images?: boolean; forAssistiveTech?: boolean; shownOnly?: (el: Element) => boolean; evenHidden?: boolean; followReferences?: boolean; forName?: boolean; max?: number } = {},
     count?: { images: number; withoutTextAlternative: number },
   ): string => {
     const parts: string[] = [];
+    /** 疑似要素の文字。inline でない疑似要素は、前後の文字とつながらないようにする。 */
+    const pushGenerated = (el: Element, which: "::before" | "::after"): void => {
+      if (!options.forName || (options.shownOnly && !options.shownOnly(el))) return;
+      const style = getComputedStyle(el, which);
+      if (!options.evenHidden && style.visibility !== "visible") return;
+      const text = generatedText(style);
+      if (!text) return;
+      parts.push(style.display.startsWith("inline") ? text : ` ${text} `);
+    };
     // visibility は子が上書きできる。そのため、部分木を丸ごと外すのは display: none のときだけにして、visibility は文字と画像ごとに見る。
     const invisible = (el: Element): boolean => !options.evenHidden && getComputedStyle(el).visibility !== "visible";
     const visit = (node: Node, insideHidden: boolean): void => {
@@ -1258,6 +1307,12 @@ function collectRaw(language: "ja" | "en") {
       if (options.forAssistiveTech && hiddenFromAssistiveTech) return;
       const style = getComputedStyle(node);
       if (style.display === "none" && !options.evenHidden) return;
+      // 名前を求めるときは、中の入力欄を、その値に置き換える (accname 1.2 の embedded control)。
+      if (options.forName && (node instanceof HTMLSelectElement || node instanceof HTMLTextAreaElement || node instanceof HTMLInputElement)) {
+        if (node instanceof HTMLSelectElement) parts.push(` ${Array.from(node.selectedOptions, (option) => option.text).join(" ")} `);
+        else if (node instanceof HTMLTextAreaElement || !["hidden", "checkbox", "radio", "file", "image", "submit", "reset", "button", "color"].includes(node.type)) parts.push(` ${node.value} `);
+        return;
+      }
       if (isImage(node)) {
         if (invisible(node)) return;
         if (options.images === false || (options.shownOnly && !options.shownOnly(node))) return;
@@ -1275,12 +1330,16 @@ function collectRaw(language: "ja" | "en") {
       // 改行と、インラインでない要素の前後では、文字がつながらないようにする。
       const breaks = node.tagName === "BR" || !/^(inline|contents)/.test(style.display);
       if (breaks) parts.push(" ");
+      pushGenerated(node, "::before");
       for (const child of node.childNodes) visit(child, hiddenFromAssistiveTech);
+      pushGenerated(node, "::after");
       if (breaks) parts.push(" ");
     };
     const rootHidden = !options.evenHidden && root.closest("[aria-hidden='true']") !== null;
+    if (!(options.forAssistiveTech && rootHidden)) pushGenerated(root, "::before");
     for (const child of root.childNodes) visit(child, rootHidden);
-    return clean(parts.join(""));
+    if (!(options.forAssistiveTech && rootHidden)) pushGenerated(root, "::after");
+    return clean(parts.join(""), options.max);
   };
   /**
    * リンクやボタンの、支援技術に伝わる名前の、おおよその見積もりと、その出どころ。
@@ -1296,8 +1355,8 @@ function collectRaw(language: "ja" | "en") {
       const own = imageName(control, false);
       return own ? { name: own, from: "image-alternative" } : null;
     }
-    const content = contentText(control, { forAssistiveTech: true });
-    if (content) return { name: content, from: contentText(control, { forAssistiveTech: true, images: false }) ? "text" : "image-alternative" };
+    const content = contentText(control, { forAssistiveTech: true, forName: true });
+    if (content) return { name: content, from: contentText(control, { forAssistiveTech: true, images: false, forName: true }) ? "text" : "image-alternative" };
     const title = clean(control.getAttribute("title"));
     return title ? { name: title, from: "title" } : null;
   };
@@ -1325,7 +1384,9 @@ function collectRaw(language: "ja" | "en") {
       const tag = el.tagName.toLowerCase();
       // alt が空でも、role が presentation や none でも、aria-label や aria-labelledby で名前を付けた画像は、装飾にならない。
       // WAI-ARIA 1.2 の「Presentational Roles Conflict Resolution」により、ブラウザはグローバルな ARIA 属性のある要素を、装飾として扱わないため。
-      const decorative = !namedByAria(el) && (role === "presentation" || role === "none" || el.getAttribute("alt") === "");
+      // 画像ボタン (input type=image) は部品なので、alt が空でも装飾にならない。名前のない部品として扱う (ACT 59796f)。
+      // フォーカスを受ける部品の role の presentation や none も、WAI-ARIA 1.2 により効かない。
+      const decorative = !(el instanceof HTMLInputElement) && !namedByAria(el) && (role === "presentation" || role === "none" || el.getAttribute("alt") === "");
       const exposure =
         el.closest("[aria-hidden='true']") !== null
           ? "hidden"
@@ -1512,10 +1573,8 @@ function collectRaw(language: "ja" | "en") {
       if (value && inPageLanguage(el)) namesInPageLanguage.push(value);
     }
     // ほかの要素から取った名前は、名前が付く側の要素の言語で読まれる。
-    for (const id of (el.getAttribute("aria-labelledby") ?? "").split(/\s+/)) {
-      const target = id ? document.getElementById(id) : null;
-      if (target && clean(target.textContent) && inPageLanguage(el)) namesInPageLanguage.push(clean(target.textContent));
-    }
+    const fromReferences = inPageLanguage(el) ? referencedText(el, "aria-labelledby") : "";
+    if (fromReferences) namesInPageLanguage.push(fromReferences);
   }
   const referenced = new Set<Element>();
   for (const el of document.body.querySelectorAll("[aria-labelledby], [aria-describedby], [aria-errormessage]")) {
@@ -1643,7 +1702,7 @@ function collectRaw(language: "ja" | "en") {
       ...(GENERIC.test(name) || name === "" ? { generic: true } : {}),
       // リンクの文言と同じなら、文脈は何も足していない。
       context: context && context !== name ? context : null,
-      describedBy: clean((a.getAttribute("aria-describedby") ?? "").split(/\s+/).map((id) => document.getElementById(id)?.textContent ?? "").join(" ")) || null,
+      describedBy: referencedText(a, "aria-describedby") || null,
       // 入れ子のリストでは、親のリスト項目も文脈になる。
       parentListItem: clean(Array.from(a.closest("li")?.parentElement?.closest("li")?.childNodes ?? []).filter((n) => n.nodeType === Node.TEXT_NODE || !(n as Element).matches?.("ul, ol")).map((n) => n.textContent ?? "").join(" "), 120) || null,
       // 表のセルの中では、同じ行と同じ列の見出しセルも文脈になる。
@@ -1709,7 +1768,7 @@ function collectRaw(language: "ja" | "en") {
     .slice(0, LABEL_CAP)
     .map((field) => {
       const sources = (field.getAttribute("aria-labelledby") ?? "").split(/\s+/).map((id) => (id ? document.getElementById(id) : null)).filter((el): el is HTMLElement => el !== null);
-      const fromSources = clean(sources.map((el) => el.textContent ?? "").join(" "));
+      const fromSources = referencedText(field, "aria-labelledby");
       // 画像だけのラベルもある。画像を含む label 要素は、画像の代替テキストをラベルの文字に含める。
       const first = field.labels?.[0];
       const pictured = !fromSources && first && Array.from(first.querySelectorAll("img, svg, canvas, [role='img']")).length > 0 ? first : null;
@@ -1825,7 +1884,7 @@ function collectRaw(language: "ja" | "en") {
     const labelElements = native ? Array.from(field.labels ?? []) : [];
     const fromContent = !native && NAME_FROM_CONTENT.includes(role ?? "");
     const candidates: [string, string][] = [
-      ["aria-labelledby", clean(sources.map((node) => ownLabelText(node)).join(" "))],
+      ["aria-labelledby", referencedText(el, "aria-labelledby")],
       ["aria-label", clean(el.getAttribute("aria-label"))],
       ["label", clean(labelElements.map((label) => ownLabelText(label)).join(" "))],
       ["content", fromContent ? ownLabelText(el) : ""],
@@ -1842,7 +1901,7 @@ function collectRaw(language: "ja" | "en") {
     const groupLabel =
       clean(group?.textContent) ||
       clean(groupBox?.getAttribute("aria-label")) ||
-      clean((groupBox?.getAttribute("aria-labelledby") ?? "").split(/\s+/).map((id) => (id ? document.getElementById(id)?.textContent ?? "" : "")).join(" "));
+      (groupBox ? referencedText(groupBox, "aria-labelledby") : "");
     const select = el instanceof HTMLSelectElement ? el : null;
     return {
       selector: kikori.selector(el),
@@ -1877,7 +1936,7 @@ function collectRaw(language: "ja" | "en") {
     }
     if (el.getAttribute("aria-required") === "true") constraints.required = true;
     return {
-      describedBy: clean((el.getAttribute("aria-describedby") ?? "").split(/\s+/).map((id) => (id ? document.getElementById(id)?.textContent ?? "" : "")).join(" "), 200) || null,
+      describedBy: referencedText(el, "aria-describedby", 200) || null,
       title: el.getAttribute("title"),
       constraints,
     };
@@ -1902,7 +1961,7 @@ function collectRaw(language: "ja" | "en") {
     fieldElements.length === 0
       ? []
       : visible<HTMLElement>("a[href], button, [role='button'], summary", 400)
-          .map((el) => ({ selector: kikori.selector(el), name: clean(el.getAttribute("aria-label") ?? el.innerText), href: el.getAttribute("href") }))
+          .map((el) => ({ selector: kikori.selector(el), name: clean(el.getAttribute("aria-label")) || clean(el.innerText), href: el.getAttribute("href") }))
           .filter((item) => HELP.test(item.name) || HELP.test(item.href ?? ""))
           .slice(0, 10);
 
@@ -1947,7 +2006,7 @@ function collectRaw(language: "ja" | "en") {
         ownText: clean(Array.from(el.querySelectorAll<HTMLElement>("*")).concat(el).flatMap((node) => (node.closest("[lang]") === el ? Array.from(node.childNodes).filter((n) => n.nodeType === Node.TEXT_NODE).map((n) => n.textContent ?? "") : [])).join(" "), 160),
         names: Array.from(el.querySelectorAll("[alt], [aria-label], [aria-labelledby]"))
           .filter((node) => node.closest("[lang]") === el)
-          .map((node) => clean((node.getAttribute("aria-labelledby") ?? "").split(/\s+/).map((id) => document.getElementById(id)?.textContent ?? "").join(" ")) || clean(node.getAttribute("aria-label") ?? node.getAttribute("alt")))
+          .map((node) => referencedText(node, "aria-labelledby") || clean(node.getAttribute("aria-label")) || clean(node.getAttribute("alt")))
           .filter(Boolean)
           .slice(0, 5),
         ...(kikori.isVisible(el) ? {} : { hiddenButReferenced: true }),
@@ -1966,7 +2025,7 @@ function collectRaw(language: "ja" | "en") {
           .split(/\s+/)
           .map((id) => (id ? document.getElementById(id) : null))
           .filter((target): target is HTMLElement => target !== null)
-          .map((target) => ({ from, selector: kikori.selector(target), text: clean(target.textContent, 160), visible: kikori.isVisible(target) })),
+          .map((target) => ({ from, selector: kikori.selector(target), text: referencedNodeText(target, 160), visible: kikori.isVisible(target) })),
       );
       const field = el as HTMLInputElement;
       return {
