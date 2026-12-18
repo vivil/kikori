@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Autofocused button with a focus-visible indicator</title>
+<style>
+  :focus { outline: none; }
+  :focus-visible { outline: 3px solid #000; outline-offset: 2px; }
+</style>
+</head>
+<body>
+<!-- Every control shows an indicator through :focus-visible, the autofocused button included. -->
+<header><a href="#one" id="h1">Header link 1</a></header>
+<main><button id="start" type="button" autofocus>Start</button> <button id="later" type="button">Later</button></main>
+</body>
+</html>

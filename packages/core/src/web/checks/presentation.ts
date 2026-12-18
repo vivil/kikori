@@ -35,8 +35,9 @@ interface SmallTarget extends ElementInfo {
    * user-agent-control: 作成者が大きさを変えていない、ブラウザ標準の部品。
    * equivalent: 同じ機能とみられる、大きさを満たす部品がページの別の場所にある。
    * inline-neighbour: 2.5.8 で、間隔が足りない相手が、文章の中のリンクだけ。
+   * clipped: 要素の箱は基準を満たすが、祖先の overflow: hidden か clip に切り取られて、見えている部分が足りない。
    */
-  doubt?: "user-agent-control" | "equivalent" | "inline-neighbour";
+  doubt?: "user-agent-control" | "equivalent" | "inline-neighbour" | "clipped";
   /** doubt が equivalent のとき、同じ機能とみられる部品のセレクタ */
   equivalent?: string;
   /** doubt が inline-neighbour のとき、近くにある文章の中のリンクのセレクタ */
@@ -728,7 +729,12 @@ function targetException(sc: Finding["sc"], target: SmallTarget, need: number): 
           `押せる範囲が ${size} で、${need} × ${need}px に届きません。ただし、ブラウザ標準の部品で、作成者が大きさを変えた形跡がありません。この場合は達成基準の例外 (ユーザーエージェントによる制御) にあたるので、大きさを変えていないことを確認してください。`,
           `The target is ${size}, smaller than ${need} × ${need}px. It is a control of the browser, though, and nothing shows that the author changed its size. That is an exception of the criterion (user agent control), so check that its size is not modified.`,
         )
-      : target.doubt === "inline-neighbour"
+      : target.doubt === "clipped"
+        ? tr(
+            `見えている押せる範囲が ${size} で、${need} × ${need}px に届きません。要素の箱は届いていますが、祖先の overflow: hidden か clip に切り取られています。隠れた部分は押せません。隠れた部分がスクロールや操作で見えるようになるか、見えている部分だけで押すことになるかを確認してください。`,
+            `The visible part of the target is ${size}, smaller than ${need} × ${need}px. Its box is large enough, but an ancestor with overflow: hidden or clip cuts it off, and the hidden part cannot be pointed at. Check whether the hidden part comes into view by scrolling or another action, or whether users have only the visible part to press.`,
+          )
+        : target.doubt === "inline-neighbour"
         ? tr(
             `押せる範囲が ${size} で、${need} × ${need}px に届きません。中心に置いた直径 ${need}px の円が、文章の中のリンク (${target.neighbour ?? "不明"}) に重なります。ほかのターゲットとの間隔は足りています。文章の中のリンクを、間隔を測る相手に数えるかは、達成基準の書き方から決めきれません。押し間違えのおそれがないか確認してください。`,
             `The target is ${size}, smaller than ${need} × ${need}px. A circle of ${need}px diameter centred on it overlaps a link inside a sentence (${target.neighbour ?? "unknown"}). It is spaced well enough from other targets. Whether a link inside a sentence counts as a neighbour for the spacing exception cannot be settled from the wording of the criterion, so check that the two are not easily mistaken for each other.`,
@@ -774,6 +780,8 @@ function collectStatic(minTarget: number): StaticReport {
    * この要素自身の文字も操作部品の中の文字なので、答えは行を作る祖先ごとに決まる。祖先ごとに 1 度だけ調べる。
    */
   const looseText = new Map<Element, boolean>();
+  /** 行を作る祖先ごとに、見つけた文章の文字。行の高さを測るのに使う。 */
+  const looseNodes = new Map<Element, Node>();
   const inSentence = (el: Element): boolean => {
     const box = lineBox(el);
     if (!box) return false;
@@ -790,6 +798,7 @@ function collectStatic(minTarget: number): StaticReport {
       // 入れ子のブロック (別の段落など) の中の文字は、同じ行の並びに入らない。
       if ((flowsInLine(parent) ? lineBox(parent) : parent) !== box) continue;
       found = true;
+      looseNodes.set(box, node);
     }
     looseText.set(box, found);
     return found;
@@ -1001,6 +1010,64 @@ function collectStatic(minTarget: number): StaticReport {
   const topReachable = verticalFlow && (flow.writingMode === "sideways-lr") !== (flow.direction === "rtl");
   const offDocument = (rect: DOMRect): boolean => (!leftReachable && rect.right + window.scrollX <= 0) || (!topReachable && rect.bottom + window.scrollY <= 0);
 
+  /** 包含ブロックを作るか。transform などを持つ要素は、絶対配置と固定配置の両方の包含ブロックになる。 */
+  const holdsFixed = (style: CSSStyleDeclaration): boolean =>
+    style.transform !== "none" ||
+    style.perspective !== "none" ||
+    style.filter !== "none" ||
+    (style.backdropFilter ?? "none") !== "none" ||
+    /paint|layout|strict|content/.test(style.contain) ||
+    /transform|perspective|filter/.test(style.willChange);
+  /**
+   * 祖先の overflow: hidden か clip に切り取られずに残る部分。1px 以下しか残らなければ null。
+   * 祖先の外にはみ出した部分は描かれず、ポインターも届かないので、押せる範囲に入らない (Understanding 2.5.8 は、押せる範囲を測る)。
+   * スライドを overflow: hidden のトラックに並べるカルーセルで、見えていないスライドのリンクがこれにあたる。
+   * - 切り取るのは、その向きの overflow が hidden か clip の祖先の、padding の箱。
+   * - 絶対配置の要素は、包含ブロックの外側の祖先にだけ切り取られる。固定配置の要素も同じで、transform などがなければビューポートが包含ブロックになる。
+   * - auto か scroll の祖先の中は、スクロールすれば届くので、その向きでは、そこから外側の祖先で切り取らない。
+   * - html の overflow は、ビューポートに移る。html が visible なら、body の overflow もビューポートに移るので、どちらでも切り取らない。
+   * 見落とした包含ブロックがあれば、切り取らずに数える。これは変更の前と同じ扱いになる。
+   */
+  const rootOverflowVisible = (() => {
+    const root = getComputedStyle(document.documentElement);
+    return root.overflowX === "visible" && root.overflowY === "visible";
+  })();
+  const visiblePart = (node: Element, rect: DOMRect): DOMRect | null => {
+    let { left, top, right, bottom } = rect;
+    let clipX = true;
+    let clipY = true;
+    let position = getComputedStyle(node).position;
+    for (let cur = node.parentElement; cur && (clipX || clipY); cur = cur.parentElement) {
+      if (cur === document.documentElement || (cur === document.body && rootOverflowVisible)) break;
+      const style = getComputedStyle(cur);
+      // 絶対配置と固定配置の要素は、包含ブロックに着くまで、間の祖先に切り取られない。
+      if (position === "absolute" && style.position === "static" && !holdsFixed(style)) continue;
+      if (position === "fixed" && !holdsFixed(style)) continue;
+      position = style.position;
+      if (style.display === "inline" || style.display === "contents") continue;
+      const box = cur.getBoundingClientRect();
+      // padding の箱は、枠の内側。拡大や縮小のかかった祖先では、枠の太さも同じ割合で変わる。
+      // offsetWidth と offsetHeight は整数に丸めた値なので、端数のある大きさの箱では比が 1 から少しずれる。そのずれは拡大とみなさない。
+      const html = cur instanceof HTMLElement ? cur : null;
+      const scaleOf = (rendered: number, layout: number | undefined): number => {
+        const scale = layout ? rendered / layout : 1;
+        return Math.abs(scale - 1) < 0.02 ? 1 : scale;
+      };
+      const scaleX = scaleOf(box.width, html?.offsetWidth);
+      const scaleY = scaleOf(box.height, html?.offsetHeight);
+      if (clipX && isClippingValue(style.overflowX)) {
+        left = Math.max(left, box.left + parseFloat(style.borderLeftWidth) * scaleX);
+        right = Math.min(right, box.right - parseFloat(style.borderRightWidth) * scaleX);
+      } else if (style.overflowX === "auto" || style.overflowX === "scroll") clipX = false;
+      if (clipY && isClippingValue(style.overflowY)) {
+        top = Math.max(top, box.top + parseFloat(style.borderTopWidth) * scaleY);
+        bottom = Math.min(bottom, box.bottom - parseFloat(style.borderBottomWidth) * scaleY);
+      } else if (style.overflowY === "auto" || style.overflowY === "scroll") clipY = false;
+      if (right - left <= 1 || bottom - top <= 1) return null;
+    }
+    return left === rect.left && top === rect.top && right === rect.right && bottom === rect.bottom ? rect : new DOMRect(left, top, right - left, bottom - top);
+  };
+
   const occupied = (node: Element): DOMRect | null => {
     const rect = node.getBoundingClientRect();
     if (rect.width <= 1 || rect.height <= 1) return null;
@@ -1008,14 +1075,50 @@ function collectStatic(minTarget: number): StaticReport {
     if (getComputedStyle(node).visibility !== "visible") return null;
     if (typeof node.checkVisibility === "function" && !node.checkVisibility({ visibilityProperty: true })) return null;
     if (offDocument(rect)) return null;
-    return rect;
+    return visiblePart(node, rect);
   };
 
-  /** 画面上の操作部品。inline は文章の中に置かれたもの (Inline の例外にあたる)。文書の順に並ぶ。 */
-  const targets: { el: Element; rect: DOMRect; inline: boolean }[] = [];
+  /**
+   * Inline の例外にあたるか。Understanding 2.5.8 は、文章の中にあるか、大きさが文章の行の高さで決まるものを Inline とし、display の値は問わない。
+   * そこで、文章の中のリンクは、inline に加えて、inline-block、inline-flex、inline-grid のものも例外にあたる (脚注の参照番号、アイコンを添えたリンクなど)。
+   * リンクに限るのは、標準のボタンや入力欄がもとから inline-block で、ラベルの文字の隣に置いたチェックボックスや、項目の隣の削除ボタンまで、文章の中とみなさないため。
+   * また、inline 以外のものは、行の高さに収まるときだけにする。上下の padding で行より高くしたタグなどは、行の高さに縛られず、作成者が大きさを決めているので、これまでどおり測る。
+   * 行の高さは、行を作る祖先の line-height で、端数のずれに 1px の余裕をみる。normal は書体によって変わるので、文字の大きさの 1.2 倍と、同じ行の並びにある文章の文字の高さの、大きいほうにする。
+   * 描かれた行の高さと比べないのは、高い inline-block がその行を自分で高くするため。縦書きでは、行の高さは横の幅にあたる。
+   */
+  const INLINE_LEVEL = /^inline-(block|flex|grid)$/;
+  const LINK = 'a[href], [role="link"]';
+  const inLine = (el: Element, rect: DOMRect): boolean => {
+    const display = getComputedStyle(el).display;
+    if (display === "inline") return inSentence(el);
+    if (!INLINE_LEVEL.test(display) || !el.matches(LINK) || !inSentence(el)) return false;
+    const box = lineBox(el);
+    if (!box) return false;
+    const style = getComputedStyle(box);
+    const vertical = style.writingMode.startsWith("vertical") || style.writingMode.startsWith("sideways");
+    let lineHeight = parseFloat(style.lineHeight);
+    if (style.lineHeight === "normal") {
+      lineHeight = parseFloat(style.fontSize) * 1.2;
+      const text = looseNodes.get(box);
+      if (text) {
+        const range = document.createRange();
+        range.selectNodeContents(text);
+        for (const part of range.getClientRects()) lineHeight = Math.max(lineHeight, vertical ? part.width : part.height);
+      }
+    }
+    if (!lineHeight) return false;
+    return (vertical ? rect.width : rect.height) <= lineHeight + 1;
+  };
+
+  /**
+   * 画面上の操作部品。文書の順に並ぶ。rect は押せる範囲 (祖先に切り取られずに見えている部分)。
+   * whole は切り取る前の大きさ。inline は文章の中に置かれたもの (Inline の例外にあたる)。
+   */
+  const targets: { el: Element; rect: DOMRect; whole: DOMRect; inline: boolean }[] = [];
   for (const el of document.querySelectorAll(INTERACTIVE)) {
     if ((el as HTMLInputElement).disabled || el.closest("[inert], [aria-hidden='true']")) continue;
     let rect: DOMRect | null;
+    let whole: DOMRect;
     // ラベルと結び付いた入力欄は、ラベルも押せる範囲に含まれる。入力欄とラベルのうち、場所を占めているものだけをまとめる。
     const label = (el as HTMLInputElement).labels?.[0];
     if (label) {
@@ -1024,15 +1127,18 @@ function collectStatic(minTarget: number): StaticReport {
       const left = Math.min(...parts.map((part) => part.left));
       const top = Math.min(...parts.map((part) => part.top));
       rect = new DOMRect(left, top, Math.max(...parts.map((part) => part.right)) - left, Math.max(...parts.map((part) => part.bottom)) - top);
+      whole = rect;
     } else if (!kikori.isVisible(el) || clippedAway(el)) {
       continue;
     } else {
-      rect = el.getBoundingClientRect();
-      if (offDocument(rect)) continue;
+      whole = el.getBoundingClientRect();
+      if (offDocument(whole)) continue;
+      rect = visiblePart(el, whole);
+      if (!rect) continue;
     }
     if (rect.width <= 0 || rect.height <= 0) continue;
     // 文章の中に置かれたリンクは、達成基準の例外にあたる。
-    targets.push({ el, rect, inline: getComputedStyle(el).display === "inline" && inSentence(el) });
+    targets.push({ el, rect, whole, inline: inLine(el, whole) });
   }
   /** 間隔を確かめる対象。文章の中のリンクは含めない。 */
   const placed = targets.filter(({ inline }) => !inline);
@@ -1055,7 +1161,7 @@ function collectStatic(minTarget: number): StaticReport {
   // 文章の中のリンクを相手に数えるかは、解説の書き方からは決めきれないので、その相手だけで間隔が足りないものは要確認にする。
   const inlineFragments = targets
     .filter(({ inline }) => inline)
-    .map(({ el }) => ({ el, rects: [...el.getClientRects()].filter((rect) => rect.width > 0 && rect.height > 0) }));
+    .map(({ el }) => ({ el, rects: [...el.getClientRects()].filter((rect) => rect.width > 0 && rect.height > 0).flatMap((rect) => visiblePart(el, rect) ?? []) }));
   /** 文章の中のリンクとだけ間隔が足りないターゲットと、そのリンク */
   const inlineNeighbours = new Map<Element, Element>();
   const crowded = undersized.filter((target) => {
@@ -1124,16 +1230,22 @@ function collectStatic(minTarget: number): StaticReport {
     return other ? { doubt: "equivalent", equivalent: kikori.selector(other) } : undefined;
   };
 
+  /**
+   * 見えている部分は足りないが、切り取る前の箱は基準を満たすもの。切り取りの判定は CSS の規則の一部 (overflow-clip-margin など) を見ていないし、
+   * 隠れた部分はスクロールや操作で見えるようになるかもしれないので、不適合とは言い切らずに要確認にする。
+   */
+  const clipped = (whole: DOMRect, need: number): Pick<SmallTarget, "doubt"> | undefined => (whole.width >= need && whole.height >= need ? { doubt: "clipped" } : undefined);
   const smallTargets: SmallTarget[] = [];
   const crowdedTargets: SmallTarget[] = [];
   // 例外を調べる間だけ、比べるための入れ物がページにある。途中で失敗しても、finally で必ず外す。
   try {
-    for (const { el, rect } of smallCandidates) {
-      smallTargets.push({ ...kikori.describe(el), width: Math.round(rect.width), height: Math.round(rect.height), ...exception(el, rect, minTarget, false) });
+    for (const { el, rect, whole } of smallCandidates) {
+      const doubt = exception(el, rect, minTarget, false) ?? clipped(whole, minTarget);
+      smallTargets.push({ ...kikori.describe(el), width: Math.round(rect.width), height: Math.round(rect.height), ...doubt });
     }
-    for (const { el, rect } of crowded) {
+    for (const { el, rect, whole } of crowded) {
       const neighbour = inlineNeighbours.get(el);
-      const doubt = exception(el, rect, MIN, true) ?? (neighbour ? { doubt: "inline-neighbour" as const, neighbour: kikori.selector(neighbour) } : undefined);
+      const doubt = exception(el, rect, MIN, true) ?? clipped(whole, MIN) ?? (neighbour ? { doubt: "inline-neighbour" as const, neighbour: kikori.selector(neighbour) } : undefined);
       crowdedTargets.push({ ...kikori.describe(el), width: Math.round(rect.width), height: Math.round(rect.height), ...doubt });
     }
   } finally {

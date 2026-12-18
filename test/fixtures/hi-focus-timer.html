@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Field focused by a timer after load</title>
+<style>
+  .bad:focus { outline: none; }
+  .good:focus { outline: 3px solid #000; outline-offset: 2px; }
+</style>
+</head>
+<body>
+<!-- A timer focuses the search field shortly after load. The header link before it has no focus indicator. -->
+<header><a class="bad" href="#one" id="h1">Header link 1</a></header>
+<main><input class="good" id="q" aria-label="Search"> <button class="good" id="go" type="button">Go</button></main>
+<script>setTimeout(() => document.getElementById("q").focus(), 150);</script>
+</body>
+</html>

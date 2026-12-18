@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Autofocused button without a focus indicator</title>
+<style>
+  .bad:focus { outline: none; }
+  .good:focus { outline: 3px solid #000; outline-offset: 2px; }
+  button { margin: 0 1rem; }
+</style>
+</head>
+<body>
+<!-- The autofocused button has no focus indicator. The buttons after it do. The margins keep each outline off the next button. -->
+<main>
+  <button class="bad" id="bad" type="button" autofocus>Autofocused, no indicator</button>
+  <button class="good" id="g1" type="button">Good 1</button>
+  <button class="good" id="g2" type="button">Good 2</button>
+</main>
+</body>
+</html>

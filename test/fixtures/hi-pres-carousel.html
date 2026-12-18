@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Carousel and clipped targets</title>
+<style>
+  html, body { height: 100%; margin: 0; }
+  body { overflow: hidden; font: 16px/1.5 sans-serif; }
+  .frame { height: 100%; overflow: hidden; }
+  .page { height: 100%; overflow-y: auto; }
+  section { position: relative; margin: 0 16px 80px; }
+  /* A: a carousel. The track shows 400px of a 1200px strip and hides slides 2 and 3. */
+  .carousel { height: 60px; }
+  .track { overflow: hidden; width: 400px; height: 60px; }
+  .slides { display: flex; width: 1200px; }
+  .slide { width: 400px; flex: none; display: flex; gap: 2px; }
+  .slide a { display: inline-block; width: 20px; height: 20px; }
+  .slide a.big { width: 60px; height: 40px; }
+  #next { position: absolute; left: 404px; top: 0; width: 20px; height: 20px; padding: 0; }
+  /* B: a visible pair of small buttons side by side. */
+  .pair button { width: 16px; height: 16px; padding: 0; margin: 0; border: 0; vertical-align: top; }
+  /* C: absolutely positioned links escape a static overflow: hidden box, which is not their containing block. */
+  .escape { height: 100px; }
+  .escape .box { overflow: hidden; width: 200px; height: 30px; }
+  .escape a { position: absolute; top: 60px; width: 16px; height: 16px; }
+  /* D: small links far down the page. body's overflow: hidden goes to the viewport, and .frame clips .page,
+     but the links scroll into view inside .page, so neither hides them. */
+  .spacer { height: 1600px; }
+  .deep a { display: inline-block; width: 16px; height: 16px; }
+  /* E: a large link of which only 10px shows inside a clipping box. */
+  .peek { overflow: hidden; width: 100px; height: 50px; }
+  /* F: a card with a fractional size and a border. A 44px link sits flush inside it and is not cut. */
+  .card { overflow: hidden; width: 200.4px; height: 88.4px; border: 1px solid; }
+  .card a { display: block; width: 44px; height: 44px; }
+  .peek a { display: inline-block; width: 44px; height: 44px; margin-left: 90px; }
+</style>
+</head>
+<body>
+<div class="frame">
+<div class="page">
+<main>
+  <h1>Clipped targets</h1>
+  <section class="carousel">
+    <div class="track">
+      <div class="slides">
+        <div class="slide"><a class="big" id="s1" href="/one">One</a></div>
+        <div class="slide"><a id="s2a" href="/two-a">2a</a><a id="s2b" href="/two-b">2b</a></div>
+        <div class="slide"><a id="s3a" href="/three-a">3a</a><a id="s3b" href="/three-b">3b</a></div>
+      </div>
+    </div>
+    <button id="next" type="button" aria-label="Next slide">›</button>
+  </section>
+  <section class="pair"><button id="pair-a" type="button" aria-label="Bold">B</button><button id="pair-b" type="button" aria-label="Italic">I</button></section>
+  <section class="escape">
+    <div class="box"><a id="esc-a" href="/esc-a" style="left: 0">x</a><a id="esc-b" href="/esc-b" style="left: 18px">y</a></div>
+  </section>
+  <section class="card"><a id="card-link" href="/card">Card</a></section>
+  <section class="peek"><a id="peek" href="/peek">Peek</a></section>
+  <div class="spacer"></div>
+  <section class="deep"><a id="deep-a" href="/deep-a">a</a><a id="deep-b" href="/deep-b">b</a></section>
+</main>
+</div>
+</div>
+</body>
+</html>

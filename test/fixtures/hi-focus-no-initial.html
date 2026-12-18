@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Nothing focused at load</title>
+<style>
+  .bad:focus { outline: none; }
+  .good:focus { outline: 3px solid #000; outline-offset: 2px; }
+</style>
+</head>
+<body>
+<!-- Nothing has focus at load. The walk starts from the top. -->
+<header><a class="bad" href="#one" id="h1">Header link 1</a></header>
+<main><input class="good" id="q" aria-label="Search"> <button class="good" id="go" type="button">Go</button></main>
+</body>
+</html>
