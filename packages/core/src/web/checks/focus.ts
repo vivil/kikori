@@ -127,7 +127,8 @@ export async function checkKeyboardFocus(options: FocusOptions): Promise<CheckRe
     const notRepeated = new Set<string>();
     const startUrl = withoutHash(page.url());
     // フォーカスの処理でページが別の文書へ移ると、移った先では検査を続けられない。移動は止めて、あとで指摘にする。
-    const hold = await holdNavigations(page);
+    // キーを押すとページのスクリプトがサーバーへ書き込むことがあるので、ほかの操作の検査と同じく、GET 以外の要求も止める。
+    const hold = await holdNavigations(page, { blockWrites: true });
     // Tab、Esc、矢印などのキーを押す。ページがキー入力を WebSocket でサーバーへ送る作りなら、押したキーが外へ届く。先に閉じておく。
     await closeWebSockets(page);
     const reportedMoves = new Set<string>();
@@ -507,10 +508,10 @@ export async function checkKeyboardFocus(options: FocusOptions): Promise<CheckRe
       if (exhausted) {
         notes.push(tr(`Tab キーを ${maxSteps} 回押してもフォーカスが一巡しなかったため、途中で打ち切りました。maxSteps を増やすと続きを検査できます。`, `Focus did not complete a cycle within ${maxSteps} Tab presses, so the check was cut short. Raise maxSteps to continue.`));
       }
-      // 一巡しなかったときは、最後に調べた要素より後の要素のフォーカス表示と隠れを見ていない。達成基準の補足に残す。
+      // 一巡しなかったときは、最後に調べた要素より後の要素を見ていない。達成基準の補足に残す。
       const gaps: Unexamined[] = [];
       // 開いたままのモーダルの中だけを巡ったときは、その裏のページの要素に Tab キーで届いていない。
-      // 裏のページのフォーカス表示、隠れ、順序、キーボードでの操作は、どれも調べていない。モーダルを閉じたあとの状態は、別に確かめる必要がある。
+      // 裏のページのフォーカス表示、隠れ、順序、キーボードでの操作、フォーカスを受けたときの状況の変化は、どれも調べていない。モーダルを閉じたあとの状態は、別に確かめる必要がある。
       const behind = contextChanged ? null : await page.evaluate(modalBehind, indexes.slice()).catch(() => null);
       if (behind) {
         const what = tr(
@@ -518,7 +519,7 @@ export async function checkKeyboardFocus(options: FocusOptions): Promise<CheckRe
           `Tab moved only inside the open modal dialog (${behind}), so the elements of the page behind it were not checked. Check the page with the dialog closed separately.`,
         );
         notes.push(what);
-        for (const id of ["2.1.1", "2.4.3", "2.4.7", "2.4.11", "2.4.12", "2.4.13"]) gaps.push({ id, feature: "keyboard_focus", what });
+        for (const id of ["2.1.1", "2.4.3", "2.4.7", "2.4.11", "2.4.12", "2.4.13", "3.2.1"]) gaps.push({ id, feature: "keyboard_focus", what });
       } else if (!completed && !contextChanged && !inModal && sequence.length > 0) {
         const after = sequence.at(-1)!.selector;
         const base = exhausted
@@ -534,7 +535,9 @@ export async function checkKeyboardFocus(options: FocusOptions): Promise<CheckRe
               ` The walk started from ${initialFocus}, which had focus at load, so the elements from the top of the document up to ${initialFocus} that it had not reached were not checked either.`,
             )}`
           : base;
-        for (const id of ["2.4.7", "2.4.11", "2.4.13"]) gaps.push({ id, feature: "keyboard_focus", what });
+        // 届いていない要素は、フォーカス表示と隠れ (2.4.7、2.4.11、2.4.12、2.4.13) のほか、順序の飛び (2.4.3) と、
+        // フォーカスを受けてすぐ手放すか (2.1.1)、フォーカスを受けたときに状況が変わるか (3.2.1) も調べていない。モーダルの裏の要素と同じ達成基準を挙げる。
+        for (const id of ["2.1.1", "2.4.3", "2.4.7", "2.4.11", "2.4.12", "2.4.13", "3.2.1"]) gaps.push({ id, feature: "keyboard_focus", what });
       }
       if (sequence.length === 0 && dropped.size === 0) {
         notes.push(tr("Tab キーでフォーカスできる要素が見つかりませんでした。", "No element could be focused with the Tab key."));
@@ -945,7 +948,8 @@ function modalAround(loop: number[]): { dialog: string; closer: { selector: stri
   const AMBIGUOUS = /^(ok|okay|done|back|got it|no|no thanks|not now|later|cancel|close|dismiss)\b|^(完了|戻る|もどる|いいえ|あとで|了解|わかりました|キャンセル|取り消)|(キャンセル|キャンセルする|取り消す|取り消し|戻る|完了)$/i;
   const nameOf = (el: Element): string => {
     const labelledBy = (el.getAttribute("aria-labelledby") ?? "").split(/\s+/).map((id) => document.getElementById(id)?.textContent ?? "").join(" ").trim();
-    const name = labelledBy || el.getAttribute("aria-label") || el.textContent?.trim() || (el instanceof HTMLInputElement ? el.value : "") || el.getAttribute("title") || "";
+    // 空や空白だけの aria-label は、名前にならない (accname 1.2)。
+    const name = labelledBy || el.getAttribute("aria-label")?.trim() || el.textContent?.trim() || (el instanceof HTMLInputElement ? el.value : "") || el.getAttribute("title") || "";
     return name.replace(/\s+/g, " ").trim();
   };
   let ambiguous: { selector: string; name: string; certain: boolean } | null = null;
@@ -1293,6 +1297,8 @@ declare global {
     __kikoriBeforeTab?: Element | null;
     /** フォーカスを受けたときの、要素の位置と大きさ。要素が取り除かれたあとも、描き直した複製と比べられるよう残す。 */
     __kikoriFocusBoxes?: WeakMap<Element, { x: number; y: number; width: number; height: number }>;
+    /** フォーカスを受けたときに、aria-labelledby が参照していた文字。描き直しで参照先が取り除かれたあとも比べられるよう残す。 */
+    __kikoriFocusLabels?: WeakMap<Element, string>;
   }
 }
 
@@ -1305,12 +1311,27 @@ function recordFocusin(): void {
   // focus を捕捉の段階で聞けば、要素自身の処理より先に記録できる。
   const boxes = new WeakMap<Element, { x: number; y: number; width: number; height: number }>();
   window.__kikoriFocusBoxes = boxes;
+  const labels = new WeakMap<Element, string>();
+  window.__kikoriFocusLabels = labels;
   document.addEventListener(
     "focus",
     (event) => {
       const target = event.target as Element;
       log.push(target);
       if (target instanceof Element) {
+        // 参照先の文字を、いま読んでおく。textContent を読むだけで、配置の計算は起こさない。
+        if (target.hasAttribute("aria-labelledby")) {
+          const root = target.getRootNode() as Document | ShadowRoot;
+          labels.set(
+            target,
+            (target.getAttribute("aria-labelledby") ?? "")
+              .split(/\s+/)
+              .map((id) => (id ? (root.getElementById?.(id)?.textContent ?? "") : ""))
+              .join(" ")
+              .replace(/\s+/g, " ")
+              .trim(),
+          );
+        }
         // getBoundingClientRect は、ページが位置を測られたことに反応する作り (測られると動くスライドなど) で置き換えていることがある。
         // フォーカスを受けた瞬間に測ってページの動きを変えないよう、getClientRects の箱を合わせて求める。
         const rects = Array.from(target.getClientRects());
@@ -1465,8 +1486,25 @@ function describeFocusJump(): FocusJump | null {
     // 利用者から見れば、同じ部品にフォーカスが留まっているだけなので、状況の変化ではない。
     // 要素名、ロール、文字、主な属性、位置と大きさがそろうときは、描き直しとみなす。
     const text = (el: Element): string => (el.textContent ?? "").replace(/\s+/g, " ").trim();
-    const ATTRIBUTES = ["role", "type", "name", "href", "aria-label", "aria-labelledby", "value"];
-    const alike = first.tagName === active.tagName && text(first) === text(active) && ATTRIBUTES.every((name) => first.getAttribute(name) === active.getAttribute(name));
+    const ATTRIBUTES = ["role", "type", "name", "href", "aria-label", "value"];
+    // aria-labelledby は、id の文字列ではなく、参照先の文字で比べる。React の useId のように、描き直すたびに id を作り直す作りがあるため。
+    // 取り除かれた要素の参照先は、もう文書にないことが多いので、フォーカスを受けたときに読んだ文字を使う。
+    const referenced = (el: Element): string => {
+      const root = el.getRootNode() as Document | ShadowRoot;
+      return (el.getAttribute("aria-labelledby") ?? "")
+        .split(/\s+/)
+        .map((id) => (id ? (root.getElementById?.(id)?.textContent ?? "") : ""))
+        .join(" ")
+        .replace(/\s+/g, " ")
+        .trim();
+    };
+    // 読んだ文字がないとき (aria-labelledby を持たない要素など) は、これまでどおり属性の値で比べる。
+    const labelBefore = window.__kikoriFocusLabels?.get(first);
+    const sameLabel =
+      labelBefore === undefined
+        ? first.getAttribute("aria-labelledby") === active.getAttribute("aria-labelledby")
+        : active.hasAttribute("aria-labelledby") && labelBefore === referenced(active);
+    const alike = first.tagName === active.tagName && text(first) === text(active) && sameLabel && ATTRIBUTES.every((name) => first.getAttribute(name) === active.getAttribute(name));
     const before = window.__kikoriFocusBoxes?.get(first);
     // 記録した箱と同じく、getClientRects の箱を合わせて比べる。
     const rects = Array.from(active.getClientRects());

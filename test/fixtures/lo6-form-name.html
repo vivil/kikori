@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Form names</title>
+</head>
+<body>
+<main>
+<h1 id="title">Form names</h1>
+<!-- aria-labelledby は aria-label より先に使う (accname 1.2)。 -->
+<form id="both" aria-labelledby="sign-up" aria-label="Form one" action="lo6-done.html">
+<h2 id="sign-up">Newsletter sign-up</h2>
+<p><label>Email <input name="email" type="email" autocomplete="email"></label></p>
+<p><button type="submit">Send</button></p>
+</form>
+<!-- 参照先がどれもない aria-labelledby は使われず、aria-label が名前になる。 -->
+<form id="missing" aria-labelledby="nowhere none" aria-label="Feedback" action="lo6-done.html">
+<p><label>Comment <input name="comment"></label></p>
+<p><button type="submit">Send</button></p>
+</form>
+</main>
+</body>
+</html>

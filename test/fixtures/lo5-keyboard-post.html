@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Page that writes on focus</title>
+</head>
+<body>
+<main>
+<h1>Page that writes on focus</h1>
+<button id="save" type="button">Save draft</button>
+<a href="#next" id="next">Next</a>
+</main>
+<script>
+  // フォーカスを受けると、サーバーへ書き込む (下書きの自動保存のような作り)。
+  document.getElementById("save").addEventListener("focus", () => {
+    fetch("/write", { method: "POST", body: "focus" }).catch(() => undefined);
+  });
+</script>
+</body>
+</html>

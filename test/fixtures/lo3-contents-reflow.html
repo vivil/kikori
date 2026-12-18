@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Reflow inside display: contents</title>
+<style>
+  body { margin: 8px; font: 16px/1.5 sans-serif; }
+  .contents { display: contents; overflow: hidden; }
+  .fixed { display: contents; position: fixed; }
+  #wide { width: 700px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Wide content</h1>
+  <div class="fixed"><div class="contents"><div id="wide">This box is wider than a narrow viewport and makes the page scroll.</div></div></div>
+</main>
+</body>
+</html>

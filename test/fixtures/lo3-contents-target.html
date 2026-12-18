@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Targets inside display: contents</title>
+<style>
+  body { margin: 16px; font: 16px/1.5 sans-serif; }
+  .contents { display: contents; overflow: hidden; }
+  .row { display: flex; gap: 0; margin: 40px 0; }
+  .row button { width: 16px; height: 16px; padding: 0; border: 1px solid; font-size: 10px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Buttons</h1>
+  <div class="row"><div class="contents"><button id="c1" type="button">A</button><button id="c2" type="button">B</button></div></div>
+</main>
+</body>
+</html>

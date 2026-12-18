@@ -248,7 +248,15 @@ export async function checkInteraction(options: InteractionOptions): Promise<Che
 
     for (const flash of flashes) {
       if (flash.verdict === "below") continue;
-      const measured = { cycleMs: Math.round(flash.cycleMs), flashesPerSecond: flash.flashesPerSecond, areaPx: flash.areaPx, safeAreaPx: SAFE_AREA_PX, luminanceSwing: flash.luminanceSwing, saturatedRed: flash.saturatedRed };
+      const measured = {
+        cycleMs: Math.round(flash.cycleMs),
+        flashesPerSecond: flash.flashesPerSecond,
+        areaPx: flash.areaPx,
+        safeAreaPx: SAFE_AREA_PX,
+        luminanceSwing: flash.luminanceSwing,
+        saturatedRed: flash.saturatedRed,
+        ...(flash.reducedBy !== undefined ? { reducedBy: flash.reducedBy } : {}),
+      };
       findings.push({
         sc: SC.threeFlashes,
         severity: flash.verdict === "fail" ? "fail" : "review",
@@ -259,7 +267,13 @@ export async function checkInteraction(options: InteractionOptions): Promise<Che
                 `1 秒に ${flash.flashesPerSecond} 回の明滅が、${flash.areaPx} 平方ピクセルの範囲で起きています。1 秒に 3 回を超え、面積も閾値 (${SAFE_AREA_PX} 平方ピクセル) を大きく超えています。回数を 3 回以下にするか、範囲を小さくしてください。`,
                 `An area of ${flash.areaPx} square pixels flashes ${flash.flashesPerSecond} times a second. That is more than three times a second, over an area well above the threshold (${SAFE_AREA_PX} square pixels). Reduce it to three flashes or fewer, or make the area smaller.`,
               )
-            : flash.verdict === "review"
+            : flash.verdict === "review" && flash.reducedBy !== undefined
+              ? // 大きな要素は、コマを縮めて測る。細かい部分の明暗が平均されて精度が下がるので、不適合とは言い切らない。
+                tr(
+                  `1 秒に ${flash.flashesPerSecond} 回の明滅が、${flash.areaPx} 平方ピクセルの範囲で起きています。要素が大きいので、画面のコマを縦横とも ${flash.reducedBy} 倍に縮めて測りました。縮めると細かい部分の明暗が平均されて精度が下がるため、不適合としては報告していません。面積と明るさの差を確認してください。`,
+                  `An area of ${flash.areaPx} square pixels flashes ${flash.flashesPerSecond} times a second. The element is large, so its frames were measured reduced ${flash.reducedBy} times in each direction. Reducing averages out the light and dark of small details and lowers the precision, so this is not reported as a failure. Check the area and the difference in brightness.`,
+                )
+              : flash.verdict === "review"
               ? tr(
                   `1 秒に ${flash.flashesPerSecond} 回の明滅が、${flash.areaPx} 平方ピクセルの範囲で起きています。閾値のあたりなので、面積と明るさの差を確認してください。`,
                   `An area of ${flash.areaPx} square pixels flashes ${flash.flashesPerSecond} times a second. This is near the threshold, so check the area and the difference in brightness.`,
@@ -717,9 +731,10 @@ export async function probeCharacterKeys(page: Page, navigations: NavigationAtte
     return count;
   });
   await page.evaluate((watchDom) => {
-    const state = { mutations: 0 };
+    const state: { mutations: number; observer: MutationObserver | null } = { mutations: 0, observer: null };
     if (watchDom) {
-      new MutationObserver((records) => (state.mutations += records.length)).observe(document.documentElement, {
+      state.observer = new MutationObserver((records) => (state.mutations += records.length));
+      state.observer.observe(document.documentElement, {
         subtree: true,
         childList: true,
         attributes: true,
@@ -737,19 +752,31 @@ export async function probeCharacterKeys(page: Page, navigations: NavigationAtte
     });
 
   const reacted: string[] = [];
-  let before = `${await snapshot()}|${moves()}`;
-  for (const key of keys) {
-    await page.keyboard.press(key);
-    await page.waitForTimeout(25);
-    const after = `${await snapshot()}|${moves()}`;
-    if (after !== before) {
-      reacted.push(key);
-      // 開いたダイアログなどを閉じ、次のキーを同じ条件で試す。
-      await page.keyboard.press("Escape");
-      await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  try {
+    let before = `${await snapshot()}|${moves()}`;
+    for (const key of keys) {
+      await page.keyboard.press(key);
       await page.waitForTimeout(25);
-      before = `${await snapshot()}|${moves()}`;
+      const after = `${await snapshot()}|${moves()}`;
+      if (after !== before) {
+        reacted.push(key);
+        // 開いたダイアログなどを閉じ、次のキーを同じ条件で試す。
+        await page.keyboard.press("Escape");
+        await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+        await page.waitForTimeout(25);
+        before = `${await snapshot()}|${moves()}`;
+      }
     }
+  } finally {
+    // 試し終えたら、DOM の変化を数える仕掛けを外す。残すと、このあとの検査の間も、ページの変化を数え続ける。
+    // ページが移ったあとは、外す相手がないので、失敗しても構わない。
+    await page
+      .evaluate(() => {
+        const win = window as unknown as { __kikoriKeys?: { observer: MutationObserver | null } };
+        win.__kikoriKeys?.observer?.disconnect();
+        delete win.__kikoriKeys;
+      })
+      .catch(() => undefined);
   }
   return reacted;
 }
@@ -777,7 +804,8 @@ function findPointerGestures(selectors: string[]): { selector: string; touchActi
       ...new Set(
         [...scope.querySelectorAll("button, [role='button']")]
           .filter((b) => kikori.isVisible(b))
-          .map((b) => (b.getAttribute("aria-label") ?? b.textContent ?? "").replace(/\s+/g, " ").trim())
+          // 空や空白だけの aria-label は、名前にならない (accname 1.2)。そのときは中の文字を使う。
+          .map((b) => (b.getAttribute("aria-label")?.trim() || b.textContent || "").replace(/\s+/g, " ").trim())
           .filter((name) => name.length > 0),
       ),
     ].slice(0, 6);
@@ -1257,7 +1285,8 @@ async function draggingFindings(page: Page, targets: DragTarget[]): Promise<Find
             .slice(0, 6)
             .map(([control, relation]) => ({
               selector: kikori.selector(control),
-              text: clean(control.getAttribute("aria-label") ?? (control as HTMLElement).innerText ?? (control as HTMLInputElement).value),
+              // 空や空白だけの aria-label は、名前にならない (accname 1.2)。
+              text: clean(control.getAttribute("aria-label")?.trim() || ((control as HTMLElement).innerText ?? (control as HTMLInputElement).value)),
               relation,
             }));
         });
@@ -2113,7 +2142,8 @@ function collectStatic(): StaticReport {
     };
     const altsIn = (root: Element): string =>
       Array.from(root.querySelectorAll("img[alt], [role='img'][aria-label], iframe[title]"))
-        .map((img) => img.getAttribute("alt") ?? img.getAttribute("aria-label") ?? img.getAttribute("title") ?? "")
+        // 空や空白だけの aria-label は、名前にならないので、title へ進む (accname 1.2)。
+        .map((img) => img.getAttribute("alt") ?? (img.getAttribute("aria-label")?.trim() || img.getAttribute("title")) ?? "")
         .join(" ");
     // 入力欄の説明にあたる文言。ラベルが行に含まれるときのように、同じ文言が重なるものは 1 つにまとめる。
     const wordingOf = (field: Field, row: Element | null): string => {
@@ -2136,7 +2166,7 @@ function collectStatic(): StaticReport {
       Array.from(root.querySelectorAll("img, canvas")).find((img) => {
         const box = img.getBoundingClientRect();
         if (box.width < 48 || box.height < 16 || !kikori.isVisible(img) || img.closest("a, button") !== null) return false;
-        const alt = clean(img.getAttribute("alt") ?? img.getAttribute("aria-label") ?? (img instanceof HTMLCanvasElement ? img.textContent : ""));
+        const alt = clean(img.getAttribute("alt") ?? (img.getAttribute("aria-label")?.trim() || (img instanceof HTMLCanvasElement ? img.textContent : "")));
         return alt === "" || CODE_ALT.test(alt);
       }) ?? null;
     // autocomplete で目的が示された入力欄。section-* などの修飾は除いて見る。
@@ -2213,7 +2243,8 @@ function collectStatic(): StaticReport {
     for (const img of document.querySelectorAll("img[alt], [role='img'][aria-label], iframe[title]")) {
       if (found.length >= LIMIT) break;
       if (isCovered(img) || !kikori.isVisible(img)) continue;
-      const matched = match(CAPTCHA_NAME, clean(img.getAttribute("alt") ?? img.getAttribute("aria-label") ?? img.getAttribute("title")));
+      // 空や空白だけの aria-label は、名前にならないので、title へ進む (accname 1.2)。
+      const matched = match(CAPTCHA_NAME, clean(img.getAttribute("alt") ?? (img.getAttribute("aria-label")?.trim() || img.getAttribute("title"))));
       if (matched !== "") add(img, "captcha-wording", matched);
     }
     return found;
@@ -2262,7 +2293,7 @@ function collectStatic(): StaticReport {
           .split(/\s+/)
           .map((id) => (id ? (document.getElementById(id)?.textContent ?? "") : ""))
           .join(" ");
-        const alts = Array.from(el.querySelectorAll("img[alt], [role='img'][aria-label], svg title")).map((img) => img.getAttribute("alt") ?? img.getAttribute("aria-label") ?? img.textContent ?? "");
+        const alts = Array.from(el.querySelectorAll("img[alt], [role='img'][aria-label], svg title")).map((img) => img.getAttribute("alt") ?? (img.getAttribute("aria-label")?.trim() || img.textContent || ""));
         const said = [el.textContent ?? "", el.getAttribute("aria-label") ?? "", el.getAttribute("title") ?? "", described, labelled, ...alts].join(" ");
         const warned = /\b(new|separate)\s+(browser\s+)?(window|tab)\b|\bopens?\s+in\s+a\s+new\b|新(しい|規)\s*(ウィンドウ|ウインドウ|タブ|窓)|別(の)?\s*(ウィンドウ|ウインドウ|タブ|窓)|別窓/i.test(said);
         return { ...kikori.describe(el), warned };

@@ -26,6 +26,7 @@ import {
   type CollectOptions,
 } from "../siteScope.js";
 import {
+  AXE_VERSION,
   auditPageLoweringUrlChanges,
   countInVersion,
   limitToLevel,
@@ -164,6 +165,8 @@ export interface UrlResult {
 export interface AuditUrlsResult {
   /** 達成基準の一覧と状態のまとめ方を決めている、核のバージョン */
   coreVersion: string;
+  /** 検査に使った axe-core の版 */
+  axeVersion: string;
   target: string;
   pages: UrlResult[];
   /** ページどうしを比べて見つけた指摘。URL ごとには分けられない */
@@ -455,6 +458,7 @@ export async function auditUrls(
 
   return {
     coreVersion: CORE_VERSION,
+    axeVersion: AXE_VERSION,
     target: tr(
       `WCAG ${version} レベル ${level}`,
       `WCAG ${version} Level ${level}`,

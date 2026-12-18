@@ -35,6 +35,11 @@ export interface FlashMeasure {
   verdict: FlashVerdict;
   /** 測れなかった理由 */
   reason?: string;
+  /**
+   * 大きな要素のコマを縮めて測ったときの、縮めた倍率 (2 なら、縦横とも 2 画素を 1 画素にまとめた)。
+   * 細かい部分の明暗が平均されて精度が下がるので、不適合とは言い切らず、要確認にとどめる。
+   */
+  reducedBy?: number;
 }
 
 /** 1 周期を刻む間隔 (ミリ秒) と、刻む数の下限と上限。長い周期の中で何度も明滅するものも数えられるよう、周期に応じて細かく刻む。 */
@@ -125,6 +130,46 @@ function densestWindow(mask: Uint8Array, width: number, height: number, windowWi
 }
 
 /**
+ * 宣言されたアニメーションを測るときの、1 コマの画素の数の上限。1280 × 720 の画面いっぱいまでは、そのまま測る。
+ * 1 周期を最大 60 コマに刻み、コマはすべて持っておくので、画素の多い要素 (高精細の画面で大きく表示したものなど) では、メモリーを大きく使う。
+ * 上限を超えるコマは、縦横を同じ倍率で縮めてから測る。
+ */
+export const MAX_FRAME_PIXELS = 1280 * 720;
+
+/** コマを縮める倍率。上限に収まれば 1 で、縮めない。 */
+export function frameReduction(width: number, height: number): number {
+  const pixels = width * height;
+  return pixels <= MAX_FRAME_PIXELS ? 1 : Math.ceil(Math.sqrt(pixels / MAX_FRAME_PIXELS));
+}
+
+/**
+ * コマを、factor 四方の画素の色の平均で縮める。端で factor に満たない部分は、その中の画素だけで平均する。
+ * 点を間引くのではなく平均するので、細かく明暗がつりあった模様が、縮めたあとで明滅に見えることはない。
+ */
+export function shrinkFrame(frame: Bitmap, factor: number): Bitmap {
+  if (factor <= 1) return frame;
+  const width = Math.ceil(frame.width / factor);
+  const height = Math.ceil(frame.height / factor);
+  const data = new Uint8Array(width * height * 4);
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const sums = [0, 0, 0, 0];
+      let count = 0;
+      for (let sy = y * factor; sy < Math.min(frame.height, (y + 1) * factor); sy++) {
+        for (let sx = x * factor; sx < Math.min(frame.width, (x + 1) * factor); sx++) {
+          const at = (sy * frame.width + sx) * 4;
+          for (let c = 0; c < 4; c++) sums[c]! += frame.data[at + c]!;
+          count++;
+        }
+      }
+      const to = (y * width + x) * 4;
+      for (let c = 0; c < 4; c++) data[to + c] = Math.round(sums[c]! / count);
+    }
+  }
+  return { width, height, data };
+}
+
+/**
  * analyseFrames で明滅の回数を数える、ますの 1 辺 (CSS px)。
  * WCAG は、1 辺が視野 0.1 度より小さい市松模様のように、細かく明暗がつりあった模様を閃光に数えない。
  * 視野 10 度を 341 px とする目安では、0.1 度は約 3.4 px にあたるので、それを切り上げた 4 px とする。
@@ -148,27 +193,23 @@ export function analyseFrames(frames: Bitmap[], cycleMs: number, scale = 1, cycl
   const redLow = new Float32Array(pixels).fill(Infinity);
   const redHigh = new Float32Array(pixels).fill(0);
   const saturated = new Uint8Array(pixels);
-  const lums: Float32Array[] = [];
-  const reds: Float32Array[] = [];
+  // コマごとの画素の値は、配列に持たず、必要なときにコマから求め直す。コマの数だけ画素ごとの配列を持つと、メモリーを大きく使う。
+  // 求め直した値は、32 ビットの浮動小数点数に丸めて、配列に持っていたときと同じ値にする。
+  const lumAt = (frame: Bitmap, i: number): number => Math.fround(luminance(frame.data[i * 4]!, frame.data[i * 4 + 1]!, frame.data[i * 4 + 2]!));
+  const redAt = (frame: Bitmap, i: number): number => Math.fround((Math.max(0, frame.data[i * 4]! - frame.data[i * 4 + 1]! - frame.data[i * 4 + 2]!) / 255) * 320);
   for (const frame of frames) {
-    const lum = new Float32Array(pixels);
-    const red = new Float32Array(pixels);
     for (let i = 0; i < pixels; i++) {
       const r = frame.data[i * 4]!;
       const g = frame.data[i * 4 + 1]!;
       const b = frame.data[i * 4 + 2]!;
-      const value = luminance(r, g, b);
-      lum[i] = value;
+      const value = lumAt(frame, i);
       if (value < low[i]!) low[i] = value;
       if (value > high[i]!) high[i] = value;
-      const redness = (Math.max(0, r - g - b) / 255) * 320;
-      red[i] = redness;
+      const redness = redAt(frame, i);
       if (redness < redLow[i]!) redLow[i] = redness;
       if (redness > redHigh[i]!) redHigh[i] = redness;
       if (r + g + b > 0 && r / (r + g + b) >= 0.8) saturated[i] = 1;
     }
-    lums.push(lum);
-    reds.push(red);
   }
   // 明滅している画素。明るさの差が大きく、暗い側が十分に暗いもの。
   const flashing: number[] = [];
@@ -198,12 +239,12 @@ export function analyseFrames(frames: Bitmap[], cycleMs: number, scale = 1, cycl
   for (let i = 0; i < pixels; i++) blockIndex[i] = Math.floor(Math.floor(i / first.width) / cell) * blocksAcross + Math.floor((i % first.width) / cell);
   const blockOf = (i: number): number => blockIndex[i]!;
   /** 明滅している画素について、ますごとの明滅の回数 (1 秒あたり) と、ますの平均の値の幅を求める。 */
-  const perBlock = (of: number[], values: Float32Array[], floor: number): { rate: Float64Array; swing: Float64Array; members: Int32Array } => {
+  const perBlock = (of: number[], valueAt: (frame: Bitmap, i: number) => number, floor: number): { rate: Float64Array; swing: Float64Array; members: Int32Array } => {
     const members = new Int32Array(blocks);
     for (const i of of) members[blockOf(i)]!++;
-    const series = values.map((frame) => {
+    const series = frames.map((frame) => {
       const sums = new Float32Array(blocks);
-      for (const i of of) sums[blockOf(i)]! += frame[i]!;
+      for (const i of of) sums[blockOf(i)]! += valueAt(frame, i);
       return sums;
     });
     // 回数は 1 秒あたりの小数 (3.3 など) なので、丸めの誤差が出ないよう 64 ビットで持つ。
@@ -247,7 +288,7 @@ export function analyseFrames(frames: Bitmap[], cycleMs: number, scale = 1, cycl
   // 閾値を超えるますと、余裕をもって超えるます。余裕は、回数が 3.5 回以上、明るさの差が下限の 2 倍以上。
   let general = { flashesPerSecond: 0, areaPx: 0, swing: 0, sureAreaPx: 0 };
   if (flashing.length > 0) {
-    const measured = perBlock(flashing, lums, 0.02);
+    const measured = perBlock(flashing, lumAt, 0.02);
     const over = (block: number): boolean => measured.rate[block]! > 3;
     const sure = (block: number): boolean => measured.rate[block]! >= 3.5 && measured.swing[block]! >= MIN_SWING * 2;
     const areaPx = areaOf(flashing, over);
@@ -257,7 +298,7 @@ export function analyseFrames(frames: Bitmap[], cycleMs: number, scale = 1, cycl
   }
   let red = { flashesPerSecond: 0, areaPx: 0 };
   if (redFlashing.length > 0) {
-    const measured = perBlock(redFlashing, reds, 4);
+    const measured = perBlock(redFlashing, redAt, 4);
     const over = (block: number): boolean => measured.rate[block]! > 3;
     const areaPx = areaOf(redFlashing, over);
     red = { flashesPerSecond: summary(measured, areaPx > 0 ? over : () => true).flashesPerSecond, areaPx };
@@ -317,12 +358,18 @@ export async function measureFlashes(page: Page, holdMeasured = false): Promise<
       }
       const steps = Math.min(MAX_STEPS, Math.max(MIN_STEPS, Math.ceil(target.cycleMs / STEP_MS)));
       const frames: Bitmap[] = [];
+      // 画素の多いコマは、撮るたびに縮めて持つ。倍率は最初のコマの大きさで決める。
+      let reduction = 1;
       for (let step = 0; step < steps; step++) {
         await page.evaluate(stepFlash, { index, fraction: step / steps, cycleMs: target.cycleMs });
-        frames.push(decodePng(await page.screenshot({ type: "png", clip: rect, caret: "hide" })));
+        const shot = decodePng(await page.screenshot({ type: "png", clip: rect, caret: "hide" }));
+        if (step === 0) reduction = frameReduction(shot.width, shot.height);
+        frames.push(shrinkFrame(shot, reduction));
       }
-      // 端末では、画像が CSS px より細かい画素で撮られる。面積は CSS px で数える。
-      results.push({ ...base, ...analyseFrames(frames, target.cycleMs, frames[0]!.width / rect.width, target.cycles ?? Infinity) });
+      // 端末では、画像が CSS px より細かい画素で撮られる。面積は CSS px で数える。縮めたコマでは、縮めた分だけ倍率が下がる。
+      const measured = analyseFrames(frames, target.cycleMs, frames[0]!.width / rect.width, target.cycles ?? Infinity);
+      // 縮めて測ったものは、精度が下がるので、不適合とは言い切らない。
+      results.push(reduction > 1 ? { ...base, ...measured, verdict: measured.verdict === "fail" ? "review" : measured.verdict, reducedBy: reduction } : { ...base, ...measured });
     }
   } finally {
     await page.evaluate(resumeFlashes, holdMeasured).catch(() => undefined);

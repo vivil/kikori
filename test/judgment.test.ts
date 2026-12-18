@@ -10,25 +10,44 @@ const fixture = (name: string): string => new URL(`../../test/fixtures/${name}`,
 const has = (result: CheckResult, sc: string, severity: Severity, selector: string): boolean =>
   result.findings.some((f) => f.sc.id === sc && f.severity === severity && f.selector === selector);
 
+/** 1.4.13 の指摘を、重さ、部品、現れた内容、その文章、消えるまでの時間があるかで並べる。 */
+const hoverFindings = (result: CheckResult): string[] =>
+  result.findings
+    .filter((f) => f.sc.id === "1.4.13")
+    .map((f) => `${f.severity} ${f.selector} ${String(f.details?.content)} ${String(f.details?.text)} ${f.details?.vanishedAfterMs === undefined ? "-" : "timed"}`);
+
+/** 時間で消える内容の指摘で、消えるまでの時間を返す。 */
+const vanishedAfter = (result: CheckResult, selector: string): unknown =>
+  result.findings.find((f) => f.sc.id === "1.4.13" && f.selector === selector)?.details?.vanishedAfterMs;
+
 test("操作: ホバーで現れる内容のうち、ポインタを載せられないものだけを不適合にする", async () => {
   const result = await checkInteraction({ url: fixture("interaction-bad.html") });
-  assert.ok(has(result, "1.4.13", "fail", "#fragile"));
-  assert.ok(!result.findings.some((f) => f.sc.id === "1.4.13" && f.severity === "fail" && f.selector === "#sturdy"));
+  // #sturdy の説明は、ポインタを載せても残るが、Esc キーでは消えない。ほかの内容を隠すかは分からないので、要確認にする。
+  assert.deepEqual(hoverFindings(result), [
+    "fail #fragile #fragile-tip ポインタを載せられない説明 -",
+    "review #sturdy #sturdy-tip ポインタを載せても残る説明 -",
+  ]);
+  assert.match(result.findings.find((f) => f.sc.id === "1.4.13" && f.selector === "#fragile")!.message, /#fragile-tip.*ポインタを載せようとすると消えます/);
   assert.equal(result.data?.hoverContentFound, 2);
 });
 
 test("操作: ポインタを載せたままでも時間で消えるホバーの内容を、不適合にする", async () => {
   const result = await checkInteraction({ url: fixture("hover-timeout.html") });
-  const timed = result.findings.find((f) => f.sc.id === "1.4.13" && f.selector === "#timed");
-  assert.equal(timed?.severity, "fail");
-  assert.ok(typeof timed?.details?.vanishedAfterMs === "number" && timed.details.vanishedAfterMs <= 2500);
-  assert.ok(!result.findings.some((f) => f.sc.id === "1.4.13" && f.severity === "fail" && f.selector === "#steady"));
+  assert.deepEqual(hoverFindings(result), [
+    "fail #timed #timed-tip 1.5 秒で消える説明 timed",
+    "review #steady #steady-tip ポインタを外すまで残る説明 -",
+  ]);
+  // 説明は、ポインタを載せてから 1.5 秒で消える。
+  const after = vanishedAfter(result, "#timed");
+  assert.ok(typeof after === "number" && after > 0 && after <= 2500, String(after));
 });
 
 test("操作: 一度だけ現れて消えた内容は 1.4.13 の不適合にせず、載せるたびに時間で消える内容は不適合にする", async () => {
   const result = await checkInteraction({ url: fixture("hover-oneshot.html") });
-  assert.ok(!result.findings.some((f) => f.sc.id === "1.4.13" && f.severity === "fail" && f.selector === "#oneshot"), "1 回限りの通知を不適合にしない");
-  assert.equal(result.findings.find((f) => f.sc.id === "1.4.13" && f.selector === "#timed")?.severity, "fail");
+  // 1 回限りの通知 (#oneshot) は、指摘しない。
+  assert.deepEqual(hoverFindings(result), ["fail #timed #timed-tip 1.5 秒で消える説明 timed"]);
+  const after = vanishedAfter(result, "#timed");
+  assert.ok(typeof after === "number" && after > 0 && after <= 2500, String(after));
 });
 
 test("操作: pointer のイベントと touch-action で作ったスワイプを、2.5.1 の要確認にし、近くのボタンを候補として書く", async () => {

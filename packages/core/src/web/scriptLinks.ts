@@ -219,8 +219,9 @@ export async function probeScriptLinks(options: Omit<PageOptions, "viewport">, l
               const href = el.getAttribute("href");
               if (href && !/^\s*javascript:/i.test(href)) return false;
               if (el instanceof HTMLButtonElement || el instanceof HTMLInputElement || el.closest("button, input, label, summary")) return false;
-              const shown = (el.getAttribute("aria-label") ?? el.innerText ?? el.textContent ?? "").replace(/\s+/g, " ").trim().slice(0, 80);
-              if (shown !== name) return false;
+              // 空白だけの aria-label は名前にならない。材料の名前は ::before や ::after の文字、画像の代替テキストを含むので、見えている文字がその一部であればよい。
+              const shown = (el.getAttribute("aria-label")?.trim() || el.innerText || el.textContent || "").replace(/\s+/g, " ").trim().slice(0, 80);
+              if (shown === "" || (shown !== name && !name.includes(shown))) return false;
               el.click();
               return true;
             },

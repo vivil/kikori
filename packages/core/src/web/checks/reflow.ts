@@ -413,7 +413,7 @@ function findLostText(indexes: number[]): LostText {
   const kept = lost.filter((el) => !visibleText.includes((el.textContent ?? "").replace(/\s+/g, " ").trim()));
   const controls = [...document.querySelectorAll("button, [role='button'], summary")]
     .filter((el) => kikori.isVisible(el))
-    .map((el) => (el.getAttribute("aria-label") ?? el.textContent ?? "").replace(/\s+/g, " ").trim())
+    .map((el) => (el.getAttribute("aria-label")?.trim() || el.textContent || "").replace(/\s+/g, " ").trim())
     .filter((name) => name.length > 0)
     .slice(0, 6);
   return { count: kept.length, texts: kept.slice(0, 6).map((el) => ({ selector: kikori.describe(el).selector, text: (el.textContent ?? "").replace(/\s+/g, " ").trim().slice(0, 80) })), controls };
@@ -461,6 +461,8 @@ function collectOverflow(): OverflowReport {
   const containedByAncestor = (el: Element): "overflow" | "paint" | null => {
     let paint = false;
     for (let cur = el.parentElement; cur && cur !== body && cur !== html; cur = cur.parentElement) {
+      // display: contents の要素は箱を持たないので、overflow の指定があっても、はみ出しを切りもスクロールさせもしない (CSS Display)。
+      if (getComputedStyle(cur).display === "contents") continue;
       if (overflowOf(cur) !== "visible") return "overflow";
       if (paintContained(cur)) paint = true;
     }
@@ -516,6 +518,8 @@ function collectOverflow(): OverflowReport {
     const clipping = (value: string): boolean => value === "hidden" || value === "clip";
     for (let cur: Element | null = el; cur && cur !== html; cur = cur.parentElement) {
       const style = getComputedStyle(cur);
+      // display: contents の要素は箱を持たない。overflow、clip、clip-path は効かないので、切り取りに数えない。
+      if (style.display === "contents") continue;
       const box = cur.getBoundingClientRect();
       if (style.display !== "inline" && ((clipping(style.overflowX) && box.width <= 1) || (clipping(style.overflowY) && box.height <= 1))) return true;
       // clip: rect(上, 右, 下, 左)。右と下は左上からの位置で、auto は箱の端を表す。
@@ -540,7 +544,9 @@ function collectOverflow(): OverflowReport {
   /** 画面に固定した箱の中にあるか。固定した箱は、ページのスクロールの幅を広げない (CSS Overflow の scrollable overflow に入らない)。 */
   const insideFixed = (el: Element): boolean => {
     for (let cur: Element | null = el; cur && cur !== html; cur = cur.parentElement) {
-      if (getComputedStyle(cur).position === "fixed") return true;
+      // display: contents の要素は箱を持たないので、position: fixed の指定があっても、固定した箱にならない。
+      const style = getComputedStyle(cur);
+      if (style.display !== "contents" && style.position === "fixed") return true;
     }
     return false;
   };

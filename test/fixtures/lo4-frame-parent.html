@@ -1,0 +1,13 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Frame parent</title></head>
+<body>
+<main>
+<h1>Frame parent</h1>
+<!-- 相対の URL なので、転送のあとのホスト (localhost) から読み込む -->
+<iframe id="same" title="Same host" src="/lo4-frame-child.html"></iframe>
+<!-- 最初に求めたホスト (127.0.0.1) から読み込む。転送のあとでは、別のホスト -->
+<iframe id="first" title="First host" src="FIRST_ORIGIN/lo4-frame-child.html"></iframe>
+</main>
+</body>
+</html>

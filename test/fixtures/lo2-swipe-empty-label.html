@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Swipe gallery</title>
+<style>
+  .gallery { width: 300px; height: 200px; overflow: hidden; touch-action: pan-y; background: #ddd; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Photos</h1>
+  <section>
+    <div id="swipe" class="gallery"><p>Photo 1</p></div>
+    <button type="button" aria-label="">Previous photo</button>
+    <button type="button" aria-label="  ">Next photo</button>
+  </section>
+</main>
+<script>
+  for (const el of document.querySelectorAll(".gallery")) {
+    let startX = null;
+    el.addEventListener("pointerdown", (event) => { startX = event.clientX; });
+    el.addEventListener("pointerup", (event) => {
+      if (startX !== null && Math.abs(event.clientX - startX) > 50) el.querySelector("p").textContent = "Photo 2";
+      startX = null;
+    });
+  }
+</script>
+</body>
+</html>

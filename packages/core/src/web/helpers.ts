@@ -110,7 +110,8 @@ export function installHelpers(): void {
   };
 
   const describe = (el: Element): ElementInfo => {
-    const label = el.getAttribute("aria-label") ?? (el as HTMLElement).innerText ?? el.textContent ?? "";
+    // 空や空白だけの aria-label は、名前にならない (accname 1.2)。そのときは中の文字を使う。
+    const label = el.getAttribute("aria-label")?.trim() || ((el as HTMLElement).innerText ?? el.textContent ?? "");
     return {
       selector: selector(el),
       tag: el.tagName.toLowerCase(),
@@ -157,7 +158,8 @@ export function installHelpers(): void {
     let checkY = true;
     for (let cur: Element | null = el; cur && (checkX || checkY); cur = cur.parentElement) {
       const style = getComputedStyle(cur);
-      if (style.display === "inline") continue;
+      // display: contents の要素は箱を持たない。大きさ 0 の箱を、視覚的に隠すための箱と取り違えないよう、飛ばして外側を見る (CSS Display)。
+      if (style.display === "inline" || style.display === "contents") continue;
       const box = cur.getBoundingClientRect();
       // 視覚的に隠すための 1px の箱 (sr-only など) は対象外にする。
       if (box.width <= 1 || box.height <= 1) return false;

@@ -72,7 +72,8 @@ export function probeSensory(): SensoryReport {
   );
   const TARGETS = "button, a[href], input[type='button'], input[type='submit'], [role='button'], [role='link'], nav, [role='navigation'], [role='menu'], [role='region'], iframe, h1, h2, h3, h4, h5, h6";
   const ROLE_ONLY = "nav, iframe, [role='navigation'], [role='menu'], [role='region']";
-  const targetName = (el: HTMLElement): string => clean(el.getAttribute("aria-label") ?? el.getAttribute("title") ?? (el.matches(ROLE_ONLY) ? "" : ((el as HTMLInputElement).value || el.innerText)), 60);
+  // 空や空白だけの aria-label は、名前にならない (accname 1.2)。
+  const targetName = (el: HTMLElement): string => clean(el.getAttribute("aria-label")?.trim() || (el.getAttribute("title") ?? (el.matches(ROLE_ONLY) ? "" : ((el as HTMLInputElement).value || el.innerText))), 60);
   // 判断材料の namedTargets と同じく、見えているもののうち先頭の 40 件。
   const targets = Array.from(document.querySelectorAll<HTMLElement>(TARGETS)).filter((el) => kikori.isVisible(el)).slice(0, 40);
   const namedTargets = targets.map((el) => ({ kind: el.getAttribute("role") ?? el.tagName.toLowerCase(), name: targetName(el) }));

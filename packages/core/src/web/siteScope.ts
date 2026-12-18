@@ -454,13 +454,15 @@ async function collectWithin(options: CollectOptions): Promise<Collected> {
           { url: pageUrl, viewport: { width: 1280, height: 720 }, ...(options.waitForSelector ? { waitForSelector: options.waitForSelector } : {}), ...(options.waitMs ? { waitMs: options.waitMs } : {}) },
           (page) => page.evaluate(collectLinks),
         ).catch((error: unknown) => {
-          if (at > 0 && error instanceof CheckTimeoutError && outOfTime()) unopenedForTime++;
+          // 起点のページを開けなかったときは、その理由を添えて止める。
+          if (at === 0) {
+            const reason = error instanceof Error ? (error.message.split("\n")[0] ?? "") : String(error);
+            throw new Error(tr(`起点のページを開けませんでした: ${pageUrl} (${reason})`, `The start page could not be opened: ${pageUrl} (${reason})`), { cause: error });
+          }
+          if (error instanceof CheckTimeoutError && outOfTime()) unopenedForTime++;
           return null;
         });
-        if (!links) {
-          if (at === 0) throw new Error(tr(`起点のページを開けませんでした: ${pageUrl}`, `The start page could not be opened: ${pageUrl}`));
-          continue;
-        }
+        if (!links) continue;
         for (const link of links) {
           const candidate = add(link.href, "links", link.name);
           // 印の付いた URL は、リンクを集めるためには開かない。
@@ -500,7 +502,8 @@ function collectLinks(): { href: string; name: string }[] {
   for (const a of document.querySelectorAll<HTMLAnchorElement>("a[href]")) {
     if (links.length >= 2000) break;
     if (!/^(https?|file):$/.test(a.protocol) || a.hasAttribute("download")) continue;
-    const name = (a.getAttribute("aria-label") ?? a.textContent ?? "").replace(/\s+/g, " ").trim().slice(0, 80);
+    // 空や空白だけの aria-label は、名前にならない (accname 1.2)。
+    const name = (a.getAttribute("aria-label")?.trim() || a.textContent || "").replace(/\s+/g, " ").trim().slice(0, 80);
     links.push({ href: a.href, name });
   }
   return links;

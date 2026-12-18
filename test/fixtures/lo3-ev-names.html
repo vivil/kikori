@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>名前の見積もり</title>
+<style>
+  .go::before { content: "Go "; }
+  .star::after { content: " ★" / " starred"; }
+  .icon::before { content: "\e900"; font-family: serif; }
+  .none::before { content: none; }
+  .label-icon::before { content: "+"; }
+</style>
+</head>
+<body>
+<main>
+  <h1>名前の見積もり</h1>
+  <form action="/search">
+    <input type="image" id="img-btn" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24'%3E%3Crect width='24' height='24'/%3E%3C/svg%3E" alt="">
+    <img id="deco" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24'%3E%3Ccircle cx='12' cy='12' r='10'/%3E%3C/svg%3E" alt="">
+  </form>
+  <p>
+    <a id="gen" class="go" href="/next">Next</a>
+    <a id="alt" class="star" href="/saved">Saved</a>
+    <a id="pua" href="/menu"><span class="icon"></span></a>
+    <a id="plain" class="none" href="/plain">Plain</a>
+  </p>
+  <p>製品™ を紹介します。この製品は WCAG™ に従います。</p>
+  <form action="/send">
+    <p><span id="l1" aria-label="Email address">x</span> <input id="f1" type="text" aria-labelledby="l1"></p>
+    <p><span id="l2">Phone <span style="display: none">secret</span><img src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='8'/%3E" alt="number"></span> <input id="f2" type="text" aria-labelledby="l2"></p>
+    <p><span id="l3" hidden>Fax <b>line</b></span> <input id="f3" type="text" aria-labelledby="l3"></p>
+    <p><span id="l4" aria-label=" ">Postcode</span> <input id="f4" type="text" aria-labelledby="l4"></p>
+    <p><span id="d1">Use digits <span aria-hidden="true">only!</span></span> <input id="f5" type="text" aria-label="Code" aria-describedby="d1"></p>
+    <div id="g">Amount <input id="f6" type="text" aria-labelledby="g" value="100"></div>
+    <p><span id="l7">Code <input type="password" value="9999" aria-label="Secret"></span> <input id="f7" type="text" aria-labelledby="l7"></p>
+    <p><a id="help" href="/help" aria-label="">Help</a></p>
+  </form>
+  <p><button id="top" type="button" aria-label=" ">Stop</button></p>
+</main>
+</body>
+</html>

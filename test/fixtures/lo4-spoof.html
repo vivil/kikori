@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Spoofing page</title></head>
+<body>
+<main><h1>Spoofing page</h1><p>Text.</p></main>
+<script>
+  // kikori が window に置いた知らせの関数を探し、偽の移動を知らせる。呼んだ回数を返す。
+  window.lo4Spoof = function () {
+    var fake = { url: "https://spoof.example/", method: "GET", trigger: "focus", target: null, held: true };
+    var calls = 0;
+    Object.getOwnPropertyNames(window).forEach(function (name) {
+      if (/kikori|held/i.test(name) && typeof window[name] === "function") {
+        try { window[name](fake); calls++; } catch (e) {}
+      }
+    });
+    var controller = window.__playwright__binding__controller__;
+    if (controller && controller._bindings) {
+      Array.from(controller._bindings.keys()).forEach(function (name) {
+        try { controller.callBinding(name, fake).catch(function () {}); calls++; } catch (e) {}
+      });
+    }
+    return calls;
+  };
+</script>
+</body>
+</html>

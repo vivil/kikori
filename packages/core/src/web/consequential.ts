@@ -17,7 +17,8 @@ export function findConsequentialActions(): ConsequentialAction[] {
   const found: ConsequentialAction[] = [];
   for (const el of document.querySelectorAll("button, input[type='submit'], input[type='button'], [role='button'], a[href]")) {
     if (!kikori.isVisible(el)) continue;
-    const name = (el.getAttribute("aria-label") ?? (el instanceof HTMLInputElement ? el.value : el.textContent) ?? "").replace(/\s+/g, " ").trim();
+    // 空や空白だけの aria-label は、名前にならない (accname 1.2)。
+    const name = (el.getAttribute("aria-label")?.trim() || (el instanceof HTMLInputElement ? el.value : el.textContent) || "").replace(/\s+/g, " ").trim();
     if (name.length === 0 || name.length > 60 || !WORDS.test(name)) continue;
     found.push({ selector: kikori.describe(el).selector, name });
     if (found.length >= 10) break;

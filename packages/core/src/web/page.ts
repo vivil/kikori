@@ -56,6 +56,9 @@ export interface PageOptions {
  */
 export const DEFAULT_DEADLINE_MS = 10 * 60_000;
 
+/** 時間の上限を使い切ったあとで、ブラウザを閉じ終えるのを待つ長さ (ミリ秒)。閉じる処理が返らなくても、これより長くは待たない。 */
+const CLOSE_GRACE_MS = 5_000;
+
 /** 検査が、時間の上限までに終わらなかった。 */
 export class CheckTimeoutError extends Error {
   constructor(
@@ -608,9 +611,14 @@ type HeldInPage = Omit<NavigationAttempt, "held"> & { held: boolean };
  * 移動の原因は、移動が始まったときに処理の途中だったイベントで決める。処理が終わったイベントは原因にしない。
  * 時間が近いだけでは、たまたま重なったタイマーの移動と区別できないため。
  */
-function holdInPage(binding: string): void {
+function holdInPage({ binding, token }: { binding: string; token: string }): void {
   if (window.__kikoriHolding || !("navigation" in window)) return;
   window.__kikoriHolding = true;
+  // 知らせの関数は、ここで受け取って window から消す。ページのスクリプトが名前を数え上げて見つけ、呼べないようにするため。
+  // 知らせには、この関数の引数でだけ渡した合言葉を付ける。Playwright の仕組みを通して関数を呼ばれても、合言葉のない知らせは捨てる。
+  const globals = window as unknown as Record<string, ((attempt: HeldInPage & { token: string }) => Promise<void>) | undefined>;
+  const report = globals[binding];
+  delete globals[binding];
   type Cause = { type: string; target: EventTarget | null };
   /** 処理が遅らせた移動を、元のイベントに結び付けてよい長さ。これより後の移動は、時間制限のように別の原因と区別できない。 */
   const DELAY_MS = 1000;
@@ -689,12 +697,6 @@ function holdInPage(binding: string): void {
       return "";
     }
   };
-  const report = (
-    window as unknown as Record<
-      string,
-      ((attempt: HeldInPage) => Promise<void>) | undefined
-    >
-  )[binding];
   const tell = (
     from: Cause | null,
     url: string,
@@ -714,6 +716,7 @@ function holdInPage(binding: string): void {
       trigger: el ? type : null,
       target: el ? window.__kikori.describe(el) : null,
       held,
+      token,
     });
   };
   // フォームの送信は、呼び出しのあとで始まる。呼び出したときのイベントを覚えておく。
@@ -800,6 +803,8 @@ function holdInPage(binding: string): void {
 interface HoldState {
   hold: NavigationHold;
   binding: string;
+  /** 知らせに付く合言葉。ページのスクリプトには見えない */
+  token: string;
   blockWrites: boolean;
   listeners: ((attempt: NavigationAttempt) => void)[];
 }
@@ -826,15 +831,18 @@ export async function holdNavigations(
     existing.blockWrites ||= options.blockWrites === true;
     if (options.onAttempt) existing.listeners.push(options.onAttempt);
     // 見張りを始めたあとに文書が替わっていたら、新しい文書でも取り消しを始める。
-    await page.evaluate(holdInPage, existing.binding);
+    await page.evaluate(holdInPage, { binding: existing.binding, token: existing.token });
     return existing.hold;
   }
   const attempts: NavigationAttempt[] = [];
   // ページのスクリプトが知らせを偽れないよう、知らせを受ける関数は、ページごとに違う名前で置く。
-  const binding = `__kikoriHeld_${randomBytes(8).toString("hex")}`;
+  // 名前には決まった接頭辞を付けない。合言葉は、ページの中では holdInPage の引数としてだけ渡す。
+  const binding = `_${randomBytes(12).toString("hex")}`;
+  const token = randomBytes(16).toString("hex");
   const state: HoldState = {
     hold: { attempts, reopen: async () => false },
     binding,
+    token,
     blockWrites: options.blockWrites === true,
     listeners: options.onAttempt ? [options.onAttempt] : [],
   };
@@ -842,8 +850,9 @@ export async function holdNavigations(
     attempts.push(attempt);
     for (const listener of state.listeners) listener(attempt);
   };
-  await page.exposeFunction(binding, (attempt: HeldInPage) => {
-    if (typeof attempt?.url !== "string") return;
+  await page.exposeFunction(binding, (attempt: HeldInPage & { token?: unknown }) => {
+    // 合言葉のない知らせは、ページのスクリプトが偽ったものとみなして捨てる。
+    if (attempt?.token !== token || typeof attempt.url !== "string") return;
     add({
       url: attempt.url,
       method: attempt.method === "POST" ? "POST" : "GET",
@@ -853,7 +862,7 @@ export async function holdNavigations(
     });
   });
   // ここで失敗するのは、ちょうど文書が替わる途中だったとき。要求の見張りを置く前なので、呼び直せる。
-  await page.evaluate(holdInPage, binding);
+  await page.evaluate(holdInPage, { binding, token });
   // 元のページを開き直す間は、その移動を止めない。
   let reopening = false;
   await page.route("**/*", (route) => {
@@ -887,7 +896,7 @@ export async function holdNavigations(
     reopening = true;
     try {
       await reopenPage(page);
-      await page.evaluate(holdInPage, binding);
+      await page.evaluate(holdInPage, { binding, token });
       return true;
     } catch {
       return false;
@@ -981,7 +990,22 @@ async function openAndRun<T>(
   let watchdog: ReturnType<typeof setTimeout> | undefined;
   let timedOut = false;
   try {
-    opened = await getPlatform().open({ url, viewport: options.viewport });
+    // ブラウザを開くのも、時間の上限に含める。起動が返らないときは、上限で打ち切る。遅れて開いたブラウザは、そのまま閉じる。
+    const opening = getPlatform().open({ url, viewport: options.viewport });
+    const late = Symbol("late");
+    let openTimer: ReturnType<typeof setTimeout> | undefined;
+    const first = await Promise.race([
+      opening,
+      new Promise<typeof late>((resolve) => {
+        openTimer = setTimeout(() => resolve(late), Math.max(1, Math.min(deadlineMs, timeLeft())));
+      }),
+    ]).finally(() => clearTimeout(openTimer));
+    if (first === late) {
+      timedOut = true;
+      void opening.then((browser) => browser.close()).catch(() => undefined);
+      throw timeoutError();
+    }
+    opened = first;
     const browser = opened.browser;
     const statePath = getWebSettings().storageState;
     const storageState = statePath
@@ -1009,11 +1033,25 @@ async function openAndRun<T>(
     endTrace = await beginTrace(context, options.check, options.url);
     const allowsHere = opened.allows;
     const SAFE_SCHEMES = new Set(["about:", "data:", "blob:", "chrome-error:"]);
+    /**
+     * --allow-frame-host の self が指す、検査しているページの URL。転送されたときは、着いた先のページ。
+     * iframe の読み込みは、最上位の文書が着いたあとに始まるので、そのときの最上位のフレームの URL を使う。
+     * まだ http か https の文書に着いていないときは、求めた URL を使う。
+     */
+    const topUrl = (): URL => {
+      try {
+        const current = new URL(page.mainFrame().url());
+        if (/^https?:$/.test(current.protocol)) return current;
+      } catch {
+        // ページを作る前と、URL として読めないときは、求めた URL を使う。
+      }
+      return url;
+    };
     /** iframe が読み込んでよい URL か。data: や about:blank は親のページ自身の内容なので止めない。 */
     const frameAllowed = (target: URL): boolean => {
       if (allowsHere && !allowsHere(target)) return false;
       if (/^https?:$/.test(target.protocol))
-        return isFrameHostAllowed(target, url);
+        return isFrameHostAllowed(target, topUrl());
       if (target.protocol !== "file:") return SAFE_SCHEMES.has(target.protocol);
       const frames = getWebSettings().allowedFrameHosts;
       if (
@@ -1475,8 +1513,21 @@ async function openAndRun<T>(
     throw error;
   } finally {
     clearTimeout(watchdog);
-    await endTrace?.();
-    await context?.close().catch(() => undefined);
-    await opened?.close();
+    // 閉じるのも、時間の上限に含める。閉じる処理が返らないときは、上限 (使い切っていれば CLOSE_GRACE_MS) まで待って、先へ進む。
+    // 閉じる処理は裏で続く。検査の結果は、閉じ終わる前に返してよい。
+    const closing = (async () => {
+      await endTrace?.();
+      await context?.close().catch(() => undefined);
+      await opened?.close();
+    })();
+    let closeTimer: ReturnType<typeof setTimeout> | undefined;
+    await Promise.race([
+      closing,
+      new Promise<void>((resolve) => {
+        closeTimer = setTimeout(resolve, Math.min(Math.max(CLOSE_GRACE_MS, timeLeft()), 2 ** 31 - 1));
+      }),
+    ]).finally(() => clearTimeout(closeTimer));
+    // 待つのをやめたあとで失敗しても、拾う相手がいない。
+    closing.catch(() => undefined);
   }
 }
