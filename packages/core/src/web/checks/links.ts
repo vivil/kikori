@@ -555,11 +555,8 @@ function collectLinkFacts({ pattern, flags, maxLinks, mechanisms }: { pattern: s
     }
     return null;
   };
-  /**
-   * 見出しが話題を受け持つ範囲。見出しにいちばん近い区分か区分の根 (body、blockquote、details、dialog、fieldset、figure、td) とする。
-   * 区分が無ければ、見出しがある木の根とする。
-   */
-  const SCOPES = `${SECTIONED}, body, blockquote, details, dialog, fieldset, figure, td`;
+  /** 見出しが話題を受け持つ範囲。見出しにいちばん近い区分か body とする。どちらも無ければ、見出しがある木の根とする。 */
+  const SCOPES = `${SECTIONED}, body`;
   const scopeOf = (heading: Element): Node => heading.closest(SCOPES) ?? heading.getRootNode();
   /**
    * リンクより前にある見出しのうち、リンクを範囲に含む、いちばん近いもの。

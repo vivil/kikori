@@ -136,8 +136,9 @@ test("3.2.3: 名前のないナビゲーションは組み合わせ全体で確�
   const b = await takeSnapshot({ url: at("a5f-site-pair-b.html") });
   // 共通するリンクの数が同じなら、ページの中での順番が同じもの (ヘッダーどうし、フッターどうし) を組み合わせる。どちらも並びは同じ。
   assert.deepEqual(of(comparePages([a, b]), "3.2.3"), []);
+});
 
-  // 同じ名前で数が違う場合も、ほかの組に負けている組を確かとはしない。
+test("3.2.3: 同じ名前のナビゲーションの数がページで違うときも、相手を取られた組を確かな組とはしない", () => {
   const link = (name: string) => ({ name, href: `https://e.test/${name}` });
   const page = (url: string, navs: { name: string; href: string }[][]): PageSnapshot =>
     ({ url, title: url, navs: navs.map((links, i) => ({ key: "Site", named: true, selector: `nav:nth-of-type(${i + 1})`, links })), repeatedLinks: [], internalLinks: [], helpLinks: [], hasSearch: false, hasSitemapLink: false, formFields: [], searchFields: [] }) as unknown as PageSnapshot;
@@ -149,6 +150,30 @@ test("3.2.3: 名前のないナビゲーションは組み合わせ全体で確�
     "3.2.3",
   );
   assert.deepEqual(named.filter((f) => f.severity === "fail"), []);
+});
+
+test("3.2.3: 同じ名前で数が同じナビゲーションも、位置の相手がほかのナビゲーションとより多く重なるなら、確かな組とはしない", () => {
+  const link = (name: string) => ({ name, href: `https://e.test/${name}` });
+  const page = (url: string, navs: { name: string; href: string }[][]): PageSnapshot =>
+    ({ url, title: url, navs: navs.map((links, i) => ({ key: "Site", named: true, selector: `nav:nth-of-type(${i + 1})`, links })), repeatedLinks: [], internalLinks: [], helpLinks: [], hasSearch: false, hasSitemapLink: false, formFields: [], searchFields: [] }) as unknown as PageSnapshot;
+  const ten = ["l1", "l2", "l3", "l4", "l5", "l6", "l7", "l8", "l9", "l10"];
+  // 2 ページ目の 1 つ目は、1 ページ目の 1 つ目と 8 件を共有するが、2 ページ目の 2 つ目は 10 件すべてを共有する。位置だけでは組を決められない。
+  const found = of(
+    comparePages([
+      page("https://e.test/1", [ten.map(link), [link("x"), link("y")]]),
+      page("https://e.test/2", [["l2", "l1", "l3", "l4", "l5", "l6", "l7", "l8", "m1", "m2"].map(link), ten.map(link)]),
+    ]),
+    "3.2.3",
+  );
+  assert.deepEqual(found.map((f) => `${f.severity} ${f.details?.doubt}`), ["review unmatched-navigation"]);
+});
+
+test("3.2.3: フラグメントの付いたページ送りのリンクも、ページ送りとして比べない", async () => {
+  const a = await takeSnapshot({ url: at("a5f-site-paged-a.html") });
+  const b = await takeSnapshot({ url: at("a5f-site-paged-b.html") });
+  const compared = comparePages([a, b]);
+  assert.deepEqual(of(compared, "3.2.3"), []);
+  assert.match((compared.notes ?? []).join("\n"), /ページ送り/);
 });
 
 // 3.2.3: ページごとに中身の変わる名前付きのナビゲーション (前の監査の H11)

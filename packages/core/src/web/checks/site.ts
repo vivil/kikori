@@ -725,7 +725,8 @@ export function comparePages(pages: PageSnapshot[]): CheckResult {
     if (nav.pagination || /pagination|paging|pager|ページ送り|ページネーション|ページ番号/i.test(nav.key)) return true;
     const links = nav.links.filter((l) => l.name !== "");
     const numbered = links.filter((l) => /^\d+$/.test(l.name)).length;
-    const paged = nav.links.filter((l) => /[?&](page|paged|pg)=\d+(&|$)|\/page\/\d+\/?$/i.test(l.href)).length;
+    // ナビゲーションのリンクはフラグメントを残しているので、除いてから URL の形を見る。
+    const paged = nav.links.filter((l) => /[?&](page|paged|pg)=\d+(&|$)|\/page\/\d+\/?$/i.test(withoutFragment(l.href))).length;
     return (numbered >= 2 && numbered * 2 >= links.length) || (paged >= 2 && paged * 2 >= nav.links.length);
   };
   for (const page of pages) {
