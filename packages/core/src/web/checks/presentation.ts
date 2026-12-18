@@ -285,7 +285,7 @@ async function findSwitching(page: Page, loadedAt: number, offset: number, repor
             const region = el.closest("section, [role='region'], [aria-roledescription], aside, figure") ?? el;
             const controls = [...region.querySelectorAll("button, [role='button']")]
               .filter((b) => kikori.isVisible(b))
-              .map((b) => (b.getAttribute("aria-label") ?? b.textContent ?? "").trim().replace(/\s+/g, " "))
+              .map((b) => (b.getAttribute("aria-label")?.trim() || b.textContent || "").trim().replace(/\s+/g, " "))
               .filter((name) => name.length > 0)
               .slice(0, 6);
             groups.push({
@@ -777,8 +777,8 @@ function collectStatic(minTarget: number): StaticReport {
   const INTERACTIVE =
     'a[href], button, input:not([type="hidden"]), select, textarea, summary, [role="button"], [role="link"], [role="checkbox"], [role="radio"], [role="switch"], [role="tab"], [role="menuitem"], [tabindex]:not([tabindex="-1"])';
 
-  /** 行の中に並ぶ要素か。display が inline のものは、祖先の行に並ぶ。 */
-  const flowsInLine = (node: Element): boolean => getComputedStyle(node).display === "inline";
+  /** 行の中に並ぶ要素か。display が inline のものは、祖先の行に並ぶ。display: contents のものは箱を持たず、中身が祖先の行に並ぶ。 */
+  const flowsInLine = (node: Element): boolean => ["inline", "contents"].includes(getComputedStyle(node).display);
   /** 行を作る、最も近い祖先。inline の祖先 (em、span など) は通り抜ける。 */
   const lineBox = (node: Element): Element | null => {
     let cur = node.parentElement;
@@ -948,7 +948,7 @@ function collectStatic(minTarget: number): StaticReport {
     const own = textOf(el);
     if (own) return own;
     const image = el.querySelector("img[alt]:not([alt='']), svg[aria-label]");
-    const alt = (image?.getAttribute("alt") ?? image?.getAttribute("aria-label") ?? "").trim();
+    const alt = (image?.getAttribute("alt")?.trim() || image?.getAttribute("aria-label")?.trim() || "").trim();
     return alt || (el.getAttribute("title") ?? "").trim();
   };
   /** ページ内のどこかへ行くリンクかどうかを決める href。"#" だけ、javascript: は、行き先を表さない。 */
@@ -985,6 +985,8 @@ function collectStatic(minTarget: number): StaticReport {
     };
     for (let cur: Element | null = node; cur; cur = cur.parentElement) {
       const style = getComputedStyle(cur);
+      // display: contents の要素は箱を持たない。overflow、clip、clip-path は効かないので、切り取りに数えない (CSS Display)。
+      if (style.display === "contents") continue;
       const box = cur.getBoundingClientRect();
       if (cur !== node && style.display !== "inline" && ((isClippingValue(style.overflowX) && box.width <= 1) || (isClippingValue(style.overflowY) && box.height <= 1))) return true;
       // clip: rect(上, 右, 下, 左)。右と下は左上からの位置で、auto は箱の端を表す。
@@ -1061,11 +1063,13 @@ function collectStatic(minTarget: number): StaticReport {
     for (let cur = from ? from.start : node.parentElement; cur && (clipX || clipY); cur = cur.parentElement) {
       if (cur === document.documentElement || (cur === document.body && rootOverflowVisible)) break;
       const style = getComputedStyle(cur);
+      // display: contents の要素は箱を持たないので、包含ブロックにも、切り取る箱にもならない。position も効かない。
+      if (style.display === "contents") continue;
       // 絶対配置と固定配置の要素は、包含ブロックに着くまで、間の祖先に切り取られない。
       if (position === "absolute" && style.position === "static" && !holdsFixed(style)) continue;
       if (position === "fixed" && !holdsFixed(style)) continue;
       position = style.position;
-      if (style.display === "inline" || style.display === "contents") continue;
+      if (style.display === "inline") continue;
       const box = cur.getBoundingClientRect();
       // padding の箱は、枠の内側。拡大や縮小のかかった祖先では、枠の太さも同じ割合で変わる。
       // offsetWidth と offsetHeight は整数に丸めた値なので、端数のある大きさの箱では比が 1 から少しずれる。そのずれは拡大とみなさない。
@@ -1184,6 +1188,8 @@ function collectStatic(minTarget: number): StaticReport {
       let holder: Element | null = null;
       for (let cur: Element | null = el; cur && cur !== document.documentElement; cur = cur.parentElement) {
         const held = getComputedStyle(cur);
+        // display: contents の要素は箱を持たないので、包含ブロックにならない。
+        if (held.display === "contents") continue;
         if (holdsFixed(held) || (style.position === "absolute" && held.position !== "static")) {
           holder = cur;
           break;
@@ -1607,6 +1613,8 @@ function collectStatic(minTarget: number): StaticReport {
     /** 1px の箱に切り詰めて隠した文字 (sr-only など) か、画面の外へ出した文字か */
     const tuckedAway = (el: Element): boolean => {
       for (let cur: Element | null = el, depth = 0; cur && depth < 4; cur = cur.parentElement, depth++) {
+        // display: contents の要素は箱を持たないので、大きさが 0 でも、文字を切り詰めていない。
+        if (getComputedStyle(cur).display === "contents") continue;
         const rect = cur.getBoundingClientRect();
         if (rect.width <= 1 || rect.height <= 1 || rect.right + scrollX < 0 || rect.bottom + scrollY < 0) return true;
       }
