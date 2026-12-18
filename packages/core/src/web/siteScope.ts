@@ -1,5 +1,5 @@
 import { tr } from "../i18n.js";
-import { assertAllowedUrl, withPage } from "./page.js";
+import { assertAllowedUrl, CheckTimeoutError, DEFAULT_DEADLINE_MS, deadlineLength, outOfTime, withDeadline, withPage } from "./page.js";
 import { getWebSettings, isHostAllowed } from "./settings.js";
 
 /**
@@ -290,8 +290,16 @@ export interface Collected {
   notes: string[];
 }
 
-/** 起点から、検査する URL の候補を集める。 */
-export async function collectSiteUrls(options: CollectOptions): Promise<Collected> {
+/**
+ * 起点から、検査する URL の候補を集める。
+ * リンクを集めるために開くページの時間の上限 (DEFAULT_DEADLINE_MS) は、ページごとではなく、呼び出しの全体で 1 つにする。
+ * 使い切ったら残りのページは開かず、そのことを notes に書く。
+ */
+export function collectSiteUrls(options: CollectOptions): Promise<Collected> {
+  return withDeadline(DEFAULT_DEADLINE_MS, () => collectWithin(options));
+}
+
+async function collectWithin(options: CollectOptions): Promise<Collected> {
   const start = assertAllowedUrl(options.url);
   const sources = options.sources ?? ["links", "sitemap"];
   const depth = Math.max(0, Math.min(options.depth ?? 1, MAX_DEPTH));
@@ -425,6 +433,8 @@ export async function collectSiteUrls(options: CollectOptions): Promise<Collecte
     let level: string[] = [start.href];
     const opened = new Set<string>();
     let unopened = 0;
+    /** 時間を使い切ったため、開かなかったページの数。開いている途中で打ち切ったページも含める */
+    let unopenedForTime = 0;
     for (let at = 0; at < maxDepth && level.length > 0; at++) {
       const next: string[] = [];
       for (const pageUrl of level) {
@@ -434,12 +444,19 @@ export async function collectSiteUrls(options: CollectOptions): Promise<Collecte
         }
         const key = urlKey(pageUrl);
         if (opened.has(key)) continue;
+        if (outOfTime()) {
+          unopenedForTime++;
+          continue;
+        }
         opened.add(key);
         crawled++;
         const links = await withPage(
           { url: pageUrl, viewport: { width: 1280, height: 720 }, ...(options.waitForSelector ? { waitForSelector: options.waitForSelector } : {}), ...(options.waitMs ? { waitMs: options.waitMs } : {}) },
           (page) => page.evaluate(collectLinks),
-        ).catch(() => null);
+        ).catch((error: unknown) => {
+          if (at > 0 && error instanceof CheckTimeoutError && outOfTime()) unopenedForTime++;
+          return null;
+        });
         if (!links) {
           if (at === 0) throw new Error(tr(`起点のページを開けませんでした: ${pageUrl}`, `The start page could not be opened: ${pageUrl}`));
           continue;
@@ -451,6 +468,15 @@ export async function collectSiteUrls(options: CollectOptions): Promise<Collecte
         }
       }
       level = next;
+    }
+    if (unopenedForTime > 0) {
+      const minutes = Math.max(1, Math.round((deadlineLength() ?? DEFAULT_DEADLINE_MS) / 60_000));
+      notes.push(
+        tr(
+          `リンクを集めるのに許した時間 (${minutes} 分) を使い切ったため、${unopenedForTime} ページは開いておらず、その先のリンクは集めていません。`,
+          `The time allowed for collecting links (${minutes} min) ran out, so ${unopenedForTime} page(s) were not opened, and the links beyond them were not collected.`,
+        ),
+      );
     }
     if (unopened > 0) {
       notes.push(

@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Link text control</title>
+</head>
+<body>
+<header><button id="expand" type="button" aria-pressed="false">Show full link text</button></header>
+<main>
+<h1>News</h1>
+<p>The annual report is out. <a id="short" href="#report" data-full="Read the annual report">read more</a></p>
+</main>
+<script>
+  // 押すと、決まった文言のリンクを、行き先の分かる文言に置き換える (G189、SCR30)。
+  document.getElementById("expand").addEventListener("click", (event) => {
+    const button = event.currentTarget;
+    const full = button.getAttribute("aria-pressed") !== "true";
+    button.setAttribute("aria-pressed", String(full));
+    for (const link of document.querySelectorAll("a[data-full]")) {
+      if (!link.dataset.short) link.dataset.short = link.textContent;
+      link.textContent = full ? link.dataset.full : link.dataset.short;
+    }
+  });
+</script>
+</body>
+</html>

@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Reflow with paint containment only</title>
+<style>
+  body { margin: 8px; font: 16px/1.5 sans-serif; }
+  #paint { contain: paint; height: 60px; }
+  .wide { width: 700px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Paint containment only</h1>
+  <p>Nothing on this page overflows the viewport.</p>
+  <div id="paint"><div id="in-paint" class="wide">Clipped by contain: paint, so it never widens the page.</div></div>
+</main>
+</body>
+</html>

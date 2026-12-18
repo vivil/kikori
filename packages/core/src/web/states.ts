@@ -5,7 +5,7 @@ import { tr } from "../i18n.js";
 import { SC, type Finding } from "../types.js";
 import { runAxe } from "./checks/axe.js";
 import { findRolelessControls } from "./roleless.js";
-import { closeWebSockets, freezeNetwork, getPlatform, withPage, type PageOptions } from "./page.js";
+import { CheckTimeoutError, closeWebSockets, DEFAULT_DEADLINE_MS, deadlineLength, freezeNetwork, getPlatform, outOfTime, withDeadline, withPage, type PageOptions } from "./page.js";
 import { getWebSettings } from "./settings.js";
 
 /**
@@ -100,6 +100,8 @@ export interface StatesReport {
   frozen: boolean;
   /** キーボードの操作を試したか。試せないブラウザでは false */
   keyboard: boolean;
+  /** 検査の全体に許した時間を使い切ったため、押さなかった部品と、その時間 (ミリ秒)。使い切らなければ付かない */
+  outOfTime?: { widgets: Widget[]; deadlineMs: number };
 }
 
 /**
@@ -146,8 +148,16 @@ export interface StatesOptions extends Omit<PageOptions, "viewport"> {
   wcag: WcagVersion;
 }
 
-/** 開閉を宣言している部品を集め、1 つずつ、開き直したページで押して調べる。 */
-export async function probeStates(options: StatesOptions): Promise<StatesReport> {
+/**
+ * 開閉を宣言している部品を集め、1 つずつ、開き直したページで押して調べる。
+ * 部品ごとにページを開き直すが、時間の上限 (deadlineMs、既定は DEFAULT_DEADLINE_MS) は、検査の全体で 1 つにする。
+ * 使い切ったら残りの部品は押さず、押さなかった部品を outOfTime に返す。
+ */
+export function probeStates(options: StatesOptions): Promise<StatesReport> {
+  return withDeadline(options.deadlineMs ?? DEFAULT_DEADLINE_MS, () => probeWithin(options));
+}
+
+async function probeWithin(options: StatesOptions): Promise<StatesReport> {
   const viewport = options.viewport ?? { width: 1280, height: 720 };
   const pageOptions = { ...options, viewport, check: "states" };
   // ログイン状態のまま操作すると、本人の権限で何かが実行されかねない。通信をすべて止める。
@@ -157,15 +167,30 @@ export async function probeStates(options: StatesOptions): Promise<StatesReport>
 
   const plan = await withPage(pageOptions, (page) => page.evaluate(planStates, { max: MAX_WIDGETS, perGroup: PER_GROUP, maxUndeclared: MAX_UNDECLARED, maxUndeclaredPress: MAX_UNDECLARED_PRESS }));
   const states: StateReport[] = [];
+  /** 時間を使い切ったため、押さなかった部品。押している途中で打ち切った部品も含める */
+  const cut: Widget[] = [];
   for (const widget of plan.widgets) {
+    if (outOfTime()) {
+      cut.push(widget);
+      continue;
+    }
     const state = await withPage(pageOptions, (page) => openOne(page, widget, { frozen, keyboard, level: options.level, wcag: options.wcag })).catch(
-      (): StateReport => ({ ...widget, outcome: "could-not-press", stateChanged: null, revealed: [], requests: [], findings: [] }),
+      (error: unknown): StateReport | null =>
+        error instanceof CheckTimeoutError && outOfTime() ? null : { ...widget, outcome: "could-not-press", stateChanged: null, revealed: [], requests: [], findings: [] },
     );
-    states.push(state);
+    if (state) states.push(state);
+    else cut.push(widget);
   }
   const pressed = new Set(states.filter((state) => state.kind === "undeclared" && state.outcome !== "could-not-press").map((state) => state.selector));
   const undeclared = plan.undeclared.map((button) => ({ ...button, pressed: pressed.has(button.selector) }));
-  return { states, skipped: plan.skipped, undeclared, frozen, keyboard };
+  return {
+    states,
+    skipped: plan.skipped,
+    undeclared,
+    frozen,
+    keyboard,
+    ...(cut.length > 0 ? { outOfTime: { widgets: cut, deadlineMs: deadlineLength() ?? DEFAULT_DEADLINE_MS } } : {}),
+  };
 }
 
 const sameDocument = (before: string, after: string): boolean => {
@@ -507,12 +532,18 @@ export function judgeStates(report: StatesReport): { findings: Finding[]; notes:
     }
   }
 
+  const cutSelectors = new Set((report.outOfTime?.widgets ?? []).map((widget) => widget.selector));
   for (const button of report.undeclared) {
     findings.push({
       sc: nameValueRole,
       severity: "review",
       selector: button.selector,
-      message: button.pressed
+      message: cutSelectors.has(button.selector)
+        ? tr(
+            `「${button.name || button.selector}」は、メニューなどを開く部品に見えますが、aria-expanded も aria-haspopup もありません。時間の上限に達したため押しておらず、中身は確かめていません。`,
+            `"${button.name || button.selector}" looks like it opens a menu or the like, but has neither aria-expanded nor aria-haspopup. The time limit was reached before it was pressed, so what it opens was not checked.`,
+          )
+        : button.pressed
         ? tr(
             `「${button.name || button.selector}」は、メニューなどを開く部品に見えますが、aria-expanded も aria-haspopup もありません。開いているかどうかが、支援技術に伝わっているか確認してください。`,
             `"${button.name || button.selector}" looks like it opens a menu or the like, but has neither aria-expanded nor aria-haspopup. Check that assistive technology is told whether it is open.`,
@@ -526,7 +557,7 @@ export function judgeStates(report: StatesReport): { findings: Finding[]; notes:
   }
 
   const count = (outcome: StateOutcome): number => report.states.filter((state) => state.outcome === outcome).length;
-  if (report.states.length === 0) {
+  if (report.states.length === 0 && !report.outOfTime) {
     notes.push(tr("開閉を宣言している部品が見つからなかったので、何も押していません。", "No control that declares it opens something was found, so nothing was pressed."));
   } else {
     notes.push(
@@ -542,6 +573,16 @@ export function judgeStates(report: StatesReport): { findings: Finding[]; notes:
       tr(
         `ページに隠れたダイアログかメニューがあったので、開閉の宣言がないボタンも ${undeclaredPressed.length} 個押しました (${undeclaredPressed.map(label).join("、")})。送信ボタンと、削除や購入などを思わせる名前のボタンは押していません。`,
         `The page has a hidden dialog or menu, so ${undeclaredPressed.length} button(s) without an open/close declaration were pressed too (${undeclaredPressed.map(label).join(", ")}). Submit buttons and buttons whose names suggest deleting, buying and the like were not pressed.`,
+      ),
+    );
+  }
+  if (report.outOfTime) {
+    const minutes = Math.max(1, Math.round(report.outOfTime.deadlineMs / 60_000));
+    const names = report.outOfTime.widgets.slice(0, 5).map(label);
+    notes.push(
+      tr(
+        `検査の全体に許した時間 (${minutes} 分) を使い切ったため、${report.outOfTime.widgets.length} 個の部品は押していません (${names.join("、")}${report.outOfTime.widgets.length > names.length ? " ほか" : ""})。その中身は調べていません。`,
+        `The time allowed for the whole check (${minutes} min) ran out, so ${report.outOfTime.widgets.length} control(s) were not pressed (${names.join(", ")}${report.outOfTime.widgets.length > names.length ? " and others" : ""}). What they open was not checked.`,
       ),
     );
   }

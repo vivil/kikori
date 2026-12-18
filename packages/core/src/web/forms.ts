@@ -2,7 +2,7 @@ import type { Page } from "playwright";
 import { criterion } from "../criteria.js";
 import { tr } from "../i18n.js";
 import type { Finding } from "../types.js";
-import { freezeNetwork, isMainFrameRequest, withPage, type PageOptions } from "./page.js";
+import { CheckTimeoutError, DEFAULT_DEADLINE_MS, deadlineLength, freezeNetwork, isMainFrameRequest, outOfTime, withDeadline, withPage, type PageOptions } from "./page.js";
 
 /**
  * フォームを誤った内容のまま送信してみて、エラーの示し方を記録する。
@@ -78,6 +78,8 @@ export interface FormsReport {
   forms: FormReport[];
   /** 送信ボタンのないフォームなど、試さなかったものの数 */
   skipped: number;
+  /** 検査の全体に許した時間を使い切ったため、試さなかった送信と、その時間 (ミリ秒)。使い切らなければ付かない */
+  outOfTime?: { attempts: { form: string; attempt: Attempt }[]; deadlineMs: number };
 }
 
 /** 1 ページで試すフォームの数の上限 */
@@ -104,8 +106,16 @@ interface FormPlan {
   fields: { selector: string; type: string; hasPattern: boolean; outOfRange: string | null; fillable: boolean }[];
 }
 
-/** フォームごとに、空のままと、形式の合わない値での送信を試す。フォームのないページでは、空の結果を返す。 */
-export async function probeForms(options: Omit<PageOptions, "viewport"> & { viewport?: PageOptions["viewport"] }): Promise<FormsReport> {
+/**
+ * フォームごとに、空のままと、形式の合わない値での送信を試す。フォームのないページでは、空の結果を返す。
+ * 試すたびにページを開き直すが、時間の上限 (deadlineMs、既定は DEFAULT_DEADLINE_MS) は、検査の全体で 1 つにする。
+ * 使い切ったら残りは試さず、試さなかった送信を outOfTime に返す。
+ */
+export function probeForms(options: Omit<PageOptions, "viewport"> & { viewport?: PageOptions["viewport"] }): Promise<FormsReport> {
+  return withDeadline(options.deadlineMs ?? DEFAULT_DEADLINE_MS, () => probeWithin(options));
+}
+
+async function probeWithin(options: Omit<PageOptions, "viewport"> & { viewport?: PageOptions["viewport"] }): Promise<FormsReport> {
   const viewport = options.viewport ?? { width: 1280, height: 720 };
   const first = await withPage({ ...options, check: "form_errors", viewport }, async (page) => {
     const found = await page.evaluate(planForms, MAX_FORMS);
@@ -117,17 +127,26 @@ export async function probeForms(options: Omit<PageOptions, "viewport"> & { view
   const forms: FormReport[] = first.plans.map(({ selector, name, submitLabel, purposes, safeguards }) => ({ selector, name, submitLabel, purposes, safeguards, attempts: [] }));
   if (first.attempts[0]) forms[0]!.attempts.push(first.attempts[0]);
 
+  /** 時間を使い切ったため、試さなかった送信。試している途中で打ち切ったものも含める */
+  const cut: { form: string; attempt: Attempt }[] = [];
   // 残りの試行は、そのたびにページを開き直す。1 回めの送信で、ページの状態が変わっているため。
   for (const [index, plan] of first.plans.entries()) {
     for (const attempt of ["empty", "invalid"] as const) {
       if (index === 0 && attempt === "empty") continue;
       // 形式の合わない値を入れられる欄がなければ、2 回めは 1 回めと同じになるので試さない。
       if (attempt === "invalid" && !plan.fields.some((field) => field.type in INVALID_VALUES || field.hasPattern || field.outOfRange !== null)) continue;
-      const result = await withPage({ ...options, check: "form_errors", viewport }, (page) => attemptOn(page, plan, attempt)).catch(() => null);
+      if (outOfTime()) {
+        cut.push({ form: plan.selector, attempt });
+        continue;
+      }
+      const result = await withPage({ ...options, check: "form_errors", viewport }, (page) => attemptOn(page, plan, attempt)).catch((error: unknown) => {
+        if (error instanceof CheckTimeoutError && outOfTime()) cut.push({ form: plan.selector, attempt });
+        return null;
+      });
       if (result) forms[index]!.attempts.push(result);
     }
   }
-  return { forms, skipped: first.skipped };
+  return { forms, skipped: first.skipped, ...(cut.length > 0 ? { outOfTime: { attempts: cut, deadlineMs: deadlineLength() ?? DEFAULT_DEADLINE_MS } } : {}) };
 }
 
 async function attemptOn(page: Page, plan: FormPlan, attempt: Attempt): Promise<FormAttempt> {
@@ -210,6 +229,16 @@ export function judgeForms(report: FormsReport): FormsVerdict {
   const needs = new Set<string>();
   if (report.skipped > 0) {
     notes.push(tr(`送信ボタンが見つからないなどの理由で、${report.skipped} 件のフォームは試していません。`, `${report.skipped} form(s) were not tried, for example because no submit button was found.`));
+  }
+  if (report.outOfTime) {
+    const minutes = Math.max(1, Math.round(report.outOfTime.deadlineMs / 60_000));
+    const forms = [...new Set(report.outOfTime.attempts.map((cut) => cut.form))];
+    notes.push(
+      tr(
+        `検査の全体に許した時間 (${minutes} 分) を使い切ったため、${report.outOfTime.attempts.length} 回の送信は試していません (${forms.join("、")})。そのときのエラーの示し方は確かめていません。`,
+        `The time allowed for the whole check (${minutes} min) ran out, so ${report.outOfTime.attempts.length} submission(s) were not tried (${forms.join(", ")}). How errors are shown in those cases was not checked.`,
+      ),
+    );
   }
 
   // 2 回の試行で同じ不備が見つかっても、指摘は 1 つにする。
@@ -313,7 +342,8 @@ export function judgeForms(report: FormsReport): FormsVerdict {
     // エラーが出たら、文面が誤りと直し方を伝えているかを判断させる。
     if (sawError) for (const id of ["3.3.1", "3.3.3"]) needs.add(id);
   }
-  return { findings, checked: [...checked].sort(), needsJudgment: [...needs].sort(), notes };
+  // 時間を使い切って試さなかった送信があるときは、調べた範囲に問題がなかったとは言えない。調べた達成基準として挙げない。
+  return { findings, checked: report.outOfTime ? [] : [...checked].sort(), needsJudgment: [...needs].sort(), notes };
 }
 
 /** ブラウザ側で実行する。試すフォームと、その欄を決める。 */

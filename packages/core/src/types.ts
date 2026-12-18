@@ -93,7 +93,7 @@ export interface CheckResult {
   /** 判断材料として返す補足データ (フォーカス順の一覧など) */
   data?: Record<string, unknown>;
   notes?: string[];
-  /** 検査の間にページの URL が変わったときの、前と後。URL ごとの検査 (audit_urls) でだけ付く。 */
+  /** 検査の間にページの URL が変わったときの、前と後。複数のページを検査する audit_site と audit_urls の中で実行した検査にだけ付く。 */
   urlChanged?: { from: string; to: string };
   /** この検査にかかった時間 (ミリ秒)。audit_page の中で実行した検査にだけ付く。 */
   durationMs?: number;

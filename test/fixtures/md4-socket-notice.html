@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Live updates</title>
+</head>
+<body>
+<h1>Live updates</h1>
+<p>Prices are pushed over a socket.</p>
+<label>Password <input type="password" id="pw" autocomplete="current-password"></label>
+<script>
+  const socket = new WebSocket("ws://" + location.host + "/socket");
+  const send = (what) => {
+    if (socket.readyState === 1) socket.send(what);
+  };
+  // When the connection drops, a notice appears, as many live pages do.
+  socket.addEventListener("close", () => {
+    const notice = document.createElement("div");
+    notice.className = "notice";
+    notice.textContent = "Connection lost. Reconnecting.";
+    document.body.append(notice);
+  });
+  // Handlers that tell the server what the user did.
+  document.getElementById("pw").addEventListener("paste", () => send("paste"));
+  document.addEventListener("keydown", (event) => send("key " + event.key));
+  document.addEventListener("mouseover", () => send("hover"));
+</script>
+</body>
+</html>

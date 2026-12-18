@@ -106,6 +106,10 @@ const MAX_HOVER_TARGETS = 40;
 /** ホバーで現れた内容のうち、載せられるか、消せるかまで試す数 */
 const MAX_HOVER_CONTENTS = 8;
 const MAX_INPUT_TARGETS = 10;
+/** ジェスチャの候補として調べる、pointerdown を受け取る要素の数 */
+const MAX_GESTURE_CANDIDATES = 40;
+/** 新しいウィンドウで開くかを調べるリンクの数 */
+const MAX_NEW_WINDOW_LINKS = 50;
 
 /**
  * 実際に操作して確かめる検査。ホバー、文字キー、入力欄の変更を試す。
@@ -129,6 +133,16 @@ export async function checkInteraction(options: InteractionOptions): Promise<Che
     /** 2.5.7 を調べ終えたか。リスナーを読めなかったときと、押したまま動かす操作を試せなかったときは false。 */
     let draggingExamined = false;
 
+    /** 要確認を上限で切ったことを、補足に書く。ここで切るのは要確認だけなので、不適合と分けて切る必要はない。 */
+    const cutNote = (sc: string, ja: string, en: string): void => {
+      notes.push(
+        tr(
+          `${sc}: ${ja}が ${MAX_REPORTED} 件を超えたので、先頭の ${MAX_REPORTED} 件だけを報告しています。`,
+          `${sc}: More than ${MAX_REPORTED} ${en} were found, so only the first ${MAX_REPORTED} are reported.`,
+        ),
+      );
+    };
+
     let popups = 0;
     page.on("popup", (popup) => {
       popups++;
@@ -136,8 +150,7 @@ export async function checkInteraction(options: InteractionOptions): Promise<Che
     });
     // ページが自分から始める移動は、止めて記録する。GET 以外の要求も止める。
     const hold = await holdNavigations(page, { blockWrites: true });
-    // 開いている WebSocket は、キーやポインタの操作をサーバーへ伝えうる。GET 以外の要求と同じく、試す前に閉じる。
-    await closeWebSockets(page);
+    // 開いている WebSocket は、ページを操作するまで閉じない。閉じると「再接続しています」のような表示が現れ、読むだけの調べものがそれを拾うため。
     const navigations = hold.attempts;
     /** 止められない移動のあと、元のページを開き直せなかった。残りの操作は試せない。 */
     let gone = false;
@@ -177,7 +190,11 @@ export async function checkInteraction(options: InteractionOptions): Promise<Che
     await page.waitForTimeout(100);
     const report = await page.evaluate(collectStatic);
     // ここまでは、ページに何も操作していない。この時点までに開いたウィンドウは、利用者が求めずに開いたもの。
-    findings.push(...newWindowFindings(openedWindows(page), report.newWindowLinks));
+    findings.push(...newWindowFindings(openedWindows(page), report.newWindowLinks.slice(0, MAX_NEW_WINDOW_LINKS)));
+    if (report.newWindowLinks.filter((link) => !link.warned).length > MAX_REPORTED) cutNote("3.2.5", "新しいウィンドウで開くと示していないリンク", "links that open a new window without saying so");
+    if (report.newWindowLinks.length > MAX_NEW_WINDOW_LINKS) {
+      notes.push(tr(`3.2.5: 新しいウィンドウで開くリンクは、先頭の ${MAX_NEW_WINDOW_LINKS} 個だけを調べました。`, `3.2.5: Only the first ${MAX_NEW_WINDOW_LINKS} links that open a new window were looked at.`));
+    }
     // 速い明滅は、アニメーションを 1 周期ぶん刻んで撮り、回数、面積、明るさの差を測る。
     // そのあと、描かれたコマを数秒ぶん受け取って、スクリプトによる明滅のように宣言のないものを測る。
     const measuredFlashes = await measureAllFlashes(page).catch(() => null);
@@ -256,7 +273,9 @@ export async function checkInteraction(options: InteractionOptions): Promise<Che
     }
     // 測った要素は、上の結果に従う。数の上限で測らなかったものは、これまでどおり要確認にする。
     const measuredSelectors = new Set(flashes.map((flash) => flash.selector));
-    for (const animation of report.fastAnimations.filter((each) => !measuredSelectors.has(each.selector)).slice(0, MAX_REPORTED)) {
+    const unmeasured = report.fastAnimations.filter((each) => !measuredSelectors.has(each.selector));
+    if (unmeasured.length > MAX_REPORTED) cutNote("2.3.1", "測っていない、色や透明度の速い繰り返し", "fast repeating changes of color or opacity that were not measured");
+    for (const animation of unmeasured.slice(0, MAX_REPORTED)) {
       findings.push({
         sc: SC.threeFlashes,
         severity: "review",
@@ -296,6 +315,7 @@ export async function checkInteraction(options: InteractionOptions): Promise<Che
     if (!report.hasScriptsOrForms) {
       inapplicable.push("4.1.3");
     } else {
+      if (report.statusCandidates.length > MAX_REPORTED) cutNote("4.1.3", "ステータスメッセージの領域に見える要素", "elements that look like regions for status messages");
       for (const candidate of report.statusCandidates.slice(0, MAX_REPORTED)) {
         findings.push({
           sc: SC.statusMessages,
@@ -322,6 +342,7 @@ export async function checkInteraction(options: InteractionOptions): Promise<Che
         return bySelector;
       };
       const report251 = group(["touchmove", "gesturestart", "gesturechange", "gestureend"]);
+      if (report251.size > MAX_REPORTED) cutNote("2.5.1", "touchmove などのジェスチャのイベントを受け取る要素", "elements that listen for gesture events such as touchmove");
       for (const [selector, types] of [...report251].slice(0, MAX_REPORTED)) {
         findings.push({
           sc: SC.pointerGestures,
@@ -337,7 +358,11 @@ export async function checkInteraction(options: InteractionOptions): Promise<Che
       const followsPointer = direct.some((l) => l.type === "pointermove" || l.type === "pointerup");
       const pressed = [...group(["pointerdown"]).keys()].filter((selector) => selector !== "document" && selector !== "window" && !report251.has(selector));
       if (followsPointer && pressed.length > 0) {
-        const gestures = await page.evaluate(findPointerGestures, pressed.slice(0, 40)).catch(() => []);
+        const gestures = await page.evaluate(findPointerGestures, pressed.slice(0, MAX_GESTURE_CANDIDATES)).catch(() => []);
+        if (pressed.length > MAX_GESTURE_CANDIDATES) {
+          notes.push(tr(`2.5.1: pointerdown を受け取る要素は、先頭の ${MAX_GESTURE_CANDIDATES} 個だけを、ジェスチャの候補として調べました。`, `2.5.1: Only the first ${MAX_GESTURE_CANDIDATES} elements that listen for pointerdown were looked at as gesture candidates.`));
+        }
+        if (gestures.length > MAX_REPORTED) cutNote("2.5.1", "pointer のイベントでスクロールや拡大を止めている要素", "elements that listen for pointer events and stop scrolling or zooming");
         for (const gesture of gestures.slice(0, MAX_REPORTED)) {
           findings.push({
             sc: SC.pointerGestures,
@@ -352,6 +377,7 @@ export async function checkInteraction(options: InteractionOptions): Promise<Che
         }
       }
       const report252 = group(["mousedown", "pointerdown", "touchstart"]);
+      if (report252.size > MAX_REPORTED) cutNote("2.5.2", "押した時点のイベントを受け取る要素", "elements that listen for down events");
       for (const [selector, types] of [...report252].slice(0, MAX_REPORTED)) {
         findings.push({
           sc: SC.pointerCancellation,
@@ -363,7 +389,8 @@ export async function checkInteraction(options: InteractionOptions): Promise<Che
       }
       const draggable = new Map([...group(["dragstart"])]);
       for (const selector of report.draggable) if (!draggable.has(selector)) draggable.set(selector, ["draggable"]);
-      for (const [selector, types] of [...draggable].slice(0, MAX_REPORTED)) dragTargets.push({ selector, events: types, moved: null });
+      // 報告の上限は、押したまま動かして見つけた要素と合わせて、あとで切る。
+      for (const [selector, types] of draggable) dragTargets.push({ selector, events: types, moved: null });
       // 押したときの処理を持つ要素は、あとで実際に押したまま動かして、ポインタに付いて動くかを確かめる。
       for (const [selector, types] of group(["mousedown", "pointerdown"])) {
         if (selector !== "document" && selector !== "window" && !draggable.has(selector)) dragCandidates.set(selector, types);
@@ -388,6 +415,24 @@ export async function checkInteraction(options: InteractionOptions): Promise<Che
         checked.push("2.5.1", "2.5.2");
       }
     }
+
+    // --- ここから、ページを操作する ---
+    // 開いている WebSocket は、キーやポインタの操作をサーバーへ伝えうる。GET 以外の要求と同じく、最初の操作の直前に閉じる。
+    // ログイン済みの状態で操作を試す間は、通信をすべて止める。画像の読み込みや送信用の API を使っても、
+    // 本人の権限で設定の切り替えなどを実行できないようにする。
+    const frozen = getWebSettings().storageState !== null;
+    await closeSocketsBeforeActing(page, frozen);
+    if (frozen) {
+      notes.push(
+        tr(
+          "ログイン済みの状態を読み込んでいるため、操作を試す間は通信をすべて止めました。ホバーで現れる内容のうち、通信して取得するものは検出できていません。",
+          "A login state is loaded, so all requests were blocked while trying interactions. Hover content that is fetched over the network was not detected.",
+        ),
+      );
+    }
+    // パスワードの欄に、取り消せる paste イベントを送る。ページの処理が動くので、WebSocket を閉じたあとで送る。
+    const pasteBlocked = await page.evaluate(probePaste, report.passwordFields.map((field) => field.selector)).catch(() => report.passwordFields.map(() => false));
+    report.passwordFields.forEach((field, index) => (field.pasteBlocked = pasteBlocked[index] ?? false));
 
     // --- 3.3.8 / 3.3.9: 認証で、覚える・書き写す・解くことを強いていないか ---
     // パスワードの欄も CAPTCHA も、入力を受け付ける部品もなければ、認証の手順はない。
@@ -423,6 +468,7 @@ export async function checkInteraction(options: InteractionOptions): Promise<Che
           });
         }
       }
+      if (report.cognitiveTests.length > MAX_REPORTED) cutNote(tr("3.3.8 と 3.3.9", "3.3.8 and 3.3.9"), "認知機能のテストに見える要素", "elements that look like cognitive function tests");
       for (const candidate of report.cognitiveTests.slice(0, MAX_REPORTED)) {
         for (const sc of [SC.accessibleAuthentication, SC.accessibleAuthenticationEnhanced]) {
           findings.push({
@@ -438,17 +484,6 @@ export async function checkInteraction(options: InteractionOptions): Promise<Che
     }
 
     // --- 2.1.4: 文字キーだけで動くショートカットがないか ---
-    // ログイン済みの状態で操作を試す間は、通信をすべて止める。画像の読み込みや送信用の API を使っても、
-    // 本人の権限で設定の切り替えなどを実行できないようにする。
-    if (getWebSettings().storageState !== null) {
-      await freezeNetwork(page);
-      notes.push(
-        tr(
-          "ログイン済みの状態を読み込んでいるため、操作を試す間は通信をすべて止めました。ホバーで現れる内容のうち、通信して取得するものは検出できていません。",
-          "A login state is loaded, so all requests were blocked while trying interactions. Hover content that is fetched over the network was not detected.",
-        ),
-      );
-    }
     const reacted = await tryOut("文字キー", "character keys", () => probeCharacterKeys(page, navigations));
     if (reacted && reacted.length > 0) {
       findings.push({
@@ -527,6 +562,7 @@ export async function checkInteraction(options: InteractionOptions): Promise<Che
     }
     const dragging = await tryOut("押したまま動かす操作", "pressing and moving", () => draggingFindings(page, dragTargets.slice(0, MAX_REPORTED)));
     if (dragging) findings.push(...dragging);
+    if (dragging && dragTargets.length > MAX_REPORTED) cutNote("2.5.7", "ドラッグで操作する要素", "elements operated by dragging");
     if (draggingExamined && dragging) checked.push("2.5.7");
 
     const result: CheckResult = {
@@ -557,7 +593,11 @@ export async function checkInteraction(options: InteractionOptions): Promise<Che
   }
   // 見つけられるのは宣言された動きだけなので、何も見つからなくても、調べたとは言わない。
   const findings = [...result.findings, ...motions.slice(0, MAX_REPORTED).map(motionFinding)];
-  return { ...result, findings, summary: summarize(findings) };
+  const cut =
+    motions.length > MAX_REPORTED
+      ? [tr(`2.3.3: 動きを減らす設定でも止まらなかった動きが ${MAX_REPORTED} 件を超えたので、先頭の ${MAX_REPORTED} 件だけを報告しています。`, `2.3.3: More than ${MAX_REPORTED} motions that did not stop with the reduced motion preference were found, so only the first ${MAX_REPORTED} are reported.`)]
+      : [];
+  return { ...result, findings, summary: summarize(findings), ...(cut.length > 0 ? { notes: [...(result.notes ?? []), ...cut] } : {}) };
 }
 
 /**
@@ -628,6 +668,35 @@ function motionFinding(motion: InteractionMotion): Finding {
           ),
     details: { trigger: motion.trigger, ...(motion.hovered ? { hovered: motion.hovered } : {}), kind: motion.kind, properties: motion.properties, durationMs: motion.durationMs, durationWithoutPreferenceMs: motion.durationWithoutPreferenceMs },
   };
+}
+
+/** WebSocket を閉じてから、ページがそれに応じて書き換わるのを待つ時間 */
+const SOCKET_CLOSE_SETTLE_MS = 500;
+
+/**
+ * ページを操作する直前に、WebSocket を閉じる。freeze が true なら、通信をすべて止める。
+ * 閉じたことに応じた表示 (「再接続しています」など) が、次の操作への反応と取り違えられないよう、少し待つ。
+ */
+export async function closeSocketsBeforeActing(page: Page, freeze: boolean): Promise<void> {
+  if (freeze) await freezeNetwork(page);
+  else await closeWebSockets(page);
+  await page.waitForTimeout(SOCKET_CLOSE_SETTLE_MS);
+}
+
+/**
+ * ブラウザ側で実行する。パスワードの欄に取り消せる paste イベントを送り、取り消されたかを欄ごとに返す。値は変わらない。
+ * 取り消しても、処理が自分で値を入れることがあるので、貼り付けができないとまでは言えない。
+ */
+function probePaste(selectors: string[]): boolean[] {
+  return selectors.map((selector) => {
+    let el: Element | null = null;
+    try {
+      el = document.querySelector(selector);
+    } catch {
+      return false;
+    }
+    return el !== null && !el.dispatchEvent(new ClipboardEvent("paste", { bubbles: true, cancelable: true }));
+  });
 }
 
 /** キーを押した処理が受けるイベント */
@@ -1351,12 +1420,93 @@ function sceneChange(before: Scene, after: Scene): { ja: string; en: string; con
 
 /** 値を変えた処理が受けるイベント。チェックボックスは押して切り替えるので、click も含める。 */
 const VALUE_EVENTS = new Set(["input", "change", "click", "keydown", "keypress", "keyup"]);
+/** フォーカスを受けた処理が受けるイベント */
+const FOCUS_EVENTS = new Set(["focus", "focusin"]);
+
+/** window.open で開いたウィンドウ。type は、開いたときに処理していたイベント。mark は、そのイベントを受けた欄の印。 */
+interface OpenedWindow {
+  type: string | null;
+  mark: string | null;
+  url: string;
+}
+
+/**
+ * ブラウザ側で実行する。window.open を包み、開いたときに処理していたイベントと、そのイベントを受けた欄の印を記録する。
+ * 処理中のイベントは window.event で読む。タイマーなど、イベントの処理の外で開いたときは null になる。
+ * キーボードの検査 (checks/focus.ts) が、フォーカスで開いたウィンドウを見分けるのと同じ方法。
+ */
+function watchWindowOpen(): void {
+  const holder = window as unknown as { __kikoriInputOpened?: OpenedWindow[] };
+  if (holder.__kikoriInputOpened) return;
+  const log: OpenedWindow[] = [];
+  holder.__kikoriInputOpened = log;
+  const open = window.open;
+  window.open = function (this: Window, ...args: Parameters<typeof window.open>): ReturnType<typeof window.open> {
+    const event = window.event;
+    const target = event?.target instanceof Element ? event.target : null;
+    log.push({ type: event?.type ?? null, mark: target?.closest("[data-kikori-probe]")?.getAttribute("data-kikori-probe") ?? null, url: String(args[0] ?? "") });
+    return open.apply(this, args);
+  };
+}
+
+/** ブラウザ側で実行する。記録した、window.open で開いたウィンドウを返し、記録を空にする。 */
+function takeOpenedWindows(): OpenedWindow[] {
+  return (window as unknown as { __kikoriInputOpened?: OpenedWindow[] }).__kikoriInputOpened?.splice(0) ?? [];
+}
+
+/** ブラウザ側で実行する。ページのすべての入力欄の値、チェックの有無、選んだ項目を覚える。 */
+function saveFieldStates(): void {
+  const saved = Array.from(document.querySelectorAll<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>("input, select, textarea"))
+    .filter((el) => !(el instanceof HTMLInputElement && el.type === "file"))
+    .map((el) => ({
+      el,
+      value: el.value,
+      checked: el instanceof HTMLInputElement ? el.checked : false,
+      selectedIndex: el instanceof HTMLSelectElement ? el.selectedIndex : -1,
+    }));
+  (window as unknown as { __kikoriFields?: typeof saved }).__kikoriFields = saved;
+}
+
+/**
+ * ブラウザ側で実行する。saveFieldStates で覚えた状態に、欄を戻す。戻した欄には、利用者が戻したときと同じく input と change を送る。
+ * ラジオボタンは、元のチェックを付け直す。同じ組の、いまチェックの付いたものは、それで外れる。
+ * 何かを戻したときは true を返す。
+ */
+function restoreFieldStates(): boolean {
+  const saved = (window as unknown as { __kikoriFields?: { el: HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement; value: string; checked: boolean; selectedIndex: number }[] }).__kikoriFields ?? [];
+  const changed: Element[] = [];
+  for (const { el, value, checked, selectedIndex } of saved) {
+    if (!el.isConnected) continue;
+    if (el instanceof HTMLSelectElement) {
+      if (el.selectedIndex === selectedIndex) continue;
+      el.selectedIndex = selectedIndex;
+    } else if (el instanceof HTMLInputElement && (el.type === "checkbox" || el.type === "radio")) {
+      if (el.checked === checked) continue;
+      el.checked = checked;
+    } else {
+      if (el.value === value) continue;
+      // フレームワークが値の変化を見張っていても気づけるよう、要素の種類の setter で値を入れる。
+      const proto = el instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+      Object.getOwnPropertyDescriptor(proto, "value")?.set?.call(el, value);
+    }
+    changed.push(el);
+  }
+  // 全部を戻してから知らせる。知らせを受けた処理が、まだ戻していない欄を見ないようにする。
+  for (const el of changed) {
+    // チェックが外れたラジオボタンには、ブラウザも知らせを送らない。
+    if (el instanceof HTMLInputElement && el.type === "radio" && !el.checked) continue;
+    el.dispatchEvent(new Event("input", { bubbles: true }));
+    el.dispatchEvent(new Event("change", { bubbles: true }));
+  }
+  delete (window as unknown as { __kikoriFields?: unknown }).__kikoriFields;
+  return changed.length > 0;
+}
 
 async function probeInputs(page: Page, hold: NavigationHold, popupCount: () => number): Promise<{ findings: Finding[]; notes: string[]; complete: boolean }> {
   const navigations: NavigationAttempt[] = hold.attempts;
   const findings: Finding[] = [];
   const notes: string[] = [];
-  const mark = (): Promise<InputTarget[]> =>
+  const mark = (): Promise<{ targets: InputTarget[]; cut: number }> =>
     page.evaluate((max) => {
       const kikori = window.__kikori;
       const clean = (text: string | null | undefined): string => (text ?? "").replace(/\s+/g, " ").trim();
@@ -1388,22 +1538,37 @@ async function probeInputs(page: Page, hold: NavigationHold, popupCount: () => n
         const length = el.maxLength > 0 ? el.maxLength : counted ? Number(counted[1]) : /\bcc-number\b/.test(auto) ? 16 : /\bcc-csc\b/.test(auto) ? 3 : /\btel\b/.test(auto) || type === "tel" ? 10 : 4;
         return "1234567890".repeat(Math.ceil(length / 10)).slice(0, Math.min(length, 32));
       };
-      const pick = (selector: string, kind: string): InputTarget[] =>
-        Array.from(document.querySelectorAll<HTMLInputElement>(selector))
-          .filter((el) => !el.disabled && (kikori.isVisible(el) || (el.labels?.length ?? 0) > 0))
-          .slice(0, max)
-          .map((el, i) => {
-            const mark = `${kind}-${i}`;
-            el.setAttribute("data-kikori-probe", mark);
-            return { kind, info: kikori.describe(el), mark, value: kind === "text" ? fit(el) : "", described: described(el) };
-          });
-      return [
+      /** 上限を超えたので、試さない欄の数 */
+      let cut = 0;
+      const pick = (selector: string, kind: string): InputTarget[] => {
+        const usable = Array.from(document.querySelectorAll<HTMLInputElement>(selector)).filter((el) => !el.disabled && (kikori.isVisible(el) || (el.labels?.length ?? 0) > 0));
+        cut += Math.max(0, usable.length - max);
+        return usable.slice(0, max).map((el, i) => {
+          const mark = `${kind}-${i}`;
+          el.setAttribute("data-kikori-probe", mark);
+          return { kind, info: kikori.describe(el), mark, value: kind === "text" ? fit(el) : "", described: described(el) };
+        });
+      };
+      const targets = [
         ...pick("select", "select"),
         ...pick("input[type='checkbox'], input[type='radio']", "toggle"),
         ...pick("input:not([type]), input[type='text'], input[type='search'], input[type='email'], input[type='tel'], input[type='url'], input[type='number'], textarea", "text"),
       ];
+      return { targets, cut };
     }, MAX_INPUT_TARGETS);
-  const targets = await mark();
+  const { targets, cut } = await mark();
+  // 新しいウィンドウを開いたときに処理していたイベントを記録する。欄の処理の中で開いたのかを見分けるため。
+  await page.evaluate(watchWindowOpen);
+  /** 上限で試さなかった欄が残るときは、確かめたことにしない。 */
+  let complete = cut === 0;
+  if (cut > 0) {
+    notes.push(
+      tr(
+        `入力欄は、種類ごとに先頭の ${MAX_INPUT_TARGETS} 個だけを試しました。残りの ${cut} 個は、値を変えて状況が変わらないかを試していないので、3.2.2 は確かめたことにしていません。`,
+        `Only the first ${MAX_INPUT_TARGETS} fields of each kind were tried. Whether changing the value of the other ${cut} changes the context was not tried, so 3.2.2 is not counted as checked.`,
+      ),
+    );
+  }
   // 新しい文書を読み込んだ回数。history.pushState で URL だけが変わった場合は数えない。
   let documents = 0;
   page.on("domcontentloaded", () => documents++);
@@ -1415,6 +1580,7 @@ async function probeInputs(page: Page, hold: NavigationHold, popupCount: () => n
     if (!(await hold.reopen())) return false;
     try {
       await mark();
+      await page.evaluate(watchWindowOpen);
       // 開き直したページが読み込みの間にウィンドウを開くと、その知らせは遅れて届く。次の欄の結果に混ざらないよう待つ。
       await page.waitForTimeout(300);
       return true;
@@ -1428,9 +1594,10 @@ async function probeInputs(page: Page, hold: NavigationHold, popupCount: () => n
     opened: popupCount() > popupBefore,
     left: documents > documentsBefore,
   });
-  let complete = true;
-
   for (const target of targets) {
+    // 欄の状態を覚えておき、試したあとで元に戻す。前の欄に入れた値が、次の欄を試すときに残らないようにする。
+    await page.evaluate(saveFieldStates).catch(() => undefined);
+    await page.evaluate(takeOpenedWindows).catch(() => []);
     const navBefore = navigations.length;
     const popupBefore = popupCount();
     const documentsBefore = documents;
@@ -1441,6 +1608,8 @@ async function probeInputs(page: Page, hold: NavigationHold, popupCount: () => n
     let focusMoved = { navigated: false, opened: false, left: false };
     /** フォーカスを移したあと、値を変える前の URL */
     let urlOnFocus = urlBefore;
+    /** フォーカスを移したあと、値を変える前に、window.open で開いたウィンドウ */
+    let openedOnFocus: OpenedWindow[] = [];
     const any = (change: { navigated: boolean; opened: boolean; left: boolean }): boolean => change.navigated || change.opened || change.left;
     try {
       // Playwright の操作は、始まったページ移動の完了を待つ。移動は止めているので、待たずに済むようページ内で値を変える。
@@ -1469,6 +1638,7 @@ async function probeInputs(page: Page, hold: NavigationHold, popupCount: () => n
         await page.waitForTimeout(150);
         focusMoved = moved(navBefore, popupBefore, documentsBefore);
         urlOnFocus = page.url();
+        openedOnFocus = await page.evaluate(takeOpenedWindows).catch(() => []);
         if (!any(focusMoved)) {
           await page.keyboard.type(target.value);
           // 多くの入力欄は、フォーカスが外れた時点で change イベントを出す。
@@ -1494,22 +1664,26 @@ async function probeInputs(page: Page, hold: NavigationHold, popupCount: () => n
     const onFocus = attempts.find((each) => each.trigger === "focus");
     const onBlur = attempts.find((each) => each.trigger === "blur");
     const onValue = attempts.find((each) => each.trigger !== null && VALUE_EVENTS.has(each.trigger));
-    if (focusMoved.opened || onFocus) {
+    // 新しいウィンドウの原因も、開いたときに処理していたイベントで決める。開いた時刻が操作に近いだけでは、タイマーで開いたものと区別できない。
+    const openedLater = after.opened && !focusMoved.opened ? await page.evaluate(takeOpenedWindows).catch(() => []) : [];
+    const ownWindow = (opened: OpenedWindow[], types: Set<string>): boolean => opened.some((each) => each.mark === target.mark && each.type !== null && types.has(each.type));
+    const windowOnFocus = focusMoved.opened && ownWindow(openedOnFocus, FOCUS_EVENTS);
+    if (windowOnFocus || onFocus) {
       const movedTo = onFocus?.url ?? page.url();
       findings.push({
         sc: SC.onFocus,
         severity: "fail",
         selector: target.info.selector,
         message: tr(
-          `入力欄にフォーカスを移しただけで、${focusMoved.opened ? "新しいウィンドウが開きました" : `ページが ${movedTo} へ移動しようとしました`}。フォーカスだけでは状況を変えず、利用者の操作を待ってください。`,
-          `Merely moving focus to the field ${focusMoved.opened ? "opened a new window" : `tried to move the page to ${movedTo}`}. Focus alone must not change the context; wait for the user to act.`,
+          `入力欄にフォーカスを移しただけで、${windowOnFocus ? "新しいウィンドウが開きました" : `ページが ${movedTo} へ移動しようとしました`}。フォーカスだけでは状況を変えず、利用者の操作を待ってください。`,
+          `Merely moving focus to the field ${windowOnFocus ? "opened a new window" : `tried to move the page to ${movedTo}`}. Focus alone must not change the context; wait for the user to act.`,
         ),
         details: { text: target.info.text, trigger: "focus" },
       });
     }
     // フォーカスを外した処理が始めた移動。値を変えた処理 (change) が始めた移動とは、別に分かる。
     if (onBlur) findings.push(...movedOnBlur(target.info, onBlur.url, urlBefore));
-    const openedOnValue = after.opened && !focusMoved.opened;
+    const openedOnValue = after.opened && !focusMoved.opened && ownWindow(openedLater, VALUE_EVENTS);
     if (onValue || openedOnValue) {
       const whatJa = openedOnValue ? "新しいウィンドウが開きました" : `ページが ${onValue!.url} へ移動しようとしました`;
       const whatEn = openedOnValue ? "opened a new window" : `tried to move the page to ${onValue!.url}`;
@@ -1540,22 +1714,22 @@ async function probeInputs(page: Page, hold: NavigationHold, popupCount: () => n
             },
       );
     }
-    const explained = focusMoved.opened || onFocus !== undefined || onBlur !== undefined || onValue !== undefined || openedOnValue;
-    if (!explained && (attempts.length > 0 || left)) {
-      // 欄の処理が始めたとは確かめられなかった移動。原因を決められないので、要確認にする。
+    const explained = windowOnFocus || onFocus !== undefined || onBlur !== undefined || onValue !== undefined || openedOnValue;
+    if (!explained && (attempts.length > 0 || left || after.opened)) {
+      // 欄の処理が始めたとは確かめられなかった移動や、新しいウィンドウ。原因を決められないので、要確認にする。
       const duringFocus = any(focusMoved);
       const last = attempts.at(-1);
-      const moveJa = last ? pageAttemptedMove(last.url, urlBefore) : `ページが別の文書へ移りました (いまの URL は ${page.url()})`;
-      const moveEn = last ? pageAttemptedMove(last.url, urlBefore) : `the page moved to another document (the URL is now ${page.url()})`;
+      const moveJa = last ? pageAttemptedMove(last.url, urlBefore) : left ? `ページが別の文書へ移りました (いまの URL は ${page.url()})` : "新しいウィンドウが開きました";
+      const moveEn = last ? pageAttemptedMove(last.url, urlBefore) : left ? `the page moved to another document (the URL is now ${page.url()})` : "a new window opened";
       findings.push({
         sc: duringFocus ? SC.onFocus : SC.onInput,
         severity: "review",
         selector: target.info.selector,
         message: tr(
-          `この欄${duringFocus ? "にフォーカスを移した" : "の値を変えた"}直後に、${moveJa}。欄の処理の中で始まった移動とは確かめられなかったので、この操作が原因かどうかは分かりません。タイマーで始まる移動かもしれません。${duringFocus ? "フォーカスを移した" : "値を変えた"}だけで状況が変わらないか、確認してください。`,
-          `Right after ${duringFocus ? "focus moved to this field" : "the value of this field was changed"}, ${moveEn}. kikori could not confirm that the move started inside a handler of the field, so it cannot tell whether this action caused it. It may be a move started by a timer. Check that ${duringFocus ? "moving focus" : "changing the value"} alone does not change the context.`,
+          `この欄${duringFocus ? "にフォーカスを移した" : "の値を変えた"}直後に、${moveJa}。欄の処理の中で始まったとは確かめられなかったので、この操作が原因かどうかは分かりません。タイマーで始まったのかもしれません。${duringFocus ? "フォーカスを移した" : "値を変えた"}だけで状況が変わらないか、確認してください。`,
+          `Right after ${duringFocus ? "focus moved to this field" : "the value of this field was changed"}, ${moveEn}. kikori could not confirm that this started inside a handler of the field, so it cannot tell whether this action caused it. It may have been started by a timer. Check that ${duringFocus ? "moving focus" : "changing the value"} alone does not change the context.`,
         ),
-        details: { text: target.info.text, trigger: "unknown", movedTo: last?.url ?? page.url() },
+        details: { text: target.info.text, trigger: "unknown", ...(last || left ? { movedTo: last?.url ?? page.url() } : { opened: true }) },
       });
       // フォーカスの段階で止まったので、値は変えていない。
       if (duringFocus) complete = false;
@@ -1599,12 +1773,21 @@ async function probeInputs(page: Page, hold: NavigationHold, popupCount: () => n
         });
       }
     }
+    // 値を元に戻す。戻したときの input と change の処理が別の文書へ移したら、開き直す。
+    let restoredAway = false;
+    if (!left && !replaced) {
+      const documentsBeforeRestore = documents;
+      if (await page.evaluate(restoreFieldStates).catch(() => false)) {
+        await page.waitForTimeout(150).catch(() => undefined);
+        restoredAway = documents > documentsBeforeRestore || (await documentReplaced(page).catch(() => true));
+      }
+    }
     // 止められずに別のページへ移ってしまったら、元のページを開き直して、残りの欄を続ける。
     // 内容が入れ替わって操作した欄が消えた場合も、残りの欄は消えているかもしれないので、開き直す。
-    if (left || replaced) {
+    if (left || replaced || restoredAway) {
       if (!(await recover())) {
         notes.push(
-          left
+          left || restoredAway
             ? tr("入力欄を試している間にページが移動し、元のページを開き直せなかったため、残りの欄は試していません。", "The page moved away while fields were being tried and could not be reopened, so the remaining fields were not tried.")
             : tr("入力欄を試している間にページの内容が入れ替わり、元のページを開き直せなかったため、残りの欄は試していません。", "The content of the page was replaced while fields were being tried and the page could not be reopened, so the remaining fields were not tried."),
         );
@@ -2055,13 +2238,8 @@ function collectStatic(): StaticReport {
     draggable: Array.from(document.querySelectorAll("[draggable='true']")).filter((el) => kikori.isVisible(el)).slice(0, 30).map((el) => kikori.selector(el)),
     passwordFields: Array.from(document.querySelectorAll<HTMLInputElement>("input[type='password']"))
       .filter((el) => !el.disabled)
-      .map((el) => {
-        // 貼り付けを取り消す処理があるかを、取り消せる paste イベントを送って確かめる。値は変わらない。
-        // 取り消しても、処理が自分で値を入れることがあるので、貼り付けができないとまでは言えない。
-        const probe = new ClipboardEvent("paste", { bubbles: true, cancelable: true });
-        const pasteBlocked = !el.dispatchEvent(probe);
-        return { ...kikori.describe(el), text: (el.labels?.[0]?.innerText ?? el.getAttribute("aria-label") ?? "").trim().slice(0, 80), autocompleteOff: el.getAttribute("autocomplete") === "off", pasteBlocked };
-      }),
+      // 貼り付けを取り消す処理があるかは、ページの処理を動かすので、ここでは調べない (probePaste)。
+      .map((el) => ({ ...kikori.describe(el), text: (el.labels?.[0]?.innerText ?? el.getAttribute("aria-label") ?? "").trim().slice(0, 80), autocompleteOff: el.getAttribute("autocomplete") === "off", pasteBlocked: false })),
     cognitiveTests: collectCognitiveTests(),
     formControls: document.querySelectorAll("select, input:not([type='hidden']):not([type='submit']):not([type='button']):not([type='reset']):not([type='image']):not([type='file']), textarea").length,
     customControls: document.querySelectorAll("[role='textbox'], [role='searchbox'], [role='combobox'], [role='listbox'], [role='spinbutton'], [role='slider'], [role='checkbox'], [role='radio'], [role='switch'], [role='menuitemcheckbox'], [role='menuitemradio'], [contenteditable='true'], [contenteditable='']").length,
@@ -2072,7 +2250,8 @@ function collectStatic(): StaticReport {
         return target !== "" && target !== "_self" && target !== "_parent" && target !== "_top" && !document.querySelector(`iframe[name="${CSS.escape(el.target)}"], frame[name="${CSS.escape(el.target)}"]`);
       })
       .filter((el) => kikori.isVisible(el))
-      .slice(0, 50)
+      // 上限を 1 個超えて集め、超えたかどうかを補足に書く。
+      .slice(0, 51)
       .map((el) => {
         // 名前と説明に使われうる文字を、まとめて見る。アイコンの代替テキストも含める。
         const described = (el.getAttribute("aria-describedby") ?? "")

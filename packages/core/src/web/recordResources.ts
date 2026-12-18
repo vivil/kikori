@@ -8,20 +8,22 @@ import { getWebSettings } from "./settings.js";
  * 残した記録 (--keep-record) を、MCP のリソースとして読めるようにする。
  *
  * ツールの結果には、目録 (manifest.json) へのリンクだけを添える。画像や trace の中身は、応答に入れない。
- * クライアントは、必要になったときに、目録と、そこに載っているファイルを 1 つずつ読む。
+ * クライアントは、必要になったときに、目録と、そこに載っている画像を 1 つずつ読む。
  * 読めるのは、記録のフォルダの中にあって、kikori が付ける形の名前を持つ、ふつうのファイルだけ。
+ * trace (--keep-record-trace) は読ませない。trace には、ログインの Cookie やストレージ、入力した値、通信の内容が入る。
+ * 利用者が、手元のフォルダから開く。
  */
 
 export const RECORD_SCHEME = "kikori-record";
 
 /** ページごとのフォルダの名前: 日時、ホスト名、短いハッシュ。 */
 const FOLDER = /^\d{8}T\d{6}Z-[A-Za-z0-9.-]{1,60}-[0-9a-f]{8}$/;
-/** フォルダの中のファイルの名前: 目録か、番号で始まる画像か trace。 */
-const FILE = /^(?:manifest\.json|\d{3}-[A-Za-z0-9._-]{1,140}\.(?:jpg|png|zip))$/;
+/** フォルダの中のファイルの名前: 目録か、番号で始まる画像。trace の zip は含めない。 */
+const FILE = /^(?:manifest\.json|\d{3}-[A-Za-z0-9._-]{1,140}\.(?:jpg|png))$/;
 
-const MIME: Record<string, string> = { ".json": "application/json", ".jpg": "image/jpeg", ".png": "image/png", ".zip": "application/zip" };
+const MIME: Record<string, string> = { ".json": "application/json", ".jpg": "image/jpeg", ".png": "image/png" };
 
-/** 1 回の読み出しで返す大きさの上限。これより大きい trace は、手元のフォルダから開く。 */
+/** 1 回の読み出しで返す大きさの上限。これより大きいファイルは、手元のフォルダから開く。 */
 export const MAX_RECORD_BYTES = 8 * 1024 * 1024;
 
 /** フォルダとファイルの名前から、リソースの URI を作る。 */
@@ -65,8 +67,8 @@ export function registerRecordResources(server: McpServer): void {
     {
       title: tr("残した記録", "Kept record"),
       description: tr(
-        "--keep-record で残した、検査の記録のファイル。manifest.json が、そのページの目録。画像と trace には、ページに表示された内容がそのまま入っている。",
-        "Files of the record kept with --keep-record. manifest.json lists what was kept for a page. Screenshots and traces show the page as it was displayed.",
+        "--keep-record で残した、検査の記録のファイル。manifest.json が、そのページの目録。画像には、ページに表示された内容がそのまま入っている。trace は、ここからは読めない。",
+        "Files of the record kept with --keep-record. manifest.json lists what was kept for a page. Screenshots show the page as it was displayed. Traces cannot be read here.",
       ),
     },
     (uri, variables) => {

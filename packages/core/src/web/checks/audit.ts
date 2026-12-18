@@ -1,5 +1,18 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import { tr } from "../../i18n.js";
-import { getPlatform, isErrorPageNote, NotHtmlPageError, PageMovedError } from "../page.js";
+import {
+  CheckTimeoutError,
+  DEFAULT_DEADLINE_MS,
+  deadlineLength,
+  getPlatform,
+  isErrorPageNote,
+  NotHtmlPageError,
+  outOfTime,
+  PageMovedError,
+  watchingUrlChanges,
+  withDeadline,
+} from "../page.js";
+import { urlKey } from "../siteScope.js";
 import { checkAxe } from "./axe.js";
 import { checkKeyboardFocus } from "./focus.js";
 import { checkFormErrors } from "./formErrors.js";
@@ -14,7 +27,7 @@ import { checkLinkPurpose } from "./links.js";
 import { checkTimeLimits } from "./timing.js";
 import { step } from "../progress.js";
 import { isExperimental } from "../settings.js";
-import { type Level, type WcagVersion } from "../../criteria.js";
+import { inVersion, type Level, type WcagVersion } from "../../criteria.js";
 import { ALWAYS_JUDGED, resolveJudgments } from "../evidence.js";
 import {
   limitToLevel,
@@ -29,6 +42,8 @@ import { CORE_VERSION } from "../../version.js";
 import {
   summarize as summarizeFindings,
   type CheckResult,
+  type Finding,
+  type Unexamined,
 } from "../../types.js";
 
 export { limitToLevel };
@@ -54,8 +69,55 @@ export interface AuditOptions {
   motion?: boolean;
   /** 動画と音声を調べるか。実験的な機能 media を有効にしているときだけ意味がある。既定値は true。 */
   media?: boolean;
-  /** 検査の結果を、達成基準ごとにまとめる前に直す。ツールの引数からは渡せない。 */
-  adjust?: (results: CheckResult[]) => CheckResult[];
+}
+
+/**
+ * 不適合と要確認の数を、対象の WCAG のバージョンにある達成基準の指摘だけで数える。
+ * 2.1 を対象にしたとき、2.2 で追加された達成基準の指摘は beyondTarget の参考として結果に残すが、数には入れない。
+ */
+export function countInVersion(findings: Finding[], version: WcagVersion): { fail: number; review: number } {
+  return summarizeFindings(findings.filter((finding) => inVersion(finding.sc, version)));
+}
+
+/** 検査の前後の URL を、同じページとみなすか。フラグメント (ルートを表すものを除く) と計測用のクエリの違いは無視する。 */
+function samePage(before: string, after: string): boolean {
+  try {
+    return urlKey(before) === urlKey(after);
+  } catch {
+    return before === after;
+  }
+}
+
+/**
+ * 検査の間に URL が変わった検査の不適合を、要確認に下げる。どちらの画面の指摘かを決められないため。
+ * 複数のページを検査する audit_site と audit_urls が、auditPageLoweringUrlChanges を通して同じように行う。
+ */
+export function lowerChanged(results: CheckResult[]): CheckResult[] {
+  return results.map((result) => {
+    if (!result.urlChanged) return result;
+    const findings = result.findings.map(
+      (finding): Finding =>
+        finding.severity === "fail"
+          ? {
+              ...finding,
+              severity: "review",
+              details: { ...finding.details, loweredBecauseUrlChanged: true },
+            }
+          : finding,
+    );
+    return {
+      ...result,
+      findings,
+      summary: summarizeFindings(findings),
+      notes: [
+        ...(result.notes ?? []),
+        tr(
+          `この検査の間に、ページの URL が ${result.urlChanged.from} から ${result.urlChanged.to} に変わりました。どちらの画面の指摘かを決められないので、不適合は要確認に下げています。`,
+          `During this check the page URL changed from ${result.urlChanged.from} to ${result.urlChanged.to}. Since it cannot be told which screen a finding belongs to, failures were lowered to review items.`,
+        ),
+      ],
+    };
+  });
 }
 
 /**
@@ -167,13 +229,14 @@ export function summarizeCriteria(
   level: Level,
   judgments: Judgment[] = [],
   version: WcagVersion = "2.2",
+  scope: "page" | "pages" = "page",
 ): CriteriaSummary {
   return summarize(results, level, judgments, version, {
     alwaysJudged: ALWAYS_JUDGED,
     alwaysSatisfied: ALWAYS_SATISFIED,
     passCaveats: PASS_CAVEATS,
     manualReasons: MANUAL_REASONS,
-  });
+  }, scope);
 }
 
 export interface AuditResult {
@@ -187,6 +250,7 @@ export interface AuditResult {
     explanation: string;
     counts: Record<CriterionStatus, number>;
   };
+  /** 対象のバージョンの達成基準の指摘の数。wcag が 2.1 のとき、2.2 で追加された達成基準の指摘は数えない。 */
   summary: { fail: number; review: number };
   criteria: CriterionRow[];
   /** wcag が 2.1 のとき、2.2 で追加された達成基準のうち検査したもの。判定には含めない。 */
@@ -199,23 +263,122 @@ export interface AuditResult {
    * その検査が調べる達成基準は確かめていないので、不適合の数は実際より少ないかもしれない。
    */
   notes?: string[];
+  /** 終えられなかった検査と、その理由。1 つでもあれば、判定は no_failure_found にならない。 */
+  incomplete?: IncompleteCheck[];
 }
 
 /**
- * ページが自分から別の文書へ移ったために終えられなかった検査を、指摘のない結果に置き換える。
- * その検査が調べる達成基準は、確かめていないままになる。ほかの検査の結果は失わない。
+ * 終えられなかった検査。
+ * - page_moved: 途中でページが自分から別の文書へ移った
+ * - out_of_time: 時間の上限までに終わらず、打ち切った
+ * - not_run: 呼び出しに許した時間を使い切っていたので、始めなかった
+ */
+export interface IncompleteCheck {
+  check: string;
+  reason: "page_moved" | "out_of_time" | "not_run";
+}
+
+/**
+ * 検査ごとの、終えたときに調べる達成基準。終えられなかった検査の達成基準の補足に、確かめていないことを書くために使う。
+ * 検査の結果の checked と、指摘や判断の材料に使う達成基準 (検査が使う補助のモジュールのものも含む) から選んだ。axe は、どの規則が動くかで調べる達成基準が変わるので挙げない。
+ * axe を終えられなかったときは、全体の補足と判定 (no_failure_found にしない) で伝える。
+ * 実験的な検査は、既定の検査の unexamined が、その検査で調べると挙げている達成基準。
+ */
+const COVERS: Record<string, string[]> = {
+  presentation: [
+    "1.2.1", "1.2.2", "1.2.3", "1.2.4", "1.2.5", "1.2.8", "1.2.9", "1.3.1", "1.3.3", "1.3.5", "1.4.2", "1.4.8",
+    "2.2.2", "2.4.10", "2.5.5", "2.5.8", "3.1.1", "3.1.2", "3.1.3", "3.1.4", "3.1.5", "3.3.2",
+  ],
+  reflow: ["1.4.4", "1.4.10"],
+  text_spacing: ["1.4.12"],
+  keyboard_focus: ["2.1.1", "2.1.2", "2.4.3", "2.4.7", "2.4.11", "2.4.12", "2.4.13", "3.2.1", "4.1.2"],
+  interaction: ["1.4.11", "1.4.13", "2.1.4", "2.3.1", "2.3.3", "2.5.1", "2.5.2", "2.5.4", "2.5.7", "3.2.2", "3.3.8", "3.3.9"],
+  link_purpose: ["2.4.4", "2.4.9"],
+  form_errors: ["3.3.1", "3.3.3", "3.3.4", "3.3.6", "4.1.3"],
+  time_limits: ["2.2.1", "2.2.3"],
+  ja_reading: ["1.3.2", "3.1.6"],
+  states: ["2.4.3", "4.1.2"],
+  extra_reviews: ["1.3.1", "2.1.1", "2.1.4", "2.2.2", "4.1.2"],
+};
+
+/** 時間の長さを、分か秒で書く。 */
+function lengthOf(ms: number): { ja: string; en: string } {
+  if (ms >= 60_000) {
+    const minutes = Math.round(ms / 60_000);
+    return { ja: `${minutes} 分`, en: `${minutes} min` };
+  }
+  const seconds = Math.max(1, Math.round(ms / 1000));
+  return { ja: `${seconds} 秒`, en: `${seconds} s` };
+}
+
+/**
+ * 終えられなかった検査があるときは、すべての達成基準で不適合が見つからなかったとは言わない。
+ * その検査が調べる達成基準を、ほかの検査が調べて問題なしとしていても、その検査が見る範囲は確かめていないため。
+ */
+export function holdVerdict(
+  summary: { verdict: Verdict; explanation: string },
+  incomplete: IncompleteCheck[],
+): { verdict: Verdict; explanation: string } {
+  if (incomplete.length === 0 || summary.verdict !== "no_failure_found") return summary;
+  const names = incomplete.map((each) => each.check);
+  return {
+    verdict: "undetermined",
+    explanation: tr(
+      `自動検査と渡された判断を合わせて、不適合は見つかりませんでした。ただし ${names.length} 個の検査 (${names.join("、")}) を終えられなかったので、判定は決まっていません。notes を見て、もう一度検査してください。`,
+      `The automated checks and the supplied judgments found no failures. But ${names.length} check(s) (${names.join(", ")}) could not be finished, so the verdict is undetermined. See notes and audit again.`,
+    ),
+  };
+}
+
+/**
+ * 終えられなかった検査を、指摘のない結果に置き換える。その検査が調べる達成基準は、確かめていないままになる。ほかの検査の結果は失わない。
+ * 終えられないのは、ページが自分から別の文書へ移ったとき、時間の上限で打ち切ったとき、時間を使い切っていて始めなかったとき。
  * ページを開けない、開いてよい範囲の外へ出た、といった失敗は、ここでは受け止めない。
  */
 async function unlessMoved(
   check: string,
   options: AuditOptions,
-  unfinished: string[],
+  incomplete: IncompleteCheck[],
   run: () => Promise<CheckResult>,
 ): Promise<CheckResult> {
   const started = Date.now();
+  const unfinished = (reason: IncompleteCheck["reason"], note: string): CheckResult => {
+    incomplete.push({ check, reason });
+    const what =
+      reason === "not_run"
+        ? tr(`検査 ${check} は、時間を使い切ったため実行していません。この検査が見る範囲は、確かめていません。`, `The ${check} check was not run because time ran out. What it looks at was not checked.`)
+        : reason === "out_of_time"
+          ? tr(`検査 ${check} は、時間の上限で打ち切りました。この検査が見る範囲は、確かめていません。`, `The ${check} check was stopped at the time limit. What it looks at was not checked.`)
+          : tr(`検査 ${check} は、途中でページが移ったため終えられませんでした。この検査が見る範囲は、確かめていません。`, `The ${check} check could not be finished because the page moved. What it looks at was not checked.`);
+    const gaps: Unexamined[] = (COVERS[check] ?? []).map((id) => ({ id, feature: check, what }));
+    return {
+      durationMs: Date.now() - started,
+      check,
+      url: options.url,
+      viewport: { width: 1280, height: 720 },
+      summary: { fail: 0, review: 0 },
+      findings: [],
+      checked: [],
+      ...(gaps.length > 0 ? { unexamined: gaps } : {}),
+      notes: [note],
+    };
+  };
+  // 呼び出しに許した時間を使い切っていれば、検査を始めない。
+  if (outOfTime()) {
+    const limit = lengthOf(deadlineLength() ?? DEFAULT_DEADLINE_MS);
+    return unfinished(
+      "not_run",
+      tr(
+        `この呼び出しに許した時間 (${limit.ja}) を使い切ったため、この検査 (${check}) は実行していません。この検査が調べる達成基準は、確かめていません。`,
+        `The time allowed for this call (${limit.en}) ran out, so this check (${check}) was not run. The criteria it covers were not checked.`,
+      ),
+    );
+  }
   step(tr(`検査 ${check} を実行しています`, `Running the ${check} check`));
   try {
-    return { ...(await run()), durationMs: Date.now() - started };
+    // 見張るときは、検査の間に URL が変わったら、結果に urlChanged が付く。不適合は、あとで lowerChanged が要確認に下げる。
+    const result = loweringUrlChanges.getStore() ? await watchingUrlChanges(samePage, run) : await run();
+    return { ...result, durationMs: Date.now() - started };
   } catch (error) {
     // HTML ではない文書を扱えなかった検査は、指摘のない結果に置き換える。扱える検査 (axe など) の結果は残す。
     if (error instanceof NotHtmlPageError) {
@@ -230,23 +393,25 @@ async function unlessMoved(
         notes: [error.message],
       };
     }
-    if (!(error instanceof PageMovedError)) throw error;
-    unfinished.push(check);
-    return {
-      durationMs: Date.now() - started,
-      check,
-      url: options.url,
-      viewport: { width: 1280, height: 720 },
-      summary: { fail: 0, review: 0 },
-      findings: [],
-      checked: [],
-      notes: [
+    // 時間の上限で打ち切った検査は、途中までの結果を返さない (withPage が捨てる)。ほかの検査の結果は残す。
+    if (error instanceof CheckTimeoutError) {
+      const limit = lengthOf(error.deadlineMs);
+      return unfinished(
+        "out_of_time",
         tr(
-          `この検査 (${check}) は、途中でページが自分から別の文書へ移り、移動を止められなかったため、終えられませんでした (${error.from} から ${error.to})。この検査が調べる達成基準は、確かめていません。`,
-          `This check (${check}) could not be finished, because the page moved to another document by itself on the way and the move could not be held back (from ${error.from} to ${error.to}). The criteria it covers were not checked.`,
+          `この検査 (${check}) は、時間の上限 (${limit.ja}) までに終わらなかったため、打ち切りました。この検査が調べる達成基準は、確かめていません。ほかの検査の結果は残しています。`,
+          `This check (${check}) did not finish within the time limit (${limit.en}) and was stopped. The criteria it covers were not checked. The results of the other checks are kept.`,
         ),
-      ],
-    };
+      );
+    }
+    if (!(error instanceof PageMovedError)) throw error;
+    return unfinished(
+      "page_moved",
+      tr(
+        `この検査 (${check}) は、途中でページが自分から別の文書へ移り、移動を止められなかったため、終えられませんでした (${error.from} から ${error.to})。この検査が調べる達成基準は、確かめていません。`,
+        `This check (${check}) could not be finished, because the page moved to another document by itself on the way and the move could not be held back (from ${error.from} to ${error.to}). The criteria it covers were not checked.`,
+      ),
+    );
   }
 }
 
@@ -312,42 +477,145 @@ export function withoutRepeatedMoves(
   };
 }
 
-/** すべての検査を順に実行し、達成基準ごとの状態にまとめる。 */
-export async function auditPage(options: AuditOptions): Promise<AuditResult> {
+/** 検査の間に URL が変わった検査を見張り、その不適合を要確認に下げるか。 */
+const loweringUrlChanges = new AsyncLocalStorage<boolean>();
+
+/**
+ * auditPage と同じく検査するが、検査の間に URL が変わった検査の不適合を、要確認に下げる。
+ * 複数のページを検査する audit_site と audit_urls で使い、どちらでも同じ扱いにする。
+ * audit_page は、検査が自分で起こした移動を、その検査の中で扱うので、下げない。
+ */
+export function auditPageLoweringUrlChanges(options: AuditOptions): Promise<AuditResult> {
+  return loweringUrlChanges.run(true, () => auditPage(options));
+}
+
+/**
+ * すべての検査を順に実行し、達成基準ごとの状態にまとめる。
+ * 呼び出しの全体 (判断の材料を集め直すところも含む) に、上限を 1 つだけ設ける (DEFAULT_DEADLINE_MS)。
+ * 検査ごとに上限を設けると、止まるページで、上限の何倍も続く。audit_site と audit_urls の中では、呼び出しの上限のほうが早ければ、そちらを使う。
+ */
+export function auditPage(options: AuditOptions): Promise<AuditResult> {
+  return withDeadline(DEFAULT_DEADLINE_MS, () => auditWithin(options));
+}
+
+async function auditWithin(options: AuditOptions): Promise<AuditResult> {
   const startedAt = Date.now();
   const level = options.level ?? "AA";
   const version = options.wcag ?? "2.2";
-  /** 途中でページが移り、終えられなかった検査 */
-  const unfinished: string[] = [];
+  /** 終えられなかった検査と、その理由 */
+  const incomplete: IncompleteCheck[] = [];
+  const timeLimit = deadlineLength() ?? DEFAULT_DEADLINE_MS;
+  const raw = await runChecks(options, level, version, incomplete);
+
+  // 目標のレベルを超える達成基準の指摘は、判定にも一覧にも含めない。
+  const results = (loweringUrlChanges.getStore() ? lowerChanged(raw) : raw).map((result) =>
+    limitToLevel(result, level),
+  );
+  // 判断が根拠にした材料の ID を、このページのいまの材料と照らし合わせてから、一覧に反映する。
+  const judgments = await resolveJudgments([options.url], options.judgments, {
+    ...(options.waitForSelector !== undefined ? { waitForSelector: options.waitForSelector } : {}),
+    ...(options.waitMs !== undefined ? { waitMs: options.waitMs } : {}),
+  });
+  const summary = summarizeCriteria(results, level, judgments, version);
+  const { criteria, beyondTarget, counts } = summary;
+  // 終えられなかった検査があるうちは、no_failure_found にしない。
+  const { verdict, explanation } = holdVerdict(summary, incomplete);
+  const named = (reason: IncompleteCheck["reason"]): string[] =>
+    incomplete.filter((each) => each.reason === reason).map((each) => each.check);
+  const moved = named("page_moved");
+  const stopped = named("out_of_time");
+  const notRun = named("not_run");
+
+  // エラーのページを検査したことは、個々の検査だけでなく、全体の結果でも分かるようにする。
+  const topNotes = [
+    ...new Set(
+      results.flatMap((result) => (result.notes ?? []).filter(isErrorPageNote)),
+    ),
+    ...(moved.length > 0
+      ? [
+          tr(
+            `${moved.length} 個の検査 (${moved.join("、")}) は、途中でページが自分から別の文書へ移り、移動を止められなかったため、終えられませんでした。これらの検査が調べる達成基準は確かめていないので、不適合と要確認の数は、実際より少ないかもしれません。`,
+            `${moved.length} check(s) (${moved.join(", ")}) could not be finished, because the page moved to another document by itself on the way and the move could not be held back. The criteria they cover were not checked, so the numbers of failures and review items may be lower than they really are.`,
+          ),
+        ]
+      : []),
+    ...(stopped.length > 0 || notRun.length > 0
+      ? [
+          tr(
+            [
+              stopped.length > 0 ? `${stopped.length} 個の検査 (${stopped.join("、")}) は、時間の上限までに終わらなかったため、打ち切りました。` : "",
+              notRun.length > 0 ? `時間の上限 (${lengthOf(timeLimit).ja}) を使い切ったため、${notRun.length} 個の検査 (${notRun.join("、")}) は実行していません。` : "",
+              "これらの検査が調べる達成基準は確かめていないので、不適合と要確認の数は、実際より少ないかもしれません。ほかの検査の結果は残しています。",
+            ].join(""),
+            [
+              stopped.length > 0 ? `${stopped.length} check(s) (${stopped.join(", ")}) did not finish within the time limit and were stopped.` : "",
+              notRun.length > 0 ? `The time limit (${lengthOf(timeLimit).en}) ran out, so ${notRun.length} check(s) (${notRun.join(", ")}) were not run.` : "",
+              "The criteria they cover were not checked, so the numbers of failures and review items may be lower than they really are. The results of the other checks are kept.",
+            ]
+              .filter(Boolean)
+              .join(" "),
+          ),
+        ]
+      : []),
+  ];
+  return {
+    url: options.url,
+    coreVersion: CORE_VERSION,
+    durationMs: Date.now() - startedAt,
+    target: tr(
+      `WCAG ${version} レベル ${level}`,
+      `WCAG ${version} Level ${level}`,
+    ),
+    conformance: { verdict, explanation, counts },
+    // 数えるのは、対象のバージョンの達成基準の指摘だけ。2.2 だけの達成基準の指摘は、results と beyondTarget に参考として残る。
+    summary: countInVersion(
+      results.flatMap((r) => r.findings),
+      version,
+    ),
+    criteria,
+    beyondTarget,
+    results,
+    ...(topNotes.length > 0 ? { notes: topNotes } : {}),
+    ...(incomplete.length > 0 ? { incomplete } : {}),
+  };
+}
+
+/** 検査を順に実行する。presentation だけは、読み込みから 5 秒待つ間に、ほかの検査と並んで動く。 */
+async function runChecks(
+  options: AuditOptions,
+  level: Level,
+  version: WcagVersion,
+  incomplete: IncompleteCheck[],
+): Promise<CheckResult[]> {
   // 見た目の検査は、動きを調べるために読み込みから 5 秒待つ。その間にほかの検査を進める。
-  const presentation = unlessMoved("presentation", options, unfinished, () =>
+  const presentation = unlessMoved("presentation", options, incomplete, () =>
     checkPresentation(options),
   );
   presentation.catch(() => undefined);
-  const axe = await unlessMoved("axe", options, unfinished, () =>
+  const axe = await unlessMoved("axe", options, incomplete, () =>
     checkAxe({ ...options, level, wcag: version }),
   );
   // このプラットフォームで使えない検査は飛ばし、そのことを結果に書く。
   const unsupported = getPlatform().unsupported;
   const reflow = unsupported.has("check_reflow")
     ? null
-    : await unlessMoved("reflow", options, unfinished, () =>
+    : await unlessMoved("reflow", options, incomplete, () =>
         checkReflow(options),
       );
   const textSpacing = await unlessMoved(
     "text_spacing",
     options,
-    unfinished,
+    incomplete,
     () => checkTextSpacing(options),
   );
   const focusAlone = unsupported.has("check_keyboard_focus")
     ? null
-    : await unlessMoved("keyboard_focus", options, unfinished, () =>
+    : await unlessMoved("keyboard_focus", options, incomplete, () =>
         checkKeyboardFocus(options),
       );
   // 操作で始まる動き (2.3.3) はレベル AAA の達成基準なので、目標がそれより低いときは調べない。
   const { interaction, focus } = withoutRepeatedMoves(
-    await unlessMoved("interaction", options, unfinished, () =>
+    await unlessMoved("interaction", options, incomplete, () =>
       checkInteraction({ ...options, interactionMotion: level === "AAA" }),
     ),
     focusAlone,
@@ -355,32 +623,32 @@ export async function auditPage(options: AuditOptions): Promise<AuditResult> {
   const linkPurpose = await unlessMoved(
     "link_purpose",
     options,
-    unfinished,
+    incomplete,
     () => checkLinkPurpose(options),
   );
   // 実験的な検査は、起動時に有効にしたものだけを実行する。
   const formErrors = isExperimental("form-errors")
-    ? await unlessMoved("form_errors", options, unfinished, () =>
+    ? await unlessMoved("form_errors", options, incomplete, () =>
         checkFormErrors(options),
       )
     : null;
   const timeLimits = isExperimental("time-limits")
-    ? await unlessMoved("time_limits", options, unfinished, () =>
+    ? await unlessMoved("time_limits", options, incomplete, () =>
         checkTimeLimits(options),
       )
     : null;
   const jaReading = isExperimental("ja-reading")
-    ? await unlessMoved("ja_reading", options, unfinished, () =>
+    ? await unlessMoved("ja_reading", options, incomplete, () =>
         checkJaReading(options),
       )
     : null;
   const states = isExperimental("states")
-    ? await unlessMoved("states", options, unfinished, () =>
+    ? await unlessMoved("states", options, incomplete, () =>
         checkStates({ ...options, level, wcag: version }),
       )
     : null;
   const extraReviews = isExperimental("extra-reviews")
-    ? await unlessMoved("extra_reviews", options, unfinished, () =>
+    ? await unlessMoved("extra_reviews", options, incomplete, () =>
         checkExtraReviews(options),
       )
     : null;
@@ -396,7 +664,7 @@ export async function auditPage(options: AuditOptions): Promise<AuditResult> {
       ),
     ];
   }
-  const raw = [
+  return [
     axe,
     reflow,
     textSpacing,
@@ -410,49 +678,4 @@ export async function auditPage(options: AuditOptions): Promise<AuditResult> {
     states,
     extraReviews,
   ].filter((result): result is CheckResult => result !== null);
-
-  // 目標のレベルを超える達成基準の指摘は、判定にも一覧にも含めない。
-  const results = (options.adjust ? options.adjust(raw) : raw).map((result) =>
-    limitToLevel(result, level),
-  );
-  // 判断が根拠にした材料の ID を、このページのいまの材料と照らし合わせてから、一覧に反映する。
-  const judgments = await resolveJudgments([options.url], options.judgments, {
-    ...(options.waitForSelector !== undefined ? { waitForSelector: options.waitForSelector } : {}),
-    ...(options.waitMs !== undefined ? { waitMs: options.waitMs } : {}),
-  });
-  const { criteria, beyondTarget, counts, verdict, explanation } =
-    summarizeCriteria(results, level, judgments, version);
-
-  // エラーのページを検査したことは、個々の検査だけでなく、全体の結果でも分かるようにする。
-  const topNotes = [
-    ...new Set(
-      results.flatMap((result) => (result.notes ?? []).filter(isErrorPageNote)),
-    ),
-    ...(unfinished.length > 0
-      ? [
-          tr(
-            `${unfinished.length} 個の検査 (${unfinished.join("、")}) は、途中でページが自分から別の文書へ移り、移動を止められなかったため、終えられませんでした。これらの検査が調べる達成基準は確かめていないので、不適合と要確認の数は、実際より少ないかもしれません。`,
-            `${unfinished.length} check(s) (${unfinished.join(", ")}) could not be finished, because the page moved to another document by itself on the way and the move could not be held back. The criteria they cover were not checked, so the numbers of failures and review items may be lower than they really are.`,
-          ),
-        ]
-      : []),
-  ];
-  return {
-    url: options.url,
-    coreVersion: CORE_VERSION,
-    durationMs: Date.now() - startedAt,
-    target: tr(
-      `WCAG ${version} レベル ${level}`,
-      `WCAG ${version} Level ${level}`,
-    ),
-    conformance: { verdict, explanation, counts },
-    summary: {
-      fail: results.reduce((n, r) => n + r.summary.fail, 0),
-      review: results.reduce((n, r) => n + r.summary.review, 0),
-    },
-    criteria,
-    beyondTarget,
-    results,
-    ...(topNotes.length > 0 ? { notes: topNotes } : {}),
-  };
 }

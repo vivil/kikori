@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Live chat</title>
+</head>
+<body>
+<h1>Live chat</h1>
+<p>Messages are pushed over a socket.</p>
+<p id="state">Connected.</p>
+<script>
+  const socket = new WebSocket("ws://" + location.host + "/socket");
+  const send = (what) => {
+    if (socket.readyState === 1) socket.send(what);
+  };
+  // When the connection drops, the state line changes once.
+  socket.addEventListener("close", () => {
+    document.getElementById("state").textContent = "Offline.";
+  });
+  document.addEventListener("keydown", (event) => send("key " + event.key));
+</script>
+</body>
+</html>

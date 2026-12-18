@@ -76,6 +76,83 @@ export class CheckTimeoutError extends Error {
   }
 }
 
+/**
+ * 1 回の呼び出しに許した時間を使い切った。ページやウィンドウを 1 つずつ開き直す検査は、残りの時間で終えられなかった分を打ち切る。
+ * deadlineMs は、呼び出し全体に許した時間。
+ */
+export class TimeBudgetError extends CheckTimeoutError {
+  constructor(url: string, check: string | undefined, deadlineMs: number, cause?: unknown) {
+    super(url, check, deadlineMs, cause);
+    const seconds = Math.round(deadlineMs / 1000);
+    this.message = tr(
+      `${check ? `検査 ${check} は` : "この検査は"}、全体に許した ${seconds} 秒を使い切ったため、打ち切りました (${url})。`,
+      `${check ? `The ${check} check` : "The check"} used up the ${seconds} seconds allowed for it as a whole and was stopped (${url}).`,
+    );
+    this.name = "TimeBudgetError";
+  }
+}
+
+/** いま実行している検査の全体に許した時間。endsAt はその終わりの時刻、ms は長さ。 */
+interface Deadline {
+  endsAt: number;
+  ms: number;
+  /** 外側の上限。内側の上限を早めたときは、外側も同じ時刻までに早める。 */
+  outer?: Deadline;
+}
+const sharedDeadline = new AsyncLocalStorage<Deadline>();
+
+/** 上限の終わりの時刻。外側の上限があとから早められていれば、その時刻。 */
+function endOf(deadline: Deadline): number {
+  let endsAt = deadline.endsAt;
+  for (let each = deadline.outer; each; each = each.outer) endsAt = Math.min(endsAt, each.endsAt);
+  return endsAt;
+}
+
+/**
+ * この中で開くページすべてに、合わせて ms ミリ秒の上限を設ける。
+ * ページを 1 つずつ開き直す検査が、ページごとの上限を何度も使って、1 回の呼び出しが何時間も続くのを防ぐ。
+ * 外側にもっと早く終わる上限があれば、そちらを使う。
+ */
+export function withDeadline<T>(ms: number, run: () => Promise<T>): Promise<T> {
+  const outer = sharedDeadline.getStore();
+  const endsAt = Date.now() + ms;
+  if (outer && endOf(outer) <= endsAt) return run();
+  return sharedDeadline.run({ endsAt, ms, ...(outer ? { outer } : {}) }, run);
+}
+
+/**
+ * いまの上限 (外側の上限も含む) を、あとから早めるための手がかり。上限がなければ null。
+ * テストが、ページの読み込みの速さに頼らずに「ここで時間を使い切った」場面を作るために使う。
+ * endIn(ms) は、いまから ms ミリ秒後に上限を早める。いまより遅くはしない。この中で作られた内側の上限も、同じ時刻に終わる。
+ * すでに開いているページの見張りは、開いたときの上限のまま動く。
+ */
+export function currentDeadline(): { endIn(ms: number): void } | null {
+  const store = sharedDeadline.getStore();
+  if (!store) return null;
+  return {
+    endIn(ms: number): void {
+      const endsAt = Date.now() + ms;
+      for (let each: Deadline | undefined = store; each; each = each.outer) each.endsAt = Math.min(each.endsAt, endsAt);
+    },
+  };
+}
+
+/** 全体の上限までの残りの時間 (ミリ秒)。上限がなければ Infinity。 */
+export function timeLeft(): number {
+  const store = sharedDeadline.getStore();
+  return store ? endOf(store) - Date.now() : Infinity;
+}
+
+/** 全体の上限に達したか。ページを次に開く前に確かめ、達していれば、残りを打ち切ったことを結果に書く。 */
+export function outOfTime(): boolean {
+  return timeLeft() <= 0;
+}
+
+/** 全体に許した時間の長さ (ミリ秒)。上限がなければ null。 */
+export function deadlineLength(): number | null {
+  return sharedDeadline.getStore()?.ms ?? null;
+}
+
 /** 検査のために開いたブラウザ。開き方と閉じ方は、プラットフォームが決める。 */
 export interface OpenedBrowser {
   browser: Browser;
@@ -878,11 +955,29 @@ export async function withPage<T>(
   run: (page: Page) => Promise<T>,
 ): Promise<T> {
   const url = assertAllowedUrl(options.url);
+  // 全体の上限があれば、その残りの時間も超えない。使い切っていれば、ページを開かない。
+  const own = options.deadlineMs ?? DEFAULT_DEADLINE_MS;
+  const left = timeLeft();
+  const shared = deadlineLength();
+  if (shared !== null && left <= 0) throw new TimeBudgetError(options.url, options.check, shared);
+  const deadlineMs = Math.max(1, Math.min(own, left));
+  const timeoutError = (cause?: unknown): CheckTimeoutError =>
+    shared !== null && left < own ? new TimeBudgetError(options.url, options.check, shared, cause) : new CheckTimeoutError(options.url, options.check, deadlineMs, cause);
+  // このページの中で開くページ (行き先を確かめるために開くページなど) も、このページの上限を超えない。
+  return withDeadline(deadlineMs, () => openAndRun(options, url, deadlineMs, timeoutError, run));
+}
+
+async function openAndRun<T>(
+  options: PageOptions,
+  url: URL,
+  deadlineMs: number,
+  timeoutError: (cause?: unknown) => CheckTimeoutError,
+  run: (page: Page) => Promise<T>,
+): Promise<T> {
   const timeout = options.timeoutMs ?? 30_000;
   let opened: OpenedBrowser | undefined;
   let context: BrowserContext | undefined;
   let endTrace: (() => Promise<void>) | null = null;
-  const deadlineMs = options.deadlineMs ?? DEFAULT_DEADLINE_MS;
   let watchdog: ReturnType<typeof setTimeout> | undefined;
   let timedOut = false;
   try {
@@ -904,11 +999,12 @@ export async function withPage<T>(
     });
     await context.addInitScript(removeUnroutedApis);
     // 時間の上限を過ぎたら、ブラウザの文脈を閉じて、検査を止める。止まっていた問い合わせは、閉じたことで失敗して返る。
+    // 上限は、ブラウザを開く前から数えている。この中で開くページと同じ時刻に終わるよう、残りの時間で見張る。
     const closing = context;
     watchdog = setTimeout(() => {
       timedOut = true;
       void closing.close().catch(() => undefined);
-    }, deadlineMs);
+    }, Math.max(1, Math.min(deadlineMs, timeLeft())));
     // 記録として trace を残す設定のときは、ページを操作する検査の間、trace を取る。
     endTrace = await beginTrace(context, options.check, options.url);
     const allowsHere = opened.allows;
@@ -1371,11 +1467,11 @@ export async function withPage<T>(
       );
     }
     // 時間の上限で文脈を閉じたあと、失敗を受け止めて終わった検査の結果は、途中までのものなので返さない。
-    if (timedOut) throw new CheckTimeoutError(options.url, options.check, deadlineMs);
+    if (timedOut) throw timeoutError();
     return result;
   } catch (error) {
     if (timedOut && !(error instanceof CheckTimeoutError))
-      throw new CheckTimeoutError(options.url, options.check, deadlineMs, error);
+      throw timeoutError(error);
     throw error;
   } finally {
     clearTimeout(watchdog);

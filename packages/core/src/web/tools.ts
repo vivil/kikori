@@ -47,7 +47,7 @@ function recordLinks(body: unknown): Content[] {
       uri,
       name: uri.slice(uri.indexOf("://") + 3),
       mimeType: "application/json",
-      description: tr("このページについて残した記録の目録。載っているファイルは、同じフォルダの URI で読める。", "The manifest of the record kept for this page. The files it lists can be read at URIs in the same folder."),
+      description: tr("このページについて残した記録の目録。載っている画像は、同じフォルダの URI で読める。trace は、ここからは読めない。", "The manifest of the record kept for this page. The screenshots it lists can be read at URIs in the same folder. Traces cannot be read here."),
     };
   });
 }
@@ -800,8 +800,8 @@ export function registerTools(server: McpServer): void {
         "WCAG audit of the listed URLs only",
       ),
       description: tr(
-        "渡された URL だけを 1 つずつ監査し、URL ごとの結果を返す。リンクはたどらず、途中で対象を増やさない。利用者が検査すると決めた URL だけを渡すこと。候補は list_site_urls で集められる。各 URL に audit_page と同じ検査を行い、pages に URL ごとの状態、未解決の達成基準、指摘を返す。指摘には、どの状態で見つかったか (state) が付く。着いた先が一覧のほかの URL なら duplicate_of、一覧にない URL なら redirected_out_of_scope として記録し、検査しない (http から https に上がっただけのときは検査する)。検査の間に URL が変わった検査は、不適合を要確認に下げて、そのことを書く。summary は URL ごとの結果の要約で、サイト全体の適合の判定ではない。1 回に 20 URL まで。時間の予算 (budgetMinutes) を使い切ると、残りは not_audited になる。judgments には url を付けて渡す。",
-        "Audits only the URLs given, one at a time, and returns a result for each. It follows no links and adds no targets on the way. Pass only the URLs the user decided to audit; list_site_urls collects candidates. Each URL gets the same checks as audit_page, and pages holds, per URL, its status, its open criteria and its findings. Each finding says in which state it was found (state). A URL that lands on another URL in the list is recorded as duplicate_of, and one that lands outside the list as redirected_out_of_scope; neither is audited (a move from http to https alone is followed). A check during which the URL changed has its failures lowered to review items, and says so. summary sums up the per-URL results and is not a verdict on the site as a whole. At most 20 URLs per call. When the time budget (budgetMinutes) runs out, the rest are not_audited. Give each judgment its url.",
+        "渡された URL だけを 1 つずつ監査し、URL ごとの結果を返す。リンクはたどらず、途中で対象を増やさない。利用者が検査すると決めた URL だけを渡すこと。候補は list_site_urls で集められる。各 URL に audit_page と同じ検査を行い、pages に URL ごとの状態、未解決の達成基準、指摘を返す。指摘には、どの状態で見つかったか (state) が付く。着いた先が一覧のほかの URL なら duplicate_of、一覧にない URL なら redirected_out_of_scope として記録し、検査しない (http から https に上がっただけのときは検査する)。検査の間に URL が変わった検査は、不適合を要確認に下げて、そのことを書く。summary は URL ごとの結果の要約で、サイト全体の適合の判定ではない。1 回に 20 URL まで。時間の予算 (budgetMinutes) を使い切ると、残りは not_audited になる。呼び出しの上限 (予算に 10 分を足した長さ) で打ち切った URL も、reason を deadline として not_audited になる。judgments には url を付けて渡す。",
+        "Audits only the URLs given, one at a time, and returns a result for each. It follows no links and adds no targets on the way. Pass only the URLs the user decided to audit; list_site_urls collects candidates. Each URL gets the same checks as audit_page, and pages holds, per URL, its status, its open criteria and its findings. Each finding says in which state it was found (state). A URL that lands on another URL in the list is recorded as duplicate_of, and one that lands outside the list as redirected_out_of_scope; neither is audited (a move from http to https alone is followed). A check during which the URL changed has its failures lowered to review items, and says so. summary sums up the per-URL results and is not a verdict on the site as a whole. At most 20 URLs per call. When the time budget (budgetMinutes) runs out, the rest are not_audited; URLs cut by the call's hard limit (the budget plus 10 minutes) are not_audited with reason deadline. Give each judgment its url.",
       ),
       inputSchema: {
         urls: z

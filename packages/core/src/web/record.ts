@@ -220,7 +220,7 @@ export async function beginTrace(context: BrowserContext, check: string | undefi
       const target = path.join(page.directory, file);
       await context.tracing.stop({ path: target });
       chmodSync(target, PRIVATE_FILE);
-      page.files.push({ file, kind: "trace", check, label: "trace", description: `Playwright trace of the ${check} check. Open it with: npx playwright show-trace <file>`, url, viewport: null, savedAt: new Date().toISOString(), bytes: statSync(target).size });
+      page.files.push({ file, kind: "trace", check, label: "trace", description: `Playwright trace of the ${check} check. It is not served as an MCP resource, because it can hold login cookies, storage, typed values and network traffic. Open it from this folder with: npx playwright show-trace <file>`, url, viewport: null, savedAt: new Date().toISOString(), bytes: statSync(target).size });
     } catch (error) {
       scope.recording.errors.push(`trace ${check}: ${message(error)}`);
     }

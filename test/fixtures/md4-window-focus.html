@@ -1,0 +1,12 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Windows and fields</title>
+</head>
+<body>
+<h1>Windows and fields</h1>
+<p><label>Direct <input type="text" id="direct" onfocus="if (!window.a) { window.a = true; window.open('about:blank#direct', '_blank'); }"></label></p>
+<p><label>Later <input type="text" id="later" onfocus="if (!window.b) { window.b = true; setTimeout(() => window.open('about:blank#later', '_blank'), 0); }"></label></p>
+</body>
+</html>

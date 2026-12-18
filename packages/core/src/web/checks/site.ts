@@ -1,6 +1,6 @@
 import { tr } from "../../i18n.js";
-import { auditPage, limitToLevel, summarizeCriteria, type CriterionRow, type CriterionStatus, type Judgment, type Verdict } from "./audit.js";
-import { assertAllowedUrl, assertSupported, withPage } from "../page.js";
+import { auditPageLoweringUrlChanges, countInVersion, holdVerdict, limitToLevel, summarizeCriteria, type CriterionRow, type CriterionStatus, type IncompleteCheck, type Judgment, type Verdict } from "./audit.js";
+import { assertAllowedUrl, assertSupported, CheckTimeoutError, DEFAULT_DEADLINE_MS, deadlineLength, outOfTime, TimeBudgetError, withDeadline, withPage } from "../page.js";
 import { setStage, step } from "../progress.js";
 import { getWebSettings } from "../settings.js";
 import type { Level, WcagVersion } from "../../criteria.js";
@@ -105,8 +105,26 @@ export interface SiteResult {
   /** 達成基準の一覧と状態のまとめ方を決めている、核のバージョン */
   coreVersion: string;
   target: string;
-  pages: { url: string; title: string; summary: { fail: number; review: number }; findings: Finding[] }[];
+  /**
+   * ページごとの結果。summary は、対象のバージョンの達成基準の指摘だけを数える。
+   * 検査の途中で失敗したページは、audited が false になり、error に理由が入る。指摘は空で、達成基準の一覧にも入らない。
+   */
+  pages: {
+    url: string;
+    title: string;
+    audited: boolean;
+    error?: string;
+    /** 呼び出しの時間の上限を使い切ったため、検査していない。失敗したのではない。 */
+    outOfTime?: boolean;
+    /** 終えられなかった検査と、その理由。その検査が調べる達成基準は確かめていない */
+    incomplete?: IncompleteCheck[];
+    summary: { fail: number; review: number };
+    findings: Finding[];
+    /** 検査の間に URL が変わった検査と、その前後。その検査の不適合は要確認に下げている。 */
+    urlChanges?: { check: string; from: string; to: string }[];
+  }[];
   conformance: { verdict: Verdict; explanation: string; counts: Record<CriterionStatus, number> };
+  /** 対象のバージョンの達成基準の指摘の数。wcag が 2.1 のとき、2.2 で追加された達成基準の指摘は数えない。 */
   summary: { fail: number; review: number };
   criteria: CriterionRow[];
   beyondTarget: CriterionRow[];
@@ -124,8 +142,25 @@ const MAX_UNVISITED = 50;
 const SEARCH_SETTLE_MS = 500;
 const SEARCH_SETTLE_TRIES = 4;
 
+/**
+ * audit_site の呼び出しの全体に許す時間。audit_urls の既定の予算 (15 分) に、1 ページ分の上限 (DEFAULT_DEADLINE_MS) を足した長さにそろえる。
+ * 既定の 5 ページなら、ふつうは十分に収まる。使い切ったら、残りのページは検査せず、そのことを結果に書く。
+ */
+export const SITE_DEADLINE_MS = 15 * 60_000 + DEFAULT_DEADLINE_MS;
+
+/** 呼び出しの時間の上限で打ち切られたか。ページ自体が止まって、そのページの上限で打ち切られたときは含めない。 */
+function cutByDeadline(error: unknown): boolean {
+  return error instanceof TimeBudgetError || (error instanceof CheckTimeoutError && outOfTime());
+}
+
 export async function auditSite(options: SiteOptions): Promise<SiteResult> {
   assertSupported("audit_site");
+  // 呼び出しの全体に、時間の上限を 1 つ設ける。ページごと、検査ごとの上限を重ねると、止まるページが続くと何時間もかかる。
+  return withDeadline(SITE_DEADLINE_MS, () => auditSiteWithin(options));
+}
+
+async function auditSiteWithin(options: SiteOptions): Promise<SiteResult> {
+  const limit = Math.max(1, Math.round((deadlineLength() ?? SITE_DEADLINE_MS) / 60_000));
   const level = options.level ?? "AA";
   const version = options.wcag ?? "2.2";
   const maxPages = Math.min(options.maxPages ?? 5, MAX_PAGES);
@@ -158,13 +193,32 @@ export async function auditSite(options: SiteOptions): Promise<SiteResult> {
     );
     targets = targets.slice(0, maxPages - 1);
   }
+  /** 時間の上限を使い切ったため、開かなかったページ */
+  const unopenedForTime: string[] = [];
   for (const url of targets) {
+    if (outOfTime()) {
+      unopenedForTime.push(url);
+      continue;
+    }
     step(tr(`ページを読み込んでいます: ${url}`, `Reading ${url}`));
     try {
       snapshots.push(await takeSnapshot({ url, ...wait }));
     } catch (error) {
+      if (cutByDeadline(error)) {
+        unopenedForTime.push(url);
+        continue;
+      }
       notes.push(tr(`${url} を開けなかったため、検査から外しました: ${error instanceof Error ? error.message.split("\n")[0] : String(error)}`, `${url} could not be opened and was left out: ${error instanceof Error ? error.message.split("\n")[0] : String(error)}`));
     }
+  }
+
+  if (unopenedForTime.length > 0) {
+    notes.push(
+      tr(
+        `呼び出しの時間の上限 (${limit} 分) を使い切ったため、${unopenedForTime.length} ページは開いておらず、検査していません: ${unopenedForTime.join("、")}`,
+        `The time limit of the call (${limit} min) ran out, so ${unopenedForTime.length} page(s) were not opened or audited: ${unopenedForTime.join(", ")}`,
+      ),
+    );
   }
 
   const crawl = reportCrawl({ snapshots, requested: [first.url, ...targets], dropped, maxPages, followsLinks });
@@ -188,31 +242,116 @@ export async function auditSite(options: SiteOptions): Promise<SiteResult> {
 
   const crossPage = limitToLevel(comparePages(snapshots), level);
 
-  const perPage: CheckResult[][] = [];
+  // 1 ページの検査が失敗しても、ほかのページの結果は失わない。失敗したページは、検査していないページとして結果に残す。
+  // 時間の上限を使い切ったページも、検査していないページとして残す。失敗したページとは分けて書く。
+  const perPage: (CheckResult[] | { error: string; outOfTime?: true })[] = [];
+  const incompleteOf: (IncompleteCheck[] | undefined)[] = [];
+  const timeUp = (): { error: string; outOfTime: true } => ({
+    error: tr(`呼び出しの時間の上限 (${limit} 分) を使い切ったため、検査していません。`, `Not audited, because the time limit of the call (${limit} min) ran out.`),
+    outOfTime: true,
+  });
   for (const [index, snapshot] of snapshots.entries()) {
     setStage(tr(`${snapshots.length} ページ中 ${index + 1} ページ目 (${snapshot.url}): `, `Page ${index + 1} of ${snapshots.length} (${snapshot.url}): `));
-    perPage.push((await auditPage({ url: snapshot.url, level, wcag: version, ...wait, ...(options.motion === false ? { motion: false } : {}), ...(options.media === false ? { media: false } : {}) })).results);
+    if (outOfTime()) {
+      perPage.push(timeUp());
+      incompleteOf.push(undefined);
+      continue;
+    }
+    try {
+      const audit = await auditPageLoweringUrlChanges({ url: snapshot.url, level, wcag: version, ...wait, ...(options.motion === false ? { motion: false } : {}), ...(options.media === false ? { media: false } : {}) });
+      perPage.push(audit.results);
+      incompleteOf.push(audit.incomplete);
+    } catch (error) {
+      perPage.push(cutByDeadline(error) ? timeUp() : { error: error instanceof Error ? (error.message.split("\n")[0] ?? "") : String(error) });
+      incompleteOf.push(undefined);
+    }
   }
   setStage("");
+  const resultsOf = (i: number): CheckResult[] => {
+    const page = perPage[i];
+    return Array.isArray(page) ? page : [];
+  };
+  const failed = snapshots.filter((_, i) => !Array.isArray(perPage[i]));
+  const cutForTime = snapshots.filter((_, i) => {
+    const page = perPage[i];
+    return page !== undefined && !Array.isArray(page) && page.outOfTime === true;
+  });
+  if (cutForTime.length > 0) {
+    notes.push(
+      tr(
+        `呼び出しの時間の上限 (${limit} 分) を使い切ったため、${cutForTime.length} ページは検査していません。失敗したのではありません。このページの指摘は結果に含まれていません: ${cutForTime.map((snapshot) => snapshot.url).join("、")}`,
+        `The time limit of the call (${limit} min) ran out, so ${cutForTime.length} page(s) were not audited. They did not fail. Their findings are not in the result: ${cutForTime.map((snapshot) => snapshot.url).join(", ")}`,
+      ),
+    );
+  }
+  for (const [i, snapshot] of snapshots.entries()) {
+    const page = perPage[i];
+    if (page && !Array.isArray(page) && !page.outOfTime) {
+      notes.push(
+        tr(
+          `${snapshot.url} は、検査の途中で失敗したため、検査できませんでした。このページの指摘は結果に含まれていません: ${page.error}`,
+          `${snapshot.url} could not be audited, because the audit failed on the way. Its findings are not in the result: ${page.error}`,
+        ),
+      );
+    }
+  }
+  const audited = snapshots.filter((_, i) => Array.isArray(perPage[i]));
+  const unfinished = snapshots.filter((_, i) => (incompleteOf[i]?.length ?? 0) > 0);
+  if (unfinished.length > 0) {
+    notes.push(
+      tr(
+        `${unfinished.length} ページで、終えられなかった検査があります。その検査が調べる達成基準は確かめていません。pages の incomplete を見てください。`,
+        `${unfinished.length} page(s) have checks that could not be finished. The criteria those checks cover were not checked. See incomplete in pages.`,
+      ),
+    );
+  }
+  const changedPages = audited.filter((snapshot) => resultsOf(snapshots.indexOf(snapshot)).some((result) => result.urlChanged));
+  if (changedPages.length > 0) {
+    notes.push(
+      tr(
+        `${changedPages.length} ページで、検査の間にページの URL が変わりました。どちらの画面の指摘かを決められないので、その検査の不適合は要確認に下げています。pages の urlChanges を見てください。`,
+        `On ${changedPages.length} page(s) the page URL changed during a check. Since it cannot be told which screen a finding belongs to, failures from those checks were lowered to review items. See urlChanges in pages.`,
+      ),
+    );
+  }
 
-  const all = [...perPage.flat(), crossPage];
-  // サイト全体への判断は、検査したページのどれかの材料に、根拠の ID があればよい。
+  const all = [...snapshots.flatMap((_, i) => resultsOf(i)), crossPage];
+  // サイト全体への判断は、検査したページのどれかの材料に、根拠の ID があればよい。検査できなかったページは開き直さない。
   const judgments = await resolveJudgments(
-    snapshots.map((snapshot) => snapshot.url),
+    audited.map((snapshot) => snapshot.url),
     options.judgments,
     { ...(options.waitForSelector !== undefined ? { waitForSelector: options.waitForSelector } : {}), ...(options.waitMs !== undefined ? { waitMs: options.waitMs } : {}) },
   );
-  const { criteria, beyondTarget, counts, verdict, explanation } = summarizeCriteria(all, level, judgments, version);
+  const summary = summarizeCriteria(all, level, judgments, version, "pages");
+  const { criteria, beyondTarget, counts } = summary;
+  // 終えられなかった検査があるページがあれば、no_failure_found にしない。
+  let { verdict, explanation } = holdVerdict(summary, incompleteOf.flatMap((each) => each ?? []));
+  // 検査できなかったページがあるときは、すべての達成基準で不適合が見つからなかったとは言えない。
+  if (failed.length > 0 && verdict === "no_failure_found") {
+    verdict = "undetermined";
+    explanation = tr(
+      `検査した ${audited.length} ページでは、自動検査と渡された判断を合わせて、不適合が見つかりませんでした。ただし ${failed.length} ページは検査できなかったので、判定は決まっていません。notes を見て、そのページを検査し直してください。`,
+      `In the ${audited.length} audited page(s), the automated checks and the supplied judgments found no failures. But ${failed.length} page(s) could not be audited, so the verdict is undetermined. See notes and audit those pages again.`,
+    );
+  }
 
   return {
     coreVersion: CORE_VERSION,
-    target: tr(`WCAG ${version} レベル ${level} (${snapshots.length} ページ)`, `WCAG ${version} Level ${level} (${snapshots.length} pages)`),
+    target:
+      failed.length > 0
+        ? tr(`WCAG ${version} レベル ${level} (${snapshots.length} ページ中 ${audited.length} ページを検査)`, `WCAG ${version} Level ${level} (${audited.length} of ${snapshots.length} pages audited)`)
+        : tr(`WCAG ${version} レベル ${level} (${snapshots.length} ページ)`, `WCAG ${version} Level ${level} (${snapshots.length} pages)`),
     pages: snapshots.map((snapshot, i) => {
-      const findings = perPage[i]!.flatMap((r) => r.findings);
-      return { url: snapshot.url, title: snapshot.title, summary: summarize(findings), findings };
+      const page = perPage[i];
+      if (page && !Array.isArray(page)) return { url: snapshot.url, title: snapshot.title, audited: false, error: page.error, ...(page.outOfTime ? { outOfTime: true } : {}), summary: { fail: 0, review: 0 }, findings: [] };
+      const incomplete = incompleteOf[i];
+      const results = resultsOf(i);
+      const findings = results.flatMap((r) => r.findings);
+      const urlChanges = results.flatMap((result) => (result.urlChanged ? [{ check: result.check, ...result.urlChanged }] : []));
+      return { url: snapshot.url, title: snapshot.title, audited: true, ...(incomplete ? { incomplete } : {}), summary: countInVersion(findings, version), findings, ...(urlChanges.length > 0 ? { urlChanges } : {}) };
     }),
     conformance: { verdict, explanation, counts },
-    summary: summarize(all.flatMap((r) => r.findings)),
+    summary: countInVersion(all.flatMap((r) => r.findings), version),
     criteria,
     beyondTarget,
     crossPage,

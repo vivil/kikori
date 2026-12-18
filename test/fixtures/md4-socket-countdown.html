@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Live scores</title>
+</head>
+<body>
+<h1>Live scores</h1>
+<p>Scores are pushed over a socket while the match is on.</p>
+<p id="state">Connected.</p>
+<script>
+  const socket = new WebSocket("ws://" + location.host + "/socket");
+  const send = (what) => {
+    if (socket.readyState === 1) socket.send(what);
+  };
+  // When the connection drops, a countdown to the next attempt runs.
+  socket.addEventListener("close", () => {
+    let left = 30;
+    setInterval(() => {
+      left = left > 1 ? left - 1 : 30;
+      document.getElementById("state").textContent = "Reconnecting in " + left + " seconds.";
+    }, 700);
+  });
+  document.addEventListener("keydown", (event) => send("key " + event.key));
+</script>
+</body>
+</html>
