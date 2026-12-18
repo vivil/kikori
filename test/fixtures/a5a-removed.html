@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Link replaced on focus</title>
+<style>a:focus { outline: 3px solid #000; }</style>
+</head>
+<body>
+<!-- When the second link gets focus, a script renders its paragraph again, so the focused link is removed and focus is not restored. The fifth link shows no focus indicator. -->
+<p><a href="#1">One</a></p>
+<p id="wrap"><a id="two" href="#2">Two</a></p>
+<p><a href="#3">Three</a></p>
+<p><a href="#4">Four</a></p>
+<p><a id="five" href="#5" style="outline: none;">Five</a></p>
+<script>
+  document.getElementById("two").addEventListener("focus", () => {
+    setTimeout(() => { document.getElementById("wrap").innerHTML = '<a id="two-again" href="#2">Two</a>'; }, 0);
+  });
+</script>
+</body>
+</html>

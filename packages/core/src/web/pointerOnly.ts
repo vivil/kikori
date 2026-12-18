@@ -26,11 +26,25 @@ const MAX_REPORTED = 20;
  * - 操作する部品の role がない。スワイプする領域、ドラッグで動かす領域、計測のために押下を記録しているだけの要素かもしれない。
  * - 処理がタッチのイベントだけ。スワイプなどの身ぶりを受ける領域で、同じ機能に別のボタンがあることが多い。
  */
-export async function findPointerOnlyControls(page: Page): Promise<{ findings: Finding[]; notes: string[] }> {
+export async function findPointerOnlyControls(page: Page): Promise<{ findings: Finding[]; notes: string[]; complete: boolean }> {
   const report = await collectListeners(page, [...POINTER_ONLY, ...KEYBOARD_REACHES]).catch(() => null);
-  if (!report) return { findings: [], notes: [] };
+  if (!report) {
+    // 処理を読めなければ、ポインタ専用の処理しか持たない部品を探せない。黙って何もないことにはしない。
+    return {
+      findings: [],
+      notes: [
+        tr(
+          "2.1.1 (F54): イベントの処理を読めなかったため、ポインタ専用の処理しか持たない部品は探していません。",
+          "2.1.1 (F54): Event handlers could not be read, so controls with only pointer handlers were not looked for.",
+        ),
+      ],
+      complete: false,
+    };
+  }
   const pick = (types: string[]): string[] => [...new Set(report.listeners.filter((l) => types.includes(l.type)).map((l) => l.selector))];
-  const found = await page.evaluate(pointerOnlyIn, { pointer: pick(POINTER_ONLY), reaches: pick(KEYBOARD_REACHES), delegated: report.delegated && !report.resolved });
+  const { found, hidden } = await page.evaluate(pointerOnlyIn, { pointer: pick(POINTER_ONLY), reaches: pick(KEYBOARD_REACHES), delegated: report.delegated && !report.resolved });
+  // 読めなかった処理は、外側の要素にあるかもしれない。処理が多すぎて読み切れなかったときと同じく、不適合と言い切らない。
+  const partial = report.truncated || report.unread > 0;
   // 要素ごとに、登録されていたポインタ専用のイベントの種類を、属性で書かれたものと合わせる。
   const typesOf = (selector: string): string[] => [...new Set(report.listeners.filter((l) => l.selector === selector && POINTER_ONLY.includes(l.type)).map((l) => l.type))];
   const all = found.map(({ info, events: fromAttributes, elsewhere, control }) => {
@@ -40,7 +54,7 @@ export async function findPointerOnlyControls(page: Page): Promise<{ findings: F
     const touchOnly = events.length > 0 && events.every((type) => type.startsWith("touch"));
     if (touchOnly || !control) return unsure(info, events, touchOnly ? "touch-only" : "not-a-control");
     // 処理が多すぎて読み切れなかったときは、読まなかった処理が外側にあるかもしれないので、言い切らない。
-    return report.truncated ? unsure(info, events, "listeners-truncated") : finding(info, events, null);
+    return partial ? unsure(info, events, report.truncated ? "listeners-truncated" : "listeners-unread") : finding(info, events, null);
   });
   const notes: string[] = [];
   if (report.truncated && all.some((f) => f.details?.doubt === "listeners-truncated")) {
@@ -48,6 +62,30 @@ export async function findPointerOnlyControls(page: Page): Promise<{ findings: F
       tr(
         "2.1.1 (F54): ページにはイベントの処理が多く、すべては読んでいません。読まなかった処理が外側の要素にあるかもしれないので、ポインタ専用の処理しか見つからなかった部品も、要確認にしています。",
         "2.1.1 (F54): The page has too many event handlers for all of them to be read. A handler that was not read may sit on an outer element, so controls with only pointer handlers found are review items.",
+      ),
+    );
+  }
+  if (report.unread > 0) {
+    notes.push(
+      tr(
+        `2.1.1 (F54): イベントの処理のうち ${report.unread} 個は、付いている要素を読めませんでした。その処理が外側の要素にあるかもしれないので、ポインタ専用の処理しか見つからなかった部品も、要確認にしています。`,
+        `2.1.1 (F54): For ${report.unread} event handlers, the element they are attached to could not be read. Such a handler may sit on an outer element, so controls with only pointer handlers found are review items.`,
+      ),
+    );
+  }
+  if (report.inFrames > 0) {
+    notes.push(
+      tr(
+        "2.1.1 (F54): iframe の中の文書に付いた処理は読んでいません。iframe の中の部品は調べていません。",
+        "2.1.1 (F54): Handlers in documents inside iframes were not read, and controls inside iframes were not examined.",
+      ),
+    );
+  }
+  if (hidden > 0) {
+    notes.push(
+      tr(
+        `2.1.1 (F54): 閉じた Shadow DOM の中にある、ポインタ専用の処理 ${hidden} 個は、付いている要素をたどれないので調べていません。`,
+        `2.1.1 (F54): ${hidden} pointer handlers inside closed shadow roots were not examined, because the elements they are attached to cannot be reached.`,
       ),
     );
   }
@@ -67,13 +105,18 @@ export async function findPointerOnlyControls(page: Page): Promise<{ findings: F
       );
     }
   }
-  return { findings: [...fails.slice(0, MAX_REPORTED), ...reviews.slice(0, MAX_REPORTED)], notes };
+  return { findings: [...fails.slice(0, MAX_REPORTED), ...reviews.slice(0, MAX_REPORTED)], notes, complete: true };
 }
 
 /** 機能がほかの手段で使えるかを決められないときの、要確認の指摘。 */
-function unsure(info: ElementInfo, events: string[], doubt: "touch-only" | "not-a-control" | "listeners-truncated"): Finding {
+function unsure(info: ElementInfo, events: string[], doubt: "touch-only" | "not-a-control" | "listeners-truncated" | "listeners-unread"): Finding {
   const why =
-    doubt === "listeners-truncated"
+    doubt === "listeners-unread"
+      ? tr(
+          "部品にも、その外側にも、読んだ範囲では click やキー操作の処理がありません。ただし、付いている要素を読めなかった処理があります。その処理で同じ操作ができるかもしれないので、キーボードだけで操作できるか、確認してください。",
+          "Among the handlers read, neither the control nor anything around it has a click or key handler. Some handlers could not be tied to an element, though, and one of them may do the same. Check that the control can be operated with the keyboard alone.",
+        )
+      : doubt === "listeners-truncated"
       ? tr(
           "部品にも、その外側にも、読んだ範囲では click やキー操作の処理がありません。ただし、ページにはイベントの処理が多く、すべては読んでいません。読まなかった処理で同じ操作ができるかもしれないので、キーボードだけで操作できるか、確認してください。",
           "Among the handlers read, neither the control nor anything around it has a click or key handler. The page has too many event handlers for all of them to be read, though, and one that was not read may do the same. Check that the control can be operated with the keyboard alone.",
@@ -126,21 +169,48 @@ function finding(info: ElementInfo, events: string[], elsewhere: string | null):
 }
 
 /** ブラウザ側で実行する。外側の変数は参照できない。 */
-function pointerOnlyIn({ pointer, reaches, delegated }: { pointer: string[]; reaches: string[]; delegated: boolean }): { info: ElementInfo; events: string[]; elsewhere: string | null; control: boolean }[] {
+function pointerOnlyIn({ pointer, reaches, delegated }: { pointer: string[]; reaches: string[]; delegated: boolean }): {
+  found: { info: ElementInfo; events: string[]; elsewhere: string | null; control: boolean }[];
+  /** 閉じた shadow root の中にあって、たどれなかったポインタ専用の処理の数 */
+  hidden: number;
+} {
   const kikori = window.__kikori;
   const POINTER_ATTRS = ["onmousedown", "onmouseup", "onpointerdown", "onpointerup", "ontouchstart", "ontouchend"];
   const REACH_ATTRS = ["onclick", "onkeydown", "onkeyup", "onkeypress"];
   // 押すと、ブラウザが自分で何かをする要素。処理がなくても、キーボードで動く。
   const HAS_DEFAULT_ACTION = "a[href], area[href], input, select, textarea, summary, label, option, audio[controls], video[controls], [contenteditable]:not([contenteditable='false'])";
+  /**
+   * 処理を集めたときのセレクタを、要素に戻す。shadow root の中の要素のセレクタは " >> " で木をつなぐので、ホストの shadow root をたどって解決する。
+   * 閉じた shadow root の中の要素は、たどれないので null になる。
+   */
+  const find = (selector: string): Element | null => {
+    const parts = selector.split(" >> ");
+    try {
+      if (parts.length === 1) return document.querySelector(selector);
+      let found: Element | null = null;
+      for (let i = 0; i < parts.length; i++) {
+        const scope: Document | ShadowRoot | null = found ? found.shadowRoot : document;
+        if (!scope) return null;
+        // shadow root の中の道筋は根に結び付いていないので、同じ形の別の要素に当たりうる。セレクタが一致する要素だけを選び、なければ解決できないとする。
+        const want = parts.slice(0, i + 1).join(" >> ");
+        const matches: Element[] = Array.from(scope.querySelectorAll(parts[i]!));
+        found = matches.find((m) => kikori.selector(m) === want) ?? null;
+        if (!found) return null;
+      }
+      return found;
+    } catch {
+      // セレクターとして読めないものは飛ばす。
+      return null;
+    }
+  };
+  /** 解決できなかった、shadow root の中の要素のセレクタ */
+  const unresolved: string[] = [];
   const resolve = (selectors: string[]): Set<Element> => {
     const set = new Set<Element>();
     for (const selector of selectors) {
-      try {
-        const el = document.querySelector(selector);
-        if (el) set.add(el);
-      } catch {
-        // セレクターとして読めないものは飛ばす。
-      }
+      const el = find(selector);
+      if (el) set.add(el);
+      else if (selector.includes(" >> ")) unresolved.push(selector);
     }
     return set;
   };
@@ -156,8 +226,22 @@ function pointerOnlyIn({ pointer, reaches, delegated }: { pointer: string[]; rea
   };
   const withPointer = resolve(pointer.filter((s) => s !== "document" && s !== "window"));
   for (const el of document.querySelectorAll(POINTER_ATTRS.map((a) => `[${a}]`).join(", "))) withPointer.add(el);
+  const hiddenPointer = unresolved.length;
   const withReach = resolve(reaches.filter((s) => s !== "document" && s !== "window"));
   for (const el of document.querySelectorAll(REACH_ATTRS.map((a) => `[${a}]`).join(", "))) withReach.add(el);
+  // 閉じた shadow root の中にある click やキーの処理は、どの要素にあるかをたどれない。
+  // その処理は、ホストの中の要素 (slot に入れた要素を含む) のためのものかもしれないので、ホストを外側の処理として扱う。
+  const hiddenReach = new Map<Element, string>();
+  for (const selector of unresolved.slice(hiddenPointer)) {
+    const parts = selector.split(" >> ");
+    for (let i = parts.length - 1; i > 0; i--) {
+      const host = find(parts.slice(0, i).join(" >> "));
+      if (host) {
+        if (!hiddenReach.has(host)) hiddenReach.set(host, selector);
+        break;
+      }
+    }
+  }
   // 文書や window でまとめてキーやクリックを受ける処理は、どの部品のためのものかもしれない。
   const onDocument = reaches.includes("document") || delegated;
   const onWindow = reaches.includes("window");
@@ -177,14 +261,22 @@ function pointerOnlyIn({ pointer, reaches, delegated }: { pointer: string[]; rea
     if (el.matches("canvas, svg")) continue;
     const events = POINTER_ATTRS.filter((a) => el.hasAttribute(a)).map((a) => a.slice(2));
     let elsewhere: string | null = null;
-    for (let cur = el.parentElement; cur; cur = cur.parentElement) {
+    // キーとクリックのイベントは、shadow の境界を越えて伝わる。slot に入れた要素からは slot とその祖先へ、
+    // shadow root の中の要素からはホストへと、イベントが通る道 (平らな木) をたどる。
+    const up = (node: Element): Element | null => node.assignedSlot ?? node.parentElement ?? (node.getRootNode() instanceof ShadowRoot ? (node.getRootNode() as ShadowRoot).host : null);
+    for (let cur = up(el); cur; cur = up(cur)) {
       if (withReach.has(cur)) {
         elsewhere = kikori.selector(cur);
+        break;
+      }
+      const hidden = hiddenReach.get(cur);
+      if (hidden !== undefined) {
+        elsewhere = hidden;
         break;
       }
     }
     if (elsewhere === null && (onDocument || onWindow)) elsewhere = onDocument ? "document" : "window";
     out.push({ info: kikori.describe(el), events, elsewhere, control: isControl(el) });
   }
-  return out;
+  return { found: out, hidden: hiddenPointer };
 }

@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Slotted tabs</title>
+</head>
+<body>
+<x-tabs><span role="tab" tabindex="0" id="open-tab">Open root tab</span></x-tabs>
+<x-closed-tabs><span role="tab" tabindex="0" id="closed-tab">Closed root tab</span></x-closed-tabs>
+<script>
+const define = (name, mode) => customElements.define(name, class extends HTMLElement {
+  constructor() {
+    super();
+    const root = this.attachShadow({ mode });
+    root.innerHTML = '<section role="tablist"><slot></slot></section>';
+    root.querySelector("section").addEventListener("keydown", (event) => {
+      if (event.key === "Enter") document.title = "activated " + event.target.id;
+    });
+  }
+});
+define("x-tabs", "open");
+define("x-closed-tabs", "closed");
+for (const id of ["open-tab", "closed-tab"]) document.getElementById(id).addEventListener("pointerdown", () => {});
+</script>
+</body>
+</html>

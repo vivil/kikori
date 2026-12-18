@@ -80,7 +80,7 @@ interface StaticReport {
    * focusable-ancestor: Tab で届く祖先の中にある。negative-tabindex: tabindex が負で、Tab では届かない。
    * owner-not-tabbable: aria-activedescendant で項目を示す入れ物の中にあるが、その入れ物に Tab では届かない。
    */
-  unreachableRoles: (ElementInfo & { doubt?: "focusable-ancestor" | "negative-tabindex" | "owner-not-tabbable"; ancestor?: string })[];
+  unreachableRoles: (ElementInfo & { doubt?: "focusable-ancestor" | "focusable-descendant" | "negative-tabindex" | "owner-not-tabbable"; ancestor?: string; descendant?: string })[];
   clickOnly: ElementInfo[];
 }
 
@@ -225,6 +225,10 @@ export async function checkKeyboardFocus(options: FocusOptions): Promise<CheckRe
       /** フォーカスの移動 (focus-jump) の指摘の数。不適合と要確認を別々に数え、別々に上限で切る。 */
       const jumpCounts = { fail: 0, review: 0 };
       let titleChanges = 0;
+      /** フォーカスを受けた要素が、そのまま取り除かれた回数 */
+      let removals = 0;
+      /** 直前の Tab でも、フォーカスを受けた要素が取り除かれた */
+      let removedInRow = false;
       let closedSteps = 0;
       /** 閉じた Shadow DOM を持つと分かった要素の番号 */
       const closedHosts = new Set<number>();
@@ -283,6 +287,8 @@ export async function checkKeyboardFocus(options: FocusOptions): Promise<CheckRe
           const titleBefore = await page.evaluate(() => {
             window.__kikoriFocusin?.splice(0);
             window.__kikoriBeforeTab = document.activeElement;
+            // Tab を押す前から開いていたダイアログ。フォーカスがその中へ移されても、ダイアログを開いたことにはならない。
+            window.__kikoriOpenDialogs = Array.from(document.querySelectorAll("dialog[open], [role='dialog'], [role='alertdialog'], [aria-modal='true']")).filter((dialog) => window.__kikori.isVisible(dialog));
             return document.title.trim();
           });
           await page.keyboard.press("Tab");
@@ -344,6 +350,25 @@ export async function checkKeyboardFocus(options: FocusOptions): Promise<CheckRe
 
           if (state.kind === "none") {
             const lost = await page.evaluate(describeDroppedFocus);
+            // フォーカスを受けた要素が、そのまま文書から取り除かれた (部品の作り直し、タイマーでの描き直しなど)。文書の終わりではない。
+            // ブラウザは、取り除かれた位置から次の Tab を続けるので、走査も続ける。続けて起きるときは、どこまで進んだか分からないので止める。
+            const removed = lost ? null : await page.evaluate(describeRemovedFocus).catch(() => null);
+            if (removed) {
+              if (removedInRow) {
+                notes.push(
+                  tr(
+                    `Tab キーを押すたびに、フォーカスを受けた要素が取り除かれたため、走査を ${removed.selector} で止めました。それより後の要素は調べていません。`,
+                    `Each Tab press removed the element that had just received focus, so the walk stopped at ${removed.selector}. Elements after it were not checked.`,
+                  ),
+                );
+                stopped = true;
+                break;
+              }
+              removedInRow = true;
+              if (++removals <= MAX_REPORTED) findings.push(removedFocusFinding(removed, step));
+              continue;
+            }
+            removedInRow = false;
             if (!lost) {
               // どの要素もフォーカスを受けなかった。最後の要素を過ぎて、文書の外に出たとみなす。
               if (initialFocus && wrapAt === undefined) {
@@ -370,6 +395,7 @@ export async function checkKeyboardFocus(options: FocusOptions): Promise<CheckRe
             }
             continue;
           }
+          removedInRow = false;
           if (state.isFrame && previous?.index === state.index) {
             // iframe の中を移動している間は、外側からは同じ要素に見える。
             if (++frameSteps > MAX_FRAME_STEPS) {
@@ -428,7 +454,8 @@ export async function checkKeyboardFocus(options: FocusOptions): Promise<CheckRe
             /** モーダルの中を巡っていて、検査が押したキーでモーダルが閉じたか。閉じたなら、ページの残りの走査を続ける。 */
             let closed = false;
             const canClose = modalsClosed < MAX_MODAL_CLOSES;
-            if (sequence[0]?.selector === state.info.selector) {
+            // 要素は、セレクターではなく番号で見分ける。Shadow DOM の中の要素は、別の要素でも同じセレクターになることがある。
+            if (indexes[0] === state.index) {
               // ブラウザは、最後の要素の次で一度フォーカスを文書の外へ出す (上の kind: "none")。そこを通らずに最初の要素へ戻ったのは、ページが戻したからである。
               // Tab で止まるはずの要素がまだ残っていれば、一巡ではなく、最初の要素を含む領域にフォーカスが閉じ込められている。
               const unreached = await page.evaluate(unreachedTabStops).catch(() => [] as string[]);
@@ -447,7 +474,7 @@ export async function checkKeyboardFocus(options: FocusOptions): Promise<CheckRe
                 stoppedAt(state.info.selector);
               }
             } else {
-              const loopStart = sequence.findIndex((s) => s.selector === state.info.selector);
+              const loopStart = indexes.indexOf(state.index);
               const loop = indexes.slice(loopStart);
               const modal = await modalFinding(page, state.info.selector, loop, sequence.slice(loopStart).map((s) => s.selector), canClose);
               if (modal === "closed") closed = true;
@@ -502,6 +529,7 @@ export async function checkKeyboardFocus(options: FocusOptions): Promise<CheckRe
         if (jumpCounts[kind] > MAX_REPORTED) notes.push(cutNote("3.2.1", ["フォーカスを受けた要素がフォーカスを別の要素へ移したもの", "elements that moved focus on when they received it"], jumpCounts[kind], kind));
       }
       if (backwardJumps > MAX_REPORTED) notes.push(cutNote("2.4.3", ["フォーカスが見た目の上で前の要素より上に戻る所", "places where focus jumps back above the previous element"], backwardJumps));
+      if (removals > MAX_REPORTED) notes.push(cutNote("2.4.3", ["フォーカスを受けてすぐ取り除かれた要素", "elements removed right after they received focus"], removals));
 
       // 走査が上限まで続いたかは、順序の一覧の長さではなく、Tab を押した回数で決める。
       const exhausted = !completed && !contextChanged && presses >= maxSteps && !stopped && !inModal;
@@ -704,6 +732,19 @@ export async function checkKeyboardFocus(options: FocusOptions): Promise<CheckRe
           });
           continue;
         }
+        if (info.doubt === "focusable-descendant") {
+          findings.push({
+            sc: SC.keyboard,
+            severity: "review",
+            selector: info.selector,
+            message: tr(
+              `role="${info.role}" が付いていて、この要素には Tab キーで届きませんが、中にある部品 (${info.descendant ?? "不明"}) には届きます。中の部品にフォーカスした状態で、この部品をキーボードだけで操作できるか確認してください。`,
+              `Has role="${info.role}" and the Tab key does not reach it, but it does reach a control inside it (${info.descendant ?? "unknown"}). Check that this control can be operated with the keyboard alone while the inner control has focus.`,
+            ),
+            details: { text: info.text, doubt: info.doubt, ...(info.descendant ? { descendant: info.descendant } : {}) },
+          });
+          continue;
+        }
         if (info.doubt === "focusable-ancestor") {
           findings.push({
             sc: SC.keyboard,
@@ -761,6 +802,8 @@ export async function checkKeyboardFocus(options: FocusOptions): Promise<CheckRe
         findings.push(...pointerOnly.findings);
         notes.push(...pointerOnly.notes);
       }
+      const coverage = pointerSearchCoverage(roleless, pointerOnly);
+      notes.push(...coverage.notes);
 
       reportMoves();
       return {
@@ -769,7 +812,7 @@ export async function checkKeyboardFocus(options: FocusOptions): Promise<CheckRe
         viewport,
         summary: summarize(findings),
         findings,
-        checked: ["2.1.1", "2.1.2", "2.4.3", "2.4.7", "2.4.11", "2.4.12", "2.4.13", "3.2.1"],
+        checked: [...(coverage.keyboardChecked ? ["2.1.1"] : []), "2.1.2", "2.4.3", "2.4.7", "2.4.11", "2.4.12", "2.4.13", "3.2.1"],
         ...(gaps.length > 0 ? { unexamined: gaps } : {}),
         data: {
           completedCycle: completed,
@@ -1295,6 +1338,8 @@ declare global {
     __kikoriBlurOut?: Element[];
     /** Tab を押す直前にフォーカスがあった要素 */
     __kikoriBeforeTab?: Element | null;
+    /** Tab を押す直前に開いていた (表示されていた) ダイアログ */
+    __kikoriOpenDialogs?: Element[];
     /** フォーカスを受けたときの、要素の位置と大きさ。要素が取り除かれたあとも、描き直した複製と比べられるよう残す。 */
     __kikoriFocusBoxes?: WeakMap<Element, { x: number; y: number; width: number; height: number }>;
     /** フォーカスを受けたときに、aria-labelledby が参照していた文字。描き直しで参照先が取り除かれたあとも比べられるよう残す。 */
@@ -1457,7 +1502,7 @@ interface FocusJump {
    * similar は、位置と大きさを確かめられないが、ほかはそろう。different は、それ以外。
    */
   replacement?: "same" | "similar" | "different";
-  /** 移った先が、最初の要素を含まないダイアログの中にある。フォーカスを受けたことでダイアログが開いたとみなす。 */
+  /** 移った先が、最初の要素を含まず、Tab の前には開いていなかったダイアログの中にある。フォーカスを受けたことでダイアログが開いたとみなす。 */
   intoDialog: boolean;
 }
 
@@ -1472,8 +1517,14 @@ function describeFocusJump(): FocusJump | null {
   if (!first || !active || active === document.body || active === document.documentElement || active.tagName === "IFRAME" || first.tagName === "IFRAME") return null;
   if (first === active || first.contains(active) || active.contains(first)) return null;
   const before = window.__kikoriBeforeTab ?? null;
-  const dialog = active.closest("dialog[open], [role='dialog'], [role='alertdialog'], [aria-modal='true']");
-  if (dialog && before && dialog.contains(before)) return null;
+  const found = active.closest("dialog[open], [role='dialog'], [role='alertdialog'], [aria-modal='true']");
+  if (found && before && found.contains(before)) return null;
+  // Tab を押す前から開いていたダイアログは、フォーカスを受けたことで開いたのではない。
+  // 開いているモーダルダイアログが、外へ出たフォーカスを自分の中へ戻すのは、モーダルの決まった動きである (APG の Dialog (Modal) Pattern)。
+  // モーダルでないダイアログへ戻されたときは、ほかの要素へ移されたときと同じく、要確認にする。
+  const wasOpen = found !== null && (window.__kikoriOpenDialogs ?? []).includes(found);
+  if (wasOpen && first.isConnected && (found.getAttribute("aria-modal") === "true" || found.matches(":modal"))) return null;
+  const dialog = wasOpen ? null : found;
   const removed = !first.isConnected;
   const kikori = window.__kikori;
   const from = removed
@@ -1611,6 +1662,37 @@ function describeDroppedFocus(): ElementInfo | null {
     if (el && el.isConnected && el !== document.body && el !== document.documentElement && el !== document.activeElement) return window.__kikori.describe(el);
   }
   return null;
+}
+
+/** ブラウザ側で実行する。直前の Tab でフォーカスを受け、そのまま文書から取り除かれた要素があれば、その情報を返す。 */
+function describeRemovedFocus(): ElementInfo | null {
+  const log = window.__kikoriFocusin ?? [];
+  for (let i = log.length - 1; i >= 0; i--) {
+    const el = log[i];
+    if (!el || el.isConnected || el === document.body || el === document.documentElement) continue;
+    // 取り除かれた要素は、文書の中の位置でセレクターを作れない。id があれば id で、なければ要素名で示す。
+    return {
+      selector: el.id ? `#${CSS.escape(el.id)}` : el.tagName.toLowerCase(),
+      tag: el.tagName.toLowerCase(),
+      role: el.getAttribute("role"),
+      text: (el.getAttribute("aria-label")?.trim() || el.textContent || "").replace(/\s+/g, " ").trim().slice(0, 80),
+    };
+  }
+  return null;
+}
+
+/** フォーカスを受けた要素が、そのまま取り除かれたことの指摘。フォーカスは文書に戻り、利用者は今いる場所を見失う。 */
+function removedFocusFinding(removed: ElementInfo, step: number): Finding {
+  return {
+    sc: SC.focusOrder,
+    severity: "review",
+    selector: removed.selector,
+    message: tr(
+      `Tab キーで ${removed.selector} にフォーカスを移すと、この要素はページから取り除かれ、フォーカスはどの要素にもなくなりました。ブラウザは取り除かれた位置から次の Tab を続けますが、スクリーンリーダーの利用者は今いる場所を見失います。作り直した要素へフォーカスを移しているか確認してください。この要素のフォーカス表示は調べていません。`,
+      `When Tab moved focus to ${removed.selector}, the element was removed from the page and no element had focus any more. The browser continues the next Tab from where it was, but screen reader users lose their place. Check that focus is moved to the element that replaces it. The focus indicator of this element was not checked.`,
+    ),
+    details: { tabCount: step, trigger: "focus-removed", text: removed.text },
+  };
 }
 
 function withoutHash(url: string): string {
@@ -2225,12 +2307,51 @@ function inspectFocus(): FocusState {
    * 背景色 (半透明も含む)、背景画像、画像などの置換要素、フォームの部品、SVG、枠、影、フィルター、::before と ::after の内容、
    * 点の上にある文字のどれかがあれば、描いているとみなす。全体の不透明度が 0 なら、何も描かない。
    */
+  /**
+   * フォーカス中の要素と、その祖先 (平らな木でたどる)。slot に差し込まれた要素は slot へ、Shadow DOM の最上位の要素は、その host へ進む。
+   * 部品が入れ子になると、document.elementFromPoint は一番外側の host を返す。祖先をすべて持っておけば、自分の祖先に当たったと分かる。
+   */
+  const flatUp = (node: Element): Element | null => {
+    if (node.assignedSlot) return node.assignedSlot;
+    if (node.parentElement) return node.parentElement;
+    const parent = node.parentNode;
+    return parent instanceof ShadowRoot ? parent.host : null;
+  };
+  const ownAncestors = new Set<Element>();
+  for (let cur = flatUp(el); cur; cur = flatUp(cur)) ownAncestors.add(cur);
+  /** 当たった要素が、フォーカス中の要素そのものか、その祖先か子孫か。Shadow DOM と slot の境界を越えて見る。 */
+  const isOwn = (hit: Element): boolean => {
+    if (hit === el || ownAncestors.has(hit)) return true;
+    for (let cur = flatUp(hit); cur; cur = flatUp(cur)) if (cur === el) return true;
+    return false;
+  };
+  /** 点の上にある、一番内側の要素。開いた Shadow DOM の中まで入る。 */
+  const deepestAt = (x: number, y: number): Element | null => {
+    let hit = document.elementFromPoint(x, y);
+    while (hit?.shadowRoot) {
+      const inner = hit.shadowRoot.elementFromPoint(x, y);
+      if (!inner || inner === hit || !(hit.shadowRoot.contains(inner) || hit.contains(inner))) break;
+      hit = inner;
+    }
+    return hit;
+  };
+  /**
+   * 重なっている要素の祖先をたどるときに、止まる所の目印。フォーカス中の要素とその祖先のうち、重なっている要素と同じ木にある、一番内側のもの。
+   * 同じ木になければ、フォーカス中の要素を返す (祖先は、その木の最上位で止まる)。
+   */
+  const anchorFor = (hit: Element): Element => {
+    const root = hit.getRootNode();
+    if (el.getRootNode() === root) return el;
+    for (const cur of ownAncestors) if (cur.getRootNode() === root) return cur;
+    return el;
+  };
   const paintsAt = (hit: Element, x: number, y: number): boolean => {
     const alpha = (color: string): number => (color === "transparent" ? 0 : Number(/^rgba\(.*,\s*([\d.]+)\)$/.exec(color)?.[1] ?? /\/\s*([\d.]+)\)$/.exec(color)?.[1] ?? 1));
     const range = document.createRange();
     let opacity = 1;
     let paints = false;
-    for (let cur: Element | null = hit; cur && !cur.contains(el); cur = cur.parentElement) {
+    const anchor = anchorFor(hit);
+    for (let cur: Element | null = hit; cur && !cur.contains(anchor); cur = cur.parentElement) {
       const cs = getComputedStyle(cur);
       opacity *= Number(cs.opacity);
       if (paints) continue;
@@ -2259,8 +2380,6 @@ function inspectFocus(): FocusState {
     return paints && opacity > 0;
   };
   if (clip && !visuallyHidden) {
-    const root = el.getRootNode();
-    const host = root instanceof ShadowRoot ? root.host : null;
     let covered = 0;
     let total = 0;
     for (const fx of [0.1, 0.5, 0.9]) {
@@ -2272,11 +2391,11 @@ function inspectFocus(): FocusState {
           covered++;
           continue;
         }
-        const hit = document.elementFromPoint(x, y);
-        if (!hit || hit === el || el.contains(hit) || hit.contains(el) || (host && (hit === host || hit.contains(host)))) continue;
+        const hit = deepestAt(x, y);
+        if (!hit || isOwn(hit)) continue;
         covered++;
         obscuredBy ??= kikori.selector(hit);
-        if (!kikori.paintsOver(hit, el)) obscuredSolid = false;
+        if (!kikori.paintsOver(hit, anchorFor(hit))) obscuredSolid = false;
         if (!obscuredPaints && paintsAt(hit, x, y)) obscuredPaints = true;
       }
     }
@@ -2459,10 +2578,33 @@ function collectStatic(clickSelectors: string[]): StaticReport {
   const candidates = Array.from(document.querySelectorAll(STANDALONE_ROLES.map((r) => `[role="${r}"]`).join(",")))
     // roving tabindex の項目として認めるのは、負の tabindex が付いたものだけ。tabindex のない項目は、スクリプトからもフォーカスできない。
     .filter((el) => usable(el) && !tabbable(el) && !(focusable(el) && inManagedGroup(el)));
+  /** el の子孫のうち、Tab キーで届き、使える最初の要素。開いた Shadow DOM の中も探す。 */
+  const tabbableInside = (el: Element): Element | null => {
+    const roots: (Element | ShadowRoot)[] = [el];
+    if (el.shadowRoot) roots.push(el.shadowRoot);
+    for (let i = 0; i < roots.length; i++) {
+      for (const node of roots[i]!.querySelectorAll("*")) {
+        if (node.shadowRoot) roots.push(node.shadowRoot);
+        if (node.matches(`[tabindex], ${NATIVE}`) && !node.matches(":disabled") && tabbable(node) && usable(node)) return node;
+      }
+    }
+    return null;
+  };
+  /** 文字を入力する欄か。WAI-ARIA 1.1 の combobox は、中のこの欄がフォーカスを受ける。 */
+  const TEXT_ENTRY = 'input:not([type]), input[type="text" i], input[type="search" i], input[type="email" i], input[type="tel" i], input[type="url" i], [role="textbox"], [role="searchbox"]';
   const unreachableRoles: StaticReport["unreachableRoles"] = [];
   for (const el of candidates) {
     const managing = owners.filter((owner) => managedBy(owner, el));
     if (managing.some(tabbable)) continue;
+    // 役割を付けた外枠の中に、Tab キーで届く部品がある。キーボードのフォーカスは中の部品が受ける作りで、外枠に届かなくてもよい。
+    // WAI-ARIA 1.1 の combobox は、外枠が combobox の役割を持ち、中のテキストボックスがフォーカスを受ける形と定めていたので、報告しない。
+    // それ以外 (label に付けた switch など) は、中の部品で外枠の部品を操作できるかが分からないので、要確認にする。
+    const inner = tabbableInside(el);
+    if (inner) {
+      if (el.getAttribute("role") === "combobox" && inner.matches(TEXT_ENTRY)) continue;
+      unreachableRoles.push({ ...kikori.describe(el), doubt: "focusable-descendant", descendant: kikori.selector(inner) });
+      continue;
+    }
     // フォーカスはできても Tab で届かない入れ物の中の項目。入れ物にスクリプトがフォーカスを移すのかどうかは、分からない。
     if (managing.length > 0) {
       unreachableRoles.push({ ...kikori.describe(el), doubt: "owner-not-tabbable", ancestor: kikori.selector(managing[0]!) });
@@ -2497,4 +2639,38 @@ function collectStatic(clickSelectors: string[]): StaticReport {
     .map(kikori.describe);
 
   return { positiveTabindex, unreachableRoles, clickOnly };
+}
+
+/**
+ * 役割のない部品 (F59) と、ポインタ専用の処理しか持たない部品 (F54) を探した結果から、2.1.1 を確かめたと言えるかと、補足を決める。
+ * 探す途中で失敗したときは、黙って何もなかったことにせず、補足に書く。
+ * F54 の部品を探せなかったか、イベントの処理を読めなかった (complete が false) ときは、キーボードで操作できない部品が残りうるので、
+ * 2.1.1 を確かめたことにしない。F59 は 4.1.2 の失敗例で、この検査は 4.1.2 を確かめたとは言わないので、補足だけを書く。
+ */
+export function pointerSearchCoverage(roleless: object | null, pointerOnly: { complete: boolean } | null): { keyboardChecked: boolean; notes: string[] } {
+  const notes: string[] = [];
+  if (roleless === null) {
+    notes.push(
+      tr(
+        "4.1.2 (F59): 役割のない部品を探す途中で失敗したため、tabindex と操作の処理だけで作った部品は探していません。",
+        "4.1.2 (F59): Looking for controls without a role failed, so controls built only from tabindex and handlers were not looked for.",
+      ),
+    );
+  }
+  if (pointerOnly === null) {
+    notes.push(
+      tr(
+        "2.1.1 (F54): ポインタ専用の処理しか持たない部品を探す途中で失敗したため、探していません。そのため、2.1.1 は確かめたことにしていません。",
+        "2.1.1 (F54): Looking for controls with only pointer handlers failed, so they were not looked for. So 2.1.1 is not counted as checked.",
+      ),
+    );
+  } else if (!pointerOnly.complete) {
+    notes.push(
+      tr(
+        "2.1.1 (F54): ポインタ専用の処理しか持たない部品を探し切れなかったため、2.1.1 は確かめたことにしていません。",
+        "2.1.1 (F54): Controls with only pointer handlers could not all be looked for, so 2.1.1 is not counted as checked.",
+      ),
+    );
+  }
+  return { keyboardChecked: pointerOnly?.complete === true, notes };
 }

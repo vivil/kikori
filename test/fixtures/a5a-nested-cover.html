@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Nested components with a cover</title>
+<style>body { background: #fff; margin: 0; }</style>
+</head>
+<body>
+<!-- An app shell component whose own shadow root puts an opaque panel over the whole of the second button component. -->
+<my-app></my-app>
+<script>
+  customElements.define("my-btn", class extends HTMLElement {
+    constructor() {
+      super();
+      this.attachShadow({ mode: "open" }).innerHTML =
+        '<style>button { font: 16px sans-serif; padding: 8px 16px; border: 1px solid #333; background: #eee; } button:focus { outline: none; }</style><button type="button">Inner ' + (this.getAttribute("n") || "") + "</button>";
+    }
+  });
+  customElements.define("my-app", class extends HTMLElement {
+    constructor() {
+      super();
+      this.attachShadow({ mode: "open" }).innerHTML =
+        '<style>:host { display: block; padding: 20px; } #two { position: absolute; left: 20px; top: 100px; } #panel { position: absolute; left: 0; top: 80px; width: 400px; height: 100px; background: #036; }</style>' +
+        '<my-btn n="1"></my-btn><my-btn id="two" n="2"></my-btn><div id="panel"></div>';
+    }
+  });
+</script>
+</body>
+</html>

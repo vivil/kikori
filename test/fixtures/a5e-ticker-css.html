@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>News ticker (CSS)</title>
+<style>
+  body { font: 16px sans-serif; margin: 20px; }
+  .ticker { width: 600px; overflow: hidden; white-space: nowrap; border: 1px solid #999; padding: 4px 0; }
+  .track { display: inline-block; animation: slide 1.2s linear infinite; }
+  .track span { display: inline-block; width: 140px; }
+  @keyframes slide { from { transform: translateX(0); } to { transform: translateX(-2400px); } }
+</style>
+</head>
+<body>
+<main>
+  <h1>News</h1>
+  <div class="ticker" aria-label="Headlines"><div class="track"><span>One</span><span>Two</span><span>Three</span><span>Four</span><span>Five</span><span>Six</span><span>Seven</span><span>Eight</span><span>Nine</span><span>Ten</span><span>Eleven</span><span>Twelve</span><span>Thirteen</span><span>Fourteen</span><span>Fifteen</span><span>Sixteen</span><span>Seventeen</span><span>Eighteen</span><span>Nineteen</span><span>Twenty</span></div></div>
+  <p>Body text that has plenty of room.</p>
+  <div style="height: 20px; overflow: hidden; width: 480px;"><p id="fixed-height" style="margin:0">This note sits in a box with a fixed height and loses its words.</p></div>
+</main>
+</body>
+</html>

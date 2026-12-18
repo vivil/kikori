@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Guide</title>
+</head>
+<body>
+<header><p id="welcome">ようこそ。このサイトは、新しい図書館の使い方を説明するために作られました。どうぞゆっくりご覧ください。日本語の案内はこちらです。</p></header>
+<x-article id="article"></x-article>
+<script>
+  customElements.define("x-article", class extends HTMLElement {
+    constructor() {
+      super();
+      this.attachShadow({ mode: "open" }).innerHTML = '<main><h1>Guide</h1><p>This article explains how the new library works and how you can install it on your own computer. This article explains how the new library works and how you can install it on your own computer. This article explains how the new library works and how you can install it on your own computer. This article explains how the new library works and how you can install it on your own computer. This article explains how the new library works and how you can install it on your own computer. This article explains how the new library works and how you can install it on your own computer. This article explains how the new library works and how you can install it on your own computer. This article explains how the new library works and how you can install it on your own computer. </p><p lang="fr">Cet article explique comment la nouvelle bibliothèque fonctionne et comment vous pouvez l’installer.</p></main>';
+    }
+  });
+</script>
+</body>
+</html>

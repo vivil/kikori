@@ -1,4 +1,4 @@
-import type { Page } from "playwright";
+import type { CDPSession, Page } from "playwright";
 import { tr } from "../i18n.js";
 import { criterion } from "../criteria.js";
 import type { Finding } from "../types.js";
@@ -8,6 +8,18 @@ import { collectListeners } from "./listeners.js";
 /** 操作の処理とみなすイベント */
 const ACTIVATION_EVENTS = ["click", "keydown", "keyup", "keypress"];
 const MAX_REPORTED = 20;
+/** 役割がないとみなす、計算後の役割。Chromium は、役割のない要素を generic とし、表に出さない要素を none とする。 */
+const NO_COMPUTED_ROLE = new Set(["", "generic", "none", "presentation"]);
+/**
+ * 操作する部品の役割 (WAI-ARIA 1.2 の widget と composite の役割)。計算後の役割がこれらなら、支援技術は部品として伝えられる。
+ * https://www.w3.org/TR/wai-aria-1.2/#widget_roles
+ */
+const WIDGET_ROLES = new Set([
+  "button", "checkbox", "gridcell", "link", "menuitem", "menuitemcheckbox", "menuitemradio", "option", "progressbar", "radio", "scrollbar", "searchbox", "separator", "slider", "spinbutton", "switch", "tab", "tabpanel", "textbox", "treeitem",
+  "combobox", "grid", "listbox", "menu", "menubar", "radiogroup", "tablist", "tree", "treegrid",
+]);
+/** 役割を読めなかったときに、役割がないと言える要素。HTML の div と span には、暗黙の役割がない (generic)。 */
+const ROLELESS_TAGS = new Set(["div", "span"]);
 
 /**
  * tabindex でフォーカスできるようにし、クリックかキーの処理を付けたのに、役割 (role) のない要素を探す (WCAG の失敗例 F59)。
@@ -18,8 +30,119 @@ export async function findRolelessControls(page: Page, roots?: string[]): Promis
   const selectors = [...new Set((listeners?.listeners ?? []).map((l) => l.selector))];
   const clicks = [...new Set((listeners?.listeners ?? []).filter((l) => l.type === "click").map((l) => l.selector))];
   const found = await page.evaluate(rolelessIn, { selectors, clicks, roots: roots ?? null });
-  const all = found.map(({ info, handledBy, keyOnly }): Finding =>
-    handledBy === null && keyOnly
+  // role 属性がなくても、要素そのものの役割 (td の gridcell、li の listitem など) や、ElementInternals で決めた役割がある。
+  // 不適合にするのは、ブラウザが計算した役割がないときだけにする。
+  const roles = await computedRoles(page, found.length);
+  const all = found.flatMap(({ info, handledBy, keyOnly }, index): Finding[] => {
+    const role = roles[index] ?? null;
+    if (role !== null && WIDGET_ROLES.has(role)) return [];
+    if (role === null ? !ROLELESS_TAGS.has(info.tag) : !NO_COMPUTED_ROLE.has(role)) return [implicitRole(info, role)];
+    return [plain(info, handledBy, keyOnly)];
+  });
+  const notes: string[] = [];
+  if (!listeners) {
+    notes.push(
+      tr(
+        "4.1.2 (F59): イベントの処理を読めなかったため、on で始まる属性の処理だけを調べました。addEventListener で付けた処理を持つ、役割 (role) のない部品を見落としているかもしれません。",
+        "4.1.2 (F59): Event handlers could not be read, so only handlers in on* attributes were examined. Controls without a role whose handlers were added with addEventListener may have been missed.",
+      ),
+    );
+  }
+  if (listeners && listeners.unread > 0) {
+    notes.push(
+      tr(
+        `4.1.2 (F59): イベントの処理のうち ${listeners.unread} 個は、付いている要素を読めませんでした。その処理を持つ、役割 (role) のない部品を見落としているかもしれません。`,
+        `4.1.2 (F59): For ${listeners.unread} event handlers, the element they are attached to could not be read. Controls without a role that have those handlers may have been missed.`,
+      ),
+    );
+  }
+  if (listeners && listeners.inFrames > 0) {
+    notes.push(
+      tr(
+        "4.1.2 (F59): iframe の中の文書に付いた処理は読んでいません。iframe の中の部品は調べていません。",
+        "4.1.2 (F59): Handlers in documents inside iframes were not read, and controls inside iframes were not examined.",
+      ),
+    );
+  }
+  // 処理が多すぎて読み切れなかったときは、処理を持つ要素を見落としているかもしれない。
+  // 不適合は、要素そのものに処理があると読めたものだけなので、読まなかった処理があっても変わらない。
+  if (listeners?.truncated) {
+    notes.push(
+      tr(
+        "4.1.2 (F59): ページにはイベントの処理が多く、すべては読んでいません。読まなかった処理を持つ、役割 (role) のない部品を見落としているかもしれません。",
+        "4.1.2 (F59): The page has too many event handlers for all of them to be read. Controls without a role whose handlers were not read may have been missed.",
+      ),
+    );
+  }
+  // 不適合と要確認は、別々に上限で切る。要確認が上限を埋めて、不適合が報告から落ちないようにする。
+  const fails = all.filter((f) => f.severity === "fail");
+  const reviews = all.filter((f) => f.severity !== "fail");
+  for (const [kind, count] of [
+    [tr("不適合", "failures"), fails.length],
+    [tr("要確認", "review items"), reviews.length],
+  ] as const) {
+    if (count > MAX_REPORTED) {
+      notes.push(
+        tr(
+          `4.1.2 (F59): 役割 (role) のない部品のうち、${kind}は ${count} 件あり、文書の順に最初の ${MAX_REPORTED} 件だけを報告しています。`,
+          `4.1.2 (F59): Of the controls without a role, ${count} are ${kind}; only the first ${MAX_REPORTED} in document order are reported.`,
+        ),
+      );
+    }
+  }
+  return { delegated: listeners?.delegated ?? false, findings: [...fails.slice(0, MAX_REPORTED), ...reviews.slice(0, MAX_REPORTED)], notes };
+}
+
+/**
+ * rolelessIn が見つけた要素の、ブラウザが計算した役割を、見つけた順に返す。読めなかった要素は null にする。
+ * 要素は rolelessIn が window.__kikoriRoleless に置いている。
+ */
+async function computedRoles(page: Page, count: number): Promise<(string | null)[]> {
+  const roles: (string | null)[] = Array.from({ length: count }, () => null);
+  if (count === 0) return roles;
+  let cdp: CDPSession | null = null;
+  try {
+    cdp = await page.context().newCDPSession(page);
+    for (let index = 0; index < count; index++) {
+      const { result } = await cdp.send("Runtime.evaluate", { expression: `window.__kikoriRoleless?.[${index}]`, objectGroup: "kikori-roleless" });
+      if (!result.objectId) continue;
+      const tree = await cdp.send("Accessibility.getPartialAXTree", { objectId: result.objectId, fetchRelatives: false }).catch(() => null);
+      const value = tree?.nodes[0]?.role?.value;
+      if (typeof value === "string") roles[index] = value.toLowerCase();
+    }
+  } catch {
+    // 読めなかった要素は null のまま。役割がないとは言い切らない。
+  } finally {
+    await cdp?.send("Runtime.releaseObjectGroup", { objectGroup: "kikori-roleless" }).catch(() => undefined);
+    await cdp?.detach().catch(() => undefined);
+    await page.evaluate(() => delete (window as unknown as { __kikoriRoleless?: Element[] }).__kikoriRoleless).catch(() => undefined);
+  }
+  return roles;
+}
+
+/** 役割 (role) 属性はないが、要素そのものに、操作する部品ではない役割がある (または役割を読めなかった) ときの、要確認の指摘。 */
+function implicitRole(info: ElementInfo, role: string | null): Finding {
+  return {
+    sc: criterion("4.1.2"),
+    severity: "review",
+    selector: info.selector,
+    message:
+      role === null
+        ? tr(
+            `tabindex でフォーカスできるようにした要素で、この要素かすぐ外側の要素に、クリックかキー操作の処理があります。役割 (role) 属性はありませんが、${info.tag} 要素がブラウザから受け取る役割を確かめられませんでした。操作できる部品なら、支援技術がそれを部品として伝えられるか、確認してください (WCAG の失敗例 F59)。`,
+            `This element is made focusable with tabindex, and it or an element just outside it has a click or key handler. It has no role attribute, and the role that the browser gives this ${info.tag} element could not be read. If it is a control, check that assistive technologies can tell users so (WCAG failure F59).`,
+          )
+        : tr(
+            `tabindex でフォーカスできるようにした要素で、この要素かすぐ外側の要素に、クリックかキー操作の処理があります。役割 (role) 属性はありませんが、要素そのものの役割 (${role}) があります。これは操作する部品の役割ではありません。操作できる部品なら、スクリーンリーダーは部品として伝えられないので、button などのネイティブの要素を使うか、合う role を付けてください (WCAG の失敗例 F59)。`,
+            `This element is made focusable with tabindex, and it or an element just outside it has a click or key handler. It has no role attribute, but it has the role ${role} from its own semantics, which is not the role of a control. If it is a control, screen readers cannot tell users so; use a native element such as button, or add a role that fits (WCAG failure F59).`,
+          ),
+    details: { text: info.text, tag: info.tag, technique: "F59", role, doubt: role === null ? "role-unread" : "implicit-role" },
+  };
+}
+
+/** 計算後の役割もない要素の指摘。要素そのものに処理があれば不適合、キーの処理だけか、処理が外側にあれば要確認にする。 */
+function plain(info: ElementInfo, handledBy: string | null, keyOnly: boolean): Finding {
+  return handledBy === null && keyOnly
       ? {
           sc: criterion("4.1.2"),
           severity: "review" as const,
@@ -50,36 +173,7 @@ export async function findRolelessControls(page: Page, roots?: string[]): Promis
             `This element is made focusable with tabindex and has no role. ${handledBy}, just outside it, has a click or key handler. If that handler makes this element a control, screen readers cannot tell users so. If it is a control, use a native element such as button, or add a role that fits (WCAG failure F59).`,
           ),
           details: { text: info.text, tag: info.tag, technique: "F59", handledBy },
-        },
-  );
-  const notes: string[] = [];
-  // 処理が多すぎて読み切れなかったときは、処理を持つ要素を見落としているかもしれない。
-  // 不適合は、要素そのものに処理があると読めたものだけなので、読まなかった処理があっても変わらない。
-  if (listeners?.truncated) {
-    notes.push(
-      tr(
-        "4.1.2 (F59): ページにはイベントの処理が多く、すべては読んでいません。読まなかった処理を持つ、役割 (role) のない部品を見落としているかもしれません。",
-        "4.1.2 (F59): The page has too many event handlers for all of them to be read. Controls without a role whose handlers were not read may have been missed.",
-      ),
-    );
-  }
-  // 不適合と要確認は、別々に上限で切る。要確認が上限を埋めて、不適合が報告から落ちないようにする。
-  const fails = all.filter((f) => f.severity === "fail");
-  const reviews = all.filter((f) => f.severity !== "fail");
-  for (const [kind, count] of [
-    [tr("不適合", "failures"), fails.length],
-    [tr("要確認", "review items"), reviews.length],
-  ] as const) {
-    if (count > MAX_REPORTED) {
-      notes.push(
-        tr(
-          `4.1.2 (F59): 役割 (role) のない部品のうち、${kind}は ${count} 件あり、文書の順に最初の ${MAX_REPORTED} 件だけを報告しています。`,
-          `4.1.2 (F59): Of the controls without a role, ${count} are ${kind}; only the first ${MAX_REPORTED} in document order are reported.`,
-        ),
-      );
-    }
-  }
-  return { delegated: listeners?.delegated ?? false, findings: [...fails.slice(0, MAX_REPORTED), ...reviews.slice(0, MAX_REPORTED)], notes };
+        };
 }
 
 /** ブラウザ側で実行する。外側の変数は参照できない。 */
@@ -87,24 +181,39 @@ function rolelessIn({ selectors, clicks, roots }: { selectors: string[]; clicks:
   const kikori = window.__kikori;
   const NATIVE = "a[href], button, input, select, textarea, summary, details, label, option, audio[controls], video[controls], [contenteditable]:not([contenteditable='false'])";
   const NO_ROLE = new Set(["", "generic", "presentation", "none"]);
+  /**
+   * 処理を集めたときのセレクタを、要素に戻す。shadow root の中の要素のセレクタは " >> " で木をつなぐので、ホストの shadow root をたどって解決する。
+   * light DOM の同じ形の要素に当てないためである。閉じた shadow root の中の要素や、セレクタとして使えない文字列 (document、window など) は null になる。
+   */
+  const find = (selector: string): Element | null => {
+    const parts = selector.split(" >> ");
+    try {
+      if (parts.length === 1) return document.querySelector(selector);
+      let found: Element | null = null;
+      for (let i = 0; i < parts.length; i++) {
+        const scope: Document | ShadowRoot | null = found ? found.shadowRoot : document;
+        if (!scope) return null;
+        // shadow root の中の道筋は根に結び付いていないので、同じ形の別の要素に当たりうる。セレクタが一致する要素だけを選び、なければ解決できないとする。
+        const want = parts.slice(0, i + 1).join(" >> ");
+        const matches: Element[] = Array.from(scope.querySelectorAll(parts[i]!));
+        found = matches.find((m) => kikori.selector(m) === want) ?? null;
+        if (!found) return null;
+      }
+      return found;
+    } catch {
+      return null;
+    }
+  };
   const candidates = new Set<Element>(document.querySelectorAll("[onclick], [onkeydown], [onkeyup], [onkeypress]"));
   for (const selector of selectors) {
-    try {
-      const el = document.querySelector(selector);
-      if (el && el !== document.body && el !== document.documentElement) candidates.add(el);
-    } catch {
-      // セレクタとして使えない文字列 (document、window など) は対象外。
-    }
+    const el = find(selector);
+    if (el && el !== document.body && el !== document.documentElement) candidates.add(el);
   }
   // クリックの処理を持つ要素。キー操作の処理だけの要素は、部品でないこともあるので、要確認にとどめる。
   const clickable = new Set<Element>(document.querySelectorAll("[onclick]"));
   for (const selector of clicks) {
-    try {
-      const el = document.querySelector(selector);
-      if (el) clickable.add(el);
-    } catch {
-      // セレクタとして使えない文字列は対象外。
-    }
+    const el = find(selector);
+    if (el) clickable.add(el);
   }
   const scopes = roots ? roots.map((r) => document.querySelector(r)).filter((r): r is Element => r !== null) : null;
   // 処理をまとめて親で受ける作り (イベントの委譲) もある。すぐ外側 (3 階層まで) の要素が処理を持てば、要確認として拾う。
@@ -123,7 +232,7 @@ function rolelessIn({ selectors, clicks, roots }: { selectors: string[]; clicks:
     const style = getComputedStyle(el);
     return (/(auto|scroll)/.test(style.overflowY) && el.scrollHeight > el.clientHeight + 1) || (/(auto|scroll)/.test(style.overflowX) && el.scrollWidth > el.clientWidth + 1);
   };
-  return Array.from(document.querySelectorAll("[tabindex]"))
+  const matched = Array.from(document.querySelectorAll("[tabindex]"))
     .filter((el) => {
       const tabindex = el.getAttribute("tabindex");
       if (tabindex === null || Number.isNaN(Number(tabindex)) || Number(tabindex) < 0) return false;
@@ -132,9 +241,11 @@ function rolelessIn({ selectors, clicks, roots }: { selectors: string[]; clicks:
       if (!kikori.isVisible(el) || el.closest("[inert], [aria-hidden='true']") !== null) return false;
       if (scopes && !scopes.some((scope) => scope.contains(el))) return false;
       return candidates.has(el) || handlerAbove(el) !== null;
-    })
-    .map((el) => {
-      const above = candidates.has(el) ? null : handlerAbove(el);
-      return { info: kikori.describe(el), handledBy: above ? kikori.selector(above) : null, keyOnly: above === null && !clickable.has(el) };
     });
+  // ブラウザが計算した役割を、呼び出し側が Chromium のデバッグ用プロトコルで読むために、見つけた要素を順に置いておく。
+  (window as unknown as { __kikoriRoleless?: Element[] }).__kikoriRoleless = matched;
+  return matched.map((el) => {
+    const above = candidates.has(el) ? null : handlerAbove(el);
+    return { info: kikori.describe(el), handledBy: above ? kikori.selector(above) : null, keyOnly: above === null && !clickable.has(el) };
+  });
 }

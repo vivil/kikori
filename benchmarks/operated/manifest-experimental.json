@@ -56,8 +56,8 @@
     "level": "A",
     "expected": "pass",
     "title": "Error summary at the top lists each field and its error as links",
-    "basis": "G139 (mechanism to jump to errors) with G83/G85 text descriptions; 3.3.1 'identified and described in text'",
-    "why": "After submit, a focused summary headed 'There is a problem' lists every error as a link naming the field and what is wrong; the same text is repeated under each field.",
+    "basis": "G139 (mechanism to jump to errors) with G83/G85 text descriptions; 3.3.1: 'the item that is in error is identified and the error is described to the user in text'",
+    "why": "After submit, a focused summary headed 'There is a problem' lists every error as a link naming the field and what is wrong; each message is also shown under its field, prefixed with 'Error:'.",
     "how_to_observe": "Submit the form empty; a summary appears above the form and receives focus."
   },
   {
@@ -67,7 +67,7 @@
     "level": "A",
     "expected": "pass",
     "title": "Each invalid field gets a text error linked with aria-describedby",
-    "basis": "ARIA21 (aria-invalid) with SCR32 (adding error text via the DOM); 3.3.1 'identified and described in text'",
+    "basis": "ARIA21 (aria-invalid) with SCR32 (adding error text via the DOM); 3.3.1: 'the item that is in error is identified and the error is described to the user in text'",
     "why": "After submit, each invalid field shows a text message directly below it, is marked aria-invalid, references the message with aria-describedby, and focus moves to the first invalid field. Fields also turn red, but colour is not the only cue.",
     "how_to_observe": "Submit the form empty and read the messages under each field."
   },
@@ -78,10 +78,9 @@
     "level": "AA",
     "expected": "fail",
     "title": "Malformed email address rejected with 'not valid' only",
-    "basis": "3.3.3: 'suggestions for correction are known, then suggestions are provided to the user'",
-    "why": "The script knows exactly what is wrong (no @, or no domain) yet the error only says 'Email address is not valid.'; no example or expected format is given anywhere on the page.",
-    "how_to_observe": "Enter a name, type 'sam.example.com' as the email address, submit, and read the error.",
-    "disputed": "Whether 'Email address is not valid.' already tells the user what to fix is a matter of reading. The two other 3.3.3 failures, which withhold a known range, are clearer."
+    "basis": "3.3.3: 'suggestions for correction are known, then the suggestions are provided to the user'; Understanding 3.3.1, Intent: '\"Email is not valid\" would pass 3.3.1, but \"Please provide a valid email address in the format name@domain.com\" also conveys how it can be fixed and passes both'",
+    "why": "The script knows exactly what is wrong (no @, or no domain) yet the error only says 'Error: Email address is not valid.'; no example or expected format is given anywhere on the page.",
+    "how_to_observe": "Enter a name, type 'sam.example.com' as the email address, submit, and read the error."
   },
   {
     "id": "3.3.3-fail-quantity-range-not-suggested",
@@ -90,8 +89,8 @@
     "level": "AA",
     "expected": "fail",
     "title": "Out-of-range quantity rejected without saying the allowed range",
-    "basis": "3.3.3: 'suggestions for correction are known, then suggestions are provided to the user'",
-    "why": "The script accepts 1 to 10 tickets, so the valid range is known, but entering 25 only produces 'The number of tickets is not valid.' with no indication of what would be accepted.",
+    "basis": "3.3.3: 'suggestions for correction are known, then the suggestions are provided to the user'",
+    "why": "The script accepts 1 to 10 tickets, so the valid range is known, but entering 25 only produces 'Error: The number of tickets is not valid.' with no indication of what would be accepted.",
     "how_to_observe": "Type 25 in Number of tickets, submit, and read the error message."
   },
   {
@@ -101,8 +100,8 @@
     "level": "AA",
     "expected": "fail",
     "title": "Time outside collection hours rejected without saying which hours are available",
-    "basis": "3.3.3: 'suggestions for correction are known, then suggestions are provided to the user'",
-    "why": "Collections run 08:00 to 18:00 and the script checks against that range, but a time such as 21:00 only gets 'This collection time is not available.'; the available hours are not offered.",
+    "basis": "3.3.3: 'suggestions for correction are known, then the suggestions are provided to the user'",
+    "why": "Collections run 08:00 to 18:00 and the script checks against that range, but a time such as 21:00 only gets 'Error: This collection time is not available.'; the available hours are not offered.",
     "how_to_observe": "Type 21:00 in Collection time and move to the next field; read the error under the field."
   },
   {
@@ -124,7 +123,7 @@
     "expected": "pass",
     "title": "Out-of-range quantity error states the allowed range",
     "basis": "G85 (text description when input falls outside the required format or values)",
-    "why": "Entering 25 produces 'Enter a number of tickets from 1 to 10.', which tells the user how to correct the value.",
+    "why": "Entering 25 produces 'Error: Enter a number of tickets from 1 to 10. You can buy up to 10 tickets in one order.', which tells the user how to correct the value.",
     "how_to_observe": "Type 25 in Number of tickets, submit, and read the error message."
   },
   {
@@ -179,7 +178,7 @@
     "expected": "pass",
     "title": "Bank payment has a review step with Change and Confirm before it is sent",
     "basis": "G98 (ability to review and correct answers before submitting); 3.3.4 'Confirmed'",
-    "why": "Submitting the form validates the amount and then shows a 'Check your payment' step listing all details with 'Change details' and 'Confirm and send' buttons; nothing is sent until the user confirms.",
+    "why": "Submitting the form validates the amount and then shows a 'Check your payment' step listing all details with 'Change details' and 'Confirm and send payment' buttons; nothing is sent until the user confirms.",
     "how_to_observe": "Enter an amount, press Continue, and see the review step before the payment is sent."
   },
   {
@@ -245,7 +244,7 @@
     "expected": "pass",
     "title": "'Added to basket' message is written into an existing role=status region",
     "basis": "ARIA22 (using role=status to present status messages)",
-    "why": "The confirmation is written into a role=status container that is in the page from load, so it can be announced without moving focus.",
+    "why": "The confirmation is written into a role=status container, so it can be announced without moving focus. The container is hidden with display:none while it is empty, so it enters the accessibility tree only when the message is written into it. The 'Basket: N items' counter is also updated, in an element with no role, but the status message repeats the new count.",
     "how_to_observe": "Press 'Add olive oil to basket' and inspect the element the confirmation text appears in."
   },
   {
@@ -322,7 +321,7 @@
     "expected": "pass",
     "title": "Live auction lot closes after a 20 second countdown (real-time exception)",
     "basis": "2.2.1 'Real-time Exception': 'The time limit is a required part of a real-time event (for example, an auction), and no alternative to the time limit is possible'",
-    "why": "Bidding on the lot closes when a 20 second countdown ends and the bid form is disabled. The limit cannot be extended or turned off, but it is part of a live auction shared by all bidders, which the criterion exempts.",
+    "why": "Bidding on the lot closes when a 20 second countdown ends and the bid form is disabled. The limit cannot be extended or turned off, but it is part of a live auction shared by all bidders, which the criterion exempts. The page simulates that shared close: the countdown is run in the page and restarts on each load.",
     "how_to_observe": "Load the page and watch the countdown reach zero; the bid form is disabled and the page says bidding has closed."
   },
   {
@@ -366,7 +365,7 @@
     "expected": "fail",
     "title": "Canvas redraws a full-width lightning strobe about six times a second",
     "basis": "2.3.1: content that 'flashes more than three times in any one second period' above the general flash threshold",
-    "why": "A canvas spanning the content width (704x400 bitmap) is refilled alternately with white and near-black every 80 ms (about 6 flashes per second). The flashing is drawn by script on a canvas, covers a large area and has a near-maximal luminance change.",
+    "why": "A canvas spanning the content width (704x400 bitmap) is refilled alternately with white and near-black every 80 ms (about 6 flashes per second). The flashing is drawn by script on a canvas, covers a large area and has a near-maximal luminance change. The Pause animation button does not help: 2.3.1 has no pause option, and the flashing starts on load.",
     "how_to_observe": "Load the page and record the canvas for one second."
   },
   {
@@ -377,7 +376,7 @@
     "expected": "fail",
     "title": "Large banner flashes black/white five times a second by CSS animation",
     "basis": "2.3.1: content that 'flashes more than three times in any one second period' above the general flash threshold (G19 is the technique it violates)",
-    "why": "A banner filling the content width and 400px high alternates between pure black and pure white every 0.1s (5 flashes per second) with a stepped CSS animation; the area is far larger than 25% of a 10 degree visual field and the luminance change is the maximum possible.",
+    "why": "A banner filling the content width and 400px high alternates between pure black and pure white every 0.1s (5 flashes per second) with a stepped CSS animation; the area is far larger than 25% of a 10 degree visual field and the luminance change is the maximum possible. The Pause animation button does not help: 2.3.1 has no pause option, and the flashing starts on load.",
     "how_to_observe": "Load the page and record the banner under the heading for one second: it switches between black and white ten times."
   },
   {
@@ -388,7 +387,7 @@
     "expected": "fail",
     "title": "Script switches a large panel between yellow and navy every 100 ms",
     "basis": "2.3.1: content that 'flashes more than three times in any one second period' above the general flash threshold",
-    "why": "A setInterval rewrites the background of a 360px high full-width panel every 100 ms, alternating bright yellow (#ffff00) and dark navy (#000080): 5 flashes per second, a relative luminance change of about 0.9, over a large area.",
+    "why": "A setInterval rewrites the background of a 360px high full-width panel every 100 ms, alternating bright yellow (#ffff00) and dark navy (#000080): 5 flashes per second, a relative luminance change of about 0.9, over a large area. The Pause animation button does not help: 2.3.1 has no pause option, and the flashing starts on load.",
     "how_to_observe": "Load the page and record the panel under the heading for one second."
   },
   {
@@ -455,7 +454,7 @@
     "title": "Sections fly in from the side as they scroll into view, with no way to disable it",
     "basis": "2.3.3: 'Motion animation triggered by interaction can be disabled' (C39 prefers-reduced-motion is the technique not applied)",
     "why": "An IntersectionObserver adds a class as each section scrolls into view, which slides it 140px sideways and 60px up into place with an overshoot over 0.9s. Nothing checks prefers-reduced-motion and the page offers no switch.",
-    "how_to_observe": "Emulate prefers-reduced-motion: reduce and scroll down: each section still slides in from the left."
+    "how_to_observe": "Emulate prefers-reduced-motion: reduce and scroll down past the first screen: each section further down still slides in from the left as it comes into view. (At 1280 x 800 the first two sections are already in view and slide in on load, which is not an interaction.)"
   },
   {
     "id": "2.3.3-pass-hover-card-zoom-removed-by-media-query",
@@ -475,7 +474,7 @@
     "level": "AAA",
     "expected": "pass",
     "title": "Cards fade their colours on hover; nothing moves and no reduced-motion rule exists",
-    "basis": "2.3.3 definition of motion animation: 'addition of steps between conditions to create the illusion of movement' - colour, blur and opacity changes are excluded",
+    "basis": "2.3.3 definition of motion animation: 'addition of steps between conditions to create the illusion of movement or to give a sense of a smooth transition', and the text that follows it: 'Motion animation does not include changes of color, blurring, or opacity which do not change the perceived size, shape, or position of the element.'",
     "why": "Hovering or focusing a card cross-fades its background, text and border colours over 0.4s. No property that moves or resizes anything is animated, so there is no motion animation to disable even though the page has no prefers-reduced-motion rule.",
     "how_to_observe": "Emulate prefers-reduced-motion: reduce and hover a card: colours fade but the card's position and size do not change."
   },
@@ -686,7 +685,7 @@
     "title": "Vertical heading faked by putting a line break after every character",
     "basis": "1.3.2 'a correct reading sequence can be programmatically determined'; same defect as F32 with line breaks in place of spaces",
     "why": "The side heading 「利用案内」 is made to run vertically by writing 利<br>用<br>案<br>内, one character per line. Each line break splits the word, so the heading is exposed as four separate one-character lines instead of the word.",
-    "how_to_observe": "Read the text content / accessible name of the dark side heading: the characters are separated by line breaks.",
+    "how_to_observe": "Check the accessible name (Chromium exposes it as '利 用 案 内') or the innerText of the dark side heading: the characters are separated. The DOM textContent stays '利用案内', because <br> adds no text.",
     "disputed": "WCAG's failure F32 is about white space inside a word. Splitting a word with line breaks is the same defect only by analogy, and the characters stay in the right order, so reviewers can disagree."
   },
   {

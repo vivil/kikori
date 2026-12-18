@@ -131,6 +131,13 @@ export interface MediaReport {
   streams: StreamManifest[];
   /** 上限を超えたため、調べなかった video と audio の要素の数。ないときは省く。 */
   skipped?: number;
+  /**
+   * 部品の shadow root (開いたものも閉じたものも) の中にある、video、audio、iframe、object、embed の数。ないときは省く。
+   * shadow root の中の要素は、外から指すセレクターが作れないので、中身は調べず、数だけを数える。
+   */
+  inShadowRoots?: number;
+  /** 閉じた shadow root の中を確かめられなかった (デバッグ用プロトコルで文書の木を読めなかった)。確かめられたときは省く。 */
+  shadowUnknown?: boolean;
 }
 
 /** 字幕のキューが、メディアの長さのこの割合より手前で終わるか、この割合より後に始まれば、一部にしかないとみなす。 */
@@ -154,8 +161,10 @@ export function judgeMedia(report: MediaReport): MediaVerdict {
   const notes: string[] = [];
   const needs = new Set<string>();
   const { media, embeds } = report;
+  const shadowNote = inShadowNote(report);
   if (media.length === 0) {
     if (embeds.length > 0) notes.push(embedNote(embeds));
+    if (shadowNote) notes.push(shadowNote);
     return { findings, needsJudgment: [], inapplicable: [], notes };
   }
 
@@ -238,6 +247,7 @@ export function judgeMedia(report: MediaReport): MediaVerdict {
     notes.push(tr("音声トラックの有無を確かめられなかったメディアがあります。", "For some media, whether there is an audio track could not be determined."));
   }
   if (embeds.length > 0) notes.push(embedNote(embeds));
+  if (shadowNote) notes.push(shadowNote);
   const skipped = report.skipped ?? 0;
   if (skipped > 0) {
     notes.push(
@@ -260,7 +270,8 @@ export function judgeMedia(report: MediaReport): MediaVerdict {
 
   // 埋め込みやほかのフレームがあるページでは、その中にメディアがあるかもしれないので、該当しないとは言わない。
   // 上限を超えて調べなかったメディアがあるページでも、その中身が分からないので、該当しないとは言わない。
-  const onlyElements = embeds.length === 0 && report.otherFrames === 0 && skipped === 0;
+  // 部品の shadow root の中にメディアがあるページや、閉じた shadow root の中を確かめられなかったページも同じ。
+  const onlyElements = embeds.length === 0 && report.otherFrames === 0 && skipped === 0 && !shadowNote;
   // ライブ配信かどうかを決められなかったメディアがあるページでも、1.2.4 と 1.2.9 を該当しないとは言わない。
   const live = media.some((item) => item.live || item.lengthUnreadable === "undetermined");
   const inapplicable = onlyElements ? [...["1.2.1", "1.2.2", "1.2.3", "1.2.5", "1.2.8"].filter((id) => !needs.has(id)), ...(live ? [] : ["1.2.4", "1.2.9"])] : [];
@@ -303,6 +314,24 @@ function liveMessage(signal: LiveSignal | undefined): string {
   return tr(`ライブ配信のようです。${ask}`, `This looks like a live stream. ${ask}`);
 }
 
+/** shadow root の中のメディアを調べていないことを伝える文面。該当するものがなければ null */
+function inShadowNote(report: MediaReport): string | null {
+  const count = report.inShadowRoots ?? 0;
+  if (count > 0) {
+    return tr(
+      `部品の shadow root の中に、動画、音声、埋め込みが ${count} 個あります。その中身は調べていません。字幕や代替が要るかもしれないので、1.2 の達成基準を該当しないとはしていません。`,
+      `There are ${count} video, audio or embedded element(s) inside components' shadow roots. They were not examined. They may need captions or alternatives, so no criterion under 1.2 is reported as not applicable.`,
+    );
+  }
+  if (report.shadowUnknown) {
+    return tr(
+      "閉じた shadow root の中に動画や音声があるかを確かめられませんでした。そのため、1.2 の達成基準を該当しないとはしていません。",
+      "Whether closed shadow roots hold video or audio could not be determined. So no criterion under 1.2 is reported as not applicable.",
+    );
+  }
+  return null;
+}
+
 function embedNote(embeds: EmbeddedPlayer[]): string {
   const names = [...new Set(embeds.map((embed) => embed.service ?? embed.tag))].join(tr("、", ", "));
   return tr(
@@ -322,8 +351,40 @@ export async function probeMedia(page: Page, only?: string[]): Promise<MediaRepo
   const collected = await page.evaluate(collectMedia, { limit: MAX_MEDIA, only: only ?? null });
   const streams = only ? [] : await streamsOf(page);
   const media = collected.media.map(({ feed, ...item }) => ({ ...item, ...liveness(feed, streams, (url) => mediaResponseEnded(page, url)) }));
-  const { skipped, ...rest } = collected;
-  return { ...rest, media, streams, ...(skipped > 0 ? { skipped } : {}) };
+  const { skipped, inOpenShadowRoots, ...rest } = collected;
+  // 閉じた shadow root の中は、ページの中からは見えない。どの要素にも付けられるので、デバッグ用プロトコルで数える。
+  const inClosed = only ? 0 : await mediaInClosedShadowRoots(page);
+  const inShadowRoots = inOpenShadowRoots + (inClosed ?? 0);
+  return { ...rest, media, streams, ...(skipped > 0 ? { skipped } : {}), ...(inShadowRoots > 0 ? { inShadowRoots } : {}), ...(inClosed === null ? { shadowUnknown: true } : {}) };
+}
+
+/**
+ * 閉じた shadow root の中にある、video、audio、iframe、object、embed の数を返す。数えられなかったときは null を返す。
+ * ページの中からは閉じた shadow root が見えないので、Chromium のデバッグ用プロトコルで、shadow root を含めた文書の木を読む。
+ * フレームの中の文書には入らない。ブラウザが作る shadow root (video の操作部品など) は数えない。
+ */
+async function mediaInClosedShadowRoots(page: Page): Promise<number | null> {
+  const MEDIA = new Set(["VIDEO", "AUDIO", "IFRAME", "OBJECT", "EMBED"]);
+  type DomNode = { nodeName: string; children?: DomNode[]; shadowRoots?: (DomNode & { shadowRootType?: string })[] };
+  const cdp = await page.context().newCDPSession(page);
+  try {
+    const { root } = (await cdp.send("DOM.getDocument", { depth: -1, pierce: true })) as { root: DomNode };
+    let count = 0;
+    const walk = (node: DomNode, closed: boolean): void => {
+      if (closed && MEDIA.has(node.nodeName)) count++;
+      for (const child of node.children ?? []) walk(child, closed);
+      for (const shadow of node.shadowRoots ?? []) {
+        if (shadow.shadowRootType === "user-agent") continue;
+        walk(shadow, closed || shadow.shadowRootType === "closed");
+      }
+    };
+    walk(root, false);
+    return count;
+  } catch {
+    return null;
+  } finally {
+    await cdp.detach().catch(() => undefined);
+  }
 }
 
 /** ブラウザ側で集める、メディアの出どころ。ライブ配信かどうかを決めるのに使う。 */
@@ -409,7 +470,13 @@ export async function seekMedia(page: Page, selector: string, fraction: number):
 }
 
 /** ブラウザ側で実行する。外側の変数は参照できない。 */
-async function collectMedia({ limit, only }: { limit: number; only: string[] | null }): Promise<{ media: (Omit<MediaInfo, "live" | "liveSignal" | "lengthUnreadable"> & { feed: MediaFeed })[]; embeds: EmbeddedPlayer[]; otherFrames: number; skipped: number }> {
+async function collectMedia({ limit, only }: { limit: number; only: string[] | null }): Promise<{
+  media: (Omit<MediaInfo, "live" | "liveSignal" | "lengthUnreadable"> & { feed: MediaFeed })[];
+  embeds: EmbeddedPlayer[];
+  otherFrames: number;
+  skipped: number;
+  inOpenShadowRoots: number;
+}> {
   const kikori = window.__kikori;
   const clean = (value: string | null | undefined, max: number): string => (value ?? "").replace(/\s+/g, " ").trim().slice(0, max);
   const wait = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
@@ -745,5 +812,17 @@ async function collectMedia({ limit, only }: { limit: number; only: string[] | n
     }
     embeds.push({ selector: kikori.selector(el), tag: el.tagName.toLowerCase(), service, host: host || null, title: clean(el.getAttribute("title") ?? el.getAttribute("aria-label"), 80) || null });
   }
-  return { media, embeds, otherFrames, skipped };
+
+  // 部品の開いた shadow root の中の、動画、音声、埋め込みを数える。document.querySelectorAll は shadow root の中に入らない。
+  // 中の要素には、外から指すセレクターが作れないので、中身は調べない。
+  let inOpenShadowRoots = 0;
+  const visit = (root: Document | ShadowRoot): void => {
+    for (const el of Array.from(root.querySelectorAll("*"))) {
+      if (!el.shadowRoot) continue;
+      inOpenShadowRoots += el.shadowRoot.querySelectorAll("video, audio, iframe, object, embed").length;
+      visit(el.shadowRoot);
+    }
+  };
+  if (only === null) visit(document);
+  return { media, embeds, otherFrames, skipped, inOpenShadowRoots };
 }

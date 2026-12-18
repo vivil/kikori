@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Fields that move the page when their value changes</title>
+</head>
+<body>
+<main>
+<h1>Settings</h1>
+<p><label>Day <input id="day" type="date" onchange="location.href='?day=' + this.value"></label></p>
+<p><label>Time <input id="time" type="time" onchange="location.href='?time=' + this.value"></label></p>
+<p><label>Volume <input id="volume" type="range" onchange="location.href='?volume=' + this.value"></label></p>
+<p><label>Colour <input id="colour" type="color" onchange="location.href='?colour=' + encodeURIComponent(this.value)"></label></p>
+<p><label>PIN <input id="pin" type="password" onchange="location.href='?pin'"></label></p>
+</main>
+</body>
+</html>

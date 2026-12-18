@@ -36,6 +36,11 @@ export interface FlashMeasure {
   /** 測れなかった理由 */
   reason?: string;
   /**
+   * 要素の枠の外にも描かれうる明滅 (影、outline、擬似要素、filter) なので、要素の枠ではなく表示領域の全体を撮って測った。
+   * 表示領域のほかの部分の変化も写りうるので、不適合とは言い切らず、要確認にとどめる。
+   */
+  wholeViewport?: boolean;
+  /**
    * 大きな要素のコマを縮めて測ったときの、縮めた倍率 (2 なら、縦横とも 2 画素を 1 画素にまとめた)。
    * 細かい部分の明暗が平均されて精度が下がるので、不適合とは言い切らず、要確認にとどめる。
    */
@@ -58,10 +63,16 @@ export const SAFE_AREA_PX = Math.round(341 * 256 * 0.25);
 /** 閃光とみなす相対輝度の差と、暗い側の上限 */
 const MIN_SWING = 0.1;
 const DARK_SIDE_MAX = 0.8;
+/** 赤の閃光とみなす、赤さ ((R - G - B) × 320) の差 */
+const RED_SWING = 20;
 
 interface Target {
   selector: string;
   cycleMs: number;
+  /** 要素の枠の外にも描かれうるので、表示領域の全体を撮る */
+  wide: boolean;
+  /** 文書の中の順。測る順は面積で並べ替えるので、結果はこの順に戻して返す */
+  order: number;
   /** 同じ要素に、周期の違うアニメーションが重なっているか */
   mixed: boolean;
   /** アニメーション全体の周期の数。終わりなく繰り返すものは null */
@@ -69,6 +80,12 @@ interface Target {
 }
 
 type Rect = { x: number; y: number; width: number; height: number };
+
+/** 測る数の上限を超えたため、測らなかった明滅の候補 */
+export interface SkippedFlash {
+  selector: string;
+  cycleMs: number;
+}
 
 declare global {
   interface Window {
@@ -85,23 +102,42 @@ function luminance(r: number, g: number, b: number): number {
   return 0.2126 * channel(r) + 0.7152 * channel(g) + 0.0722 * channel(b);
 }
 
-/** 平均の列から、明るさ (または赤さ) が上がって下がる組の数を、周期の端をまたいで数える。小さな揺れは数えない。 */
-function countFlashes(series: number[], floor: number): number {
-  const swing = Math.max(...series) - Math.min(...series);
-  const noise = Math.max(floor, swing * 0.1);
+/**
+ * 平均の列から、明るさ (または赤さ) が上がって下がる組の数を、周期の端をまたいで数える。
+ * WCAG の閃光は、向きの違う 2 つの変化の組で、どちらの変化も threshold 以上 (相対輝度なら 0.1 以上) 動き、暗い側が darkSideMax (0.8) より暗いもの。
+ * 変化は、直前の山または谷から threshold 以上動いたときに 1 つと数える (analyseSamples の Transitions と同じ)。
+ * 列全体の振れ幅を基準にすると、一度大きく変わったあとの小さな揺れを、閃光に数えてしまう。
+ * @see https://www.w3.org/WAI/WCAG22/Understanding/three-flashes-or-below-threshold.html
+ */
+function countFlashes(series: number[], threshold: number, darkSideMax = Infinity): number {
+  const length = series.length;
+  let extreme = series[0]!;
+  // いまの変化が始まったところの値。同じ向きに進み続けて、暗い側が十分に暗くなったら、そこで数える。
+  let origin = extreme;
   let direction = 0;
-  let turns = 0;
-  let last = series[0]!;
-  for (let k = 1; k <= series.length * 2; k++) {
-    const value = series[k % series.length]!;
-    if (Math.abs(value - last) < noise) continue;
-    const next = value > last ? 1 : -1;
-    // 2 周めに入ってからの向きの変化だけを数える。1 周めは、始まりの向きを決めるために使う。
-    if (direction !== 0 && next !== direction && k > series.length) turns++;
-    direction = next;
-    last = value;
+  let counted = false;
+  let transitions = 0;
+  for (let k = 1; k <= length * 2; k++) {
+    const value = series[k % length]!;
+    const diff = value - extreme;
+    if ((direction === 1 && diff >= 0) || (direction === -1 && diff <= 0)) {
+      // 同じ向きに進んでいる間は、山または谷を更新する。
+      extreme = value;
+      if (!counted && Math.min(origin, value) < darkSideMax) {
+        counted = true;
+        // 1 周めは、始まりの向きを決めるために使う。2 周めの変化だけを数える。
+        if (k > length) transitions++;
+      }
+      continue;
+    }
+    if (Math.abs(diff) < threshold) continue;
+    direction = diff > 0 ? 1 : -1;
+    origin = extreme;
+    extreme = value;
+    counted = Math.min(origin, value) < darkSideMax;
+    if (counted && k > length) transitions++;
   }
-  return Math.floor(turns / 2);
+  return Math.floor(transitions / 2);
 }
 
 /**
@@ -239,7 +275,10 @@ export function analyseFrames(frames: Bitmap[], cycleMs: number, scale = 1, cycl
   for (let i = 0; i < pixels; i++) blockIndex[i] = Math.floor(Math.floor(i / first.width) / cell) * blocksAcross + Math.floor((i % first.width) / cell);
   const blockOf = (i: number): number => blockIndex[i]!;
   /** 明滅している画素について、ますごとの明滅の回数 (1 秒あたり) と、ますの平均の値の幅を求める。 */
-  const perBlock = (of: number[], valueAt: (frame: Bitmap, i: number) => number, floor: number): { rate: Float64Array; swing: Float64Array; members: Int32Array } => {
+  /**
+   * sure を渡すと、変化ごとに sure 以上動いたものだけで数えた回数も求める。不適合と言うときの余裕に使う。
+   */
+  const perBlock = (of: number[], valueAt: (frame: Bitmap, i: number) => number, threshold: number, darkSideMax: number, sure?: number): { rate: Float64Array; sureRate: Float64Array; swing: Float64Array; members: Int32Array } => {
     const members = new Int32Array(blocks);
     for (const i of of) members[blockOf(i)]!++;
     const series = frames.map((frame) => {
@@ -249,15 +288,17 @@ export function analyseFrames(frames: Bitmap[], cycleMs: number, scale = 1, cycl
     });
     // 回数は 1 秒あたりの小数 (3.3 など) なので、丸めの誤差が出ないよう 64 ビットで持つ。
     const rate = new Float64Array(blocks);
+    const sureRate = new Float64Array(blocks);
     const swing = new Float64Array(blocks);
     for (let block = 0; block < blocks; block++) {
       const count = members[block]!;
       if (count === 0) continue;
       const means = series.map((sums) => sums[block]! / count);
-      rate[block] = perSecond(countFlashes(means, floor));
+      rate[block] = perSecond(countFlashes(means, threshold, darkSideMax));
+      if (sure !== undefined) sureRate[block] = perSecond(countFlashes(means, sure, darkSideMax));
       swing[block] = Math.max(...means) - Math.min(...means);
     }
-    return { rate, swing, members };
+    return { rate, sureRate, swing, members };
   };
   /** 条件に合うますの、明滅している画素が最も多い範囲の面積 (CSS px の 2 乗) */
   const areaOf = (of: number[], keep: (block: number) => boolean): number => {
@@ -288,9 +329,10 @@ export function analyseFrames(frames: Bitmap[], cycleMs: number, scale = 1, cycl
   // 閾値を超えるますと、余裕をもって超えるます。余裕は、回数が 3.5 回以上、明るさの差が下限の 2 倍以上。
   let general = { flashesPerSecond: 0, areaPx: 0, swing: 0, sureAreaPx: 0 };
   if (flashing.length > 0) {
-    const measured = perBlock(flashing, lumAt, 0.02);
+    const measured = perBlock(flashing, lumAt, MIN_SWING, DARK_SIDE_MAX, MIN_SWING * 2);
     const over = (block: number): boolean => measured.rate[block]! > 3;
-    const sure = (block: number): boolean => measured.rate[block]! >= 3.5 && measured.swing[block]! >= MIN_SWING * 2;
+    // 余裕は、ますの値の幅ではなく、変化ごとに求める。1 回の大きな変化で幅が広がっても、ほかの小さな変化は余裕に数えない。
+    const sure = (block: number): boolean => measured.sureRate[block]! >= 3.5;
     const areaPx = areaOf(flashing, over);
     // 閾値を超えるますがなければ、明滅しているますの中で、最も多い回数を示す。
     const shown = summary(measured, areaPx > 0 ? over : () => true);
@@ -298,7 +340,8 @@ export function analyseFrames(frames: Bitmap[], cycleMs: number, scale = 1, cycl
   }
   let red = { flashesPerSecond: 0, areaPx: 0 };
   if (redFlashing.length > 0) {
-    const measured = perBlock(redFlashing, redAt, 4);
+    // 赤の閃光の変化は、赤さが 20 を超えて変わるもの (analyseSamples と同じ)。
+    const measured = perBlock(redFlashing, redAt, RED_SWING, Infinity);
     const over = (block: number): boolean => measured.rate[block]! > 3;
     const areaPx = areaOf(redFlashing, over);
     red = { flashesPerSecond: summary(measured, areaPx > 0 ? over : () => true).flashesPerSecond, areaPx };
@@ -322,38 +365,60 @@ export function analyseFrames(frames: Bitmap[], cycleMs: number, scale = 1, cycl
   };
 }
 
+/** measureAllFlashes の結果 */
+export interface AllFlashes {
+  /** 宣言されたアニメーションを測った結果 */
+  declared: FlashMeasure[];
+  /** 描かれたコマを受け取って測った結果。受け取れなかったときは null */
+  sampled: SampledFlash | null;
+  /**
+   * 測る数の上限 (MAX_TARGETS) を超えたため、測らなかった候補。測らなかったので、閃光にあたるかは分からない。
+   * 呼び出し側は、要確認として挙げ、2.3.1 を調べたとは言わない。
+   */
+  skipped: SkippedFlash[];
+  /** 宣言されたアニメーションを測る途中で失敗した。declared と skipped は空になり、測っていない候補が残りうる */
+  declaredFailed: boolean;
+}
+
 /**
  * 速い明滅を、2 つの方法で測る。宣言されたアニメーションを先に測り、そのあとで、描かれたコマを受け取って測る。
- * 先に測った要素のアニメーションは、コマを受け取る間は止めておく。同じ明滅を 2 回指摘しないため。
+ * 先に測って不適合か要確認になった要素のアニメーションは、コマを受け取る間は止めておく。同じ明滅を 2 回指摘しないため。
+ * 閾値を下回ると測ったものは止めない。測り方の及ばない明滅 (要素の枠の外に描くものなど) を、コマの方法で見直せるようにする。
  */
-export async function measureAllFlashes(page: Page): Promise<{ declared: FlashMeasure[]; sampled: SampledFlash | null }> {
+export async function measureAllFlashes(page: Page): Promise<AllFlashes> {
   try {
-    const declared = await measureFlashes(page, true).catch(() => []);
+    const declared = await measureDeclared(page, true).catch(() => null);
     const sampled = await sampleFlashes(page).catch(() => null);
-    return { declared, sampled };
+    return { declared: declared?.results ?? [], sampled, skipped: declared?.skipped ?? [], declaredFailed: declared === null };
   } finally {
-    await page.evaluate(resumeFlashes, false).catch(() => undefined);
+    await page.evaluate(resumeFlashes, []).catch(() => undefined);
   }
 }
 
 /**
  * ページを表示した時点で動いている、速い明滅を測る。測ったあと、アニメーションは元どおり動かす。
- * holdMeasured を指定すると、測った要素のアニメーションだけは止めたままにする。
+ * holdReported を指定すると、不適合か要確認になった要素のアニメーションだけは止めたままにする。
  */
-export async function measureFlashes(page: Page, holdMeasured = false): Promise<FlashMeasure[]> {
-  const targets = await page.evaluate(prepareFlashes, { limit: MAX_TARGETS, maxCycleMs: MAX_CYCLE_MS });
-  const results: FlashMeasure[] = [];
+export async function measureFlashes(page: Page, holdReported = false): Promise<FlashMeasure[]> {
+  return (await measureDeclared(page, holdReported)).results;
+}
+
+async function measureDeclared(page: Page, holdReported: boolean): Promise<{ results: FlashMeasure[]; skipped: SkippedFlash[] }> {
+  const { targets, skipped } = await page.evaluate(prepareFlashes, { limit: MAX_TARGETS, maxCycleMs: MAX_CYCLE_MS });
+  const results: (FlashMeasure & { order: number })[] = [];
+  /** 止めたままにする対象の番号 */
+  const held: number[] = [];
   try {
     for (const [index, target] of targets.entries()) {
       const base = { selector: target.selector, cycleMs: target.cycleMs, flashesPerSecond: 0, areaPx: 0, luminanceSwing: 0, saturatedRed: false };
       if (target.mixed) {
-        results.push({ ...base, verdict: "unmeasured", reason: "animations with different periods overlap on this element" });
+        results.push({ ...base, order: target.order, verdict: "unmeasured", reason: "animations with different periods overlap on this element" });
         continue;
       }
       // 要素を画面の中に運んでから、その位置を読む。ほかの要素を測る間にスクロールが動いているため。
-      const rect = await page.evaluate(locateFlash, index);
+      const rect = await page.evaluate(locateFlash, { index, wide: target.wide });
       if (!rect || rect.width < 1 || rect.height < 1) {
-        results.push({ ...base, verdict: "unmeasured", reason: "the element is outside the viewport" });
+        results.push({ ...base, order: target.order, verdict: "unmeasured", reason: "the element is outside the viewport" });
         continue;
       }
       const steps = Math.min(MAX_STEPS, Math.max(MIN_STEPS, Math.ceil(target.cycleMs / STEP_MS)));
@@ -369,24 +434,66 @@ export async function measureFlashes(page: Page, holdMeasured = false): Promise<
       // 端末では、画像が CSS px より細かい画素で撮られる。面積は CSS px で数える。縮めたコマでは、縮めた分だけ倍率が下がる。
       const measured = analyseFrames(frames, target.cycleMs, frames[0]!.width / rect.width, target.cycles ?? Infinity);
       // 縮めて測ったものは、精度が下がるので、不適合とは言い切らない。
-      results.push(reduction > 1 ? { ...base, ...measured, verdict: measured.verdict === "fail" ? "review" : measured.verdict, reducedBy: reduction } : { ...base, ...measured });
+      // 表示領域の全体を撮ったものは、ほかの要素の変化 (スクリプトによる書き換えなど) も写りうるので、不適合とは言い切らない。
+      const lowered = reduction > 1 || target.wide;
+      const result: FlashMeasure = {
+        ...base,
+        ...measured,
+        verdict: lowered && measured.verdict === "fail" ? "review" : measured.verdict,
+        ...(target.wide ? { wholeViewport: true } : {}),
+        ...(reduction > 1 ? { reducedBy: reduction } : {}),
+      };
+      results.push({ ...result, order: target.order });
+      if (result.verdict === "fail" || result.verdict === "review") held.push(index);
     }
   } finally {
-    await page.evaluate(resumeFlashes, holdMeasured).catch(() => undefined);
+    await page.evaluate(resumeFlashes, holdReported ? held : []).catch(() => undefined);
   }
-  return results;
+  // 結果は、文書の順に戻して返す。
+  return { results: results.sort((a, b) => a.order - b.order).map(({ order: _order, ...result }) => result), skipped };
 }
 
-/** ブラウザ側で実行する。速く明滅するアニメーションを、対象の要素ごとにまとめ、ページ全体のアニメーションを止める。 */
-function prepareFlashes({ limit, maxCycleMs }: { limit: number; maxCycleMs: number }): Target[] {
+/**
+ * ブラウザ側で実行する。速く明滅するアニメーションを、対象の要素ごとにまとめ、ページ全体のアニメーションを止める。
+ * 測るのは limit 個までで、明滅しうる面積の広いものから選ぶ。残りは skipped に返す。
+ */
+function prepareFlashes({ limit, maxCycleMs }: { limit: number; maxCycleMs: number }): { targets: Target[]; skipped: SkippedFlash[] } {
   const kikori = window.__kikori;
   const FLASHING = ["opacity", "visibility", "backgroundColor", "color", "filter", "boxShadow", "borderColor", "outlineColor", "fill", "stroke"];
+  // 要素の枠の外に描かれるもの。影、outline、filter (drop-shadow や blur) は、枠の外まで広がる。
+  const OUTSIDE = ["boxShadow", "outlineColor", "outlineWidth", "outlineOffset", "outline", "filter"];
   // 明滅する要素は、調べた瞬間に透明なことがある。透明かどうかではなく、場所を占めているかで決める。
-  const occupiesSpace = (el: Element): boolean => {
+  // 擬似要素のアニメーションは、ホストの枠とは別の場所と大きさで描かれる。ホストが表示されていて、擬似要素が描かれていればよい。
+  const occupiesSpace = (el: Element, pseudo: string | null): boolean => {
+    if (getComputedStyle(el).display === "none") return false;
+    if (pseudo) {
+      const style = getComputedStyle(el, pseudo);
+      return style.display !== "none" && !["none", "normal"].includes(style.content);
+    }
     const box = el.getBoundingClientRect();
-    return box.width > 0 && box.height > 0 && getComputedStyle(el).display !== "none";
+    return box.width > 0 && box.height > 0;
   };
-  const byElement = new Map<Element, { animation: Animation; cycleMs: number; cycles: number | null; base: number }[]>();
+  /**
+   * 要素の枠の外にも描かれうるかを返す。枠の外に描く影や outline、擬似要素は、要素の透明度や filter の変化に合わせて明滅する。
+   * そうした明滅は、要素の枠で切り取って撮ると写らない。
+   * - animated: 擬似要素のアニメーションか、枠の外に描く性質 (影、outline、filter) そのものが変わる。広さは分からない
+   * - static: 要素に、枠の外に描く影や outline、位置を指定した擬似要素がある。広さは、その大きさまで
+   * - null: 枠の中に描く
+   */
+  const drawsOutside = (el: Element, pseudo: string | null, keyframes: Keyframe[]): "animated" | "static" | null => {
+    if (pseudo) return "animated";
+    if (keyframes.some((frame) => OUTSIDE.some((prop) => prop in frame))) return "animated";
+    const style = getComputedStyle(el);
+    // 内側の影 (inset) は、枠の中に描かれる。
+    if (style.boxShadow !== "none" && style.boxShadow.split(/,(?![^(]*\))/).some((shadow) => !/\binset\b/.test(shadow))) return "static";
+    if (style.outlineStyle !== "none" && parseFloat(style.outlineWidth) > 0) return "static";
+    const generated = ["::before", "::after"].some((which) => {
+      const box = getComputedStyle(el, which);
+      return !["none", "normal"].includes(box.content) && ["absolute", "fixed"].includes(box.position);
+    });
+    return generated ? "static" : null;
+  };
+  const byElement = new Map<Element, { animation: Animation; cycleMs: number; cycles: number | null; base: number; outside: "animated" | "static" | null }[]>();
   for (const animation of document.getAnimations()) {
     const effect = animation.effect;
     if (animation.playState !== "running" || !(effect instanceof KeyframeEffect) || !effect.target) continue;
@@ -402,15 +509,39 @@ function prepareFlashes({ limit, maxCycleMs }: { limit: number; maxCycleMs: numb
     const endless = timing.iterations === Infinity;
     const active = Number(timing.activeDuration);
     if (!endless && !(active >= cycleMs)) continue;
-    if (!effect.getKeyframes().some((frame) => FLASHING.some((prop) => prop in frame))) continue;
-    if (!occupiesSpace(effect.target)) continue;
+    const keyframes = effect.getKeyframes();
+    if (!keyframes.some((frame) => FLASHING.some((prop) => prop in frame))) continue;
+    const pseudo = effect.pseudoElement;
+    if (!occupiesSpace(effect.target, pseudo)) continue;
     // 刻む 1 周期は、アニメーションが動いている間に収める。始まる前 (animation-delay の間) や終わった後を刻むと、明滅が写らない。
     const delay = Number(timing.delay) || 0;
     const now = Number(animation.currentTime ?? 0);
     const base = endless ? Math.max(now, delay) : Math.min(Math.max(now, delay), delay + active - cycleMs);
-    byElement.set(effect.target, [...(byElement.get(effect.target) ?? []), { animation, cycleMs, cycles: endless ? null : active / cycleMs, base }]);
+    byElement.set(effect.target, [...(byElement.get(effect.target) ?? []), { animation, cycleMs, cycles: endless ? null : active / cycleMs, base, outside: drawsOutside(effect.target, pseudo, keyframes) }]);
   }
-  const groups = [...byElement.entries()].slice(0, limit);
+  // 上限で切る前に、明滅しうる面積の広い順、周期の短い順に並べる。閃光の閾値は面積で決まるので、広いものほど先に測る。
+  // 擬似要素や、枠の外に描く性質そのものが変わるものは、表示領域の全体に広がりうるとみなす。
+  // 動かない影や outline があるだけのものは、要素の枠の大きさで並べる。そうしないと、影のある小さな要素が上限を埋める。
+  // 並びが同じものは、文書の順を保つ。
+  const viewportArea = window.innerWidth * window.innerHeight;
+  const areaOf = (el: Element, anywhere: boolean): number => {
+    if (anywhere) return viewportArea;
+    const box = el.getBoundingClientRect();
+    return Math.min(viewportArea, box.width * box.height);
+  };
+  const ranked = [...byElement.entries()]
+    .map(([element, list], order) => ({
+      element,
+      list,
+      order,
+      wide: list.some((each) => each.outside !== null),
+      anywhere: list.some((each) => each.outside === "animated"),
+      cycleMs: Math.min(...list.map((each) => each.cycleMs)),
+    }))
+    .map((entry) => ({ ...entry, area: areaOf(entry.element, entry.anywhere) }))
+    .sort((a, b) => b.area - a.area || a.cycleMs - b.cycleMs);
+  const groups = ranked.slice(0, limit).map((entry) => [entry.element, entry.list, entry.wide, entry.order] as const);
+  const skipped = ranked.slice(limit).map((entry) => ({ selector: kikori.selector(entry.element), cycleMs: entry.cycleMs }));
   const paused: Animation[] = [];
   for (const animation of document.getAnimations()) {
     if (animation.playState === "running") {
@@ -419,21 +550,38 @@ function prepareFlashes({ limit, maxCycleMs }: { limit: number; maxCycleMs: numb
     }
   }
   window.__kikoriFlash = { groups: groups.map(([element, list]) => ({ element, animations: list.map((each) => each.animation), base: list.map((each) => each.base), original: list.map((each) => Number(each.animation.currentTime ?? 0)) })), paused };
-  return groups.map(([el, list]) => ({
+  const targets = groups.map(([el, list, wide, order]) => ({
     selector: kikori.selector(el),
     cycleMs: list[0]!.cycleMs,
+    wide,
+    order,
     mixed: list.some((each) => Math.abs(each.cycleMs - list[0]!.cycleMs) > 1),
     // 重なったアニメーションのうち、最も長く続くものの周期の数。
     cycles: list.some((each) => each.cycles === null) ? null : Math.max(...list.map((each) => each.cycles ?? 0)),
   }));
+  return { targets, skipped };
 }
 
-/** ブラウザ側で実行する。対象の要素を画面の中に運び、表示領域の中に見えている範囲を返す。 */
-function locateFlash(index: number): Rect | null {
+/**
+ * ブラウザ側で実行する。対象の要素を画面の中に運び、表示領域の中に見えている範囲を返す。
+ * wide が真なら、枠の外にも描かれうるので、表示領域の全体を返す。
+ * 範囲は、要素と、その子孫の枠を合わせたもの。子孫は、要素の透明度などの変化に合わせて明滅し、要素の枠をはみ出すことがある。
+ */
+function locateFlash({ index, wide }: { index: number; wide: boolean }): Rect | null {
   const el = window.__kikoriFlash?.groups[index]?.element;
   if (!el) return null;
   el.scrollIntoView({ block: "center", inline: "center" });
-  const box = el.getBoundingClientRect();
+  if (wide) return { x: 0, y: 0, width: window.innerWidth, height: window.innerHeight };
+  const own = el.getBoundingClientRect();
+  const box = { left: own.left, top: own.top, right: own.right, bottom: own.bottom };
+  for (const inner of Array.from(el.querySelectorAll("*")).slice(0, 1000)) {
+    const rect = inner.getBoundingClientRect();
+    if (rect.width === 0 || rect.height === 0) continue;
+    box.left = Math.min(box.left, rect.left);
+    box.top = Math.min(box.top, rect.top);
+    box.right = Math.max(box.right, rect.right);
+    box.bottom = Math.max(box.bottom, rect.bottom);
+  }
   const x = Math.max(0, Math.floor(box.left));
   const y = Math.max(0, Math.floor(box.top));
   const width = Math.min(window.innerWidth, Math.ceil(box.right)) - x;
@@ -452,11 +600,11 @@ async function stepFlash({ index, fraction, cycleMs }: { index: number; fraction
   await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
 }
 
-/** ブラウザ側で実行する。止めたアニメーションを、元どおり動かす。holdMeasured が真なら、測った要素のものは止めたままにする。 */
-function resumeFlashes(holdMeasured: boolean): void {
+/** ブラウザ側で実行する。止めたアニメーションを、元どおり動かす。hold に番号を挙げた対象のものは、止めたままにする。 */
+function resumeFlashes(hold: number[]): void {
   const state = window.__kikoriFlash;
   if (!state) return;
-  const held = new Set(holdMeasured ? state.groups.flatMap((group) => group.animations) : []);
+  const held = new Set(state.groups.filter((_, index) => hold.includes(index)).flatMap((group) => group.animations));
   // 刻むために動かした時刻を、測る前の時刻に戻す。
   for (const group of state.groups) {
     group.animations.forEach((animation, i) => {

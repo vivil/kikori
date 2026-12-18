@@ -38,7 +38,7 @@ interface SmallTarget extends ElementInfo {
    * clipped: 要素の箱は基準を満たすが、祖先の overflow: hidden か clip、または contain: paint に切り取られて、見えている部分が足りない。
    * pseudo-element: 疑似要素で広げた範囲は基準を満たすが、その範囲のすべてが押せると確かめられなかった。
    */
-  doubt?: "user-agent-control" | "equivalent" | "inline-neighbour" | "clipped" | "pseudo-element";
+  doubt?: "user-agent-control" | "equivalent" | "inline-neighbour" | "clipped" | "pseudo-element" | "inline";
   /** doubt が equivalent のとき、同じ機能とみられる部品のセレクタ */
   equivalent?: string;
   /** doubt が inline-neighbour のとき、近くにある文章の中のリンクのセレクタ */
@@ -630,6 +630,7 @@ export async function checkPresentation(options: PresentationOptions): Promise<C
     findings.push(...audioControlFindings(unstoppable, mediaReport?.media ?? []));
 
     const media = looksAtMedia && mediaReport ? judgeMedia(mediaReport) : null;
+    const mediaInShadow = (mediaReport?.inShadowRoots ?? 0) > 0 || mediaReport?.shadowUnknown === true;
     if (media) {
       findings.push(...media.findings);
       notes.push(...media.notes);
@@ -685,7 +686,8 @@ export async function checkPresentation(options: PresentationOptions): Promise<C
       // 音声や映像を埋め込む要素、入力欄がなければ、それぞれに関する達成基準は該当しないと推定する。
       // 1.4.2 は除く。スクリプトは、要素を置かずに音を鳴らせる (new Audio() や Web Audio API)。
       inapplicable: [
-        ...(report.hasMedia ? (media?.inapplicable ?? []) : ["1.2.1", "1.2.2", "1.2.3", "1.2.4", "1.2.5", "1.2.6", "1.2.7", "1.2.8", "1.2.9", "1.4.7"]),
+        // media の検査が、閉じた shadow root の中にメディアを数えたか、中を確かめられなかったときも、該当しないとは推定しない。
+        ...(report.hasMedia ? (media?.inapplicable ?? []) : mediaInShadow ? [] : ["1.2.1", "1.2.2", "1.2.3", "1.2.4", "1.2.5", "1.2.6", "1.2.7", "1.2.8", "1.2.9", "1.4.7"]),
         ...(report.hasFormControls ? [] : ["1.3.5", "3.3.1", "3.3.3", "3.3.5", ...(consequential.length > 0 ? [] : ["3.3.4", "3.3.6"])]),
         // 送信ボタンだけのように、値を入力する欄がなければ、ラベルや説明を求める欄もない。
         ...(report.hasInputFields ? [] : ["3.3.2"]),
@@ -739,6 +741,11 @@ function targetException(sc: Finding["sc"], target: SmallTarget, need: number): 
         ? tr(
             `押せる範囲が ${size} で、${need} × ${need}px に届きません。ただし、絶対配置の疑似要素 (::before か ::after) が、押せる範囲を広げているとみられます。広げた範囲が ${need} × ${need}px に届き、そのすべてが押せるかを確かめられませんでした (画面の外にある、ほかの要素に覆われている、transform がかかっている、位置を読めないなど)。広げた範囲を押して、この部品が動くか確認してください。`,
             `The target is ${size}, smaller than ${need} × ${need}px. An absolutely positioned pseudo-element (::before or ::after) seems to enlarge the area that can be pressed, though. Whether the enlarged area reaches ${need} × ${need}px and all of it can be pressed could not be confirmed (it is off screen, covered by another element, transformed, or its position could not be read). Press the enlarged area and check that it activates this control.`,
+          )
+        : target.doubt === "inline"
+        ? tr(
+            `押せる範囲が ${size} で、${need} × ${need}px に届きません。ただし、文章と同じ行の並びに置かれています。文や文章の塊の中にあれば、達成基準の例外 (Inline) にあたります。項目の隣のボタンのように、文の中とは言えない置き方かもしれないので、確認してください。`,
+            `The target is ${size}, smaller than ${need} × ${need}px. It sits in the same line as text, though. If it is in a sentence or block of text, that is an exception of the criterion (inline). It may instead sit next to text without being part of a sentence, like a button beside a list item, so check it.`,
           )
         : target.doubt === "inline-neighbour"
         ? tr(
@@ -794,14 +801,10 @@ function collectStatic(minTarget: number): StaticReport {
   const looseText = new Map<Element, boolean>();
   /** 行を作る祖先ごとに、見つけた文章の文字。行の高さを測るのに使う。 */
   const looseNodes = new Map<Element, Node>();
-  const inSentence = (el: Element): boolean => {
-    const box = lineBox(el);
-    if (!box) return false;
-    const known = looseText.get(box);
-    if (known !== undefined) return known;
-    let found = false;
+  /** 行を作る祖先の中で、同じ行の並びに入る文章の文字を 1 つ探す。skip の要素の中の文字は数えない。 */
+  const looseTextIn = (box: Element, skip: readonly Element[]): Node | null => {
     const walker = document.createTreeWalker(box, NodeFilter.SHOW_TEXT);
-    for (let node = walker.nextNode(); node && !found; node = walker.nextNode()) {
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
       if ((node.textContent ?? "").trim() === "") continue;
       const parent = node.parentElement;
       if (!parent) continue;
@@ -809,11 +812,20 @@ function collectStatic(minTarget: number): StaticReport {
       if (owner && owner !== box && box.contains(owner)) continue;
       // 入れ子のブロック (別の段落など) の中の文字は、同じ行の並びに入らない。
       if ((flowsInLine(parent) ? lineBox(parent) : parent) !== box) continue;
-      found = true;
-      looseNodes.set(box, node);
+      if (skip.some((each) => each.contains(parent))) continue;
+      return node;
     }
-    looseText.set(box, found);
-    return found;
+    return null;
+  };
+  const inSentence = (el: Element): boolean => {
+    const box = lineBox(el);
+    if (!box) return false;
+    const known = looseText.get(box);
+    if (known !== undefined) return known;
+    const node = looseTextIn(box, []);
+    if (node) looseNodes.set(box, node);
+    looseText.set(box, node !== null);
+    return node !== null;
   };
 
   // --- 2.5.5 と 2.5.8 の例外 (User Agent Control、Equivalent) ---
@@ -1138,6 +1150,59 @@ function collectStatic(minTarget: number): StaticReport {
   };
 
   /**
+   * 2.5.5 の Inline の例外にあたるか。2.5.5 の例外は「文や文章の塊の中にある」ことだけを求め、2.5.8 と違って、行の高さの条件はない (WCAG 2.2 の 2.5.5)。
+   * - inline のものは、2.5.8 と同じく、文章の中にあれば例外にあたる。
+   * - inline-block、inline-flex、inline-grid のリンクは、行より高くても、文章の中にあれば例外にあたる。
+   * - 同じ並びのボタンや入力欄は、標準の部品がもとから inline-block なので、項目の隣の削除ボタンのように、文の中にあるとは言えないものも多い。
+   *   機械では決めきれないので、"unsure" を返して要確認にする。
+   * 入力欄に結び付いたラベルの文字は、その欄の名前で、欄を囲む文ではないので、文章に数えない。
+   */
+  const inSentenceEnhanced = (el: Element): "exempt" | "unsure" | false => {
+    const display = getComputedStyle(el).display;
+    if (display === "inline") return inSentence(el) ? "exempt" : false;
+    if (!INLINE_LEVEL.test(display)) return false;
+    const box = lineBox(el);
+    if (!box) return false;
+    const labels = Array.from((el as HTMLInputElement).labels ?? []);
+    const found = labels.length > 0 ? looseTextIn(box, labels) !== null : inSentence(el);
+    if (!found) return false;
+    return el.matches(LINK) ? "exempt" : "unsure";
+  };
+
+  /**
+   * display: inline のターゲットの中にある、画像やアイコンなどの箱。inline の要素の getBoundingClientRect は、文字の行の箱 (書体の高さ) だけを囲み、
+   * 中の画像、svg、inline-block の要素の箱を含まない。それらを押しても、そのターゲットを押したことになる (Understanding 2.5.8 の、押せる範囲)。
+   * 置き換え要素 (img、svg など) と、inline でない要素の箱を集める。svg の中の図形、絶対配置と固定配置のもの、見えないもの、
+   * pointer-events: none のもの (押しても下の要素に届く) は含めない。
+   */
+  const REPLACED = "img, svg, video, canvas, iframe, object, embed, audio, input, button, select, textarea";
+  const atomicBoxes = (el: Element): DOMRect[] => {
+    if (getComputedStyle(el).display !== "inline") return [];
+    const boxes: DOMRect[] = [];
+    for (const node of el.querySelectorAll("*")) {
+      if (node instanceof SVGElement && node.ownerSVGElement) continue;
+      const style = getComputedStyle(node);
+      if (style.display === "none" || style.display === "contents") continue;
+      if (style.display === "inline" && !node.matches(REPLACED)) continue;
+      if (style.position === "absolute" || style.position === "fixed") continue;
+      if (style.visibility !== "visible" || style.pointerEvents === "none") continue;
+      const box = node.getBoundingClientRect();
+      if (box.width > 0 && box.height > 0) boxes.push(box);
+    }
+    return boxes;
+  };
+  /** ターゲットの箱。display: inline のものは、行の箱と、中の画像やアイコンの箱を合わせた範囲にする。 */
+  const targetBox = (el: Element): DOMRect => {
+    const own = el.getBoundingClientRect();
+    const parts = atomicBoxes(el);
+    if (parts.length === 0) return own;
+    if (own.width > 0 || own.height > 0) parts.push(own);
+    const left = Math.min(...parts.map((part) => part.left));
+    const top = Math.min(...parts.map((part) => part.top));
+    return new DOMRect(left, top, Math.max(...parts.map((part) => part.right)) - left, Math.max(...parts.map((part) => part.bottom)) - top);
+  };
+
+  /**
    * キーボードでスクロールするためだけにフォーカスできる領域か。横に長いコードを入れた <pre tabindex="0"> のように、
    * スクロールする箱に tabindex を付けるのは、キーボードでもスクロールできるようにするためで (ACT ルール 0ssw9k)、押しても何も起きない。
    * 2.5.8 のターゲットは、ポインターの操作を受け付ける範囲なので、こうした領域はターゲットにも隣の部品にも数えない。
@@ -1260,7 +1325,7 @@ function collectStatic(minTarget: number): StaticReport {
    * hit は、疑似要素で広げた範囲。小さいターゲットだけを調べる。size は大きさを測る範囲で、広げた範囲を確かめられたときはそれ、ほかは rect。
    * 間隔を測る相手としては、これまでどおり rect を使う。
    */
-  const targets: { el: Element; rect: DOMRect; whole: DOMRect; inline: boolean; hit: PseudoHit | null; size: DOMRect }[] = [];
+  const targets: { el: Element; rect: DOMRect; whole: DOMRect; inline: boolean; enhanced: "exempt" | "unsure" | false; hit: PseudoHit | null; size: DOMRect }[] = [];
   for (const el of document.querySelectorAll(INTERACTIVE)) {
     if ((el as HTMLInputElement).disabled || el.closest("[inert], [aria-hidden='true']")) continue;
     if (scrollOnly(el)) continue;
@@ -1278,7 +1343,7 @@ function collectStatic(minTarget: number): StaticReport {
     } else if (!kikori.isVisible(el) || clippedAway(el)) {
       continue;
     } else {
-      whole = el.getBoundingClientRect();
+      whole = targetBox(el);
       if (offDocument(whole)) continue;
       rect = visiblePart(el, whole);
       if (!rect) continue;
@@ -1286,11 +1351,12 @@ function collectStatic(minTarget: number): StaticReport {
     if (rect.width <= 0 || rect.height <= 0) continue;
     const hit = rect.width < Math.max(minTarget, 24) || rect.height < Math.max(minTarget, 24) ? pseudoHitArea(el, rect) : null;
     // 文章の中に置かれたリンクは、達成基準の例外にあたる。
-    targets.push({ el, rect, whole, inline: inLine(el, whole), hit, size: hit?.sure ? hit.rect : rect });
+    // inline は 2.5.8 の Inline の例外、enhanced は 2.5.5 の Inline の例外にあたるか。
+    targets.push({ el, rect, whole, inline: inLine(el, whole), enhanced: inSentenceEnhanced(el), hit, size: hit?.sure ? hit.rect : rect });
   }
   /** 間隔を確かめる対象。文章の中のリンクは含めない。 */
   const placed = targets.filter(({ inline }) => !inline);
-  const smallCandidates = placed.filter(({ size }) => size.width < minTarget || size.height < minTarget);
+  const smallCandidates = targets.filter(({ enhanced, size }) => enhanced !== "exempt" && (size.width < minTarget || size.height < minTarget));
 
   // 2.5.8: 24 × 24px に届かないターゲットは、中心に置いた直径 24px の円が、ほかのターゲットにも、
   // ほかの小さいターゲットの円にも重ならなければ、間隔による例外として認められる。
@@ -1309,7 +1375,7 @@ function collectStatic(minTarget: number): StaticReport {
   // 文章の中のリンクを相手に数えるかは、解説の書き方からは決めきれないので、その相手だけで間隔が足りないものは要確認にする。
   const inlineFragments = targets
     .filter(({ inline }) => inline)
-    .map(({ el }) => ({ el, rects: [...el.getClientRects()].filter((rect) => rect.width > 0 && rect.height > 0).flatMap((rect) => visiblePart(el, rect) ?? []) }));
+    .map(({ el }) => ({ el, rects: [...el.getClientRects(), ...atomicBoxes(el)].filter((rect) => rect.width > 0 && rect.height > 0).flatMap((rect) => visiblePart(el, rect) ?? []) }));
   /** 文章の中のリンクとだけ間隔が足りないターゲットと、そのリンク */
   const inlineNeighbours = new Map<Element, Element>();
   const crowded = undersized.filter((target) => {
@@ -1352,8 +1418,8 @@ function collectStatic(minTarget: number): StaticReport {
       if (list) list.push(el);
       else map.set(key, [el]);
     };
-    for (const { el, size, inline } of targets) {
-      const meets = inline || (size.width >= need && size.height >= need) || (spacing && !crowdedSet.has(el));
+    for (const { el, size, inline, enhanced } of targets) {
+      const meets = (spacing ? inline : enhanced === "exempt") || (size.width >= need && size.height >= need) || (spacing && !crowdedSet.has(el));
       if (!meets) continue;
       const href = destination(el);
       if (href !== null) add(index.byHref, href, el);
@@ -1393,8 +1459,8 @@ function collectStatic(minTarget: number): StaticReport {
   const crowdedTargets: SmallTarget[] = [];
   // 例外を調べる間だけ、比べるための入れ物がページにある。途中で失敗しても、finally で必ず外す。
   try {
-    for (const { el, size, whole, hit } of smallCandidates) {
-      const doubt = exception(el, size, minTarget, false) ?? pseudo(hit, minTarget) ?? clipped(whole, minTarget);
+    for (const { el, size, whole, hit, enhanced } of smallCandidates) {
+      const doubt = exception(el, size, minTarget, false) ?? pseudo(hit, minTarget) ?? clipped(whole, minTarget) ?? (enhanced === "unsure" ? { doubt: "inline" as const } : undefined);
       smallTargets.push({ ...kikori.describe(el), width: Math.round(size.width), height: Math.round(size.height), ...doubt });
     }
     for (const { el, size, whole, hit } of crowded) {
@@ -1497,13 +1563,20 @@ function collectStatic(minTarget: number): StaticReport {
   };
   // 音を止める手段になりうる要素。リンクやフォームは、スクリプトがなくても、音のないページへ移す手段になりうる。
   const CONTROLS = "a[href], area[href], button, input:not([type='hidden']), select, textarea, summary, form, iframe, frame, object, embed, [role='button'], [tabindex]";
-  const pageHasButtons = document.querySelector(CONTROLS) !== null;
+  // 動画、音声、埋め込み、操作部品は、部品の開いた shadow root の中にも置かれる。文書と、開いた shadow root のすべてを見る。
+  const openRoots: (Document | ShadowRoot)[] = [document];
+  for (let i = 0; i < openRoots.length; i++) {
+    for (const el of openRoots[i]!.querySelectorAll("*")) if (el.shadowRoot) openRoots.push(el.shadowRoot);
+  }
+  const anyIn = (selector: string): boolean => openRoots.some((root) => root.querySelector(selector) !== null);
+  const pageHasButtons = anyIn(CONTROLS);
   const pageHasScripts = document.querySelector("script") !== null || Array.from(document.querySelectorAll("*")).some((el) => el.getAttributeNames().some((name) => name.startsWith("on")));
-  const autoplay = Array.from(document.querySelectorAll<HTMLMediaElement>("video[autoplay], audio[autoplay]"))
+  const autoplay = openRoots
+    .flatMap((root) => Array.from(root.querySelectorAll<HTMLMediaElement>("video[autoplay], audio[autoplay]")))
     .filter((m) => !m.muted)
     .map((m) => ({ ...kikori.describe(m), hasControls: m.controls, seconds: playSeconds(m), pageHasButtons, pageHasScripts }));
 
-  const hasMedia = document.querySelector("video, audio, iframe, object, embed") !== null;
+  const hasMedia = anyIn("video, audio, iframe, object, embed");
 
   const PURPOSES: [RegExp, string][] = [
     [/e-?mail|メール/i, "email"],
@@ -1768,7 +1841,7 @@ function collectStatic(minTarget: number): StaticReport {
       Array.from(form.querySelectorAll<HTMLInputElement>(FORM_FIELD)).some((el) => kikori.isVisible(el) && !el.disabled) &&
       Array.from(form.querySelectorAll<HTMLElement>(FORM_SUBMIT)).some((el) => kikori.isVisible(el)),
   );
-  const hasMediaElements = document.querySelector("video, audio") !== null;
+  const hasMediaElements = anyIn("video, audio");
   const hasJapanese = Array.from(document.querySelectorAll<HTMLElement>("[lang]")).some((el) => /^ja\b/i.test(el.lang) && (el.innerText ?? "").trim() !== "");
 
   return { smallTargets, crowdedTargets, textBlocks, autoplay, hasMedia, hasFormControls, hasNativeFields, hasInputFields, hasSubmittableForms, hasMediaElements, hasScripts: pageHasScripts, hasJapanese, missingAutocomplete, mismatchedAutocomplete, placeholderOnly, placeholderUnexamined };

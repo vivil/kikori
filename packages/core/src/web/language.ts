@@ -106,8 +106,13 @@ export interface LanguageSegment {
 export interface LanguageReport {
   /** html 要素の lang 属性の値 */
   pageLang: string | null;
-  /** 見えている文章を、ブロックごと、効いている lang 属性ごとに区切ったもの */
+  /** 見えている文章を、ブロックごと、効いている lang 属性ごとに区切ったもの。開いた shadow root の中の文章も含む */
   segments: LanguageSegment[];
+  /**
+   * 閉じた shadow root を持ちうる部品 (shadow root の見えない、定義済みのカスタム要素) の数。ないときは省く。
+   * 閉じた shadow root の中の文章は、ページの中からは読めないので、数えていない。
+   */
+  closedHosts?: number;
 }
 
 export interface LanguageVerdict {
@@ -259,39 +264,52 @@ export function judgeLanguage(report: LanguageReport): LanguageVerdict {
   if (pageScripts && report.pageLang !== null) {
     const all = count(report.segments.map((segment) => segment.text));
     pageMismatch = mismatch(pageScripts, count(ownPage.map((segment) => segment.text)), all.letters);
+    // 閉じた shadow root の中の文章は数えていない。そこに本文があれば、割合が変わるので、不適合とは言い切らない。
+    const unseen = pageMismatch?.severity === "fail" && (report.closedHosts ?? 0) > 0;
+    if (pageMismatch && unseen) pageMismatch = { ...pageMismatch, severity: "review" };
     if (pageMismatch) {
       const names = scriptNames(pageMismatch.scripts);
       const found = tr(
         `html 要素の lang 属性は「${report.pageLang}」ですが、ページの文章の文字の ${pageMismatch.percent}% は${names}です。`,
         `The lang attribute of the html element is "${report.pageLang}", but ${pageMismatch.percent}% of the letters in the page's text are ${names}.`,
       );
+      const certainAdvice = tr("lang 属性が示す言語は、この文字では書きません。lang 属性の値を、ページで主に使っている言語に直してください。ページの主な言語が lang 属性のとおりであれば、別の言語で書かれた部分に、その言語の lang 属性を付けてください。", " The language that lang names is not written in these scripts. Change lang to the language the page mainly uses. If the page's main language is the one lang names, put a lang attribute for the other language on the parts written in it.");
       findings.push({
         sc: criterion("3.1.1"),
         severity: pageMismatch.severity,
         selector: "html",
         message:
           pageMismatch.severity === "fail"
-            ? found + tr("lang 属性が示す言語は、この文字では書きません。lang 属性の値を、ページで主に使っている言語に直してください。ページの主な言語が lang 属性のとおりであれば、別の言語で書かれた部分に、その言語の lang 属性を付けてください。", " The language that lang names is not written in these scripts. Change lang to the language the page mainly uses. If the page's main language is the one lang names, put a lang attribute for the other language on the parts written in it.")
-            : found +
+            ? found + certainAdvice
+            : unseen
+              ? found +
+                certainAdvice +
+                tr(
+                  "ただし、閉じた shadow root を持ちうる部品があり、その中の文章は数えていません。そこに本文があれば、ページの主な言語が変わります。どの言語が主かを確かめてください。",
+                  " However, some components may have a closed shadow root, and the text inside it was not counted. If the main text is there, the page's main language may differ. Check which language the page mainly uses.",
+                )
+              : found +
               tr(
                 "別の言語の文章であれば、lang 属性の値を、ページで主に使っている言語に直してください。lang 属性が示す言語をローマ字で書いた文章であれば、失敗にあたりません。どちらにあたるかを確かめてください。",
                 " If the text is in another language, change lang to the language the page mainly uses. It is not a failure if the text is in the language that lang names, written in Latin letters (romanized). Check which applies.",
               ),
-        details: { lang: report.pageLang, percent: pageMismatch.percent, scripts: pageMismatch.scripts },
+        details: { lang: report.pageLang, percent: pageMismatch.percent, scripts: pageMismatch.scripts, ...(unseen ? { doubt: "closed-shadow-root" } : {}) },
       });
     }
   }
 
   // 3.1.2: lang 属性の付いた部分の文章が、その言語と合わない文字で書かれている。
-  const parts = new Map<string, { lang: string; texts: string[] }>();
+  // 部分は、セレクターと言語の組でまとめる。shadow root の中の部分は、ホストのセレクターで指すので、言語の違う部分が同じセレクターになることがある。
+  const parts = new Map<string, { selector: string; lang: string; texts: string[] }>();
   for (const segment of report.segments) {
     if (segment.partSelector === undefined) continue;
-    const part = parts.get(segment.partSelector) ?? { lang: segment.partLang ?? "", texts: [] };
+    const key = `${segment.partSelector}\u0000${segment.partLang ?? ""}`;
+    const part = parts.get(key) ?? { selector: segment.partSelector, lang: segment.partLang ?? "", texts: [] };
     part.texts.push(segment.text);
-    parts.set(segment.partSelector, part);
+    parts.set(key, part);
   }
   const mismatched: Finding[] = [];
-  for (const [selector, part] of parts) {
+  for (const { selector, ...part } of parts.values()) {
     const expected = expectedScripts(part.lang);
     if (!expected) continue;
     const own = count(part.texts);
@@ -398,39 +416,87 @@ function collectLanguage(): LanguageReport {
     return cur;
   };
 
+  /**
+   * shadow root の中の要素は、外から指すセレクターが作れない。いちばん外側のホストを返し、そのセレクターで指す。
+   */
+  const outermost = (el: Element): Element => {
+    let cur = el;
+    for (let rootNode = cur.getRootNode(); rootNode instanceof ShadowRoot; rootNode = cur.getRootNode()) cur = rootNode.host;
+    return cur;
+  };
+  /**
+   * 要素に効いている lang 属性を持つ要素。shadow root の中では、shadow root の外のホストから受け継ぐ (HTML の言語の決め方)。
+   * https://html.spec.whatwg.org/multipage/dom.html#language
+   */
+  const langOwner = (el: Element): Element | null => {
+    for (let cur: Element | null = el; cur; ) {
+      const owner = cur.closest("[lang]");
+      if (owner) return owner;
+      const rootNode = cur.getRootNode();
+      cur = rootNode instanceof ShadowRoot ? rootNode.host : null;
+    }
+    return null;
+  };
+  /** SKIP に当たるか。shadow root の中では、ホストの外側の祖先もたどる */
+  const skipped = (el: Element): boolean => {
+    for (let cur: Element | null = el; cur; ) {
+      if (cur.closest(SKIP)) return true;
+      const rootNode = cur.getRootNode();
+      cur = rootNode instanceof ShadowRoot ? rootNode.host : null;
+    }
+    return false;
+  };
+
   const runs: { block: Element; part: Element | null; texts: string[] }[] = [];
   // コードなどを挟んだ前後は、同じブロックでも別のまとまりにする。
   let broken = true;
   if (!document.body) return { pageLang: root.getAttribute("lang"), segments: [] };
-  const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
-  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-    const parent = node.parentElement;
-    const text = node.textContent ?? "";
-    if (!parent) continue;
-    if (text.trim() === "") {
-      // 空白だけのノードは、前の文章との区切りとして残す。隣り合うインライン要素の語がつながらないようにする。
-      if (!broken) runs[runs.length - 1]?.texts.push(" ");
-      continue;
+  // 閉じた shadow root を持ちうる部品。shadow root が見えない、定義済みのカスタム要素で、表示されているもの。
+  let closedHosts = 0;
+  /** 文章のノードを、開いた shadow root の中もたどって集める。shadow root の中は、ホストの位置で読む。 */
+  const walk = (start: Node): void => {
+    const walker = document.createTreeWalker(start, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT);
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      if (node instanceof Element) {
+        if (node.shadowRoot) {
+          broken = true;
+          walk(node.shadowRoot);
+          broken = true;
+        } else if (node.localName.includes("-") && customElements.get(node.localName) && shown(node)) {
+          closedHosts++;
+        }
+        continue;
+      }
+      const parent = node.parentElement;
+      const text = node.textContent ?? "";
+      if (!parent) continue;
+      if (text.trim() === "") {
+        // 空白だけのノードは、前の文章との区切りとして残す。隣り合うインライン要素の語がつながらないようにする。
+        if (!broken) runs[runs.length - 1]?.texts.push(" ");
+        continue;
+      }
+      if (skipped(parent)) {
+        broken = true;
+        continue;
+      }
+      if (!shown(parent)) continue;
+      const owner = langOwner(parent);
+      const part = owner && owner !== root ? owner : null;
+      const block = nearestBlock(parent);
+      const last = runs[runs.length - 1];
+      if (!broken && last && last.block === block && last.part === part) last.texts.push(text);
+      else runs.push({ block, part, texts: [text] });
+      broken = false;
     }
-    if (parent.closest(SKIP)) {
-      broken = true;
-      continue;
-    }
-    if (!shown(parent)) continue;
-    const owner = parent.closest("[lang]");
-    const part = owner && owner !== root ? owner : null;
-    const block = nearestBlock(parent);
-    const last = runs[runs.length - 1];
-    if (!broken && last && last.block === block && last.part === part) last.texts.push(text);
-    else runs.push({ block, part, texts: [text] });
-    broken = false;
-  }
+  };
+  walk(document.body);
   return {
     pageLang: root.getAttribute("lang"),
     segments: runs.map((run) => ({
-      selector: kikori.selector(run.block),
+      selector: kikori.selector(outermost(run.block)),
       text: run.texts.join("").replace(/\s+/g, " ").trim(),
-      ...(run.part ? { partLang: run.part.getAttribute("lang") ?? "", partSelector: kikori.selector(run.part) } : {}),
+      ...(run.part ? { partLang: run.part.getAttribute("lang") ?? "", partSelector: kikori.selector(outermost(run.part)) } : {}),
     })),
+    ...(closedHosts > 0 ? { closedHosts } : {}),
   };
 }

@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Positioned text in overflow: hidden boxes</title>
+<style>
+  body { font: 16px/1.2 Arial, sans-serif; margin: 0; }
+  main { padding-top: 120px; }
+  /* A fixed toast inside a static overflow: hidden wrapper. The wrapper is not in its containing block chain. */
+  .wrap { overflow: hidden; height: 42px; width: 400px; }
+  #toast { position: fixed; top: 0; left: 0; width: 380px; background: #fff; color: #000; }
+  /* An absolutely positioned box inside a static overflow: hidden wrapper. It escapes the wrapper too. */
+  .static-box { overflow: hidden; height: 42px; width: 400px; margin-bottom: 80px; }
+  #escape { position: absolute; width: 380px; }
+  /* The same box inside a positioned wrapper is clipped by it. */
+  .held { position: relative; overflow: hidden; height: 42px; width: 400px; margin-bottom: 80px; }
+  #held { position: absolute; top: 0; left: 0; width: 380px; }
+  /* A fixed box inside a transformed wrapper: the wrapper is its containing block and clips it. */
+  .transformed { transform: translateX(0); overflow: hidden; height: 42px; width: 400px; margin-bottom: 80px; }
+  #fixed-held { position: fixed; top: 0; left: 0; width: 380px; }
+</style>
+</head>
+<body>
+<div class="wrap"><div id="toast" role="status">Your settings were saved successfully and will apply the next time you sign in.</div></div>
+<main>
+  <h1>Settings</h1>
+  <div class="static-box"><div id="escape">The menu lists every place you can go from this page, sorted by name.</div></div>
+  <div class="held"><div id="held">The clipped note sits in a positioned box and loses its last line.</div></div>
+  <div class="transformed"><div id="fixed-held">The fixed note sits in a transformed box and loses its last line.</div></div>
+</main>
+</body>
+</html>

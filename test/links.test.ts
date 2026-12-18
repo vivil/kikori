@@ -101,9 +101,13 @@ test("決まった文言のリンクは、文脈が無いとき不適合にし�
       .sort();
   const both = ["2.4.4:fail", "2.4.9:fail"];
   const alone = ["2.4.9:fail"];
-  for (const selector of ["#bare-more", "#bare-click", "#bare-read", "#bare-details", "#spaced", "#role-link", "#present", "#split-link", "#heading-link", "#list-bare-link", "#nav-more", "#img-more", "#empty-alt"]) {
+  for (const selector of ["#bare-more", "#bare-click", "#bare-read", "#bare-details", "#spaced", "#role-link", "#present", "#split-link", "#list-bare-link", "#nav-more", "#img-more", "#empty-alt"]) {
     assert.deepEqual(kinds(selector), both, selector);
   }
+  // 見出しの範囲は、その見出しの区分の中に限る。後ろの区分にある文脈のないリンクは、この見出しの下に数えない。
+  // 見出しの下のリンクはこれだけなので、見出しとあわせて目的を示す達成方法 (H80) があり、2.4.4 は要確認にする。
+  assert.deepEqual(kinds("#heading-link"), ["2.4.4:review", "2.4.9:fail"]);
+  assert.equal(result.findings.find((finding) => finding.selector === "#heading-link" && finding.sc.id === "2.4.4")?.details?.heading, "Annual report");
   for (const selector of ["#para", "#sentence-link", "#other-sentence", "#list-link", "#table-more", "#described"]) {
     assert.deepEqual(kinds(selector), alone, selector);
   }

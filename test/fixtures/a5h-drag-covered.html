@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>A pressable area under a cover</title>
+<style>
+  #area { position: relative; width: 300px; height: 120px; background: #ddd; }
+  #cover { position: absolute; left: 0; top: 0; width: 300px; height: 120px; background: rgba(255, 255, 255, 0.01); }
+</style>
+</head>
+<body>
+<main>
+<h1>Covered</h1>
+<div style="position: relative">
+  <div id="area">Area</div>
+  <div id="cover"></div>
+</div>
+</main>
+<script>
+  // The area listens for the down event, but another element covers it, so it cannot be pressed.
+  document.getElementById("area").addEventListener("pointerdown", () => {});
+</script>
+</body>
+</html>

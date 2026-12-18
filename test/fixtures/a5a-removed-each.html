@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Ticker that renders again on focus</title>
+<style>a:focus { outline: 3px solid #000; }</style>
+</head>
+<body>
+<!-- Each ticker link is rendered again as soon as it gets focus, so the focused link is removed every time. Focus is not restored. -->
+<p><a href="#home">Home</a></p>
+<ul id="ticker"></ul>
+<p><a id="after" href="#after" style="outline: none;">After the ticker</a></p>
+<script>
+  const ticker = document.getElementById("ticker");
+  const render = () => {
+    ticker.innerHTML = ["News 1", "News 2", "News 3"].map((text, i) => '<li><a href="#n' + i + '">' + text + "</a></li>").join("");
+    for (const link of ticker.querySelectorAll("a")) link.addEventListener("focus", () => setTimeout(render, 0));
+  };
+  render();
+</script>
+</body>
+</html>

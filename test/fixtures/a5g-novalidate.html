@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Forms that show nothing</title></head>
+<body>
+<h1>Forms that show nothing</h1>
+<form id="nv" novalidate action="/nowhere" method="post">
+<p><label for="nv-name">Name</label> <input id="nv-name" name="name" required></p>
+<p><button id="nv-send">Send</button></p>
+</form>
+<form id="quiet" action="/nowhere" method="post">
+<p><label for="quiet-name">Nickname</label> <input id="quiet-name" name="nickname" required></p>
+<p><button id="quiet-send">Save</button></p>
+</form>
+<form id="fnv" action="/nowhere" method="post">
+<p><label for="fnv-name">Town</label> <input id="fnv-name" name="town" required></p>
+<p><button id="fnv-send" formnovalidate>Go</button></p>
+</form>
+<script>
+// novalidate: the button stops the submission and shows nothing.
+document.getElementById("nv-send").addEventListener("click", (event) => {
+  if (!document.getElementById("nv").checkValidity()) event.preventDefault();
+});
+// The page cancels the browser's invalid event, so no bubble is shown, and nothing else appears.
+document.getElementById("quiet").addEventListener("invalid", (event) => event.preventDefault(), true);
+// formnovalidate: the button stops the submission after checking the fields itself, and shows nothing.
+document.getElementById("fnv-send").addEventListener("click", (event) => {
+  if (!document.getElementById("fnv-name").checkValidity()) event.preventDefault();
+});
+</script>
+</body>
+</html>

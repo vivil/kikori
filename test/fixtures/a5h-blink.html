@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>A badge that blinks by itself</title>
+<style>
+  /* The badge shows and hides itself every 0.3 seconds, whatever the pointer does. Nothing here is shown on hover. */
+  #badge { display: inline-block; width: 12px; height: 12px; border-radius: 6px; background: #c00; animation: blink 600ms steps(1) infinite; }
+  @keyframes blink { 0% { visibility: visible; } 50% { visibility: hidden; } }
+  .tip { position: relative; }
+  .tip span { display: none; position: absolute; left: 0; top: 100%; width: 200px; padding: 4px; background: #000; color: #fff; }
+  .tip:hover span { display: block; }
+</style>
+</head>
+<body>
+<main>
+<h1>News</h1>
+<p>Live <span id="badge" aria-hidden="true"></span></p>
+<ul><li><a href="#l0">Link 0</a></li><li><a href="#l1">Link 1</a></li><li><a href="#l2">Link 2</a></li><li><a href="#l3">Link 3</a></li><li><a href="#l4">Link 4</a></li><li><a href="#l5">Link 5</a></li><li><a href="#l6">Link 6</a></li><li><a href="#l7">Link 7</a></li><li><a href="#l8">Link 8</a></li><li><a href="#l9">Link 9</a></li></ul>
+<p><button class="tip" type="button" aria-describedby="tip">Info<span id="tip" role="tooltip">More about this page</span></button></p>
+</main>
+</body>
+</html>

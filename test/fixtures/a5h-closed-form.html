@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>A field inside a closed component</title>
+</head>
+<body>
+<main>
+<h1>Search</h1>
+<x-closed-search></x-closed-search>
+</main>
+<script>
+  // The field lives in a closed shadow root, which the page cannot look into.
+  customElements.define("x-closed-search", class extends HTMLElement {
+    constructor() {
+      super();
+      this.attachShadow({ mode: "closed" }).innerHTML = '<label>Sort <select onchange="location.href=\'?sort=\' + this.value"><option>new</option><option>old</option></select></label>';
+    }
+  });
+</script>
+</body>
+</html>

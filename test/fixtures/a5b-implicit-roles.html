@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Controls with implicit roles</title>
+</head>
+<body>
+<table role="grid" aria-label="Calendar"><tr><td tabindex="0" id="cell">1</td><td tabindex="-1">2</td></tr></table>
+<x-btn tabindex="0" id="internals">Save</x-btn>
+<ul><li tabindex="0" id="item">List item with a handler</li></ul>
+<div tabindex="0" id="plain">Plain div with a handler</div>
+<script>
+customElements.define("x-btn", class extends HTMLElement {
+  constructor() {
+    super();
+    this.attachInternals().role = "button";
+  }
+});
+for (const el of [...document.querySelectorAll("td"), document.getElementById("internals"), document.getElementById("item"), document.getElementById("plain")]) {
+  el.addEventListener("click", () => {});
+  el.addEventListener("keydown", () => {});
+}
+</script>
+</body>
+</html>

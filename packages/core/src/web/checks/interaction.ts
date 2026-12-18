@@ -55,7 +55,6 @@ type BoundaryDoubt = "inactive" | "content" | "label" | "wrapper" | "ua-default"
 
 interface StaticReport {
   lowContrastControls: (ElementInfo & { ratio: number; boundary: string; background: string; doubts: BoundaryDoubt[] })[];
-  fastAnimations: (ElementInfo & { periodMs: number })[];
   hasFlashingMedia: boolean;
   liveRegions: number;
   statusCandidates: ElementInfo[];
@@ -65,6 +64,10 @@ interface StaticReport {
   formControls: number;
   /** role で作った、値を入力または選択する部品の数 (role="combobox" など) */
   customControls: number;
+  /** 開いた shadow root の中にある、入力欄と role で作った部品の数。値を変えて試さず、認知機能のテストも探さない。 */
+  shadowControls: number;
+  /** iframe と frame の数 (開いた shadow root の中も含む)。中の文書は調べない。 */
+  frames: number;
   /** draggable 属性が付いた要素のセレクタ */
   draggable: string[];
   /** パスワードの入力欄と、その入力を妨げる指定 */
@@ -263,6 +266,7 @@ export async function checkInteraction(options: InteractionOptions): Promise<Che
         luminanceSwing: flash.luminanceSwing,
         saturatedRed: flash.saturatedRed,
         ...(flash.reducedBy !== undefined ? { reducedBy: flash.reducedBy } : {}),
+        ...(flash.wholeViewport ? { wholeViewport: true } : {}),
       };
       findings.push({
         sc: SC.threeFlashes,
@@ -280,6 +284,12 @@ export async function checkInteraction(options: InteractionOptions): Promise<Che
                   `1 秒に ${flash.flashesPerSecond} 回の明滅が、${flash.areaPx} 平方ピクセルの範囲で起きています。要素が大きいので、画面のコマを縦横とも ${flash.reducedBy} 倍に縮めて測りました。縮めると細かい部分の明暗が平均されて精度が下がるため、不適合としては報告していません。面積と明るさの差を確認してください。`,
                   `An area of ${flash.areaPx} square pixels flashes ${flash.flashesPerSecond} times a second. The element is large, so its frames were measured reduced ${flash.reducedBy} times in each direction. Reducing averages out the light and dark of small details and lowers the precision, so this is not reported as a failure. Check the area and the difference in brightness.`,
                 )
+              : flash.verdict === "review" && flash.wholeViewport
+              ? // 影や outline、擬似要素のように要素の枠の外に描く明滅は、表示領域の全体を撮って測る。ほかの部分の変化も写りうるので、不適合とは言い切らない。
+                tr(
+                  `1 秒に ${flash.flashesPerSecond} 回の明滅が、${flash.areaPx} 平方ピクセルの範囲で起きています。この要素の明滅は枠の外 (影、輪郭線、擬似要素など) にも描かれるので、表示領域の全体を撮って測りました。ほかの部分の変化も写りうるため、不適合としては報告していません。明滅している範囲、面積、明るさの差を確認してください。`,
+                  `An area of ${flash.areaPx} square pixels flashes ${flash.flashesPerSecond} times a second. This element's flashing is also drawn outside its box (a shadow, an outline or a pseudo-element), so the whole viewport was captured to measure it. Other changes on screen may have been captured too, so this is not reported as a failure. Check what flashes, its area and the difference in brightness.`,
+                )
               : flash.verdict === "review"
               ? tr(
                   `1 秒に ${flash.flashesPerSecond} 回の明滅が、${flash.areaPx} 平方ピクセルの範囲で起きています。閾値のあたりなので、面積と明るさの差を確認してください。`,
@@ -292,18 +302,37 @@ export async function checkInteraction(options: InteractionOptions): Promise<Che
         details: measured,
       });
     }
-    // 測った要素は、上の結果に従う。数の上限で測らなかったものは、これまでどおり要確認にする。
-    const measuredSelectors = new Set(flashes.map((flash) => flash.selector));
-    const unmeasured = report.fastAnimations.filter((each) => !measuredSelectors.has(each.selector));
-    if (unmeasured.length > MAX_REPORTED) cutNote("2.3.1", "測っていない、色や透明度の速い繰り返し", "fast repeating changes of color or opacity that were not measured");
-    for (const animation of unmeasured.slice(0, MAX_REPORTED)) {
+    // 測る数の上限で測らなかった明滅は、閃光にあたるかが分からないので、要確認にする。
+    const skippedFlashes = measuredFlashes?.skipped ?? [];
+    if (skippedFlashes.length > 0) {
+      notes.push(
+        tr(
+          `2.3.1: 測る数の上限 (${flashes.length} 個) を超えた ${skippedFlashes.length} 個の明滅は、測っていません。明滅しうる面積の広いものから測りました。測っていないものは要確認にし、2.3.1 は確かめたことにしていません。`,
+          `2.3.1: ${skippedFlashes.length} flashing elements beyond the limit of ${flashes.length} measured were not measured. The ones that may flash over the largest areas were measured first. Those not measured are review items, and 2.3.1 is not counted as checked.`,
+        ),
+      );
+    }
+    if (skippedFlashes.length > MAX_REPORTED) cutNote("2.3.1", "測っていない、色や透明度の繰り返し", "repeating changes of color or opacity that were not measured");
+    for (const each of skippedFlashes.slice(0, MAX_REPORTED)) {
       findings.push({
         sc: SC.threeFlashes,
         severity: "review",
-        selector: animation.selector,
-        message: tr(`色や透明度が ${Math.round(animation.periodMs)} ミリ秒の周期で繰り返し変わります。1 秒に 3 回を超える閃光にあたらないか、面積と明るさの差を確認してください。`, `Color or opacity changes repeatedly every ${Math.round(animation.periodMs)} ms. Check its area and brightness difference to make sure it is not a flash occurring more than three times a second.`),
-        details: { periodMs: Math.round(animation.periodMs) },
+        selector: each.selector,
+        message: tr(
+          `色や透明度が ${Math.round(each.cycleMs)} ミリ秒の周期で繰り返し変わりますが、測る数の上限を超えたので測っていません。1 秒に 3 回を超える閃光にあたらないか、面積と明るさの差を確認してください。`,
+          `Color or opacity changes repeatedly every ${Math.round(each.cycleMs)} ms, but it was not measured because the limit on measured elements was reached. Check its area and brightness difference to make sure it is not a flash occurring more than three times a second.`,
+        ),
+        details: { cycleMs: Math.round(each.cycleMs), measured: false },
       });
+    }
+    const declaredUnmeasured = measuredFlashes === null || measuredFlashes.declaredFailed;
+    if (declaredUnmeasured) {
+      notes.push(
+        tr(
+          "2.3.1: 宣言されたアニメーションの明滅を測る途中で失敗したため、CSS などで宣言された明滅は測っていません。そのため、2.3.1 は確かめたことにしていません。",
+          "2.3.1: Measuring declared animations failed partway, so flashing declared in CSS and the like was not measured. So 2.3.1 is not counted as checked.",
+        ),
+      );
     }
     if (sampledFlash && sampledFlash.verdict !== "below") {
       const failed = sampledFlash.verdict === "fail";
@@ -331,10 +360,44 @@ export async function checkInteraction(options: InteractionOptions): Promise<Che
     // https://www.w3.org/WAI/WCAG22/Understanding/three-flashes-or-below-threshold.html
     const scriptsUnmeasured = report.hasScripts && sampledFlash === null;
     if (report.hasFlashingMedia) needsJudgment.push("2.3.1");
-    else if (!scriptsUnmeasured) checked.push("2.3.1");
+    else if (!scriptsUnmeasured && !declaredUnmeasured && skippedFlashes.length === 0) checked.push("2.3.1");
 
-    if (!report.hasScriptsOrForms) {
-      inapplicable.push("4.1.3");
+    // フォームは、iframe や frame の中、閉じた shadow root の中にもありうる。その中は調べないので、フォームの達成基準を該当しないとは言わない。
+    // 開いた shadow root の中の欄は数えるが、値を変えて試さず、認知機能のテストも探さないので、確かめたとも言わない。
+    const closedRoots = await hasClosedShadowRoots(page);
+    const formsUnseen = report.frames > 0 || closedRoots !== false;
+    if (report.frames > 0) {
+      notes.push(
+        tr(
+          "iframe や frame の中の文書は調べていないので、その中のフォームも調べていません。そのため、3.2.2、3.3.8、3.3.9、4.1.3 は、該当しないとも、確かめたとも言っていません。",
+          "Documents inside iframes and frames were not examined, so forms inside them were not looked at either. So 3.2.2, 3.3.8, 3.3.9 and 4.1.3 are neither reported as not applicable nor counted as checked.",
+        ),
+      );
+    }
+    if (closedRoots !== false) {
+      notes.push(
+        closedRoots
+          ? tr(
+              "ページには閉じた shadow root があり、その中に入力欄があるかは確かめられません。そのため、3.2.2、3.3.8、3.3.9、4.1.3 は、該当しないとも、確かめたとも言っていません。",
+              "The page has closed shadow roots, and whether they hold form fields cannot be checked. So 3.2.2, 3.3.8, 3.3.9 and 4.1.3 are neither reported as not applicable nor counted as checked.",
+            )
+          : tr(
+              "閉じた shadow root があるかを確かめられませんでした。そのため、3.2.2、3.3.8、3.3.9、4.1.3 は、該当しないとも、確かめたとも言っていません。",
+              "Whether the page has closed shadow roots could not be checked. So 3.2.2, 3.3.8, 3.3.9 and 4.1.3 are neither reported as not applicable nor counted as checked.",
+            ),
+      );
+    }
+    if (report.shadowControls > 0) {
+      notes.push(
+        tr(
+          `開いた shadow root の中にある入力欄 ${report.shadowControls} 個は、値を変えて試しておらず、その近くで認知機能のテストも探していません。そのため、3.2.2、3.3.8、3.3.9 は確かめたことにしていません。`,
+          `${report.shadowControls} form fields inside open shadow roots were not tried by changing their value, and no cognitive function test was looked for near them. So 3.2.2, 3.3.8 and 3.3.9 are not counted as checked.`,
+        ),
+      );
+    }
+
+    if (!report.hasScriptsOrForms && report.shadowControls === 0) {
+      if (!formsUnseen) inapplicable.push("4.1.3");
     } else {
       if (report.statusCandidates.length > MAX_REPORTED) cutNote("4.1.3", "ステータスメッセージの領域に見える要素", "elements that look like regions for status messages");
       for (const candidate of report.statusCandidates.slice(0, MAX_REPORTED)) {
@@ -346,7 +409,7 @@ export async function checkInteraction(options: InteractionOptions): Promise<Che
           details: { text: candidate.text },
         });
       }
-      needsJudgment.push("4.1.3");
+      if (!formsUnseen) needsJudgment.push("4.1.3");
     }
 
     // --- イベントリスナーから分かること: ジェスチャ、押した時点での実行、動きによる起動 ---
@@ -379,7 +442,20 @@ export async function checkInteraction(options: InteractionOptions): Promise<Che
       const followsPointer = direct.some((l) => l.type === "pointermove" || l.type === "pointerup");
       const pressed = [...group(["pointerdown"]).keys()].filter((selector) => selector !== "document" && selector !== "window" && !report251.has(selector));
       if (followsPointer && pressed.length > 0) {
-        const gestures = await page.evaluate(findPointerGestures, pressed.slice(0, MAX_GESTURE_CANDIDATES)).catch(() => []);
+        const probed = await installFinder(page)
+          .then(() => page.evaluate(findPointerGestures, pressed.slice(0, MAX_GESTURE_CANDIDATES)))
+          .catch(() => null);
+        const gestures = probed?.gestures ?? [];
+        if (probed === null) {
+          notes.push(tr("2.5.1: pointer のイベントでスクロールや拡大を止めている要素は、探す途中で失敗したため、探していません。", "2.5.1: Looking for elements that listen for pointer events and stop scrolling or zooming failed, so they were not looked for."));
+        } else if (probed.unresolved > 0) {
+          notes.push(
+            tr(
+              `2.5.1: pointerdown を受け取る要素のうち ${probed.unresolved} 個は、見つけ直せなかったので、スクロールや拡大を止めているかを確かめていません。`,
+              `2.5.1: ${probed.unresolved} elements that listen for pointerdown could not be found again, so whether they stop scrolling or zooming was not checked.`,
+            ),
+          );
+        }
         if (pressed.length > MAX_GESTURE_CANDIDATES) {
           notes.push(tr(`2.5.1: pointerdown を受け取る要素は、先頭の ${MAX_GESTURE_CANDIDATES} 個だけを、ジェスチャの候補として調べました。`, `2.5.1: Only the first ${MAX_GESTURE_CANDIDATES} elements that listen for pointerdown were looked at as gesture candidates.`));
         }
@@ -427,13 +503,25 @@ export async function checkInteraction(options: InteractionOptions): Promise<Che
           details: { events: types },
         });
       }
-      checked.push("2.5.4");
-      if (listenerReport.delegated && !listenerReport.resolved) {
-        // 全種類のイベントを 1 か所で受ける作りで、個々の要素の処理も読み取れなかった。
-        needsJudgment.push("2.5.1", "2.5.2");
-        notes.push(tr("フレームワークがイベントをまとめて受け取っているため、2.5.1 と 2.5.2 はリスナーの有無から判断できません。ソースコードで touchmove や pointerdown の扱いを確認してください。", "A framework receives events in one place, so 2.5.1 and 2.5.2 cannot be decided from the listeners. Check how touchmove and pointerdown are handled in the source code."));
+      if (listenerReport.truncated) {
+        // 処理が多すぎて、上限で読むのをやめた。読まなかった処理の要素は、報告も、押したまま動かす試しもしていない。
+        draggingExamined = false;
+        needsJudgment.push("2.5.1", "2.5.2", "2.5.4");
+        notes.push(
+          tr(
+            "イベントの処理が多すぎて、すべては読んでいません。読まなかった処理を持つ要素は、2.5.1、2.5.2、2.5.4 の指摘にも、押したまま動かす試しにも入っていません。そのため、2.5.1、2.5.2、2.5.4、2.5.7 は確かめたことにしていません。",
+            "The page has too many event handlers for all of them to be read. Elements whose handlers were not read are neither reported for 2.5.1, 2.5.2 and 2.5.4 nor pressed and moved. So 2.5.1, 2.5.2, 2.5.4 and 2.5.7 are not counted as checked.",
+          ),
+        );
       } else {
-        checked.push("2.5.1", "2.5.2");
+        checked.push("2.5.4");
+        if (listenerReport.delegated && !listenerReport.resolved) {
+          // 全種類のイベントを 1 か所で受ける作りで、個々の要素の処理も読み取れなかった。
+          needsJudgment.push("2.5.1", "2.5.2");
+          notes.push(tr("フレームワークがイベントをまとめて受け取っているため、2.5.1 と 2.5.2 はリスナーの有無から判断できません。ソースコードで touchmove や pointerdown の扱いを確認してください。", "A framework receives events in one place, so 2.5.1 and 2.5.2 cannot be decided from the listeners. Check how touchmove and pointerdown are handled in the source code."));
+        } else {
+          checked.push("2.5.1", "2.5.2");
+        }
       }
     }
 
@@ -452,14 +540,25 @@ export async function checkInteraction(options: InteractionOptions): Promise<Che
       );
     }
     // パスワードの欄に、取り消せる paste イベントを送る。ページの処理が動くので、WebSocket を閉じたあとで送る。
-    const pasteBlocked = await page.evaluate(probePaste, report.passwordFields.map((field) => field.selector)).catch(() => report.passwordFields.map(() => false));
+    const pasteBlocked = await installFinder(page)
+      .then(() => page.evaluate(probePaste, report.passwordFields.map((field) => field.selector)))
+      .catch(() => report.passwordFields.map(() => null));
     report.passwordFields.forEach((field, index) => (field.pasteBlocked = pasteBlocked[index] ?? false));
+    const pasteUntried = pasteBlocked.filter((each) => each === null).length;
+    if (pasteUntried > 0) {
+      notes.push(
+        tr(
+          `3.3.8: パスワードの欄のうち ${pasteUntried} 個は、見つけ直せなかったので、貼り付けを取り消すかを試していません。`,
+          `3.3.8: ${pasteUntried} password fields could not be found again, so whether they cancel paste was not tried.`,
+        ),
+      );
+    }
 
     // --- 3.3.8 / 3.3.9: 認証で、覚える・書き写す・解くことを強いていないか ---
     // パスワードの欄も CAPTCHA も、入力を受け付ける部品もなければ、認証の手順はない。
     // 部品があれば、確認コードや秘密の質問のように、パスワードを使わない認証がありうるので、該当しないとは言わない。
     if (report.passwordFields.length === 0 && report.cognitiveTests.length === 0) {
-      if (report.formControls === 0 && report.customControls === 0) inapplicable.push("3.3.8", "3.3.9");
+      if (report.formControls === 0 && report.customControls === 0 && report.shadowControls === 0 && !formsUnseen) inapplicable.push("3.3.8", "3.3.9");
     } else {
       for (const field of report.passwordFields) {
         if (field.pasteBlocked) {
@@ -501,11 +600,12 @@ export async function checkInteraction(options: InteractionOptions): Promise<Che
           });
         }
       }
-      checked.push("3.3.8", "3.3.9");
+      if (report.shadowControls === 0 && !formsUnseen) checked.push("3.3.8", "3.3.9");
     }
 
     // --- 2.1.4: 文字キーだけで動くショートカットがないか ---
-    const reacted = await tryOut("文字キー", "character keys", () => probeCharacterKeys(page, navigations));
+    const keyWatch = { dom: true };
+    const reacted = await tryOut("文字キー", "character keys", () => probeCharacterKeys(page, navigations, PROBE_KEYS, keyWatch));
     if (reacted && reacted.length > 0) {
       findings.push({
         sc: SC.characterKeyShortcuts,
@@ -515,7 +615,17 @@ export async function checkInteraction(options: InteractionOptions): Promise<Che
         details: { keys: reacted },
       });
     }
-    if (reacted) checked.push("2.1.4");
+    if (reacted && keyWatch.dom) checked.push("2.1.4");
+    else if (reacted) {
+      // DOM の変化を見張れなかったので、URL、スクロール、フォーカス、移動しか比べていない。内容を開くだけのショートカットは見えない。
+      needsJudgment.push("2.1.4");
+      notes.push(
+        tr(
+          "2.1.4: ページがひとりでに書き換わり続けているので、文字キーを押したあとの DOM の変化は見ていません。URL、スクロール、フォーカス、移動だけを比べたので、内容を開くだけのショートカットは見つけられません。そのため、2.1.4 は確かめたことにしていません。",
+          "2.1.4: The page keeps rewriting itself, so changes to the DOM after each character key were not watched. Only the URL, scrolling, focus and navigation were compared, so a shortcut that only shows content cannot be found. So 2.1.4 is not counted as checked.",
+        ),
+      );
+    }
     // 試すのは、英字、数字、? と / だけ。ショートカットはスクリプトが作るので、スクリプトのないページには補足を付けない。
     if (report.hasScripts) gaps.push(...unexamined("extra-reviews", ["2.1.4"], "記号のキーだけで動くショートカットは、試していません。", "Shortcuts on symbol keys alone were not tried."));
     // 操作で始まる動きは CSS だけでも作れるので、ページの作りでは絞らない。
@@ -525,9 +635,9 @@ export async function checkInteraction(options: InteractionOptions): Promise<Che
     const hover = await tryOut("ホバー", "hover", () => probeHover(page));
     if (hover) {
       findings.push(...hover.findings);
-      // 上限で試さなかった内容が残るときは、確かめたことにしない。
-      if (hover.skipped === 0) checked.push("1.4.13");
-      else {
+      // 上限で試さなかった内容や部品、shadow root の中で試さなかった部品が残るときは、確かめたことにしない。
+      if (hover.skipped === 0 && !hover.truncated && hover.inShadowRoots === 0) checked.push("1.4.13");
+      if (hover.skipped > 0) {
         notes.push(
           tr(
             `ホバーで現れる内容が ${hover.found} 個見つかり、先頭の ${MAX_HOVER_CONTENTS} 個だけを試しました。残りの ${hover.skipped} 個は、ポインタを載せても消えないか、消せるか、キーボードのフォーカスでも現れるかを試していません。そのため、1.4.13 は確かめたことにしていません。`,
@@ -536,19 +646,34 @@ export async function checkInteraction(options: InteractionOptions): Promise<Che
         );
       }
     }
-    if (hover?.truncated) notes.push(tr(`ホバーを試したのは先頭の ${MAX_HOVER_TARGETS} 個の要素だけです。`, `Hover was tried on the first ${MAX_HOVER_TARGETS} elements only.`));
+    if (hover?.truncated) {
+      notes.push(
+        tr(
+          `ホバーを試したのは先頭の ${MAX_HOVER_TARGETS} 個の要素だけです。残りの要素で現れる内容は試していないので、1.4.13 は確かめたことにしていません。`,
+          `Hover was tried on the first ${MAX_HOVER_TARGETS} elements only. Content shown by the other elements was not tried, so 1.4.13 is not counted as checked.`,
+        ),
+      );
+    }
+    if (hover && hover.inShadowRoots > 0) {
+      notes.push(
+        tr(
+          `開いた shadow root の中の部品 ${hover.inShadowRoots} 個には、ホバーを試していません。そのため、1.4.13 は確かめたことにしていません。`,
+          `Hover was not tried on ${hover.inShadowRoots} controls inside open shadow roots. So 1.4.13 is not counted as checked.`,
+        ),
+      );
+    }
 
     // --- 3.2.2: 入力欄の値を変えただけで、画面が移動しないか ---
     if (report.formControls === 0) {
       // role で作った部品は値を変えて試していないので、該当しないとは言わず、確かめていないままにする。
-      if (report.customControls === 0) inapplicable.push("3.2.2");
+      if (report.customControls === 0 && report.shadowControls === 0 && !formsUnseen) inapplicable.push("3.2.2");
     } else {
       const probed = await tryOut("入力欄", "form fields", () => probeInputs(page, hold, () => popups));
       if (probed) {
         findings.push(...probed.findings);
         notes.push(...probed.notes);
         // 途中で打ち切ったときは、試していない欄が残るので、確かめたことにしない。
-        if (probed.complete) checked.push("3.2.2");
+        if (probed.complete && report.shadowControls === 0 && !formsUnseen) checked.push("3.2.2");
       }
     }
 
@@ -558,7 +683,16 @@ export async function checkInteraction(options: InteractionOptions): Promise<Che
       try {
         const probed = await probeDragging(page, dragCandidates);
         dragTargets.push(...probed.found);
-        if (probed.truncated) notes.push(tr(`押したまま動かして試したのは、先頭の ${MAX_DRAG_TARGETS} 個の要素だけです。`, `Pressing and moving was tried on the first ${MAX_DRAG_TARGETS} elements only.`));
+        // 上限で試さなかった候補や、押せなかった候補が残るときは、ドラッグで操作する要素を見落としうるので、確かめたことにしない。
+        if (probed.truncated || probed.unexamined > 0) draggingExamined = false;
+        if (probed.truncated) {
+          notes.push(
+            tr(
+              `押したまま動かして試したのは、先頭の ${MAX_DRAG_TARGETS} 個の要素だけです。残りは試していないので、2.5.7 は確かめたことにしていません。`,
+              `Pressing and moving was tried on the first ${MAX_DRAG_TARGETS} elements only. The rest were not tried, so 2.5.7 is not counted as checked.`,
+            ),
+          );
+        }
         if (probed.controls > 0) {
           notes.push(
             tr(
@@ -570,8 +704,8 @@ export async function checkInteraction(options: InteractionOptions): Promise<Che
         if (probed.unexamined > 0) {
           notes.push(
             tr(
-              `押したときの処理を持つ要素のうち ${probed.unexamined} 個は、別の要素に隠れているなどで押せなかったので、ドラッグで操作するかを確かめていません。`,
-              `${probed.unexamined} elements that listen for the down event could not be pressed, for example because another element covers them, so whether they are operated by dragging was not checked.`,
+              `押したときの処理を持つ要素のうち ${probed.unexamined} 個は、別の要素に隠れているなどで押せなかったので、ドラッグで操作するかを確かめていません。そのため、2.5.7 は確かめたことにしていません。`,
+              `${probed.unexamined} elements that listen for the down event could not be pressed, for example because another element covers them, so whether they are operated by dragging was not checked. So 2.5.7 is not counted as checked.`,
             ),
           );
         }
@@ -705,25 +839,85 @@ export async function closeSocketsBeforeActing(page: Page, freeze: boolean): Pro
 }
 
 /**
+ * ページに、作成者が作った閉じた shadow root があるかを返す。確かめられなかったときは null を返す。
+ * 閉じた shadow root は、ページの中からは見えないので、Chromium のデバッグ用プロトコルで、shadow root を含めた文書の木を読む。
+ * ブラウザが作る shadow root (video の操作部品など) は数えない。
+ */
+async function hasClosedShadowRoots(page: Page): Promise<boolean | null> {
+  type DomNode = { children?: DomNode[]; shadowRoots?: (DomNode & { shadowRootType?: string })[] };
+  const cdp = await page.context().newCDPSession(page).catch(() => null);
+  if (!cdp) return null;
+  try {
+    const { root } = (await cdp.send("DOM.getDocument", { depth: -1, pierce: true })) as { root: DomNode };
+    const closedIn = (node: DomNode): boolean =>
+      (node.shadowRoots ?? []).some((shadow) => shadow.shadowRootType === "closed" || (shadow.shadowRootType !== "user-agent" && closedIn(shadow))) || (node.children ?? []).some(closedIn);
+    return closedIn(root);
+  } catch {
+    return null;
+  } finally {
+    await cdp.detach().catch(() => undefined);
+  }
+}
+
+declare global {
+  interface Window {
+    /** installFinder が置く。セレクタを、開いた shadow root もたどって要素に戻す。 */
+    __kikoriFind?: (selector: string) => Element | null;
+  }
+}
+
+/**
+ * ページに、セレクタを要素に戻す関数 (window.__kikoriFind) を置く。セレクタを要素に戻す処理を呼ぶ前に、そのたびに呼ぶ。
+ * ページを開き直すと消えるため。
+ * selector() は、shadow root の中の要素を、ホストを指すセレクタから順に、木ごとのセレクタを " >> " でつないで表す。
+ * " >> " は CSS のセレクタとしては正しくないので、document.querySelector では解決できない。そこで、木ごとに、
+ * その木の中で selector() が同じ文字列になる要素を探す。閉じた shadow root の中や、消えた要素は null になる。
+ */
+async function installFinder(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    if (window.__kikoriFind) return;
+    window.__kikoriFind = (selector: string): Element | null => {
+      const parts = selector.split(" >> ");
+      try {
+        if (parts.length === 1) return document.querySelector(selector);
+        let found: Element | null = null;
+        for (let i = 0; i < parts.length; i++) {
+          const scope: Document | ShadowRoot | null = found ? found.shadowRoot : document;
+          if (!scope) return null;
+          const want = parts.slice(0, i + 1).join(" >> ");
+          found = Array.from(scope.querySelectorAll(parts[i]!)).find((m) => window.__kikori.selector(m) === want) ?? null;
+          if (!found) return null;
+        }
+        return found;
+      } catch {
+        return null;
+      }
+    };
+  });
+}
+
+/**
  * ブラウザ側で実行する。パスワードの欄に取り消せる paste イベントを送り、取り消されたかを欄ごとに返す。値は変わらない。
  * 取り消しても、処理が自分で値を入れることがあるので、貼り付けができないとまでは言えない。
+ * 欄を見つけられなかったときは null を返す。installFinder を先に呼んでおく。
  */
-function probePaste(selectors: string[]): boolean[] {
+function probePaste(selectors: string[]): (boolean | null)[] {
   return selectors.map((selector) => {
-    let el: Element | null = null;
-    try {
-      el = document.querySelector(selector);
-    } catch {
-      return false;
-    }
-    return el !== null && !el.dispatchEvent(new ClipboardEvent("paste", { bubbles: true, cancelable: true }));
+    const el = window.__kikoriFind!(selector);
+    if (!el) return null;
+    return !el.dispatchEvent(new ClipboardEvent("paste", { bubbles: true, cancelable: true }));
   });
 }
 
 /** キーを押した処理が受けるイベント */
 const KEY_EVENTS = new Set(["keydown", "keypress", "keyup", "input"]);
 
-export async function probeCharacterKeys(page: Page, navigations: NavigationAttempt[], keys: readonly string[] = PROBE_KEYS): Promise<string[]> {
+/**
+ * 文字キーを 1 つずつ押し、画面が変化したキーを返す。
+ * watch を渡すと、DOM の変化を見張れたかを watch.dom に書く。ページがひとりでに書き換わり続けるときは見張らないので false になり、
+ * そのときは、内容を開くだけのショートカットは見えない。
+ */
+export async function probeCharacterKeys(page: Page, navigations: NavigationAttempt[], keys: readonly string[] = PROBE_KEYS, watch?: { dom: boolean }): Promise<string[]> {
   // キーの処理の中で始まった移動だけを、キーへの反応に数える。タイマーで始まった移動が、押した直後にたまたま重なることがあるため。
   // 要求の段階で止めた移動は、何の処理が始めたのかが分からないので、これまでどおり数える。
   const moves = (): number => navigations.filter((each) => each.held === "request" || (each.trigger !== null && KEY_EVENTS.has(each.trigger))).length;
@@ -750,6 +944,7 @@ export async function probeCharacterKeys(page: Page, navigations: NavigationAtte
     }
     (window as unknown as { __kikoriKeys: typeof state }).__kikoriKeys = state;
   }, idle === 0);
+  if (watch) watch.dom = idle === 0;
 
   const snapshot = (): Promise<string> =>
     page.evaluate(() => {
@@ -792,17 +987,18 @@ export async function probeCharacterKeys(page: Page, navigations: NavigationAtte
  * ブラウザ側で実行する。pointerdown を受け取る要素のうち、touch-action でスクロールや拡大を止めているものと、近くのボタンの名前を返す。
  * 近くとは、要素を含むいちばん内側の区画 (section、article、li など)。区画がなければ、親の親の範囲。ボタンや入力欄そのものは、押して実行する部品なので除く。
  */
-function findPointerGestures(selectors: string[]): { selector: string; touchAction: string; controls: string[] }[] {
+function findPointerGestures(selectors: string[]): { gestures: { selector: string; touchAction: string; controls: string[] }[]; unresolved: number } {
   const kikori = window.__kikori;
   const result: { selector: string; touchAction: string; controls: string[] }[] = [];
+  /** 見つけ直せなかった要素の数。ジェスチャの候補かどうかを確かめていない。 */
+  let unresolved = 0;
   for (const selector of selectors) {
-    let el: Element | null = null;
-    try {
-      el = document.querySelector(selector);
-    } catch {
+    const el = window.__kikoriFind!(selector);
+    if (!el) {
+      unresolved++;
       continue;
     }
-    if (!el || !kikori.isVisible(el) || el.matches("button, input, select, textarea, a[href], [role='button'], [role='slider']")) continue;
+    if (!kikori.isVisible(el) || el.matches("button, input, select, textarea, a[href], [role='button'], [role='slider']")) continue;
     const touchAction = getComputedStyle(el).touchAction;
     if (!/^(none|pan-x|pan-y|pinch-zoom)$/.test(touchAction)) continue;
     // 近くの範囲は、要素を含むいちばん内側の区画。区画がなければ、親の親までにする。ページ全体のボタンを拾わないため。
@@ -818,9 +1014,17 @@ function findPointerGestures(selectors: string[]): { selector: string; touchActi
     ].slice(0, 6);
     result.push({ selector, touchAction, controls });
   }
-  return result;
+  return { gestures: result, unresolved };
 }
 
+/** ホバーで現れたのかを確かめるときに、見え方を確かめる間隔 (ミリ秒) */
+const HOVER_POLL_MS = 50;
+/** ポインタを外してから、内容が消えるのを待つ時間。消えるまでに少し間を置くツールチップがある。 */
+const HOVER_LEAVE_MS = 1000;
+/** ポインタを外したまま、内容が現れないことを見張る時間 */
+const HOVER_AWAY_MS = 500;
+/** ポインタを載せ直してから、内容が現れるのを待つ時間 */
+const HOVER_SHOW_MS = 500;
 /** ホバーで現れた内容を、ポインタを載せたまま見張る時間 */
 const HOVER_PERSIST_MS = 3000;
 const HOVER_PERSIST_STEP_MS = 500;
@@ -848,12 +1052,7 @@ async function reachedByFocus(page: Page, index: number, contentSelector: string
     ([i, selector, controls]) => {
       const store = (window as unknown as { __kikoriHover: { targets: Element[] } }).__kikoriHover;
       const trigger = store.targets[i];
-      let content: Element | null = null;
-      try {
-        content = document.querySelector(selector);
-      } catch {
-        return null;
-      }
+      const content = window.__kikoriFind!(selector);
       if (!trigger || !content) return null;
       if (trigger.hasAttribute("aria-expanded") || trigger.hasAttribute("aria-haspopup") || !trigger.matches("a[href], [tabindex]")) return null;
       const found = [...content.querySelectorAll(controls)].filter((el) => !trigger.contains(el) && window.__kikori.isVisible(el));
@@ -869,12 +1068,8 @@ async function reachedByFocus(page: Page, index: number, contentSelector: string
   await page.waitForTimeout(150);
   const visible = (): Promise<boolean> =>
     page.evaluate((selector) => {
-      try {
-        const el = document.querySelector(selector);
-        return el !== null && window.__kikori.isVisible(el);
-      } catch {
-        return false;
-      }
+      const el = window.__kikoriFind!(selector);
+      return el !== null && window.__kikori.isVisible(el);
     }, contentSelector);
   // ポインタを外しても残る内容は、ホバーだけで出ているのではない。
   if (await visible()) return null;
@@ -889,17 +1084,31 @@ async function reachedByFocus(page: Page, index: number, contentSelector: string
   return { shown, ...inside };
 }
 
-async function probeHover(page: Page): Promise<{ findings: Finding[]; found: number; skipped: number; truncated: boolean }> {
+async function probeHover(page: Page): Promise<{ findings: Finding[]; found: number; skipped: number; truncated: boolean; inShadowRoots: number }> {
   const findings: Finding[] = [];
+  // 現れた内容は、セレクタで見つけ直す。shadow root の中の内容も見つけられるよう、先に置く。
+  await installFinder(page);
   const total = await page.evaluate((max) => {
     const kikori = window.__kikori;
     const PRIORITY = "[aria-describedby], [aria-haspopup], [data-tooltip], [data-tip], [data-bs-toggle], [data-tippy-content]";
     const OTHERS = "a[href], button, [role='button'], [role='menuitem'], summary, [tabindex]:not([tabindex='-1'])";
     const targets = [...new Set([...document.querySelectorAll(PRIORITY), ...document.querySelectorAll(OTHERS)])].filter((el) => kikori.isVisible(el));
     const picked = targets.slice(0, max);
+    // 開いた shadow root の中の部品は、ホバーを試さない。現れた内容を探すのが light DOM だけなので。数だけを返す。
+    let inShadowRoots = 0;
+    const walk = (root: ParentNode): void => {
+      for (const el of root.querySelectorAll("*")) {
+        if (!el.shadowRoot) continue;
+        inShadowRoots += [...el.shadowRoot.querySelectorAll(`${PRIORITY}, ${OTHERS}`)].filter((each) => kikori.isVisible(each)).length;
+        walk(el.shadowRoot);
+      }
+    };
+    walk(document);
     const store = {
       targets: picked,
       baseline: new Set<Element>(),
+      /** ポインタと関係なく見え方が変わると確かめた要素。ホバーで現れた内容の候補から外す。 */
+      ignored: new Set<Element>(),
       visibleNow(): Set<Element> {
         const set = new Set<Element>();
         for (const el of document.body.querySelectorAll("*")) if (kikori.isVisible(el)) set.add(el);
@@ -913,7 +1122,7 @@ async function probeHover(page: Page): Promise<{ findings: Finding[]; found: num
       appeared(trigger: Element | undefined): Element | null {
         const candidates: Element[] = [];
         for (const el of store.visibleNow()) {
-          if (store.baseline.has(el) || candidates.some((outer) => outer.contains(el))) continue;
+          if (store.baseline.has(el) || [...store.ignored].some((own) => own.contains(el)) || candidates.some((outer) => outer.contains(el))) continue;
           const rect = el.getBoundingClientRect();
           if (rect.width >= 4 && rect.height >= 4) candidates.push(el);
         }
@@ -985,13 +1194,7 @@ async function probeHover(page: Page): Promise<{ findings: Finding[]; found: num
       plan(i: number, start: { x: number; y: number }, selector: string): { target: { x: number; y: number } | null; declines: boolean; gap: number; paths: { kind: string; points: { x: number; y: number }[] }[] } {
         const none = { target: null, declines: false, gap: 0, paths: [] };
         const trigger = store.targets[i];
-        if (!store.content?.isConnected) {
-          try {
-            store.content = document.querySelector(selector);
-          } catch {
-            store.content = null;
-          }
-        }
+        if (!store.content?.isConnected) store.content = window.__kikoriFind!(selector);
         const content = store.content;
         if (!trigger || !content || !content.isConnected) return none;
         const c = store.onScreen(content);
@@ -1035,7 +1238,7 @@ async function probeHover(page: Page): Promise<{ findings: Finding[]; found: num
       },
     };
     (window as unknown as { __kikoriHover: typeof store }).__kikoriHover = store;
-    return { picked: picked.length, all: targets.length };
+    return { picked: picked.length, all: targets.length, inShadowRoots };
   }, MAX_HOVER_TARGETS);
 
   type Point = { x: number; y: number };
@@ -1072,12 +1275,8 @@ async function probeHover(page: Page): Promise<{ findings: Finding[]; found: num
   };
   const stillVisible = (selector: string): Promise<boolean> =>
     page.evaluate((sel) => {
-      try {
-        const el = document.querySelector(sel);
-        return el !== null && window.__kikori.isVisible(el);
-      } catch {
-        return false;
-      }
+      const el = window.__kikoriFind!(sel);
+      return el !== null && window.__kikori.isVisible(el);
     }, selector);
 
   /**
@@ -1093,6 +1292,36 @@ async function probeHover(page: Page): Promise<{ findings: Finding[]; found: num
       },
       [index, setBaseline] as const,
     );
+
+  /** 内容が見えているかを、消えるか現れるまで、または ms ミリ秒たつまで、短い間隔で確かめる。最後に見た状態を返す。 */
+  const pollVisible = async (selector: string, want: boolean, ms: number): Promise<boolean> => {
+    let seen = await stillVisible(selector);
+    for (let waited = 0; seen !== want && waited < ms; waited += HOVER_POLL_MS) {
+      await page.waitForTimeout(HOVER_POLL_MS);
+      seen = await stillVisible(selector);
+    }
+    return seen;
+  };
+  /**
+   * 部品にポインタを載せた直後に見えるようになった内容が、ホバーで現れたのかを確かめる。ポインタを外すと消え、外したままでは
+   * 現れず、載せ直すと現れることを、2 回確かめる。外したまま現れたり、載せ直しても現れなかったりすれば、ポインタと関係なく
+   * 見え方が変わる要素なので、false を返す。ポインタを外しても消えない内容は、ホバーで開いて残る内容かもしれないので、true を返す。
+   * true のときは、ポインタを部品に載せ、内容が見えている状態で返る。
+   */
+  const causedByHover = async (point: Point, selector: string): Promise<boolean> => {
+    for (let round = 0; round < 2; round++) {
+      await page.mouse.move(0, 0);
+      if (await pollVisible(selector, false, HOVER_LEAVE_MS)) {
+        if (round > 0) return false;
+        await page.mouse.move(point.x, point.y);
+        return pollVisible(selector, true, HOVER_SHOW_MS);
+      }
+      if (await pollVisible(selector, true, HOVER_AWAY_MS)) return false;
+      await page.mouse.move(point.x, point.y);
+      if (!(await pollVisible(selector, true, HOVER_SHOW_MS))) return false;
+    }
+    return true;
+  };
 
   let found = 0;
   /** 上限を超えたので、試さなかった内容の数 */
@@ -1116,6 +1345,14 @@ async function probeHover(page: Page): Promise<{ findings: Finding[]; found: num
     await page.waitForTimeout(250);
     const probe = await appeared(i);
     if (!probe) continue;
+    // ホバーで現れたのかを確かめる。点滅するバッジのように、ポインタと関係なく見え方が変わる要素が、たまたま現れたのかもしれない。
+    if (!(await causedByHover(box, probe.content.selector))) {
+      await page.evaluate(() => {
+        const store = (window as unknown as { __kikoriHover: { content: Element | null; ignored: Set<Element> } }).__kikoriHover;
+        if (store.content) store.ignored.add(store.content);
+      });
+      continue;
+    }
     found++;
     await snap(page, "hover", { description: `Pointer on ${probe.trigger.selector}, with the content that appeared (${probe.content.selector})`, selector: probe.trigger.selector, criteria: ["1.4.13"] });
     if (found > MAX_HOVER_CONTENTS) {
@@ -1262,7 +1499,7 @@ async function probeHover(page: Page): Promise<{ findings: Finding[]; found: num
     }
   }
   await page.mouse.move(0, 0);
-  return { findings, found, skipped, truncated: total.all > total.picked };
+  return { findings, found, skipped, truncated: total.all > total.picked, inShadowRoots: total.inShadowRoots };
 }
 
 /**
@@ -1279,6 +1516,7 @@ async function probeHover(page: Page): Promise<{ findings: Finding[]; found: num
  */
 async function probeDragging(page: Page, candidates: Map<string, string[]>): Promise<{ found: DragTarget[]; truncated: boolean; controls: number; unexamined: number }> {
   const found: DragTarget[] = [];
+  await installFinder(page);
   let tried = 0;
   let truncated = false;
   /** 押して実行する部品なので、押さなかった数 */
@@ -1318,7 +1556,9 @@ async function probeDragging(page: Page, candidates: Map<string, string[]>): Pro
       }
       const state = await page.evaluate((sel) => {
         const kikori = window.__kikori;
-        const el = document.querySelector(sel);
+        const el = window.__kikoriFind!(sel);
+        // shadow root をまたぐセレクタで見つけ直せなかった要素は、押していないので、確かめていない数に入れる。
+        if (!el && sel.includes(" >> ")) return "unresolved";
         // ブラウザが用意する部品の動きは、ブラウザが決めている。作成者が変えていない限り、達成基準の対象にならない。
         if (!el || el.matches("html, body, input, select, textarea, option, video, audio, iframe, object, embed") || !kikori.isVisible(el)) return "skip";
         // 押して実行する部品は、ドラッグを示す指定がなければ押さない。
@@ -1336,6 +1576,7 @@ async function probeDragging(page: Page, candidates: Map<string, string[]>): Pro
         return "ready";
       }, selector);
       if (state === "control") controls++;
+      if (state === "unresolved") unexamined++;
       if (state !== "ready") continue;
       const start = await page.evaluate(async () => {
         await new Promise<void>((resolve) => {
@@ -1350,7 +1591,9 @@ async function probeDragging(page: Page, candidates: Map<string, string[]>): Pro
         const rect = el.getBoundingClientRect();
         const x = rect.left + rect.width / 2;
         const y = rect.top + rect.height / 2;
-        const hit = document.elementFromPoint(x, y);
+        // shadow root の中の要素は、その shadow root で当たる要素を調べる。文書で調べるとホストが返る。
+        const root = el.getRootNode() as Document | ShadowRoot;
+        const hit = root.elementFromPoint(x, y);
         if (!hit || !(hit === el || el.contains(hit))) return null;
         // 要素の外で、ポインタを離せる場所を探す。
         const spots: [number, number][] = [
@@ -1361,7 +1604,7 @@ async function probeDragging(page: Page, candidates: Map<string, string[]>): Pro
         ];
         const outside = spots.find(([sx, sy]) => {
           if (sx < 1 || sy < 1 || sx > innerWidth - 1 || sy > innerHeight - 1) return false;
-          const under = document.elementFromPoint(sx, sy);
+          const under = root.elementFromPoint(sx, sy);
           return under !== null && !el.contains(under);
         });
         return { x, y, outside: outside ?? null };
@@ -1453,19 +1696,20 @@ async function probeDragging(page: Page, candidates: Map<string, string[]>): Pro
  */
 async function draggingFindings(page: Page, targets: DragTarget[]): Promise<Finding[]> {
   if (targets.length === 0) return [];
-  const alternatives = await page
-    .evaluate(
+  const alternatives = await installFinder(page)
+    .then(() => page.evaluate(
       (list) => {
         const kikori = window.__kikori;
         const CONTROL = "button, [role='button'], input:not([type='hidden']), select, textarea, [role='spinbutton'], [role='textbox']";
         const clean = (value: string | null | undefined): string => (value ?? "").replace(/\s+/g, " ").trim().slice(0, 60);
         return list.map(({ selector, moved }) => {
-          const el = document.querySelector(selector);
+          const el = window.__kikoriFind!(selector);
           if (!el) return [];
-          const own = [el, moved ? document.querySelector(moved) : null].filter((node): node is Element => node !== null);
+          const own = [el, moved ? window.__kikoriFind!(moved) : null].filter((node): node is Element => node !== null);
           const usable = (control: Element): boolean => !own.some((node) => node === control || control.contains(node)) && !control.matches(":disabled") && kikori.isVisible(control);
           const ids = new Set(own.map((node) => node.id).filter(Boolean));
-          const controlling = Array.from(document.querySelectorAll("[aria-controls]")).filter((control) => (control.getAttribute("aria-controls") ?? "").split(/\s+/).some((id) => ids.has(id)));
+          // aria-controls の id は、要素と同じ木 (文書か shadow root) の中で探す。
+          const controlling = Array.from((el.getRootNode() as Document | ShadowRoot).querySelectorAll("[aria-controls]")).filter((control) => (control.getAttribute("aria-controls") ?? "").split(/\s+/).some((id) => ids.has(id)));
           const siblingsOf = (node: Element | null): Element[] => (node?.parentElement && node.parentElement !== document.body ? Array.from(node.parentElement.children) : []);
           const nearby = [...el.querySelectorAll(CONTROL), ...[...siblingsOf(el), ...siblingsOf(el.parentElement)].filter((node) => node.matches(CONTROL))];
           const picked = new Map<Element, "aria-controls" | "nearby">();
@@ -1483,7 +1727,7 @@ async function draggingFindings(page: Page, targets: DragTarget[]): Promise<Find
         });
       },
       targets.map(({ selector, moved }) => ({ selector, moved })),
-    )
+    ))
     .catch((): DragAlternative[][] => targets.map(() => []));
   return targets.map((target, index): Finding => {
     const types = target.events;
@@ -1726,7 +1970,7 @@ async function probeInputs(page: Page, hold: NavigationHold, popupCount: () => n
   const navigations: NavigationAttempt[] = hold.attempts;
   const findings: Finding[] = [];
   const notes: string[] = [];
-  const mark = (): Promise<{ targets: InputTarget[]; cut: number }> =>
+  const mark = (): Promise<{ targets: InputTarget[]; cut: number; untried: number }> =>
     page.evaluate((max) => {
       const kikori = window.__kikori;
       const clean = (text: string | null | undefined): string => (text ?? "").replace(/\s+/g, " ").trim();
@@ -1772,15 +2016,32 @@ async function probeInputs(page: Page, hold: NavigationHold, popupCount: () => n
       const targets = [
         ...pick("select", "select"),
         ...pick("input[type='checkbox'], input[type='radio']", "toggle"),
-        ...pick("input:not([type]), input[type='text'], input[type='search'], input[type='email'], input[type='tel'], input[type='url'], input[type='number'], textarea", "text"),
+        ...pick("input:not([type]), input[type='text'], input[type='search'], input[type='email'], input[type='tel'], input[type='url'], input[type='number'], input[type='password'], textarea", "text"),
+        // 文字を打ち込めない欄は、値を入れてから、利用者が選んだときと同じく input と change を送る。
+        ...pick("input[type='date'], input[type='time'], input[type='month'], input[type='week'], input[type='datetime-local'], input[type='range'], input[type='color']", "value"),
       ];
-      return { targets, cut };
+      // 値を変えて試さない部品。contenteditable の領域と、role で作った値を入力または選択する部品。
+      // どう操作すれば値が変わるかは、部品の作りによる。試していない部品が残るので、数える。
+      const CUSTOM =
+        "[contenteditable='true'], [contenteditable=''], [contenteditable='plaintext-only'], [role='textbox'], [role='searchbox'], [role='combobox'], [role='listbox'], [role='spinbutton'], [role='slider'], [role='checkbox'], [role='radio'], [role='switch'], [role='menuitemcheckbox'], [role='menuitemradio']";
+      const untried = Array.from(document.querySelectorAll(CUSTOM)).filter(
+        (el) => !el.matches("input, select, textarea, [aria-disabled='true']") && el.parentElement?.closest("[contenteditable='true'], [contenteditable='']") == null && kikori.isVisible(el),
+      ).length;
+      return { targets, cut, untried };
     }, MAX_INPUT_TARGETS);
-  const { targets, cut } = await mark();
+  const { targets, cut, untried } = await mark();
   // 新しいウィンドウを開いたときに処理していたイベントを記録する。欄の処理の中で開いたのかを見分けるため。
   await page.evaluate(watchWindowOpen);
-  /** 上限で試さなかった欄が残るときは、確かめたことにしない。 */
-  let complete = cut === 0;
+  /** 上限で試さなかった欄や、値を変えて試さない部品が残るときは、確かめたことにしない。 */
+  let complete = cut === 0 && untried === 0;
+  if (untried > 0) {
+    notes.push(
+      tr(
+        `contenteditable の領域と role で作った部品 ${untried} 個は、値を変えて試していないので、3.2.2 は確かめたことにしていません。値を変えただけで状況が変わらないか、確認してください。`,
+        `${untried} contenteditable regions and controls built with a role were not tried by changing their value, so 3.2.2 is not counted as checked. Check that changing their value alone does not change the context.`,
+      ),
+    );
+  }
   if (cut > 0) {
     notes.push(
       tr(
@@ -1846,6 +2107,35 @@ async function probeInputs(page: Page, hold: NavigationHold, popupCount: () => n
             select.dispatchEvent(new Event("change", { bubbles: true }));
           } else if (kind === "toggle") {
             el.click();
+          } else if (kind === "value") {
+            const input = el as HTMLInputElement;
+            const before = input.value;
+            // 値を 1 段階動かす。端で動かなければ、逆へ動かす。空の日付などで動かせなければ、決まった値を入れる。
+            try {
+              input.stepUp();
+              if (input.value === before) input.stepDown();
+            } catch {
+              // 段階を持たない種類 (color) と、段階で動かせない値
+            }
+            let next = input.value;
+            input.value = before;
+            if (next === before || next === "") {
+              const FIXED: Record<string, [string, string]> = {
+                date: ["2030-01-15", "2030-01-16"],
+                time: ["12:30", "13:30"],
+                month: ["2030-01", "2030-02"],
+                week: ["2030-W03", "2030-W04"],
+                "datetime-local": ["2030-01-15T12:30", "2030-01-16T13:30"],
+                color: ["#123456", "#654321"],
+              };
+              const pair = FIXED[input.type];
+              if (!pair) return false;
+              next = pair[0] === before ? pair[1] : pair[0];
+            }
+            // フレームワークが値の変化を見張っていても気づけるよう、要素の種類の setter で値を入れる。
+            Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(input, next);
+            input.dispatchEvent(new Event("input", { bubbles: true }));
+            input.dispatchEvent(new Event("change", { bubbles: true }));
           } else {
             el.focus();
           }
@@ -2220,21 +2510,6 @@ function collectStatic(): StaticReport {
     }
   }
 
-  const fastAnimations: StaticReport["fastAnimations"] = [];
-  const FLASHING = ["opacity", "visibility", "backgroundColor", "color", "filter"];
-  for (const animation of document.getAnimations()) {
-    const effect = animation.effect;
-    if (animation.playState !== "running" || !(effect instanceof KeyframeEffect) || !effect.target) continue;
-    const timing = effect.getComputedTiming();
-    const period = Number(timing.duration);
-    const repeats = timing.iterations === Infinity || Number(timing.iterations) >= 3;
-    if (!repeats || !(period > 0) || period >= 334) continue;
-    if (!effect.getKeyframes().some((frame) => FLASHING.some((prop) => prop in frame))) continue;
-    // 明滅する要素は、調べた瞬間に透明なことがある。透明かどうかではなく、場所を占めているかで決める。
-    const box = effect.target.getBoundingClientRect();
-    if (box.width > 0 && box.height > 0 && getComputedStyle(effect.target).display !== "none") fastAnimations.push({ ...kikori.describe(effect.target), periodMs: period });
-  }
-
   // --- 3.3.8 / 3.3.9: 認知機能のテストの候補 ---
   // 認知機能のテストは、覚える、書き写す、計算する、パズルを解くといった作業を指す。
   // 氏名、メールアドレス、電話番号を入れることは、認知機能のテストに数えない。
@@ -2441,6 +2716,22 @@ function collectStatic(): StaticReport {
     return found;
   };
 
+  // --- 3.2.2、3.3.8、3.3.9: 開いた shadow root の中の入力欄 ---
+  // 入力欄を shadow root の中に置く部品 (デザインシステムの部品など) がある。document.querySelectorAll は shadow root に入らない。
+  const FORM_CONTROLS = "select, input:not([type='hidden']):not([type='submit']):not([type='button']):not([type='reset']):not([type='image']):not([type='file']), textarea";
+  const CUSTOM_CONTROLS =
+    "[role='textbox'], [role='searchbox'], [role='combobox'], [role='listbox'], [role='spinbutton'], [role='slider'], [role='checkbox'], [role='radio'], [role='switch'], [role='menuitemcheckbox'], [role='menuitemradio'], [contenteditable='true'], [contenteditable='']";
+  const shadowRoots: ShadowRoot[] = [];
+  const collectRoots = (root: Document | ShadowRoot): void => {
+    for (const el of root.querySelectorAll("*")) {
+      if (!el.shadowRoot) continue;
+      shadowRoots.push(el.shadowRoot);
+      collectRoots(el.shadowRoot);
+    }
+  };
+  collectRoots(document);
+  const inShadowRoots = shadowRoots.flatMap((root) => Array.from(root.querySelectorAll(`${FORM_CONTROLS}, ${CUSTOM_CONTROLS}`)));
+
   const LIVE = "[role='status'], [role='alert'], [role='log'], [aria-live]:not([aria-live='off']), output";
   const STATUS_NAME = /(^|[-_\s])(toast|snackbar|alert|error|notification|notice|status|flash)([-_\s]|$)/i;
   const statusCandidates = Array.from(document.body.querySelectorAll("*"))
@@ -2451,20 +2742,22 @@ function collectStatic(): StaticReport {
 
   return {
     lowContrastControls,
-    fastAnimations,
-    hasFlashingMedia: document.querySelector("video, canvas, img[src$='.gif' i], img[src*='.gif?' i]") !== null,
+    // 動画、canvas、GIF は、開いた shadow root の中にあっても明滅しうる。
+    hasFlashingMedia: [document, ...shadowRoots].some((root) => root.querySelector("video, canvas, img[src$='.gif' i], img[src*='.gif?' i]") !== null),
     liveRegions: document.querySelectorAll(LIVE).length,
     statusCandidates,
     hasScriptsOrForms: document.scripts.length > 0 || document.querySelector("form, input, select, textarea") !== null,
     hasScripts: document.scripts.length > 0 || Array.from(document.querySelectorAll("*")).some((el) => el.getAttributeNames().some((name) => name.startsWith("on"))),
     draggable: Array.from(document.querySelectorAll("[draggable='true']")).filter((el) => kikori.isVisible(el)).slice(0, 30).map((el) => kikori.selector(el)),
-    passwordFields: Array.from(document.querySelectorAll<HTMLInputElement>("input[type='password']"))
+    passwordFields: [...document.querySelectorAll<HTMLInputElement>("input[type='password']"), ...inShadowRoots.filter((el): el is HTMLInputElement => el instanceof HTMLInputElement && el.type === "password")]
       .filter((el) => !el.disabled)
       // 貼り付けを取り消す処理があるかは、ページの処理を動かすので、ここでは調べない (probePaste)。
       .map((el) => ({ ...kikori.describe(el), text: (el.labels?.[0]?.innerText ?? el.getAttribute("aria-label") ?? "").trim().slice(0, 80), autocompleteOff: el.getAttribute("autocomplete") === "off", pasteBlocked: false })),
     cognitiveTests: collectCognitiveTests(),
-    formControls: document.querySelectorAll("select, input:not([type='hidden']):not([type='submit']):not([type='button']):not([type='reset']):not([type='image']):not([type='file']), textarea").length,
-    customControls: document.querySelectorAll("[role='textbox'], [role='searchbox'], [role='combobox'], [role='listbox'], [role='spinbutton'], [role='slider'], [role='checkbox'], [role='radio'], [role='switch'], [role='menuitemcheckbox'], [role='menuitemradio'], [contenteditable='true'], [contenteditable='']").length,
+    formControls: document.querySelectorAll(FORM_CONTROLS).length,
+    customControls: document.querySelectorAll(CUSTOM_CONTROLS).length,
+    shadowControls: inShadowRoots.length,
+    frames: document.querySelectorAll("iframe, frame").length + shadowRoots.reduce((sum, root) => sum + root.querySelectorAll("iframe, frame").length, 0),
     newWindowLinks: Array.from(document.querySelectorAll<HTMLAnchorElement | HTMLAreaElement>("a[href][target], area[href][target]"))
       .filter((el) => {
         // _self、_parent、_top と、同じ名前のフレームは、新しいウィンドウを開かない。名前つきのウィンドウは、最初の 1 回は新しく開く。

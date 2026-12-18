@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>A form that checks itself</title></head>
+<body>
+<h1>A form that checks itself</h1>
+<form id="self-check" action="/nowhere" method="post">
+<p><label for="self-name">Name</label> <input id="self-name" name="name" required></p>
+<p><button id="self-send">Send</button></p>
+</form>
+<script>
+// The button checks the form with checkValidity(), which shows no bubble, stops the submission and shows nothing.
+document.getElementById("self-send").addEventListener("click", (event) => {
+  if (!document.getElementById("self-check").checkValidity()) event.preventDefault();
+});
+</script>
+</body>
+</html>

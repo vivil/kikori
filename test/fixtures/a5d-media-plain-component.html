@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>A component without media</title>
+</head>
+<body>
+<main>
+<h1>A component without media</h1>
+<audio id="podcast" controls src="media/audio.ogg"></audio>
+<x-card id="card"></x-card>
+</main>
+<script>
+  customElements.define("x-card", class extends HTMLElement {
+    constructor() {
+      super();
+      this.attachShadow({ mode: "closed" }).innerHTML = "<p>A card with no video or audio.</p>";
+    }
+  });
+</script>
+</body>
+</html>

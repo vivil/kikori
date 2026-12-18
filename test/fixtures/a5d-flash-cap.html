@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Eight harmless pulses before a large flash</title>
+<style>
+  body { margin: 0; }
+  /* Eight small, slow pulses come first in the document. */
+  @keyframes soft { 50% { opacity: .5; } }
+  .pulse { display: inline-block; width: 10px; height: 10px; background: #888; animation: soft 1200ms infinite; }
+  /* Below the fold, an 800 x 400 px block flashes ten times in each one-second cycle. */
+  @keyframes multi { 0%{background:#000}5%{background:#fff}10%{background:#000}15%{background:#fff}20%{background:#000}25%{background:#fff}30%{background:#000}35%{background:#fff}40%{background:#000}45%{background:#fff}50%{background:#000}55%{background:#fff}60%{background:#000}65%{background:#fff}70%{background:#000}75%{background:#fff}80%{background:#000}85%{background:#fff}90%{background:#000}95%{background:#fff}100% { background: #000; } }
+  #big { width: 800px; height: 400px; margin-top: 1500px; animation: multi 1000ms steps(1, end) infinite; }
+  h1 { position: absolute; left: -9999px; }
+</style>
+</head>
+<body>
+<main>
+<h1>Eight harmless pulses before a large flash</h1>
+<i class="pulse"></i><i class="pulse"></i><i class="pulse"></i><i class="pulse"></i><i class="pulse"></i><i class="pulse"></i><i class="pulse"></i><i class="pulse"></i>
+<div id="big"></div>
+</main>
+</body>
+</html>

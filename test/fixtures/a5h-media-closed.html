@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>A video inside a closed component</title>
+</head>
+<body>
+<main>
+<h1>Player</h1>
+<x-closed-player></x-closed-player>
+</main>
+<script>
+  customElements.define("x-closed-player", class extends HTMLElement {
+    constructor() {
+      super();
+      this.attachShadow({ mode: "closed" }).innerHTML = '<video controls width="160" height="90" src="media/av.webm"></video>';
+    }
+  });
+</script>
+</body>
+</html>

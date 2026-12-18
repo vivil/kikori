@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>A clock and a shortcut</title>
+</head>
+<body>
+<main>
+<h1>Keys</h1>
+<p>Time: <span id="clock">0</span></p>
+<div id="panel" hidden>Shortcut panel</div>
+</main>
+<script>
+  // The clock changes the page every 50 ms. The k key alone shows and hides a panel.
+  let n = 0;
+  setInterval(() => { document.getElementById("clock").textContent = ++n; }, 50);
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "k") { const p = document.getElementById("panel"); p.hidden = !p.hidden; }
+  });
+</script>
+</body>
+</html>

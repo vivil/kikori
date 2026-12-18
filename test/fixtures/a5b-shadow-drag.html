@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Slider inside a shadow root</title>
+</head>
+<body>
+<div id="first" style="width: 200px; height: 50px; background: #eef"><span style="display: block; width: 100px; height: 30px; background: #ccd">Light span</span></div>
+<main>
+<h1>Shadow slider</h1>
+<x-slider></x-slider>
+</main>
+<script>
+// Tells the test server when the light span, which is not a candidate, is pressed.
+document.addEventListener("mousedown", (event) => {
+  if (event.target.closest("#first")) new Image().src = "/a5b-beacon?light-pressed";
+}, true);
+customElements.define("x-slider", class extends HTMLElement {
+  constructor() {
+    super();
+    const root = this.attachShadow({ mode: "open" });
+    root.innerHTML = '<div style="position: relative; width: 400px; height: 40px; background: #eee"><span style="position: absolute; left: 0; top: 0; width: 40px; height: 40px; background: #333; display: block"></span></div>';
+    const thumb = root.querySelector("span");
+    let down = false;
+    let offset = 0;
+    thumb.addEventListener("pointerdown", (event) => { down = true; offset = event.clientX - thumb.offsetLeft; thumb.setPointerCapture(event.pointerId); });
+    thumb.addEventListener("pointermove", (event) => { if (down) thumb.style.left = Math.max(0, Math.min(360, event.clientX - offset)) + "px"; });
+    thumb.addEventListener("pointerup", () => { down = false; });
+  }
+});
+</script>
+</body>
+</html>

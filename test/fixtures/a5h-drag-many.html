@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>A slider after ten pressable cells</title>
+<style>
+  .cell { width: 120px; height: 30px; margin: 4px; background: #ddd; }
+  #track { position: relative; width: 400px; height: 40px; margin-top: 20px; background: #eee; }
+  #thumb { position: absolute; left: 0; top: 0; width: 40px; height: 40px; background: #333; }
+</style>
+</head>
+<body>
+<main>
+<h1>Drag</h1>
+<div class="cell">Cell 0</div><div class="cell">Cell 1</div><div class="cell">Cell 2</div><div class="cell">Cell 3</div><div class="cell">Cell 4</div>
+<div class="cell">Cell 5</div><div class="cell">Cell 6</div><div class="cell">Cell 7</div><div class="cell">Cell 8</div><div class="cell">Cell 9</div>
+<div id="track"><div id="thumb"></div></div>
+</main>
+<script>
+  // Ten cells only record the press. The thumb after them follows the pointer while it is held down.
+  document.querySelectorAll(".cell").forEach((c) => c.addEventListener("pointerdown", () => { c.dataset.pressed = "1"; }));
+  const t = document.getElementById("thumb");
+  let drag = false, ox = 0;
+  t.addEventListener("pointerdown", (e) => { drag = true; ox = e.clientX - t.offsetLeft; t.setPointerCapture(e.pointerId); });
+  t.addEventListener("pointermove", (e) => { if (drag) t.style.left = Math.max(0, Math.min(360, e.clientX - ox)) + "px"; });
+  t.addEventListener("pointerup", () => { drag = false; });
+</script>
+</body>
+</html>

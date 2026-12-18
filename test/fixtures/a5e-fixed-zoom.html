@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Fixed toast at 200% zoom</title>
+<style>
+  body { font: 16px/1.2 Arial, sans-serif; margin: 0; }
+  main { padding-top: 120px; }
+  /* The wrapper is shorter than the toast, but the toast is fixed and the wrapper does not clip it. */
+  .wrap { overflow: hidden; height: 20px; }
+  #toast { position: fixed; top: 0; left: 0; width: 300px; background: #fff; color: #000; }
+  /* Static text in the same kind of wrapper is clipped. */
+  .box { overflow: hidden; height: 20px; width: 300px; }
+</style>
+</head>
+<body>
+<div class="wrap"><div id="toast" role="status">Your settings were saved and will apply the next time you sign in.</div></div>
+<main>
+  <h1>Settings</h1>
+  <div class="box"><p id="cut" style="margin:0">This summary is longer than its box and is cut off after the first line.</p></div>
+</main>
+</body>
+</html>

@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Cookie dialog open at load</title>
+<style>
+  a:focus, button:focus { outline: 3px solid #000; }
+  #consent { position: fixed; bottom: 0; left: 0; right: 0; background: #fff; border-top: 2px solid #000; padding: 16px; }
+</style>
+</head>
+<body>
+<!-- A modal cookie dialog is open from the start. It does not move focus into itself, but any focus outside it is sent back to its first button. -->
+<header><a id="logo" href="#home">Home</a></header>
+<main><p>Text</p><a href="#a">A link</a></main>
+<div id="consent" role="dialog" aria-modal="true" aria-label="Cookies">
+  <p>We use cookies.</p>
+  <button id="accept" type="button">Accept all cookies</button>
+  <button id="reject" type="button">Reject all cookies</button>
+</div>
+<script>
+  const consent = document.getElementById("consent");
+  document.addEventListener("focusin", (event) => {
+    if (consent.isConnected && !consent.contains(event.target)) document.getElementById("accept").focus();
+  });
+  for (const id of ["accept", "reject"]) document.getElementById(id).addEventListener("click", () => consent.remove());
+</script>
+</body>
+</html>
