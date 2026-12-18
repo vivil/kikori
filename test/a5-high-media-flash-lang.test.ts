@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import { checkInteraction } from "../packages/core/src/web/checks/interaction.js";
 import { analyseFrames, measureAllFlashes } from "../packages/core/src/web/flashes.js";
+import { judgeLanguage, probeLanguage } from "../packages/core/src/web/language.js";
 import { judgeMedia, probeMedia } from "../packages/core/src/web/media.js";
 import { withPage } from "../packages/core/src/web/page.js";
 import type { Bitmap } from "../packages/core/src/web/pixels.js";
@@ -136,4 +137,31 @@ test("1.2.x (H-04): メディアを持たない部品だけなら、これまで
   assert.equal(report.inShadowRoots ?? 0, 0);
   // 音声だけのページなので、映像の字幕や音声解説 (1.2.2 を除く 1.2.3、1.2.5) は該当しないと推定できる。
   assert.ok(judgeMedia(report).inapplicable.includes("1.2.5"), JSON.stringify(judgeMedia(report)));
+});
+
+// --- H-05: shadow root の中の文章と言語 ---
+
+test("3.1.1 (H-05): 開いた shadow root の英語の本文も数え、短い日本語の挨拶だけで不適合にしない", async () => {
+  const report = await withPage({ url: fixture("a5d-lang-shadow-open.html"), viewport }, (page) => probeLanguage(page));
+  const findings = judgeLanguage(report).findings;
+  assert.deepEqual(
+    findings.filter((f) => f.sc.id === "3.1.1"),
+    [],
+  );
+  // shadow root の中の lang="fr" の部分は、ホストの外とは別の部分として扱い、フランス語と合うので指摘しない。
+  assert.deepEqual(
+    findings.filter((f) => f.sc.id === "3.1.2" && f.severity === "fail"),
+    [],
+  );
+  // shadow root の文章を数えている。
+  assert.ok(report.segments.some((segment) => segment.text.includes("This article explains")), JSON.stringify(report.segments.map((s) => s.text.slice(0, 30))));
+});
+
+test("3.1.1 (H-05): 閉じた shadow root を持ちうる部品があるページでは、3.1.1 を不適合と言い切らない", async () => {
+  const report = await withPage({ url: fixture("a5d-lang-shadow-closed.html"), viewport }, (page) => probeLanguage(page));
+  const found = judgeLanguage(report).findings.filter((f) => f.sc.id === "3.1.1");
+  assert.deepEqual(
+    found.map((f) => f.severity),
+    ["review"],
+  );
 });
