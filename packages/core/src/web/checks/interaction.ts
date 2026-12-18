@@ -440,13 +440,25 @@ export async function checkInteraction(options: InteractionOptions): Promise<Che
           details: { events: types },
         });
       }
-      checked.push("2.5.4");
-      if (listenerReport.delegated && !listenerReport.resolved) {
-        // 全種類のイベントを 1 か所で受ける作りで、個々の要素の処理も読み取れなかった。
-        needsJudgment.push("2.5.1", "2.5.2");
-        notes.push(tr("フレームワークがイベントをまとめて受け取っているため、2.5.1 と 2.5.2 はリスナーの有無から判断できません。ソースコードで touchmove や pointerdown の扱いを確認してください。", "A framework receives events in one place, so 2.5.1 and 2.5.2 cannot be decided from the listeners. Check how touchmove and pointerdown are handled in the source code."));
+      if (listenerReport.truncated) {
+        // 処理が多すぎて、上限で読むのをやめた。読まなかった処理の要素は、報告も、押したまま動かす試しもしていない。
+        draggingExamined = false;
+        needsJudgment.push("2.5.1", "2.5.2", "2.5.4");
+        notes.push(
+          tr(
+            "イベントの処理が多すぎて、すべては読んでいません。読まなかった処理を持つ要素は、2.5.1、2.5.2、2.5.4 の指摘にも、押したまま動かす試しにも入っていません。そのため、2.5.1、2.5.2、2.5.4、2.5.7 は確かめたことにしていません。",
+            "The page has too many event handlers for all of them to be read. Elements whose handlers were not read are neither reported for 2.5.1, 2.5.2 and 2.5.4 nor pressed and moved. So 2.5.1, 2.5.2, 2.5.4 and 2.5.7 are not counted as checked.",
+          ),
+        );
       } else {
-        checked.push("2.5.1", "2.5.2");
+        checked.push("2.5.4");
+        if (listenerReport.delegated && !listenerReport.resolved) {
+          // 全種類のイベントを 1 か所で受ける作りで、個々の要素の処理も読み取れなかった。
+          needsJudgment.push("2.5.1", "2.5.2");
+          notes.push(tr("フレームワークがイベントをまとめて受け取っているため、2.5.1 と 2.5.2 はリスナーの有無から判断できません。ソースコードで touchmove や pointerdown の扱いを確認してください。", "A framework receives events in one place, so 2.5.1 and 2.5.2 cannot be decided from the listeners. Check how touchmove and pointerdown are handled in the source code."));
+        } else {
+          checked.push("2.5.1", "2.5.2");
+        }
       }
     }
 

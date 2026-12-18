@@ -18,6 +18,15 @@ const original = getWebSettings();
 before(() => setWebSettings({ ...original, experimental: ["flashes", "media"] }));
 after(() => setWebSettings(original));
 
+// --- H-24: リスナーを上限で切ったときは、補足に書き、ポインタの達成基準を確かめたことにしない ---
+
+test("H-24: リスナーを上限で切ったときは、2.5.1、2.5.2、2.5.4 を判断待ちにし、2.5.7 も確かめたことにしない", async () => {
+  const result = await checkInteraction({ url: fixture("a5h-listeners305.html") });
+  for (const id of ["2.5.1", "2.5.2", "2.5.4", "2.5.7"]) assert.ok(!result.checked.includes(id), id);
+  for (const id of ["2.5.1", "2.5.2", "2.5.4"]) assert.ok((result.needsJudgment ?? []).includes(id), id);
+  assert.match(notes(result), /イベントの処理が多すぎて、すべては読んでいません/);
+});
+
 // --- 呼び出し側の変更 1: shadow root をまたぐセレクタを、shadow root をたどって解決する ---
 
 test("shadow root の中のジェスチャの領域を 2.5.1 で、ドラッグするつまみを 2.5.7 で、そばのボタンと合わせて伝える", async () => {
