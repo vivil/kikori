@@ -47,7 +47,7 @@ function recordLinks(body: unknown): Content[] {
       uri,
       name: uri.slice(uri.indexOf("://") + 3),
       mimeType: "application/json",
-      description: tr("このページについて残した記録の目録。載っているファイルは、同じフォルダの URI で読める。", "The manifest of the record kept for this page. The files it lists can be read at URIs in the same folder."),
+      description: tr("このページについて残した記録の目録。載っている画像は、同じフォルダの URI で読める。trace は、ここからは読めない。", "The manifest of the record kept for this page. The screenshots it lists can be read at URIs in the same folder. Traces cannot be read here."),
     };
   });
 }
