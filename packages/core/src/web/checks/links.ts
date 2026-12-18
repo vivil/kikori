@@ -406,6 +406,11 @@ function collectLinkFacts({ pattern, flags, maxLinks, mechanisms }: { pattern: s
     if (nodes.length > 400) return "too-many";
     return nodes.some((el) => generated(el, "::before") || generated(el, "::after"));
   };
+  /** shadow root の中の要素に、CSS で足した文字があるか。要素が多すぎて調べきれないときも、あるものとする。 */
+  const hasGeneratedIn = (root: ShadowRoot): boolean => {
+    const nodes = [...root.querySelectorAll("*")];
+    return nodes.length > 400 || nodes.some((el) => generated(el, "::before") || generated(el, "::after"));
+  };
   /** 参照先の中にあると、aria-label ではなく値や選んだ項目が名前に入る部品。kikori は値を正しく計算できないので、名前を決めきれないものにする。 */
   const EMBEDDED = "input:not([type='hidden']), select, textarea, [role='textbox'], [role='searchbox'], [role='combobox'], [role='listbox'], [role='spinbutton'], [role='slider'], [role='scrollbar'], [role='progressbar'], [role='meter']";
   /**
@@ -413,7 +418,7 @@ function collectLinkFacts({ pattern, flags, maxLinks, mechanisms }: { pattern: s
    * そのときは、名前の計算 (accname 1.2) の手順 2B のとおり、参照先の中の aria-labelledby はたどらない。
    * また、参照先が見えていれば、隠れた子孫を除く (手順 2A)。
    */
-  const contentsOf = (el: Element, referenced: { skipHidden: boolean } | null = null): string => {
+  const contentsOf = (el: Element, referenced: { skipHidden: boolean } | null = null, found: { shadow: boolean; title?: boolean } | null = null): string => {
     const parts: string[] = [];
     const visit = (node: Node): void => {
       for (const child of node.childNodes) {
@@ -452,7 +457,20 @@ function collectLinkFacts({ pattern, flags, maxLinks, mechanisms }: { pattern: s
             continue;
           }
         }
-        visit(childEl);
+        const start = parts.length;
+        // 開いた shadow root を持つ子は、描かれる木 (平らな木) のとおり、shadow root の中をたどる。light DOM の子は、slot に割り当てられたものだけが入る。
+        // shadow root の中の文字は、CSS で隠したものや生成内容を確かめきれないので、文字を足したときは found に印を付ける。
+        if (childEl.shadowRoot) {
+          visit(childEl.shadowRoot);
+          if (found && (clean(parts.slice(start).join(" ")) || hasGeneratedIn(childEl.shadowRoot))) found.shadow = true;
+        } else {
+          visit(childEl);
+        }
+        // 中から文字が得られなかった子は、title を使う (accname 1.2 の手順 2I)。Chromium は、画像の役割を持つ子の title だけを名前に入れ、
+        // 空の span などの title は入れない。そうした子の title は名前に足さず、名前を決めきれないものとして found に印を付ける。
+        const title = clean(parts.slice(start).join(" ")) ? "" : clean(childEl.getAttribute("title"));
+        if (title && explicitRole(childEl) === "img") parts.push(title);
+        else if (title && found) found.title = true;
       }
     };
     visit(el);
@@ -469,10 +487,12 @@ function collectLinkFacts({ pattern, flags, maxLinks, mechanisms }: { pattern: s
     if (target.localName === "img" || target.localName === "area") return { text: clean(target.getAttribute("alt") ?? target.getAttribute("title")), uncertain: false };
     if (target.matches(EMBEDDED)) return { text: "", uncertain: true };
     const hidden = !target.checkVisibility({ visibilityProperty: true });
-    const uncertain = hidden || target.querySelector(EMBEDDED) !== null || hasGenerated(target) !== false;
-    return { text: contentsOf(target, { skipHidden: !hidden }), uncertain };
+    const found: { shadow: boolean; title?: boolean } = { shadow: false };
+    const text = contentsOf(target, { skipHidden: !hidden }, found);
+    const uncertain = hidden || found.shadow || found.title === true || target.querySelector(EMBEDDED) !== null || hasGenerated(target) !== false;
+    return { text, uncertain };
   };
-  const accessibleName = (el: Element): { name: string; source: "aria" | "contents" | "title" | "empty"; uncertain?: boolean } => {
+  const accessibleName = (el: Element): { name: string; source: "aria" | "contents" | "title" | "empty"; uncertain?: boolean; shadow?: boolean; childTitle?: boolean } => {
     if ((el.getAttribute("aria-labelledby") ?? "").trim()) {
       const parts = (el.getAttribute("aria-labelledby") ?? "")
         .split(/\s+/)
@@ -491,8 +511,9 @@ function collectLinkFacts({ pattern, flags, maxLinks, mechanisms }: { pattern: s
       const alt = clean(el.getAttribute("alt"));
       if (alt) return { name: alt, source: "contents" };
     }
-    const contents = contentsOf(el);
-    if (contents) return { name: contents, source: "contents" };
+    const found: { shadow: boolean; title?: boolean } = { shadow: false };
+    const contents = contentsOf(el, null, found);
+    if (contents) return { name: contents, source: "contents", ...(found.shadow ? { shadow: true } : {}), ...(found.title ? { childTitle: true } : {}) };
     const title = clean(el.getAttribute("title"));
     if (title) return { name: title, source: "title" };
     return { name: "", source: "empty" };
@@ -522,18 +543,44 @@ function collectLinkFacts({ pattern, flags, maxLinks, mechanisms }: { pattern: s
   };
   // elements は文書の順に並んでいる。
   const headings = elements.filter((el) => isHeading(el) && exposed(el));
-  const REGIONS = "header, footer, nav, aside, [role='banner'], [role='contentinfo'], [role='navigation'], [role='complementary']";
-  /** リンクより前にある、いちばん近い見出し。ナビゲーションやフッターなどの領域をまたぐ見出しは、数えない。 */
+  /**
+   * 見出しやリンクがある、ページのランドマークの領域。header と footer は、区分 (article、aside、main、nav、section) の中に無いときだけ、
+   * バナーとコンテンツ情報になる (HTML-AAM)。article の中の header や footer は、領域にしない。
+   */
+  const SECTIONED = "article, aside, main, nav, section, [role='article'], [role='complementary'], [role='main'], [role='navigation'], [role='region']";
+  const regionOf = (el: Element): Element | null => {
+    for (let node: Element | null = el; node; node = node.parentElement) {
+      if (node.matches("nav, aside, [role='banner'], [role='contentinfo'], [role='navigation'], [role='complementary']")) return node;
+      if (node.matches("header, footer") && !node.hasAttribute("role") && !node.parentElement?.closest(SECTIONED)) return node;
+    }
+    return null;
+  };
+  /**
+   * 見出しが話題を受け持つ範囲。見出しにいちばん近い区分か区分の根 (body、blockquote、details、dialog、fieldset、figure、td) とする。
+   * 区分が無ければ、見出しがある木の根とする。
+   */
+  const SCOPES = `${SECTIONED}, body, blockquote, details, dialog, fieldset, figure, td`;
+  const scopeOf = (heading: Element): Node => heading.closest(SCOPES) ?? heading.getRootNode();
+  /**
+   * リンクより前にある見出しのうち、リンクを範囲に含む、いちばん近いもの。
+   * 区分の外の見出しや、ナビゲーションやページのフッターなどの別の領域にある見出しは、数えない。
+   */
   const headingBefore = (link: Element): Element | null => {
-    let found: Element | null = null;
+    const preceding: Element[] = [];
     for (const heading of headings) {
       // 見出しの中にあるリンクは、その見出し自身の文言なので、前の見出しを文脈にしない。
       if (heading.contains(link)) return null;
       if (!(heading.compareDocumentPosition(link) & Node.DOCUMENT_POSITION_FOLLOWING)) break;
-      found = heading;
+      preceding.push(heading);
     }
-    if (!found || found.getRootNode() !== link.getRootNode()) return null;
-    return found.closest(REGIONS) === link.closest(REGIONS) ? found : null;
+    const region = regionOf(link);
+    for (const heading of preceding.reverse()) {
+      if (heading.getRootNode() !== link.getRootNode()) continue;
+      if (!scopeOf(heading).contains(link)) continue;
+      if (regionOf(heading) !== region) continue;
+      return heading;
+    }
+    return null;
   };
   /** 見出しごとの、文脈の無い決まった文言のリンク */
   const underHeading = new Map<Element, LinkFact[]>();
@@ -546,13 +593,15 @@ function collectLinkFacts({ pattern, flags, maxLinks, mechanisms }: { pattern: s
     applicable = true;
     if (!generic.test(named.name)) continue;
     const uncertain: string[] = [];
-    const inShadow = link.getRootNode() instanceof ShadowRoot || link.shadowRoot !== null;
+    // 子孫の部品の shadow root から名前に文字が入ったときも、名前の計算を決めきれないものにする。
+    const inShadow = link.getRootNode() instanceof ShadowRoot || link.shadowRoot !== null || named.shadow === true;
     const slotted = link.assignedSlot !== null;
     if (inShadow) uncertain.push("shadow");
     if (slotted) uncertain.push("slot");
     const generatedOnLink = hasGenerated(link);
     if (generatedOnLink && named.source !== "aria") uncertain.push("generated-name");
     if (named.uncertain) uncertain.push("labelledby");
+    if (named.childTitle) uncertain.push("title");
     let context = false;
     const paragraph = paragraphOf(link);
     if (paragraph && addsContext(textExcept(paragraph, link), named.name)) context = true;
@@ -581,7 +630,7 @@ function collectLinkFacts({ pattern, flags, maxLinks, mechanisms }: { pattern: s
     // ほかのリンクの文字は、そのリンク自身の名前であり、このリンクの文脈にはならない (文の流れの inlineFlow と同じ扱い)。
     const container = !context ? layoutContainer(link) : null;
     if (container && addsContext(textExcept(container, link, false), named.name)) uncertain.push("layout");
-    const uncertainName = uncertain.includes("shadow") || uncertain.includes("slot") || uncertain.includes("generated-name") || uncertain.includes("labelledby");
+    const uncertainName = uncertain.includes("shadow") || uncertain.includes("slot") || uncertain.includes("generated-name") || uncertain.includes("labelledby") || uncertain.includes("title");
     const uncertainContext = !context && uncertain.length > 0;
     const fact: LinkFact = { selector: selectorOf(link), name: named.name, context, uncertainName, uncertainContext, uncertain: [...new Set(uncertain)] };
     links.push(fact);

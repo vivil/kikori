@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Link names from shadow roots</title>
+<script>
+customElements.define("x-label", class extends HTMLElement {
+  connectedCallback() {
+    if (!this.shadowRoot) this.attachShadow({ mode: "open" }).innerHTML = "<style>span { color: inherit; }</style><span>" + this.getAttribute("text") + "</span>";
+  }
+});
+customElements.define("x-icon", class extends HTMLElement {
+  connectedCallback() {
+    if (!this.shadowRoot) this.attachShadow({ mode: "open" }).innerHTML = '<svg aria-hidden="true" width="8" height="8"><rect width="8" height="8"></rect></svg>';
+  }
+});
+</script>
+</head>
+<body>
+<main>
+<div><a id="described" href="/annual">More <x-label text="about the annual report 2025"></x-label></a></div>
+<div><a id="generic-inside" href="/b">Read <x-label text="more"></x-label></a></div>
+<div><a id="icon-only" href="/c">More <x-icon></x-icon></a></div>
+</main>
+</body>
+</html>
