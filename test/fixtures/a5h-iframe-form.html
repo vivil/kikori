@@ -1,0 +1,13 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>A sign-in form inside an iframe</title>
+</head>
+<body>
+<main>
+<h1>Sign in</h1>
+<iframe title="Sign in" srcdoc="<form><label>User <input name=u></label><label>Password <input type=password onpaste='return false'></label><label>Language <select onchange=&quot;location.href='?lang='+this.value&quot;><option>en</option><option>ja</option></select></label></form>"></iframe>
+</main>
+</body>
+</html>

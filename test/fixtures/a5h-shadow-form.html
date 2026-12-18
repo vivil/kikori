@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>A sign-in form inside a component</title>
+</head>
+<body>
+<main>
+<h1>Sign in</h1>
+<x-login id="login"></x-login>
+</main>
+<script>
+  // The whole form lives in an open shadow root. The password field cancels paste, and the select moves the page on change.
+  customElements.define("x-login", class extends HTMLElement {
+    constructor() {
+      super();
+      this.attachShadow({ mode: "open" }).innerHTML = `<form>
+        <label>User <input name="u" autocomplete="username"></label>
+        <label>Password <input id="pw" type="password" name="p" onpaste="return false"></label>
+        <label>Language <select id="lang" onchange="location.href='?lang=' + this.value"><option>en</option><option>ja</option></select></label>
+        <button>Sign in</button>
+      </form>`;
+    }
+  });
+</script>
+</body>
+</html>

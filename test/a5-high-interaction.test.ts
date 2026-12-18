@@ -18,6 +18,38 @@ const original = getWebSettings();
 before(() => setWebSettings({ ...original, experimental: ["flashes", "media"] }));
 after(() => setWebSettings(original));
 
+// --- H-11: shadow root、iframe、frameset の中のフォームがあれば、フォームの達成基準を該当なしにしない ---
+
+const FORM_CRITERIA = ["3.2.2", "3.3.8", "3.3.9", "4.1.3"];
+
+test("H-11: 開いた shadow root の中のフォームを数え、貼り付けを取り消すパスワードの欄を指摘する。中の欄は試していないので 3.2.2 は確かめたことにしない", async () => {
+  const result = await checkInteraction({ url: fixture("a5h-shadow-form.html") });
+  assert.deepEqual((result.inapplicable ?? []).filter((id) => FORM_CRITERIA.includes(id)), []);
+  // パスワードの欄は、ホストからつないだセレクタで名指し、取り消せる paste イベントを送って確かめる。
+  assert.deepEqual(brief(of(result, "3.3.8")), ["review #login >> #pw"]);
+  assert.equal(of(result, "3.3.8")[0]?.details?.pasteIntercepted, true);
+  // 認知機能のテストは shadow root の中を探していないので、3.3.8 と 3.3.9 も確かめたことにしない。
+  assert.ok(!result.checked.includes("3.3.8") && !result.checked.includes("3.3.9"));
+  assert.ok(!result.checked.includes("3.2.2"));
+  assert.match(notes(result), /shadow root の中にある入力欄 3 個/);
+});
+
+test("H-11: iframe と frameset の中のフォームは調べていないので、フォームの達成基準を該当なしにも確かめたことにもしない", async () => {
+  for (const name of ["a5h-iframe-form.html", "a5h-frameset.html"]) {
+    const result = await checkInteraction({ url: fixture(name) });
+    assert.deepEqual((result.inapplicable ?? []).filter((id) => FORM_CRITERIA.includes(id)), [], name);
+    assert.deepEqual(result.checked.filter((id) => FORM_CRITERIA.includes(id)), [], name);
+    assert.match(notes(result), /iframe や frame の中の文書は調べていない/, name);
+  }
+});
+
+test("H-11: 閉じた shadow root があれば、中に欄があるかもしれないので、フォームの達成基準を該当なしにしない", async () => {
+  const result = await checkInteraction({ url: fixture("a5h-closed-form.html") });
+  assert.deepEqual((result.inapplicable ?? []).filter((id) => FORM_CRITERIA.includes(id)), []);
+  assert.ok(!result.checked.includes("3.2.2"));
+  assert.match(notes(result), /閉じた shadow root/);
+});
+
 // --- H-20: 試していない種類の入力欄が残るときは、3.2.2 を確かめたことにしない ---
 
 test("H-20: 日付、時刻、範囲、色、パスワードの欄も値を変えて試し、値を変えると移動する欄を 3.2.2 で指摘する", async () => {

@@ -65,6 +65,10 @@ interface StaticReport {
   formControls: number;
   /** role で作った、値を入力または選択する部品の数 (role="combobox" など) */
   customControls: number;
+  /** 開いた shadow root の中にある、入力欄と role で作った部品の数。値を変えて試さず、認知機能のテストも探さない。 */
+  shadowControls: number;
+  /** iframe と frame の数 (開いた shadow root の中も含む)。中の文書は調べない。 */
+  frames: number;
   /** draggable 属性が付いた要素のセレクタ */
   draggable: string[];
   /** パスワードの入力欄と、その入力を妨げる指定 */
@@ -333,8 +337,42 @@ export async function checkInteraction(options: InteractionOptions): Promise<Che
     if (report.hasFlashingMedia) needsJudgment.push("2.3.1");
     else if (!scriptsUnmeasured) checked.push("2.3.1");
 
-    if (!report.hasScriptsOrForms) {
-      inapplicable.push("4.1.3");
+    // フォームは、iframe や frame の中、閉じた shadow root の中にもありうる。その中は調べないので、フォームの達成基準を該当しないとは言わない。
+    // 開いた shadow root の中の欄は数えるが、値を変えて試さず、認知機能のテストも探さないので、確かめたとも言わない。
+    const closedRoots = await hasClosedShadowRoots(page);
+    const formsUnseen = report.frames > 0 || closedRoots !== false;
+    if (report.frames > 0) {
+      notes.push(
+        tr(
+          "iframe や frame の中の文書は調べていないので、その中のフォームも調べていません。そのため、3.2.2、3.3.8、3.3.9、4.1.3 は、該当しないとも、確かめたとも言っていません。",
+          "Documents inside iframes and frames were not examined, so forms inside them were not looked at either. So 3.2.2, 3.3.8, 3.3.9 and 4.1.3 are neither reported as not applicable nor counted as checked.",
+        ),
+      );
+    }
+    if (closedRoots !== false) {
+      notes.push(
+        closedRoots
+          ? tr(
+              "ページには閉じた shadow root があり、その中に入力欄があるかは確かめられません。そのため、3.2.2、3.3.8、3.3.9、4.1.3 は、該当しないとも、確かめたとも言っていません。",
+              "The page has closed shadow roots, and whether they hold form fields cannot be checked. So 3.2.2, 3.3.8, 3.3.9 and 4.1.3 are neither reported as not applicable nor counted as checked.",
+            )
+          : tr(
+              "閉じた shadow root があるかを確かめられませんでした。そのため、3.2.2、3.3.8、3.3.9、4.1.3 は、該当しないとも、確かめたとも言っていません。",
+              "Whether the page has closed shadow roots could not be checked. So 3.2.2, 3.3.8, 3.3.9 and 4.1.3 are neither reported as not applicable nor counted as checked.",
+            ),
+      );
+    }
+    if (report.shadowControls > 0) {
+      notes.push(
+        tr(
+          `開いた shadow root の中にある入力欄 ${report.shadowControls} 個は、値を変えて試しておらず、その近くで認知機能のテストも探していません。そのため、3.2.2、3.3.8、3.3.9 は確かめたことにしていません。`,
+          `${report.shadowControls} form fields inside open shadow roots were not tried by changing their value, and no cognitive function test was looked for near them. So 3.2.2, 3.3.8 and 3.3.9 are not counted as checked.`,
+        ),
+      );
+    }
+
+    if (!report.hasScriptsOrForms && report.shadowControls === 0) {
+      if (!formsUnseen) inapplicable.push("4.1.3");
     } else {
       if (report.statusCandidates.length > MAX_REPORTED) cutNote("4.1.3", "ステータスメッセージの領域に見える要素", "elements that look like regions for status messages");
       for (const candidate of report.statusCandidates.slice(0, MAX_REPORTED)) {
@@ -346,7 +384,7 @@ export async function checkInteraction(options: InteractionOptions): Promise<Che
           details: { text: candidate.text },
         });
       }
-      needsJudgment.push("4.1.3");
+      if (!formsUnseen) needsJudgment.push("4.1.3");
     }
 
     // --- イベントリスナーから分かること: ジェスチャ、押した時点での実行、動きによる起動 ---
@@ -495,7 +533,7 @@ export async function checkInteraction(options: InteractionOptions): Promise<Che
     // パスワードの欄も CAPTCHA も、入力を受け付ける部品もなければ、認証の手順はない。
     // 部品があれば、確認コードや秘密の質問のように、パスワードを使わない認証がありうるので、該当しないとは言わない。
     if (report.passwordFields.length === 0 && report.cognitiveTests.length === 0) {
-      if (report.formControls === 0 && report.customControls === 0) inapplicable.push("3.3.8", "3.3.9");
+      if (report.formControls === 0 && report.customControls === 0 && report.shadowControls === 0 && !formsUnseen) inapplicable.push("3.3.8", "3.3.9");
     } else {
       for (const field of report.passwordFields) {
         if (field.pasteBlocked) {
@@ -537,7 +575,7 @@ export async function checkInteraction(options: InteractionOptions): Promise<Che
           });
         }
       }
-      checked.push("3.3.8", "3.3.9");
+      if (report.shadowControls === 0 && !formsUnseen) checked.push("3.3.8", "3.3.9");
     }
 
     // --- 2.1.4: 文字キーだけで動くショートカットがないか ---
@@ -603,14 +641,14 @@ export async function checkInteraction(options: InteractionOptions): Promise<Che
     // --- 3.2.2: 入力欄の値を変えただけで、画面が移動しないか ---
     if (report.formControls === 0) {
       // role で作った部品は値を変えて試していないので、該当しないとは言わず、確かめていないままにする。
-      if (report.customControls === 0) inapplicable.push("3.2.2");
+      if (report.customControls === 0 && report.shadowControls === 0 && !formsUnseen) inapplicable.push("3.2.2");
     } else {
       const probed = await tryOut("入力欄", "form fields", () => probeInputs(page, hold, () => popups));
       if (probed) {
         findings.push(...probed.findings);
         notes.push(...probed.notes);
         // 途中で打ち切ったときは、試していない欄が残るので、確かめたことにしない。
-        if (probed.complete) checked.push("3.2.2");
+        if (probed.complete && report.shadowControls === 0 && !formsUnseen) checked.push("3.2.2");
       }
     }
 
@@ -773,6 +811,27 @@ export async function closeSocketsBeforeActing(page: Page, freeze: boolean): Pro
   if (freeze) await freezeNetwork(page);
   else await closeWebSockets(page);
   await page.waitForTimeout(SOCKET_CLOSE_SETTLE_MS);
+}
+
+/**
+ * ページに、作成者が作った閉じた shadow root があるかを返す。確かめられなかったときは null を返す。
+ * 閉じた shadow root は、ページの中からは見えないので、Chromium のデバッグ用プロトコルで、shadow root を含めた文書の木を読む。
+ * ブラウザが作る shadow root (video の操作部品など) は数えない。
+ */
+async function hasClosedShadowRoots(page: Page): Promise<boolean | null> {
+  type DomNode = { children?: DomNode[]; shadowRoots?: (DomNode & { shadowRootType?: string })[] };
+  const cdp = await page.context().newCDPSession(page).catch(() => null);
+  if (!cdp) return null;
+  try {
+    const { root } = (await cdp.send("DOM.getDocument", { depth: -1, pierce: true })) as { root: DomNode };
+    const closedIn = (node: DomNode): boolean =>
+      (node.shadowRoots ?? []).some((shadow) => shadow.shadowRootType === "closed" || (shadow.shadowRootType !== "user-agent" && closedIn(shadow))) || (node.children ?? []).some(closedIn);
+    return closedIn(root);
+  } catch {
+    return null;
+  } finally {
+    await cdp.detach().catch(() => undefined);
+  }
 }
 
 declare global {
@@ -2599,6 +2658,22 @@ function collectStatic(): StaticReport {
     return found;
   };
 
+  // --- 3.2.2、3.3.8、3.3.9: 開いた shadow root の中の入力欄 ---
+  // 入力欄を shadow root の中に置く部品 (デザインシステムの部品など) がある。document.querySelectorAll は shadow root に入らない。
+  const FORM_CONTROLS = "select, input:not([type='hidden']):not([type='submit']):not([type='button']):not([type='reset']):not([type='image']):not([type='file']), textarea";
+  const CUSTOM_CONTROLS =
+    "[role='textbox'], [role='searchbox'], [role='combobox'], [role='listbox'], [role='spinbutton'], [role='slider'], [role='checkbox'], [role='radio'], [role='switch'], [role='menuitemcheckbox'], [role='menuitemradio'], [contenteditable='true'], [contenteditable='']";
+  const shadowRoots: ShadowRoot[] = [];
+  const collectRoots = (root: Document | ShadowRoot): void => {
+    for (const el of root.querySelectorAll("*")) {
+      if (!el.shadowRoot) continue;
+      shadowRoots.push(el.shadowRoot);
+      collectRoots(el.shadowRoot);
+    }
+  };
+  collectRoots(document);
+  const inShadowRoots = shadowRoots.flatMap((root) => Array.from(root.querySelectorAll(`${FORM_CONTROLS}, ${CUSTOM_CONTROLS}`)));
+
   const LIVE = "[role='status'], [role='alert'], [role='log'], [aria-live]:not([aria-live='off']), output";
   const STATUS_NAME = /(^|[-_\s])(toast|snackbar|alert|error|notification|notice|status|flash)([-_\s]|$)/i;
   const statusCandidates = Array.from(document.body.querySelectorAll("*"))
@@ -2616,13 +2691,15 @@ function collectStatic(): StaticReport {
     hasScriptsOrForms: document.scripts.length > 0 || document.querySelector("form, input, select, textarea") !== null,
     hasScripts: document.scripts.length > 0 || Array.from(document.querySelectorAll("*")).some((el) => el.getAttributeNames().some((name) => name.startsWith("on"))),
     draggable: Array.from(document.querySelectorAll("[draggable='true']")).filter((el) => kikori.isVisible(el)).slice(0, 30).map((el) => kikori.selector(el)),
-    passwordFields: Array.from(document.querySelectorAll<HTMLInputElement>("input[type='password']"))
+    passwordFields: [...document.querySelectorAll<HTMLInputElement>("input[type='password']"), ...inShadowRoots.filter((el): el is HTMLInputElement => el instanceof HTMLInputElement && el.type === "password")]
       .filter((el) => !el.disabled)
       // 貼り付けを取り消す処理があるかは、ページの処理を動かすので、ここでは調べない (probePaste)。
       .map((el) => ({ ...kikori.describe(el), text: (el.labels?.[0]?.innerText ?? el.getAttribute("aria-label") ?? "").trim().slice(0, 80), autocompleteOff: el.getAttribute("autocomplete") === "off", pasteBlocked: false })),
     cognitiveTests: collectCognitiveTests(),
-    formControls: document.querySelectorAll("select, input:not([type='hidden']):not([type='submit']):not([type='button']):not([type='reset']):not([type='image']):not([type='file']), textarea").length,
-    customControls: document.querySelectorAll("[role='textbox'], [role='searchbox'], [role='combobox'], [role='listbox'], [role='spinbutton'], [role='slider'], [role='checkbox'], [role='radio'], [role='switch'], [role='menuitemcheckbox'], [role='menuitemradio'], [contenteditable='true'], [contenteditable='']").length,
+    formControls: document.querySelectorAll(FORM_CONTROLS).length,
+    customControls: document.querySelectorAll(CUSTOM_CONTROLS).length,
+    shadowControls: inShadowRoots.length,
+    frames: document.querySelectorAll("iframe, frame").length + shadowRoots.reduce((sum, root) => sum + root.querySelectorAll("iframe, frame").length, 0),
     newWindowLinks: Array.from(document.querySelectorAll<HTMLAnchorElement | HTMLAreaElement>("a[href][target], area[href][target]"))
       .filter((el) => {
         // _self、_parent、_top と、同じ名前のフレームは、新しいウィンドウを開かない。名前つきのウィンドウは、最初の 1 回は新しく開く。
