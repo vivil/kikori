@@ -27,6 +27,8 @@ interface Overflowing extends ElementInfo {
   mixed: boolean;
   /** はみ出した部分を、contain: paint の祖先が切り取っているか。切り取られた部分は見えず、ページも広げない。 */
   paintClipped: boolean;
+  /** 端を越えるのが、文字、操作部品、意味のある画像か。そうでない箱は、不適合とは言い切らない。 */
+  substantive: boolean;
 }
 
 interface ScrollRegion extends ElementInfo {
@@ -43,8 +45,14 @@ interface OverflowReport {
   documentScrollHeight: number;
   /** ページが縦書きか。縦書きでは、行が右から左 (または左から右) へ進み、横のスクロールはふつうの読み方になる。 */
   vertical: boolean;
-  /** html か body が、はみ出しを隠しているか。隠していれば、利用者はスクロールできない。 */
+  /** html か body が、はみ出しを隠しているか。隠していれば、利用者はスクロールできない。ページのスクロール元があるときは null。 */
   clippedBy: "html" | "body" | null;
+  /** html が overflow を隠し body がスクロールするとき body。画面全体を覆う殻が 1 つだけスクロールするとき shell。 */
+    pageScroller: "body" | "shell" | null;
+  scrollerScroll: number;
+  scrollerClient: number;
+  /** 画面全体を覆ってスクロールする殻が複数あり、どれをページのスクロールとみなすか決められなかったとき、その数。 */
+  ambiguousShells?: number;
   overflowing: Overflowing[];
   scrollRegions: ScrollRegion[];
 }
@@ -103,10 +111,11 @@ export async function checkReflow(options: ReflowOptions): Promise<CheckResult> 
     // 縦書きのページでは、行が横に進むので、横のスクロールはふつうの読み方になる。そのときは、縦のはみ出しを調べる。
     // https://www.w3.org/WAI/WCAG22/Understanding/reflow.html
     const vertical = report.vertical;
-    const scrollSize = vertical ? report.documentScrollHeight : report.documentScrollWidth;
-    const viewportSize = vertical ? report.viewportHeight : report.viewportWidth;
+    // body や、画面全体を覆う殻がスクロールするときは、その箱をページのスクロール元として測る。
+    const scrollSize = report.pageScroller ? report.scrollerScroll : vertical ? report.documentScrollHeight : report.documentScrollWidth;
+    const viewportSize = report.pageScroller ? report.scrollerClient : vertical ? report.viewportHeight : report.viewportWidth;
     // html か body が、はみ出しを隠していれば (overflow: hidden か clip)、ページはスクロールしない。はみ出した部分は見えなくなる。
-    const pageScrolls = scrollSize > viewportSize + 1 && report.clippedBy === null;
+    const pageScrolls = report.pageScroller ? scrollSize > viewportSize + 1 : scrollSize > viewportSize + 1 && report.clippedBy === null;
     const at = vertical ? tr(`高さ ${viewport.height}px で`, `at ${viewport.height}px high`) : tr(`幅 ${viewport.width}px で`, `at ${viewport.width}px wide`);
     const toward = (side: Side): { ja: string; en: string } => ({ ja: { right: "右", left: "左", bottom: "下" }[side], en: { right: "right", left: "left", bottom: "bottom" }[side] });
     const way = vertical ? { ja: "縦", en: "vertically" } : { ja: "横", en: "horizontally" };
@@ -185,6 +194,21 @@ export async function checkReflow(options: ReflowOptions): Promise<CheckResult> 
           details: { ...details, doubt: "unsettled" },
         } satisfies Finding;
       }
+      // 1.4.10 が問題にするのは、情報や機能が 2 方向のスクロールを要すること (Understanding 1.4.10)。中身のない箱や背景だけは、不適合とは言い切らない。
+      if (!el.substantive) {
+        return {
+          sc: SC.reflow,
+          severity: "review",
+          selector: el.selector,
+          message:
+            overflows +
+            tr(
+              "端を越えているのは、文字、操作部品、意味のある画像ではない箱です。背景や飾りがはみ出しているだけなら、1.4.10 の不適合とは言い切れません。読む内容や操作が端の外に出ていないか確認してください。",
+              " What crosses the edge is a box that is not text, a control or a meaningful image. A background or decoration alone cannot be called a failure of 1.4.10. Check that no content to read and no control sits past the edge.",
+            ),
+          details: { ...details, substantive: false },
+        } satisfies Finding;
+      }
       return {
         sc: SC.reflow,
         severity: "fail",
@@ -201,6 +225,14 @@ export async function checkReflow(options: ReflowOptions): Promise<CheckResult> 
     }
     if (overflowReviews.length > MAX_REPORTED) {
       notes.push(tr(`はみ出した要素のうち、要確認は ${overflowReviews.length} 件あり、はみ出し量の大きい ${MAX_REPORTED} 件だけを報告しています。`, `Of the overflowing elements, ${overflowReviews.length} are review items; only the ${MAX_REPORTED} largest are reported.`));
+    }
+    if (report.ambiguousShells) {
+      notes.push(
+        tr(
+          `画面全体を覆ってスクロールする領域が ${report.ambiguousShells} 個あります。どれをページのスクロールとみなすか決められないので、ページ全体のはみ出しとしては扱わず、領域の要確認のままにしています。`,
+          `${report.ambiguousShells} regions cover the viewport and scroll. Which one is the page's scrolling box cannot be decided, so their overflow is left as a region to review rather than treated as the page scrolling.`,
+        ),
+      );
     }
 
     if (pageScrolls && overflowFails.length === 0) {
@@ -512,7 +544,36 @@ function collectOverflow(): OverflowReport {
   };
   // html の overflow が visible なら、body の overflow がビューポートに移る。どちらで隠しても、ページはその向きにスクロールしない。
   const hides = (value: string): boolean => value === "hidden" || value === "clip";
-  const clippedBy = hides(overflowOf(html)) ? "html" : hides(overflowOf(body)) ? "body" : null;
+  // html が overflow を隠し、body がその向きにスクロールするときは、body がページのスクロール元である。
+  // よくあるアプリの殻 (html { overflow: hidden; height: 100% } body { overflow: auto; height: 100% }) がこれにあたる。
+  const bodyScrollable = overflowOf(body) === "auto" || overflowOf(body) === "scroll";
+  const bodyScrollSize = vertical ? body.scrollHeight : body.scrollWidth;
+  const bodyClientSize = vertical ? body.clientHeight : body.clientWidth;
+  const bodyIsPage = hides(overflowOf(html)) && bodyScrollable && bodyScrollSize > bodyClientSize + 1;
+  const coversViewport = (el: Element): boolean => {
+    const rect = el.getBoundingClientRect();
+    return rect.top <= 2 && rect.left <= 2 && rect.width >= viewportWidth - 4 && rect.height >= viewportHeight - 4;
+  };
+  const shells: Element[] = [];
+  if (!bodyIsPage) {
+    const look: ParentNode[] = [body];
+    for (let i = 0; i < look.length; i++) {
+      for (const el of look[i]!.querySelectorAll("*")) {
+        if (el.shadowRoot) look.push(el.shadowRoot);
+        if (el.closest("dialog, [role='dialog'], [role='alertdialog']")) continue;
+        const value = overflowOf(el);
+        if (value !== "auto" && value !== "scroll") continue;
+        if (!coversViewport(el) || !kikori.isVisible(el)) continue;
+        const size = vertical ? el.scrollHeight : el.scrollWidth;
+        const client = vertical ? el.clientHeight : el.clientWidth;
+        if (size > client + 1) shells.push(el);
+      }
+    }
+  }
+  // 殻が 1 つだけのときだけ、ページのスクロール元にする。複数あるときは、どれか決めずに領域の要確認のままにする。
+  const pageShell = !bodyIsPage && shells.length === 1 ? shells[0]! : null;
+  const pageScroller: Element | null = bodyIsPage ? body : pageShell;
+  const clippedBy = pageScroller ? null : hides(overflowOf(html)) ? "html" : hides(overflowOf(body)) ? "body" : null;
 
   /**
    * contain: paint (strict と content も paint を含む) の箱か。この箱は、中身を overflow: clip と同じく両方の向きで切り取り、
@@ -530,9 +591,17 @@ function collectOverflow(): OverflowReport {
    * overflow の祖先がなく、contain: paint の祖先だけが切り取るときは "paint" を返す。ページは広げないが、切り取られた部分は見えないので、要確認にする。
    * overflow: hidden か clip で切り取られた文字は、文字の切れの検査 (helpers.ts の isClipped) が拾う。contain: paint で切り取られた文字は、そこで拾わないので、ここで拾う。
    */
+  /** 親をたどる。shadow root の直下の要素は、その host へ進む。 */
+  const up = (el: Element): Element | null => {
+    if (el.parentElement) return el.parentElement;
+    const parent = el.parentNode;
+    return parent instanceof ShadowRoot ? parent.host : null;
+  };
   const containedByAncestor = (el: Element): "overflow" | "paint" | null => {
     let paint = false;
-    for (let cur = el.parentElement; cur && cur !== body && cur !== html; cur = cur.parentElement) {
+    for (let cur = up(el); cur && cur !== body && cur !== html; cur = up(cur)) {
+      // ページのスクロール元である殻は、中のはみ出しをページから切り離さない。
+      if (cur === pageShell) continue;
       // display: contents の要素は箱を持たないので、overflow の指定があっても、はみ出しを切りもスクロールさせもしない (CSS Display)。
       if (getComputedStyle(cur).display === "contents") continue;
       if (overflowOf(cur) !== "visible") return "overflow";
@@ -588,7 +657,7 @@ function collectOverflow(): OverflowReport {
       return value.trim().endsWith("%") ? (number / 100) * base : number;
     };
     const clipping = (value: string): boolean => value === "hidden" || value === "clip";
-    for (let cur: Element | null = el; cur && cur !== html; cur = cur.parentElement) {
+    for (let cur: Element | null = el; cur && cur !== html; cur = up(cur)) {
       const style = getComputedStyle(cur);
       // display: contents の要素は箱を持たない。overflow、clip、clip-path は効かないので、切り取りに数えない。
       if (style.display === "contents") continue;
@@ -615,7 +684,9 @@ function collectOverflow(): OverflowReport {
   };
   /** 画面に固定した箱の中にあるか。固定した箱は、ページのスクロールの幅を広げない (CSS Overflow の scrollable overflow に入らない)。 */
   const insideFixed = (el: Element): boolean => {
-    for (let cur: Element | null = el; cur && cur !== html; cur = cur.parentElement) {
+    for (let cur: Element | null = el; cur && cur !== html; cur = up(cur)) {
+      // ページのスクロール元である殻は、position: fixed でも、中のはみ出しをページのスクロールから外さない。
+      if (cur === pageShell) continue;
       // display: contents の要素は箱を持たないので、position: fixed の指定があっても、固定した箱にならない。
       const style = getComputedStyle(cur);
       if (style.display !== "contents" && style.position === "fixed") return true;
@@ -628,12 +699,16 @@ function collectOverflow(): OverflowReport {
   /** はみ出した部分を、contain: paint の祖先が切り取っている要素 */
   const paintClipped = new Set<Element>();
   const scrollRegions: ScrollRegion[] = [];
-  for (const el of body.querySelectorAll("*")) {
+  // 開いた shadow root の中も見る。閉じた shadow root は host の外から中の要素を特定できない。
+  const scopes: ParentNode[] = [body];
+  for (let scopeIndex = 0; scopeIndex < scopes.length; scopeIndex++) {
+    for (const el of scopes[scopeIndex]!.querySelectorAll("*")) {
+    if (el.shadowRoot) scopes.push(el.shadowRoot);
     if (!kikori.isVisible(el)) continue;
     const scrolls = overflowOf(el) === "auto" || overflowOf(el) === "scroll";
     const scrollSize = vertical ? el.scrollHeight : el.scrollWidth;
     const clientSize = vertical ? el.clientHeight : el.clientWidth;
-    if (scrolls && scrollSize > clientSize + 1) {
+    if (scrolls && scrollSize > clientSize + 1 && el !== pageShell) {
       scrollRegions.push({
         ...kikori.describe(el),
         scrollSize,
@@ -649,8 +724,25 @@ function collectOverflow(): OverflowReport {
     if (contained === "overflow") continue;
     candidates.set(el, rect);
     if (contained === "paint") paintClipped.add(el);
+    }
   }
 
+  const CONTROL = "a[href], area[href], button, input:not([type='hidden']), select, textarea, summary, [role='button'], [role='link'], [role='checkbox'], [role='radio'], [role='switch']";
+  /** 端を越える文字、操作部品、意味のある画像か。空の飾りや、背景だけがはみ出す箱は、これにあたらない。 */
+  const substantiveOf = (el: Element): boolean => {
+    if (el.matches(CONTROL) && !el.matches(":disabled")) return true;
+    const role = el.getAttribute("role");
+    const named = (el.getAttribute("aria-label") ?? "").trim() !== "" || (el.getAttribute("aria-labelledby") ?? "").trim() !== "";
+    const presentational = (role === "presentation" || role === "none") && !named;
+    if (!presentational && el instanceof HTMLImageElement && (named || el.getAttribute("alt") !== "")) return true;
+    if (el instanceof HTMLInputElement && el.type === "image") return true;
+    if (!presentational && (el.tagName === "SVG" || el.tagName === "CANVAS" || role === "img")) {
+      if (named || role === "img") return true;
+      if (el.tagName === "SVG" && el.querySelector("title, text") !== null) return true;
+    }
+    const text = ownTextRect(el);
+    return text !== null && overflowOfRect(text) !== null;
+  };
   // 親子がそろってはみ出しているときは、原因に近い子のほうだけを残す。
   const overflowing: Overflowing[] = [];
   for (const [el, rect] of candidates) {
@@ -666,8 +758,24 @@ function collectOverflow(): OverflowReport {
       fixed: insideFixed(el),
       mixed: isVertical(el) !== vertical,
       paintClipped: paintClipped.has(el),
+      substantive: substantiveOf(el),
     });
   }
   overflowing.sort((a, b) => b.overflowPx - a.overflowPx);
-  return { viewportWidth, viewportHeight, documentScrollWidth, documentScrollHeight, vertical, clippedBy, overflowing, scrollRegions };
+  const scrollerScroll = pageScroller ? (vertical ? pageScroller.scrollHeight : pageScroller.scrollWidth) : 0;
+  const scrollerClient = pageScroller ? (vertical ? pageScroller.clientHeight : pageScroller.clientWidth) : 0;
+  return {
+    viewportWidth,
+    viewportHeight,
+    documentScrollWidth,
+    documentScrollHeight,
+    vertical,
+    clippedBy,
+    pageScroller: bodyIsPage ? "body" : pageShell ? "shell" : null,
+    scrollerScroll,
+    scrollerClient,
+    ...(shells.length > 1 ? { ambiguousShells: shells.length } : {}),
+    overflowing,
+    scrollRegions,
+  };
 }

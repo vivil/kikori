@@ -36,7 +36,8 @@ before(async () => {
     res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
     if (req.url === "/instant") res.end(html("<h1>移動する前のページ</h1>", `<meta http-equiv="refresh" content="0; URL='/landing'">`));
     else if (req.url === "/instant-away") res.end(html("<h1>外へ移動するページ</h1>", `<meta http-equiv="refresh" content="0; URL='http://localhost:${port}/landing'">`));
-    else if (req.url === "/landing") res.end(html(`<h1>移動した先のページ</h1><div id="wide" style="width: 900px">幅を固定した領域です。</div>`));
+    // 端を越えるのは箱だけではなく、折り返さない文字にする。箱や背景だけのはみ出しは、1.4.10 の不適合とは言わない。
+    else if (req.url === "/landing") res.end(html(`<h1>移動した先のページ</h1><div id="wide" style="width: 900px; white-space: nowrap">幅を固定した領域です。この文章は画面の右端を越えて続きます。</div>`));
     else res.end(html("<h1>ページ</h1>"));
   });
   await new Promise<void>((resolve) => server.listen(0, resolve));
