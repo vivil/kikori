@@ -51,6 +51,8 @@ jobs:
         with:
           node-version: ${{ matrix.node }}
           cache: npm
+          # Use the newest patch release, not the older one cached on the runner, so security fixes apply.
+          check-latest: true
       - run: npm ci
       # The runner image registers package sources that these jobs never install from (packages.microsoft.com among them).
       # When one of them answers with an error, apt-get update fails and the job stops before the tests run.

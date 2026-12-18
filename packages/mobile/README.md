@@ -45,7 +45,7 @@ The following tools in kikori are not in kikori-mobile.
 
 You need:
 
-- Node.js 22 or later
+- Node.js 22.24.0 or later on the 22 line, 24.24.0 or later on the 24 line, or 26.15.1 or later
 - `adb` from the Android SDK Platform-Tools, on your `PATH`
 - one Android device with USB or wireless debugging enabled
 - a Chromium-based browser on the device, such as Chrome, Chrome Beta or Brave

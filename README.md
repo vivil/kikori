@@ -176,7 +176,7 @@ The browser is launched seven times per page, so each page takes around ten seco
 
 ## Getting started
 
-Node.js 22 or later is required.
+Node.js 22.24.0 or later on the 22 line, 24.24.0 or later on the 24 line, or 26.15.1 or later is required. These versions include the Node.js security fixes of December 2026.
 
 kikori is an MCP server that talks over standard input and output, so any agent that supports MCP can use it. The command to register with your agent is this one.
 

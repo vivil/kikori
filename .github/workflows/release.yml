@@ -54,6 +54,8 @@ jobs:
         with:
           node-version: 26
           cache: npm
+          # Use the newest patch release, not the older one cached on the runner, so security fixes apply.
+          check-latest: true
       - run: npm ci
       # The runner image registers package sources that these jobs never install from (packages.microsoft.com among them).
       # When one of them answers with an error, apt-get update fails and the job stops before the tests run.
@@ -90,6 +92,8 @@ jobs:
         with:
           node-version: 26
           cache: npm
+          # Use the newest patch release, not the older one cached on the runner, so security fixes apply.
+          check-latest: true
       # This job can mint the token that publishes to npm, so no code from a dependency's install script
       # runs here (--ignore-scripts). The tests ran in the job above, without that permission.
       - run: npm ci --ignore-scripts

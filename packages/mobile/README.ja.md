@@ -45,7 +45,7 @@ kikori にあって kikori-mobile にないツールは、次のとおりです�
 
 次のものが必要です。
 
-- Node.js 22 以降
+- Node.js 22.24.0 以上 (22 系)、24.24.0 以上 (24 系)、26.15.1 以上 (26 系以降)
 - Android SDK の Platform-Tools に含まれる `adb` (`PATH` を通しておきます)
 - USB デバッグかワイヤレスデバッグを有効にした Android の端末 1 台
 - 端末に入っている Chromium 系のブラウザ (Chrome、Chrome Beta、Brave など)
