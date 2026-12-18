@@ -123,5 +123,5 @@ test("M-02: 同じセレクターを持つ Shadow DOM の部品でも、巡回�
   const traps = result.findings.filter((f) => f.sc.id === "2.1.2");
   assert.equal(traps.length, 1);
   // 巡るのは、2 つ目の部品のボタンと、その後ろのボタンの 2 つ。1 つ目の部品のボタンは含まない。
-  assert.deepEqual(traps[0]?.details?.loop, ["button", "#back"]);
+  assert.deepEqual(traps[0]?.details?.loop, ["#second >> button", "#back"]);
 });
