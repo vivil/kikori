@@ -180,3 +180,31 @@ test("2.3.1: shadow root の中の canvas も、明滅しうるものとして�
   assert.ok((result.needsJudgment ?? []).includes("2.3.1"));
   assert.ok(!result.checked.includes("2.3.1"));
 });
+
+// --- 呼び出し側の変更 3: shadow root の中のメディアがあれば、1.2 と 1.4.7 を該当なしと推定しない ---
+
+const MEDIA_CRITERIA = ["1.2.1", "1.2.2", "1.2.3", "1.2.4", "1.2.5", "1.2.6", "1.2.7", "1.2.8", "1.2.9", "1.4.7"];
+
+test("開いた shadow root の中の動画があれば、1.2 と 1.4.7 を該当なしと推定しない (media を有効にしないときも)", async () => {
+  for (const experimental of [["flashes", "media"], []] as ReturnType<typeof getWebSettings>["experimental"][]) {
+    setWebSettings({ ...original, experimental });
+    try {
+      const result = await checkPresentation({ url: fixture("a5h-media-shadow.html"), motion: false });
+      assert.deepEqual((result.inapplicable ?? []).filter((id) => MEDIA_CRITERIA.includes(id)), [], experimental.join(","));
+    } finally {
+      setWebSettings({ ...original, experimental: ["flashes", "media"] });
+    }
+  }
+});
+
+test("閉じた shadow root の中の動画を media の検査が数えたら、1.2 と 1.4.7 を該当なしと推定しない", async () => {
+  const result = await checkPresentation({ url: fixture("a5h-media-closed.html"), motion: false });
+  assert.deepEqual((result.inapplicable ?? []).filter((id) => MEDIA_CRITERIA.includes(id)), []);
+});
+
+test("1.4.2: shadow root の中で自動で鳴る音声を見つけ、同じ shadow root の中のボタンも止める手段の候補に数える", async () => {
+  const result = await checkPresentation({ url: fixture("a5h-autoplay-shadow.html"), motion: false });
+  const audio = of(result, "1.4.2");
+  assert.deepEqual(brief(audio), ["review #radio >> audio"]);
+  assert.equal(audio[0]?.details?.pageHasButtons, true);
+});

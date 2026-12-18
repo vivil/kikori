@@ -630,6 +630,7 @@ export async function checkPresentation(options: PresentationOptions): Promise<C
     findings.push(...audioControlFindings(unstoppable, mediaReport?.media ?? []));
 
     const media = looksAtMedia && mediaReport ? judgeMedia(mediaReport) : null;
+    const mediaInShadow = (mediaReport?.inShadowRoots ?? 0) > 0 || mediaReport?.shadowUnknown === true;
     if (media) {
       findings.push(...media.findings);
       notes.push(...media.notes);
@@ -685,7 +686,8 @@ export async function checkPresentation(options: PresentationOptions): Promise<C
       // 音声や映像を埋め込む要素、入力欄がなければ、それぞれに関する達成基準は該当しないと推定する。
       // 1.4.2 は除く。スクリプトは、要素を置かずに音を鳴らせる (new Audio() や Web Audio API)。
       inapplicable: [
-        ...(report.hasMedia ? (media?.inapplicable ?? []) : ["1.2.1", "1.2.2", "1.2.3", "1.2.4", "1.2.5", "1.2.6", "1.2.7", "1.2.8", "1.2.9", "1.4.7"]),
+        // media の検査が、閉じた shadow root の中にメディアを数えたか、中を確かめられなかったときも、該当しないとは推定しない。
+        ...(report.hasMedia ? (media?.inapplicable ?? []) : mediaInShadow ? [] : ["1.2.1", "1.2.2", "1.2.3", "1.2.4", "1.2.5", "1.2.6", "1.2.7", "1.2.8", "1.2.9", "1.4.7"]),
         ...(report.hasFormControls ? [] : ["1.3.5", "3.3.1", "3.3.3", "3.3.5", ...(consequential.length > 0 ? [] : ["3.3.4", "3.3.6"])]),
         // 送信ボタンだけのように、値を入力する欄がなければ、ラベルや説明を求める欄もない。
         ...(report.hasInputFields ? [] : ["3.3.2"]),
@@ -1561,13 +1563,20 @@ function collectStatic(minTarget: number): StaticReport {
   };
   // 音を止める手段になりうる要素。リンクやフォームは、スクリプトがなくても、音のないページへ移す手段になりうる。
   const CONTROLS = "a[href], area[href], button, input:not([type='hidden']), select, textarea, summary, form, iframe, frame, object, embed, [role='button'], [tabindex]";
-  const pageHasButtons = document.querySelector(CONTROLS) !== null;
+  // 動画、音声、埋め込み、操作部品は、部品の開いた shadow root の中にも置かれる。文書と、開いた shadow root のすべてを見る。
+  const openRoots: (Document | ShadowRoot)[] = [document];
+  for (let i = 0; i < openRoots.length; i++) {
+    for (const el of openRoots[i]!.querySelectorAll("*")) if (el.shadowRoot) openRoots.push(el.shadowRoot);
+  }
+  const anyIn = (selector: string): boolean => openRoots.some((root) => root.querySelector(selector) !== null);
+  const pageHasButtons = anyIn(CONTROLS);
   const pageHasScripts = document.querySelector("script") !== null || Array.from(document.querySelectorAll("*")).some((el) => el.getAttributeNames().some((name) => name.startsWith("on")));
-  const autoplay = Array.from(document.querySelectorAll<HTMLMediaElement>("video[autoplay], audio[autoplay]"))
+  const autoplay = openRoots
+    .flatMap((root) => Array.from(root.querySelectorAll<HTMLMediaElement>("video[autoplay], audio[autoplay]")))
     .filter((m) => !m.muted)
     .map((m) => ({ ...kikori.describe(m), hasControls: m.controls, seconds: playSeconds(m), pageHasButtons, pageHasScripts }));
 
-  const hasMedia = document.querySelector("video, audio, iframe, object, embed") !== null;
+  const hasMedia = anyIn("video, audio, iframe, object, embed");
 
   const PURPOSES: [RegExp, string][] = [
     [/e-?mail|メール/i, "email"],
@@ -1832,7 +1841,7 @@ function collectStatic(minTarget: number): StaticReport {
       Array.from(form.querySelectorAll<HTMLInputElement>(FORM_FIELD)).some((el) => kikori.isVisible(el) && !el.disabled) &&
       Array.from(form.querySelectorAll<HTMLElement>(FORM_SUBMIT)).some((el) => kikori.isVisible(el)),
   );
-  const hasMediaElements = document.querySelector("video, audio") !== null;
+  const hasMediaElements = anyIn("video, audio");
   const hasJapanese = Array.from(document.querySelectorAll<HTMLElement>("[lang]")).some((el) => /^ja\b/i.test(el.lang) && (el.innerText ?? "").trim() !== "");
 
   return { smallTargets, crowdedTargets, textBlocks, autoplay, hasMedia, hasFormControls, hasNativeFields, hasInputFields, hasSubmittableForms, hasMediaElements, hasScripts: pageHasScripts, hasJapanese, missingAutocomplete, mismatchedAutocomplete, placeholderOnly, placeholderUnexamined };
