@@ -511,7 +511,7 @@ export async function checkKeyboardFocus(options: FocusOptions): Promise<CheckRe
       // 一巡しなかったときは、最後に調べた要素より後の要素を見ていない。達成基準の補足に残す。
       const gaps: Unexamined[] = [];
       // 開いたままのモーダルの中だけを巡ったときは、その裏のページの要素に Tab キーで届いていない。
-      // 裏のページのフォーカス表示、隠れ、順序、キーボードでの操作は、どれも調べていない。モーダルを閉じたあとの状態は、別に確かめる必要がある。
+      // 裏のページのフォーカス表示、隠れ、順序、キーボードでの操作、フォーカスを受けたときの状況の変化は、どれも調べていない。モーダルを閉じたあとの状態は、別に確かめる必要がある。
       const behind = contextChanged ? null : await page.evaluate(modalBehind, indexes.slice()).catch(() => null);
       if (behind) {
         const what = tr(
@@ -519,7 +519,7 @@ export async function checkKeyboardFocus(options: FocusOptions): Promise<CheckRe
           `Tab moved only inside the open modal dialog (${behind}), so the elements of the page behind it were not checked. Check the page with the dialog closed separately.`,
         );
         notes.push(what);
-        for (const id of ["2.1.1", "2.4.3", "2.4.7", "2.4.11", "2.4.12", "2.4.13"]) gaps.push({ id, feature: "keyboard_focus", what });
+        for (const id of ["2.1.1", "2.4.3", "2.4.7", "2.4.11", "2.4.12", "2.4.13", "3.2.1"]) gaps.push({ id, feature: "keyboard_focus", what });
       } else if (!completed && !contextChanged && !inModal && sequence.length > 0) {
         const after = sequence.at(-1)!.selector;
         const base = exhausted
@@ -536,8 +536,8 @@ export async function checkKeyboardFocus(options: FocusOptions): Promise<CheckRe
             )}`
           : base;
         // 届いていない要素は、フォーカス表示と隠れ (2.4.7、2.4.11、2.4.12、2.4.13) のほか、順序の飛び (2.4.3) と、
-        // フォーカスを受けてすぐ手放すか (2.1.1) も調べていない。モーダルの裏の要素と同じ達成基準を挙げる。
-        for (const id of ["2.1.1", "2.4.3", "2.4.7", "2.4.11", "2.4.12", "2.4.13"]) gaps.push({ id, feature: "keyboard_focus", what });
+        // フォーカスを受けてすぐ手放すか (2.1.1)、フォーカスを受けたときに状況が変わるか (3.2.1) も調べていない。モーダルの裏の要素と同じ達成基準を挙げる。
+        for (const id of ["2.1.1", "2.4.3", "2.4.7", "2.4.11", "2.4.12", "2.4.13", "3.2.1"]) gaps.push({ id, feature: "keyboard_focus", what });
       }
       if (sequence.length === 0 && dropped.size === 0) {
         notes.push(tr("Tab キーでフォーカスできる要素が見つかりませんでした。", "No element could be focused with the Tab key."));

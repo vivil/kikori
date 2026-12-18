@@ -49,7 +49,7 @@ test("2.4.7: showModal() がフォーカスを移した要素も、モーダル�
   // 裏のページには届いていない。調べていないことを補足し、表示がないとは言わない。
   assert.ok(!sequence.includes("#behind1"));
   assert.deepEqual(of(result, "2.4.7", "#behind1"), []);
-  assert.deepEqual(unexaminedIds(result), ["2.1.1", "2.4.11", "2.4.12", "2.4.13", "2.4.3", "2.4.7"]);
+  assert.deepEqual(unexaminedIds(result), ["2.1.1", "2.4.11", "2.4.12", "2.4.13", "2.4.3", "2.4.7", "3.2.1"]);
 });
 
 test("読み込んだときにフォーカスがなければ、これまでどおり先頭から一巡する", async () => {

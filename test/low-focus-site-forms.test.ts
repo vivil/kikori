@@ -37,7 +37,7 @@ after(() => server.close());
 test("2.4.x: Tab での走査が途中で止まったら、届いていない要素に頼る達成基準をすべて、調べていない範囲に挙げる", { timeout: 120_000 }, async () => {
   const focus = await checkKeyboardFocus({ url: fixture("lo2-focus-cutshort.html"), maxSteps: 3 });
   assert.equal(focus.data?.completedCycle, false);
-  assert.deepEqual([...new Set((focus.unexamined ?? []).map((gap) => gap.id))].sort(), ["2.1.1", "2.4.11", "2.4.12", "2.4.13", "2.4.3", "2.4.7"]);
+  assert.deepEqual([...new Set((focus.unexamined ?? []).map((gap) => gap.id))].sort(), ["2.1.1", "2.4.11", "2.4.12", "2.4.13", "2.4.3", "2.4.7", "3.2.1"]);
 });
 
 // L2-2, L2-4
