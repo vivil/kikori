@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Page that rewrites its URL at load</title>
+<script>
+  // 読み込みのときにスクリプトが URL のクエリを書き換える (一覧の表示状態を URL に残すページなど)。転送ではない。
+  history.replaceState({}, "", "?view=list");
+</script>
+</head>
+<body>
+<main>
+<h1>Page that rewrites its URL at load</h1>
+<p>The address changes by script, but this is still the page that was requested.</p>
+</main>
+</body>
+</html>

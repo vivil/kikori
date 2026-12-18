@@ -438,13 +438,22 @@ export async function takeSnapshot(options: { url: string; waitForSelector?: str
         await page.waitForTimeout(SEARCH_SETTLE_MS);
         raw = { ...raw, searchFields: (await page.evaluate(collectSnapshot)).searchFields };
       }
-      const status = await page.evaluate(() => (performance.getEntriesByType("navigation")[0] as (PerformanceNavigationTiming & { responseStatus?: number }) | undefined)?.responseStatus ?? 0).catch(() => 0);
+      const navigation = await page
+        .evaluate(() => {
+          const entry = performance.getEntriesByType("navigation")[0] as (PerformanceNavigationTiming & { responseStatus?: number }) | undefined;
+          return { status: entry?.responseStatus ?? 0, url: entry?.name ?? "" };
+        })
+        .catch(() => ({ status: 0, url: "" }));
+      const status = navigation.status;
+      // 着いた先は、読み込んだ文書の URL にする。history.replaceState などでスクリプトが変えた URL は、転送ではない。
+      // スクリプトで別の文書へ移ったときは、移った先の文書の URL になる。
+      const landedAt = navigation.url || page.url();
       const fix = (links: LinkInfo[]): LinkInfo[] => links.map((l) => ({ ...l, href: normalize(l.href) }));
       const helpLinks = unique(raw.helpLinks.map((href) => (/^(tel|mailto):/i.test(href) ? href : normalize(href))));
       return {
         ...raw,
         url: normalize(page.url()),
-        landedAt: page.url(),
+        landedAt,
         ...(status > 0 ? { status } : {}),
         navs: raw.navs.map((nav) => ({ ...nav, links: fix(nav.links) })),
         repeatedLinks: fix(raw.repeatedLinks),
