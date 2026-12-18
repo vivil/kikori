@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>A tooltip inside a component</title>
+</head>
+<body>
+<main>
+<h1>Hover</h1>
+<p><a href="#home">Home</a></p>
+<x-info></x-info>
+</main>
+<script>
+  // The button and its tooltip live in an open shadow root.
+  customElements.define("x-info", class extends HTMLElement {
+    constructor() {
+      super();
+      this.attachShadow({ mode: "open" }).innerHTML = `<style>
+          .tip { position: relative; }
+          .tip span { display: none; position: absolute; left: 0; top: 100%; width: 200px; padding: 4px; background: #000; color: #fff; }
+          .tip:hover span { display: block; }
+        </style>
+        <button class="tip" type="button">Info<span>Help inside a component</span></button>`;
+    }
+  });
+</script>
+</body>
+</html>

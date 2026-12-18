@@ -18,6 +18,20 @@ const original = getWebSettings();
 before(() => setWebSettings({ ...original, experimental: ["flashes", "media"] }));
 after(() => setWebSettings(original));
 
+// --- H-22: ホバーを試していない部品が残るときは、1.4.13 を確かめたことにしない ---
+
+test("H-22: 先頭の 40 個のあとにある部品はホバーを試していないので、1.4.13 を確かめたことにしない", async () => {
+  const result = await checkInteraction({ url: fixture("a5h-hover45.html") });
+  assert.ok(!result.checked.includes("1.4.13"));
+  assert.match(notes(result), /先頭の 40 個の要素だけ.*1\.4\.13 は確かめたことにしていません/);
+});
+
+test("H-22: 開いた shadow root の中の部品はホバーを試していないので、1.4.13 を確かめたことにしない", async () => {
+  const result = await checkInteraction({ url: fixture("a5h-hover-shadow.html") });
+  assert.ok(!result.checked.includes("1.4.13"));
+  assert.match(notes(result), /shadow root の中の部品 1 個には、ホバーを試していません/);
+});
+
 // --- H-23: 押したまま動かす操作を試していない候補が残るときは、2.5.7 を確かめたことにしない ---
 
 test("H-23: 押したまま動かす操作を先頭の 8 個だけで試したときは、2.5.7 を確かめたことにしない", async () => {

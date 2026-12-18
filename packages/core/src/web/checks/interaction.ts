@@ -561,9 +561,9 @@ export async function checkInteraction(options: InteractionOptions): Promise<Che
     const hover = await tryOut("ホバー", "hover", () => probeHover(page));
     if (hover) {
       findings.push(...hover.findings);
-      // 上限で試さなかった内容が残るときは、確かめたことにしない。
-      if (hover.skipped === 0) checked.push("1.4.13");
-      else {
+      // 上限で試さなかった内容や部品、shadow root の中で試さなかった部品が残るときは、確かめたことにしない。
+      if (hover.skipped === 0 && !hover.truncated && hover.inShadowRoots === 0) checked.push("1.4.13");
+      if (hover.skipped > 0) {
         notes.push(
           tr(
             `ホバーで現れる内容が ${hover.found} 個見つかり、先頭の ${MAX_HOVER_CONTENTS} 個だけを試しました。残りの ${hover.skipped} 個は、ポインタを載せても消えないか、消せるか、キーボードのフォーカスでも現れるかを試していません。そのため、1.4.13 は確かめたことにしていません。`,
@@ -572,7 +572,22 @@ export async function checkInteraction(options: InteractionOptions): Promise<Che
         );
       }
     }
-    if (hover?.truncated) notes.push(tr(`ホバーを試したのは先頭の ${MAX_HOVER_TARGETS} 個の要素だけです。`, `Hover was tried on the first ${MAX_HOVER_TARGETS} elements only.`));
+    if (hover?.truncated) {
+      notes.push(
+        tr(
+          `ホバーを試したのは先頭の ${MAX_HOVER_TARGETS} 個の要素だけです。残りの要素で現れる内容は試していないので、1.4.13 は確かめたことにしていません。`,
+          `Hover was tried on the first ${MAX_HOVER_TARGETS} elements only. Content shown by the other elements was not tried, so 1.4.13 is not counted as checked.`,
+        ),
+      );
+    }
+    if (hover && hover.inShadowRoots > 0) {
+      notes.push(
+        tr(
+          `開いた shadow root の中の部品 ${hover.inShadowRoots} 個には、ホバーを試していません。そのため、1.4.13 は確かめたことにしていません。`,
+          `Hover was not tried on ${hover.inShadowRoots} controls inside open shadow roots. So 1.4.13 is not counted as checked.`,
+        ),
+      );
+    }
 
     // --- 3.2.2: 入力欄の値を変えただけで、画面が移動しないか ---
     if (report.formControls === 0) {
@@ -960,7 +975,7 @@ async function reachedByFocus(page: Page, index: number, contentSelector: string
   return { shown, ...inside };
 }
 
-async function probeHover(page: Page): Promise<{ findings: Finding[]; found: number; skipped: number; truncated: boolean }> {
+async function probeHover(page: Page): Promise<{ findings: Finding[]; found: number; skipped: number; truncated: boolean; inShadowRoots: number }> {
   const findings: Finding[] = [];
   // 現れた内容は、セレクタで見つけ直す。shadow root の中の内容も見つけられるよう、先に置く。
   await installFinder(page);
@@ -970,6 +985,16 @@ async function probeHover(page: Page): Promise<{ findings: Finding[]; found: num
     const OTHERS = "a[href], button, [role='button'], [role='menuitem'], summary, [tabindex]:not([tabindex='-1'])";
     const targets = [...new Set([...document.querySelectorAll(PRIORITY), ...document.querySelectorAll(OTHERS)])].filter((el) => kikori.isVisible(el));
     const picked = targets.slice(0, max);
+    // 開いた shadow root の中の部品は、ホバーを試さない。現れた内容を探すのが light DOM だけなので。数だけを返す。
+    let inShadowRoots = 0;
+    const walk = (root: ParentNode): void => {
+      for (const el of root.querySelectorAll("*")) {
+        if (!el.shadowRoot) continue;
+        inShadowRoots += [...el.shadowRoot.querySelectorAll(`${PRIORITY}, ${OTHERS}`)].filter((each) => kikori.isVisible(each)).length;
+        walk(el.shadowRoot);
+      }
+    };
+    walk(document);
     const store = {
       targets: picked,
       baseline: new Set<Element>(),
@@ -1102,7 +1127,7 @@ async function probeHover(page: Page): Promise<{ findings: Finding[]; found: num
       },
     };
     (window as unknown as { __kikoriHover: typeof store }).__kikoriHover = store;
-    return { picked: picked.length, all: targets.length };
+    return { picked: picked.length, all: targets.length, inShadowRoots };
   }, MAX_HOVER_TARGETS);
 
   type Point = { x: number; y: number };
@@ -1325,7 +1350,7 @@ async function probeHover(page: Page): Promise<{ findings: Finding[]; found: num
     }
   }
   await page.mouse.move(0, 0);
-  return { findings, found, skipped, truncated: total.all > total.picked };
+  return { findings, found, skipped, truncated: total.all > total.picked, inShadowRoots: total.inShadowRoots };
 }
 
 /**
