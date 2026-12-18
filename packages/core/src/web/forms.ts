@@ -342,7 +342,8 @@ export function judgeForms(report: FormsReport): FormsVerdict {
     // エラーが出たら、文面が誤りと直し方を伝えているかを判断させる。
     if (sawError) for (const id of ["3.3.1", "3.3.3"]) needs.add(id);
   }
-  return { findings, checked: [...checked].sort(), needsJudgment: [...needs].sort(), notes };
+  // 時間を使い切って試さなかった送信があるときは、調べた範囲に問題がなかったとは言えない。調べた達成基準として挙げない。
+  return { findings, checked: report.outOfTime ? [] : [...checked].sort(), needsJudgment: [...needs].sort(), notes };
 }
 
 /** ブラウザ側で実行する。試すフォームと、その欄を決める。 */

@@ -35,13 +35,15 @@ test("時間の上限: 部品ごとにページを開き直しても、上限は
 });
 
 test("時間の上限: フォームの送信を試すたびにページを開き直しても、上限は検査の全体で 1 つ。試さなかった送信を結果に書く", async () => {
-  // フォームは 3 つ。空のままと形式の合わない値で、6 回試す。全体の上限の 4 秒では、全部は試せない。
-  const report = (await probeForms({ url: fixture("md1-forms-three.html"), waitMs: 1500, deadlineMs: 4000 })) as FormsReport & Cut<{ attempts: { form: string }[] }>;
+  // フォームは 3 つ。空のままと形式の合わない値で、6 回試す。全体の上限の 6 秒では、全部は試せない。
+  const report = (await probeForms({ url: fixture("md1-forms-three.html"), waitMs: 1500, deadlineMs: 6000 })) as FormsReport & Cut<{ attempts: { form: string }[] }>;
   assert.equal(report.forms.length, 3);
   assert.ok(report.outOfTime, "時間を使い切って試さなかった送信が、結果にない");
   const tried = report.forms.reduce((sum, form) => sum + form.attempts.length, 0);
   assert.equal(tried + report.outOfTime.attempts.length, 6);
-  const { notes } = judgeForms(report);
+  const { notes, checked } = judgeForms(report);
+  // 試さなかった送信があるので、調べた達成基準として挙げない。
+  assert.deepEqual(checked, []);
   assert.ok(notes.some((note) => note.includes("使い切った") && note.includes(`${report.outOfTime!.attempts.length} 回の送信は試していません`)), notes.join("\n"));
 });
 

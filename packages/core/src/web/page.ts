@@ -969,11 +969,12 @@ async function openAndRun<T>(
     });
     await context.addInitScript(removeUnroutedApis);
     // 時間の上限を過ぎたら、ブラウザの文脈を閉じて、検査を止める。止まっていた問い合わせは、閉じたことで失敗して返る。
+    // 上限は、ブラウザを開く前から数えている。この中で開くページと同じ時刻に終わるよう、残りの時間で見張る。
     const closing = context;
     watchdog = setTimeout(() => {
       timedOut = true;
       void closing.close().catch(() => undefined);
-    }, deadlineMs);
+    }, Math.max(1, Math.min(deadlineMs, timeLeft())));
     // 記録として trace を残す設定のときは、ページを操作する検査の間、trace を取る。
     endTrace = await beginTrace(context, options.check, options.url);
     const allowsHere = opened.allows;
