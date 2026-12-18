@@ -225,6 +225,10 @@ export async function checkKeyboardFocus(options: FocusOptions): Promise<CheckRe
       /** フォーカスの移動 (focus-jump) の指摘の数。不適合と要確認を別々に数え、別々に上限で切る。 */
       const jumpCounts = { fail: 0, review: 0 };
       let titleChanges = 0;
+      /** フォーカスを受けた要素が、そのまま取り除かれた回数 */
+      let removals = 0;
+      /** 直前の Tab でも、フォーカスを受けた要素が取り除かれた */
+      let removedInRow = false;
       let closedSteps = 0;
       /** 閉じた Shadow DOM を持つと分かった要素の番号 */
       const closedHosts = new Set<number>();
@@ -346,6 +350,25 @@ export async function checkKeyboardFocus(options: FocusOptions): Promise<CheckRe
 
           if (state.kind === "none") {
             const lost = await page.evaluate(describeDroppedFocus);
+            // フォーカスを受けた要素が、そのまま文書から取り除かれた (部品の作り直し、タイマーでの描き直しなど)。文書の終わりではない。
+            // ブラウザは、取り除かれた位置から次の Tab を続けるので、走査も続ける。続けて起きるときは、どこまで進んだか分からないので止める。
+            const removed = lost ? null : await page.evaluate(describeRemovedFocus).catch(() => null);
+            if (removed) {
+              if (removedInRow) {
+                notes.push(
+                  tr(
+                    `Tab キーを押すたびに、フォーカスを受けた要素が取り除かれたため、走査を ${removed.selector} で止めました。それより後の要素は調べていません。`,
+                    `Each Tab press removed the element that had just received focus, so the walk stopped at ${removed.selector}. Elements after it were not checked.`,
+                  ),
+                );
+                stopped = true;
+                break;
+              }
+              removedInRow = true;
+              if (++removals <= MAX_REPORTED) findings.push(removedFocusFinding(removed, step));
+              continue;
+            }
+            removedInRow = false;
             if (!lost) {
               // どの要素もフォーカスを受けなかった。最後の要素を過ぎて、文書の外に出たとみなす。
               if (initialFocus && wrapAt === undefined) {
@@ -372,6 +395,7 @@ export async function checkKeyboardFocus(options: FocusOptions): Promise<CheckRe
             }
             continue;
           }
+          removedInRow = false;
           if (state.isFrame && previous?.index === state.index) {
             // iframe の中を移動している間は、外側からは同じ要素に見える。
             if (++frameSteps > MAX_FRAME_STEPS) {
@@ -504,6 +528,7 @@ export async function checkKeyboardFocus(options: FocusOptions): Promise<CheckRe
         if (jumpCounts[kind] > MAX_REPORTED) notes.push(cutNote("3.2.1", ["フォーカスを受けた要素がフォーカスを別の要素へ移したもの", "elements that moved focus on when they received it"], jumpCounts[kind], kind));
       }
       if (backwardJumps > MAX_REPORTED) notes.push(cutNote("2.4.3", ["フォーカスが見た目の上で前の要素より上に戻る所", "places where focus jumps back above the previous element"], backwardJumps));
+      if (removals > MAX_REPORTED) notes.push(cutNote("2.4.3", ["フォーカスを受けてすぐ取り除かれた要素", "elements removed right after they received focus"], removals));
 
       // 走査が上限まで続いたかは、順序の一覧の長さではなく、Tab を押した回数で決める。
       const exhausted = !completed && !contextChanged && presses >= maxSteps && !stopped && !inModal;
@@ -1634,6 +1659,37 @@ function describeDroppedFocus(): ElementInfo | null {
     if (el && el.isConnected && el !== document.body && el !== document.documentElement && el !== document.activeElement) return window.__kikori.describe(el);
   }
   return null;
+}
+
+/** ブラウザ側で実行する。直前の Tab でフォーカスを受け、そのまま文書から取り除かれた要素があれば、その情報を返す。 */
+function describeRemovedFocus(): ElementInfo | null {
+  const log = window.__kikoriFocusin ?? [];
+  for (let i = log.length - 1; i >= 0; i--) {
+    const el = log[i];
+    if (!el || el.isConnected || el === document.body || el === document.documentElement) continue;
+    // 取り除かれた要素は、文書の中の位置でセレクターを作れない。id があれば id で、なければ要素名で示す。
+    return {
+      selector: el.id ? `#${CSS.escape(el.id)}` : el.tagName.toLowerCase(),
+      tag: el.tagName.toLowerCase(),
+      role: el.getAttribute("role"),
+      text: (el.getAttribute("aria-label")?.trim() || el.textContent || "").replace(/\s+/g, " ").trim().slice(0, 80),
+    };
+  }
+  return null;
+}
+
+/** フォーカスを受けた要素が、そのまま取り除かれたことの指摘。フォーカスは文書に戻り、利用者は今いる場所を見失う。 */
+function removedFocusFinding(removed: ElementInfo, step: number): Finding {
+  return {
+    sc: SC.focusOrder,
+    severity: "review",
+    selector: removed.selector,
+    message: tr(
+      `Tab キーで ${removed.selector} にフォーカスを移すと、この要素はページから取り除かれ、フォーカスはどの要素にもなくなりました。ブラウザは取り除かれた位置から次の Tab を続けますが、スクリーンリーダーの利用者は今いる場所を見失います。作り直した要素へフォーカスを移しているか確認してください。この要素のフォーカス表示は調べていません。`,
+      `When Tab moved focus to ${removed.selector}, the element was removed from the page and no element had focus any more. The browser continues the next Tab from where it was, but screen reader users lose their place. Check that focus is moved to the element that replaces it. The focus indicator of this element was not checked.`,
+    ),
+    details: { tabCount: step, trigger: "focus-removed", text: removed.text },
+  };
 }
 
 function withoutHash(url: string): string {

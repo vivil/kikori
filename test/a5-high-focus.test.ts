@@ -93,3 +93,27 @@ test("H-09: 開いていたモーダルでないダイアログへ移された�
   assert.equal(jumps[0]?.severity, "review");
   assert.equal(jumps[0]?.details?.intoDialog, false);
 });
+
+test("H-28: フォーカスを受けた要素が取り除かれても、一巡したとせず、走査を続ける", async () => {
+  const result = await checkKeyboardFocus({ url: fixture("a5a-removed.html") });
+  const texts = textsOf(result);
+  // 取り除かれた要素の後ろの要素まで届く。
+  assert.ok(texts.includes("Three"), JSON.stringify(texts));
+  assert.ok(texts.includes("Five"), JSON.stringify(texts));
+  // 後ろの要素にある本当の問題を見つける。
+  assert.ok(result.findings.some((f) => f.sc.id === "2.4.7" && f.severity === "fail" && f.selector === "#five"));
+  // フォーカスを失ったこと自体を、要確認として報告する。
+  const lost = result.findings.filter((f) => f.details?.trigger === "focus-removed");
+  assert.equal(lost.length, 1);
+  assert.equal(lost[0]?.severity, "review");
+  assert.equal(lost[0]?.selector, "#two");
+});
+
+test("H-28: Tab を押すたびにフォーカスを受けた要素が取り除かれるときは、走査を止め、一巡したとしない", async () => {
+  const result = await checkKeyboardFocus({ url: fixture("a5a-removed-each.html") });
+  assert.equal(result.data?.completedCycle, false);
+  assert.equal(result.findings.filter((f) => f.details?.trigger === "focus-removed").length, 1);
+  // 届いていない要素があることを、達成基準ごとに残す。
+  assert.deepEqual(result.unexamined?.map((u) => u.id), ["2.1.1", "2.4.3", "2.4.7", "2.4.11", "2.4.12", "2.4.13", "3.2.1"]);
+  assert.ok(result.notes?.some((note) => note.includes("取り除かれた")));
+});
