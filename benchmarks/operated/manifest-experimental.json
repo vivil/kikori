@@ -78,10 +78,9 @@
     "level": "AA",
     "expected": "fail",
     "title": "Malformed email address rejected with 'not valid' only",
-    "basis": "3.3.3: 'suggestions for correction are known, then suggestions are provided to the user'",
+    "basis": "3.3.3: 'suggestions for correction are known, then the suggestions are provided to the user'; Understanding 3.3.1, Intent: '\"Email is not valid\" would pass 3.3.1, but \"Please provide a valid email address in the format name@domain.com\" also conveys how it can be fixed and passes both'",
     "why": "The script knows exactly what is wrong (no @, or no domain) yet the error only says 'Email address is not valid.'; no example or expected format is given anywhere on the page.",
-    "how_to_observe": "Enter a name, type 'sam.example.com' as the email address, submit, and read the error.",
-    "disputed": "Whether 'Email address is not valid.' already tells the user what to fix is a matter of reading. The two other 3.3.3 failures, which withhold a known range, are clearer."
+    "how_to_observe": "Enter a name, type 'sam.example.com' as the email address, submit, and read the error."
   },
   {
     "id": "3.3.3-fail-quantity-range-not-suggested",

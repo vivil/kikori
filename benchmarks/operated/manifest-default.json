@@ -1144,10 +1144,9 @@
     "level": "AA",
     "expected": "fail",
     "title": "Sign-in step asking for the 2nd, 5th and 7th characters of a memorable word",
-    "basis": "Success criterion text 'A cognitive function test (such as remembering a password or solving a puzzle) is not required for any step in an authentication process' (definition of cognitive function test: 'memorization ... manipulation ... transcription')",
+    "basis": "F109 (preventing password or code re-entry in the same format; the string can be 'any string of characters the user has to remember or record to authenticate', and the failure applies 'irrespective of whether users are required to enter all characters in the string, or just a subset'); Understanding 3.3.8, Figure 4: 'A passnumber entry form, asking users to enter specific digits (the first, third, and fifth digit) of their passnumber'",
     "why": "Besides the password, the user must recall a memorable word and work out which characters are in positions 2, 5 and 7. Password managers cannot fill individual characters, so no mechanism assists with this step, and no alternative method is offered.",
-    "how_to_observe": "Look at the sign-in form: it asks for specific characters of a memorable word in separate one-character fields, and there is no other way to sign in.",
-    "disputed": "Asking for some characters of a memorable word is judged a cognitive function test here. The Understanding document does not name this pattern."
+    "how_to_observe": "Look at the sign-in form: it asks for specific characters of a memorable word in separate one-character fields, and there is no other way to sign in."
   },
   {
     "id": "3.3.8-fail-password-paste-blocked",
