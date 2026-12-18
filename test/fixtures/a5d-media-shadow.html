@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>A video inside a component</title>
+</head>
+<body>
+<main>
+<h1>A video inside a component</h1>
+<audio id="podcast" controls src="media/audio.ogg"></audio>
+<x-player id="player"></x-player>
+</main>
+<script>
+  customElements.define("x-player", class extends HTMLElement {
+    constructor() {
+      super();
+      this.attachShadow({ mode: "open" }).innerHTML = '<video controls width="160" height="90" src="media/av.webm"></video>';
+    }
+  });
+</script>
+</body>
+</html>

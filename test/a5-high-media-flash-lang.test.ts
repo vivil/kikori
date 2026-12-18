@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import { checkInteraction } from "../packages/core/src/web/checks/interaction.js";
 import { analyseFrames, measureAllFlashes } from "../packages/core/src/web/flashes.js";
+import { judgeMedia, probeMedia } from "../packages/core/src/web/media.js";
 import { withPage } from "../packages/core/src/web/page.js";
 import type { Bitmap } from "../packages/core/src/web/pixels.js";
 import { getWebSettings, setWebSettings } from "../packages/core/src/web/settings.js";
@@ -112,4 +113,27 @@ test("2.3.1 (H-19): 枠の外に小さな影を持つ、ゆっくりした脈動
   assert.deepEqual([badge.verdict, badge.wholeViewport], ["below", true]);
   const result = await checkInteraction({ url: fixture("a5d-flash-glow-ok.html") });
   assert.deepEqual(flashFindings(result), []);
+});
+
+// --- H-04: shadow root の中のメディア ---
+
+test("1.2.x (H-04): 部品の開いた shadow root にある動画を数え、1.2 の達成基準を該当しないと推定しない", async () => {
+  const report = await withPage({ url: fixture("a5d-media-shadow.html"), viewport }, (page) => probeMedia(page));
+  assert.equal(report.inShadowRoots, 1);
+  const verdict = judgeMedia(report);
+  for (const id of ["1.2.2", "1.2.3", "1.2.5", "1.2.8", "1.2.4", "1.2.9"]) assert.ok(!verdict.inapplicable.includes(id), `${id}: ${JSON.stringify(verdict.inapplicable)}`);
+  assert.ok(verdict.notes.some((note) => /shadow root/i.test(note)), JSON.stringify(verdict.notes));
+});
+
+test("1.2.x (H-04): 閉じた shadow root にある動画も数える", async () => {
+  const report = await withPage({ url: fixture("a5d-media-closed.html"), viewport }, (page) => probeMedia(page));
+  assert.equal(report.inShadowRoots, 1);
+  assert.deepEqual(judgeMedia(report).inapplicable, []);
+});
+
+test("1.2.x (H-04): メディアを持たない部品だけなら、これまでどおり該当しないと推定する", async () => {
+  const report = await withPage({ url: fixture("a5d-media-plain-component.html"), viewport }, (page) => probeMedia(page));
+  assert.equal(report.inShadowRoots ?? 0, 0);
+  // 音声だけのページなので、映像の字幕や音声解説 (1.2.2 を除く 1.2.3、1.2.5) は該当しないと推定できる。
+  assert.ok(judgeMedia(report).inapplicable.includes("1.2.5"), JSON.stringify(judgeMedia(report)));
 });
