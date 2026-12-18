@@ -1838,7 +1838,7 @@ async function probeInputs(page: Page, hold: NavigationHold, popupCount: () => n
   const navigations: NavigationAttempt[] = hold.attempts;
   const findings: Finding[] = [];
   const notes: string[] = [];
-  const mark = (): Promise<{ targets: InputTarget[]; cut: number }> =>
+  const mark = (): Promise<{ targets: InputTarget[]; cut: number; untried: number }> =>
     page.evaluate((max) => {
       const kikori = window.__kikori;
       const clean = (text: string | null | undefined): string => (text ?? "").replace(/\s+/g, " ").trim();
@@ -1884,15 +1884,32 @@ async function probeInputs(page: Page, hold: NavigationHold, popupCount: () => n
       const targets = [
         ...pick("select", "select"),
         ...pick("input[type='checkbox'], input[type='radio']", "toggle"),
-        ...pick("input:not([type]), input[type='text'], input[type='search'], input[type='email'], input[type='tel'], input[type='url'], input[type='number'], textarea", "text"),
+        ...pick("input:not([type]), input[type='text'], input[type='search'], input[type='email'], input[type='tel'], input[type='url'], input[type='number'], input[type='password'], textarea", "text"),
+        // 文字を打ち込めない欄は、値を入れてから、利用者が選んだときと同じく input と change を送る。
+        ...pick("input[type='date'], input[type='time'], input[type='month'], input[type='week'], input[type='datetime-local'], input[type='range'], input[type='color']", "value"),
       ];
-      return { targets, cut };
+      // 値を変えて試さない部品。contenteditable の領域と、role で作った値を入力または選択する部品。
+      // どう操作すれば値が変わるかは、部品の作りによる。試していない部品が残るので、数える。
+      const CUSTOM =
+        "[contenteditable='true'], [contenteditable=''], [contenteditable='plaintext-only'], [role='textbox'], [role='searchbox'], [role='combobox'], [role='listbox'], [role='spinbutton'], [role='slider'], [role='checkbox'], [role='radio'], [role='switch'], [role='menuitemcheckbox'], [role='menuitemradio']";
+      const untried = Array.from(document.querySelectorAll(CUSTOM)).filter(
+        (el) => !el.matches("input, select, textarea, [aria-disabled='true']") && el.parentElement?.closest("[contenteditable='true'], [contenteditable='']") == null && kikori.isVisible(el),
+      ).length;
+      return { targets, cut, untried };
     }, MAX_INPUT_TARGETS);
-  const { targets, cut } = await mark();
+  const { targets, cut, untried } = await mark();
   // 新しいウィンドウを開いたときに処理していたイベントを記録する。欄の処理の中で開いたのかを見分けるため。
   await page.evaluate(watchWindowOpen);
-  /** 上限で試さなかった欄が残るときは、確かめたことにしない。 */
-  let complete = cut === 0;
+  /** 上限で試さなかった欄や、値を変えて試さない部品が残るときは、確かめたことにしない。 */
+  let complete = cut === 0 && untried === 0;
+  if (untried > 0) {
+    notes.push(
+      tr(
+        `contenteditable の領域と role で作った部品 ${untried} 個は、値を変えて試していないので、3.2.2 は確かめたことにしていません。値を変えただけで状況が変わらないか、確認してください。`,
+        `${untried} contenteditable regions and controls built with a role were not tried by changing their value, so 3.2.2 is not counted as checked. Check that changing their value alone does not change the context.`,
+      ),
+    );
+  }
   if (cut > 0) {
     notes.push(
       tr(
@@ -1958,6 +1975,35 @@ async function probeInputs(page: Page, hold: NavigationHold, popupCount: () => n
             select.dispatchEvent(new Event("change", { bubbles: true }));
           } else if (kind === "toggle") {
             el.click();
+          } else if (kind === "value") {
+            const input = el as HTMLInputElement;
+            const before = input.value;
+            // 値を 1 段階動かす。端で動かなければ、逆へ動かす。空の日付などで動かせなければ、決まった値を入れる。
+            try {
+              input.stepUp();
+              if (input.value === before) input.stepDown();
+            } catch {
+              // 段階を持たない種類 (color) と、段階で動かせない値
+            }
+            let next = input.value;
+            input.value = before;
+            if (next === before || next === "") {
+              const FIXED: Record<string, [string, string]> = {
+                date: ["2030-01-15", "2030-01-16"],
+                time: ["12:30", "13:30"],
+                month: ["2030-01", "2030-02"],
+                week: ["2030-W03", "2030-W04"],
+                "datetime-local": ["2030-01-15T12:30", "2030-01-16T13:30"],
+                color: ["#123456", "#654321"],
+              };
+              const pair = FIXED[input.type];
+              if (!pair) return false;
+              next = pair[0] === before ? pair[1] : pair[0];
+            }
+            // フレームワークが値の変化を見張っていても気づけるよう、要素の種類の setter で値を入れる。
+            Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(input, next);
+            input.dispatchEvent(new Event("input", { bubbles: true }));
+            input.dispatchEvent(new Event("change", { bubbles: true }));
           } else {
             el.focus();
           }

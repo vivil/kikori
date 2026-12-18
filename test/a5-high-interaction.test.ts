@@ -18,6 +18,21 @@ const original = getWebSettings();
 before(() => setWebSettings({ ...original, experimental: ["flashes", "media"] }));
 after(() => setWebSettings(original));
 
+// --- H-20: 試していない種類の入力欄が残るときは、3.2.2 を確かめたことにしない ---
+
+test("H-20: 日付、時刻、範囲、色、パスワードの欄も値を変えて試し、値を変えると移動する欄を 3.2.2 で指摘する", async () => {
+  const result = await checkInteraction({ url: fixture("a5h-native-kinds.html") });
+  assert.deepEqual(brief(of(result, "3.2.2")), ["review #colour", "review #day", "review #pin", "review #time", "review #volume"]);
+  assert.ok(result.checked.includes("3.2.2"));
+});
+
+test("H-20: contenteditable と role で作った部品は値を変えていないので、3.2.2 を確かめたことにせず、補足に書く", async () => {
+  const result = await checkInteraction({ url: fixture("a5h-editable.html") });
+  assert.ok(!result.checked.includes("3.2.2"));
+  assert.ok(!(result.inapplicable ?? []).includes("3.2.2"));
+  assert.match(notes(result), /contenteditable の領域と role で作った部品 2 個は、値を変えて試していない/);
+});
+
 // --- H-21: DOM の変化を見張れなかったときは、2.1.4 を確かめたことにしない ---
 
 test("H-21: ひとりでに書き換わり続けるページでは、2.1.4 を判断待ちにし、補足に書く", async () => {
