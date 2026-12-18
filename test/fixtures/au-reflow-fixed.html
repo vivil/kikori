@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Cookie banner</title>
+<style>
+  body { margin: 0; font: 16px/1.5 sans-serif; }
+  /* 画面に固定した箱。固定した箱は、ページのスクロールの幅を広げない。 */
+  table { width: 600px; border-collapse: collapse; } td { border: 1px solid #000; }
+  .banner { position: fixed; bottom: 0; left: 0; width: 400px; background: #eee; }
+</style>
+</head>
+<body>
+<main>
+<h1>Title</h1>
+<p>Some text here.</p>
+<!-- 表はページを横にスクロールさせる。表は 2 次元の表示が要るので、要確認になる。 -->
+<table><tr><td>a</td><td>b</td><td>c</td><td>d</td><td>e</td><td>f</td></tr></table>
+</main>
+<div class="banner"><p id="cookie">We use cookies on this site to improve things for you.</p></div>
+</body>
+</html>

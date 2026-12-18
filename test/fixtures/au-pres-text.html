@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Justified text and tight lines</title>
+<style>
+  body { margin: 20px; font: 16px/1.6 sans-serif; }
+  p { margin: 0 0 40px; width: 220px; }
+</style>
+</head>
+<body>
+<h1>Justified text and tight lines</h1>
+<!-- A block of text that is justified. Users may change the alignment in the browser, so this needs review. -->
+<p id="justified" style="text-align: justify;">This paragraph has two sentences of text. The second sentence makes it wrap over several lines.</p>
+<!-- A block of text with line-height: normal. The browser may give users a way to change it. -->
+<p id="tight" style="line-height: normal;">This paragraph has two sentences of text. The second sentence makes it wrap over several lines.</p>
+<!-- A block of text with enough line height and left alignment. Nothing to report. -->
+<p id="fine">This paragraph has two sentences of text. The second sentence makes it wrap over several lines.</p>
+</body>
+</html>

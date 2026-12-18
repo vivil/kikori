@@ -1,5 +1,5 @@
 import type { Page } from "playwright";
-import { freezeNetwork, holdNavigations, withPage, type PageOptions } from "./page.js";
+import { closeWebSockets, freezeNetwork, holdNavigations, withPage, type PageOptions } from "./page.js";
 import { getWebSettings } from "./settings.js";
 
 /**
@@ -123,7 +123,9 @@ async function observe(options: PageOptions, reducedMotion: "reduce" | "no-prefe
   return withPage({ ...options, check: "interaction_motion", beforeLoad, mustStay: true, holdMoves: "quiet" }, async (page) => {
     // ページを移動する要求と、GET 以外の要求は止める。ホバーで何かを送信させないため。
     await holdNavigations(page, { blockWrites: true });
-    if (getWebSettings().storageState !== null) freezeNetwork(page);
+    // 開いている WebSocket は、ホバーをサーバーへ伝えうる。GET 以外の要求と同じく、試す前に閉じる。
+    if (getWebSettings().storageState !== null) await freezeNetwork(page);
+    else await closeWebSockets(page);
 
     const seen: Seen[] = [];
     const take = async (): Promise<Seen[]> => page.evaluate(() => window.__kikoriMotion?.seen.splice(0) ?? []);

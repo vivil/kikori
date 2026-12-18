@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Visually hidden skip links</title>
+<style>
+  body { margin: 0; font: 16px/1.6 sans-serif; }
+  /* Bootstrap の .sr-only と同じ指定。1px に縮め、clip で何も見せない。 */
+  .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+  .sr-only:focus { position: static; width: auto; height: auto; clip: auto; }
+  /* 大きさは残したまま、clip-path で何も見せない。 */
+  .clip-path-hidden { position: absolute; top: 0; left: 120px; clip-path: inset(50%); }
+  /* 1px の箱の中に置いたリンク。箱の overflow: hidden が、リンクを切り取る。 */
+  .tiny-box { position: absolute; top: 0; left: 200px; width: 1px; height: 1px; overflow: hidden; }
+  header a.logo { display: inline-block; padding: 12px; }
+  /* 見えている小さいリンク。これまでどおり指摘する。 */
+  #tiny { position: absolute; top: 300px; left: 300px; display: block; width: 10px; height: 10px; font-size: 8px; overflow: hidden; }
+  #tiny-next { position: absolute; top: 300px; left: 314px; display: block; width: 10px; height: 10px; font-size: 8px; overflow: hidden; }
+</style>
+</head>
+<body>
+<a id="skip" class="sr-only" href="#main">Skip to content</a>
+<a id="skip-clip-path" class="clip-path-hidden" href="#main">Skip to main content</a>
+<span class="tiny-box"><a id="skip-in-box" href="#main">Skip to content</a></span>
+<header><a id="logo" class="logo" href="/">Home</a></header>
+<main id="main">
+<h1>Visually hidden skip links</h1>
+<a id="tiny" href="/a">a</a>
+<a id="tiny-next" href="/b">b</a>
+</main>
+</body>
+</html>

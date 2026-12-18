@@ -31,6 +31,11 @@ export interface SiteOptions {
 interface LinkInfo {
   name: string;
   href: string;
+  /**
+   * repeatedLinks のリンクがある領域。名前のあるナビゲーションは "nav:名前"、それ以外は "header"、"footer"、"nav" のどれか。
+   * 古い記録や手で作った記録では持たない。
+   */
+  region?: string;
 }
 
 interface NavInfo {
@@ -342,7 +347,21 @@ function collectSnapshot(): Omit<PageSnapshot, "url"> {
     return { key: label || `nav ${index + 1}`, named: label !== "", pagination, selector: kikori.selector(nav), links: linksIn(nav) };
   });
 
-  const repeatedLinks = Array.from(document.querySelectorAll("nav, [role='navigation'], header, footer, [role='banner'], [role='contentinfo']")).flatMap(linksIn);
+  // ヘッダーの中のナビゲーションのように、領域が入れ子になっていても、同じリンクは 1 回だけ数える。文書の順に並べる。
+  const regionLinks = new Set(Array.from(document.querySelectorAll("nav, [role='navigation'], header, footer, [role='banner'], [role='contentinfo']")).flatMap((region) => Array.from(region.querySelectorAll("a[href]"))));
+  // 領域は、名前のあるナビゲーションを先に見る。ヘッダーの中のパンくずのように、ヘッダーの中でも別の部品として扱うためである。
+  const navKey = new Map(navElements.map((nav, index) => [nav, navs[index]!] as const));
+  const regionOf = (a: Element): string => {
+    const nav = a.closest("nav, [role='navigation']");
+    const info = nav ? navKey.get(nav) : undefined;
+    if (info?.named) return `nav:${info.key}`;
+    if (a.closest("header, [role='banner']")) return "header";
+    if (a.closest("footer, [role='contentinfo']")) return "footer";
+    return "nav";
+  };
+  const repeatedLinks = Array.from(document.querySelectorAll<HTMLAnchorElement>("a[href]"))
+    .filter((a) => regionLinks.has(a) && /^(https?|file):$/.test(a.protocol) && kikori.isVisible(a))
+    .map((a) => ({ name: nameOf(a), href: a.href, region: regionOf(a) }));
 
   // file: の URL はオリジンを比べられないので、同じディレクトリ以下を同じサイトとみなす。
   const base = location.href.slice(0, location.href.lastIndexOf("/") + 1);
@@ -407,11 +426,13 @@ export function comparePages(pages: PageSnapshot[]): CheckResult {
   // 並ぶ番号が変わるのが当然なので、比べない。
   // 名前のあるナビゲーションは、名前で組み合わせる。名前のないものは、ページの中での順番では別のナビゲーションと
   // 組み合わさることがあるので、共通するリンクの多いものどうしを組み合わせる。決めきれないときは、不適合にせず要確認にする。
-  const firstSeen = new Map<string, { page: PageSnapshot; nav: NavInfo }>();
+  /** 名前ごとに、その名前のナビゲーションが最初に現れたページと、そのページでの並び */
+  const firstSeen = new Map<string, { page: PageSnapshot; navs: NavInfo[] }>();
   const unnamedSeen: { page: PageSnapshot; nav: NavInfo }[] = [];
   let comparedNavs = 0;
   let skippedPagination = 0;
   const hrefsOf = (nav: NavInfo): string[] => unique(nav.links.map((l) => l.href));
+  const sharedLinks = (a: NavInfo, b: NavInfo): number => hrefsOf(a).filter((href) => hrefsOf(b).includes(href)).length;
   const compareNav = (page: PageSnapshot, nav: NavInfo, reference: { page: PageSnapshot; nav: NavInfo }, certain: boolean): void => {
     comparedNavs++;
     const here = hrefsOf(nav);
@@ -430,16 +451,27 @@ export function comparePages(pages: PageSnapshot[]): CheckResult {
             message: tr(`ナビゲーション「${nav.key}」の項目の並び順が、${reference.page.url} と違います。同じ項目はどのページでも同じ順序で並べてください。`, `The items of navigation "${nav.key}" are in a different order than on ${reference.page.url}. Keep the same items in the same order on every page.`),
             details,
           }
-        : {
-            sc: SC.consistentNavigation,
-            severity: "review",
-            selector: nav.selector,
-            message: tr(
-              `名前のないナビゲーション (${nav.selector}) の項目の並び順が、${reference.page.url} にある名前のないナビゲーション (${reference.nav.selector}) と違います。名前がなく、共通するリンクの数でも、どのナビゲーションどうしが同じものかを決めきれませんでした。同じナビゲーションなら、同じ項目を同じ順序で並べてください。`,
-              `The items of an unnamed navigation (${nav.selector}) are in a different order than those of an unnamed navigation on ${reference.page.url} (${reference.nav.selector}). With no names, the shared links did not settle which navigations are the same one. If they are the same navigation, keep the same items in the same order.`,
-            ),
-            details: { ...details, doubt: "unmatched-navigation" },
-          },
+        : nav.named !== false
+          ? {
+              sc: SC.consistentNavigation,
+              severity: "review",
+              selector: nav.selector,
+              message: tr(
+                `ナビゲーション「${nav.key}」の項目の並び順が、${reference.page.url} にある同じ名前のナビゲーション (${reference.nav.selector}) と違います。同じ名前のナビゲーションがページに複数あり、位置と共通するリンクの数でも、どれどうしが同じものかを決めきれませんでした。同じナビゲーションなら、同じ項目を同じ順序で並べてください。`,
+                `The items of navigation "${nav.key}" are in a different order than those of a navigation with the same name on ${reference.page.url} (${reference.nav.selector}). A page has more than one navigation with that name, and neither their positions nor the shared links settled which ones are the same. If they are the same navigation, keep the same items in the same order.`,
+              ),
+              details: { ...details, doubt: "unmatched-navigation" },
+            }
+          : {
+              sc: SC.consistentNavigation,
+              severity: "review",
+              selector: nav.selector,
+              message: tr(
+                `名前のないナビゲーション (${nav.selector}) の項目の並び順が、${reference.page.url} にある名前のないナビゲーション (${reference.nav.selector}) と違います。名前がなく、共通するリンクの数でも、どのナビゲーションどうしが同じものかを決めきれませんでした。同じナビゲーションなら、同じ項目を同じ順序で並べてください。`,
+                `The items of an unnamed navigation (${nav.selector}) are in a different order than those of an unnamed navigation on ${reference.page.url} (${reference.nav.selector}). With no names, the shared links did not settle which navigations are the same one. If they are the same navigation, keep the same items in the same order.`,
+              ),
+              details: { ...details, doubt: "unmatched-navigation" },
+            },
     );
   };
   const looksLikePagination = (nav: NavInfo): boolean => {
@@ -451,6 +483,8 @@ export function comparePages(pages: PageSnapshot[]): CheckResult {
   };
   for (const page of pages) {
     const unnamed: NavInfo[] = [];
+    /** 名前ごとの、このページのナビゲーション。ページの中の順に並ぶ。 */
+    const named = new Map<string, NavInfo[]>();
     for (const nav of page.navs) {
       if (nav.links.length === 0) continue;
       if (looksLikePagination(nav)) {
@@ -462,12 +496,39 @@ export function comparePages(pages: PageSnapshot[]): CheckResult {
         unnamed.push(nav);
         continue;
       }
-      const reference = firstSeen.get(nav.key);
-      if (!reference) {
-        firstSeen.set(nav.key, { page, nav });
+      named.set(nav.key, [...(named.get(nav.key) ?? []), nav]);
+    }
+    // 名前のあるナビゲーションは、ほかのページにある同じ名前のものとだけ比べる。同じページのヘッダーとフッターに
+    // 同じ名前のナビゲーションがあっても、それらは別の仕組みなので、互いには比べない。
+    // 同じ名前のものが複数あるときは、同じ数ずつあれば、名前の中での位置で組み合わせる。位置の相手より共通するリンクの
+    // 多い相手がいるとき、または数が違うときは、共通するリンクの数で組み合わせ、決めきれなければ要確認にする。
+    for (const [key, navs] of named) {
+      const seen = firstSeen.get(key);
+      if (!seen) {
+        firstSeen.set(key, { page, navs });
         continue;
       }
-      compareNav(page, nav, reference, true);
+      if (navs.length === seen.navs.length) {
+        navs.forEach((nav, i) => {
+          const partner = seen.navs[i]!;
+          const beaten = seen.navs.some((other) => other !== partner && sharedLinks(nav, other) > sharedLinks(nav, partner));
+          compareNav(page, nav, { page: seen.page, nav: partner }, !beaten);
+        });
+        continue;
+      }
+      const candidates = navs
+        .flatMap((nav) => seen.navs.map((other) => ({ nav, other, common: sharedLinks(nav, other) })))
+        .filter((pair) => pair.common >= 2)
+        .sort((a, b) => b.common - a.common);
+      const usedHere = new Set<NavInfo>();
+      const usedThere = new Set<NavInfo>();
+      for (const pair of candidates) {
+        if (usedHere.has(pair.nav) || usedThere.has(pair.other)) continue;
+        const rival = candidates.some((other) => other !== pair && other.common === pair.common && !usedHere.has(other.nav) && !usedThere.has(other.other) && (other.nav === pair.nav || other.other === pair.other));
+        usedHere.add(pair.nav);
+        usedThere.add(pair.other);
+        compareNav(page, pair.nav, { page: seen.page, nav: pair.other }, !rival);
+      }
     }
     // 共通するリンクの多い組から順に、1 対 1 で組み合わせる。同じ数で並ぶ相手がほかにもあれば、決めきれないものとする。
     const references = unnamedSeen.filter((each) => each.page !== page);
@@ -561,23 +622,75 @@ export function comparePages(pages: PageSnapshot[]): CheckResult {
   } else {
     checked.push("3.2.6");
     const reference = withHelp[0]!;
-    const order = (page: PageSnapshot): string[] => unique(page.repeatedLinks.map((l) => l.href));
-    for (const page of withHelp.slice(1)) {
-      const here = order(page);
-      const there = order(reference);
+    const counts = (page: PageSnapshot): Map<string, number> => {
+      const count = new Map<string, number>();
+      for (const link of page.repeatedLinks) count.set(link.href, (count.get(link.href) ?? 0) + 1);
+      return count;
+    };
+    /** 共通するリンクのうち、keep を満たすものの並び。ヘルプへの案内のうち、並びが違うものを返す。 */
+    const movedHelp = (page: PageSnapshot, keep: (href: string) => boolean): string[] => {
+      const here = unique(page.repeatedLinks.map((l) => l.href)).filter(keep);
+      const there = unique(reference.repeatedLinks.map((l) => l.href)).filter(keep);
       const common = here.filter((href) => there.includes(href));
       const commonThere = there.filter((href) => here.includes(href));
-      const moved = common.filter((href, i) => commonThere[i] !== href && (page.helpLinks.includes(href) || reference.helpLinks.includes(href)));
-      if (moved.length === 0) continue;
+      return common.filter((href, i) => commonThere[i] !== href && (page.helpLinks.includes(href) || reference.helpLinks.includes(href)));
+    };
+    /**
+     * リンクがある領域。記録が領域を持たないときは、そのリンクを含む名前のあるナビゲーションから決める。決まらなければ空。
+     * 同じ行き先のリンクが、同じページで 1 回だけ現れるときにだけ使う。
+     */
+    const regionOf = (page: PageSnapshot, href: string): string => {
+      const link = page.repeatedLinks.find((l) => l.href === href);
+      if (link?.region !== undefined) return link.region;
+      const nav = page.navs.find((n) => n.named && n.links.some((l) => l.href === href));
+      return nav ? `nav:${nav.key}` : "";
+    };
+    /**
+     * movedHelp が動いたとしたヘルプへの案内のうち、本当に動いたもの。
+     * ほかのリンクが別の領域へ移る (ヘッダーのリンクが、別のページではパンくずに出るなど) と、ページ全体の並びでは、ヘルプへの案内まで動いたように見える。
+     * そこで、ヘルプへの案内が、どちらのページでも同じ領域にあり、その領域の中で、両方のページの同じ領域にあるリンクに対して同じ順に並ぶなら、動いていないとする。
+     * 領域が変わったもの (ヘッダーからフッターへ移ったなど) は、動いたものとする。
+     */
+    const reallyMoved = (page: PageSnapshot, candidates: string[], once: (href: string) => boolean): string[] =>
+      candidates.filter((href) => {
+        const region = regionOf(page, href);
+        if (region !== regionOf(reference, href)) return true;
+        const inRegion = (href: string): boolean => once(href) && regionOf(page, href) === region && regionOf(reference, href) === region;
+        return movedHelp(page, inRegion).includes(href);
+      });
+    const countsThere = counts(reference);
+    for (const page of withHelp.slice(1)) {
+      // 同じ行き先のリンクが、ページのどこかに何度も現れることがある (ページだけの補助ナビゲーションなど)。
+      // 最初に現れた位置で比べると、その繰り返しのせいで、ヘルプへの案内が動いたように見える。
+      // そこで、どちらのページでも 1 回だけ現れるリンクの並びで比べる。ヘルプへの案内がそこで動いていれば、不適合にする。
+      // ヘルプへの案内そのものが繰り返し現れて、どれとどれを比べるかが決まらないときは、要確認にする。
+      const countsHere = counts(page);
+      const once = (href: string): boolean => (countsHere.get(href) ?? 0) <= 1 && (countsThere.get(href) ?? 0) <= 1;
+      const moved = reallyMoved(page, movedHelp(page, once), once);
+      if (moved.length > 0) {
+        findings.push({
+          sc: SC.consistentHelp,
+          severity: "fail",
+          selector: "a[href]",
+          message: tr(
+            `問い合わせやヘルプへの案内の位置が、${reference.url} と違います。ほかの項目に対して、どのページでも同じ順に並べてください。`,
+            `Help or contact links are in a different position than on ${reference.url}. Keep them in the same order relative to the other items on every page.`,
+          ),
+          details: { page: page.url, comparedWith: reference.url, moved },
+        });
+        continue;
+      }
+      const unsure = movedHelp(page, () => true).filter((href) => !once(href));
+      if (unsure.length === 0) continue;
       findings.push({
         sc: SC.consistentHelp,
-        severity: "fail",
+        severity: "review",
         selector: "a[href]",
         message: tr(
-          `問い合わせやヘルプへの案内の位置が、${reference.url} と違います。ほかの項目に対して、どのページでも同じ順に並べてください。`,
-          `Help or contact links are in a different position than on ${reference.url}. Keep them in the same order relative to the other items on every page.`,
+          `問い合わせやヘルプへの案内が、このページか ${reference.url} で何度も現れます。最初に現れた位置で比べると、ほかの項目に対する順が違いますが、どの案内どうしを比べるべきかを決めきれませんでした。ヘッダーやフッターなど同じ場所にある案内が、どのページでも同じ順に並んでいるか確認してください。`,
+          `Help or contact links appear more than once on this page or on ${reference.url}. Compared by their first appearance, their order relative to the other items differs, but kikori could not settle which of them to compare. Check that the links in the same place, such as the header or the footer, are in the same order on every page.`,
         ),
-        details: { page: page.url, comparedWith: reference.url, moved },
+        details: { page: page.url, comparedWith: reference.url, moved: unsure, doubt: "repeated-help-link" },
       });
     }
   }

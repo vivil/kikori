@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Re-render on focus</title>
+<style>a:focus, button:focus { outline: 3px solid #000; }</style>
+</head>
+<body>
+<a href="#one" id="one">One</a>
+<ul id="list"><li><a href="#two" class="item">Two</a></li></ul>
+<p id="swap-box"><a href="#swap" id="swap">Swap</a></p>
+<button type="button" id="other">Other control</button>
+<a href="#three" id="three">Three</a>
+<script>
+  // フレームワークが行を描き直すように、フォーカスを受けた行を同じ内容の複製に置き換え、複製へフォーカスを当て直す。
+  let copied = false;
+  document.getElementById("list").addEventListener("focusin", (event) => {
+    if (copied) return;
+    copied = true;
+    const row = event.target.closest("li");
+    const copy = row.cloneNode(true);
+    row.replaceWith(copy);
+    copy.querySelector("a").focus();
+  });
+  // こちらは、フォーカスを受けたリンクを取り除き、まったく別の部品へフォーカスを移す。
+  document.getElementById("swap").addEventListener("focus", (event) => {
+    event.target.remove();
+    document.getElementById("other").focus();
+  });
+</script>
+</body>
+</html>

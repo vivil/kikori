@@ -270,9 +270,10 @@ test("読み込み: 画像などの読み込みも、開いてよいホストの
   assert.equal(allowed.notes, undefined);
 });
 
-test("読み込み: 許可したホストが一覧にないホストへ転送したら、結果を返さない", async () => {
+test("読み込み: 画像の転送が許可したホストの一覧にないホストへ向かうなら、送らずに止めて、結果の補足に書く", async () => {
   configure(settings([`127.0.0.1:${port}`]));
-  await assert.rejects(checkReflow({ url: `http://127.0.0.1:${port}/with-redirected-image` }), /へ転送されました/);
+  const blocked = await checkReflow({ url: `http://127.0.0.1:${port}/with-redirected-image` });
+  assert.ok((blocked.notes ?? []).some((note) => note.includes(`localhost:${port}`)), JSON.stringify(blocked.notes));
   configure(settings([`127.0.0.1:${port}`, `localhost:${port}`]));
   assert.equal((await checkReflow({ url: `http://127.0.0.1:${port}/with-redirected-image` })).check, "reflow");
 });

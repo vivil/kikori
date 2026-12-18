@@ -1,0 +1,11 @@
+<!doctype html>
+<html lang="en">
+<title>Shared worker</title>
+<p>A shared worker fetches from another host.</p>
+<script>
+  // 呼び出し元が、許可していないホストを __OTHER__ に書き込む。
+  try {
+    new SharedWorker("/au-worker.js?u=" + encodeURIComponent("__OTHER__/shared-fetch"));
+  } catch {}
+</script>
+</html>

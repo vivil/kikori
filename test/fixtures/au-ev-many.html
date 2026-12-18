@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Many</title></head>
+<body>
+<main id="root">
+<h1>Many items</h1>
+<form id="f">
+<label for="only">Search</label> <input id="only" type="text">
+<input type="submit" value="Go"> <input type="button" value="Clear"> <input type="reset" value="Reset">
+<input type="image" alt="Search" width="20" height="20" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=">
+</form>
+</main>
+<script>
+  const root = document.getElementById("root");
+  const gif = "data:image/gif;base64,R0lGODlhAQABAAAAACw=";
+  let html = "";
+  for (let i = 1; i <= 45; i++) html += `<img alt="Picture ${i}" width="20" height="20" src="${gif}">`;
+  for (let i = 1; i <= 85; i++) html += `<p><a href="#item-${i}">Item ${i}</a></p>`;
+  for (let i = 1; i <= 65; i++) html += `<h2>Section ${i}</h2><p>Text of section ${i}.</p>`;
+  for (let i = 1; i <= 25; i++) html += `<p class="error">Error ${i}</p>`;
+  for (let i = 1; i <= 25; i++) html += `<p lang="fr">Bonjour ${i}</p>`;
+  root.insertAdjacentHTML("beforeend", html);
+  let fields = "";
+  for (let i = 1; i <= 45; i++) fields += `<p><label for="field-${i}">Field ${i}</label> <input id="field-${i}" type="text"></p>`;
+  document.getElementById("f").insertAdjacentHTML("afterend", `<form id="g">${fields}</form>`);
+</script>
+</body>
+</html>

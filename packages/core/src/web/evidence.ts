@@ -6,7 +6,8 @@ import { getPlatform, withPage } from "./page.js";
 import { probePseudoHeadings, type PseudoHeadingReport } from "./pseudoHeadings.js";
 import { hasPurposeTargets, probePurpose } from "./purpose.js";
 import { probeReading } from "./reading.js";
-import { MAX_CLICKED_LINKS, probeScriptLinks, readScriptDestinations, safeToOpen, type UrlFrom } from "./scriptLinks.js";
+import { RISKY_LINK_NAME, safeToOpen } from "./riskyLinks.js";
+import { MAX_CLICKED_LINKS, probeScriptLinks, readScriptDestinations, type UrlFrom } from "./scriptLinks.js";
 import { getWebSettings, isExperimental } from "./settings.js";
 import { watchStreams } from "./streams.js";
 import { sharedTitles } from "./titles.js";
@@ -85,10 +86,13 @@ function guides(): Record<string, { question: string; failWhen: string; unsureWh
     "1.1.1": {
       question: tr("それぞれの画像の代替テキストは、画像が伝えている情報や役割を表していますか。", "Does each image's text alternative convey the information or function of the image?"),
       failWhen: tr(
-        "まず exposure を見る。exposed は支援技術に伝わる画像、decorative-by-author は作者が装飾の印を付けた画像 (alt が空、role が presentation か none)、hidden は aria-hidden などで支援技術から隠された画像、unnamed-svg-canvas は名前のない svg か canvas である。exposed なら、name が画像の情報や役割を表しているかを見る。それ以外なら、画像が情報を伝えているかを見る。伝えていて、同じ情報がそばの文字にも、画像を含む部品の名前にもなければ不適合にする。伝えていない装飾の画像は不適合にしない。hidden の画像の name は null で、作者が書いた名前は unexposedName にある。この名前は支援技術に伝わらないので、名前が適切でも、それだけで適合にしない。exposed の画像では、代替テキストがファイル名や「画像」のような意味のない語である、内容と食い違っている、または装飾でない画像の代替テキストが空である場合に不適合にする。リンクやボタンの中の画像では、linkOrButton がその部品の名前で、linkOrButtonNameFrom が名前の出どころ (aria-labelledby、aria-label、text、image-alternative、title) である。部品に名前があり、その名前が画像の役割を伝えているなら、画像そのものの代替テキストが空でも、支援技術から隠されていても、不適合にしない。linkOrButton が「(名前なし)」のときは、部品にも画像にも名前がない。",
-        "Look at exposure first. exposed: the image reaches assistive technology. decorative-by-author: the author marked it as decoration (empty alt, or role presentation or none). hidden: it is hidden from assistive technology, by aria-hidden for example. unnamed-svg-canvas: an svg or canvas without a name. For an exposed image, ask whether name conveys the information or function of the image. For any other image, ask whether the image conveys information. When it does, and neither the text beside it nor the name of the component that contains it gives the same information, it fails. A decorative image that conveys nothing does not fail. A hidden image has name null, and the name the author wrote is in unexposedName. That name does not reach assistive technology, so a fitting name alone does not make it pass. An exposed image fails when its text alternative is a file name or a meaningless word such as \"image\", contradicts the image, or is empty on an image that is not decorative. For an image inside a link or a button, linkOrButton is the accessible name of that component and linkOrButtonNameFrom says where the name comes from (aria-labelledby, aria-label, text, image-alternative or title). When the component has a name that conveys what the image is for, the image does not fail for having an empty text alternative of its own or for being hidden from assistive technology. When linkOrButton is \"(no accessible name)\", neither the component nor the image has a name.",
+        "まず exposure を見る。exposed は支援技術に伝わる画像、decorative-by-author は作者が装飾の印を付けた画像 (alt が空、role が presentation か none で、aria-label や aria-labelledby の名前もないもの)、hidden は aria-hidden などで支援技術から隠された画像、unnamed-svg-canvas は名前のない svg か canvas である。exposed なら、name が画像の情報や役割を表しているかを見る。それ以外なら、画像が情報を伝えているかを見る。伝えていて、同じ情報がそばの文字にも、画像を含む部品の名前にもなければ不適合にする。伝えていない装飾の画像は不適合にしない。hidden の画像の name は null で、作者が書いた名前は unexposedName にある。この名前は支援技術に伝わらないので、名前が適切でも、それだけで適合にしない。exposed の画像では、代替テキストがファイル名や「画像」のような意味のない語である、内容と食い違っている、または装飾でない画像の代替テキストが空である場合に不適合にする。リンクやボタンの中の画像では、linkOrButton がその部品の名前で、linkOrButtonNameFrom が名前の出どころ (aria-labelledby、aria-label、text、image-alternative、title) である。部品に名前があり、その名前が画像の役割を伝えているなら、画像そのものの代替テキストが空でも、支援技術から隠されていても、不適合にしない。linkOrButton が「(名前なし)」のときは、部品にも画像にも名前がない。",
+        "Look at exposure first. exposed: the image reaches assistive technology. decorative-by-author: the author marked it as decoration (empty alt, or role presentation or none, with no name from aria-label or aria-labelledby). hidden: it is hidden from assistive technology, by aria-hidden for example. unnamed-svg-canvas: an svg or canvas without a name. For an exposed image, ask whether name conveys the information or function of the image. For any other image, ask whether the image conveys information. When it does, and neither the text beside it nor the name of the component that contains it gives the same information, it fails. A decorative image that conveys nothing does not fail. A hidden image has name null, and the name the author wrote is in unexposedName. That name does not reach assistive technology, so a fitting name alone does not make it pass. An exposed image fails when its text alternative is a file name or a meaningless word such as \"image\", contradicts the image, or is empty on an image that is not decorative. For an image inside a link or a button, linkOrButton is the accessible name of that component and linkOrButtonNameFrom says where the name comes from (aria-labelledby, aria-label, text, image-alternative or title). When the component has a name that conveys what the image is for, the image does not fail for having an empty text alternative of its own or for being hidden from assistive technology. When linkOrButton is \"(no accessible name)\", neither the component nor the image has a name.",
       ),
-      unsureWhen: tr("画像の中身を自分の目で確かめられないまま、代替テキストだけを見て決めようとしている。", "You would be deciding from the text alternative alone, without having seen what the image shows."),
+      unsureWhen: tr(
+        "画像の中身を自分の目で確かめられないまま、代替テキストだけを見て決めようとしている。または、imagesTruncated が true で images にない画像があり (全体は imagesTotal 個)、その画像をスクリーンショットでも確かめられない。",
+        "You would be deciding from the text alternative alone, without having seen what the image shows. Or imagesTruncated is true, so some images are not in images (imagesTotal counts them all), and you cannot check those in the screenshot either.",
+      ),
     },
     "1.2.1": {
       question: tr(
@@ -227,13 +231,17 @@ function guides(): Record<string, { question: string; failWhen: string; unsureWh
         "Text that expresses human language is shown as an image. Check in this order. Does the text in the image express human language (symbols or graphic shapes alone do not count)? Is the text a main part of the image (a sign that happens to appear in a photo does not count)? Is that particular presentation essential (text that is part of a logo or brand name, and text that only conveys its information in that presentation, such as a font sample, are exceptions and do not fail)? Is it pure decoration that conveys no information (decoration does not fail)? An image whose font, size, color and background the user can change to their own needs is also an exception and does not fail.",
       ),
       unsureWhen: tr(
-        "画像の中の文字が、言葉としてではなく記号のように使われているかもしれず、人間の言語を表しているかを決められない。または、スクリーンショットからは、画像の中に文字があるかどうか分からない。",
-        "The text in the image may be used as a symbol rather than as words, so you cannot tell whether it expresses human language. Or the screenshot does not show whether the image contains text.",
+        "画像の中の文字が、言葉としてではなく記号のように使われているかもしれず、人間の言語を表しているかを決められない。または、スクリーンショットからは、画像の中に文字があるかどうか分からない。または、imagesTruncated が true で images にない画像があり (全体は imagesTotal 個)、スクリーンショットにも写っていない。",
+        "The text in the image may be used as a symbol rather than as words, so you cannot tell whether it expresses human language. Or the screenshot does not show whether the image contains text. Or imagesTruncated is true, so some images are not in images (imagesTotal counts them all), and the screenshot does not show them either.",
       ),
     },
     "1.4.9": {
       question: tr("スクリーンショットを見て、文章を画像にしている箇所はありませんか。ロゴは除きます。", "Looking at the screenshot, is any text presented as an image, other than a logo?"),
       failWhen: tr("装飾でもロゴでもないのに、文字として書ける内容を画像で表示している。", "Content that could be written as text is shown as an image, and it is neither decoration nor a logo."),
+      unsureWhen: tr(
+        "imagesTruncated が true で images にない画像があり (全体は imagesTotal 個)、スクリーンショットにも写っていない。",
+        "imagesTruncated is true, so some images are not in images (imagesTotal counts them all), and the screenshot does not show them either.",
+      ),
     },
     "1.4.11": {
       question: tr("スクリーンショットを見て、アイコン、入力欄の境界、グラフなどは、隣り合う色と 3:1 以上の差がありますか。", "Looking at the screenshot, do icons, field boundaries, charts and similar have at least 3:1 contrast against adjacent colors?"),
@@ -285,7 +293,7 @@ function guides(): Record<string, { question: string; failWhen: string; unsureWh
         "文脈に数えるのは、リンクと同じ文、段落、リスト項目、表のセルの文字 (context)、親のリスト項目 (parentListItem)、セルに結び付いた見出しのセル (tableHeaders)、aria-describedby で結び付けた文字 (describedBy)、リンクの直前の見出し (headingBefore、W3C の達成方法 H80) だけである。別の段落の文字、画面の上で近くに見えるだけの文字、href と url は文脈に数えない。context が null なら、リンクの文言と、ほかの文脈の欄だけで判断する。「こちら」「詳細」のような語に限らず、リンクの文言と文脈から行き先や目的を特定できなければ不適合にする。または、文言も文脈も同じリンクの行き先が、利用者に同じものを与えない。行き先が利用者に同じものを与えるかどうかは、destination の title、heading、mainContent を読んで判断する。リンクの文言が指すものが行き先によって違えば、不適合にする。事実が違う場合 (電話番号、住所、部署、製品、記事、文書が別のもの)、手段が違う場合 (一方はチャット、もう一方は電話)、一方の行き先がそれを与えない場合 (別の内容のページ、エラーのページ、finalUrl が変わらないまま「移動します」のような知らせだけを表示して内容のないページ) がこれにあたる。どの行き先でも、リンクの文言が指すものについて利用者が得る情報が同じなら、言い回し、ナビゲーション、体裁、付け加えた情報が違っても不適合にしない。mainTextComparedWithOthers の wording-differs は、行き先の文字が違うことを表すだけで、このどちらであるかは表さない。抜粋を読んで決める。href がなくスクリプトで移動するリンクには urlFrom があり、url をどこから得たかを表す (onclick と href-script は属性に書かれたスクリプトの文字、click-probe は移動を取り消しながらリンクを押した結果、not-found は行き先が見つからなかったことを表す)。同じ文言のリンクの url が同じで、href や fragment が指すページ内の位置も違わなければ、行き先は同じなので、同じ文言のリンクの行き先についての部分では不適合にしない。同じ文や段落の中に並ぶ同じ文言のリンクは、文脈も同じものとして扱う。支援技術から隠されたリンクは対象にしない。",
         "Only these count as context: the text of the same sentence, paragraph, list item or table cell as the link (context), the parent list item (parentListItem), the header cells associated with the cell (tableHeaders), text tied to the link by aria-describedby (describedBy), and the heading right before the link (headingBefore, W3C technique H80). Text in another paragraph, text that only appears near the link on screen, and href and url do not count. When context is null, judge from the link text and the other context fields alone. It fails when the link text together with its context does not identify the destination or purpose, whether or not the text is a generic word such as \"here\" or \"details\". Or links with the same text and the same context lead to destinations that do not give the user the same thing. Whether the destinations give the user the same thing is judged from title, heading and mainContent in their destination entries. They fail when what the link text names differs between the destinations: different facts (another phone number, address, department, product, article or document), a different way of doing it (a chat at one, a phone number at the other), or a destination that does not offer it (a page about something else, an error page, or a page that shows only a notice such as \"redirecting\" and no content while its finalUrl stays its own). They do not fail when the user gets the same information about what the link text names at every destination, even if wording, navigation, layout or additional information differs. wording-differs in mainTextComparedWithOthers only says that the text of the destinations is not the same; it does not say which of the two this is, so read the excerpts. A link that has no href and navigates by script has urlFrom, which says where its url came from (onclick and href-script: the script text in the attribute; click-probe: clicking the link with the navigation cancelled; not-found: the destination could not be found). When links with the same text have the same url, and their href or fragment does not point to different places within that page, they go to the same place, so they do not fail the part about the destinations of links with the same text. Links with the same text that sit in the same sentence or paragraph share that context, so it does not tell them apart. Links hidden from assistive technology do not count.",
       ),
-      unsureWhen: tr("同じ文言のリンクの行き先が違うが、destination がなく、行き先の内容を確かめられない。または、destination はあるが、抜粋からは、リンクの文言が指すものについて利用者が得る情報が同じかどうかを決められない。抜粋が決め手になる部分の前で切れている (mainContentTruncated)。または、title も heading も mainContent もない行き先があり、読み込みが終わっていなかったのかもしれない。または、同じ文言のリンクがほかにあるリンクの urlFrom が not-found で、行き先が分からない。このときは、同じ文言のリンクのうち、行き先の分かっているものを先に比べる。それらの行き先が利用者に同じものを与えないと分かれば、不適合にする。そう分からなければ、同じ文言のリンクの行き先についての部分を、適合でも不適合でもなく unsure にする。", "Links with the same text have different destinations, but there is no destination entry, so you cannot tell what they lead to. Or there are destination entries, but the excerpts do not show whether the user gets the same information about what the link text names: they are cut off (mainContentTruncated) before the part that would settle it, or a destination has no title, no heading and no mainContent, so it may not have finished loading when it was read. Or a link that shares its text with another link has urlFrom not-found, so its destination is not known. In that case, first compare the links with that text whose destinations are known: when those already lead to destinations that do not give the user the same thing, answer fail. Otherwise, for the part about the destinations of links with the same text, answer unsure, neither pass nor fail."),
+      unsureWhen: tr("同じ文言のリンクの行き先が違うが、destination がなく、行き先の内容を確かめられない。または、destination はあるが、抜粋からは、リンクの文言が指すものについて利用者が得る情報が同じかどうかを決められない。抜粋が決め手になる部分の前で切れている (mainContentTruncated)。または、title も heading も mainContent もない行き先があり、読み込みが終わっていなかったのかもしれない。または、同じ文言のリンクがほかにあるリンクの urlFrom が not-found で、行き先が分からない。このときは、同じ文言のリンクのうち、行き先の分かっているものを先に比べる。それらの行き先が利用者に同じものを与えないと分かれば、不適合にする。そう分からなければ、同じ文言のリンクの行き先についての部分を、適合でも不適合でもなく unsure にする。また、linksTruncated が true なら、links にないリンクがある (全体は linksTotal 個)。そのリンクを確かめられないなら、ページ全体を pass にせず unsure にする。", "Links with the same text have different destinations, but there is no destination entry, so you cannot tell what they lead to. Or there are destination entries, but the excerpts do not show whether the user gets the same information about what the link text names: they are cut off (mainContentTruncated) before the part that would settle it, or a destination has no title, no heading and no mainContent, so it may not have finished loading when it was read. Or a link that shares its text with another link has urlFrom not-found, so its destination is not known. In that case, first compare the links with that text whose destinations are known: when those already lead to destinations that do not give the user the same thing, answer fail. Otherwise, for the part about the destinations of links with the same text, answer unsure, neither pass nor fail. Also, when linksTruncated is true, some links are not in links (linksTotal counts them all). If you cannot check those links, answer unsure rather than pass for the page as a whole."),
     },
     "2.4.6": {
       question: tr("見出しとラベルは、続く内容や入力欄の目的を表していますか。", "Do headings and labels describe the content that follows or the purpose of the field?"),
@@ -294,8 +302,8 @@ function guides(): Record<string, { question: string; failWhen: string; unsureWh
         "A heading or label does not match the content, or it is unclear what it refers to. This includes fields that share a label when what tells them apart reaches only some users: a heading placed off screen (offscreen) and text found only in nearbyHiddenText do not reach people who see the page. When part of a label is not visible (visibleLabel differs from label), also ask whether the visible part alone tells what the field is for. A label with no visible part at all (visibleLabel is empty) is not judged here.",
       ),
       unsureWhen: tr(
-        "見出しに続く内容や、入力欄の目的を示す手がかりが evidence にない。見出しが、続く内容の一部にしか当てはまらない、または別の話題の内容が先に続いている。",
-        "The evidence does not show what follows the heading or what the field is for. Or the heading fits only part of the content that follows, or content on another topic comes first.",
+        "見出しに続く内容や、入力欄の目的を示す手がかりが evidence にない。見出しが、続く内容の一部にしか当てはまらない、または別の話題の内容が先に続いている。または、headingsTruncated か labelsTruncated が true で、一覧にない見出しやラベルがあり (全体は headingsTotal 個と labelsTotal 個)、それを確かめられない。",
+        "The evidence does not show what follows the heading or what the field is for. Or the heading fits only part of the content that follows, or content on another topic comes first. Or headingsTruncated or labelsTruncated is true, so some headings or labels are not in the lists (headingsTotal and labelsTotal count them all), and you cannot check them.",
       ),
     },
     "2.4.9": {
@@ -304,7 +312,7 @@ function guides(): Record<string, { question: string; failWhen: string; unsureWh
         "リンクの文言だけでは行き先が分からない。または、同じ文言のリンクの行き先が、利用者に同じものを与えない。行き先が利用者に同じものを与えるかどうかは、destination の title、heading、mainContent を読んで判断する。リンクの文言が指すものが行き先によって違えば、不適合にする。事実が違う場合 (電話番号、住所、部署、製品、記事、文書が別のもの)、手段が違う場合 (一方はチャット、もう一方は電話)、一方の行き先がそれを与えない場合 (別の内容のページ、エラーのページ、finalUrl が変わらないまま「移動します」のような知らせだけを表示して内容のないページ) がこれにあたる。どの行き先でも、リンクの文言が指すものについて利用者が得る情報が同じなら、言い回し、ナビゲーション、体裁、付け加えた情報が違っても不適合にしない。mainTextComparedWithOthers の wording-differs は、行き先の文字が違うことを表すだけで、このどちらであるかは表さない。抜粋を読んで決める。href がなくスクリプトで移動するリンクには urlFrom があり、url をどこから得たかを表す (onclick と href-script は属性に書かれたスクリプトの文字、click-probe は移動を取り消しながらリンクを押した結果、not-found は行き先が見つからなかったことを表す)。同じ文言のリンクの url が同じで、href や fragment が指すページ内の位置も違わなければ、行き先は同じなので、同じ文言のリンクの行き先についての部分では不適合にしない。前後の文脈は考慮しない。支援技術から隠されたリンクは対象にしない。",
         "The destination cannot be determined from the link text alone. Or links with the same text lead to destinations that do not give the user the same thing. Whether the destinations give the user the same thing is judged from title, heading and mainContent in their destination entries. They fail when what the link text names differs between the destinations: different facts (another phone number, address, department, product, article or document), a different way of doing it (a chat at one, a phone number at the other), or a destination that does not offer it (a page about something else, an error page, or a page that shows only a notice such as \"redirecting\" and no content while its finalUrl stays its own). They do not fail when the user gets the same information about what the link text names at every destination, even if wording, navigation, layout or additional information differs. wording-differs in mainTextComparedWithOthers only says that the text of the destinations is not the same; it does not say which of the two this is, so read the excerpts. A link that has no href and navigates by script has urlFrom, which says where its url came from (onclick and href-script: the script text in the attribute; click-probe: clicking the link with the navigation cancelled; not-found: the destination could not be found). When links with the same text have the same url, and their href or fragment does not point to different places within that page, they go to the same place, so they do not fail the part about the destinations of links with the same text. Surrounding context does not count. Links hidden from assistive technology do not count.",
       ),
-      unsureWhen: tr("同じ文言のリンクの行き先が違うが、destination がなく、行き先の内容を確かめられない。または、destination はあるが、抜粋からは、リンクの文言が指すものについて利用者が得る情報が同じかどうかを決められない。抜粋が決め手になる部分の前で切れている (mainContentTruncated)。または、title も heading も mainContent もない行き先があり、読み込みが終わっていなかったのかもしれない。または、同じ文言のリンクがほかにあるリンクの urlFrom が not-found で、行き先が分からない。このときは、同じ文言のリンクのうち、行き先の分かっているものを先に比べる。それらの行き先が利用者に同じものを与えないと分かれば、不適合にする。そう分からなければ、同じ文言のリンクの行き先についての部分を、適合でも不適合でもなく unsure にする。", "Links with the same text have different destinations, but there is no destination entry, so you cannot tell what they lead to. Or there are destination entries, but the excerpts do not show whether the user gets the same information about what the link text names: they are cut off (mainContentTruncated) before the part that would settle it, or a destination has no title, no heading and no mainContent, so it may not have finished loading when it was read. Or a link that shares its text with another link has urlFrom not-found, so its destination is not known. In that case, first compare the links with that text whose destinations are known: when those already lead to destinations that do not give the user the same thing, answer fail. Otherwise, for the part about the destinations of links with the same text, answer unsure, neither pass nor fail."),
+      unsureWhen: tr("同じ文言のリンクの行き先が違うが、destination がなく、行き先の内容を確かめられない。または、destination はあるが、抜粋からは、リンクの文言が指すものについて利用者が得る情報が同じかどうかを決められない。抜粋が決め手になる部分の前で切れている (mainContentTruncated)。または、title も heading も mainContent もない行き先があり、読み込みが終わっていなかったのかもしれない。または、同じ文言のリンクがほかにあるリンクの urlFrom が not-found で、行き先が分からない。このときは、同じ文言のリンクのうち、行き先の分かっているものを先に比べる。それらの行き先が利用者に同じものを与えないと分かれば、不適合にする。そう分からなければ、同じ文言のリンクの行き先についての部分を、適合でも不適合でもなく unsure にする。また、linksTruncated が true なら、links にないリンクがある (全体は linksTotal 個)。そのリンクを確かめられないなら、ページ全体を pass にせず unsure にする。", "Links with the same text have different destinations, but there is no destination entry, so you cannot tell what they lead to. Or there are destination entries, but the excerpts do not show whether the user gets the same information about what the link text names: they are cut off (mainContentTruncated) before the part that would settle it, or a destination has no title, no heading and no mainContent, so it may not have finished loading when it was read. Or a link that shares its text with another link has urlFrom not-found, so its destination is not known. In that case, first compare the links with that text whose destinations are known: when those already lead to destinations that do not give the user the same thing, answer fail. Otherwise, for the part about the destinations of links with the same text, answer unsure, neither pass nor fail. Also, when linksTruncated is true, some links are not in links (linksTotal counts them all). If you cannot check those links, answer unsure rather than pass for the page as a whole."),
     },
     "2.4.10": {
       question: tr(
@@ -342,7 +350,10 @@ function guides(): Record<string, { question: string; failWhen: string; unsureWh
         "lang 属性の言語と、その部分の文章の言語が違う。または、textInPageLanguage の中に、ページの言語と違う言語の語句や文が lang 属性なしで含まれている。固有名詞、専門用語、言語を決められない語、周りの言語に取り込まれた語は数えない。",
         "The language in the lang attribute differs from the language of that part's text. Or textInPageLanguage contains a phrase or sentence in a language other than the page's, without a lang attribute. Proper names, technical terms, words of indeterminate language and words that have become part of the surrounding language do not count.",
       ),
-      unsureWhen: tr("その部分の文章が短く、複数の言語で通じる語で、言語を決められない。", "The text of the part is short or reads the same in several languages, so its language cannot be determined."),
+      unsureWhen: tr(
+        "その部分の文章が短く、複数の言語で通じる語で、言語を決められない。または、partsTruncated が true で、parts にない部分があり (全体は partsTotal 個)、それを確かめられない。",
+        "The text of the part is short or reads the same in several languages, so its language cannot be determined. Or partsTruncated is true, so some parts are not in parts (partsTotal counts them all), and you cannot check them.",
+      ),
     },
     "3.1.3": {
       question: tr(
@@ -407,8 +418,8 @@ function guides(): Record<string, { question: string; failWhen: string; unsureWh
         "The field in error is not identified, or it is unclear what the error is. A message that is visible but hidden from assistive technology (visible true and hiddenFromAssistiveTech true) also fails, because users of assistive technology are not told the error in text.",
       ),
       unsureWhen: tr(
-        "どの入力が誤りになったのかを、evidence から確かめられない。メッセージはあるが表示されていない (visible が false) ので、誤りがいま起きているのに伝わっていないのか、まだ誤りが起きていないだけなのかを決められない。メッセージが「値が正しくありません」のように誤りがあることだけを伝え、何が違うのかを書いていない場合も、判断を保留する。",
-        "The evidence does not show which input caused the error. Or a message exists but is not shown (visible false), so you cannot tell whether an error is present and not being reported, or no error has happened yet. Also when a message only says that a value is invalid, without saying what is wrong with it.",
+        "どの入力が誤りになったのかを、evidence から確かめられない。メッセージはあるが表示されていない (visible が false か、referencedMessages の visible が false) ので、誤りがいま起きているのに伝わっていないのか、まだ誤りが起きていないだけなのかを決められない。メッセージが「値が正しくありません」のように誤りがあることだけを伝え、何が違うのかを書いていない場合も、判断を保留する。messagesTruncated か labelsTruncated が true で、一覧にないメッセージや欄があり (全体は messagesTotal 個と labelsTotal 個)、それを確かめられない場合も同じである。",
+        "The evidence does not show which input caused the error. Or a message exists but is not shown (visible false, or visible false in referencedMessages), so you cannot tell whether an error is present and not being reported, or no error has happened yet. Also when a message only says that a value is invalid, without saying what is wrong with it. The same applies when messagesTruncated or labelsTruncated is true, so some messages or fields are not in the lists (messagesTotal and labelsTotal count them all), and you cannot check them.",
       ),
     },
     "3.3.2": {
@@ -614,12 +625,23 @@ export async function collectEvidence(options: EvidenceOptions): Promise<Evidenc
     // 1.3.3 の候補は、検査と同じ関数で集める。名前でも対象を指しているかの判定が、要確認とずれないようにするため。
     const sensory = wanted.includes("1.3.3") ? await page.evaluate(probeSensory) : { candidates: [], namedTargets: [], review: [], roleCounts: {} };
     // 行き先を比べるために開いた URL。開いたことを、材料と一緒に返す。
-    let destinationsNote: { openedDestinations: string[]; note: string } | Record<string, never> = {};
+    let destinationsNote: Record<string, unknown> = {};
     if (wantsLinks) {
-      // スクリプトから得た行き先のうち、開くと操作になりかねないものは、開かない。
-      const notOpened = new Set(raw.links.filter((link) => link.urlFrom && link.url && !safeToOpen(link.url)).map((link) => link.url!));
+      // 開くと操作になりかねない行き先は、開かない。URL に cart、delete のような語を含むものと、文言がログアウトや購読の解除のようなもの。
+      // href に書かれた行き先も、スクリプトから得た行き先と同じく扱う。GET で開くだけでも、操作が実行されるサイトがあるため。
+      const notOpened = new Set(raw.links.filter((link) => link.url && !mayOpenLink(link)).map((link) => link.url!));
+      const origin = new URL(page.url()).origin;
+      const groups = sameNameTargets(raw.links);
       // ログイン状態を読み込んでいるときは、リンク先を取りにいかない。ログアウトのような操作を起こしかねないため。
-      const destinations = getWebSettings().storageState ? {} : await renderDestinations(sameNameTargets(raw.links), new URL(page.url()).origin, notOpened);
+      const destinations = getWebSettings().storageState ? {} : await renderDestinations(groups, origin, notOpened);
+      const skippedDestinations = getWebSettings().storageState ? [] : [...new Set(groups.flat().filter((url) => notOpened.has(url) && new URL(url).origin === origin))];
+      if (skippedDestinations.length > 0) {
+        destinationsNote.destinationsNotOpened = skippedDestinations;
+        destinationsNote.destinationsNotOpenedNote = tr(
+          "destinationsNotOpened は、同じ文言で行き先の違うリンクの行き先のうち、開くとログアウト、購読の解除、削除、購入のような操作になりかねないので、開いていない URL です。これらの URL のリンクには destination がありません。",
+          "destinationsNotOpened lists destinations of links that share their text but go to different URLs, which were not opened because opening them may perform an action such as signing out, unsubscribing, deleting or buying. Links to these URLs have no destination entry.",
+        );
+      }
       for (const link of raw.links) {
         const found = link.url ? destinations[link.url] : undefined;
         if (found) link.destination = found;
@@ -627,6 +649,7 @@ export async function collectEvidence(options: EvidenceOptions): Promise<Evidenc
       const opened = Object.keys(destinations);
       if (opened.length > 0) {
         destinationsNote = {
+          ...destinationsNote,
           openedDestinations: opened,
           note: tr(
             "同じ文言で行き先の違うリンクがあったので、行き先のページをブラウザで開いて内容を読みました。開いたページでは、そのページのスクリプトが動いています。destination の mainContent は、行き先の主な内容の冒頭です。mainContentFrom が main なら main 要素 (または role=\"main\") の中から、body-without-header-nav-footer-aside ならヘッダー、ナビゲーション、フッター、補足の領域を除いた本文から取っています。mainTextComparedWithOthers は、同じ文言のリンクの行き先どうしで、主な内容の文字を比べた結果です。identical は文字がすべて同じ、wording-differs は文字が違うことだけを表します。文字が違うときは、伝えている事実が違うことも、同じ事実を別の言い回しで伝えていることもあります。mainContent が空の行き先は、読んだときに文字を表示していなかったページです。冒頭が同じで後ろが違うときは、違いが始まる辺りを mainContentFromFirstDifference に入れています。事実が同じかどうかは、title、heading、mainContent を読んで判断してください。",
@@ -718,8 +741,12 @@ export async function collectEvidence(options: EvidenceOptions): Promise<Evidenc
       "names と namesInPageLanguage は、画像などの名前として読み上げられる文言です。aria-labelledby でほかの要素から取った名前は、名前が付く側の要素の言語で読まれます。取ってきた元の要素の lang 属性は効きません。",
       "names and namesInPageLanguage hold text that is read out as the name of an image or another element. A name taken from another element with aria-labelledby is read in the language of the element it names. The lang attribute of the element it was taken from has no effect on it.",
     );
+    // 上限で切った一覧の、全体の数と、切ったかどうか。
+    const imageCount = { imagesTotal: raw.imagesTotal, imagesTruncated: raw.imagesTotal > raw.caps.images };
+    const linkCount = { linksTotal: raw.linksTotal, linksTruncated: raw.linksTotal > raw.caps.links };
+    const labelCount = { labelsTotal: raw.labelsTotal, labelsTruncated: raw.labelsTotal > raw.caps.labels };
     const evidenceFor: Record<string, Record<string, unknown>> = {
-      "1.1.1": { images: raw.images },
+      "1.1.1": { images: raw.images, ...imageCount },
       "3.1.6": {
         candidates: reading?.candidates ?? [],
         truncated: reading?.truncated.includes("candidates") ?? false,
@@ -839,14 +866,20 @@ export async function collectEvidence(options: EvidenceOptions): Promise<Evidenc
         note: formsNote,
       },
       "1.3.3": { candidates: sensory.candidates, namedTargets: sensory.namedTargets, roleCounts: sensory.roleCounts },
-      "1.4.5": { images: raw.images, backgroundImages: raw.backgroundImages },
-      "1.4.9": { images: raw.images, backgroundImages: raw.backgroundImages },
+      "1.4.5": { images: raw.images, ...imageCount, backgroundImages: raw.backgroundImages },
+      "1.4.9": { images: raw.images, ...imageCount, backgroundImages: raw.backgroundImages },
       "2.4.2": { title: raw.title, headings: raw.headings.slice(0, 5), textSample: raw.textSample, ...titleComparison },
       // リンクの文言だけで決める達成基準なので、文脈は渡さない。
-      "2.4.9": { links: raw.links.map(({ context: _context, describedBy: _describedBy, parentListItem: _parentListItem, tableHeaders: _tableHeaders, headingBefore: _headingBefore, ...link }) => link), ...destinationsNote, ...scriptLinksNote },
+      "2.4.9": { links: raw.links.map(({ context: _context, describedBy: _describedBy, parentListItem: _parentListItem, tableHeaders: _tableHeaders, headingBefore: _headingBefore, ...link }) => link), ...linkCount, ...destinationsNote, ...scriptLinksNote },
       "3.1.1": { lang: raw.pageLanguage, textInPageLanguage: raw.textInPageLanguage, namesInPageLanguage: raw.namesInPageLanguage, partsWithOwnLang: raw.languageParts.map((part) => part.lang), note: namesNote },
-      "3.1.2": { pageLang: raw.pageLanguage, parts: raw.languageParts, textInPageLanguage: raw.longTextInPageLanguage, note: namesNote },
-      "3.3.1": { messages: raw.errorMessages, labels: raw.labels, ...(wantsForms ? { forms: formsReport.forms, note: formsNote } : {}) },
+      "3.1.2": { pageLang: raw.pageLanguage, parts: raw.languageParts, partsTotal: raw.languagePartsTotal, partsTruncated: raw.languagePartsTotal > raw.caps.languageParts, textInPageLanguage: raw.longTextInPageLanguage, note: namesNote },
+      "3.3.1": {
+        messages: raw.errorMessages,
+        messagesTotal: raw.errorMessagesTotal,
+        messagesTruncated: raw.errorMessagesTotal > raw.caps.errorMessages,
+        labels: raw.labels,
+        ...labelCount,
+        ...(wantsForms ? { forms: formsReport.forms, note: formsNote } : {}) },
       "3.3.2": {
         fields: raw.fields,
         fieldsTotal: raw.fieldsTotal,
@@ -867,10 +900,13 @@ export async function collectEvidence(options: EvidenceOptions): Promise<Evidenc
       },
       "1.4.11": { note: tr("check_interaction が入力欄の境界のコントラストを測っています。ここではアイコンや図をスクリーンショットで確認してください。", "check_interaction measures the contrast of field boundaries. Use the screenshot here to check icons and graphics."), iconCount: raw.iconCount },
       "2.3.1": { media: raw.media },
-      "2.4.4": { links: raw.links, ...destinationsNote, ...scriptLinksNote },
+      "2.4.4": { links: raw.links, ...linkCount, ...destinationsNote, ...scriptLinksNote },
       "2.4.6": {
         headings: raw.headings,
+        headingsTotal: raw.headingsTotal,
+        headingsTruncated: raw.headingsTotal > raw.caps.headings,
         labels: raw.labels,
+        ...labelCount,
         ...([...raw.headings, ...raw.labels].some((item) => "imagesInside" in item || "nameFromAria" in item)
           ? {
               note: tr(
@@ -1042,17 +1078,21 @@ function sameNameTargets(links: { name: string; url: string | null; ignoredByAss
 
 const squeeze = (value: string): string => value.replace(/\s+/g, " ").trim();
 
+/** リンク先を、内容やタイトルを読むために GET で開いてよいか。文言か URL が操作を思わせるリンクは開かない。 */
+function mayOpenLink(link: { name: string; url: string | null }): boolean {
+  return Boolean(link.url) && !RISKY_LINK_NAME.test(link.name) && safeToOpen(link.url!);
+}
+
 /** タイトルを比べるために開く、同じオリジンのページ。ログアウトや削除のような操作を起こしかねないリンクは開かない。 */
 function sameSiteLinks(links: { name: string; url: string | null; urlFrom?: UrlFrom; ignoredByAssistiveTech: boolean; inNavigation?: boolean }[], here: string): string[] {
   const origin = new URL(here).origin;
   // ナビゲーションの中のリンクは、同じサイトのほかのページを指していることが多いので、先に開く。
   links = [...links.filter((link) => link.inNavigation), ...links.filter((link) => !link.inNavigation)];
-  const RISKY = /log\s*-?\s*out|sign\s*-?\s*out|ログアウト|サインアウト|delete|remove|unsubscribe|削除|退会|解除/i;
   const urls: string[] = [];
   for (const link of links) {
     if (urls.length >= 4) break;
     // 押して確かめた行き先は使わない。リンクを押すのは 2.4.4 と 2.4.9 の材料を集めるときだけなので、ほかの材料がそれに左右されないようにする。
-    if (!link.url || link.urlFrom === "click-probe" || link.ignoredByAssistiveTech || RISKY.test(link.name) || RISKY.test(link.url)) continue;
+    if (!link.url || link.urlFrom === "click-probe" || link.ignoredByAssistiveTech || !mayOpenLink(link)) continue;
     const url = new URL(link.url);
     if (url.origin !== origin || !/^https?:$/.test(url.protocol) || link.url === here || urls.includes(link.url)) continue;
     urls.push(link.url);
@@ -1178,6 +1218,17 @@ function collectRaw(language: "ja" | "en") {
     clean(el.querySelector(":scope > title")?.textContent) ||
     clean(el.getAttribute("title"));
   /**
+   * aria-label か aria-labelledby で名前を付けた要素か。
+   * WAI-ARIA 1.2 の「Presentational Roles Conflict Resolution」により、こうした画像は role が presentation や none でも装飾にならず、名前が伝わる。
+   * 画像の一覧と、リンクやボタンの名前の見積もりで、同じ判定を使う。
+   * followReferences が false のときは、参照先の文字を読まず、参照先があるかだけを見る。参照をたどり続けないようにするため。
+   */
+  const namedByAria = (el: Element, followReferences = true): boolean =>
+    clean(el.getAttribute("aria-label")) !== "" ||
+    (followReferences
+      ? referencedText(el, "aria-labelledby") !== ""
+      : (el.getAttribute("aria-labelledby") ?? "").split(/\s+/).some((id) => id !== "" && document.getElementById(id) !== null));
+  /**
    * 要素の中身を文字にする。画像は、その代替テキストに置き換える。代替テキストのない画像と、装飾の画像は、何も足さない。
    * - images: false なら、画像を数えず、文字だけを集める。
    * - forAssistiveTech: true なら、aria-hidden で隠された部分を除く。
@@ -1211,7 +1262,9 @@ function collectRaw(language: "ja" | "en") {
         if (invisible(node)) return;
         if (options.images === false || (options.shownOnly && !options.shownOnly(node))) return;
         const role = node.getAttribute("role");
-        const name = hiddenFromAssistiveTech || role === "presentation" || role === "none" ? "" : imageName(node, options.followReferences !== false);
+        const follow = options.followReferences !== false;
+        const presentational = (role === "presentation" || role === "none") && !namedByAria(node, follow);
+        const name = hiddenFromAssistiveTech || presentational ? "" : imageName(node, follow);
         if (count) {
           count.images++;
           if (!name) count.withoutTextAlternative++;
@@ -1249,10 +1302,17 @@ function collectRaw(language: "ja" | "en") {
     return title ? { name: title, from: "title" } : null;
   };
 
+  // 一覧の上限。上限を超えた分は、全体の数 (〜Total) と、切ったこと (〜Truncated) を材料に入れて伝える。
+  const IMAGE_CAP = 40;
+  const LINK_CAP = 80;
+  const HEADING_CAP = 60;
+  const LABEL_CAP = 40;
+  const MESSAGE_CAP = 20;
+  const PART_CAP = 20;
   // ほかの svg の中にある svg は、外側のものだけを数える。
-  const images = visible<HTMLElement>("img, svg, canvas, [role='img'], input[type='image'], area, object, embed", 60)
-    .filter((el) => el.parentElement?.closest("svg") == null)
-    .slice(0, 40)
+  const imageElements = visible<HTMLElement>("img, svg, canvas, [role='img'], input[type='image'], area, object, embed", Infinity).filter((el) => el.parentElement?.closest("svg") == null);
+  const images = imageElements
+    .slice(0, IMAGE_CAP)
     .map((el) => {
       const rect = el.getBoundingClientRect();
       const src = el.getAttribute("src") ?? el.getAttribute("data") ?? "";
@@ -1263,10 +1323,13 @@ function collectRaw(language: "ja" | "en") {
       const named = control ? controlName(control) : null;
       // 支援技術への伝わり方。hidden の画像の名前は読み上げられないので、name には入れず unexposedName に分けて入れる。
       const tag = el.tagName.toLowerCase();
+      // alt が空でも、role が presentation や none でも、aria-label や aria-labelledby で名前を付けた画像は、装飾にならない。
+      // WAI-ARIA 1.2 の「Presentational Roles Conflict Resolution」により、ブラウザはグローバルな ARIA 属性のある要素を、装飾として扱わないため。
+      const decorative = !namedByAria(el) && (role === "presentation" || role === "none" || el.getAttribute("alt") === "");
       const exposure =
         el.closest("[aria-hidden='true']") !== null
           ? "hidden"
-          : role === "presentation" || role === "none" || el.getAttribute("alt") === ""
+          : decorative
             ? "decorative-by-author"
             : (tag === "svg" || tag === "canvas") && !name && role !== "img"
               ? "unnamed-svg-canvas"
@@ -1280,7 +1343,7 @@ function collectRaw(language: "ja" | "en") {
         alt: el.hasAttribute("alt") ? el.getAttribute("alt") : null,
         ariaLabel: el.getAttribute("aria-label"),
         // 支援技術から隠されている画像は、装飾として扱われる。名前があっても読み上げられない。
-        ignoredByAssistiveTech: el.closest("[aria-hidden='true']") !== null || role === "presentation" || role === "none" || el.getAttribute("alt") === "",
+        ignoredByAssistiveTech: el.closest("[aria-hidden='true']") !== null || decorative,
         file: src.startsWith("data:") ? "(data URL)" : (src.split("/").pop() ?? "").split("?")[0],
         size: `${Math.round(rect.width)}x${Math.round(rect.height)}`,
         // 部品の名前。名前がまったくないときだけ、そのことを書く。
@@ -1539,7 +1602,8 @@ function collectRaw(language: "ja" | "en") {
     const end = Math.min(whole.length, at + own.length + 80);
     return `${start > 0 ? "…" : ""}${whole.slice(start, end)}${end < whole.length ? "…" : ""}`;
   };
-  const links = visible<HTMLElement>("a[href], [role='link']", 80).map((a) => {
+  const linkElements = visible<HTMLElement>("a[href], [role='link']", Infinity);
+  const links = linkElements.slice(0, LINK_CAP).map((a) => {
     const rawHref = a.getAttribute("href");
     let url: string | null = null;
     // href がない、または href が javascript: のリンクは、スクリプトで移動する。行き先は、あとで処理の文字から読む。
@@ -1555,8 +1619,9 @@ function collectRaw(language: "ja" | "en") {
       if (onclick) scripts.push({ from: "onclick", code: onclick });
       if (rawHref !== null) scripts.push({ from: "href", code: rawHref.replace(/^\s*javascript:/i, "") });
     }
-    // 文字がないリンクは、中の画像の代替テキスト (alt、aria-label、svg の title) を名前にする。
-    const name = referencedText(a, "aria-labelledby") || clean(a.getAttribute("aria-label") ?? a.innerText ?? a.textContent) || contentText(a, { forAssistiveTech: true });
+    // 名前は、画像の一覧の linkOrButton と同じ順で見積もる (aria-labelledby、aria-label、中身、title)。
+    // 中身は、aria-hidden で隠したアイコンの文字を除き、中の画像はその代替テキストに置き換える。innerText では、隠したアイコンの文字が名前になり、画像の alt が落ちる。
+    const name = controlName(a)?.name ?? "";
     // 文脈として認められるのは、同じ文、段落、リスト項目、表のセルと、それに結び付いた見出し。
     const container = (a.closest("p, li, td, th, dd, figcaption, [role='paragraph'], [role='listitem'], [role='cell'], [role='gridcell']") as HTMLElement | null) ?? textBlockOf(a);
     const context = linkWindow(container, a);
@@ -1587,7 +1652,8 @@ function collectRaw(language: "ja" | "en") {
     };
   });
 
-  const headingElements = visible<HTMLElement>("h1, h2, h3, h4, h5, h6, [role='heading']", 60);
+  const allHeadings = visible<HTMLElement>("h1, h2, h3, h4, h5, h6, [role='heading']", Infinity);
+  const headingElements = allHeadings.slice(0, HEADING_CAP);
   /** 見出しのあと、次の見出しまでに続く文章。見出しが内容を表しているかを見比べるのに使う。 */
   const following = (heading: HTMLElement, next: HTMLElement | undefined): string => {
     const range = document.createRange();
@@ -1608,7 +1674,7 @@ function collectRaw(language: "ja" | "en") {
       ...(nameFromAria && nameFromAria !== text ? { nameFromAria } : {}),
       ...(inside.images > 0 ? { imagesInside: inside.images } : {}),
       ...(inside.withoutTextAlternative > 0 ? { imagesWithoutTextAlternative: inside.withoutTextAlternative } : {}),
-      following: following(h, headingElements[i + 1]),
+      following: following(h, allHeadings[i + 1]),
       // 画面の外に置かれた見出しは、見えている人には伝わらない。
       ...(h.getBoundingClientRect().bottom + scrollY < 0 || h.getBoundingClientRect().right + scrollX < 0 ? { offscreen: true } : {}),
       selector: kikori.selector(h),
@@ -1634,8 +1700,13 @@ function collectRaw(language: "ja" | "en") {
     }
     return { shown: shown.join(" "), hidden: hidden.join(" ") };
   };
-  const labels = Array.from(document.querySelectorAll<HTMLInputElement>("input:not([type='hidden']), select, textarea"))
-    .slice(0, 40)
+  // ラベルを見る欄。ボタンの類 (submit、button、reset、image) は、値を入力する欄ではないので含めない。
+  // 欄も、結び付いたラベルも見えていない欄は、画面を見ている人に何も示さないので含めない。
+  const labelledFields = Array.from(document.querySelectorAll<HTMLInputElement>("input:not([type='hidden']):not([type='submit']):not([type='button']):not([type='reset']):not([type='image']), select, textarea")).filter(
+    (field) => kikori.isVisible(field) || Array.from(field.labels ?? []).some((label) => kikori.isVisible(label)),
+  );
+  const labels = labelledFields
+    .slice(0, LABEL_CAP)
     .map((field) => {
       const sources = (field.getAttribute("aria-labelledby") ?? "").split(/\s+/).map((id) => (id ? document.getElementById(id) : null)).filter((el): el is HTMLElement => el !== null);
       const fromSources = clean(sources.map((el) => el.textContent ?? "").join(" "));
@@ -1836,6 +1907,9 @@ function collectRaw(language: "ja" | "en") {
           .slice(0, 10);
 
   const LIVE = "[role='status'], [role='alert'], [role='log'], [aria-live]:not([aria-live='off']), output";
+  // 見えない部分でも、名前や説明として参照されていれば読み上げられる。
+  const languagePartElements = Array.from(document.body.querySelectorAll<HTMLElement>("[lang]")).filter((el) => kikori.isVisible(el) || referenced.has(el));
+  const messageElements = Array.from(document.querySelectorAll<HTMLElement>("[aria-invalid='true'], [role='alert'], [aria-errormessage], [class*='error' i], [id*='error' i]")).filter((el) => kikori.isVisible(el) || referenced.has(el));
   return {
     fieldHelp,
     formInstructions,
@@ -1865,11 +1939,7 @@ function collectRaw(language: "ja" | "en") {
     title: document.title,
     pageLanguage: document.documentElement.getAttribute("lang"),
     textSample: clean(document.body.innerText, 400),
-    // 見えない部分でも、名前や説明として参照されていれば読み上げられる。
-    languageParts: Array.from(document.body.querySelectorAll<HTMLElement>("[lang]"))
-      .filter((el) => kikori.isVisible(el) || referenced.has(el))
-      .slice(0, 20)
-      .map((el) => ({
+    languageParts: languagePartElements.slice(0, PART_CAP).map((el) => ({
         selector: kikori.selector(el),
         lang: el.getAttribute("lang"),
         text: clean(kikori.isVisible(el) ? el.innerText : el.textContent, 160),
@@ -1882,17 +1952,42 @@ function collectRaw(language: "ja" | "en") {
           .slice(0, 5),
         ...(kikori.isVisible(el) ? {} : { hiddenButReferenced: true }),
       })),
-    errorMessages: Array.from(document.querySelectorAll<HTMLElement>("[aria-invalid='true'], [role='alert'], [aria-errormessage], [class*='error' i], [id*='error' i]"))
-      .filter((el) => kikori.isVisible(el) || referenced.has(el))
-      .slice(0, 20)
-      .map((el) => {
-        const described = (el.getAttribute("aria-describedby") ?? el.getAttribute("aria-errormessage") ?? "")
+    errorMessages: messageElements.slice(0, MESSAGE_CAP).map((el) => {
+      // 欄に結び付いた説明 (aria-describedby) と、エラーのメッセージ (aria-errormessage) の両方を読む。
+      // aria-errormessage は、欄が誤りの状態 (aria-invalid が false でも空でもない) のときだけ、支援技術に伝わる (WAI-ARIA 1.2)。
+      const invalid = !["", "false"].includes((el.getAttribute("aria-invalid") ?? "").trim().toLowerCase());
+      const referencedMessages = (
+        [
+          ["aria-describedby", el.getAttribute("aria-describedby")],
+          ["aria-errormessage", invalid ? el.getAttribute("aria-errormessage") : null],
+        ] as const
+      ).flatMap(([from, value]) =>
+        (value ?? "")
           .split(/\s+/)
-          .map((id) => document.getElementById(id)?.textContent ?? "")
-          .join(" ");
-        const field = el as HTMLInputElement;
-        return { selector: kikori.selector(el), tag: el.tagName.toLowerCase(), label: clean(field.labels?.[0]?.innerText), value: typeof field.value === "string" ? field.value.slice(0, 60) : null, message: clean(described) || clean(el.innerText || el.textContent, 160), visible: kikori.isVisible(el), hiddenFromAssistiveTech: el.closest("[aria-hidden='true']") !== null };
-      }),
+          .map((id) => (id ? document.getElementById(id) : null))
+          .filter((target): target is HTMLElement => target !== null)
+          .map((target) => ({ from, selector: kikori.selector(target), text: clean(target.textContent, 160), visible: kikori.isVisible(target) })),
+      );
+      const field = el as HTMLInputElement;
+      return {
+        selector: kikori.selector(el),
+        tag: el.tagName.toLowerCase(),
+        label: clean(field.labels?.[0]?.innerText),
+        value: typeof field.value === "string" ? field.value.slice(0, 60) : null,
+        message: clean(referencedMessages.map((item) => item.text).join(" "), 160) || clean(el.innerText || el.textContent, 160),
+        // 参照したメッセージの要素ごとに、画面に見えているかを示す。
+        ...(referencedMessages.length > 0 ? { referencedMessages } : {}),
+        visible: kikori.isVisible(el),
+        hiddenFromAssistiveTech: el.closest("[aria-hidden='true']") !== null,
+      };
+    }),
+    imagesTotal: imageElements.length,
+    linksTotal: linkElements.length,
+    headingsTotal: allHeadings.length,
+    labelsTotal: labelledFields.length,
+    errorMessagesTotal: messageElements.length,
+    languagePartsTotal: languagePartElements.length,
+    caps: { images: IMAGE_CAP, links: LINK_CAP, headings: HEADING_CAP, labels: LABEL_CAP, errorMessages: MESSAGE_CAP, languageParts: PART_CAP },
   };
 }
 
@@ -1919,9 +2014,10 @@ export async function resolveJudgments(urls: string[], judgments: Judgment[] | u
     for (const url of urls) {
       const missing = ids.filter((id) => !found.has(id));
       if (missing.length === 0) break;
-      // 覚えている材料に ID がなければ、材料を集め直してから、もう一度だけ照らし合わせる。ページが変わっていれば、ここで見つからなくなる。
+      // その URL のその達成基準の材料を覚えていなければ、材料を集めてから照らし合わせる。
+      // 覚えている材料に ID がないだけ (null) なら、集め直さない。サイト全体への判断では、ID がほかのページの材料にあることが多く、そのたびにページを開き直さないため。
       let known = missing.map((id) => [id, lookUpEvidence(url, judgment.id, id)] as const);
-      if (known.some(([, ref]) => !ref) && supported.has(judgment.id)) {
+      if (known.some(([, ref]) => ref === undefined) && supported.has(judgment.id)) {
         await collectEvidence({ url, criteria: [judgment.id], screenshot: false, mediaFrames: false, ...wait }).catch(() => undefined);
         known = missing.map((id) => [id, lookUpEvidence(url, judgment.id, id)] as const);
       }

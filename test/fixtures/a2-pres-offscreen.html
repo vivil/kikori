@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Off-screen skip links</title>
+<style>
+  body { margin: 0; font: 14px/1.2 sans-serif; }
+  /* WebAIM の書き方。文書の左端より外に出し、フォーカスを受けたときだけ戻す。2 つは同じ位置に重なる。 */
+  .skip a { position: absolute; left: -9999px; top: 0; }
+  .skip a:focus { left: 0; }
+  /* 文書の上端より外に出したリンク。 */
+  .offtop { position: absolute; top: -100px; left: 10px; }
+  /* 見えている小さいリンク。これまでどおり指摘する。 */
+  #tiny { position: absolute; top: 300px; left: 300px; display: block; width: 10px; height: 10px; font-size: 8px; overflow: hidden; }
+  #tiny-next { position: absolute; top: 300px; left: 314px; display: block; width: 10px; height: 10px; font-size: 8px; overflow: hidden; }
+</style>
+</head>
+<body>
+<ul class="skip"><li><a id="skip-main" href="#main">Skip to content</a></li><li><a id="skip-nav" href="#nav">Skip to navigation</a></li></ul>
+<a id="top-jump" class="offtop" href="#main">Jump</a>
+<a id="top-foot" class="offtop" href="#foot" style="left: 40px">Foot</a>
+<main id="main">
+<h1>Off-screen skip links</h1>
+<a id="tiny" href="/a">a</a>
+<a id="tiny-next" href="/b">b</a>
+</main>
+</body>
+</html>

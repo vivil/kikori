@@ -132,7 +132,7 @@ export async function probeForms(options: Omit<PageOptions, "viewport"> & { view
 
 async function attemptOn(page: Page, plan: FormPlan, attempt: Attempt): Promise<FormAttempt> {
   // 以後、このページからの通信はすべて止まる。送信の要求も、検証のための問い合わせも外に出ない。
-  freezeNetwork(page);
+  await freezeNetwork(page);
   let navigated = false;
   page.on("request", (request) => {
     if (request.isNavigationRequest() && isMainFrameRequest(page, request)) navigated = true;
@@ -164,6 +164,8 @@ async function attemptOn(page: Page, plan: FormPlan, attempt: Attempt): Promise<
     : false;
   if (!clicked) await page.evaluate((selector) => (document.querySelector(selector) as HTMLFormElement | null)?.requestSubmit(), plan.selector).catch(() => undefined);
   await page.waitForTimeout(SETTLE_MS);
+  // 送信ボタンを押したポインタが載ったままだと、ホバーで見える文章 (:hover のヒントなど) が、送信で現れた文章に見える。読む前に、ポインタを画面の隅へ動かす。
+  await page.mouse.move(0, 0).catch(() => undefined);
 
   const after = await page.evaluate(readForm, plan.selector).catch(() => null);
   if (!after) {
@@ -378,6 +380,10 @@ interface WatchState {
   defaultPrevented: boolean;
   focusBefore: Element | null;
   changed: Set<Node>;
+  /** 属性 (class、style、hidden、aria-hidden) が変わった要素 */
+  restyled: Set<Element>;
+  /** 送信の前に、文字を直接持っていて、見えていなかった要素 */
+  hiddenBefore: Set<Element>;
   before: Map<Element, { style: string; linked: string }>;
   observer: MutationObserver;
 }
@@ -390,16 +396,51 @@ declare global {
 
 /** ブラウザ側で実行する。送信の前の状態を覚え、送信のあとに変わったところを記録しはじめる。 */
 function watchForm(selector: string): void {
+  const kikori = window.__kikori;
   const form = document.querySelector(selector);
   const FIELD = 'input:not([type="hidden"]):not([type="submit"]):not([type="button"]):not([type="reset"]):not([type="image"]), select, textarea';
+  // 欄に結び付いた文章のうち、見えているもの。readForm と同じ数え方にする。
+  // 隠れていた文章が表示されただけのときも、送信の前後で違いが出るようにするため。
   const linkedText = (el: Element): string =>
     `${el.getAttribute("aria-describedby") ?? ""} ${el.getAttribute("aria-errormessage") ?? ""}`
       .split(/\s+/)
       .filter(Boolean)
-      .map((id) => document.getElementById(id)?.textContent ?? "")
+      .map((id) => document.getElementById(id))
+      .filter((target): target is HTMLElement => target !== null && kikori.isVisible(target))
+      .map((target) => target.textContent ?? "")
       .join(" ")
       .replace(/\s+/g, " ")
       .trim();
+  // 欄は、form 属性でフォームの外から結び付いたものも含める (planForms と同じ集め方)。
+  const fields = Array.from(document.querySelectorAll(FIELD)).filter((el) => form !== null && (el as HTMLInputElement).form === form);
+  // 送信のあとに、囲みやフォームの class が変わるだけで現れる文章がある。その文章を見つけるために、いま見えていない文字の要素を覚えておく。
+  // 探すのは、欄が aria-describedby と aria-errormessage で指す要素、フォーム、フォームの外にある欄の囲み (親と、その親) の中だけ。
+  // ページ全体から探すと、隠れた大きなメニューのような、フォームと関係のない要素で上限が埋まるため。
+  const roots = new Set<Element>();
+  for (const el of fields) {
+    for (const id of `${el.getAttribute("aria-describedby") ?? ""} ${el.getAttribute("aria-errormessage") ?? ""}`.split(/\s+/)) {
+      const target = id ? document.getElementById(id) : null;
+      if (target) roots.add(target);
+    }
+  }
+  if (form) roots.add(form);
+  for (const el of fields) {
+    if (form?.contains(el)) continue;
+    const container = el.parentElement?.parentElement ?? el.parentElement;
+    if (container && container !== document.body && container !== document.documentElement) roots.add(container);
+  }
+  const hiddenBefore = new Set<Element>();
+  const remember = (el: Element): void => {
+    if (hiddenBefore.has(el) || /^(SCRIPT|STYLE|TEMPLATE|NOSCRIPT|OPTION)$/.test(el.tagName)) return;
+    const hasText = Array.from(el.childNodes).some((node) => node.nodeType === Node.TEXT_NODE && (node.textContent ?? "").trim() !== "");
+    if (hasText && !kikori.isVisible(el)) hiddenBefore.add(el);
+  };
+  collect: for (const root of roots) {
+    for (const el of [root, ...Array.from(root.querySelectorAll("*"))]) {
+      if (hiddenBefore.size >= 3000) break collect;
+      remember(el);
+    }
+  }
   const styleOf = (el: Element): string => {
     const style = getComputedStyle(el);
     return [style.borderTopColor, style.borderBottomColor, style.outlineColor, style.outlineStyle, style.backgroundColor, style.boxShadow].join("|");
@@ -409,11 +450,13 @@ function watchForm(selector: string): void {
     defaultPrevented: false,
     focusBefore: document.activeElement,
     changed: new Set(),
-    // 欄は、form 属性でフォームの外から結び付いたものも含める (planForms と同じ集め方)。
-    before: new Map(Array.from(document.querySelectorAll(FIELD)).filter((el) => form !== null && (el as HTMLInputElement).form === form).map((el) => [el, { style: styleOf(el), linked: linkedText(el) }])),
+    restyled: new Set(),
+    hiddenBefore,
+    before: new Map(fields.map((el) => [el, { style: styleOf(el), linked: linkedText(el) }])),
     observer: new MutationObserver((records) => {
       for (const record of records) {
         if (record.type === "childList") record.addedNodes.forEach((node) => state.changed.add(node));
+        if (record.type === "attributes" && record.target instanceof Element) state.restyled.add(record.target);
         state.changed.add(record.target);
       }
     }),
@@ -498,13 +541,28 @@ function readForm(selector: string): { submitFired: boolean; defaultPrevented: b
     if (/^(SCRIPT|STYLE|TEMPLATE|INPUT|SELECT|TEXTAREA|OPTION)$/.test(el.tagName)) continue;
     candidates.add(el);
   }
+  // 欄を含む囲みとフォームの属性が変わったときは、その中で、隠れていたのに見えるようになった文字の要素を候補にする。
+  // 囲みそのものはエラーの文章ではないので、下の繰り返しでは外れる。body は、ページ全体の状態を表す class が付くことが多く、送信と関係のない文章まで拾うので見ない。
+  const restyled = Array.from(state.restyled).filter((el) => el.isConnected && el !== document.body && (el === form || el.querySelector("input, select, textarea, form")));
+  for (const inner of state.hiddenBefore) {
+    if (inner.isConnected && !inner.closest("input, select, textarea, option") && restyled.some((el) => el.contains(inner))) candidates.add(inner);
+  }
+  // 見えているかは、要素ごとに一度だけ調べる。
+  // フォーカスだけで見える文章 (input:focus + .hint のようなもの) は、送信で現れた文章ではない。
+  // 誤りの欄へフォーカスが移ると見えるので、フォーカスを外しても見えているものだけを残し、そのあとでフォーカスを戻す。
+  // ポインタを載せただけで見える文章は、呼び出し側でポインタを画面の隅へ動かしてから読むことで外す。
+  const visible = new Set(Array.from(candidates).filter((el) => kikori.isVisible(el)));
+  if (active instanceof HTMLElement && active !== document.body && visible.size > 0) {
+    active.blur();
+    for (const el of visible) if (!kikori.isVisible(el)) visible.delete(el);
+    active.focus({ preventScroll: true });
+  }
   const appeared: AppearedText[] = [];
   const texts = new Set<string>();
-  for (const el of candidates) {
-    if (!kikori.isVisible(el)) continue;
+  for (const el of visible) {
     // 入力欄を含む大きな枠は、エラーの文章そのものではない。
     if (el.querySelector("input, select, textarea, form")) continue;
-    if (Array.from(candidates).some((other) => other !== el && el.contains(other) && kikori.isVisible(other) && clean(other.textContent).length > 0)) continue;
+    if (Array.from(visible).some((other) => other !== el && el.contains(other) && clean(other.textContent).length > 0)) continue;
     const text = clean(el.textContent);
     if (text.length === 0 || texts.has(text)) continue;
     texts.add(text);

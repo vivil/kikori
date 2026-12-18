@@ -1,0 +1,12 @@
+<!doctype html>
+<html lang="en">
+<title>WebRTC</title>
+<p>A peer connection asks a STUN server on another host.</p>
+<script>
+  try {
+    const peer = new RTCPeerConnection({ iceServers: [{ urls: "stun:__OTHER_HOST__" }] });
+    peer.createDataChannel("x");
+    peer.createOffer().then((offer) => peer.setLocalDescription(offer));
+  } catch {}
+</script>
+</html>

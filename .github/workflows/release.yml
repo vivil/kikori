@@ -90,11 +90,14 @@ jobs:
         with:
           node-version: 26
           cache: npm
-      - run: npm ci
-      # Trusted publishing needs npm 11.5.1 or later.
-      - run: npm install -g npm@11
-      # prepublishOnly builds the package.
-      - run: npm publish --access public
+      # This job can mint the token that publishes to npm, so no code from a dependency's install script
+      # runs here (--ignore-scripts). The tests ran in the job above, without that permission.
+      - run: npm ci --ignore-scripts
+      # Trusted publishing needs npm 11.5.1 or later. Pinned on purpose: change it deliberately.
+      - run: npm install -g --ignore-scripts npm@11.21.3
+      - run: npm run build
+      # The package is built above, so prepublishOnly is not needed.
+      - run: npm publish --access public --ignore-scripts
 
   registry:
     # Publishes server.json to the official MCP Registry once the version is on npm.

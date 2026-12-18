@@ -2,7 +2,7 @@ import type { Page } from "playwright";
 import { criterion } from "../criteria.js";
 import { tr } from "../i18n.js";
 import type { Finding } from "../types.js";
-import { holdNavigations, withPage, type PageOptions } from "./page.js";
+import { closeWebSockets, holdNavigations, withPage, type PageOptions } from "./page.js";
 
 /**
  * ページの時計を進めて、スクリプトによる時間制限を探す。
@@ -78,6 +78,8 @@ export async function probeTimeLimits(options: Omit<PageOptions, "viewport" | "b
       // 移動は記録して止める。GET 以外の要求も止めて、サーバー側のデータを変えない。
       // ページの中で取り消した移動は、時計を進めている間に届く。進める先の時刻までに起きたものとして記録する。
       await holdNavigations(page, { blockWrites: true, onAttempt: (attempt) => add({ kind: "navigation", detail: attempt.url }, reaching) });
+      // 開いている WebSocket は、時計を進めて動いたタイマーの処理を、サーバーへ伝えうる。GET 以外の要求と同じく、進める前に閉じる。
+      await closeWebSockets(page);
       await page.evaluate(watchNotices);
 
       for (const jump of JUMPS) {

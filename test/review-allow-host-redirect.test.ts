@@ -68,7 +68,10 @@ test("転送と --allow-host: ページの転送が許可していないホス�
 
 test("転送と --allow-host: 画像の読み込みが、2 歩めで許可していないホストへ転送されても、そのホストへ要求を送らない", async () => {
   reached.length = 0;
-  await assert.rejects(() => checkAxe({ url: `${base}/image-page` }), refused);
+  // 送る前に止めるので、直接止めた読み込みと同じく、結果は返して補足に書く。
+  const result = await checkAxe({ url: `${base}/image-page` });
+  assert.equal(result.check, "axe");
+  assert.ok((result.notes ?? []).some((note) => note.includes(new URL(away).host)), JSON.stringify(result.notes));
   assert.deepEqual(reached, []);
 });
 

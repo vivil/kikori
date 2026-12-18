@@ -3,7 +3,7 @@ import { snap } from "../record.js";
 import type { Page } from "playwright";
 import { measureAllFlashes, SAFE_AREA_PX } from "../flashes.js";
 import { findInteractionMotion, type InteractionMotion } from "../interaction-motion.js";
-import { acceptMove, documentReplaced, freezeNetwork, holdNavigations, isNavigationError, openedWindows, withPage, type NavigationAttempt, type NavigationHold } from "../page.js";
+import { acceptMove, closeWebSockets, documentReplaced, freezeNetwork, holdNavigations, isNavigationError, openedWindows, withPage, type NavigationAttempt, type NavigationHold } from "../page.js";
 import { isExperimental } from "../settings.js";
 import { unexamined } from "../unexamined.js";
 import { getWebSettings } from "../settings.js";
@@ -136,6 +136,8 @@ export async function checkInteraction(options: InteractionOptions): Promise<Che
     });
     // ページが自分から始める移動は、止めて記録する。GET 以外の要求も止める。
     const hold = await holdNavigations(page, { blockWrites: true });
+    // 開いている WebSocket は、キーやポインタの操作をサーバーへ伝えうる。GET 以外の要求と同じく、試す前に閉じる。
+    await closeWebSockets(page);
     const navigations = hold.attempts;
     /** 止められない移動のあと、元のページを開き直せなかった。残りの操作は試せない。 */
     let gone = false;
@@ -439,7 +441,7 @@ export async function checkInteraction(options: InteractionOptions): Promise<Che
     // ログイン済みの状態で操作を試す間は、通信をすべて止める。画像の読み込みや送信用の API を使っても、
     // 本人の権限で設定の切り替えなどを実行できないようにする。
     if (getWebSettings().storageState !== null) {
-      freezeNetwork(page);
+      await freezeNetwork(page);
       notes.push(
         tr(
           "ログイン済みの状態を読み込んでいるため、操作を試す間は通信をすべて止めました。ホバーで現れる内容のうち、通信して取得するものは検出できていません。",

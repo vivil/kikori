@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Error messages</title></head>
+<body>
+<main>
+<h1>Booking</h1>
+<form>
+<p><label for="both">Date</label> <input id="both" aria-invalid="true" aria-describedby="hint" aria-errormessage="msg"> <span id="hint">Format: YYYY-MM-DD</span> <span id="msg">Enter a date in the past</span></p>
+<p><label for="empty-described">Time</label> <input id="empty-described" aria-invalid="true" aria-describedby="" aria-errormessage="msg2"> <span id="msg2">Enter a time between 9:00 and 17:00</span></p>
+<p><label for="valid">Name</label> <input id="valid" aria-errormessage="msg3"> <span id="msg3" hidden>Enter your name</span></p>
+<p><label for="hidden-error">Phone</label> <input id="hidden-error" aria-invalid="true" aria-describedby="phone-hint" aria-errormessage="msg4"> <span id="phone-hint">Digits only</span> <span id="msg4" style="display:none">Enter a phone number</span></p>
+</form>
+</main>
+</body>
+</html>

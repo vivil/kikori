@@ -165,11 +165,20 @@ export async function checkReflow(options: ReflowOptions): Promise<CheckResult> 
     }
 
     if (pageScrolls && overflowFails.length === 0) {
+      // 見える要素がはみ出していないのにページが広がるのは、見えない要素 (画面の外に置いた、隠したメニューなど) のためと考えられる。
+      // 横にスクロールした先に読む内容がなければ、利用者は 2 方向にスクロールしなくてよいので、不適合とは言い切れない。
+      const hidden =
+        report.overflowing.length === 0
+          ? tr(
+              "画面に見える要素で、はみ出しているものは見つかりませんでした。見えない要素 (画面の外に置いて隠したメニューなど) がページの幅を広げていると考えられます。スクロールした先に読む内容がないか確認してください。",
+              " No visible element overflows the edge, so something not visible, such as a hidden menu placed off screen, likely widens the page. Check that nothing to read lies beyond the edge.",
+            )
+          : "";
       findings.push({
         sc: SC.reflow,
-        severity: report.overflowing.length > 0 ? "review" : "fail",
+        severity: "review",
         selector: "html",
-        message: tr(`${at}ページ全体が${way.ja}に ${scrollSize - viewportSize}px スクロールします。`, `The whole page scrolls ${way.en} by ${scrollSize - viewportSize}px ${at}.`),
+        message: tr(`${at}ページ全体が${way.ja}に ${scrollSize - viewportSize}px スクロールします。`, `The whole page scrolls ${way.en} by ${scrollSize - viewportSize}px ${at}.`) + hidden,
         details: vertical
           ? { documentScrollHeight: report.documentScrollHeight, viewportHeight: report.viewportHeight }
           : { documentScrollWidth: report.documentScrollWidth, viewportWidth: report.viewportWidth },
@@ -393,7 +402,8 @@ function collectOverflow(): OverflowReport {
   const viewportHeight = html.clientHeight;
   const documentScrollWidth = Math.max(html.scrollWidth, body.scrollWidth);
   const documentScrollHeight = Math.max(html.scrollHeight, body.scrollHeight);
-  const TWO_DIMENSIONAL = "table, pre, img, picture, video, canvas, svg, iframe, object, embed, math";
+  // ARIA で作った表や格子、画像、アプリケーションも、HTML の表や画像と同じく 2 次元の表示が要る内容として扱う (Understanding 1.4.10)。
+  const TWO_DIMENSIONAL = "table, pre, img, picture, video, canvas, svg, iframe, object, embed, math, [role=table], [role=grid], [role=treegrid], [role=img], [role=application]";
   // ページの書字の向きは、body の指定で決まる (CSS Writing Modes の principal writing mode)。
   const isVertical = (el: Element): boolean => /^(vertical|sideways)/.test(getComputedStyle(el).writingMode);
   const vertical = isVertical(body);
@@ -423,7 +433,78 @@ function collectOverflow(): OverflowReport {
     return null;
   };
 
-  const candidates = new Set<Element>();
+  /**
+   * 要素の直接の文字を囲む矩形。箱が画面に収まっていても、折り返せない長い語は、箱の外へはみ出してページを広げる。
+   * 要素自身の overflow がはみ出しを切るか、スクロールさせるなら、文字はページを広げないので null を返す。
+   */
+  const ownTextRect = (el: Element): DOMRect | null => {
+    if (overflowOf(el) !== "visible") return null;
+    let left = Infinity;
+    let top = Infinity;
+    let right = -Infinity;
+    let bottom = -Infinity;
+    const range = document.createRange();
+    for (const node of el.childNodes) {
+      if (node.nodeType !== Node.TEXT_NODE || (node.textContent ?? "").trim() === "") continue;
+      range.selectNodeContents(node);
+      for (const r of range.getClientRects()) {
+        if (r.width === 0 || r.height === 0) continue;
+        left = Math.min(left, r.left);
+        top = Math.min(top, r.top);
+        right = Math.max(right, r.right);
+        bottom = Math.max(bottom, r.bottom);
+      }
+    }
+    return left === Infinity ? null : new DOMRect(left, top, right - left, bottom - top);
+  };
+  /**
+   * 要素の文字が、切り取られて見えないか。スクリーンリーダー向けに隠した文字 (a11yproject の visually-hidden など) は、
+   * 1px の箱の外へ続いても見えないので、はみ出した文字として示さない。次のどれかにあたれば、切り取ったとみなす。
+   * - 要素か祖先の clip (絶対配置の要素に効く) が、1px 以下の範囲しか残さない
+   * - 要素か祖先の clip-path: inset() が、1px 以下の範囲しか残さない
+   * - 要素か祖先が overflow: hidden か clip で、その箱が 1px 以下
+   * 1px の箱でも、何も切り取らなければ、文字は見えるので除かない。
+   */
+  const textClippedAway = (el: Element): boolean => {
+    const length = (value: string, base: number): number | null => {
+      const number = parseFloat(value);
+      if (Number.isNaN(number)) return null;
+      return value.trim().endsWith("%") ? (number / 100) * base : number;
+    };
+    const clipping = (value: string): boolean => value === "hidden" || value === "clip";
+    for (let cur: Element | null = el; cur && cur !== html; cur = cur.parentElement) {
+      const style = getComputedStyle(cur);
+      const box = cur.getBoundingClientRect();
+      if (style.display !== "inline" && ((clipping(style.overflowX) && box.width <= 1) || (clipping(style.overflowY) && box.height <= 1))) return true;
+      // clip: rect(上, 右, 下, 左)。右と下は左上からの位置で、auto は箱の端を表す。
+      const rect = /^rect\((.*)\)$/.exec(style.clip);
+      if (rect && (style.position === "absolute" || style.position === "fixed")) {
+        const [top, right, bottom, left] = rect[1]!.split(/\s*,\s*|\s+/).map((part) => (part === "auto" ? null : parseFloat(part)));
+        if ((right ?? box.width) - (left ?? 0) <= 1 || (bottom ?? box.height) - (top ?? 0) <= 1) return true;
+      }
+      // clip-path: inset(上 右 下 左 round ...)。値の数が少ないときは、margin と同じ規則で補う。
+      const inset = /^inset\(([^)]*)\)$/.exec(style.clipPath);
+      if (inset) {
+        const [top = "0", right = top, bottom = top, left = right] = inset[1]!.split(/\s+round\s+/)[0]!.trim().split(/\s+/);
+        const t = length(top, box.height);
+        const r = length(right, box.width);
+        const b = length(bottom, box.height);
+        const l = length(left, box.width);
+        if (t !== null && r !== null && b !== null && l !== null && (box.width - l - r <= 1 || box.height - t - b <= 1)) return true;
+      }
+    }
+    return false;
+  };
+  /** 画面に固定した箱の中にあるか。固定した箱は、ページのスクロールの幅を広げない (CSS Overflow の scrollable overflow に入らない)。 */
+  const insideFixed = (el: Element): boolean => {
+    for (let cur: Element | null = el; cur && cur !== html; cur = cur.parentElement) {
+      if (getComputedStyle(cur).position === "fixed") return true;
+    }
+    return false;
+  };
+
+  /** はみ出した要素と、はみ出しを測った矩形 (箱か、直接の文字) */
+  const candidates = new Map<Element, DOMRect>();
   const scrollRegions: ScrollRegion[] = [];
   for (const el of body.querySelectorAll("*")) {
     if (!kikori.isVisible(el)) continue;
@@ -438,21 +519,25 @@ function collectOverflow(): OverflowReport {
         twoDimensional: el.matches(TWO_DIMENSIONAL) || el.querySelector(TWO_DIMENSIONAL) !== null,
       });
     }
-    if (overflowOfRect(el.getBoundingClientRect()) && !containedByAncestor(el)) candidates.add(el);
+    const box = el.getBoundingClientRect();
+    const text = overflowOfRect(box) || textClippedAway(el) ? null : ownTextRect(el);
+    const rect = text && overflowOfRect(text) ? text : box;
+    if (overflowOfRect(rect) && !containedByAncestor(el)) candidates.set(el, rect);
   }
 
   // 親子がそろってはみ出しているときは、原因に近い子のほうだけを残す。
   const overflowing: Overflowing[] = [];
-  for (const el of candidates) {
+  for (const [el, rect] of candidates) {
     if (Array.from(el.children).some((child) => candidates.has(child))) continue;
-    const over = overflowOfRect(el.getBoundingClientRect());
+    const over = overflowOfRect(rect);
     if (!over) continue;
     overflowing.push({
       ...kikori.describe(el),
       overflowPx: Math.round(over.px),
       side: over.side,
       twoDimensional: el.closest(TWO_DIMENSIONAL) !== null,
-      fixed: getComputedStyle(el).position === "fixed",
+      // 固定した箱の中身も、固定した箱と同じく、ページを広げない。sticky の箱は、もとの位置でページの幅に数えられるので、含めない。
+      fixed: insideFixed(el),
       mixed: isVertical(el) !== vertical,
     });
   }

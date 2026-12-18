@@ -381,35 +381,45 @@ export async function checkPresentation(options: PresentationOptions): Promise<C
     const justified = report.textBlocks.filter((b) => b.justified);
     const tight = report.textBlocks.filter((b) => b.lineHeightRatio < 1.5);
     const long = report.textBlocks.filter((b) => b.charsPerLine > b.charLimit);
-    // 文の区切りを見分けられない言語では、文章の塊 (1 文より多い文章) かどうかを決められないので、要確認にする。
-    const unsure = (block: TextBlock): Pick<Finding, "severity"> & { note: string; doubt?: { doubt: "sentences" } } =>
+    // 両端揃えと行の高さは、要確認にする。1.4.8 が求めるのは、利用者が変えられる仕組みがあることで、
+    // Understanding 1.4.8 によれば、その仕組みはブラウザが用意してもよい (G172)。両端揃えの失敗例 F88 も、仕組みがないときだけ不適合にする。
+    // 仕組みの有無は、ページを見ただけでは決められない。ACT Rules などの公開されたテストスイートにも、これを不適合とするものはない。
+    // 文の区切りを見分けられない言語では、文章の塊 (1 文より多い文章) かどうかも決められないので、そのことを書き添える。
+    const unsure = (block: TextBlock): { note: string; doubt?: { doubt: "sentences" } } =>
       block.sentences === "unknown"
         ? {
-            severity: "review",
             note: tr(
-              "この言語では文の区切りを見分けられないため、文章の塊 (1 文より多い文章) かどうかを確かめていません。2 文以上あれば、不適合です。",
-              " Sentence boundaries cannot be told apart in this language, so whether this is a block of text (more than one sentence) was not confirmed. If it has two or more sentences, this fails.",
+              "この言語では文の区切りを見分けられないため、文章の塊 (1 文より多い文章) かどうかを確かめていません。1 文だけなら、対象外です。",
+              " Sentence boundaries cannot be told apart in this language, so whether this is a block of text (more than one sentence) was not confirmed. A single sentence is out of scope.",
             ),
             doubt: { doubt: "sentences" },
           }
-        : { severity: "fail", note: "" };
+        : { note: "" };
     for (const block of justified.slice(0, MAX_REPORTED)) {
-      const { severity, note, doubt } = unsure(block);
+      const { note, doubt } = unsure(block);
       findings.push({
         sc: SC.visualPresentation,
-        severity,
+        severity: "review",
         selector: block.selector,
-        message: tr("文章が両端揃えになっています。単語や文字の間隔が不ぞろいになるため、左揃えにしてください。", "The text is justified. Spacing between words and characters becomes uneven; align it to the left.") + note,
+        message:
+          tr(
+            "文章が両端揃えになっています。単語や文字の間隔が不ぞろいになります。ページかブラウザに、利用者が左揃えに変えられる仕組みがあるか確認してください。仕組みがなければ不適合です (F88)。",
+            "The text is justified, which makes the spacing between words and characters uneven. Check that users have a mechanism, in the page or in the browser, to change it to left alignment. Without one, this fails (F88).",
+          ) + note,
         details: { text: block.text, ...doubt },
       });
     }
     for (const block of tight.slice(0, MAX_REPORTED)) {
-      const { severity, note, doubt } = unsure(block);
+      const { note, doubt } = unsure(block);
       findings.push({
         sc: SC.visualPresentation,
-        severity,
+        severity: "review",
         selector: block.selector,
-        message: tr(`行の高さが文字サイズの ${block.lineHeightRatio.toFixed(2)} 倍で、1.5 倍に届きません。`, `Line height is ${block.lineHeightRatio.toFixed(2)} times the font size, below 1.5.`) + note,
+        message:
+          tr(
+            `行の高さが文字サイズの ${block.lineHeightRatio.toFixed(2)} 倍で、1.5 倍に届きません。ページかブラウザに、利用者が行の高さを 1.5 倍以上に変えられる仕組みがあるか確認してください。`,
+            `Line height is ${block.lineHeightRatio.toFixed(2)} times the font size, below 1.5. Check that users have a mechanism, in the page or in the browser, to set it to at least 1.5.`,
+          ) + note,
         details: { lineHeightRatio: Number(block.lineHeightRatio.toFixed(2)), text: block.text, ...doubt },
       });
     }
@@ -933,13 +943,71 @@ function collectStatic(minTarget: number): StaticReport {
    * これをラベルの矩形とまとめると、間にある広い範囲を押せる範囲と見誤る。
    * 透明にした入力欄は、押せるので含める (見た目を作り変えたチェックボックスなど)。
    */
+  const isClippingValue = (value: string): boolean => value === "hidden" || value === "clip";
+  /**
+   * 見えないように切り取った要素か。スクリーンリーダー向けに隠したスキップリンク (Bootstrap の .sr-only など) は、
+   * 画面に押せる範囲がないので、ターゲットにも、隣の部品にも数えない。フォーカスを受けると見えるものは、見えている間だけが対象になる。
+   * 次のどれかにあたれば、切り取ったとみなす。
+   * - 要素の箱が、どちらかの向きで 1px 以下 (helpers.ts の isClipped が除く、1px の箱と同じ考え方)
+   * - 要素か祖先の clip (絶対配置の要素に効く) が、1px 以下の範囲しか残さない
+   * - 要素か祖先の clip-path: inset() が、1px 以下の範囲しか残さない
+   * - 祖先が overflow: hidden か clip で、その箱が 1px 以下
+   */
+  const clippedAway = (node: Element): boolean => {
+    const own = node.getBoundingClientRect();
+    if (own.width <= 1 || own.height <= 1) return true;
+    /** 長さの指定を px に直す。% は基準の長さに対する割合。読めなければ null。 */
+    const length = (value: string, base: number): number | null => {
+      const number = parseFloat(value);
+      if (Number.isNaN(number)) return null;
+      return value.trim().endsWith("%") ? (number / 100) * base : number;
+    };
+    for (let cur: Element | null = node; cur; cur = cur.parentElement) {
+      const style = getComputedStyle(cur);
+      const box = cur.getBoundingClientRect();
+      if (cur !== node && style.display !== "inline" && ((isClippingValue(style.overflowX) && box.width <= 1) || (isClippingValue(style.overflowY) && box.height <= 1))) return true;
+      // clip: rect(上, 右, 下, 左)。右と下は左上からの位置で、auto は箱の端を表す。
+      const rect = /^rect\((.*)\)$/.exec(style.clip);
+      if (rect && (style.position === "absolute" || style.position === "fixed")) {
+        const [top, right, bottom, left] = rect[1]!.split(/\s*,\s*|\s+/).map((part) => (part === "auto" ? null : parseFloat(part)));
+        const width = (right ?? box.width) - (left ?? 0);
+        const height = (bottom ?? box.height) - (top ?? 0);
+        if (width <= 1 || height <= 1) return true;
+      }
+      // clip-path: inset(上 右 下 左 round ...)。値の数が少ないときは、margin と同じ規則で補う。
+      const inset = /^inset\(([^)]*)\)$/.exec(style.clipPath);
+      if (inset) {
+        const parts = inset[1]!.split(/\s+round\s+/)[0]!.trim().split(/\s+/);
+        const [top = "0", right = top, bottom = top, left = right] = parts;
+        const t = length(top, box.height);
+        const r = length(right, box.width);
+        const b = length(bottom, box.height);
+        const l = length(left, box.width);
+        if (t !== null && r !== null && b !== null && l !== null && (box.width - l - r <= 1 || box.height - t - b <= 1)) return true;
+      }
+    }
+    return false;
+  };
+
+  /**
+   * 文書の左端または上端より外に出ているか。スクロールしても届かないので、押せる範囲がない。
+   * スキップリンクを left: -9999px で外に出す書き方 (WebAIM など) は、フォーカスを受けて戻るまで、ターゲットにも隣の部品にも数えない。
+   * 右から左に書くページと、右から左へ行を進める縦書きのページは、左へスクロールするので、左端の外にも届く。
+   * 縦書きで下から上に書くページ (sideways-lr か、direction: rtl) は、上へスクロールするので、上端の外にも届く。
+   */
+  const flow = getComputedStyle(document.body ?? document.documentElement);
+  const verticalFlow = /^(vertical|sideways)/.test(flow.writingMode);
+  const leftReachable = verticalFlow ? /-rl$/.test(flow.writingMode) : flow.direction === "rtl";
+  const topReachable = verticalFlow && (flow.writingMode === "sideways-lr") !== (flow.direction === "rtl");
+  const offDocument = (rect: DOMRect): boolean => (!leftReachable && rect.right + window.scrollX <= 0) || (!topReachable && rect.bottom + window.scrollY <= 0);
+
   const occupied = (node: Element): DOMRect | null => {
     const rect = node.getBoundingClientRect();
     if (rect.width <= 1 || rect.height <= 1) return null;
+    if (clippedAway(node)) return null;
     if (getComputedStyle(node).visibility !== "visible") return null;
     if (typeof node.checkVisibility === "function" && !node.checkVisibility({ visibilityProperty: true })) return null;
-    // 文書の左端または上端より外に出ていれば、スクロールしても届かない。
-    if (rect.right + window.scrollX <= 0 || rect.bottom + window.scrollY <= 0) return null;
+    if (offDocument(rect)) return null;
     return rect;
   };
 
@@ -956,10 +1024,11 @@ function collectStatic(minTarget: number): StaticReport {
       const left = Math.min(...parts.map((part) => part.left));
       const top = Math.min(...parts.map((part) => part.top));
       rect = new DOMRect(left, top, Math.max(...parts.map((part) => part.right)) - left, Math.max(...parts.map((part) => part.bottom)) - top);
-    } else if (!kikori.isVisible(el)) {
+    } else if (!kikori.isVisible(el) || clippedAway(el)) {
       continue;
     } else {
       rect = el.getBoundingClientRect();
+      if (offDocument(rect)) continue;
     }
     if (rect.width <= 0 || rect.height <= 0) continue;
     // 文章の中に置かれたリンクは、達成基準の例外にあたる。

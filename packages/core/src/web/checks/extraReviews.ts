@@ -2,7 +2,7 @@ import type { Frame, Page } from "playwright";
 import { criterion } from "../../criteria.js";
 import { tr } from "../../i18n.js";
 import { SC, summarize, type CheckResult, type Finding } from "../../types.js";
-import { freezeNetwork, holdNavigations, withPage } from "../page.js";
+import { closeWebSockets, freezeNetwork, holdNavigations, withPage } from "../page.js";
 import { getWebSettings } from "../settings.js";
 import { probeCharacterKeys } from "./interaction.js";
 
@@ -57,6 +57,8 @@ export async function checkExtraReviews(options: ExtraReviewsOptions): Promise<C
     // キーを試す間は、ページの移動と、GET 以外の通信を止める。サーバー側のデータは変えない。
     page.on("popup", (popup) => void popup.close().catch(() => undefined));
     const navigations = (await holdNavigations(page, { blockWrites: true })).attempts;
+    // 開いている WebSocket は、キーやポインタの操作をサーバーへ伝えうる。GET 以外の要求と同じく、試す前に閉じる。
+    await closeWebSockets(page);
 
     // 文字の書き換わりは、ほかの調べものより先に見はじめる。待つ間に、読むだけの調べものを済ませる。
     await page.evaluate(startTextWatch, WATCH_AFTER_MS);
@@ -115,7 +117,7 @@ export async function checkExtraReviews(options: ExtraReviewsOptions): Promise<C
     }
 
     // 記号のキー。ログイン状態を読み込んでいるときは、試す間の通信をすべて止める。
-    if (getWebSettings().storageState !== null) freezeNetwork(page);
+    if (getWebSettings().storageState !== null) await freezeNetwork(page);
     // ひとりでに書き換わるページでは、変化がキーのせいかどうかを見分けられないので、試さない。
     const reacted = watched.mutations > 0 ? [] : await probeCharacterKeys(page, navigations, SYMBOL_KEYS);
     if (watched.mutations > 0) {

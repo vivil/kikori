@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Off-screen inputs</title>
+<style>
+  a:focus, button:focus { outline: 3px solid #000; }
+  .opt input { position: absolute; left: -9999px; }
+  .opt input + span { display: inline-block; padding: 4px 8px; border: 1px solid #666; }
+  .opt input:focus + span { outline: 3px solid #000; outline-offset: 2px; }
+  .gone { position: absolute; left: -9999px; }
+  .gone:focus { outline: none; }
+  .status { margin: 16px 0; padding: 8px; border: 1px solid #999; }
+  #signal:focus ~ .status { background: #ffd400; }
+</style>
+</head>
+<body>
+<a href="#start" id="start">Start</a>
+<p><label class="opt"><input type="checkbox" id="subscribe"><span>Subscribe</span></label></p>
+<a href="#nowhere" class="gone" id="hidden-link">Hidden link</a>
+<div>
+  <a href="#signal" class="gone" id="signal">Signal</a>
+  <div class="status">Status area</div>
+</div>
+<a href="#end" id="end">End</a>
+</body>
+</html>

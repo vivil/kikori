@@ -113,6 +113,8 @@ export function summarizeCriteria(results: CheckResult[], level: Level, judgment
     let review = 0;
     const checkedBy = new Set<string>();
     let inapplicable = false;
+    /** 対象の要素を見た結果があるか */
+    let engaged = false;
     /** 有効にしていない実験的な検査だけが調べる範囲の説明。同じ説明は 1 回だけ書く。 */
     const unexamined = new Set<string>();
     for (const result of results) {
@@ -121,10 +123,13 @@ export function summarizeCriteria(results: CheckResult[], level: Level, judgment
       review += own.filter((f) => f.severity === "review").length;
       if (result.checked.includes(sc.id) || own.length > 0) checkedBy.add(result.check);
       if (result.inapplicable?.includes(sc.id)) inapplicable = true;
+      // 対象の要素を見た結果 (調べた、指摘した、判断を求めた) が 1 つでもあれば、その達成基準は該当する。
+      // 複数のページの結果を混ぜたとき、対象のないページの結果だけで、該当しないとはしない。
+      if (result.checked.includes(sc.id) || own.length > 0 || result.needsJudgment?.includes(sc.id)) engaged = true;
       for (const gap of result.unexamined ?? []) if (gap.id === sc.id) unexamined.add(gap.what);
     }
     // 見ていない範囲がどこかのページにあれば、ほかのページに対象の要素がなくても、該当しないとは言わない。
-    if (unexamined.size > 0) inapplicable = false;
+    if (unexamined.size > 0 || engaged) inapplicable = false;
     const errata = rules.alwaysSatisfied?.[sc.id]?.();
     if (errata) checkedBy.add("wcag21_errata");
     const wantsJudgment = !errata && (alwaysJudged.includes(sc.id) || results.some((r) => r.needsJudgment?.includes(sc.id)));
@@ -145,6 +150,8 @@ export function summarizeCriteria(results: CheckResult[], level: Level, judgment
 
     let note = errata;
     const judgment = judged.get(sc.id);
+    // 根拠の足りない不適合の判断を、要確認として扱うと書くのは、自動検査の不適合がないときだけ。あれば状態は不適合のまま。
+    const asReview = fail === 0 ? tr("要確認として扱っています。", " It is treated as a review item.") : "";
     if (judgment) {
       if (fail > 0 && judgment.verdict !== "fail") {
         note = tr("自動検査で不適合が見つかっているため、渡された判断は反映していません。", "An automated check found a failure, so the supplied judgment was not applied.");
@@ -156,17 +163,24 @@ export function summarizeCriteria(results: CheckResult[], level: Level, judgment
         if (fail === 0) status = "review";
         const unknown = judgment.unknownEvidenceIds!.join(tr("、", ", "));
         note = tr(
-          `不適合という判断が根拠にした材料 (${unknown}) が、いまのページの判断材料に見つかりません。材料を集めたあとでページが変わったか、ID が違います。collect_evidence で材料を集め直してください。要確認として扱っています。`,
-          `The evidence the failing judgment relies on (${unknown}) is not in the material of the page as it is now. The page changed after the material was collected, or the ID is wrong. Collect the material again with collect_evidence. It is treated as a review item.`,
-        );
+          `不適合という判断が根拠にした材料 (${unknown}) が、いまのページの判断材料に見つかりません。材料を集めたあとでページが変わったか、ID が違います。collect_evidence で材料を集め直してください。`,
+          `The evidence the failing judgment relies on (${unknown}) is not in the material of the page as it is now. The page changed after the material was collected, or the ID is wrong. Collect the material again with collect_evidence.`,
+        ) + asReview;
       } else if (judgment.verdict === "fail" && (judgment.evidence?.length ?? 0) === 0) {
         if (fail === 0) status = "review";
-        note = judgment.legacyEvidence
-          ? tr(
-              "不適合という判断の根拠が、文字列の evidence で渡されました。evidence は廃止され、使われません。根拠は evidenceIds で渡してください。collect_evidence が材料に付けた evidenceId を並べます。要確認として扱っています。",
-              "The failing judgment gave its evidence as a string in evidence. That field was removed and is not used. Name the evidence in evidenceIds, with the evidenceId values that collect_evidence puts on its material. It is treated as a review item.",
-            )
-          : tr("不適合という判断に、根拠にした材料の ID (evidenceIds) が示されていません。collect_evidence が材料に付けた evidenceId を渡してください。要確認として扱っています。", "The failing judgment does not name the evidence it relies on (evidenceIds). Pass the evidenceId values that collect_evidence puts on its material. It is treated as a review item.");
+        note =
+          (judgment.legacyEvidence
+            ? tr(
+                "不適合という判断の根拠が、文字列の evidence で渡されました。evidence は廃止され、使われません。根拠は evidenceIds で渡してください。collect_evidence が材料に付けた evidenceId を並べます。",
+                "The failing judgment gave its evidence as a string in evidence. That field was removed and is not used. Name the evidence in evidenceIds, with the evidenceId values that collect_evidence puts on its material.",
+              )
+            : tr("不適合という判断に、根拠にした材料の ID (evidenceIds) が示されていません。collect_evidence が材料に付けた evidenceId を渡してください。", "The failing judgment does not name the evidence it relies on (evidenceIds). Pass the evidenceId values that collect_evidence puts on its material.")) + asReview;
+      } else if (judgment.verdict === "inapplicable" && review > 0) {
+        // 対象の要素がないという判断は、自動検査が対象の要素に見つけた要確認の箇所と食い違う。箇所を確かめるまで、要確認のままにする。
+        note = tr(
+          `渡された判断は「該当しない」でしたが、自動検査はこの達成基準で要確認の箇所を ${review} 件見つけています。そのため、要確認のままにしています。その箇所を確認してください。`,
+          `The supplied judgment was inapplicable, but the automated checks found ${review} spots to review for this criterion, so it stays a review item. Check those spots.`,
+        );
       } else {
         status = judgment.verdict === "fail" ? "fail" : judgment.verdict === "pass" ? "judged_pass" : "inapplicable";
         if (judgment.verdict === "pass") note = rules.passCaveats?.[sc.id]?.() ?? note;
