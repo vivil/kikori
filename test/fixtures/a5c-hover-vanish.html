@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>ポインタを載せると消える説明</title>
+<style>
+  body { margin: 0; font: 16px sans-serif; }
+  main { padding: 2rem; }
+  .wrap { position: relative; display: inline-block; margin: 2rem 20rem 2rem 0; }
+  .tip { display: none; position: absolute; left: 100%; top: 0; width: 200px; padding: 0.5rem; background: #222; color: #fff; }
+  /* 部品からポインタが離れると、スクリプトで閉じる。説明はすぐ右にあるが、載せると消える。 */
+  #js-tip.open { display: block; }
+  /* 説明はポインタを受け取らないので、載せると部品のホバーが外れて消える。 */
+  #css:hover + #css-tip { display: block; }
+  #css-tip { pointer-events: none; }
+</style>
+</head>
+<body>
+<main>
+  <h1>載せられない説明</h1>
+  <p><span class="wrap"><button id="js" type="button" aria-describedby="js-tip">スクリプトの説明</button><span id="js-tip" class="tip" role="tooltip">離れると閉じる説明</span></span></p>
+  <p><span class="wrap"><button id="css" type="button" aria-describedby="css-tip">CSS の説明</button><span id="css-tip" class="tip" role="tooltip">ポインタを受け取らない説明</span></span></p>
+</main>
+<script>
+  const button = document.getElementById("js");
+  const tip = document.getElementById("js-tip");
+  button.addEventListener("mouseenter", () => tip.classList.add("open"));
+  button.addEventListener("mouseleave", () => tip.classList.remove("open"));
+</script>
+</body>
+</html>
