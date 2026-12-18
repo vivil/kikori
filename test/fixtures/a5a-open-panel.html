@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Chat panel open at load</title>
+<style>
+  a:focus, button:focus { outline: 3px solid #000; }
+  #chat { position: fixed; bottom: 0; right: 0; width: 300px; background: #fff; border: 2px solid #000; padding: 16px; }
+</style>
+</head>
+<body>
+<!-- A chat panel that is not modal is open from the start. Whenever focus goes outside it, a script sends focus to its message field. -->
+<header><a id="logo" href="#home">Home</a></header>
+<main><p>Text</p><a href="#a">A link</a></main>
+<div id="chat" role="dialog" aria-label="Chat">
+  <label for="message">Message</label> <input id="message" type="text">
+  <button id="send" type="button">Send</button>
+</div>
+<script>
+  const chat = document.getElementById("chat");
+  document.addEventListener("focusin", (event) => {
+    if (!chat.contains(event.target)) document.getElementById("message").focus();
+  });
+</script>
+</body>
+</html>

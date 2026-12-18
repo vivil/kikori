@@ -74,3 +74,22 @@ test("H-08: 中の入力欄でキーボード操作できる、役割付きの�
   assert.equal(at("#fake")?.severity, "fail");
   assert.equal(keyboard.length, 2);
 });
+
+test("H-09: 読み込みのときから開いていたダイアログへフォーカスが戻っても、3.2.1 の不適合にしない", async () => {
+  const result = await checkKeyboardFocus({ url: fixture("a5a-open-modal.html") });
+  assert.deepEqual(
+    result.findings.filter((f) => f.sc.id === "3.2.1"),
+    [],
+  );
+  // 裏のページを調べていないことは、これまでどおり補足する。
+  assert.ok(result.unexamined?.some((u) => u.id === "2.4.7"));
+});
+
+test("H-09: 開いていたモーダルでないダイアログへ移されたときは、ほかの要素へ移されたときと同じく要確認にする", async () => {
+  const result = await checkKeyboardFocus({ url: fixture("a5a-open-panel.html") });
+  const jumps = result.findings.filter((f) => f.sc.id === "3.2.1");
+  assert.equal(jumps.length, 1);
+  assert.equal(jumps[0]?.selector, "#logo");
+  assert.equal(jumps[0]?.severity, "review");
+  assert.equal(jumps[0]?.details?.intoDialog, false);
+});

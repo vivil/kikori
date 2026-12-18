@@ -283,6 +283,8 @@ export async function checkKeyboardFocus(options: FocusOptions): Promise<CheckRe
           const titleBefore = await page.evaluate(() => {
             window.__kikoriFocusin?.splice(0);
             window.__kikoriBeforeTab = document.activeElement;
+            // Tab を押す前から開いていたダイアログ。フォーカスがその中へ移されても、ダイアログを開いたことにはならない。
+            window.__kikoriOpenDialogs = Array.from(document.querySelectorAll("dialog[open], [role='dialog'], [role='alertdialog'], [aria-modal='true']")).filter((dialog) => window.__kikori.isVisible(dialog));
             return document.title.trim();
           });
           await page.keyboard.press("Tab");
@@ -1308,6 +1310,8 @@ declare global {
     __kikoriBlurOut?: Element[];
     /** Tab を押す直前にフォーカスがあった要素 */
     __kikoriBeforeTab?: Element | null;
+    /** Tab を押す直前に開いていた (表示されていた) ダイアログ */
+    __kikoriOpenDialogs?: Element[];
     /** フォーカスを受けたときの、要素の位置と大きさ。要素が取り除かれたあとも、描き直した複製と比べられるよう残す。 */
     __kikoriFocusBoxes?: WeakMap<Element, { x: number; y: number; width: number; height: number }>;
     /** フォーカスを受けたときに、aria-labelledby が参照していた文字。描き直しで参照先が取り除かれたあとも比べられるよう残す。 */
@@ -1470,7 +1474,7 @@ interface FocusJump {
    * similar は、位置と大きさを確かめられないが、ほかはそろう。different は、それ以外。
    */
   replacement?: "same" | "similar" | "different";
-  /** 移った先が、最初の要素を含まないダイアログの中にある。フォーカスを受けたことでダイアログが開いたとみなす。 */
+  /** 移った先が、最初の要素を含まず、Tab の前には開いていなかったダイアログの中にある。フォーカスを受けたことでダイアログが開いたとみなす。 */
   intoDialog: boolean;
 }
 
@@ -1485,8 +1489,14 @@ function describeFocusJump(): FocusJump | null {
   if (!first || !active || active === document.body || active === document.documentElement || active.tagName === "IFRAME" || first.tagName === "IFRAME") return null;
   if (first === active || first.contains(active) || active.contains(first)) return null;
   const before = window.__kikoriBeforeTab ?? null;
-  const dialog = active.closest("dialog[open], [role='dialog'], [role='alertdialog'], [aria-modal='true']");
-  if (dialog && before && dialog.contains(before)) return null;
+  const found = active.closest("dialog[open], [role='dialog'], [role='alertdialog'], [aria-modal='true']");
+  if (found && before && found.contains(before)) return null;
+  // Tab を押す前から開いていたダイアログは、フォーカスを受けたことで開いたのではない。
+  // 開いているモーダルダイアログが、外へ出たフォーカスを自分の中へ戻すのは、モーダルの決まった動きである (APG の Dialog (Modal) Pattern)。
+  // モーダルでないダイアログへ戻されたときは、ほかの要素へ移されたときと同じく、要確認にする。
+  const wasOpen = found !== null && (window.__kikoriOpenDialogs ?? []).includes(found);
+  if (wasOpen && first.isConnected && (found.getAttribute("aria-modal") === "true" || found.matches(":modal"))) return null;
+  const dialog = wasOpen ? null : found;
   const removed = !first.isConnected;
   const kikori = window.__kikori;
   const from = removed
