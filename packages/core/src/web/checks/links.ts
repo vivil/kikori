@@ -41,12 +41,32 @@ interface LinkReport {
   examined: number;
   links: LinkFact[];
   truncated: boolean;
+  /**
+   * リンクの文言を行き先の分かる文言に変える仕組み (G189、SCR30) に見える部品の、名前と選択子。
+   * 見つからないときは持たない。
+   */
+  mechanism?: { selector: string; name: string };
 }
+
+/**
+ * リンクの文言を変える仕組みに見える部品の名前。2.4.9 は、リンクの文言だけで目的が分かる仕組みがあればよい。
+ * F84 も、そうした仕組みがページに無いときだけを不適合とする。名前が、リンクの文言そのものを指す部品を探す。
+ * 「すべてのリンクを表示」や「リンク集」のように、リンクの一覧を指すだけの名前は、仕組みとはみなさない。
+ * 名前が別の言い回しの仕組みは見つけられない。
+ */
+const MECHANISM = [
+  /\blinks?\b.{0,20}\b(texts?|labels?|wording|names?)\b/i,
+  /\b(descriptive|verbose|expanded)\s+links?\b/i,
+  /リンクの?(文言|文字|テキスト|名前)/,
+  /(詳しい|詳細な)リンク/,
+];
 
 /**
  * リンクの名前が決まった文言だけで、文脈も無いものを不適合にする。
  * 2.4.4 は、プログラムで決まるリンクの文脈 (同じ文か段落、リストの項目、表のセルかその見出し、aria-describedby) が無いとき。
- * 2.4.9 は、リンクの文言だけで目的が分かることを求めるので、文脈があっても不適合にする。
+ * 2.4.9 は、リンクの文言だけで目的が分かることを求めるので、文脈があっても不適合にする (ACT の aizyf1)。
+ * ただし、リンクの文言を行き先の分かる文言に変える仕組みがあれば満たす (2.4.9 の本文、F84 の手順 3)。
+ * そうした仕組みに見える部品がページにあるときは、2.4.9 を不適合にせず要確認にする。
  * 文脈や名前を決めきれないときは、不適合にせず要確認にする。
  * 直前の見出しは、プログラムで決まるリンクの文脈には入らない。ただし、見出しとあわせて目的を示す達成方法 (H80) があるので、
  * その見出しの下に、文脈の無い決まった文言のリンクがほかに無いときは、2.4.4 を不適合にせず要確認にする。
@@ -54,11 +74,16 @@ interface LinkReport {
 export async function checkLinkPurpose(options: LinkPurposeOptions): Promise<CheckResult> {
   const viewport = { width: options.width ?? 1280, height: options.height ?? 720 };
   return withPage({ ...options, check: "link_purpose", viewport, mustStay: true, holdMoves: "note" }, async (page) => {
-    const report = await page.evaluate(collectLinkFacts, { pattern: GENERIC.source, flags: GENERIC.flags, maxLinks: MAX_LINKS });
+    const report = await page.evaluate(collectLinkFacts, {
+      pattern: GENERIC.source,
+      flags: GENERIC.flags,
+      maxLinks: MAX_LINKS,
+      mechanisms: MECHANISM.map((each) => ({ source: each.source, flags: each.flags })),
+    });
     const findings: Finding[] = [];
     const notes: string[] = [];
     // 不適合を含むリンクと、要確認だけのリンクは、別々に上限で切る。要確認のリンクが上限を埋めて、不適合が報告から落ちないようにする。
-    const judged = report.links.map((link) => ({ link, findings: findingsFor(link) }));
+    const judged = report.links.map((link) => ({ link, findings: findingsFor(link, report.mechanism) }));
     const failing = judged.filter((each) => each.findings.some((finding) => finding.severity === "fail"));
     const reviewOnly = judged.filter((each) => !failing.includes(each));
     const reported = new Set([...failing.slice(0, MAX_REPORTED), ...reviewOnly.slice(0, MAX_REPORTED)]);
@@ -93,7 +118,7 @@ export async function checkLinkPurpose(options: LinkPurposeOptions): Promise<Che
   });
 }
 
-function findingsFor(link: LinkFact): Finding[] {
+function findingsFor(link: LinkFact, mechanism: LinkReport["mechanism"]): Finding[] {
   const findings: Finding[] = [];
   const name = link.name;
   if (link.uncertainName) {
@@ -124,6 +149,17 @@ function findingsFor(link: LinkFact): Finding[] {
         )));
   }
   // 2.4.9 は文言だけで目的が分かるかを問う。文脈があっても、決まった文言だけでは不適合。
+  // ただし、リンクの文言を変える仕組みがあれば満たす。仕組みに見える部品があれば、それが働くかを確かめられないので要確認にする。
+  if (mechanism) {
+    findings.push({
+      ...review("2.4.9", link, tr(
+        `リンクの名前「${name}」は、行き先が分からない決まった文言です。ページには、リンクの文言を変える仕組みに見える部品「${mechanism.name}」があります。その部品で、このリンクの文言が行き先の分かる文言に変わるかを確認してください。変わらなければ、不適合です。`,
+        `The accessible name "${name}" is a generic phrase and does not give the purpose of the link. The page has a control that looks like a way to change the link text, "${mechanism.name}". Check whether it changes the text of this link to one that describes its purpose. If it does not, this is a failure.`,
+      )),
+      details: { ...details(link), doubt: "link-text-mechanism", mechanism: mechanism.name, mechanismSelector: mechanism.selector },
+    });
+    return findings;
+  }
   findings.push(fail("2.4.9", link, tr(
     `リンクの名前「${name}」は、行き先が分からない決まった文言です。この達成基準は、リンクの文言だけで目的が分かることを求めています。`,
     `The accessible name "${name}" is a generic phrase and does not give the purpose of the link. This criterion requires the link text alone to describe the purpose.`,
@@ -149,8 +185,9 @@ function details(link: LinkFact): Record<string, unknown> {
 }
 
 /** ページ内のリンクを調べる。ブラウザ側で動かすので、外の変数を参照しない。 */
-function collectLinkFacts({ pattern, flags, maxLinks }: { pattern: string; flags: string; maxLinks: number }): LinkReport {
+function collectLinkFacts({ pattern, flags, maxLinks, mechanisms }: { pattern: string; flags: string; maxLinks: number; mechanisms: { source: string; flags: string }[] }): LinkReport {
   const generic = new RegExp(pattern, flags);
+  const mechanismNames = mechanisms.map((each) => new RegExp(each.source, each.flags));
   const clean = (value: string | null | undefined): string => (value ?? "").replace(/\u00a0/g, " ").replace(/\s+/g, " ").trim();
   const escapeRegExp = (value: string): string => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   /** 名前の繰り返し以外に、文字か数字が残っているか */
@@ -550,10 +587,33 @@ function collectLinkFacts({ pattern, flags, maxLinks }: { pattern: string; flags
       if (heading && addsContext(clean(heading.textContent), named.name)) underHeading.set(heading, [...(underHeading.get(heading) ?? []), fact]);
     }
   }
+  // リンクの文言を変える仕組みに見える部品を探す。決まった文言のリンクが無ければ、探さない。
+  // 部品は、隠れたメニューの中にあることもあるので、表示の有無は問わない。名前は、名前の計算 (accname 1.2) の主な手順だけで、おおよそ求める。
+  let mechanism: LinkReport["mechanism"];
+  if (links.length > 0) {
+    const CONTROLS = "button, input[type='button'], input[type='submit'], input[type='checkbox'], input[type='radio'], select, summary, a[href], [role='button'], [role='switch'], [role='checkbox'], [role='radio'], [role='menuitemcheckbox'], [role='menuitemradio'], [role='link'], [role='tab']";
+    const controlName = (el: Element): string => {
+      const labelledby = (el.getAttribute("aria-labelledby") ?? "").split(/\s+/).filter(Boolean).map((id) => clean(document.getElementById(id)?.textContent)).join(" ");
+      if (clean(labelledby)) return clean(labelledby);
+      const label = clean(el.getAttribute("aria-label"));
+      if (label) return label;
+      const labels = "labels" in el ? [...((el as HTMLInputElement).labels ?? [])].map((each) => clean(each.textContent)).join(" ") : "";
+      if (clean(labels)) return clean(labels);
+      const value = el instanceof HTMLInputElement && (el.type === "button" || el.type === "submit") ? clean(el.value) : "";
+      return value || clean(el.textContent) || clean(el.getAttribute("title"));
+    };
+    for (const control of document.querySelectorAll(CONTROLS)) {
+      if (control.closest("template")) continue;
+      const name = controlName(control);
+      if (!name || generic.test(name) || !mechanismNames.some((each) => each.test(name))) continue;
+      mechanism = { selector: selectorOf(control), name: name.slice(0, 80) };
+      break;
+    }
+  }
   // 同じ見出しの下に、文脈の無い決まった文言のリンクがいくつもあるときは、見出しではそれぞれの行き先を区別できない。
   for (const [heading, facts] of underHeading) {
     const only = facts[0];
     if (facts.length === 1 && only) only.heading = clean(heading.textContent).slice(0, 80);
   }
-  return { applicable, examined: Math.min(candidates.length, maxLinks), links, truncated };
+  return { applicable, examined: Math.min(candidates.length, maxLinks), links, truncated, ...(mechanism ? { mechanism } : {}) };
 }

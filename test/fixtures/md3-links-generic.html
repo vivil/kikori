@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Generic links</title>
+<style>.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }</style>
+</head>
+<body>
+<main>
+<h1>Generic links</h1>
+<section><a id="bare" href="#a">more</a></section>
+<section><a id="labelled" href="#b" aria-label="Annual report 2024">more</a></section>
+<section><span id="report-name" hidden>Annual report 2023</span><a id="labelledby" href="#c" aria-labelledby="report-name">more</a></section>
+<section><a id="hidden-text" href="#d">read more<span class="visually-hidden"> about the annual report 2022</span></a></section>
+</main>
+</body>
+</html>
