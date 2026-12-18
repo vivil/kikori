@@ -449,7 +449,7 @@ export async function takeSnapshot(options: { url: string; waitForSelector?: str
       // スクリプトで別の文書へ移ったときは、移った先の文書の URL になる。
       const landedAt = navigation.url || page.url();
       const fix = (links: LinkInfo[]): LinkInfo[] => links.map((l) => ({ ...l, href: normalize(l.href) }));
-      const helpLinks = unique(raw.helpLinks.map((href) => (/^(tel|mailto):/i.test(href) ? href : normalize(href))));
+      const helpLinks = unique(raw.helpLinks.map(normalize));
       return {
         ...raw,
         url: normalize(page.url()),
@@ -508,8 +508,9 @@ function collectSnapshot(): Omit<PageSnapshot, "url"> {
     if (a.closest("footer, [role='contentinfo']")) return "footer";
     return "nav";
   };
+  // 電話とメールのリンクも、繰り返し現れるリンクに含める。人への連絡先として、3.2.6 のヘルプにあたるためである。
   const repeatedLinks = Array.from(document.querySelectorAll<HTMLAnchorElement>("a[href]"))
-    .filter((a) => regionLinks.has(a) && /^(https?|file):$/.test(a.protocol) && kikori.isVisible(a))
+    .filter((a) => regionLinks.has(a) && /^(https?|file|tel|mailto):$/.test(a.protocol) && kikori.isVisible(a))
     .map((a) => ({ name: nameOf(a), href: a.href, region: regionOf(a) }));
 
   // file: の URL はオリジンを比べられないので、同じディレクトリ以下を同じサイトとみなす。
@@ -535,7 +536,20 @@ function collectSnapshot(): Omit<PageSnapshot, "url"> {
   // 英語は語として見る。helpers、helpful、supporters のように、語の一部に含まれるだけのものは数えない。
   // 語の区切りは英字以外とする。\b では、contact_us の「_」が語の一部になり、区切りにならないため。
   // 日本語は「お」のない「問合せ先」なども数える。ヘルパーやサポーターは、ヘルプやサポートとは別の語なので当たらない。
-  const HELP = /ヘルプ|問い?合わ?せ|サポート|よくある(ご)?質問|(^|[^a-z])(help(\s?desk|\s?cent(er|re))?|support|contact(\s?us)?|faqs?)(?![a-z])|^tel:|^mailto:/i;
+  // 語は、リンクの名前と、行き先の URL のパスとクエリで見る。ホスト名では見ない。support.example.com のようなホストでは、どのリンクも当たってしまうため。
+  // 電話とメールのリンク (tel:、mailto:) は、Understanding 3.2.6 が挙げる人への連絡先 (電話番号、メールアドレス) なので、語によらずヘルプに数える。
+  const HELP = /ヘルプ|問い?合わ?せ|サポート|よくある(ご)?質問|(^|[^a-z])(help(\s?desk|\s?cent(er|re))?|support|contact(\s?us)?|faqs?)(?![a-z])/i;
+  const isHelp = (link: LinkInfo): boolean => {
+    const url = new URL(link.href);
+    if (url.protocol === "tel:" || url.protocol === "mailto:") return true;
+    let path = `${url.pathname}${url.search}`;
+    try {
+      path = decodeURIComponent(path);
+    } catch {
+      // 復元できない % の並びは、そのまま見る。
+    }
+    return HELP.test(`${link.name} ${path}`);
+  };
   const breadcrumb = navElements.some((nav) => /パンくず|breadcrumb/i.test(`${nav.getAttribute("aria-label") ?? ""} ${nav.className}`));
   return {
     title: document.title.trim(),
@@ -546,7 +560,7 @@ function collectSnapshot(): Omit<PageSnapshot, "url"> {
     hasSitemapLink: Array.from(document.querySelectorAll("a[href]")).some((a) => /サイトマップ|sitemap/i.test(`${a.textContent ?? ""} ${a.getAttribute("href") ?? ""}`)),
     hasBreadcrumb: breadcrumb,
     hasCurrentMarker: document.querySelector("[aria-current='page']") !== null,
-    helpLinks: repeatedLinks.filter((link) => HELP.test(`${link.name} ${link.href}`)).map((link) => link.href),
+    helpLinks: repeatedLinks.filter(isHelp).map((link) => link.href),
     formFields: fields
       .filter((el) => !isSearchField(el))
       .map(keyOf)
@@ -715,7 +729,8 @@ export function comparePages(pages: PageSnapshot[]): CheckResult {
   const namesByHref = new Map<string, Map<string, string>>();
   for (const page of pages) {
     for (const link of page.repeatedLinks) {
-      if (!link.name) continue;
+      // 電話とメールのリンクは、3.2.6 のために集めている。3.2.4 の比較は、これまでどおりページへのリンクだけで行う。
+      if (!link.name || /^(tel|mailto):/i.test(link.href)) continue;
       const names = namesByHref.get(link.href) ?? new Map<string, string>();
       if (!names.has(link.name)) names.set(link.name, page.url);
       namesByHref.set(link.href, names);
