@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Cookie notice opened at load</title>
+<style>
+  .bad:focus { outline: none; }
+  dialog button:focus { outline: 3px solid #000; }
+  dialog #accept:focus { outline: none; }
+</style>
+</head>
+<body>
+<!-- showModal() at load focuses the Accept button, which has no focus indicator. Tab stays inside the dialog. -->
+<main>
+  <button class="bad" id="behind1" type="button">Behind 1</button>
+  <button class="bad" id="behind2" type="button">Behind 2</button>
+  <dialog id="notice">
+    <p>We use cookies.</p>
+    <button id="accept" type="button">Accept</button>
+    <button id="close" type="button">Close</button>
+  </dialog>
+</main>
+<script>
+  const notice = document.getElementById("notice");
+  notice.showModal();
+  document.getElementById("close").addEventListener("click", () => notice.close());
+</script>
+</body>
+</html>

@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Search with autofocus after header links</title>
+<style>
+  .bad:focus { outline: none; }
+  .good:focus { outline: 3px solid #000; outline-offset: 2px; }
+</style>
+</head>
+<body>
+<!-- The search field has autofocus. The two header links before it have no focus indicator. -->
+<header><a class="bad" href="#one" id="h1">Header link 1</a> <a class="bad" href="#two" id="h2">Header link 2</a></header>
+<main><input class="good" id="q" autofocus aria-label="Search"> <button class="good" id="go" type="button">Go</button></main>
+</body>
+</html>

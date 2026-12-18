@@ -179,10 +179,19 @@ export async function checkKeyboardFocus(options: FocusOptions): Promise<CheckRe
         summary: summarize(findings),
         findings,
         checked,
-        data: { completedCycle: false, focusableCount: sequence.length, sequence, droppedFocus: [...dropped], ...(notRepeated.size > 0 ? { droppedFocusNotRepeated: [...notRepeated] } : {}) },
+        data: {
+          completedCycle: false,
+          focusableCount: sequence.length,
+          sequence,
+          ...(initialFocus ? { initialFocus } : {}),
+          droppedFocus: [...dropped],
+          ...(notRepeated.size > 0 ? { droppedFocusNotRepeated: [...notRepeated] } : {}),
+        },
         notes,
       };
     };
+    /** 読み込んだときにフォーカスがあった要素のセレクター。なければ null。 */
+    let initialFocus: string | null = null;
     /** 失敗の原因が、ページが別の文書へ移ったことか。そうでない失敗は、そのまま投げ直す。 */
     const becauseMoved = async (error: unknown): Promise<void> => {
       if (!(await documentReplaced(page)) && !isNavigationError(error)) throw error;
@@ -253,8 +262,20 @@ export async function checkKeyboardFocus(options: FocusOptions): Promise<CheckRe
       // 新しいウィンドウを開いたときに処理していたイベントを記録する。フォーカスの処理で開いたのかを見分けるため。
       await page.evaluate(watchWindowOpen);
 
+      // 読み込んだときにフォーカスがある要素 (autofocus、スクリプトの focus()、showModal() が移した先)。最初の Tab を押す直前に記録する。少し遅れてフォーカスを移すページもあるので、待ったあとで見る。
+      // Tab キーはこの要素の次から進むので、文書の終わりのあとで先頭へ戻らないと、この要素とそれより前の要素に届かない。
+      initialFocus = await page.evaluate(describeInitialFocus).catch(() => null);
       /** Tab を押した回数。日付の欄の中、閉じた Shadow DOM の中、すぐ外れたフォーカスで押した分は、順序の一覧に入らないので、別に数える。 */
       let presses = 0;
+      /**
+       * 読み込んだときにフォーカスがあったため、文書の終わりのあとで先頭へ戻って走査を続けたときの、戻る前に調べた要素の数。
+       * 戻ったあとで、戻る前に調べた要素に着けば一巡したとみなす。
+       */
+      let wrapAt: number | undefined;
+      /** 先頭へ戻るまでに押した Tab の回数 */
+      let wrapPresses = 0;
+      /** 先頭へ戻ったあと、戻る前に調べた要素に着いて一巡を終えた。フォーカスは文書の外ではなく、その要素にある。 */
+      let endedOnRevisit = false;
       try {
         for (let step = 1; step <= maxSteps; step++) {
           presses = step;
@@ -324,6 +345,14 @@ export async function checkKeyboardFocus(options: FocusOptions): Promise<CheckRe
             const lost = await page.evaluate(describeDroppedFocus);
             if (!lost) {
               // どの要素もフォーカスを受けなかった。最後の要素を過ぎて、文書の外に出たとみなす。
+              if (initialFocus && wrapAt === undefined) {
+                // 走査は、読み込んだときにフォーカスがあった要素の次から始まった。その要素と、それより前の要素にはまだ届いていない。
+                // 次の Tab は文書の先頭から進むので、走査を続ける。見た目の上で上に戻るのは、先頭へ戻ったからなので、前の要素とは比べない。
+                wrapAt = sequence.length;
+                wrapPresses = step;
+                previous = undefined;
+                continue;
+              }
               completed = true;
               break;
             }
@@ -384,6 +413,13 @@ export async function checkKeyboardFocus(options: FocusOptions): Promise<CheckRe
             // Tab を押しても、同じ要素にフォーカスが戻ってくる。
             findings.push(await trapFinding(page, state.info.selector, [state.index], [state.info.selector]));
             stoppedAt(state.info.selector);
+            break;
+          }
+
+          if (state.revisit && wrapAt !== undefined && indexes.slice(0, wrapAt).includes(state.index)) {
+            // 文書の外を通って先頭へ戻り、走査を始めた所まで来た。ブラウザの順序どおりの一巡なので、閉じ込めとは調べない。
+            completed = true;
+            endedOnRevisit = true;
             break;
           }
 
@@ -485,16 +521,36 @@ export async function checkKeyboardFocus(options: FocusOptions): Promise<CheckRe
         for (const id of ["2.1.1", "2.4.3", "2.4.7", "2.4.11", "2.4.12", "2.4.13"]) gaps.push({ id, feature: "keyboard_focus", what });
       } else if (!completed && !contextChanged && !inModal && sequence.length > 0) {
         const after = sequence.at(-1)!.selector;
-        const what = exhausted
+        const base = exhausted
           ? tr(
               `Tab キーでの走査を ${maxSteps} 回で打ち切ったため、${after} より後の要素は調べていません。maxSteps を増やすと調べます。`,
               `The walk with the Tab key stopped after ${maxSteps} presses, so elements after ${after} were not checked. Raise maxSteps to check them.`,
             )
           : tr(`Tab キーでの走査が途中で止まったため、${after} より後の要素は調べていません。`, `The walk with the Tab key stopped early, so elements after ${after} were not checked.`);
+        // 走査を読み込んだときのフォーカスの位置から始めたときは、文書の先頭からその要素までにも、届いていない要素が残りうる。
+        const what = initialFocus
+          ? `${base}${tr(
+              `走査は、読み込んだときにフォーカスがあった ${initialFocus} から始めたので、文書の先頭から ${initialFocus} までの要素のうち、まだ届いていないものも調べていません。`,
+              ` The walk started from ${initialFocus}, which had focus at load, so the elements from the top of the document up to ${initialFocus} that it had not reached were not checked either.`,
+            )}`
+          : base;
         for (const id of ["2.4.7", "2.4.11", "2.4.13"]) gaps.push({ id, feature: "keyboard_focus", what });
       }
       if (sequence.length === 0 && dropped.size === 0) {
         notes.push(tr("Tab キーでフォーカスできる要素が見つかりませんでした。", "No element could be focused with the Tab key."));
+      }
+      if (initialFocus) {
+        notes.push(
+          wrapAt !== undefined
+            ? tr(
+                `読み込んだときに ${initialFocus} にフォーカスがあったので、Tab キーでの走査はその次の要素から始め、最後の要素のあとは先頭へ戻って続けました。順序の一覧は、着いた順に並んでいます。`,
+                `${initialFocus} had focus at load, so the walk with the Tab key started from the element after it and went back to the start after the last element. The sequence lists elements in the order they were reached.`,
+              )
+            : tr(
+                `読み込んだときに ${initialFocus} にフォーカスがあったので、Tab キーでの走査はその次の要素から始めました。`,
+                `${initialFocus} had focus at load, so the walk with the Tab key started from the element after it.`,
+              ),
+        );
       }
       if (dropped.size > 0) {
         notes.push(
@@ -527,7 +583,18 @@ export async function checkKeyboardFocus(options: FocusOptions): Promise<CheckRe
           // 前へ進んだときに報告した要素は、重ねて報告しない。上限は、戻る向きの指摘だけで、不適合と要確認を別々に数える。
           const already = new Set(findings.filter((f) => f.sc.id === SC.focusNotObscured.id).map((f) => f.selector));
           const counts = { fail: 0, review: 0 };
-          const backward = await walkBackward(page, Math.min(sequence.length, MAX_BACKWARD_STEPS));
+          // 戻る向きの走査は、フォーカスが文書の外にある状態から始める。先頭へ戻ったあとに一巡を終えたときは、フォーカスはまだ要素にある。
+          // 上に固定した要素があって戻る向きを調べるときだけ、文書の外に出るまで Tab キーを押し進める。要素はもう調べてあるので、調べ直さない。
+          const atRest = !endedOnRevisit || !(await hasPinnedOnTop(page)) || (await tabOutOfDocument(page, wrapPresses + 2));
+          if (!atRest) {
+            notes.push(
+              tr(
+                "2.4.11: 一巡を終えたあと、Tab キーでフォーカスを文書の外へ出せなかったため、Shift+Tab で戻りながら、上に固定した要素に隠れる要素を探す検査は行っていません。",
+                "2.4.11: After the cycle, the Tab key did not move focus out of the document, so the check that moves back with Shift+Tab to find elements hidden under elements pinned to the top was not run.",
+              ),
+            );
+          }
+          const backward = atRest ? await walkBackward(page, Math.min(sequence.length, MAX_BACKWARD_STEPS)) : { walked: false, hidden: [] };
           if (backward.walked && sequence.length > MAX_BACKWARD_STEPS) {
             notes.push(
               tr(
@@ -701,7 +768,14 @@ export async function checkKeyboardFocus(options: FocusOptions): Promise<CheckRe
         findings,
         checked: ["2.1.1", "2.1.2", "2.4.3", "2.4.7", "2.4.11", "2.4.12", "2.4.13", "3.2.1"],
         ...(gaps.length > 0 ? { unexamined: gaps } : {}),
-        data: { completedCycle: completed, focusableCount: sequence.length, sequence, droppedFocus: [...dropped], ...(notRepeated.size > 0 ? { droppedFocusNotRepeated: [...notRepeated] } : {}) },
+        data: {
+          completedCycle: completed,
+          focusableCount: sequence.length,
+          sequence,
+          ...(initialFocus ? { initialFocus } : {}),
+          droppedFocus: [...dropped],
+          ...(notRepeated.size > 0 ? { droppedFocusNotRepeated: [...notRepeated] } : {}),
+        },
         ...(notes.length > 0 ? { notes } : {}),
       };
     };
@@ -1466,6 +1540,29 @@ async function confirmDroppedFocus(waitMs: number): Promise<"repeated" | "stayed
   (el as HTMLElement).focus();
   await pause();
   return document.activeElement === el ? "stayed" : "repeated";
+}
+
+/** ブラウザ側で実行する。いまフォーカスがある要素のセレクターを返す。開いた Shadow DOM の中まで見る。どの要素にもなければ null。 */
+function describeInitialFocus(): string | null {
+  let active: Element | null = document.activeElement;
+  while (active?.shadowRoot?.activeElement) active = active.shadowRoot.activeElement;
+  if (!active || active === document.body || active === document.documentElement) return null;
+  return window.__kikori.selector(active);
+}
+
+/** フォーカスが文書の外へ出るまで Tab キーを押す。押す回数は limit まで。出られたら true を返す。 */
+async function tabOutOfDocument(page: Page, limit: number): Promise<boolean> {
+  const outside = (): Promise<boolean> =>
+    page.evaluate(() => {
+      const el = document.activeElement;
+      return !el || el === document.body || el === document.documentElement;
+    });
+  for (let i = 0; i < limit; i++) {
+    await page.keyboard.press("Tab");
+    await page.waitForTimeout(30);
+    if (await outside()) return true;
+  }
+  return false;
 }
 
 /** ブラウザ側で実行する。直前の Tab でフォーカスを受け、もう手放している要素があれば、その情報を返す。 */

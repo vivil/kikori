@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Modal opened at load with a focus-visible indicator</title>
+<style>
+  :focus { outline: none; }
+  :focus-visible { outline: 3px solid #000; }
+</style>
+</head>
+<body>
+<!-- showModal() at load focuses the Accept button. Every control shows an indicator through :focus-visible. -->
+<main>
+  <button id="behind1" type="button">Behind 1</button>
+  <dialog id="notice">
+    <p>We use cookies.</p>
+    <button id="accept" type="button">Accept</button>
+    <button id="close" type="button">Close</button>
+  </dialog>
+</main>
+<script>
+  const notice = document.getElementById("notice");
+  notice.showModal();
+  document.getElementById("close").addEventListener("click", () => notice.close());
+</script>
+</body>
+</html>
