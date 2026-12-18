@@ -131,6 +131,9 @@ test("L3-7: aria-labelledby の名前は、参照先の aria-label、画像の�
   assert.equal(fields["#f3"]!.name, "Fax line");
   // 空白だけの aria-label は使わず、中身を名前にする。
   assert.equal(fields["#f4"]!.name, "Postcode");
+  // 名前を付ける欄そのものの値は、名前に含めない。中にある別の入力欄は値に置き換えるが、パスワードの値は材料に出さない。
+  assert.equal(fields["#f6"]!.name, "Amount");
+  assert.equal(fields["#f7"]!.name, "Code");
   const help = Object.fromEntries((evidenceOf(result, "3.3.5").fields as Field[]).map((field) => [field.selector, field]));
   assert.equal(help["#f5"]!.describedBy, "Use digits");
 });

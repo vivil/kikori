@@ -1226,14 +1226,14 @@ function collectRaw(language: "ja" | "en") {
    *   見えている要素なら、中の隠れた部分 (display: none、visibility: hidden、aria-hidden) は除く。
    * 指された先からさらに参照をたどることはしない。
    */
-  const referencedNodeText = (target: Element, max = 80): string => {
+  const referencedNodeText = (target: Element, max = 80, named?: Element): string => {
     if (isImage(target)) return imageName(target, false);
     const label = clean(target.getAttribute("aria-label"), max);
     if (label) return label;
     const hidden =
       target.closest("[aria-hidden='true']") !== null ||
       (typeof target.checkVisibility === "function" ? !target.checkVisibility({ visibilityProperty: true }) : target.getClientRects().length === 0);
-    return contentText(target, { evenHidden: hidden, forAssistiveTech: !hidden, followReferences: false, forName: true, max });
+    return contentText(target, { evenHidden: hidden, forAssistiveTech: !hidden, followReferences: false, forName: true, max, ...(named ? { named } : {}) });
   };
   /** aria-labelledby などが指す要素の文字を、指された順につなげたもの。 */
   const referencedText = (el: Element, attribute: string, max = 80): string =>
@@ -1242,7 +1242,7 @@ function collectRaw(language: "ja" | "en") {
         .split(/\s+/)
         .map((id) => {
           const target = id ? document.getElementById(id) : null;
-          return target ? referencedNodeText(target, max) : "";
+          return target ? referencedNodeText(target, max, el) : "";
         })
         .join(" "),
       max,
@@ -1275,12 +1275,13 @@ function collectRaw(language: "ja" | "en") {
    * - followReferences: false なら、中の画像の aria-labelledby をたどらない。
    * - max: 返す文字数の上限。既定は 80 字。
    * - forName: true なら、名前を求めるときの扱いにする (accname 1.2)。::before と ::after の content を含め、
-   *   中にある選択肢の一覧は選んだ項目の文字、入力欄はその値に置き換える。
+   *   中にある選択肢の一覧は選んだ項目の文字、入力欄はその値に置き換える。ただし、名前を付ける要素そのもの (named) は値を足さない。
+   *   パスワードの欄は、値を材料に出さないため、何も足さない。
    * count を渡すと、中にあった画像の数と、そのうち文字を足さなかった画像の数を入れる。
    */
   const contentText = (
     root: Element,
-    options: { images?: boolean; forAssistiveTech?: boolean; shownOnly?: (el: Element) => boolean; evenHidden?: boolean; followReferences?: boolean; forName?: boolean; max?: number } = {},
+    options: { images?: boolean; forAssistiveTech?: boolean; shownOnly?: (el: Element) => boolean; evenHidden?: boolean; followReferences?: boolean; forName?: boolean; max?: number; named?: Element } = {},
     count?: { images: number; withoutTextAlternative: number },
   ): string => {
     const parts: string[] = [];
@@ -1309,8 +1310,9 @@ function collectRaw(language: "ja" | "en") {
       if (style.display === "none" && !options.evenHidden) return;
       // 名前を求めるときは、中の入力欄を、その値に置き換える (accname 1.2 の embedded control)。
       if (options.forName && (node instanceof HTMLSelectElement || node instanceof HTMLTextAreaElement || node instanceof HTMLInputElement)) {
+        if (node === options.named) return;
         if (node instanceof HTMLSelectElement) parts.push(` ${Array.from(node.selectedOptions, (option) => option.text).join(" ")} `);
-        else if (node instanceof HTMLTextAreaElement || !["hidden", "checkbox", "radio", "file", "image", "submit", "reset", "button", "color"].includes(node.type)) parts.push(` ${node.value} `);
+        else if (node instanceof HTMLTextAreaElement || !["hidden", "password", "checkbox", "radio", "file", "image", "submit", "reset", "button", "color"].includes(node.type)) parts.push(` ${node.value} `);
         return;
       }
       if (isImage(node)) {
