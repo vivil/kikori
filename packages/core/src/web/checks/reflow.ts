@@ -1,3 +1,4 @@
+import type { Page } from "playwright";
 import { tr } from "../../i18n.js";
 import { snap } from "../record.js";
 import { assertSupported, withPage } from "../page.js";
@@ -68,7 +69,7 @@ export async function checkReflow(options: ReflowOptions): Promise<CheckResult> 
 
     // 1.4.4: 200% に拡大した状態 (幅 640px) で、文字が切れていないか。もとから切れているものも含めて拾う。
     await page.setViewportSize({ width: BASELINE.width / 2, height: BASELINE.height / 2 });
-    await page.waitForTimeout(200);
+    const settledZoomed = await settleLayout(page);
     await snap(page, "zoom-200", { description: "The page at 200% zoom (640px wide)", criteria: ["1.4.4"], fullPage: true });
     const zoomed = await page.evaluate(() => window.__kikori.measureText());
     const sizesZoomed = await page.evaluate(fontSizes);
@@ -81,7 +82,7 @@ export async function checkReflow(options: ReflowOptions): Promise<CheckResult> 
     const lostZoomed = vanishedZoomed.length > 0 ? await page.evaluate(findLostText, vanishedZoomed) : null;
 
     await page.setViewportSize(viewport);
-    await page.waitForTimeout(300);
+    const settled = await settleLayout(page);
 
     await snap(page, `width-${viewport.width}`, { description: `The page at ${viewport.width}px wide`, criteria: ["1.4.10"], fullPage: true });
     const after = await page.evaluate(() => window.__kikori.measureText());
@@ -169,6 +170,19 @@ export async function checkReflow(options: ReflowOptions): Promise<CheckResult> 
             `Overflows the ${side.en} edge by ${el.overflowPx}px ${at}, and the part outside the viewport cannot be seen.${clipped} Check that no content is lost.`,
           ),
           details: { ...details, ...(clipped ? { clippedBy: report.clippedBy } : {}) },
+        } satisfies Finding;
+      }
+      // 配置が落ち着かないまま測ったはみ出しは、落ち着いたあとも残るとは言い切れないので要確認にする。
+      if (!settled) {
+        return {
+          sc: SC.reflow,
+          severity: "review",
+          selector: el.selector,
+          message: tr(
+            `${at}${side.ja}に ${el.overflowPx}px はみ出し、ページに${way.ja}スクロールが発生しています。ただし、幅を変えたあと ${SETTLE_LIMIT / 1000} 秒待っても、ページの大きさが変わり続けていました。配置が落ち着いたあとも、はみ出すか確認してください。`,
+            `Overflows the ${side.en} edge by ${el.overflowPx}px ${at} and makes the page scroll ${way.en}. The size of the page was still changing ${SETTLE_LIMIT / 1000} seconds after the resize, though. Check whether it still overflows once the layout settles.`,
+          ),
+          details: { ...details, doubt: "unsettled" },
         } satisfies Finding;
       }
       return {
@@ -354,6 +368,15 @@ export async function checkReflow(options: ReflowOptions): Promise<CheckResult> 
         ),
       );
     }
+    if (!settledZoomed || !settled) {
+      const widths = [...(settledZoomed ? [] : [BASELINE.width / 2]), ...(settled ? [] : [viewport.width])].join(tr("px と ", "px and "));
+      notes.push(
+        tr(
+          `幅 ${widths}px では、幅を変えたあと ${SETTLE_LIMIT / 1000} 秒待っても、ページの大きさが変わり続けていました。その幅の測定は、動いている途中の配置を測ったかもしれません。`,
+          `At ${widths}px wide, the size of the page was still changing ${SETTLE_LIMIT / 1000} seconds after the resize. The measurements at that width may have caught the layout while it moved.`,
+        ),
+      );
+    }
     if (newlyClipped.length > MAX_REPORTED) {
       notes.push(tr(`文字が切れた要素は ${newlyClipped.length} 件あり、先頭の ${MAX_REPORTED} 件だけを報告しています。`, `${newlyClipped.length} elements have clipped text; only the first ${MAX_REPORTED} are reported.`));
     }
@@ -374,6 +397,55 @@ export async function checkReflow(options: ReflowOptions): Promise<CheckResult> 
       ...(notes.length > 0 ? { notes } : {}),
     };
   });
+}
+
+/** 幅を変えたあと、配置が落ち着くのを待つ上限 (ms) */
+const SETTLE_LIMIT = 3000;
+/** ページの大きさが、この長さ (ms) 変わらなければ、落ち着いたとみなす。リサイズの処理を 500ms ほど遅らせるページも待てる長さにする。 */
+const SETTLE_QUIET = 600;
+
+/**
+ * 幅を変えたあと、配置が落ち着くのを待つ。落ち着けば true、上限まで待っても変わり続けていれば false。
+ * 幅の遷移 (transition) や、リサイズの処理を遅らせて (debounce) 配置し直すスクリプトは、すぐには終わらない。
+ * 途中の配置を測ると、落ち着いたあとはスクロールしないページを、不適合にしてしまう。
+ * - 終わりのあるアニメーションと遷移が終わるのを待つ。
+ * - 文書の大きさ (scrollWidth、scrollHeight) が、SETTLE_QUIET の間変わらなくなるまで待つ。
+ */
+async function settleLayout(page: Page): Promise<boolean> {
+  const started = Date.now();
+  await page.waitForTimeout(200);
+  await page
+    .evaluate(async (limit) => {
+      const running = document.getAnimations().filter((animation) => {
+        try {
+          const end = animation.effect?.getComputedTiming().endTime;
+          return animation.playState === "running" && typeof end === "number" && Number.isFinite(end);
+        } catch {
+          return false;
+        }
+      });
+      await Promise.race([Promise.all(running.map((animation) => animation.finished.catch(() => undefined))), new Promise((resolve) => setTimeout(resolve, limit))]);
+    }, SETTLE_LIMIT - 200)
+    .catch(() => undefined);
+  // 長いアニメーションを待ちきったあとも、大きさが変わらないかを確かめる時間は残す。
+  const deadline = Math.max(started + SETTLE_LIMIT, Date.now() + SETTLE_QUIET + 200);
+  let last = "";
+  let since = Date.now();
+  while (Date.now() < deadline) {
+    const size = await page
+      .evaluate(() => {
+        const html = document.documentElement;
+        const body = document.body;
+        return [html.scrollWidth, html.scrollHeight, body?.scrollWidth ?? 0, body?.scrollHeight ?? 0].join(",");
+      })
+      .catch(() => "");
+    if (size !== last) {
+      last = size;
+      since = Date.now();
+    } else if (Date.now() - since >= SETTLE_QUIET) return true;
+    await page.waitForTimeout(100);
+  }
+  return false;
 }
 
 /** ブラウザ側で実行する。collectText で集めた要素の文字の大きさ (px) を、同じ並びで返す。 */

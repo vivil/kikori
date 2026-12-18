@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Width with a transition</title>
+<style>
+  body { margin: 0; font: 16px sans-serif; }
+  .c { width: 1000px; transition: width .8s ease; }
+  @media (max-width: 1000px) { .c { width: 100%; } }
+</style>
+</head>
+<body>
+<main><div class="c" id="c"><p>Plain text paragraph that wraps normally in its box.</p></div></main>
+</body>
+</html>

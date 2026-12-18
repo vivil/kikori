@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Layout set by a debounced resize handler</title>
+<style>
+  body { margin: 0; font: 16px sans-serif; }
+</style>
+</head>
+<body>
+<main><div id="c"><p>Plain text paragraph that wraps normally in its box.</p></div></main>
+<script>
+  // The script sets the width 450 ms after the last resize, as debounced layouts do.
+  const box = document.getElementById("c");
+  const layout = () => { box.style.width = window.innerWidth < 1000 ? "100%" : "1000px"; };
+  layout();
+  let timer;
+  window.addEventListener("resize", () => {
+    clearTimeout(timer);
+    timer = setTimeout(layout, 450);
+  });
+</script>
+</body>
+</html>
