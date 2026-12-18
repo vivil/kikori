@@ -1277,11 +1277,12 @@ function collectRaw(language: "ja" | "en") {
    * - forName: true なら、名前を求めるときの扱いにする (accname 1.2)。::before と ::after の content を含め、
    *   中にある選択肢の一覧は選んだ項目の文字、入力欄はその値に置き換える。ただし、名前を付ける要素そのもの (named) は値を足さない。
    *   パスワードの欄は、値を材料に出さないため、何も足さない。
+   * - wordsOnly: true なら、::before と ::after の content のうち、文字や数字を含まない記号だけのもの (→ や » など) を足さない。
    * count を渡すと、中にあった画像の数と、そのうち文字を足さなかった画像の数を入れる。
    */
   const contentText = (
     root: Element,
-    options: { images?: boolean; forAssistiveTech?: boolean; shownOnly?: (el: Element) => boolean; evenHidden?: boolean; followReferences?: boolean; forName?: boolean; max?: number; named?: Element } = {},
+    options: { images?: boolean; forAssistiveTech?: boolean; shownOnly?: (el: Element) => boolean; evenHidden?: boolean; followReferences?: boolean; forName?: boolean; max?: number; named?: Element; wordsOnly?: boolean } = {},
     count?: { images: number; withoutTextAlternative: number },
   ): string => {
     const parts: string[] = [];
@@ -1291,7 +1292,7 @@ function collectRaw(language: "ja" | "en") {
       const style = getComputedStyle(el, which);
       if (!options.evenHidden && style.visibility !== "visible") return;
       const text = generatedText(style);
-      if (!text) return;
+      if (!text || (options.wordsOnly && !/[\p{L}\p{N}]/u.test(text))) return;
       parts.push(style.display.startsWith("inline") ? text : ` ${text} `);
     };
     // visibility は子が上書きできる。そのため、部分木を丸ごと外すのは display: none のときだけにして、visibility は文字と画像ごとに見る。
@@ -1682,7 +1683,11 @@ function collectRaw(language: "ja" | "en") {
     }
     // 名前は、画像の一覧の linkOrButton と同じ順で見積もる (aria-labelledby、aria-label、中身、title)。
     // 中身は、aria-hidden で隠したアイコンの文字を除き、中の画像はその代替テキストに置き換える。innerText では、隠したアイコンの文字が名前になり、画像の alt が落ちる。
-    const name = controlName(a)?.name ?? "";
+    const named = controlName(a);
+    const name = named?.name ?? "";
+    // 決まった文言か (generic) は、記号だけの生成コンテンツ (::after の → など) を除いた名前でも見る。
+    // 記号は行き先を伝えないので、「more →」も「more」と同じく決まった文言になる。リンクの検査 (checks/links.ts) と同じ扱いにする。
+    const bare = named?.from === "text" ? contentText(a, { forAssistiveTech: true, forName: true, wordsOnly: true }) : name;
     // 文脈として認められるのは、同じ文、段落、リスト項目、表のセルと、それに結び付いた見出し。
     const container = (a.closest("p, li, td, th, dd, figcaption, [role='paragraph'], [role='listitem'], [role='cell'], [role='gridcell']") as HTMLElement | null) ?? textBlockOf(a);
     const context = linkWindow(container, a);
@@ -1701,7 +1706,7 @@ function collectRaw(language: "ja" | "en") {
       // 支援技術から隠されたリンクは、読み上げられない。
       ignoredByAssistiveTech: a.closest("[aria-hidden='true']") !== null,
       ...(a.closest("nav, [role='navigation']") ? { inNavigation: true } : {}),
-      ...(GENERIC.test(name) || name === "" ? { generic: true } : {}),
+      ...(GENERIC.test(name) || GENERIC.test(bare) || name === "" ? { generic: true } : {}),
       // リンクの文言と同じなら、文脈は何も足していない。
       context: context && context !== name ? context : null,
       describedBy: referencedText(a, "aria-describedby") || null,
