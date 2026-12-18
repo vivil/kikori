@@ -520,10 +520,8 @@ function collectLinkFacts({ pattern, flags, maxLinks, mechanisms }: { pattern: s
   };
   const selectorOf = (el: Element): string => {
     try {
-      const own = window.__kikori.selector(el);
-      const root = el.getRootNode();
-      if (root instanceof ShadowRoot) return `${window.__kikori.selector(root.host)} >> ${own}`;
-      return own;
+      // selector() は shadow root のホストから順に " >> " でつないだセレクタを返す。
+      return window.__kikori.selector(el);
     } catch {
       return el.id ? `#${CSS.escape(el.id)}` : el.localName;
     }
