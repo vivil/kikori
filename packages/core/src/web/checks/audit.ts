@@ -1,5 +1,7 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import { tr } from "../../i18n.js";
-import { getPlatform, isErrorPageNote, NotHtmlPageError, PageMovedError } from "../page.js";
+import { getPlatform, isErrorPageNote, NotHtmlPageError, PageMovedError, watchingUrlChanges } from "../page.js";
+import { urlKey } from "../siteScope.js";
 import { checkAxe } from "./axe.js";
 import { checkKeyboardFocus } from "./focus.js";
 import { checkFormErrors } from "./formErrors.js";
@@ -14,7 +16,7 @@ import { checkLinkPurpose } from "./links.js";
 import { checkTimeLimits } from "./timing.js";
 import { step } from "../progress.js";
 import { isExperimental } from "../settings.js";
-import { type Level, type WcagVersion } from "../../criteria.js";
+import { inVersion, type Level, type WcagVersion } from "../../criteria.js";
 import { ALWAYS_JUDGED, resolveJudgments } from "../evidence.js";
 import {
   limitToLevel,
@@ -29,6 +31,7 @@ import { CORE_VERSION } from "../../version.js";
 import {
   summarize as summarizeFindings,
   type CheckResult,
+  type Finding,
 } from "../../types.js";
 
 export { limitToLevel };
@@ -54,8 +57,55 @@ export interface AuditOptions {
   motion?: boolean;
   /** 動画と音声を調べるか。実験的な機能 media を有効にしているときだけ意味がある。既定値は true。 */
   media?: boolean;
-  /** 検査の結果を、達成基準ごとにまとめる前に直す。ツールの引数からは渡せない。 */
-  adjust?: (results: CheckResult[]) => CheckResult[];
+}
+
+/**
+ * 不適合と要確認の数を、対象の WCAG のバージョンにある達成基準の指摘だけで数える。
+ * 2.1 を対象にしたとき、2.2 で追加された達成基準の指摘は beyondTarget の参考として結果に残すが、数には入れない。
+ */
+export function countInVersion(findings: Finding[], version: WcagVersion): { fail: number; review: number } {
+  return summarizeFindings(findings.filter((finding) => inVersion(finding.sc, version)));
+}
+
+/** 検査の前後の URL を、同じページとみなすか。フラグメント (ルートを表すものを除く) と計測用のクエリの違いは無視する。 */
+function samePage(before: string, after: string): boolean {
+  try {
+    return urlKey(before) === urlKey(after);
+  } catch {
+    return before === after;
+  }
+}
+
+/**
+ * 検査の間に URL が変わった検査の不適合を、要確認に下げる。どちらの画面の指摘かを決められないため。
+ * 複数のページを検査する audit_site と audit_urls が、auditPageLoweringUrlChanges を通して同じように行う。
+ */
+export function lowerChanged(results: CheckResult[]): CheckResult[] {
+  return results.map((result) => {
+    if (!result.urlChanged) return result;
+    const findings = result.findings.map(
+      (finding): Finding =>
+        finding.severity === "fail"
+          ? {
+              ...finding,
+              severity: "review",
+              details: { ...finding.details, loweredBecauseUrlChanged: true },
+            }
+          : finding,
+    );
+    return {
+      ...result,
+      findings,
+      summary: summarizeFindings(findings),
+      notes: [
+        ...(result.notes ?? []),
+        tr(
+          `この検査の間に、ページの URL が ${result.urlChanged.from} から ${result.urlChanged.to} に変わりました。どちらの画面の指摘かを決められないので、不適合は要確認に下げています。`,
+          `During this check the page URL changed from ${result.urlChanged.from} to ${result.urlChanged.to}. Since it cannot be told which screen a finding belongs to, failures were lowered to review items.`,
+        ),
+      ],
+    };
+  });
 }
 
 /**
@@ -167,13 +217,14 @@ export function summarizeCriteria(
   level: Level,
   judgments: Judgment[] = [],
   version: WcagVersion = "2.2",
+  scope: "page" | "pages" = "page",
 ): CriteriaSummary {
   return summarize(results, level, judgments, version, {
     alwaysJudged: ALWAYS_JUDGED,
     alwaysSatisfied: ALWAYS_SATISFIED,
     passCaveats: PASS_CAVEATS,
     manualReasons: MANUAL_REASONS,
-  });
+  }, scope);
 }
 
 export interface AuditResult {
@@ -187,6 +238,7 @@ export interface AuditResult {
     explanation: string;
     counts: Record<CriterionStatus, number>;
   };
+  /** 対象のバージョンの達成基準の指摘の数。wcag が 2.1 のとき、2.2 で追加された達成基準の指摘は数えない。 */
   summary: { fail: number; review: number };
   criteria: CriterionRow[];
   /** wcag が 2.1 のとき、2.2 で追加された達成基準のうち検査したもの。判定には含めない。 */
@@ -215,7 +267,9 @@ async function unlessMoved(
   const started = Date.now();
   step(tr(`検査 ${check} を実行しています`, `Running the ${check} check`));
   try {
-    return { ...(await run()), durationMs: Date.now() - started };
+    // 見張るときは、検査の間に URL が変わったら、結果に urlChanged が付く。不適合は、あとで lowerChanged が要確認に下げる。
+    const result = loweringUrlChanges.getStore() ? await watchingUrlChanges(samePage, run) : await run();
+    return { ...result, durationMs: Date.now() - started };
   } catch (error) {
     // HTML ではない文書を扱えなかった検査は、指摘のない結果に置き換える。扱える検査 (axe など) の結果は残す。
     if (error instanceof NotHtmlPageError) {
@@ -310,6 +364,18 @@ export function withoutRepeatedMoves(
         (mine) => (fromInteraction.get(mine) ?? 0) > (fromFocus.get(mine) ?? 0),
       ),
   };
+}
+
+/** 検査の間に URL が変わった検査を見張り、その不適合を要確認に下げるか。 */
+const loweringUrlChanges = new AsyncLocalStorage<boolean>();
+
+/**
+ * auditPage と同じく検査するが、検査の間に URL が変わった検査の不適合を、要確認に下げる。
+ * 複数のページを検査する audit_site と audit_urls で使い、どちらでも同じ扱いにする。
+ * audit_page は、検査が自分で起こした移動を、その検査の中で扱うので、下げない。
+ */
+export function auditPageLoweringUrlChanges(options: AuditOptions): Promise<AuditResult> {
+  return loweringUrlChanges.run(true, () => auditPage(options));
 }
 
 /** すべての検査を順に実行し、達成基準ごとの状態にまとめる。 */
@@ -412,7 +478,7 @@ export async function auditPage(options: AuditOptions): Promise<AuditResult> {
   ].filter((result): result is CheckResult => result !== null);
 
   // 目標のレベルを超える達成基準の指摘は、判定にも一覧にも含めない。
-  const results = (options.adjust ? options.adjust(raw) : raw).map((result) =>
+  const results = (loweringUrlChanges.getStore() ? lowerChanged(raw) : raw).map((result) =>
     limitToLevel(result, level),
   );
   // 判断が根拠にした材料の ID を、このページのいまの材料と照らし合わせてから、一覧に反映する。
@@ -446,10 +512,11 @@ export async function auditPage(options: AuditOptions): Promise<AuditResult> {
       `WCAG ${version} Level ${level}`,
     ),
     conformance: { verdict, explanation, counts },
-    summary: {
-      fail: results.reduce((n, r) => n + r.summary.fail, 0),
-      review: results.reduce((n, r) => n + r.summary.review, 0),
-    },
+    // 数えるのは、対象のバージョンの達成基準の指摘だけ。2.2 だけの達成基準の指摘は、results と beyondTarget に参考として残る。
+    summary: countInVersion(
+      results.flatMap((r) => r.findings),
+      version,
+    ),
     criteria,
     beyondTarget,
     results,

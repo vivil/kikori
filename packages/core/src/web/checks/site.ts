@@ -1,5 +1,5 @@
 import { tr } from "../../i18n.js";
-import { auditPage, limitToLevel, summarizeCriteria, type CriterionRow, type CriterionStatus, type Judgment, type Verdict } from "./audit.js";
+import { auditPageLoweringUrlChanges, countInVersion, limitToLevel, summarizeCriteria, type CriterionRow, type CriterionStatus, type Judgment, type Verdict } from "./audit.js";
 import { assertAllowedUrl, assertSupported, withPage } from "../page.js";
 import { setStage, step } from "../progress.js";
 import { getWebSettings } from "../settings.js";
@@ -105,8 +105,22 @@ export interface SiteResult {
   /** 達成基準の一覧と状態のまとめ方を決めている、核のバージョン */
   coreVersion: string;
   target: string;
-  pages: { url: string; title: string; summary: { fail: number; review: number }; findings: Finding[] }[];
+  /**
+   * ページごとの結果。summary は、対象のバージョンの達成基準の指摘だけを数える。
+   * 検査の途中で失敗したページは、audited が false になり、error に理由が入る。指摘は空で、達成基準の一覧にも入らない。
+   */
+  pages: {
+    url: string;
+    title: string;
+    audited: boolean;
+    error?: string;
+    summary: { fail: number; review: number };
+    findings: Finding[];
+    /** 検査の間に URL が変わった検査と、その前後。その検査の不適合は要確認に下げている。 */
+    urlChanges?: { check: string; from: string; to: string }[];
+  }[];
   conformance: { verdict: Verdict; explanation: string; counts: Record<CriterionStatus, number> };
+  /** 対象のバージョンの達成基準の指摘の数。wcag が 2.1 のとき、2.2 で追加された達成基準の指摘は数えない。 */
   summary: { fail: number; review: number };
   criteria: CriterionRow[];
   beyondTarget: CriterionRow[];
@@ -188,31 +202,79 @@ export async function auditSite(options: SiteOptions): Promise<SiteResult> {
 
   const crossPage = limitToLevel(comparePages(snapshots), level);
 
-  const perPage: CheckResult[][] = [];
+  // 1 ページの検査が失敗しても、ほかのページの結果は失わない。失敗したページは、検査していないページとして結果に残す。
+  const perPage: (CheckResult[] | { error: string })[] = [];
   for (const [index, snapshot] of snapshots.entries()) {
     setStage(tr(`${snapshots.length} ページ中 ${index + 1} ページ目 (${snapshot.url}): `, `Page ${index + 1} of ${snapshots.length} (${snapshot.url}): `));
-    perPage.push((await auditPage({ url: snapshot.url, level, wcag: version, ...wait, ...(options.motion === false ? { motion: false } : {}), ...(options.media === false ? { media: false } : {}) })).results);
+    try {
+      perPage.push((await auditPageLoweringUrlChanges({ url: snapshot.url, level, wcag: version, ...wait, ...(options.motion === false ? { motion: false } : {}), ...(options.media === false ? { media: false } : {}) })).results);
+    } catch (error) {
+      perPage.push({ error: error instanceof Error ? (error.message.split("\n")[0] ?? "") : String(error) });
+    }
   }
   setStage("");
+  const resultsOf = (i: number): CheckResult[] => {
+    const page = perPage[i];
+    return Array.isArray(page) ? page : [];
+  };
+  const failed = snapshots.filter((_, i) => !Array.isArray(perPage[i]));
+  for (const [i, snapshot] of snapshots.entries()) {
+    const page = perPage[i];
+    if (page && !Array.isArray(page)) {
+      notes.push(
+        tr(
+          `${snapshot.url} は、検査の途中で失敗したため、検査できませんでした。このページの指摘は結果に含まれていません: ${page.error}`,
+          `${snapshot.url} could not be audited, because the audit failed on the way. Its findings are not in the result: ${page.error}`,
+        ),
+      );
+    }
+  }
+  const audited = snapshots.filter((_, i) => Array.isArray(perPage[i]));
+  const changedPages = audited.filter((snapshot) => resultsOf(snapshots.indexOf(snapshot)).some((result) => result.urlChanged));
+  if (changedPages.length > 0) {
+    notes.push(
+      tr(
+        `${changedPages.length} ページで、検査の間にページの URL が変わりました。どちらの画面の指摘かを決められないので、その検査の不適合は要確認に下げています。pages の urlChanges を見てください。`,
+        `On ${changedPages.length} page(s) the page URL changed during a check. Since it cannot be told which screen a finding belongs to, failures from those checks were lowered to review items. See urlChanges in pages.`,
+      ),
+    );
+  }
 
-  const all = [...perPage.flat(), crossPage];
-  // サイト全体への判断は、検査したページのどれかの材料に、根拠の ID があればよい。
+  const all = [...snapshots.flatMap((_, i) => resultsOf(i)), crossPage];
+  // サイト全体への判断は、検査したページのどれかの材料に、根拠の ID があればよい。検査できなかったページは開き直さない。
   const judgments = await resolveJudgments(
-    snapshots.map((snapshot) => snapshot.url),
+    audited.map((snapshot) => snapshot.url),
     options.judgments,
     { ...(options.waitForSelector !== undefined ? { waitForSelector: options.waitForSelector } : {}), ...(options.waitMs !== undefined ? { waitMs: options.waitMs } : {}) },
   );
-  const { criteria, beyondTarget, counts, verdict, explanation } = summarizeCriteria(all, level, judgments, version);
+  const summary = summarizeCriteria(all, level, judgments, version, "pages");
+  const { criteria, beyondTarget, counts } = summary;
+  let { verdict, explanation } = summary;
+  // 検査できなかったページがあるときは、すべての達成基準で不適合が見つからなかったとは言えない。
+  if (failed.length > 0 && verdict === "no_failure_found") {
+    verdict = "undetermined";
+    explanation = tr(
+      `検査した ${audited.length} ページでは、自動検査と渡された判断を合わせて、不適合が見つかりませんでした。ただし ${failed.length} ページは検査できなかったので、判定は決まっていません。notes を見て、そのページを検査し直してください。`,
+      `In the ${audited.length} audited page(s), the automated checks and the supplied judgments found no failures. But ${failed.length} page(s) could not be audited, so the verdict is undetermined. See notes and audit those pages again.`,
+    );
+  }
 
   return {
     coreVersion: CORE_VERSION,
-    target: tr(`WCAG ${version} レベル ${level} (${snapshots.length} ページ)`, `WCAG ${version} Level ${level} (${snapshots.length} pages)`),
+    target:
+      failed.length > 0
+        ? tr(`WCAG ${version} レベル ${level} (${snapshots.length} ページ中 ${audited.length} ページを検査)`, `WCAG ${version} Level ${level} (${audited.length} of ${snapshots.length} pages audited)`)
+        : tr(`WCAG ${version} レベル ${level} (${snapshots.length} ページ)`, `WCAG ${version} Level ${level} (${snapshots.length} pages)`),
     pages: snapshots.map((snapshot, i) => {
-      const findings = perPage[i]!.flatMap((r) => r.findings);
-      return { url: snapshot.url, title: snapshot.title, summary: summarize(findings), findings };
+      const page = perPage[i];
+      if (page && !Array.isArray(page)) return { url: snapshot.url, title: snapshot.title, audited: false, error: page.error, summary: { fail: 0, review: 0 }, findings: [] };
+      const results = resultsOf(i);
+      const findings = results.flatMap((r) => r.findings);
+      const urlChanges = results.flatMap((result) => (result.urlChanged ? [{ check: result.check, ...result.urlChanged }] : []));
+      return { url: snapshot.url, title: snapshot.title, audited: true, summary: countInVersion(findings, version), findings, ...(urlChanges.length > 0 ? { urlChanges } : {}) };
     }),
     conformance: { verdict, explanation, counts },
-    summary: summarize(all.flatMap((r) => r.findings)),
+    summary: countInVersion(all.flatMap((r) => r.findings), version),
     criteria,
     beyondTarget,
     crossPage,

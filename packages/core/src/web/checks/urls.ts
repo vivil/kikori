@@ -1,13 +1,12 @@
 import type { Level, WcagVersion } from "../../criteria.js";
 import { tr } from "../../i18n.js";
-import { summarize, type CheckResult, type Finding } from "../../types.js";
+import type { CheckResult, Finding } from "../../types.js";
 import { CORE_VERSION } from "../../version.js";
 import { setStage, step } from "../progress.js";
 import {
   assertAllowedUrl,
   assertSupported,
   errorPageNote,
-  watchingUrlChanges,
 } from "../page.js";
 import {
   cleanUrl,
@@ -21,8 +20,10 @@ import {
   type CollectOptions,
 } from "../siteScope.js";
 import {
-  auditPage,
+  auditPageLoweringUrlChanges,
+  countInVersion,
   limitToLevel,
+  lowerChanged,
   type CriterionRow,
   type CriterionStatus,
   type Judgment,
@@ -170,34 +171,8 @@ export interface AuditUrlsResult {
 export const MAX_URLS = 20;
 const OPEN_STATUSES: CriterionStatus[] = ["fail", "review", "needs_judgment"];
 
-/** 検査の間に URL が変わった検査の不適合を、要確認に下げる。どちらの画面の指摘かを決められないため。 */
-export function lowerChanged(results: CheckResult[]): CheckResult[] {
-  return results.map((result) => {
-    if (!result.urlChanged) return result;
-    const findings = result.findings.map(
-      (finding): Finding =>
-        finding.severity === "fail"
-          ? {
-              ...finding,
-              severity: "review",
-              details: { ...finding.details, loweredBecauseUrlChanged: true },
-            }
-          : finding,
-    );
-    return {
-      ...result,
-      findings,
-      summary: summarize(findings),
-      notes: [
-        ...(result.notes ?? []),
-        tr(
-          `この検査の間に、ページの URL が ${result.urlChanged.from} から ${result.urlChanged.to} に変わりました。どちらの画面の指摘かを決められないので、不適合は要確認に下げています。`,
-          `During this check the page URL changed from ${result.urlChanged.from} to ${result.urlChanged.to}. Since it cannot be told which screen a finding belongs to, failures were lowered to review items.`,
-        ),
-      ],
-    };
-  });
-}
+// 検査の間に URL が変わった検査の扱いは、audit.ts にまとめてある。audit_site と同じにするため。
+export { lowerChanged };
 
 /** 渡された URL だけを 1 つずつ検査し、URL ごとの結果を返す。リンクはたどらない。 */
 export async function auditUrls(
@@ -243,13 +218,6 @@ export async function auditUrls(
     );
   }
   const keys = new Set(targets.map((target) => target.key));
-  const same = (before: string, after: string): boolean => {
-    try {
-      return urlKey(before) === urlKey(after);
-    } catch {
-      return before === after;
-    }
-  };
 
   const started = Date.now();
   const pages: UrlResult[] = [];
@@ -315,18 +283,15 @@ export async function auditUrls(
       })
       .map(({ url: _url, ...judgment }) => judgment);
     try {
-      const audit = await watchingUrlChanges(same, () =>
-        auditPage({
-          url: target.url,
-          level,
-          wcag: version,
-          judgments,
-          ...wait,
-          ...(options.motion === false ? { motion: false } : {}),
-          ...(options.media === false ? { media: false } : {}),
-          adjust: lowerChanged,
-        }),
-      );
+      const audit = await auditPageLoweringUrlChanges({
+        url: target.url,
+        level,
+        wcag: version,
+        judgments,
+        ...wait,
+        ...(options.motion === false ? { motion: false } : {}),
+        ...(options.media === false ? { media: false } : {}),
+      });
       const findings: UrlFinding[] = audit.results.flatMap((result) =>
         result.findings.map((finding): UrlFinding => {
           const pressed = (
@@ -448,26 +413,14 @@ export async function auditUrls(
         could_not_open: count("could_not_open"),
         not_audited: count("not_audited"),
       },
-      counts: {
-        fail:
-          audited.reduce(
-            (n, page) =>
-              n +
-              (page.findings ?? []).filter(
-                (finding) => finding.severity === "fail",
-              ).length,
-            0,
-          ) + crossPage.summary.fail,
-        review:
-          audited.reduce(
-            (n, page) =>
-              n +
-              (page.findings ?? []).filter(
-                (finding) => finding.severity === "review",
-              ).length,
-            0,
-          ) + crossPage.summary.review,
-      },
+      // 数えるのは、対象のバージョンの達成基準の指摘だけ。2.2 だけの達成基準の指摘は、findings に参考として残る。
+      counts: countInVersion(
+        [
+          ...audited.flatMap((page) => page.findings ?? []),
+          ...crossPage.findings,
+        ],
+        version,
+      ),
       byCriterion: [...byCriterion.values()].sort((a, b) =>
         a.sc.localeCompare(b.sc, undefined, { numeric: true }),
       ),

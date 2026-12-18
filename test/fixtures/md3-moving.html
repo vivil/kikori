@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Moving page</title>
+</head>
+<body>
+<main>
+<h1>Moving page</h1>
+<img id="no-alt" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" width="40" height="40">
+</main>
+<script>
+  // 読み込みのあと、スクリプトが URL を変え続ける。どの検査の間にも、URL が変わる。
+  let step = 0;
+  setInterval(() => history.replaceState({}, "", "?view=" + (++step)), 20);
+</script>
+</body>
+</html>

@@ -104,8 +104,11 @@ export function limitToLevel(result: CheckResult, level: Level): CheckResult {
   return { ...result, findings, summary: summarize(findings) };
 }
 
-/** 検査結果の集まりを、達成基準ごとの状態にまとめる。複数ページの結果を混ぜて渡してもよい。 */
-export function summarizeCriteria(results: CheckResult[], level: Level, judgments: Judgment[] = [], version: WcagVersion = "2.2", rules: PlatformRules = {}): CriteriaSummary {
+/**
+ * 検査結果の集まりを、達成基準ごとの状態にまとめる。複数ページの結果を混ぜて渡してもよい。
+ * scope は説明の主語を決める。複数ページの結果をまとめたときは pages にする。
+ */
+export function summarizeCriteria(results: CheckResult[], level: Level, judgments: Judgment[] = [], version: WcagVersion = "2.2", rules: PlatformRules = {}, scope: "page" | "pages" = "page"): CriteriaSummary {
   const alwaysJudged = rules.alwaysJudged ?? [];
   const judged = new Map(judgments.map((j) => [j.id, j]));
   const toRow = (sc: SuccessCriterion): CriterionRow => {
@@ -215,7 +218,9 @@ export function summarizeCriteria(results: CheckResult[], level: Level, judgment
   const verdict: Verdict = counts.fail > 0 ? "nonconformant" : open > 0 ? "undetermined" : "no_failure_found";
   const explanation =
     verdict === "nonconformant"
-      ? tr(`${counts.fail} 件の達成基準で不適合が見つかりました。WCAG ${version} レベル ${level} には適合していません。`, `Failures were found in ${counts.fail} success criteria. The page does not conform to WCAG ${version} Level ${level}.`)
+      ? scope === "pages"
+        ? tr(`${counts.fail} 件の達成基準で不適合が見つかりました。検査したページは、WCAG ${version} レベル ${level} には適合していません。`, `Failures were found in ${counts.fail} success criteria. The audited pages do not conform to WCAG ${version} Level ${level}.`)
+        : tr(`${counts.fail} 件の達成基準で不適合が見つかりました。WCAG ${version} レベル ${level} には適合していません。`, `Failures were found in ${counts.fail} success criteria. The page does not conform to WCAG ${version} Level ${level}.`)
       : verdict === "undetermined"
         ? tr(`自動検査では不適合が見つかりませんでした。ただし ${open} 件の達成基準は確認が残っています (要確認 ${counts.review} 件、判断待ち ${counts.needs_judgment} 件、未検査 ${counts.not_checked} 件)。判断待ちの達成基準は、collect_evidence で材料を集めて判断し、judgments に渡して再実行してください。`, `No failures were found by the automated checks, but ${open} success criteria are still open (needs review ${counts.review}, awaiting judgment ${counts.needs_judgment}, not checked ${counts.not_checked}). For those awaiting judgment, gather material with collect_evidence, decide, and run again with the decisions in judgments.`)
         : tr(`自動検査と渡された判断を合わせて、WCAG ${version} レベル ${level} のすべての達成基準で不適合が見つかりませんでした。自動検査は調べられる範囲に限りがあり、判断はモデルによるものを含みます。適合を表明する前に、支援技術を使った人による確認を行ってください。`, `Combining the automated checks and the supplied judgments, no failures were found in any WCAG ${version} Level ${level} success criterion. Automated checks cover a limited range and some judgments were made by a model. Have a person verify with assistive technology before claiming conformance.`);
