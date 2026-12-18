@@ -379,7 +379,20 @@ export async function checkInteraction(options: InteractionOptions): Promise<Che
       const followsPointer = direct.some((l) => l.type === "pointermove" || l.type === "pointerup");
       const pressed = [...group(["pointerdown"]).keys()].filter((selector) => selector !== "document" && selector !== "window" && !report251.has(selector));
       if (followsPointer && pressed.length > 0) {
-        const gestures = await page.evaluate(findPointerGestures, pressed.slice(0, MAX_GESTURE_CANDIDATES)).catch(() => []);
+        const probed = await installFinder(page)
+          .then(() => page.evaluate(findPointerGestures, pressed.slice(0, MAX_GESTURE_CANDIDATES)))
+          .catch(() => null);
+        const gestures = probed?.gestures ?? [];
+        if (probed === null) {
+          notes.push(tr("2.5.1: pointer のイベントでスクロールや拡大を止めている要素は、探す途中で失敗したため、探していません。", "2.5.1: Looking for elements that listen for pointer events and stop scrolling or zooming failed, so they were not looked for."));
+        } else if (probed.unresolved > 0) {
+          notes.push(
+            tr(
+              `2.5.1: pointerdown を受け取る要素のうち ${probed.unresolved} 個は、見つけ直せなかったので、スクロールや拡大を止めているかを確かめていません。`,
+              `2.5.1: ${probed.unresolved} elements that listen for pointerdown could not be found again, so whether they stop scrolling or zooming was not checked.`,
+            ),
+          );
+        }
         if (pressed.length > MAX_GESTURE_CANDIDATES) {
           notes.push(tr(`2.5.1: pointerdown を受け取る要素は、先頭の ${MAX_GESTURE_CANDIDATES} 個だけを、ジェスチャの候補として調べました。`, `2.5.1: Only the first ${MAX_GESTURE_CANDIDATES} elements that listen for pointerdown were looked at as gesture candidates.`));
         }
@@ -452,8 +465,19 @@ export async function checkInteraction(options: InteractionOptions): Promise<Che
       );
     }
     // パスワードの欄に、取り消せる paste イベントを送る。ページの処理が動くので、WebSocket を閉じたあとで送る。
-    const pasteBlocked = await page.evaluate(probePaste, report.passwordFields.map((field) => field.selector)).catch(() => report.passwordFields.map(() => false));
+    const pasteBlocked = await installFinder(page)
+      .then(() => page.evaluate(probePaste, report.passwordFields.map((field) => field.selector)))
+      .catch(() => report.passwordFields.map(() => null));
     report.passwordFields.forEach((field, index) => (field.pasteBlocked = pasteBlocked[index] ?? false));
+    const pasteUntried = pasteBlocked.filter((each) => each === null).length;
+    if (pasteUntried > 0) {
+      notes.push(
+        tr(
+          `3.3.8: パスワードの欄のうち ${pasteUntried} 個は、見つけ直せなかったので、貼り付けを取り消すかを試していません。`,
+          `3.3.8: ${pasteUntried} password fields could not be found again, so whether they cancel paste was not tried.`,
+        ),
+      );
+    }
 
     // --- 3.3.8 / 3.3.9: 認証で、覚える・書き写す・解くことを強いていないか ---
     // パスワードの欄も CAPTCHA も、入力を受け付ける部品もなければ、認証の手順はない。
@@ -704,19 +728,53 @@ export async function closeSocketsBeforeActing(page: Page, freeze: boolean): Pro
   await page.waitForTimeout(SOCKET_CLOSE_SETTLE_MS);
 }
 
+declare global {
+  interface Window {
+    /** installFinder が置く。セレクタを、開いた shadow root もたどって要素に戻す。 */
+    __kikoriFind?: (selector: string) => Element | null;
+  }
+}
+
+/**
+ * ページに、セレクタを要素に戻す関数 (window.__kikoriFind) を置く。セレクタを要素に戻す処理を呼ぶ前に、そのたびに呼ぶ。
+ * ページを開き直すと消えるため。
+ * selector() は、shadow root の中の要素を、ホストを指すセレクタから順に、木ごとのセレクタを " >> " でつないで表す。
+ * " >> " は CSS のセレクタとしては正しくないので、document.querySelector では解決できない。そこで、木ごとに、
+ * その木の中で selector() が同じ文字列になる要素を探す。閉じた shadow root の中や、消えた要素は null になる。
+ */
+async function installFinder(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    if (window.__kikoriFind) return;
+    window.__kikoriFind = (selector: string): Element | null => {
+      const parts = selector.split(" >> ");
+      try {
+        if (parts.length === 1) return document.querySelector(selector);
+        let found: Element | null = null;
+        for (let i = 0; i < parts.length; i++) {
+          const scope: Document | ShadowRoot | null = found ? found.shadowRoot : document;
+          if (!scope) return null;
+          const want = parts.slice(0, i + 1).join(" >> ");
+          found = Array.from(scope.querySelectorAll(parts[i]!)).find((m) => window.__kikori.selector(m) === want) ?? null;
+          if (!found) return null;
+        }
+        return found;
+      } catch {
+        return null;
+      }
+    };
+  });
+}
+
 /**
  * ブラウザ側で実行する。パスワードの欄に取り消せる paste イベントを送り、取り消されたかを欄ごとに返す。値は変わらない。
  * 取り消しても、処理が自分で値を入れることがあるので、貼り付けができないとまでは言えない。
+ * 欄を見つけられなかったときは null を返す。installFinder を先に呼んでおく。
  */
-function probePaste(selectors: string[]): boolean[] {
+function probePaste(selectors: string[]): (boolean | null)[] {
   return selectors.map((selector) => {
-    let el: Element | null = null;
-    try {
-      el = document.querySelector(selector);
-    } catch {
-      return false;
-    }
-    return el !== null && !el.dispatchEvent(new ClipboardEvent("paste", { bubbles: true, cancelable: true }));
+    const el = window.__kikoriFind!(selector);
+    if (!el) return null;
+    return !el.dispatchEvent(new ClipboardEvent("paste", { bubbles: true, cancelable: true }));
   });
 }
 
@@ -792,17 +850,18 @@ export async function probeCharacterKeys(page: Page, navigations: NavigationAtte
  * ブラウザ側で実行する。pointerdown を受け取る要素のうち、touch-action でスクロールや拡大を止めているものと、近くのボタンの名前を返す。
  * 近くとは、要素を含むいちばん内側の区画 (section、article、li など)。区画がなければ、親の親の範囲。ボタンや入力欄そのものは、押して実行する部品なので除く。
  */
-function findPointerGestures(selectors: string[]): { selector: string; touchAction: string; controls: string[] }[] {
+function findPointerGestures(selectors: string[]): { gestures: { selector: string; touchAction: string; controls: string[] }[]; unresolved: number } {
   const kikori = window.__kikori;
   const result: { selector: string; touchAction: string; controls: string[] }[] = [];
+  /** 見つけ直せなかった要素の数。ジェスチャの候補かどうかを確かめていない。 */
+  let unresolved = 0;
   for (const selector of selectors) {
-    let el: Element | null = null;
-    try {
-      el = document.querySelector(selector);
-    } catch {
+    const el = window.__kikoriFind!(selector);
+    if (!el) {
+      unresolved++;
       continue;
     }
-    if (!el || !kikori.isVisible(el) || el.matches("button, input, select, textarea, a[href], [role='button'], [role='slider']")) continue;
+    if (!kikori.isVisible(el) || el.matches("button, input, select, textarea, a[href], [role='button'], [role='slider']")) continue;
     const touchAction = getComputedStyle(el).touchAction;
     if (!/^(none|pan-x|pan-y|pinch-zoom)$/.test(touchAction)) continue;
     // 近くの範囲は、要素を含むいちばん内側の区画。区画がなければ、親の親までにする。ページ全体のボタンを拾わないため。
@@ -818,7 +877,7 @@ function findPointerGestures(selectors: string[]): { selector: string; touchActi
     ].slice(0, 6);
     result.push({ selector, touchAction, controls });
   }
-  return result;
+  return { gestures: result, unresolved };
 }
 
 /** ホバーで現れた内容を、ポインタを載せたまま見張る時間 */
@@ -848,12 +907,7 @@ async function reachedByFocus(page: Page, index: number, contentSelector: string
     ([i, selector, controls]) => {
       const store = (window as unknown as { __kikoriHover: { targets: Element[] } }).__kikoriHover;
       const trigger = store.targets[i];
-      let content: Element | null = null;
-      try {
-        content = document.querySelector(selector);
-      } catch {
-        return null;
-      }
+      const content = window.__kikoriFind!(selector);
       if (!trigger || !content) return null;
       if (trigger.hasAttribute("aria-expanded") || trigger.hasAttribute("aria-haspopup") || !trigger.matches("a[href], [tabindex]")) return null;
       const found = [...content.querySelectorAll(controls)].filter((el) => !trigger.contains(el) && window.__kikori.isVisible(el));
@@ -869,12 +923,8 @@ async function reachedByFocus(page: Page, index: number, contentSelector: string
   await page.waitForTimeout(150);
   const visible = (): Promise<boolean> =>
     page.evaluate((selector) => {
-      try {
-        const el = document.querySelector(selector);
-        return el !== null && window.__kikori.isVisible(el);
-      } catch {
-        return false;
-      }
+      const el = window.__kikoriFind!(selector);
+      return el !== null && window.__kikori.isVisible(el);
     }, contentSelector);
   // ポインタを外しても残る内容は、ホバーだけで出ているのではない。
   if (await visible()) return null;
@@ -891,6 +941,8 @@ async function reachedByFocus(page: Page, index: number, contentSelector: string
 
 async function probeHover(page: Page): Promise<{ findings: Finding[]; found: number; skipped: number; truncated: boolean }> {
   const findings: Finding[] = [];
+  // 現れた内容は、セレクタで見つけ直す。shadow root の中の内容も見つけられるよう、先に置く。
+  await installFinder(page);
   const total = await page.evaluate((max) => {
     const kikori = window.__kikori;
     const PRIORITY = "[aria-describedby], [aria-haspopup], [data-tooltip], [data-tip], [data-bs-toggle], [data-tippy-content]";
@@ -985,13 +1037,7 @@ async function probeHover(page: Page): Promise<{ findings: Finding[]; found: num
       plan(i: number, start: { x: number; y: number }, selector: string): { target: { x: number; y: number } | null; declines: boolean; gap: number; paths: { kind: string; points: { x: number; y: number }[] }[] } {
         const none = { target: null, declines: false, gap: 0, paths: [] };
         const trigger = store.targets[i];
-        if (!store.content?.isConnected) {
-          try {
-            store.content = document.querySelector(selector);
-          } catch {
-            store.content = null;
-          }
-        }
+        if (!store.content?.isConnected) store.content = window.__kikoriFind!(selector);
         const content = store.content;
         if (!trigger || !content || !content.isConnected) return none;
         const c = store.onScreen(content);
@@ -1072,12 +1118,8 @@ async function probeHover(page: Page): Promise<{ findings: Finding[]; found: num
   };
   const stillVisible = (selector: string): Promise<boolean> =>
     page.evaluate((sel) => {
-      try {
-        const el = document.querySelector(sel);
-        return el !== null && window.__kikori.isVisible(el);
-      } catch {
-        return false;
-      }
+      const el = window.__kikoriFind!(sel);
+      return el !== null && window.__kikori.isVisible(el);
     }, selector);
 
   /**
@@ -1279,6 +1321,7 @@ async function probeHover(page: Page): Promise<{ findings: Finding[]; found: num
  */
 async function probeDragging(page: Page, candidates: Map<string, string[]>): Promise<{ found: DragTarget[]; truncated: boolean; controls: number; unexamined: number }> {
   const found: DragTarget[] = [];
+  await installFinder(page);
   let tried = 0;
   let truncated = false;
   /** 押して実行する部品なので、押さなかった数 */
@@ -1318,7 +1361,9 @@ async function probeDragging(page: Page, candidates: Map<string, string[]>): Pro
       }
       const state = await page.evaluate((sel) => {
         const kikori = window.__kikori;
-        const el = document.querySelector(sel);
+        const el = window.__kikoriFind!(sel);
+        // shadow root をまたぐセレクタで見つけ直せなかった要素は、押していないので、確かめていない数に入れる。
+        if (!el && sel.includes(" >> ")) return "unresolved";
         // ブラウザが用意する部品の動きは、ブラウザが決めている。作成者が変えていない限り、達成基準の対象にならない。
         if (!el || el.matches("html, body, input, select, textarea, option, video, audio, iframe, object, embed") || !kikori.isVisible(el)) return "skip";
         // 押して実行する部品は、ドラッグを示す指定がなければ押さない。
@@ -1336,6 +1381,7 @@ async function probeDragging(page: Page, candidates: Map<string, string[]>): Pro
         return "ready";
       }, selector);
       if (state === "control") controls++;
+      if (state === "unresolved") unexamined++;
       if (state !== "ready") continue;
       const start = await page.evaluate(async () => {
         await new Promise<void>((resolve) => {
@@ -1350,7 +1396,9 @@ async function probeDragging(page: Page, candidates: Map<string, string[]>): Pro
         const rect = el.getBoundingClientRect();
         const x = rect.left + rect.width / 2;
         const y = rect.top + rect.height / 2;
-        const hit = document.elementFromPoint(x, y);
+        // shadow root の中の要素は、その shadow root で当たる要素を調べる。文書で調べるとホストが返る。
+        const root = el.getRootNode() as Document | ShadowRoot;
+        const hit = root.elementFromPoint(x, y);
         if (!hit || !(hit === el || el.contains(hit))) return null;
         // 要素の外で、ポインタを離せる場所を探す。
         const spots: [number, number][] = [
@@ -1361,7 +1409,7 @@ async function probeDragging(page: Page, candidates: Map<string, string[]>): Pro
         ];
         const outside = spots.find(([sx, sy]) => {
           if (sx < 1 || sy < 1 || sx > innerWidth - 1 || sy > innerHeight - 1) return false;
-          const under = document.elementFromPoint(sx, sy);
+          const under = root.elementFromPoint(sx, sy);
           return under !== null && !el.contains(under);
         });
         return { x, y, outside: outside ?? null };
@@ -1453,19 +1501,20 @@ async function probeDragging(page: Page, candidates: Map<string, string[]>): Pro
  */
 async function draggingFindings(page: Page, targets: DragTarget[]): Promise<Finding[]> {
   if (targets.length === 0) return [];
-  const alternatives = await page
-    .evaluate(
+  const alternatives = await installFinder(page)
+    .then(() => page.evaluate(
       (list) => {
         const kikori = window.__kikori;
         const CONTROL = "button, [role='button'], input:not([type='hidden']), select, textarea, [role='spinbutton'], [role='textbox']";
         const clean = (value: string | null | undefined): string => (value ?? "").replace(/\s+/g, " ").trim().slice(0, 60);
         return list.map(({ selector, moved }) => {
-          const el = document.querySelector(selector);
+          const el = window.__kikoriFind!(selector);
           if (!el) return [];
-          const own = [el, moved ? document.querySelector(moved) : null].filter((node): node is Element => node !== null);
+          const own = [el, moved ? window.__kikoriFind!(moved) : null].filter((node): node is Element => node !== null);
           const usable = (control: Element): boolean => !own.some((node) => node === control || control.contains(node)) && !control.matches(":disabled") && kikori.isVisible(control);
           const ids = new Set(own.map((node) => node.id).filter(Boolean));
-          const controlling = Array.from(document.querySelectorAll("[aria-controls]")).filter((control) => (control.getAttribute("aria-controls") ?? "").split(/\s+/).some((id) => ids.has(id)));
+          // aria-controls の id は、要素と同じ木 (文書か shadow root) の中で探す。
+          const controlling = Array.from((el.getRootNode() as Document | ShadowRoot).querySelectorAll("[aria-controls]")).filter((control) => (control.getAttribute("aria-controls") ?? "").split(/\s+/).some((id) => ids.has(id)));
           const siblingsOf = (node: Element | null): Element[] => (node?.parentElement && node.parentElement !== document.body ? Array.from(node.parentElement.children) : []);
           const nearby = [...el.querySelectorAll(CONTROL), ...[...siblingsOf(el), ...siblingsOf(el.parentElement)].filter((node) => node.matches(CONTROL))];
           const picked = new Map<Element, "aria-controls" | "nearby">();
@@ -1483,7 +1532,7 @@ async function draggingFindings(page: Page, targets: DragTarget[]): Promise<Find
         });
       },
       targets.map(({ selector, moved }) => ({ selector, moved })),
-    )
+    ))
     .catch((): DragAlternative[][] => targets.map(() => []));
   return targets.map((target, index): Finding => {
     const types = target.events;

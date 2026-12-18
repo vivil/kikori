@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>A swipe area and a slider inside components</title>
+<style>x-pad, x-slider { display: block; margin: 16px 0; }</style>
+</head>
+<body>
+<main>
+<h1>Components</h1>
+<x-pad id="pad"></x-pad>
+<x-slider id="slider"></x-slider>
+</main>
+<script>
+  // A swipe area that stops the browser's scrolling, inside an open shadow root.
+  customElements.define("x-pad", class extends HTMLElement {
+    constructor() {
+      super();
+      const root = this.attachShadow({ mode: "open" });
+      root.innerHTML = '<section><div class="pad" style="width: 300px; height: 100px; background: #ccc; touch-action: none">Swipe</div><button type="button">Next</button></section>';
+      const pad = root.querySelector(".pad");
+      pad.addEventListener("pointerdown", () => {});
+      pad.addEventListener("pointermove", () => {});
+    }
+  });
+  // A slider whose thumb follows the pointer while it is held down, with buttons beside it, inside an open shadow root.
+  customElements.define("x-slider", class extends HTMLElement {
+    constructor() {
+      super();
+      const root = this.attachShadow({ mode: "open" });
+      root.innerHTML = '<div class="wrap"><div class="track" style="position: relative; width: 400px; height: 40px; background: #eee"><div class="thumb" style="position: absolute; left: 0; top: 0; width: 40px; height: 40px; background: #333"></div></div><button type="button" class="less">Less</button><button type="button" class="more">More</button></div>';
+      const t = root.querySelector(".thumb");
+      let drag = false, ox = 0;
+      t.addEventListener("pointerdown", (e) => { drag = true; ox = e.clientX - t.offsetLeft; t.setPointerCapture(e.pointerId); });
+      t.addEventListener("pointermove", (e) => { if (drag) t.style.left = Math.max(0, Math.min(360, e.clientX - ox)) + "px"; });
+      t.addEventListener("pointerup", () => { drag = false; });
+    }
+  });
+</script>
+</body>
+</html>

@@ -802,6 +802,8 @@ export async function checkKeyboardFocus(options: FocusOptions): Promise<CheckRe
         findings.push(...pointerOnly.findings);
         notes.push(...pointerOnly.notes);
       }
+      const coverage = pointerSearchCoverage(roleless, pointerOnly);
+      notes.push(...coverage.notes);
 
       reportMoves();
       return {
@@ -810,7 +812,7 @@ export async function checkKeyboardFocus(options: FocusOptions): Promise<CheckRe
         viewport,
         summary: summarize(findings),
         findings,
-        checked: ["2.1.1", "2.1.2", "2.4.3", "2.4.7", "2.4.11", "2.4.12", "2.4.13", "3.2.1"],
+        checked: [...(coverage.keyboardChecked ? ["2.1.1"] : []), "2.1.2", "2.4.3", "2.4.7", "2.4.11", "2.4.12", "2.4.13", "3.2.1"],
         ...(gaps.length > 0 ? { unexamined: gaps } : {}),
         data: {
           completedCycle: completed,
@@ -2637,4 +2639,38 @@ function collectStatic(clickSelectors: string[]): StaticReport {
     .map(kikori.describe);
 
   return { positiveTabindex, unreachableRoles, clickOnly };
+}
+
+/**
+ * 役割のない部品 (F59) と、ポインタ専用の処理しか持たない部品 (F54) を探した結果から、2.1.1 を確かめたと言えるかと、補足を決める。
+ * 探す途中で失敗したときは、黙って何もなかったことにせず、補足に書く。
+ * F54 の部品を探せなかったか、イベントの処理を読めなかった (complete が false) ときは、キーボードで操作できない部品が残りうるので、
+ * 2.1.1 を確かめたことにしない。F59 は 4.1.2 の失敗例で、この検査は 4.1.2 を確かめたとは言わないので、補足だけを書く。
+ */
+export function pointerSearchCoverage(roleless: object | null, pointerOnly: { complete: boolean } | null): { keyboardChecked: boolean; notes: string[] } {
+  const notes: string[] = [];
+  if (roleless === null) {
+    notes.push(
+      tr(
+        "4.1.2 (F59): 役割のない部品を探す途中で失敗したため、tabindex と操作の処理だけで作った部品は探していません。",
+        "4.1.2 (F59): Looking for controls without a role failed, so controls built only from tabindex and handlers were not looked for.",
+      ),
+    );
+  }
+  if (pointerOnly === null) {
+    notes.push(
+      tr(
+        "2.1.1 (F54): ポインタ専用の処理しか持たない部品を探す途中で失敗したため、探していません。そのため、2.1.1 は確かめたことにしていません。",
+        "2.1.1 (F54): Looking for controls with only pointer handlers failed, so they were not looked for. So 2.1.1 is not counted as checked.",
+      ),
+    );
+  } else if (!pointerOnly.complete) {
+    notes.push(
+      tr(
+        "2.1.1 (F54): ポインタ専用の処理しか持たない部品を探し切れなかったため、2.1.1 は確かめたことにしていません。",
+        "2.1.1 (F54): Controls with only pointer handlers could not all be looked for, so 2.1.1 is not counted as checked.",
+      ),
+    );
+  }
+  return { keyboardChecked: pointerOnly?.complete === true, notes };
 }
