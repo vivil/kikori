@@ -80,7 +80,7 @@ interface StaticReport {
    * focusable-ancestor: Tab で届く祖先の中にある。negative-tabindex: tabindex が負で、Tab では届かない。
    * owner-not-tabbable: aria-activedescendant で項目を示す入れ物の中にあるが、その入れ物に Tab では届かない。
    */
-  unreachableRoles: (ElementInfo & { doubt?: "focusable-ancestor" | "negative-tabindex" | "owner-not-tabbable"; ancestor?: string })[];
+  unreachableRoles: (ElementInfo & { doubt?: "focusable-ancestor" | "focusable-descendant" | "negative-tabindex" | "owner-not-tabbable"; ancestor?: string; descendant?: string })[];
   clickOnly: ElementInfo[];
 }
 
@@ -701,6 +701,19 @@ export async function checkKeyboardFocus(options: FocusOptions): Promise<CheckRe
               `Has role="${info.role}" and cannot take focus itself. The container that points to it with aria-activedescendant (${info.ancestor ?? "unknown"}) can take focus, but the Tab key does not reach it. Check that the container can be reached with the keyboard alone and that this control can be operated from there.`,
             ),
             details: { text: info.text, doubt: info.doubt, ...(info.ancestor ? { ancestor: info.ancestor } : {}) },
+          });
+          continue;
+        }
+        if (info.doubt === "focusable-descendant") {
+          findings.push({
+            sc: SC.keyboard,
+            severity: "review",
+            selector: info.selector,
+            message: tr(
+              `role="${info.role}" が付いていて、この要素には Tab キーで届きませんが、中にある部品 (${info.descendant ?? "不明"}) には届きます。中の部品にフォーカスした状態で、この部品をキーボードだけで操作できるか確認してください。`,
+              `Has role="${info.role}" and the Tab key does not reach it, but it does reach a control inside it (${info.descendant ?? "unknown"}). Check that this control can be operated with the keyboard alone while the inner control has focus.`,
+            ),
+            details: { text: info.text, doubt: info.doubt, ...(info.descendant ? { descendant: info.descendant } : {}) },
           });
           continue;
         }
@@ -2496,10 +2509,33 @@ function collectStatic(clickSelectors: string[]): StaticReport {
   const candidates = Array.from(document.querySelectorAll(STANDALONE_ROLES.map((r) => `[role="${r}"]`).join(",")))
     // roving tabindex の項目として認めるのは、負の tabindex が付いたものだけ。tabindex のない項目は、スクリプトからもフォーカスできない。
     .filter((el) => usable(el) && !tabbable(el) && !(focusable(el) && inManagedGroup(el)));
+  /** el の子孫のうち、Tab キーで届き、使える最初の要素。開いた Shadow DOM の中も探す。 */
+  const tabbableInside = (el: Element): Element | null => {
+    const roots: (Element | ShadowRoot)[] = [el];
+    if (el.shadowRoot) roots.push(el.shadowRoot);
+    for (let i = 0; i < roots.length; i++) {
+      for (const node of roots[i]!.querySelectorAll("*")) {
+        if (node.shadowRoot) roots.push(node.shadowRoot);
+        if (node.matches(`[tabindex], ${NATIVE}`) && !node.matches(":disabled") && tabbable(node) && usable(node)) return node;
+      }
+    }
+    return null;
+  };
+  /** 文字を入力する欄か。WAI-ARIA 1.1 の combobox は、中のこの欄がフォーカスを受ける。 */
+  const TEXT_ENTRY = 'input:not([type]), input[type="text" i], input[type="search" i], input[type="email" i], input[type="tel" i], input[type="url" i], [role="textbox"], [role="searchbox"]';
   const unreachableRoles: StaticReport["unreachableRoles"] = [];
   for (const el of candidates) {
     const managing = owners.filter((owner) => managedBy(owner, el));
     if (managing.some(tabbable)) continue;
+    // 役割を付けた外枠の中に、Tab キーで届く部品がある。キーボードのフォーカスは中の部品が受ける作りで、外枠に届かなくてもよい。
+    // WAI-ARIA 1.1 の combobox は、外枠が combobox の役割を持ち、中のテキストボックスがフォーカスを受ける形と定めていたので、報告しない。
+    // それ以外 (label に付けた switch など) は、中の部品で外枠の部品を操作できるかが分からないので、要確認にする。
+    const inner = tabbableInside(el);
+    if (inner) {
+      if (el.getAttribute("role") === "combobox" && inner.matches(TEXT_ENTRY)) continue;
+      unreachableRoles.push({ ...kikori.describe(el), doubt: "focusable-descendant", descendant: kikori.selector(inner) });
+      continue;
+    }
     // フォーカスはできても Tab で届かない入れ物の中の項目。入れ物にスクリプトがフォーカスを移すのかどうかは、分からない。
     if (managing.length > 0) {
       unreachableRoles.push({ ...kikori.describe(el), doubt: "owner-not-tabbable", ancestor: kikori.selector(managing[0]!) });

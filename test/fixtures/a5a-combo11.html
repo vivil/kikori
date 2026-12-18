@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>ARIA 1.1 combobox and a wrapped switch</title>
+<style>input:focus { outline: 3px solid #000; }</style>
+</head>
+<body>
+<!-- The WAI-ARIA 1.1 combobox: the combobox role sits on a wrapper, and focus goes to the text box inside it. -->
+<label for="city">City</label>
+<div id="combo" role="combobox" aria-expanded="false" aria-owns="cities" aria-haspopup="listbox">
+  <input id="city" type="text" aria-autocomplete="list" aria-controls="cities">
+</div>
+<ul id="cities" role="listbox" hidden><li role="option">Tokyo</li></ul>
+<!-- A switch role on a label that wraps a native checkbox. The checkbox takes focus and works with Space. -->
+<p><label id="dark" role="switch" aria-checked="false" style="display: inline-block; padding: 4px;"><input type="checkbox"> Dark mode</label></p>
+<!-- A real failure on the same page: a button role on a span with no way to reach it with the keyboard. -->
+<p><span id="fake" role="button">Send</span></p>
+</body>
+</html>

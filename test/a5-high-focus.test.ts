@@ -59,3 +59,18 @@ test("H-01: 同じ Shadow DOM の中で本当に覆う要素は、これまで�
     ["Inner 1"],
   );
 });
+
+test("H-08: 中の入力欄でキーボード操作できる、役割付きの外枠を 2.1.1 の不適合にしない", async () => {
+  const result = await checkKeyboardFocus({ url: fixture("a5a-combo11.html") });
+  const keyboard = result.findings.filter((f) => f.sc.id === "2.1.1");
+  const at = (selector: string) => keyboard.find((f) => f.selector === selector);
+  // ARIA 1.1 の combobox。フォーカスは中のテキストボックスが受ける作りなので、報告しない。
+  assert.equal(at("#combo"), undefined);
+  // label に付けた switch。中のチェックボックスで操作できるが、外枠の状態が連動するかは分からないので、要確認にする。
+  assert.equal(at("#dark")?.severity, "review");
+  assert.equal(at("#dark")?.details?.doubt, "focusable-descendant");
+  assert.equal(at("#dark")?.details?.descendant, "#dark > input");
+  // 届かない本物の不適合は、そのまま残す。
+  assert.equal(at("#fake")?.severity, "fail");
+  assert.equal(keyboard.length, 2);
+});
