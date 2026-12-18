@@ -570,7 +570,8 @@ function prepareFlashes({ limit, maxCycleMs }: { limit: number; maxCycleMs: numb
 function locateFlash({ index, wide }: { index: number; wide: boolean }): Rect | null {
   const el = window.__kikoriFlash?.groups[index]?.element;
   if (!el) return null;
-  el.scrollIntoView({ block: "center", inline: "center" });
+  // scroll-behavior: smooth に従うと、画面の中に着く前に測ってしまう。instant は CSS の smooth を上書きする。
+  el.scrollIntoView({ block: "center", inline: "center", behavior: "instant" });
   if (wide) return { x: 0, y: 0, width: window.innerWidth, height: window.innerHeight };
   const own = el.getBoundingClientRect();
   const box = { left: own.left, top: own.top, right: own.right, bottom: own.bottom };
@@ -959,7 +960,7 @@ export function analyseSamples(samples: FlashSample[], scale = 1): Omit<SampledF
  */
 export async function sampleFlashes(page: Page): Promise<SampledFlash | null> {
   const viewport = await page.evaluate(() => {
-    window.scrollTo(0, 0);
+    window.scrollTo({ left: 0, top: 0, behavior: "instant" });
     return { width: window.innerWidth, height: window.innerHeight };
   });
   const cdp: CDPSession = await page.context().newCDPSession(page);
