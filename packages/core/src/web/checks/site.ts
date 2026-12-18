@@ -461,7 +461,8 @@ function collectSnapshot(): Omit<PageSnapshot, "url"> {
   const SKIP_EXTENSIONS = /\.(pdf|zip|png|jpe?g|gif|svg|webp|mp4|mp3|csv|xlsx?|docx?|pptx?)$/i;
 
   const nameOf = (a: HTMLAnchorElement): string => {
-    const label = a.getAttribute("aria-label") ?? a.innerText ?? "";
+    // 空や空白だけの aria-label は、名前にならない (accname 1.2)。そのときは中の文字を使う。
+    const label = a.getAttribute("aria-label")?.trim() || a.innerText || "";
     const alt = a.querySelector("img[alt]")?.getAttribute("alt") ?? "";
     return (label.trim() || alt).replace(/\s+/g, " ").trim();
   };
@@ -521,7 +522,11 @@ function collectSnapshot(): Omit<PageSnapshot, "url"> {
     return key === "off" || key === "on" ? "" : key;
   };
 
-  const HELP = /ヘルプ|お問い?合わ?せ|サポート|よくある(ご)?質問|help|support|contact|faq|^tel:|^mailto:/i;
+  // ヘルプや問い合わせへの案内を示す語 (Understanding 3.2.6 の、人への連絡先、連絡の手段、自分で解決する手段)。
+  // 英語は語として見る。helpers、helpful、supporters のように、語の一部に含まれるだけのものは数えない。
+  // 語の区切りは英字以外とする。\b では、contact_us の「_」が語の一部になり、区切りにならないため。
+  // 日本語は「お」のない「問合せ先」なども数える。ヘルパーやサポーターは、ヘルプやサポートとは別の語なので当たらない。
+  const HELP = /ヘルプ|問い?合わ?せ|サポート|よくある(ご)?質問|(^|[^a-z])(help(\s?desk|\s?cent(er|re))?|support|contact(\s?us)?|faqs?)(?![a-z])|^tel:|^mailto:/i;
   const breadcrumb = navElements.some((nav) => /パンくず|breadcrumb/i.test(`${nav.getAttribute("aria-label") ?? ""} ${nav.className}`));
   return {
     title: document.title.trim(),
