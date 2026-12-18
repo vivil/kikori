@@ -53,35 +53,58 @@ declare global {
 }
 
 export function installHelpers(): void {
+  /**
+   * 要素を指すセレクタ。shadow root の中の要素は、ホストを指すセレクタから順に、木ごとのセレクタを " >> " でつなぐ
+   * (Playwright の locator が読める形)。木ごとのセレクタは、その木 (文書か shadow root) の中で解決する。
+   * こうしないと、shadow root からの相対の道筋が、light DOM の別の要素に当たってしまう。
+   * " >> " を含むセレクタは CSS として正しくないので、document.querySelector に渡すと例外になり、light DOM の要素には当たらない。
+   */
   const selector = (el: Element): string => {
-    const uniqueId = (e: Element): string | null => {
-      if (!e.id) return null;
-      const sel = `#${CSS.escape(e.id)}`;
-      try {
-        return document.querySelectorAll(sel).length === 1 ? sel : null;
-      } catch {
-        return null;
+    /** ひとつの木の中での道筋。scope は、その木の根 (文書か shadow root)。 */
+    const within = (start: Element, scope: Document | ShadowRoot): string => {
+      const uniqueId = (e: Element): string | null => {
+        if (!e.id) return null;
+        const sel = `#${CSS.escape(e.id)}`;
+        try {
+          return scope.querySelectorAll(sel).length === 1 ? sel : null;
+        } catch {
+          return null;
+        }
+      };
+      const parts: string[] = [];
+      let cur: Element | null = start;
+      while (cur && cur !== document.documentElement) {
+        const id = uniqueId(cur);
+        if (id) {
+          parts.unshift(id);
+          return parts.join(" > ");
+        }
+        let part = cur.tagName.toLowerCase();
+        const parent: Element | null = cur.parentElement;
+        // shadow root の直下の要素は、親が要素ではないので、shadow root の子どうしで数える。
+        const siblings = parent ? parent.children : cur.parentNode === scope && scope !== document ? scope.children : null;
+        if (siblings) {
+          const tagName = cur.tagName;
+          const same = Array.from(siblings).filter((c) => c.tagName === tagName);
+          if (same.length > 1) part += `:nth-of-type(${same.indexOf(cur) + 1})`;
+        }
+        parts.unshift(part);
+        cur = parent;
       }
+      return parts.length > 0 ? parts.join(" > ") : "html";
     };
-    const parts: string[] = [];
-    let cur: Element | null = el;
-    while (cur && cur !== document.documentElement) {
-      const id = uniqueId(cur);
-      if (id) {
-        parts.unshift(id);
-        return parts.join(" > ");
+    const segments: string[] = [];
+    let cur: Element = el;
+    for (;;) {
+      const root = cur.getRootNode();
+      if (!(root instanceof ShadowRoot)) {
+        segments.unshift(within(cur, document));
+        break;
       }
-      let part = cur.tagName.toLowerCase();
-      const parent: Element | null = cur.parentElement;
-      if (parent) {
-        const tagName = cur.tagName;
-        const same = Array.from(parent.children).filter((c) => c.tagName === tagName);
-        if (same.length > 1) part += `:nth-of-type(${same.indexOf(cur) + 1})`;
-      }
-      parts.unshift(part);
-      cur = parent;
+      segments.unshift(within(cur, root));
+      cur = root.host;
     }
-    return parts.length > 0 ? parts.join(" > ") : "html";
+    return segments.join(" >> ");
   };
 
   const isVisible = (el: Element): boolean => {

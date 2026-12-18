@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Listener inside a same-origin frame</title>
+</head>
+<body>
+<span role="button" tabindex="0" id="pointer-only">Press</span>
+<div tabindex="0" id="no-role">Open</div>
+<iframe title="Editor" srcdoc="<div tabindex=0 id=x>In the frame</div><script>document.getElementById('x').addEventListener('click', () => {})</script>"></iframe>
+<script>
+document.getElementById("pointer-only").addEventListener("pointerdown", () => {});
+document.getElementById("no-role").addEventListener("click", () => {});
+</script>
+</body>
+</html>

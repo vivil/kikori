@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Handlers inside shadow roots</title>
+</head>
+<body>
+<div id="host1"></div>
+<div><div tabindex="0" id="light-div">Light text with no handler</div></div>
+<p><span role="button" tabindex="0" id="light-span">Light button with no handler</span></p>
+<div id="host2"></div>
+<p>The id twin also exists inside the third shadow root: <span id="twin" role="button" tabindex="0">Light twin with no handler</span></p>
+<div id="host3"></div>
+<div id="host4"></div>
+<div id="host5"></div>
+<div id="host6"></div>
+<script>
+const one = document.getElementById("host1").attachShadow({ mode: "open" });
+one.innerHTML = '<div><div tabindex="0" role="button">Shadow button</div></div>';
+one.querySelector("[role=button]").addEventListener("click", () => {});
+const two = document.getElementById("host2").attachShadow({ mode: "open" });
+two.innerHTML = '<span role="button" tabindex="0">Shadow pointer button</span>';
+two.querySelector("span").addEventListener("pointerdown", () => {});
+const three = document.getElementById("host3").attachShadow({ mode: "open" });
+three.innerHTML = '<span role="button" tabindex="0" id="twin">Shadow twin</span>';
+three.querySelector("span").addEventListener("mousedown", () => {});
+// Two spans at the top of the shadow root: the second one has the handler.
+const four = document.getElementById("host4").attachShadow({ mode: "open" });
+four.innerHTML = '<span>Label</span><span role="button" tabindex="0">Second</span>';
+four.querySelectorAll("span")[1].addEventListener("pointerup", () => {});
+// A shadow root inside a shadow root.
+const five = document.getElementById("host5").attachShadow({ mode: "open" });
+five.innerHTML = "<div></div>";
+const inner = five.querySelector("div").attachShadow({ mode: "open" });
+inner.innerHTML = '<span role="button" tabindex="0">Nested</span>';
+inner.querySelector("span").addEventListener("pointerdown", () => {});
+// A closed shadow root, which cannot be reached from the page.
+const six = document.getElementById("host6").attachShadow({ mode: "closed" });
+six.innerHTML = '<span role="button" tabindex="0">Closed</span>';
+six.querySelector("span").addEventListener("pointerdown", () => {});
+</script>
+</body>
+</html>

@@ -15,6 +15,10 @@ export interface ListenerReport {
   resolved: boolean;
   /** 処理が多すぎて、すべては読まなかったか。true なら、listeners にない処理もある。 */
   truncated: boolean;
+  /** iframe の中の文書の要素に付いた処理の数。主文書の要素ではないので、listeners に入れていない。 */
+  inFrames: number;
+  /** 付いている要素を読めなかった処理の数。listeners に入れていない。 */
+  unread: number;
 }
 
 /**
@@ -35,6 +39,8 @@ export async function collectListeners(page: Page, types: string[]): Promise<Lis
   const listeners: ListenerSummary[] = [];
   let delegated = false;
   let truncated = false;
+  let inFrames = 0;
+  let unread = 0;
 
   const cdp: CDPSession = await page.context().newCDPSession(page);
   try {
@@ -51,25 +57,40 @@ export async function collectListeners(page: Page, types: string[]): Promise<Lis
       for (const listener of usable.slice(0, MAX_LISTENERS)) {
         let selector: string = fallback;
         if (listener.backendNodeId) {
-          const { object } = await cdp.send("DOM.resolveNode", { backendNodeId: listener.backendNodeId });
-          if (object.objectId) {
-            const described = await cdp.send("Runtime.callFunctionOn", {
-              objectId: object.objectId,
-              returnByValue: true,
-              functionDeclaration: `function () {
-                if (this.nodeType !== 1) return { selector: "document", root: false };
-                const root = Object.keys(this).some((k) => k.startsWith("__reactContainer$")) || "_reactRootContainer" in this;
-                return { selector: window.__kikori.selector(this), root };
-              }`,
-            });
-            const value = described.result.value as { selector: string; root: boolean };
-            if (value.root) {
-              // React の根の要素は全種類のイベントを受けるので、ここからは何も分からない。
-              delegated = true;
-              continue;
-            }
-            selector = value.selector;
+          // pierce を付けると、同じオリジンの iframe の中の要素の処理も返る。関数はその要素の文書 (iframe の window) で動き、
+          // そこには window.__kikori がない。iframe の中の要素は主文書の要素ではないので、数えるだけにして飛ばす。
+          const described = await cdp
+            .send("DOM.resolveNode", { backendNodeId: listener.backendNodeId })
+            .then(({ object }) =>
+              object.objectId
+                ? cdp.send("Runtime.callFunctionOn", {
+                    objectId: object.objectId,
+                    returnByValue: true,
+                    functionDeclaration: `function () {
+                      if (window !== window.top) return { frame: true };
+                      if (this.nodeType !== 1) return { selector: "document", root: false };
+                      const root = Object.keys(this).some((k) => k.startsWith("__reactContainer$")) || "_reactRootContainer" in this;
+                      return { selector: window.__kikori.selector(this), root };
+                    }`,
+                  })
+                : null,
+            )
+            .catch(() => null);
+          const value = (described && !described.exceptionDetails ? described.result.value : undefined) as { selector?: string; root?: boolean; frame?: boolean } | undefined;
+          if (value?.frame) {
+            inFrames++;
+            continue;
           }
+          if (typeof value?.selector !== "string") {
+            unread++;
+            continue;
+          }
+          if (value.root) {
+            // React の根の要素は全種類のイベントを受けるので、ここからは何も分からない。
+            delegated = true;
+            continue;
+          }
+          selector = value.selector;
         }
         listeners.push({ type: listener.type, selector });
       }
@@ -98,7 +119,7 @@ export async function collectListeners(page: Page, types: string[]): Promise<Lis
     return { found, sawProps };
   }, types);
 
-  return { listeners: [...listeners, ...react.found], delegated, resolved: react.sawProps, truncated };
+  return { listeners: [...listeners, ...react.found], delegated, resolved: react.sawProps, truncated, inFrames, unread };
 }
 
 export interface ListenerTypes {
