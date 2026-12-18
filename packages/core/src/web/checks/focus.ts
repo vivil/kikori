@@ -127,7 +127,8 @@ export async function checkKeyboardFocus(options: FocusOptions): Promise<CheckRe
     const notRepeated = new Set<string>();
     const startUrl = withoutHash(page.url());
     // フォーカスの処理でページが別の文書へ移ると、移った先では検査を続けられない。移動は止めて、あとで指摘にする。
-    const hold = await holdNavigations(page);
+    // キーを押すとページのスクリプトがサーバーへ書き込むことがあるので、ほかの操作の検査と同じく、GET 以外の要求も止める。
+    const hold = await holdNavigations(page, { blockWrites: true });
     // Tab、Esc、矢印などのキーを押す。ページがキー入力を WebSocket でサーバーへ送る作りなら、押したキーが外へ届く。先に閉じておく。
     await closeWebSockets(page);
     const reportedMoves = new Set<string>();

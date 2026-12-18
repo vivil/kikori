@@ -27,15 +27,13 @@ import { configNotices, isExperimental, type Experimental } from "./settings.js"
  * ツールの注記 (MCP の tool annotations)。どのツールも、利用者が許可したホストのページを開くので openWorldHint は true。
  * readOnlyHint は、相手のページやサーバーを変えうるかで決める。ページを読み込んで調べるだけのツールは true。
  * キーを押す、部品を押す、フォームを送るなど、ページを操作するツールは false にする。ページのスクリプトが、操作を受けて通信することがあるため。
- * そのうち、操作する間に GET 以外の要求を止めるツールは destructiveHint を false にする。止めないツールは true のままにする。
+ * ページを操作するツールは、どれも操作する間に GET 以外の要求を止めるので、destructiveHint は false にする。
  * 記録 (--keep-record) は、利用者が起動時に決めたフォルダへ kikori の出力を書くだけなので、注記には含めない。
  */
 const READS = { readOnlyHint: true, openWorldHint: true } as const;
 /** ページを操作するが、操作する間は GET 以外の要求を止める (フォームの検査は、要求をすべて止める)。 */
 const OPERATES_WITHOUT_WRITES = { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true } as const;
-/** ページを操作し、その間も通信を止めない。キーボードの検査と、それを含む監査。 */
-const OPERATES = { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true } as const;
-const ANNOTATIONS: Record<string, typeof READS | typeof OPERATES_WITHOUT_WRITES | typeof OPERATES> = {
+const ANNOTATIONS: Record<string, typeof READS | typeof OPERATES_WITHOUT_WRITES> = {
   check_reflow: READS,
   check_text_spacing: READS,
   check_axe: READS,
@@ -50,10 +48,10 @@ const ANNOTATIONS: Record<string, typeof READS | typeof OPERATES_WITHOUT_WRITES 
   check_states: OPERATES_WITHOUT_WRITES,
   check_extra_reviews: OPERATES_WITHOUT_WRITES,
   collect_evidence: OPERATES_WITHOUT_WRITES,
-  check_keyboard_focus: OPERATES,
-  audit_page: OPERATES,
-  audit_site: OPERATES,
-  audit_urls: OPERATES,
+  check_keyboard_focus: OPERATES_WITHOUT_WRITES,
+  audit_page: OPERATES_WITHOUT_WRITES,
+  audit_site: OPERATES_WITHOUT_WRITES,
+  audit_urls: OPERATES_WITHOUT_WRITES,
 };
 
 /** URL の入力の長さの上限。ブラウザはもっと長い URL も扱えるが、多くのサーバーが受け付ける長さに合わせる。 */

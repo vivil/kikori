@@ -140,7 +140,7 @@ test("5: audit_urls の入力は 20 件まで。文字列の入力には長さ�
   await assert.rejects(auditUrls({ urls: Array.from({ length: 21 }, (_, i) => `${first}/lo4-page-${i}.html`) }), /20/);
 });
 
-test("6: ページを操作する検査は readOnlyHint を false にし、読み込んで調べるだけの検査は true のまま", async () => {
+test("6: ページを操作する検査は readOnlyHint を false、destructiveHint を false にし、読み込んで調べるだけの検査は readOnlyHint を true のまま", async () => {
   const tools = await listTools();
   const hints = Object.fromEntries(tools.map((tool) => [tool.name, tool.annotations ?? {}]));
   const operating = ["check_keyboard_focus", "check_interaction", "check_form_errors", "check_states", "check_extra_reviews", "collect_evidence", "audit_page", "audit_site", "audit_urls"];
@@ -149,16 +149,13 @@ test("6: ページを操作する検査は readOnlyHint を false にし、読�
   for (const name of operating) {
     assert.equal(hints[name]!.readOnlyHint, false, name);
     assert.equal(hints[name]!.openWorldHint, true, name);
-    assert.equal(typeof hints[name]!.destructiveHint, "boolean", name);
+    // どのツールも、ページを操作する間は GET 以外の要求を止めるので、サーバー側を変えない。
+    assert.equal(hints[name]!.destructiveHint, false, name);
   }
   for (const name of reading) {
     assert.equal(hints[name]!.readOnlyHint, true, name);
     assert.equal(hints[name]!.openWorldHint, true, name);
   }
-  // 要求をすべて止めてフォームを送る検査は、サーバー側を変えない。
-  assert.equal(hints.check_form_errors!.destructiveHint, false);
-  // キーを押す間に通信を止めない検査は、壊さないとは言えない。
-  assert.equal(hints.check_keyboard_focus!.destructiveHint, true);
 });
 
 test("7: ブラウザの起動が止まっても、時間の上限で打ち切る", async () => {
