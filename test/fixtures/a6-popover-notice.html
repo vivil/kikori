@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>Popover notice</title>
+</head>
+<body>
+<h1>申し込み</h1>
+<p>入力した内容は、しばらく操作しないと消えます。</p>
+<div id="notice" popover="manual">あと 5 分でセッションの有効期限が切れます。</div>
+<script>
+  setTimeout(() => document.getElementById("notice").showPopover(), 1000);
+</script>
+</body>
+</html>

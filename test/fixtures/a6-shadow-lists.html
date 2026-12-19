@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>Shadow lists</title>
+</head>
+<body>
+<h1>注文</h1>
+<x-cart></x-cart>
+<script>
+  customElements.define("x-cart", class extends HTMLElement {
+    constructor() {
+      super();
+      const root = this.attachShadow({ mode: "open" });
+      root.innerHTML =
+        '<form id="cart"><label>数量 <input id="qty" type="number" value="1"></label></form>' +
+        '<div id="saved" role="status">かごに入れました。</div>' +
+        '<div id="volume" role="slider" tabindex="0" aria-valuenow="5" aria-valuemin="0" aria-valuemax="10" aria-label="音量">5</div>';
+    }
+  });
+</script>
+</body>
+</html>

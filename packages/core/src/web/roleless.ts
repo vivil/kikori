@@ -215,7 +215,7 @@ function rolelessIn({ selectors, clicks, roots }: { selectors: string[]; clicks:
     const el = find(selector);
     if (el) clickable.add(el);
   }
-  const scopes = roots ? roots.map((r) => document.querySelector(r)).filter((r): r is Element => r !== null) : null;
+  const scopes = roots ? roots.map((r) => find(r)).filter((r): r is Element => r !== null) : null;
   // 処理をまとめて親で受ける作り (イベントの委譲) もある。すぐ外側 (3 階層まで) の要素が処理を持てば、要確認として拾う。
   // ページ全体を包む要素の処理は、何にでも当てはまってしまうので数えない。
   const WRAPPERS = new Set(["BODY", "HTML", "MAIN", "HEADER", "FOOTER", "ARTICLE", "SECTION", "FORM"]);

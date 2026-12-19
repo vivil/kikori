@@ -354,7 +354,8 @@ async function pressSwitches(page: Page, roots: string[]): Promise<SwitchReport[
     const found: SwitchLook[] = [];
     const seen = new Set<Element>();
     for (const selector of input.roots) {
-      const root = document.querySelector(selector);
+      // 開いた内容が shadow root の中にあると、セレクタは " >> " で木をつなぐ。document.querySelector では例外になる。
+      const root = kikori.find(selector);
       if (!root) continue;
       for (const el of root.querySelectorAll(SWITCH)) {
         if (seen.has(el) || !kikori.isVisible(el)) continue;

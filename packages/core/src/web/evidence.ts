@@ -1601,7 +1601,7 @@ function collectRaw(language: "ja" | "en") {
     return parts.join("");
   };
   const CELL_CAP = 40;
-  const layoutTables = Array.from(document.body.querySelectorAll<HTMLTableElement>("table"))
+  const layoutTables = kikori.queryAll<HTMLTableElement>("table", document.body ?? document.documentElement)
     .filter((table) => isLayoutTable(table) && kikori.isVisible(table) && !(table.parentElement?.closest("table") && isLayoutTable(table.parentElement.closest("table")!)))
     .map((table) => {
       const cells = Array.from(table.querySelectorAll<HTMLTableCellElement>("td"))
@@ -2138,11 +2138,12 @@ function collectRaw(language: "ja" | "en") {
     labels,
     fields,
     fieldsTotal: allFields.length,
-    iconCount: document.querySelectorAll("svg, i[class*='icon'], [class*='icon'] > img").length,
-    media: Array.from(document.querySelectorAll("video, canvas, img[src$='.gif' i]")).slice(0, 20).map((el) => ({ selector: kikori.selector(el), tag: el.tagName.toLowerCase() })),
-    draggable: Array.from(document.querySelectorAll("[draggable='true'], input[type='range'], [role='slider']")).slice(0, 20).map((el) => kikori.selector(el)),
-    liveRegions: Array.from(document.querySelectorAll(LIVE)).slice(0, 20).map((el) => ({ selector: kikori.selector(el), role: el.getAttribute("role"), ariaLive: el.getAttribute("aria-live") })),
-    forms: Array.from(document.querySelectorAll("form")).slice(0, 10).map((form) => ({ selector: kikori.selector(form), fields: form.querySelectorAll("input, select, textarea").length })),
+    // 開いた shadow root の中も数える。document.querySelectorAll だけでは、部品の中の一覧が黙って欠ける。
+    iconCount: kikori.queryAll("svg, i[class*='icon'], [class*='icon'] > img").length,
+    media: kikori.queryAll("video, canvas, img[src$='.gif' i]").slice(0, 20).map((el) => ({ selector: kikori.selector(el), tag: el.tagName.toLowerCase() })),
+    draggable: kikori.queryAll("[draggable='true'], input[type='range'], [role='slider']").slice(0, 20).map((el) => kikori.selector(el)),
+    liveRegions: kikori.queryAll(LIVE).slice(0, 20).map((el) => ({ selector: kikori.selector(el), role: el.getAttribute("role"), ariaLive: el.getAttribute("aria-live") })),
+    forms: kikori.queryAll<HTMLFormElement>("form").slice(0, 10).map((form) => ({ selector: kikori.selector(form), fields: form.querySelectorAll("input, select, textarea").length })),
     title: document.title,
     pageLanguage: document.documentElement.getAttribute("lang"),
     textSample: clean(document.body.innerText, 400),

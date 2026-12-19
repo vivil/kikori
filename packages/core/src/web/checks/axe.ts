@@ -168,7 +168,14 @@ export async function runAxe(page: Page, options: { level: Level; wcag: WcagVers
         resultTypes: ["violations", "incomplete"],
       });
     },
-    { locale, tags, experimental: EXPERIMENTAL_RULES, include: options.include ?? null },
+    {
+      locale,
+      tags,
+      experimental: EXPERIMENTAL_RULES,
+      // kikori のセレクタは、shadow root をまたぐとき " >> " で木をつなぐ。axe は、shadow root の中を指すとき、木ごとのセレクタの配列を fromShadowDom で受け取る。
+      // 文字列のまま渡すと CSS のセレクタとして読めず、axe が例外を投げて、開いた内容を何も調べない。
+      include: options.include?.map((selector) => (selector.includes(" >> ") ? { fromShadowDom: selector.split(" >> ") } : selector)) ?? null,
+    },
   )) as AxeResults;
   return readAxeResults(results, level, version);
 }

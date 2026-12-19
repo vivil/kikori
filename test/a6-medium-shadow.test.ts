@@ -89,3 +89,31 @@ test("M-08: 祖先の class と shadow root で現れる時間制限の知らせ
   assert.ok(shadowEvents.some((event) => event.kind === "notice" && event.detail.includes("有効期限")), JSON.stringify(shadowEvents));
   assert.ok(byShadow.notes?.some((note) => note.includes("サーバー側")));
 });
+
+// 以下は、先行の直しを確かめ直したときに補ったテスト。
+
+test("M-05 (補い): 開いた shadow root の live region、操作部品、フォームを証拠の一覧に入れる", async () => {
+  const result = await collectEvidence({ url: fixture("a6-shadow-lists.html"), criteria: ["4.1.3", "2.5.1"], screenshot: false });
+  const status = result.items.find((item) => item.id === "4.1.3")?.evidence as { liveRegions?: { selector: string }[]; forms?: { selector: string }[] };
+  assert.ok(status.liveRegions?.some((region) => region.selector.includes("#saved")), JSON.stringify(status.liveRegions));
+  assert.ok(status.forms?.some((form) => form.selector.includes("#cart")), JSON.stringify(status.forms));
+  const dragging = result.items.find((item) => item.id === "2.5.1")?.evidence as { draggable?: string[] };
+  assert.ok(dragging.draggable?.some((selector) => selector.includes("#volume")), JSON.stringify(dragging.draggable));
+});
+
+test("M-05 (補い): shadow root の中で開いた内容にも axe と切り替えスイッチの確認をかける", async () => {
+  const result = await checkStates({ url: fixture("a6-shadow-revealed.html") });
+  const states = (result.data?.states as { name: string; outcome: string; switches?: unknown[] }[]) ?? [];
+  const opened = states.find((state) => state.name === "詳しい設定");
+  assert.equal(opened?.outcome, "opened", JSON.stringify(states));
+  // 開いた内容のセレクタは " >> " で木をつなぐ。document.querySelector に渡すと例外になり、黙って何も調べなかった。
+  assert.ok((opened?.switches?.length ?? 0) > 0, JSON.stringify(opened));
+  assert.ok(result.findings.some((f) => f.sc.id === "4.1.2" && f.selector.includes("#mail")), JSON.stringify(result.findings.map((f) => [f.sc.id, f.selector])));
+  assert.ok(result.findings.some((f) => f.sc.id === "1.1.1" && f.selector.includes("img")), JSON.stringify(result.findings.map((f) => [f.sc.id, f.selector])));
+});
+
+test("M-08 (補い): Popover API で現れた時間制限の知らせを記録する", async () => {
+  const result = await checkTimeLimits({ url: fixture("a6-popover-notice.html") });
+  const events = result.data?.events as { kind: string; detail: string }[];
+  assert.ok(events.some((event) => event.kind === "notice" && event.detail.includes("有効期限")), JSON.stringify(events));
+});
