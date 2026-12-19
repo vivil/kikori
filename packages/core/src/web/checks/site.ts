@@ -8,6 +8,8 @@ import { SC, summarize, type CheckResult, type Finding } from "../../types.js";
 import { CORE_VERSION } from "../../version.js";
 import { sharedTitles } from "../titles.js";
 import { resolveJudgments } from "../evidence.js";
+import { safeToOpen } from "../riskyLinks.js";
+import { isDisallowed, readRobots } from "../siteScope.js";
 
 export interface SiteOptions {
   /** 起点のページ。urls を省いたときは、ここから同じサイト内のリンクをたどる。 */
@@ -69,6 +71,13 @@ export interface PageSnapshot {
   helpLinks: string[];
   /** 入力欄を見分ける手がかり (autocomplete の値か name)。パスワードと検索は含めない。 */
   formFields: string[];
+  /**
+   * 入力欄の数 (パスワード、チェックボックス、ラジオボタンも含む。検索の欄も含む)。手がかりがなくても数える。
+   * 3.3.7 の該当なしは、手がかりの有無ではなく、入力欄の有無で決める。古い形の値にはないことがある。
+   */
+  inputCount?: number;
+  /** 手がかり (autocomplete の値か name) のない入力欄の数。パスワードと検索は含めない。ほかのページの欄と比べられない。 */
+  unkeyedFields?: number;
   /** 検索の欄。key は formFields と同じ手がかり。value は読み取った時点の値。 */
   searchFields: SearchField[];
   /** ページにあるフォームの数。kikori は送信しない。 */
@@ -85,7 +94,13 @@ export interface SearchField {
 export interface UnvisitedLink {
   url: string;
   /** max_pages は上限で外したページ。not_on_start_page は起点のページにないリンク。 */
-  reason: "max_pages" | "not_on_start_page";
+  /**
+   * - max_pages: 上限 (maxPages) に達した
+   * - not_on_start_page: 起点のページにないリンク
+   * - unsafe: ログアウト、削除、購入などの操作を思わせる URL なので開かなかった
+   * - robots: robots.txt が拒んでいるので開かなかった
+   */
+  reason: "max_pages" | "not_on_start_page" | "unsafe" | "robots";
 }
 
 export interface CrawlReport {
@@ -183,6 +198,28 @@ async function auditSiteWithin(options: SiteOptions): Promise<SiteResult> {
   } else {
     targets = unique(first.internalLinks).filter((u) => u !== first.url);
   }
+  // 起点のページのリンクをたどるときは、開くだけで操作になりかねない URL (ログアウト、削除、カートに入れるなど) と、robots.txt が拒む URL を開かない。
+  // collect_evidence が行き先を開くかどうかと同じ語で決める。開かなかった URL は、理由を付けて crawl.unvisited に挙げる。
+  const refused: UnvisitedLink[] = [];
+  if (followsLinks && targets.length > 0) {
+    const robots = await readRobots(new URL(first.landedAt ?? first.url)).catch(() => null);
+    targets = targets.filter((url) => {
+      if (!safeToOpen(url)) refused.push({ url, reason: "unsafe" });
+      else if (robots && isDisallowed(robots, url)) refused.push({ url, reason: "robots" });
+      else return true;
+      return false;
+    });
+    if (refused.length > 0) {
+      const unsafe = refused.filter((each) => each.reason === "unsafe").length;
+      const disallowed = refused.length - unsafe;
+      notes.push(
+        tr(
+          `起点のページのリンクのうち、ログアウトや削除などの操作を思わせる ${unsafe} 件と、robots.txt が拒む ${disallowed} 件は、開いていません。一覧は crawl.unvisited にあります。検査するには urls で指定してください。`,
+          `Of the links on the start page, ${unsafe} that suggest an action such as logging out or deleting, and ${disallowed} that robots.txt disallows, were not opened. They are listed in crawl.unvisited. List them in urls to audit them.`,
+        ),
+      );
+    }
+  }
   if (targets.length > maxPages - 1) {
     dropped = targets.slice(maxPages - 1);
     notes.push(
@@ -221,8 +258,8 @@ async function auditSiteWithin(options: SiteOptions): Promise<SiteResult> {
     );
   }
 
-  const crawl = reportCrawl({ snapshots, requested: [first.url, ...targets], dropped, maxPages, followsLinks });
-  const deeper = crawl.unvisitedCount - dropped.length;
+  const crawl = reportCrawl({ snapshots, requested: [first.url, ...targets], dropped, refused, maxPages, followsLinks });
+  const deeper = crawl.unvisitedCount - dropped.length - refused.length;
   if (deeper > 0) {
     notes.push(
       tr(
@@ -361,9 +398,10 @@ async function auditSiteWithin(options: SiteOptions): Promise<SiteResult> {
 }
 
 /** 見つけたのに検査しなかったページと、送信しなかったフォームをまとめる。 */
-function reportCrawl(input: { snapshots: PageSnapshot[]; requested: string[]; dropped: string[]; maxPages: number; followsLinks: boolean }): CrawlReport {
-  const known = new Set([...input.requested, ...input.snapshots.map((s) => s.url), ...input.dropped]);
-  const unvisited: UnvisitedLink[] = input.dropped.map((url) => ({ url, reason: "max_pages" }));
+function reportCrawl(input: { snapshots: PageSnapshot[]; requested: string[]; dropped: string[]; refused?: UnvisitedLink[]; maxPages: number; followsLinks: boolean }): CrawlReport {
+  const refused = input.refused ?? [];
+  const known = new Set([...input.requested, ...input.snapshots.map((s) => s.url), ...input.dropped, ...refused.map((each) => each.url)]);
+  const unvisited: UnvisitedLink[] = [...refused, ...input.dropped.map((url): UnvisitedLink => ({ url, reason: "max_pages" }))];
   // urls で対象を決めたときと、ログイン状態のときは、リンクをたどらないと決めている。残りのリンクは挙げない。
   if (input.followsLinks) {
     for (const url of unique(input.snapshots.slice(1).flatMap((s) => s.internalLinks))) {
@@ -540,9 +578,9 @@ function collectSnapshot(): Omit<PageSnapshot, "url"> {
   // 検索の欄は、type、ロール、検索のランドマークで見分ける。name の文字列では決めない。
   const isSearchField = (el: Element): boolean =>
     (el as HTMLInputElement).type === "search" || el.getAttribute("role") === "searchbox" || el.closest("[role='search'], search") !== null;
-  const fields = Array.from(document.querySelectorAll<HTMLInputElement>("input, select, textarea")).filter(
-    (el) => !["hidden", "submit", "button", "reset", "image", "file", "password", "checkbox", "radio"].includes(el.type),
-  );
+  // 入力欄。チェックボックスとラジオボタンも、同じ選択をもう一度させることがあるので、name で比べる (3.3.7)。
+  const inputs = Array.from(document.querySelectorAll<HTMLInputElement>("input, select, textarea")).filter((el) => !["hidden", "submit", "button", "reset", "image"].includes(el.type));
+  const fields = inputs.filter((el) => !["file", "password"].includes(el.type));
 
   const keyOf = (el: HTMLInputElement): string => {
     const key = (el.getAttribute("autocomplete") ?? "").trim() || el.name;
@@ -582,6 +620,8 @@ function collectSnapshot(): Omit<PageSnapshot, "url"> {
       .filter((el) => !isSearchField(el))
       .map(keyOf)
       .filter((key) => key !== ""),
+    inputCount: inputs.length,
+    unkeyedFields: fields.filter((el) => !isSearchField(el) && keyOf(el) === "").length,
     searchFields: fields.filter(isSearchField).map((el) => ({ name: el.name, key: keyOf(el), value: el.value ?? "", visible: kikori.isVisible(el) })),
     // form.method は、method という name の部品があると、その部品を返す。属性から読む。
     formCount: Array.from(document.querySelectorAll("form")).filter((form) => (form.getAttribute("method") ?? "").trim().toLowerCase() !== "dialog").length,
@@ -980,10 +1020,22 @@ export function comparePages(pages: PageSnapshot[]): CheckResult {
   const searched = pages.flatMap((page) => searchedTerms(page.landedAt ?? page.url, page.searchFields).map((each) => ({ page, ...each })));
   const hasFields = pages.some((page) => page.formFields.length > 0);
   const hasSearch = pages.some((page) => page.searchFields.length > 0);
-  if (!hasFields && !hasSearch) {
+  // 手がかりのない欄やパスワードの欄だけのページも、入力欄はある。該当しないとは言わない。
+  const hasInputs = hasFields || hasSearch || pages.some((page) => (page.inputCount ?? 0) > 0);
+  const unkeyed = pages.reduce((sum, page) => sum + (page.unkeyedFields ?? 0), 0);
+  if (!hasInputs) {
     inapplicable.push("3.3.7");
   } else {
-    if (hasFields || searched.length > 0) checked.push("3.3.7");
+    // 手がかりのない欄は、ほかのページの欄と同じ情報かを比べられない。残るときは、確かめたことにしない。
+    if ((hasFields || searched.length > 0) && unkeyed === 0) checked.push("3.3.7");
+    if (unkeyed > 0) {
+      notes.push(
+        tr(
+          `3.3.7: 調べたページに、name も autocomplete もない入力欄が合わせて ${unkeyed} 個あります。これらは、ほかのページの欄と同じ情報を求めているかを比べていません。そのため、3.3.7 は確かめたことにしていません。`,
+          `3.3.7: The audited pages have ${unkeyed} fields in all with neither a name nor an autocomplete value. Whether they ask for the same information as fields on other pages was not compared, so 3.3.7 is not counted as checked.`,
+        ),
+      );
+    }
     if (hasSearch && searched.length === 0) {
       notes.push(
         tr(

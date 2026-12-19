@@ -326,7 +326,7 @@ function startTextWatch(after: number): void {
       if (target) counts.set(target, (counts.get(target) ?? 0) + 1);
     }
   });
-  observer.observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true });
+  observer.observe(document.body ?? document.documentElement, { subtree: true, childList: true, characterData: true, attributes: true });
   const state = { counts, observer, mutations: 0 };
   (window as unknown as { __kikoriTextWatch?: typeof state }).__kikoriTextWatch = state;
 }
@@ -349,7 +349,7 @@ function stopTextWatch(max: number): { mutations: number; total: number; changed
   }
   // 2.2.2 が問題にするのは、ほかの内容と並んで表示される変化。変わる部分のほかに文字がなければ、対象にしない。
   const squeeze = (value: string | null | undefined): string => (value ?? "").replace(/\s+/g, "");
-  const whole = squeeze(document.body.innerText).length;
+  const whole = squeeze(document.body?.innerText ?? document.documentElement.textContent ?? "").length;
   const alone = found.reduce((sum, { el }) => sum + squeeze((el as HTMLElement).innerText).length, 0) >= whole;
   if (alone) return { mutations: watch.mutations, total: 0, changed: [] };
   return {

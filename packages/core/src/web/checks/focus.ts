@@ -172,8 +172,11 @@ export async function checkKeyboardFocus(options: FocusOptions): Promise<CheckRe
         if (counts[kind] > MAX_REPORTED) notes.push(cutNote("3.2.1", ["止めたページの移動", "page moves that were stopped"], counts[kind], kind));
       }
     };
-    /** 止められずに別の文書へ移ったあとの結果。移る前に集めた指摘は残す。 */
-    const cutShort = (checked: string[]): CheckResult => {
+    /**
+     * 止められずに別の文書へ移ったあとの結果。移る前に集めた指摘は残す。
+     * gaps は、移る前に分かっていた、調べていない範囲 (一巡しなかったときの、届かなかった要素など)。移ったことで捨てない。
+     */
+    const cutShort = (checked: string[], gaps: Unexamined[] = []): CheckResult => {
       reportMoves();
       return {
         check: "keyboard_focus",
@@ -182,6 +185,7 @@ export async function checkKeyboardFocus(options: FocusOptions): Promise<CheckRe
         summary: summarize(findings),
         findings,
         checked,
+        ...(gaps.length > 0 ? { unexamined: gaps } : {}),
         data: {
           completedCycle: false,
           focusableCount: sequence.length,
@@ -706,7 +710,8 @@ export async function checkKeyboardFocus(options: FocusOptions): Promise<CheckRe
             "After the Tab cycle was finished, the page moved to another document by itself. Controls that the keyboard cannot reach and positive tabindex values were not checked.",
           ),
         );
-        return cutShort(["2.1.2", "2.4.3", "2.4.7", "2.4.11", "2.4.12", "2.4.13", "3.2.1"]);
+        // 1 以上の tabindex (2.4.3 の順序の飛び) は、ここで集める情報から調べる。集められなかったので、2.4.3 は確かめたことにしない。
+        return cutShort(["2.1.2", "2.4.7", "2.4.11", "2.4.12", "2.4.13", "3.2.1"], gaps);
       }
       if (report.positiveTabindex.length > MAX_REPORTED) notes.push(cutNote("2.4.3", ["tabindex に 1 以上の値を持つ要素", "elements with a tabindex of 1 or more"], report.positiveTabindex.length));
       for (const info of report.positiveTabindex.slice(0, MAX_REPORTED)) {

@@ -25,6 +25,15 @@ const root = path.resolve(new URL("../benchmarks/operated/", import.meta.url).pa
 
 if (args.includes("--report-only")) {
   const existing = JSON.parse(readFileSync(path.join(out, "operated-results.json"), "utf8"));
+  // Results written before not_checked and inapplicable were counted apart have them as "none". Read them again from the
+  // status, and count the totals again, so that the page does not show a criterion kikori did not check as "nothing (right)".
+  for (const entry of existing.cases) {
+    for (const tool of ["kikori", "experimental"]) {
+      const result = entry[tool];
+      if (result?.outcome === "none" && (result.status === "not_checked" || result.status === "inapplicable")) result.outcome = result.status;
+    }
+  }
+  existing.totals = totals(existing.cases.filter((entry) => !entry.disputed));
   writeFileSync(path.join(out, "operated-results.md"), report(existing));
   process.exit(0);
 }
@@ -105,7 +114,20 @@ async function kikori(url, entry) {
     const first = findings.find((finding) => finding.severity === "fail") ?? findings[0];
     return {
       status: row.status,
-      outcome: row.status === "fail" ? "fail" : row.status === "review" ? "review" : row.status === "needs_judgment" ? "judgment" : "none",
+      // not_checked (not looked at) and inapplicable (said not to apply) are counted apart from none (looked and found nothing),
+      // so that a criterion kikori did not check is not shown as "nothing (right)".
+      outcome:
+        row.status === "fail"
+          ? "fail"
+          : row.status === "review"
+            ? "review"
+            : row.status === "needs_judgment"
+              ? "judgment"
+              : row.status === "not_checked"
+                ? "not_checked"
+                : row.status === "inapplicable"
+                  ? "inapplicable"
+                  : "none",
       checkedBy: row.checkedBy,
       seconds: Math.round(result.durationMs / 100) / 10,
       finding: first ? { severity: first.severity, selector: first.selector, message: first.message } : undefined,
@@ -168,7 +190,7 @@ writeFileSync(path.join(out, "operated-results.md"), report(data));
 console.log(JSON.stringify(data.totals, null, 2));
 process.exit(0);
 
-/** Counts per tool. On a page expected to fail: reported, flagged for review, asked for a judgment, or missed. */
+/** Counts per tool. On a page expected to fail: reported, flagged for review, asked for a judgment, not checked, or missed. */
 function timingLine(timing, concurrent) {
   const part = (name, t) => (t ? `${name}: median ${t.median} s, longest ${t.max} s` : `${name}: not recorded`);
   return `Time for one \`audit_page\` call, in seconds (${part("kikori", timing?.kikori)}; ${part("kikori + experimental checks", timing?.experimental)}). ${concurrent} pages were audited at the same time, so a page audited alone takes less.`;
@@ -184,12 +206,15 @@ function totals(list) {
       reported: of(failing, "fail"),
       flagged: of(failing, "review"),
       judgment: of(failing, "judgment"),
-      missed: of(failing, "none"),
+      missed: of(failing, "none") + of(failing, "inapplicable"),
+      notChecked: of(failing, "not_checked"),
       expectedPass: passing.length,
       falseAlarms: of(passing, "fail"),
       flaggedOnPass: of(passing, "review"),
       judgmentOnPass: of(passing, "judgment"),
       quiet: of(passing, "none"),
+      notCheckedOnPass: of(passing, "not_checked"),
+      inapplicableOnPass: of(passing, "inapplicable"),
       errors: of(subset, "error"),
     };
   };
@@ -219,11 +244,13 @@ function report(data) {
     ["kikori", "kikori"],
     ["experimental", "kikori + experimental checks"],
   ];
-  const label = { fail: "reported", review: "flagged", judgment: "asks for a judgment", none: "nothing", error: "error" };
+  const label = { fail: "reported", review: "flagged", judgment: "asks for a judgment", none: "nothing", not_checked: "not checked", inapplicable: "said it does not apply", error: "error" };
+  // "not checked" claims nothing, so it is never right or missed. "does not apply" on a page expected to fail is a missed failure;
+  // on a page expected to pass it is not counted as right, because the criterion does apply there.
   const verdict = (entry, tool) => {
     const outcome = entry[tool].outcome;
     if (outcome === "error") return "error";
-    if (entry.expected === "fail") return outcome === "fail" ? "right" : outcome === "none" ? "missed" : "left open";
+    if (entry.expected === "fail") return outcome === "fail" ? "right" : outcome === "none" || outcome === "inapplicable" ? "missed" : "left open";
     return outcome === "fail" ? "false alarm" : outcome === "none" ? "right" : "left open";
   };
   // Only the two outcomes that are wrong stand out, so that they can be found by scanning.
@@ -258,16 +285,16 @@ kikori runs axe-core as part of its own audit. The axe-core column therefore sho
 
 ${fail} pages are expected to fail their criterion and ${pass} are expected to pass it. ${disputed.length} more pages, listed under [Disputed pages](#disputed-pages), are left out of the counts because reviewers can disagree on their expected outcome. The percentages are of the ${fail} pages expected to fail, except for false alarms.
 
-| | Reported as failing | Reported or flagged | Asks for a judgment | Missed | False alarms (of ${pass}) |
-|---|---|---|---|---|---|
+| | Reported as failing | Reported or flagged | Asks for a judgment | Not checked | Missed | False alarms (of ${pass}) | Not checked or "does not apply" on pages expected to pass |
+|---|---|---|---|---|---|---|---|
 ${TOOLS.map(([tool, name]) => {
   const t = all[tool];
-  return `| ${name} | ${t.reported} (${percent(t.reported, fail)}) | ${surfaced(t)} (${percent(surfaced(t), fail)}) | ${t.judgment} (${percent(t.judgment, fail)}) | ${t.missed} (${percent(t.missed, fail)}) | ${t.falseAlarms} |`;
+  return `| ${name} | ${t.reported} (${percent(t.reported, fail)}) | ${surfaced(t)} (${percent(surfaced(t), fail)}) | ${t.judgment} (${percent(t.judgment, fail)}) | ${t.notChecked} (${percent(t.notChecked, fail)}) | ${t.missed} (${percent(t.missed, fail)}) | ${t.falseAlarms} | ${t.notCheckedOnPass + t.inapplicableOnPass} |`;
 }).join("\n")}
 
 ${timingLine(data.timing, data.jobs ?? jobs)}
 
-"Flagged" means the tool pointed at the place and left the decision to a person. "Asks for a judgment" means kikori found no failure by itself and returned the criterion as \`needs_judgment\`, which hands the page to a model or a person without pointing at a place. Neither counts as right or wrong. The model's judgment was not measured here.
+"Flagged" means the tool pointed at the place and left the decision to a person. "Asks for a judgment" means kikori found no failure by itself and returned the criterion as \`needs_judgment\`, which hands the page to a model or a person without pointing at a place. "Not checked" means kikori returned the criterion as \`not_checked\`: it did not look, so it claims nothing. None of the three counts as right or wrong. A criterion returned as \`inapplicable\` on a page expected to fail is counted as missed, and on a page expected to pass it is not counted as right. The model's judgment was not measured here.
 
 ## By success criterion
 

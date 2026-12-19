@@ -70,7 +70,7 @@ function collectPurpose(): PurposeReport {
   // ランドマークかどうかは、マークアップで決める。要素自身の箱の大きさでは決めない。
   // 中身を position: fixed で置いたヘッダーや、display: contents の main は、箱の大きさが 0 でもランドマークとして伝わる。
   const candidates = new Map<Element, string>();
-  for (const el of document.body.querySelectorAll("main, nav, aside, search, header, footer, section, form, [role]")) {
+  for (const el of (document.body ?? document.documentElement).querySelectorAll("main, nav, aside, search, header, footer, section, form, [role]")) {
     const role = roleOf(el);
     if (role) candidates.set(el, role);
   }
@@ -94,7 +94,7 @@ function collectPurpose(): PurposeReport {
   let charactersIn = 0;
   let charactersOut = 0;
   const outside = new Map<Element, string[]>();
-  const texts = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  const texts = document.createTreeWalker(document.body ?? document.documentElement, NodeFilter.SHOW_TEXT);
   for (let node = texts.nextNode(); node; node = texts.nextNode()) {
     const parent = node.parentElement;
     const text = collapse(node.textContent);
@@ -118,7 +118,7 @@ function collectPurpose(): PurposeReport {
   const ICON_PX = 48;
   const ICON_CLASS = /(^|[\s_-])(icon|icons|fa|fas|far|fab|glyphicon|material-icons|bi)([\s_-]|$)/i;
   const CONTROL = "a[href], button, [role='button'], [role='link'], [role='menuitem'], [role='tab'], summary";
-  const iconElements = Array.from(document.body.querySelectorAll<HTMLElement>("svg, img, [role='img'], i[class], span[class]")).filter((el) => {
+  const iconElements = Array.from((document.body ?? document.documentElement).querySelectorAll<HTMLElement>("svg, img, [role='img'], i[class], span[class]")).filter((el) => {
     if (!kikori.isVisible(el) || el.parentElement?.closest("svg, [role='img']")) return false;
     const rect = el.getBoundingClientRect();
     if (rect.width === 0 || rect.height === 0 || rect.width > ICON_PX || rect.height > ICON_PX) return false;
@@ -167,7 +167,7 @@ function collectPurpose(): PurposeReport {
     };
   });
 
-  const controls = Array.from(document.body.querySelectorAll<HTMLElement>("a[href], button, [role='button'], [role='link'], input[type='button'], input[type='submit'], input[type='reset'], input[type='image']")).filter((el) => kikori.isVisible(el));
+  const controls = Array.from((document.body ?? document.documentElement).querySelectorAll<HTMLElement>("a[href], button, [role='button'], [role='link'], input[type='button'], input[type='submit'], input[type='reset'], input[type='image']")).filter((el) => kikori.isVisible(el));
   const nameless = controls.filter((el) => {
     if (labelOf(el) || collapse(el.getAttribute("title")) || collapse(el.textContent)) return false;
     if (el instanceof HTMLInputElement) return !collapse(el.value) && !collapse(el.alt) && el.type !== "submit" && el.type !== "reset";

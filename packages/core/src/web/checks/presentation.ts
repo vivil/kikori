@@ -99,6 +99,8 @@ interface AutoplayMedia extends ElementInfo {
   pageHasButtons: boolean;
   /** ページにスクリプトがあるか。on で始まる属性の処理も含む。 */
   pageHasScripts: boolean;
+  /** メディアを読み込めなかったか (error がある、または長さなどの情報がまだ届いていない)。読めなければ、鳴るかも長さも分からない */
+  unloaded?: boolean;
 }
 
 /**
@@ -121,7 +123,8 @@ function audioControlFindings(autoplay: AutoplayMedia[], probed: MediaInfo[]): F
 
     const doubts: string[] = [];
     if (media.tag === "video" && !(track?.hasAudioTrack === true && track.audioSilent === false)) doubts.push(tr("動画に聞こえる音が入っているかを、確かめられませんでした。", "Whether the video has audible sound could not be confirmed."));
-    if (media.seconds === null) doubts.push(tr("再生が続く長さを読み取れませんでした。", "How long it plays could not be read."));
+    if (media.unloaded) doubts.push(tr("メディアのファイルを読み込めていません。鳴るかどうかも、鳴る長さも分かりません。", "The media file has not loaded, so whether it sounds, and for how long, is not known."));
+    else if (media.seconds === null) doubts.push(tr("再生が続く長さを読み取れませんでした。", "How long it plays could not be read."));
     else if (media.seconds <= 3) doubts.push(tr(`メディアの長さは ${media.seconds.toFixed(1)} 秒ですが、スクリプトが繰り返し再生するかもしれません。`, `The media lasts ${media.seconds.toFixed(1)} seconds, but a script may play it again.`));
     if (media.pageHasButtons) doubts.push(tr("ページにリンクや操作部品があり、その中に音を止める手段があるかもしれません。", "The page has links or controls, and one of them may be a way to stop the sound."));
     if (media.pageHasScripts) doubts.push(tr("ページにスクリプトがあり、音を 3 秒以内に止めたり、止める手段を用意したりしているかもしれません。", "The page has scripts, which may stop the sound within 3 seconds or provide a way to stop it."));
@@ -526,8 +529,8 @@ export async function checkPresentation(options: PresentationOptions): Promise<C
     if (options.motion === false) {
       notes.push(
         tr(
-          "motion に false が指定されたため、画面の撮り比べは行っていません。スクリプト、動画、GIF、canvas による動きは、2.2.2 の検査に含まれていません。",
-          "motion was set to false, so screenshots were not compared. Motion made by scripts, videos, GIFs and canvas is not covered by the 2.2.2 check.",
+          "motion に false が指定されたため、画面の撮り比べは行っていません。スクリプト、動画、GIF、canvas による動きは、2.2.2 の検査に含まれていません。そのため、2.2.2 は確かめたことにしていません。",
+          "motion was set to false, so screenshots were not compared. Motion made by scripts, videos, GIFs and canvas is not covered by the 2.2.2 check, so 2.2.2 is not counted as checked.",
         ),
       );
     } else {
@@ -686,7 +689,8 @@ export async function checkPresentation(options: PresentationOptions): Promise<C
       viewport,
       summary: summarize(findings),
       findings,
-      checked: ["1.4.8", ...(heldWhileWatching ? [] : ["2.2.2"]), "2.5.5", "2.5.8", ...(report.hasTopLevelMedia ? ["1.4.2"] : []), ...(report.hasNativeFields ? ["1.3.5"] : [])],
+      // 画面を撮り比べなかったとき (motion: false) は、宣言のない動きを見ていないので、2.2.2 を確かめたことにしない。
+      checked: ["1.4.8", ...(heldWhileWatching || options.motion === false ? [] : ["2.2.2"]), "2.5.5", "2.5.8", ...(report.hasTopLevelMedia ? ["1.4.2"] : []), ...(report.hasNativeFields ? ["1.3.5"] : [])],
       // 音声や映像を埋め込む要素、入力欄がなければ、それぞれに関する達成基準は該当しないと推定する。
       // 1.4.2 は除く。スクリプトは、要素を置かずに音を鳴らせる (new Audio() や Web Audio API)。
       inapplicable: [
@@ -1527,7 +1531,7 @@ function collectStatic(minTarget: number): StaticReport {
   };
 
   const textBlocks: TextBlock[] = [];
-  for (const el of document.body.querySelectorAll("p, li, dd, blockquote")) {
+  for (const el of (document.body ?? document.documentElement).querySelectorAll("p, li, dd, blockquote")) {
     if (!kikori.isVisible(el)) continue;
     const text = ((el as HTMLElement).innerText ?? "").replace(/\s+/g, " ").trim();
     if (text.length < 20) continue;
@@ -1562,7 +1566,10 @@ function collectStatic(minTarget: number): StaticReport {
   }
 
   /** 再生が続く長さ (秒)。繰り返し再生は、終わらないものとして扱う。読めないときは null を返す。 */
+  // 読み込めなかったメディア (ファイルがない、形式が読めないなど) は、長さを決めない。繰り返しの指定だけで、終わらない音とはしない。
+  const unloaded = (m: HTMLMediaElement): boolean => m.error !== null || m.readyState < HTMLMediaElement.HAVE_METADATA;
   const playSeconds = (m: HTMLMediaElement): number | null => {
+    if (unloaded(m)) return null;
     if (!Number.isFinite(m.duration)) return m.loop ? Infinity : null;
     // URL の末尾に #t=開始,終了 があると、その範囲だけが再生される (Media Fragments URI)。
     const fragment = m.currentSrc.split("#")[1] ?? "";
@@ -1587,7 +1594,7 @@ function collectStatic(minTarget: number): StaticReport {
   const autoplay = openRoots
     .flatMap((root) => Array.from(root.querySelectorAll<HTMLMediaElement>("video[autoplay], audio[autoplay]")))
     .filter((m) => !m.muted)
-    .map((m) => ({ ...kikori.describe(m), hasControls: m.controls, seconds: playSeconds(m), pageHasButtons, pageHasScripts }));
+    .map((m) => ({ ...kikori.describe(m), hasControls: m.controls, seconds: playSeconds(m), pageHasButtons, pageHasScripts, ...(unloaded(m) ? { unloaded: true } : {}) }));
 
   const hasMedia = anyIn("video, audio, iframe, object, embed");
   // iframe の中の自動再生は、この文書の video と audio ではない。1.4.2 を調べたことにはしない。
@@ -1758,12 +1765,12 @@ function collectStatic(minTarget: number): StaticReport {
       boxes.push({ rect, el: parent, kind: parent.closest(BUTTON) ? "button" : "text", heading: parent.closest(HEADING) !== null });
     }
     // 文字のないボタンも、隣にあれば手がかりになる。
-    for (const button of document.body.querySelectorAll(BUTTON)) {
+    for (const button of (document.body ?? document.documentElement).querySelectorAll(BUTTON)) {
       const rect = button.getBoundingClientRect();
       if (near(rect) && kikori.isVisible(button)) boxes.push({ rect, el: button, kind: "button", heading: false });
     }
     // ボタンでないアイコンも、欄のすぐ隣にあれば、見える手がかりになる。虫眼鏡の付いた検索の欄がその例になる。
-    for (const icon of document.body.querySelectorAll<HTMLElement | SVGElement>("svg, img, [role='img'], i[class], span[class]")) {
+    for (const icon of (document.body ?? document.documentElement).querySelectorAll<HTMLElement | SVGElement>("svg, img, [role='img'], i[class], span[class]")) {
       const rect = icon.getBoundingClientRect();
       if (rect.width === 0 || rect.height === 0 || rect.width > ICON_PX || rect.height > ICON_PX || !near(rect)) continue;
       const graphic = icon.matches("svg, img, [role='img']") || (ICON_CLASS.test(icon.getAttribute("class") ?? "") && (icon.textContent ?? "").trim().length <= 1);

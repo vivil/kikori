@@ -85,8 +85,10 @@ export async function collectListeners(page: Page, types: string[]): Promise<Lis
             unread++;
             continue;
           }
-          if (value.root) {
-            // React の根の要素は全種類のイベントを受けるので、ここからは何も分からない。
+          // React は、根の要素に全種類のイベントを受ける処理を付ける。その処理は dispatchEvent などを bind した関数で、中身は [native code] と見える。
+          // それだけは React 自身の処理として、ここからは何も分からないとみなす。ページが自分で根に付けた処理 (Enter を扱う keydown など) は、
+          // 祖先の処理として残す。捨てると、その処理で操作できる部品を、キー操作のないものとして不適合にしてしまう。
+          if (value.root && /\[native code\]/.test(listener.handler?.description ?? "[native code]")) {
             delegated = true;
             continue;
           }

@@ -56,7 +56,7 @@ axe-core reports a rule as inapplicable when nothing on the page matches what th
 | 2.4.2 | `document-title` | The rule applies to the root of every HTML document, and so does the criterion. |
 | 3.1.1 | `html-has-lang` and two others | The same. |
 
-Both apply to every page, so in practice an axe rule no longer makes any criterion inapplicable. For every other criterion, an inapplicable rule is ignored, and the criterion stays `not_checked` unless another check looked at it. Examples of content that the rules do not see:
+Both apply to every page, so in practice an axe rule no longer makes any criterion inapplicable. The rules test only documents whose root is the HTML `html` element. In a document with another root, such as an SVG document, they find nothing to test, but the page still needs a title and a language. So kikori treats them as inapplicable only when the root is the HTML `html` element; otherwise the two criteria stay `not_checked`. For every other criterion, an inapplicable rule is ignored, and the criterion stays `not_checked` unless another check looked at it. Examples of content that the rules do not see:
 
 | Criterion | Rules | Content the rules do not see |
 |---|---|---|

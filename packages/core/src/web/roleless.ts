@@ -234,8 +234,9 @@ function rolelessIn({ selectors, clicks, roots }: { selectors: string[]; clicks:
   };
   const matched = Array.from(document.querySelectorAll("[tabindex]"))
     .filter((el) => {
-      const tabindex = el.getAttribute("tabindex");
-      if (tabindex === null || Number.isNaN(Number(tabindex)) || Number(tabindex) < 0) return false;
+      // tabindex は HTML の整数の読み方で読む (空の値や数でない値は無効で、フォーカスできない)。ブラウザが読んだ値 (tabIndex) を使う。
+      // https://html.spec.whatwg.org/multipage/interaction.html#attr-tabindex
+      if (!(el instanceof HTMLElement || el instanceof SVGElement) || el.tabIndex < 0) return false;
       if (!NO_ROLE.has((el.getAttribute("role") ?? "").trim().toLowerCase())) return false;
       if (el.matches(NATIVE) || el.querySelector(NATIVE) !== null || scrolls(el)) return false;
       if (!kikori.isVisible(el) || el.closest("[inert], [aria-hidden='true']") !== null) return false;

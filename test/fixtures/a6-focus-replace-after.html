@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>Replaced after the walk</title>
+</head>
+<body>
+<h1>お知らせ</h1>
+<p><a href="#one">一つめ</a></p>
+<p><a href="#two" tabindex="3">二つめ</a></p>
+<p><a href="#three">三つめ</a></p>
+<script>
+  // Tab での一巡を終えたあと、静的な検査 (collectStatic) の直前に文書が替わった状態をまねる。
+  // 時間で文書を替えると、替わる時点が揺れてテストが安定しない。検査が置いた共通の関数を、
+  // collectStatic から読まれた時点で消す。消えたあとは、検査からは文書が別のものに替わったように見える。
+  let helpers = window.__kikori;
+  let gone = false;
+  Object.defineProperty(window, "__kikori", {
+    configurable: true,
+    get() {
+      if (!gone && /collectStatic/.test(new Error().stack ?? "")) gone = true;
+      return gone ? undefined : helpers;
+    },
+    set(value) {
+      helpers = value;
+    },
+  });
+</script>
+</body>
+</html>

@@ -52,6 +52,21 @@ const ALSO_REVIEW: Record<string, Record<string, () => string>> = {
   },
 };
 
+/**
+ * axe のルールの違反を、不適合ではなく要確認として記録するもの。
+ * meta-refresh-no-exceptions は、20 時間を超える meta refresh を 2.2.4 と 3.2.5 の違反にする (ACT ルール bisz58)。
+ * ただし 3.2.5 の本文は、変化を止める仕組みがあれば満たされるとし、F40 と F41 も、利用者が止めたり遅らせたりできる場合を失敗から除く。
+ * 止める手段がページにあるかは機械的に確かめられないので、20 時間以下の場合 (ALSO_REVIEW) と同じく要確認にする。
+ * https://www.w3.org/WAI/WCAG22/Understanding/change-on-request.html
+ */
+const REVIEW_ONLY: Record<string, () => string> = {
+  "meta-refresh-no-exceptions": () =>
+    tr(
+      "meta refresh が、20 時間を超える時間をおいて、ページを読み込み直すか別のページへ移します。利用者が求めていない割り込みや状況の変化にあたりえます (ACT ルール bisz58)。利用者がこの動きを止めたり遅らせたりできる場合と、緊急の知らせである場合は、失敗にあたりません (失敗例 F40、F41)。その手段があるかを確かめてください。",
+      "A meta refresh reloads the page or moves to another page after more than 20 hours. This may be an interruption or a change of context that the user did not ask for (ACT rule bisz58). It is not a failure when the user can turn the refresh off or postpone it, or when the interruption involves an emergency (failures F40 and F41). Check whether such a way exists.",
+    ),
+};
+
 export interface AxeOptions {
   url: string;
   /** 目標とする適合レベル。既定値は AA。 */
@@ -177,7 +192,13 @@ export async function runAxe(page: Page, options: { level: Level; wcag: WcagVers
       include: options.include?.map((selector) => (selector.includes(" >> ") ? { fromShadowDom: selector.split(" >> ") } : selector)) ?? null,
     },
   )) as AxeResults;
-  return readAxeResults(results, level, version);
+  // axe の document-title と html-has-lang は、最上位の要素が HTML の html のときだけを対象にする。
+  // SVG 文書などでは対象がないので inapplicable になるが、それは題名や言語を持たなくてよいという意味ではない。
+  const htmlRoot = await page.evaluate(() => {
+    const root = document.documentElement;
+    return root?.namespaceURI === "http://www.w3.org/1999/xhtml" && root.localName === "html";
+  });
+  return readAxeResults(results, level, version, htmlRoot);
 }
 
 /**
@@ -189,8 +210,11 @@ function showsBrowserXmlViewer(): boolean {
   return !html && document.getElementById("webkit-xml-viewer-source-xml") !== null;
 }
 
-/** axe の結果を、達成基準ごとの指摘と、確かめた達成基準の一覧に直す。ブラウザは使わない。 */
-export function readAxeResults(results: AxeResults, level: Level, version: WcagVersion): AxeRun {
+/**
+ * axe の結果を、達成基準ごとの指摘と、確かめた達成基準の一覧に直す。ブラウザは使わない。
+ * htmlRoot は、文書の最上位の要素が HTML の html か。そうでない文書 (SVG など) では、ルールの対象がないことから、達成基準の対象がないとは言わない。
+ */
+export function readAxeResults(results: AxeResults, level: Level, version: WcagVersion, htmlRoot = true): AxeRun {
   const inScope = (sc: SuccessCriterion): boolean => withinLevel(sc, level) && inVersion(sc, version);
   const findings: Finding[] = [];
   const notes: string[] = [];
@@ -205,7 +229,8 @@ export function readAxeResults(results: AxeResults, level: Level, version: WcagV
   };
   const push = (rule: AxeRuleResult, verdict: "fail" | "review"): void => {
     const experimental = verdict === "fail" && isExperimentalRule(rule);
-    const severity = experimental ? "review" : verdict;
+    const reviewOnly = verdict === "fail" && REVIEW_ONLY[rule.id] !== undefined;
+    const severity = experimental || reviewOnly ? "review" : verdict;
     // 1 つのルールが複数の達成基準にまたがる場合は、範囲内のものすべてに記録する。
     const tagged = criteriaFromTags(rule.tags).filter(inScope);
     // 違反のときだけ、タグにない達成基準を要確認として加える。
@@ -223,7 +248,9 @@ export function readAxeResults(results: AxeResults, level: Level, version: WcagV
           selector: node.target.map((t) => (Array.isArray(t) ? t.join(" >>> ") : String(t))).join(" > "),
           message: also.includes(sc)
             ? ALSO_REVIEW[rule.id]![sc.id]!()
-            : severity === "fail"
+            : reviewOnly
+              ? REVIEW_ONLY[rule.id]!()
+              : severity === "fail"
               ? rule.help
               : experimental
                 ? tr(
@@ -256,7 +283,7 @@ export function readAxeResults(results: AxeResults, level: Level, version: WcagV
   );
   const alsoReviewed = results.violations.flatMap(alsoReview).map((sc) => sc.id);
   const checked = new Set([...passed, ...ids([...results.violations, ...results.incomplete]), ...alsoReviewed]);
-  const inapplicable = [...ids(results.inapplicable)].filter((id) => !checked.has(id) && INAPPLICABLE_MEANS_NOTHING_TO_CHECK.includes(id));
+  const inapplicable = htmlRoot ? [...ids(results.inapplicable)].filter((id) => !checked.has(id) && INAPPLICABLE_MEANS_NOTHING_TO_CHECK.includes(id)) : [];
   return {
     findings,
     notes,

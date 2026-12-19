@@ -1,8 +1,10 @@
 // テスト用のサンプルアプリ (React / Vue / Angular) を、ブラウザで直接読める 1 つのファイルにまとめる。
+import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
 
 const root = new URL("../", import.meta.url);
-const path = (relative) => new URL(relative, root).pathname;
+// URL の pathname は、空白や日本語を %20 などのまま返し、Windows では先頭に / の付いた形になる。ファイルのパスに直して使う。
+const path = (relative) => fileURLToPath(new URL(relative, root));
 
 await build({
   entryPoints: {

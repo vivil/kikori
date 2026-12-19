@@ -108,7 +108,8 @@ export function writingCriteria(report: WritingReport): string[] {
 /** ブラウザ側で実行する。外側の変数は参照できない。 */
 function collectWriting(): WritingReport {
   const kikori = window.__kikori;
-  const SKIP_TEXT = ["SCRIPT", "STYLE", "NOSCRIPT", "TEMPLATE", "OPTION", "TEXTAREA"];
+  // ふりがな (ruby の rt) と、ふりがなに対応しないブラウザ向けの括弧 (rp) は、本文の文字ではない。数えると、語や文が読みで割れる。
+  const SKIP_TEXT = ["SCRIPT", "STYLE", "NOSCRIPT", "TEMPLATE", "OPTION", "TEXTAREA", "RT", "RP"];
   const HEADING = 'h1, h2, h3, h4, h5, h6, [role="heading"]';
   /** 文章の段落に数えない要素。操作部品、ナビゲーション、表の見出し、コードなど。 */
   const NOT_PROSE = 'nav, [role="navigation"], button, [role="button"], label, legend, select, th, caption, summary, code, pre, kbd, samp, var, [contenteditable=""], [contenteditable="true"]';
@@ -134,7 +135,8 @@ function collectWriting(): WritingReport {
     if (!seen.has(el)) seen.set(el, kikori.isVisible(el));
     return seen.get(el)!;
   };
-  // いちばん近いブロック。display が inline でも contents でもない要素か、float した要素。
+  // いちばん近いブロック。display が inline や ruby で始まる値でも contents でもない要素か、float した要素。
+  // inline-block や ruby (ふりがな) の要素は、文の中に並ぶので、段落を分けない。日本語のページは、改行の位置を整えるために文の一部を inline-block にすることがある。
   const owners = new Map<Element, Element>();
   const nearestBlock = (el: Element): Element => {
     const known = owners.get(el);
@@ -142,7 +144,7 @@ function collectWriting(): WritingReport {
     let cur = el;
     while (cur !== document.body && cur.parentElement) {
       const style = getComputedStyle(cur);
-      if (!["inline", "contents"].includes(style.display) || style.float !== "none") break;
+      if (!(/^(inline|ruby)/.test(style.display) || style.display === "contents") || style.float !== "none") break;
       cur = cur.parentElement;
     }
     owners.set(el, cur);
@@ -232,7 +234,7 @@ function collectWriting(): WritingReport {
   // 2.4.10: 見出しが上限を超えたあとの文章は、どの区切りにも入れない。最後の区切りに足すと、別の節の段落が 1 つの見出しの下に並んでしまう。
   let overflow = false;
 
-  const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT);
+  const walker = document.createTreeWalker(document.body ?? document.documentElement, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT);
   for (let node = walker.nextNode(); node; node = walker.nextNode()) {
     if (node.nodeType === Node.ELEMENT_NODE) {
       const el = node as Element;
@@ -245,7 +247,7 @@ function collectWriting(): WritingReport {
     }
     const parent = node.parentElement;
     const value = node.textContent ?? "";
-    if (!parent || SKIP_TEXT.includes(parent.tagName) || !value.trim() || !shown(parent)) continue;
+    if (!parent || SKIP_TEXT.includes(parent.tagName) || parent.closest("rt, rp") || !value.trim() || !shown(parent)) continue;
 
     if (!parent.closest(NOT_WORDS)) {
       const normalized = normalize(value);
@@ -323,7 +325,7 @@ function collectWriting(): WritingReport {
   const round = (value: number): number => Math.round(value * 10) / 10;
   const count = Math.max(1, sentences.length);
 
-  const dts = Array.from(document.body.querySelectorAll<HTMLElement>("dl dt")).filter((dt) => shown(dt));
+  const dts = Array.from((document.body ?? document.documentElement).querySelectorAll<HTMLElement>("dl dt")).filter((dt) => shown(dt));
   const definitionOf = (dt: HTMLElement): string => {
     let next = dt.nextElementSibling;
     while (next && next.tagName === "DT") next = next.nextElementSibling;
@@ -331,7 +333,7 @@ function collectWriting(): WritingReport {
   };
   const wordIn = (text: string, word: string): boolean => normalize(text).text.split(/[^A-Za-z0-9.&]+/).includes(word);
 
-  const links = Array.from(document.body.querySelectorAll<HTMLAnchorElement>("a[href]")).filter((a) => shown(a));
+  const links = Array.from((document.body ?? document.documentElement).querySelectorAll<HTMLAnchorElement>("a[href]")).filter((a) => shown(a));
   const named = (pattern: RegExp, max: number): NamedLink[] =>
     links
       .map((a) => ({ name: clip(a.getAttribute("aria-label")?.trim() || a.innerText, 80), href: a.getAttribute("href") ?? "" }))
@@ -340,7 +342,7 @@ function collectWriting(): WritingReport {
   const GLOSSARY = /glossar|dictionar|definition|abbreviation|acronym|terminolog|用語|略語|辞書|辞典|語句の説明/i;
   const SUMMARY = /summar|easy[\s-]?read|plain[\s-]?(language|english)|simple version|in brief|overview|要約|概要|まとめ|やさしい|かんたん|あらまし/i;
 
-  const pictures = Array.from(document.body.querySelectorAll<HTMLElement>("img, svg, canvas, [role='img']")).filter((el) => {
+  const pictures = Array.from((document.body ?? document.documentElement).querySelectorAll<HTMLElement>("img, svg, canvas, [role='img']")).filter((el) => {
     if (!shown(el) || el.parentElement?.closest("svg, [role='img']")) return false;
     const rect = el.getBoundingClientRect();
     // 小さな絵はアイコンで、文章の内容を説明する図ではない。
@@ -380,7 +382,7 @@ function collectWriting(): WritingReport {
     }),
     abbreviationsTotal: found.size + uncounted.size,
     definitions: {
-      inlineDefinitions: Array.from(document.body.querySelectorAll<HTMLElement>("dfn"))
+      inlineDefinitions: Array.from((document.body ?? document.documentElement).querySelectorAll<HTMLElement>("dfn"))
         .filter((el) => shown(el))
         .slice(0, 20)
         .map((el) => ({ term: clip(el.getAttribute("title") ?? el.innerText, 60), context: clip(nearestBlock(el.parentElement ?? el).textContent, 200) })),
@@ -411,7 +413,7 @@ function collectWriting(): WritingReport {
         name: collapse(el.getAttribute("aria-label")?.trim() || (el.getAttribute("alt") ?? el.querySelector(":scope > title")?.textContent)) || null,
       })),
       illustrationsTotal: pictures.length,
-      mediaElements: Array.from(document.body.querySelectorAll("video, audio")).filter((el) => shown(el)).length,
+      mediaElements: Array.from((document.body ?? document.documentElement).querySelectorAll("video, audio")).filter((el) => shown(el)).length,
     },
   };
 }

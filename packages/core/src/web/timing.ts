@@ -31,6 +31,8 @@ export interface TimeReport {
   events: TimeEvent[];
   /** 時計を進めた時間の合計 (秒) */
   advancedSeconds: number;
+  /** ページを開いたときに withPage が付けた補足 (止めた読み込み、iframe、エラーの応答など) */
+  notes?: string[];
 }
 
 /**

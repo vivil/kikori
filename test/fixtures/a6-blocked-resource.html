@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>Blocked resource</title>
+</head>
+<body>
+<h1>申し込み</h1>
+<p><img src="https://cdn.example.com/banner.png" alt="春の申し込み" width="200" height="40"></p>
+<button type="button" aria-expanded="false" aria-controls="more" id="toggle">詳しく</button>
+<div id="more" hidden><p>受付は 5 月末までです。</p></div>
+<form action="#done">
+  <p><label>メール <input type="email" name="email" required></label></p>
+  <p><button type="submit">送信</button></p>
+</form>
+<script>
+  document.getElementById("toggle").addEventListener("click", (event) => {
+    event.currentTarget.setAttribute("aria-expanded", "true");
+    document.getElementById("more").hidden = false;
+  });
+</script>
+</body>
+</html>

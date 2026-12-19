@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Counted text elements</title>
+<style>body { margin: 8px; font: 16px/1.5 sans-serif; } span { display: inline-block; margin: 2px; }</style>
+</head>
+<body>
+<main>
+  <h1>Words</h1>
+  <p id="words"></p>
+  <script>
+    // 文字を持つ要素の数を、URL の n で決める。見出しを含めて n + 1 件になる。
+    const count = Number(new URLSearchParams(location.search).get("n") ?? "10");
+    const words = document.getElementById("words");
+    for (let i = 0; i < count; i++) {
+      const span = document.createElement("span");
+      span.textContent = "word" + i;
+      words.append(span);
+    }
+  </script>
+</main>
+</body>
+</html>

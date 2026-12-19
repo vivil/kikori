@@ -23,6 +23,7 @@ import {
   urlKey,
   type Candidate,
   type CandidateGroup,
+  type Rejected,
   type CollectOptions,
 } from "../siteScope.js";
 import {
@@ -47,6 +48,8 @@ export interface SiteUrlsResult {
   urls?: Candidate[];
   /** 候補が多いときの、パスの形ごとのまとめ */
   groups?: CandidateGroup[];
+  /** 渡された一覧 (urls) のうち、候補に加えなかった URL と、その理由 */
+  rejected?: Rejected[];
   notes: string[];
 }
 
@@ -84,6 +87,7 @@ export async function listSiteUrls(
     start: collected.start,
     total: candidates.length,
     truncated: collected.truncated,
+    ...(collected.rejected ? { rejected: collected.rejected } : {}),
   };
   if (candidates.length <= LIST_UP_TO)
     return { ...base, urls: candidates, notes };
@@ -244,6 +248,15 @@ export async function auditUrls(
   const started = Date.now();
   const pages: UrlResult[] = [];
   const snapshots: PageSnapshot[] = [];
+  // 判断の url の鍵。読めない url は null。どのページに当てたかを数え、当てなかった判断を注記する。
+  const judgmentKeys = (options.judgments ?? []).map((judgment) => {
+    try {
+      return urlKey(judgment.url);
+    } catch {
+      return null;
+    }
+  });
+  const applied = new Set<number>();
   await withDeadline(deadlineMs, async () => {
     limitMs = deadlineLength() ?? deadlineMs;
     for (const [index, target] of targets.entries()) {
@@ -306,16 +319,16 @@ export async function auditUrls(
         continue;
       }
 
-      const judgments = (options.judgments ?? [])
-        .filter((judgment) => {
-          try {
-            return urlKey(judgment.url) === target.key;
-          } catch {
-            return false;
-          }
-        })
-        .map(({ url: _url, ...judgment }) => judgment);
+      // 判断は、求めた URL か着いた先の URL を指していれば当てる。http と https の違いだけなら、同じページとみなす (着いた先を写した判断も当たる)。
+      const sameAs = (key: string | null): boolean =>
+        key !== null && [target.key, finalKey].some((page) => key === page || onlySchemeUpgraded(key, page) || onlySchemeUpgraded(page, key));
+      const matched = (options.judgments ?? []).flatMap((judgment, index) => (sameAs(judgmentKeys[index]!) ? [index] : []));
+      const judgments = matched.map((index) => {
+        const { url: _url, ...judgment } = options.judgments![index]!;
+        return judgment;
+      });
       try {
+        for (const index of matched) applied.add(index);
         const audit = await auditPageLoweringUrlChanges({
           url: target.url,
           level,
@@ -438,6 +451,17 @@ export async function auditUrls(
       tr(
         `${unfinished} 件の URL で、終えられなかった検査があります。その検査が調べる達成基準は確かめていません。pages の incomplete と notes を見てください。`,
         `${unfinished} URL(s) have checks that could not be finished. The criteria those checks cover were not checked. See incomplete and notes in pages.`,
+      ),
+    );
+  }
+  // どの検査したページにも当てなかった判断を、黙って捨てない。url の書き違いや、検査できなかったページを指す判断がある。
+  const unapplied = (options.judgments ?? []).filter((_judgment, index) => !applied.has(index));
+  if (unapplied.length > 0) {
+    const shown = [...new Set(unapplied.map((judgment) => `${judgment.id} (${judgment.url})`))].slice(0, 5).join(tr("、", ", "));
+    notes.push(
+      tr(
+        `judgments のうち ${unapplied.length} 件は、url が検査したどのページにも合わなかったので、反映していません (${shown}${unapplied.length > 5 ? " など" : ""})。url を、urls に渡した URL か、pages の finalUrl に合わせてください。`,
+        `${unapplied.length} of the judgments were not applied, because their url matched no audited page (${shown}${unapplied.length > 5 ? " and others" : ""}). Set url to one of the URLs in urls, or to a finalUrl in pages.`,
       ),
     );
   }

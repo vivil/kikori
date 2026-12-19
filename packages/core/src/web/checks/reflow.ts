@@ -71,7 +71,7 @@ export async function checkReflow(options: ReflowOptions): Promise<CheckResult> 
 
   return withPage({ ...options, check: "reflow", viewport: BASELINE, mustStay: true, holdMoves: "note" }, async (page) => {
     // 広い画面での状態を基準にして、狭めたときに新しく切れた文字だけを拾う。
-    const textCount = await page.evaluate((limit) => window.__kikori.collectText(limit), TEXT_LIMIT);
+    const { truncated: textTruncated } = await page.evaluate((limit) => ({ count: window.__kikori.collectText(limit), truncated: window.__kikori.textTruncated }), TEXT_LIMIT);
     const before = await page.evaluate(() => window.__kikori.measureText());
     const sizesBefore = await page.evaluate(fontSizes);
 
@@ -99,11 +99,12 @@ export async function checkReflow(options: ReflowOptions): Promise<CheckResult> 
     const findings: Finding[] = [];
     const notes: string[] = [];
     // 切れた文字、見えなくなった文字、拡大しても大きくならない文字は、文字を持つ要素を上限まで集めて調べる。はみ出しの検査は、上限なしにページ全体を見る。
-    if (textCount >= TEXT_LIMIT) {
+    // 上限を超えて残った要素の切れや消失は見ていないので、1.4.4 と 1.4.10 は確かめたことにしない。上限ちょうどで尽きたときは、すべてを見ている。
+    if (textTruncated) {
       notes.push(
         tr(
-          `文字を持つ要素が多いため、切れた文字、見えなくなった文字、拡大しても大きくならない文字は、先頭の ${TEXT_LIMIT} 件だけを検査しました。`,
-          `Too many elements contain text; clipped text, text that disappears, and text that does not grow when zoomed were checked on the first ${TEXT_LIMIT} only.`,
+          `文字を持つ要素が多いため、切れた文字、見えなくなった文字、拡大しても大きくならない文字は、先頭の ${TEXT_LIMIT} 件だけを検査しました。残りの要素は見ていないので、1.4.4 と 1.4.10 は確かめたことにしていません。`,
+          `Too many elements contain text; clipped text, text that disappears, and text that does not grow when zoomed were checked on the first ${TEXT_LIMIT} only. The rest were not looked at, so 1.4.4 and 1.4.10 are not counted as checked.`,
         ),
       );
     }
@@ -316,6 +317,7 @@ export async function checkReflow(options: ReflowOptions): Promise<CheckResult> 
           details: { count: lost.count, texts: lost.texts, controls: lost.controls },
         });
       }
+      if (lost.behindToggles.count > 0) findings.push(behindTogglesFinding(SC.reflow, lost.behindToggles, { ja: `幅 ${viewport.width}px `, en: `at ${viewport.width}px wide` }, false));
     }
 
     if (lostZoomed && lostZoomed.texts.length > 0) {
@@ -330,6 +332,7 @@ export async function checkReflow(options: ReflowOptions): Promise<CheckResult> 
         details: { count: lostZoomed.count, texts: lostZoomed.texts, controls: lostZoomed.controls, zoom: "200%" },
       });
     }
+    if (lostZoomed && lostZoomed.behindToggles.count > 0) findings.push(behindTogglesFinding(SC.resizeText, lostZoomed.behindToggles, { ja: "200% に拡大した状態", en: "at 200% zoom" }, true));
 
     const clippedWhenZoomed: number[] = [];
     zoomed.forEach((m, i) => {
@@ -419,7 +422,7 @@ export async function checkReflow(options: ReflowOptions): Promise<CheckResult> 
       viewport,
       summary: summarize(findings),
       findings,
-      checked: ["1.4.4", "1.4.10"],
+      checked: textTruncated ? [] : ["1.4.4", "1.4.10"],
       data: {
         viewportWidth: report.viewportWidth,
         documentScrollWidth: report.documentScrollWidth,
@@ -485,42 +488,78 @@ function fontSizes(): number[] {
   return window.__kikori.textElements.map((el) => (el.isConnected ? parseFloat(getComputedStyle(el).fontSize) || 0 : 0));
 }
 
+/**
+ * 見えなくなった文字のうち、開く部品 (aria-controls で指す、aria-expanded を持つ部品の親の中、summary の details) の後ろにあるとみなしたものの要確認。
+ * kikori は部品を押していないので、押すと本当にその内容が現れて読めるかは確かめていない。機械では決めきれないので、要確認にする。
+ */
+function behindTogglesFinding(sc: Finding["sc"], behind: LostText["behindToggles"], where: { ja: string; en: string }, zoomed: boolean): Finding {
+  const names = behind.toggles.map((toggle) => toggle.name || toggle.selector);
+  return {
+    sc,
+    severity: "review",
+    selector: behind.toggles[0]?.selector ?? "html",
+    message: tr(
+      `${where.ja}で見えなくなった文字のうち ${behind.count} 件は、開く部品 (${names.join("、")}) の後ろにあるとみなして、見えなくなった文字には数えていません。kikori はその部品を押していません。押すとその内容が現れて読めるか確認してください。`,
+      `Of the text no longer shown ${where.en}, ${behind.count} pieces were taken to be behind controls that open them (${names.join(", ")}) and were not counted as lost. kikori did not press those controls. Check that pressing them reveals the content so that it can be read.`,
+    ),
+    details: { behindToggles: behind.count, toggles: behind.toggles, ...(zoomed ? { zoom: "200%" } : {}) },
+  };
+}
+
 /** ブラウザ側で実行する。外側の変数は参照できない。 */
 interface LostText {
   count: number;
   texts: { selector: string; text: string }[];
   controls: string[];
+  /** 開く部品の後ろにあるとみなして除いた文字の数と、その部品。部品は押していないので、開けば本当に読めるかは確かめていない。 */
+  behindToggles: { count: number; toggles: { selector: string; name: string }[] };
 }
 
 /** ブラウザ側で実行する。見えなくなった文字のうち、開く部品から読めないものと、この幅で見えるボタンの名前を返す。 */
 function findLostText(indexes: number[]): LostText {
   const kikori = window.__kikori;
   const toggles = [...document.querySelectorAll("[aria-controls], [aria-expanded], summary")].filter((el) => kikori.isVisible(el));
-  const opens = (el: Element): boolean =>
-    toggles.some((toggle) => {
+  const opener = (el: Element): Element | undefined =>
+    toggles.find((toggle) => {
       const ids = (toggle.getAttribute("aria-controls") ?? "").split(/\s+/).filter(Boolean);
       if (ids.some((id) => document.getElementById(id)?.contains(el))) return true;
       if (toggle.matches("summary")) return toggle.parentElement?.contains(el) === true;
       return toggle.hasAttribute("aria-expanded") && toggle.parentElement !== null && toggle.parentElement !== document.body && toggle.parentElement.contains(el);
     });
   const lost: Element[] = [];
+  let behind = 0;
+  const usedToggles = new Set<Element>();
   for (const i of indexes) {
     const el = kikori.textElement(i);
     if (!el || !el.isConnected || el.closest("[aria-hidden='true']")) continue;
-    if (opens(el)) continue;
+    const toggle = opener(el);
+    if (toggle) {
+      // 開く部品の後ろにある内容は、開けば読めるとみなして、見えなくなった文字には数えない。押していないので、別の要確認にする。
+      behind++;
+      usedToggles.add(toggle);
+      continue;
+    }
     // 同じ文字が、この幅でほかの場所に見えていれば、読めるので除く。狭い画面向けに別の場所へ出し直す作りがある。
     const text = (el.textContent ?? "").replace(/\s+/g, " ").trim();
     if (text.length === 0) continue;
     lost.push(el);
   }
-  const visibleText = (document.body.innerText ?? "").replace(/\s+/g, " ");
+  const visibleText = (document.body?.innerText ?? document.documentElement.textContent ?? "").replace(/\s+/g, " ");
   const kept = lost.filter((el) => !visibleText.includes((el.textContent ?? "").replace(/\s+/g, " ").trim()));
   const controls = [...document.querySelectorAll("button, [role='button'], summary")]
     .filter((el) => kikori.isVisible(el))
     .map((el) => (el.getAttribute("aria-label")?.trim() || el.textContent || "").replace(/\s+/g, " ").trim())
     .filter((name) => name.length > 0)
     .slice(0, 6);
-  return { count: kept.length, texts: kept.slice(0, 6).map((el) => ({ selector: kikori.describe(el).selector, text: (el.textContent ?? "").replace(/\s+/g, " ").trim().slice(0, 80) })), controls };
+  return {
+    count: kept.length,
+    texts: kept.slice(0, 6).map((el) => ({ selector: kikori.describe(el).selector, text: (el.textContent ?? "").replace(/\s+/g, " ").trim().slice(0, 80) })),
+    controls,
+    behindToggles: {
+      count: behind,
+      toggles: [...usedToggles].slice(0, 6).map((el) => ({ selector: kikori.selector(el), name: (el.getAttribute("aria-label")?.trim() || el.textContent || "").replace(/\s+/g, " ").trim().slice(0, 60) })),
+    },
+  };
 }
 
 function collectOverflow(): OverflowReport {

@@ -31,8 +31,10 @@ export interface KikoriHelpers {
    * 当たり判定 (elementFromPoint) は、背景のない透明な要素にも当たるので、それだけでは隠れているとは言えない。
    */
   paintsOver(cover: Element, target: Element): boolean;
-  /** 文字を直接持つ要素を集めて記憶し、件数を返す */
+  /** 文字を直接持つ要素を、limit 件まで集めて記憶し、件数を返す。limit を超えてまだあれば、textTruncated を立てる */
   collectText(limit: number): number;
+  /** 直前の collectText が、上限を超えた要素を残したか。上限ちょうどで尽きたときは立てない */
+  textTruncated: boolean;
   /** collectText で集めた要素を、同じ並びで測り直す */
   measureText(): TextMeasure[];
   /** collectText で集めた要素のうち、新しく重なった組を返す */
@@ -317,16 +319,24 @@ export function installHelpers(): void {
     isVisible,
     paintsOver,
     textElements: [],
+    textTruncated: false,
     collectText(limit) {
       const found: Element[] = [];
       // SVG のように body のない文書では、文書の根から探す。開いた shadow root の中の文字も、同じ上限で数える。
       const root = document.body ?? document.documentElement;
+      // 上限で打ち切ったかは、上限の次の 1 件があるかで決める。上限ちょうどで尽きたときは、すべてを調べている。
+      let truncated = false;
       for (const el of queryAll<Element>("*", root)) {
-        if (found.length >= limit) break;
         if (["SCRIPT", "STYLE", "NOSCRIPT", "TEMPLATE"].includes(el.tagName)) continue;
-        if (hasDirectText(el) && isVisible(el)) found.push(el);
+        if (!hasDirectText(el) || !isVisible(el)) continue;
+        if (found.length >= limit) {
+          truncated = true;
+          break;
+        }
+        found.push(el);
       }
       helpers.textElements = found;
+      helpers.textTruncated = truncated;
       return found.length;
     },
     measureText() {

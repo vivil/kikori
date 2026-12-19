@@ -121,38 +121,63 @@ export function parseReverseList(list: string): Set<number> {
   return new Set([...list.matchAll(/^\S+\s+tcp:(\d+)\s+\S+\s*$/gm)].map((match) => Number(match[1])));
 }
 
+/** ポートごとの、つなぐ処理と外す処理の並び。同じポートの処理は、前の処理が終わってから始める。 */
+const portQueues = new Map<number, Promise<void>>();
+
+/**
+ * 同じポートの処理を、1 つずつ順に動かす。並行する検査が、外している途中のポートを「利用者がつないでいたもの」と読み違えたり、
+ * つないだ直後に別の検査に外されたりしないようにする。
+ */
+async function onPort<T>(port: number, run: () => Promise<T>): Promise<T> {
+  const previous = portQueues.get(port) ?? Promise.resolve();
+  let release!: () => void;
+  const current = new Promise<void>((resolve) => (release = resolve));
+  const queued = previous.then(() => current);
+  portQueues.set(port, queued);
+  await previous;
+  try {
+    return await run();
+  } finally {
+    release();
+    if (portQueues.get(port) === queued) portQueues.delete(port);
+  }
+}
+
 /**
  * 端末の localhost のポートを、このコンピューターの同じポートにつなぐ。
  * 検査は並行して走るので、最後の検査が終わったときだけ外す。
  * 検査の前から利用者がつないでいたポートは、そのまま使い、つなぎ直しも外しもしない。
+ * 同じポートの処理は onPort で 1 つずつ動かす。
  */
-async function reverse(adb: Adb, ports: number[]): Promise<number[]> {
+export async function reversePorts(adb: Adb, ports: number[]): Promise<number[]> {
   const done: number[] = [];
   for (const port of ports) {
-    const used = reversedInUse.get(port);
-    if (used) {
-      used.count++;
-    } else {
+    await onPort(port, async () => {
+      const used = reversedInUse.get(port);
+      if (used) {
+        used.count++;
+        return;
+      }
       const existing = parseReverseList(await adb(["reverse", "--list"]).catch(() => ""));
       // 失敗したポートを使用中として残さないよう、つないでから数える。
       if (!existing.has(port)) await adb(["reverse", `tcp:${port}`, `tcp:${port}`]);
-      // 並行する検査が、上の問い合わせの間に先に数えていることがある。
-      const now = reversedInUse.get(port);
-      if (now) now.count++;
-      else reversedInUse.set(port, { count: 1, ours: !existing.has(port) });
-    }
+      reversedInUse.set(port, { count: 1, ours: !existing.has(port) });
+    });
     done.push(port);
   }
   return done;
 }
 
-async function unreverse(adb: Adb, ports: number[]): Promise<void> {
+/** 最後の検査が終わったポートを外す。外し終わるまで、使用中の記録を残す。外している間に来た検査は、外し終わってからつなぎ直す。 */
+export async function unreversePorts(adb: Adb, ports: number[]): Promise<void> {
   for (const port of ports) {
-    const used = reversedInUse.get(port);
-    if (!used) continue;
-    if (--used.count > 0) continue;
-    reversedInUse.delete(port);
-    if (used.ours) await adb(["reverse", "--remove", `tcp:${port}`]).catch(() => undefined);
+    await onPort(port, async () => {
+      const used = reversedInUse.get(port);
+      if (!used) return;
+      if (--used.count > 0) return;
+      if (used.ours) await adb(["reverse", "--remove", `tcp:${port}`]).catch(() => undefined);
+      reversedInUse.delete(port);
+    });
   }
 }
 
@@ -189,7 +214,7 @@ export async function openDeviceBrowser(packageName: string, adb: Adb, loopbackP
   const reversed: number[] = [];
   const cleanUp = async (): Promise<void> => {
     for (const port of forwarded.splice(0)) await adb(["forward", "--remove", `tcp:${port}`]).catch(() => undefined);
-    await unreverse(adb, reversed.splice(0));
+    await unreversePorts(adb, reversed.splice(0));
   };
   let proxy: CdpProxy | undefined;
   try {
@@ -235,7 +260,7 @@ export async function openDeviceBrowser(packageName: string, adb: Adb, loopbackP
     // ブラウザが見つかったら、ほかのことより先にプロキシをつなぎ、フォワードを外す。張った接続は残る。
     proxy = await startProxy(found.endpoint);
     for (const port of forwarded.splice(0)) await adb(["forward", "--remove", `tcp:${port}`]).catch(() => undefined);
-    reversed.push(...(await reverse(adb, loopbackPorts)));
+    reversed.push(...(await reversePorts(adb, loopbackPorts)));
     // 検査は、画面のタイムアウトより長くかかることがある。画面が消えるとブラウザが止まるので、検査の間だけ消えないようにする。
     const opened = proxy;
     const awake = setInterval(() => void adb(["shell", "input", "keyevent", "KEYCODE_WAKEUP"]).catch(() => undefined), KEEP_AWAKE_MS);

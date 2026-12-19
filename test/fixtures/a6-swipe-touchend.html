@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>Swipe without touchmove</title>
+<style>
+  #cards { width: 320px; height: 160px; border: 1px solid #000; }
+  #board { width: 320px; height: 160px; border: 1px solid #000; margin-top: 16px; }
+</style>
+</head>
+<body>
+<h1>写真</h1>
+<div id="cards">左右にスワイプして写真を替えます。</div>
+<div id="board">押したまま左右に動かして並べ替えます。</div>
+<script>
+  // touchmove を使わず、触れた位置と離した位置の差だけでスワイプを作る。
+  const cards = document.getElementById("cards");
+  let startX = 0;
+  cards.addEventListener("touchstart", (event) => { startX = event.changedTouches[0].clientX; });
+  cards.addEventListener("touchend", (event) => {
+    const dx = event.changedTouches[0].clientX - startX;
+    if (Math.abs(dx) > 40) cards.textContent = dx < 0 ? "次の写真" : "前の写真";
+  });
+  // マウスで押したまま動かす操作。動きは document で受ける。
+  const board = document.getElementById("board");
+  let downX = null;
+  board.addEventListener("mousedown", (event) => { downX = event.clientX; });
+  document.addEventListener("mouseup", (event) => {
+    if (downX === null) return;
+    if (Math.abs(event.clientX - downX) > 40) board.textContent = "並べ替えました";
+    downX = null;
+  });
+</script>
+</body>
+</html>

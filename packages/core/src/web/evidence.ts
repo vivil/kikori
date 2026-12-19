@@ -100,12 +100,12 @@ function guides(): Record<string, { question: string; failWhen: string; unsureWh
         "Does each audio-only or video-only media (kind audio-only or video-only in media) have an alternative that conveys the same content? A transcript for audio-only; a text or audio description for video-only.",
       ),
       failWhen: tr(
-        "利用者が再生できないメディアは対象にせず、inapplicable と答える。userCanStart が false (autoplay がなく、controls があっても見えていない) で、ページに再生の部品も見当たらない場合である。再生の部品らしい独自のボタンがあり、スクリプトで再生できるかもしれないときは、fail にせず unsure と答える。内容のあるメディアなのに、alternatives にも textAfter にも、スクリーンショットにも、内容を伝える代替が見当たらない。kind が descriptions のトラックは、ブラウザが利用者に示さないので、それだけでは代替に数えない。メディアそのものが、ページの文章の代替として置かれている場合は該当しない。",
-        "Media that users cannot play is out of scope: answer inapplicable when userCanStart is false (no autoplay, and controls are absent or not visible) and the page shows no control to play it. When a custom button that looks like a play control exists and a script may start the media, answer unsure, not fail. The media has content, but no alternative that conveys it is found in alternatives, in textAfter or in the screenshots. A track of kind descriptions does not count on its own, because browsers do not present it to users. Media that is itself an alternative to text on the page does not count.",
+        "live が true のメディアには、ライブ配信らしい手がかり (liveSignal) がある。ライブ配信なら収録済みのメディアではないので、この達成基準の対象にせず inapplicable と答える (ライブは 1.2.4 と 1.2.9 の対象)。利用者が再生できないメディアは対象にせず、inapplicable と答える。userCanStart が false (autoplay がなく、controls があっても見えていない) で、ページに再生の部品も見当たらない場合である。再生の部品らしい独自のボタンがあり、スクリプトで再生できるかもしれないときは、fail にせず unsure と答える。内容のあるメディアなのに、alternatives にも textAfter にも、スクリーンショットにも、内容を伝える代替が見当たらない。kind が descriptions のトラックは、ブラウザが利用者に示さないので、それだけでは代替に数えない。メディアそのものが、ページの文章の代替として置かれている場合は該当しない。",
+        "Media whose live is true shows a sign of a live stream (liveSignal). If it is live, it is not prerecorded and is out of scope for this criterion: answer inapplicable for it (live media falls under 1.2.4 and 1.2.9). Media that users cannot play is out of scope: answer inapplicable when userCanStart is false (no autoplay, and controls are absent or not visible) and the page shows no control to play it. When a custom button that looks like a play control exists and a script may start the media, answer unsure, not fail. The media has content, but no alternative that conveys it is found in alternatives, in textAfter or in the screenshots. A track of kind descriptions does not count on its own, because browsers do not present it to users. Media that is itself an alternative to text on the page does not count.",
       ),
       unsureWhen: tr(
-        "nearbyMedia があるのは、音のない動画と、音声だけのメディアが、すぐ隣に並んでいるときである。その音声は動画の説明、つまり動画の代替かもしれないが、音声を聞けないので確かめられない。このときは、文章による代替が見当たらなくても、その動画と音声を fail にせず unsure にする。nearbyMedia がなければ、ページにほかのメディアがあっても、答えは変わらない。音声だけのメディアで、書き起こしらしい文章はあるが、音声を聞けないので内容が合っているか分からない。映像だけのメディアで、コマからは何を伝えているか分からない。映像だけのメディアで、近くに同じ話題の文章 (textBefore、textAfter) はあるが、映像が伝えていることをすべて伝えているかを、数コマからは確かめられない。近くの文章がメディアの内容と一致していても、その文章がメディアの説明であること、またはメディアが文章の代わりであることを、ページが示していない。装飾の動画かどうかを決められない。",
-        "nearbyMedia is present only when a video without sound and an audio-only element sit directly next to each other. That audio may describe the video, which would make it the alternative to the video, and the audio cannot be heard, so this cannot be checked. Answer unsure for that video and that audio then, not fail, even when no text alternative is found. Without nearbyMedia, other media on the page do not change the answer. For audio-only media, there is text that looks like a transcript, but you cannot hear the audio to tell whether it matches. For video-only media, the frames do not show what it conveys. For video-only media, there is text on the same topic nearby (textBefore, textAfter), but a few frames are not enough to confirm that it conveys everything the video shows. Text nearby matches what the media conveys, but the page does not say that the text describes the media or that the media is an alternative to the text. You cannot tell whether a video is decoration.",
+        "nearbyMedia があるのは、音のない動画と、音声だけのメディアが、すぐ隣に並んでいるときである。その音声は動画の説明、つまり動画の代替かもしれないが、音声を聞けないので確かめられない。このときは、文章による代替が見当たらなくても、その動画と音声を fail にせず unsure にする。nearbyMedia がなければ、ページにほかのメディアがあっても、答えは変わらない。音声だけのメディアで、書き起こしらしい文章はあるが、音声を聞けないので内容が合っているか分からない。映像だけのメディアで、コマからは何を伝えているか分からない。映像だけのメディアで、近くに同じ話題の文章 (textBefore、textAfter) はあるが、映像が伝えていることをすべて伝えているかを、数コマからは確かめられない。近くの文章がメディアの内容と一致していても、その文章がメディアの説明であること、またはメディアが文章の代わりであることを、ページが示していない。装飾の動画かどうかを決められない。media に kind が video-with-audio-track で audioSilent が null の動画があれば、音声トラックに音が入っているかを確かめられていない。音がなければ映像だけのメディアにあたり、代替が要る。音の有無を決められないなら、その動画について unsure と答える。",
+        "nearbyMedia is present only when a video without sound and an audio-only element sit directly next to each other. That audio may describe the video, which would make it the alternative to the video, and the audio cannot be heard, so this cannot be checked. Answer unsure for that video and that audio then, not fail, even when no text alternative is found. Without nearbyMedia, other media on the page do not change the answer. For audio-only media, there is text that looks like a transcript, but you cannot hear the audio to tell whether it matches. For video-only media, the frames do not show what it conveys. For video-only media, there is text on the same topic nearby (textBefore, textAfter), but a few frames are not enough to confirm that it conveys everything the video shows. Text nearby matches what the media conveys, but the page does not say that the text describes the media or that the media is an alternative to the text. You cannot tell whether a video is decoration. When media holds a video of kind video-with-audio-track whose audioSilent is null, whether its audio track has sound was not checked. Without sound it is video-only media and needs an alternative. If you cannot tell whether it has sound, answer unsure for that video.",
       ),
     },
     "1.2.8": {
@@ -114,8 +114,8 @@ function guides(): Record<string, { question: string; failWhen: string; unsureWh
         "Does each video, with or without audio, have a text alternative for the whole of it: a transcript that conveys what is shown as well as what is said?",
       ),
       failWhen: tr(
-        "内容のある動画なのに、alternatives にも textBefore にも textAfter にも、スクリーンショットにも、書き起こしやその場所を示すものが見当たらない。字幕のトラックだけでは代替に数えない。映像で伝えている内容を含まないためである。textHiddenFromAssistiveTech にしかない文章も数えない。支援技術の利用者に伝わらないためである。近くの文章が、コマに写っている内容と食い違っている場合も不適合とする。動画そのものが、ページの文章の代替として置かれている場合は該当しない。",
-        "The video has content, but neither alternatives, textBefore, textAfter nor the screenshots show a transcript or where to find one. A caption track alone does not count, because it leaves out what is conveyed visually. Text that appears only in textHiddenFromAssistiveTech does not count, because it does not reach users of assistive technology. Text nearby that contradicts what the frames show also fails. Media that is itself an alternative to text on the page does not count.",
+        "live が true のメディアには、ライブ配信らしい手がかり (liveSignal) がある。ライブ配信なら収録済みのメディアではないので、この達成基準の対象にせず inapplicable と答える (ライブは 1.2.4 と 1.2.9 の対象)。内容のある動画なのに、alternatives にも textBefore にも textAfter にも、スクリーンショットにも、書き起こしやその場所を示すものが見当たらない。字幕のトラックだけでは代替に数えない。映像で伝えている内容を含まないためである。textHiddenFromAssistiveTech にしかない文章も数えない。支援技術の利用者に伝わらないためである。近くの文章が、コマに写っている内容と食い違っている場合も不適合とする。動画そのものが、ページの文章の代替として置かれている場合は該当しない。",
+        "Media whose live is true shows a sign of a live stream (liveSignal). If it is live, it is not prerecorded and is out of scope for this criterion: answer inapplicable for it (live media falls under 1.2.4 and 1.2.9). The video has content, but neither alternatives, textBefore, textAfter nor the screenshots show a transcript or where to find one. A caption track alone does not count, because it leaves out what is conveyed visually. Text that appears only in textHiddenFromAssistiveTech does not count, because it does not reach users of assistive technology. Text nearby that contradicts what the frames show also fails. Media that is itself an alternative to text on the page does not count.",
       ),
       unsureWhen: tr(
         "書き起こしらしい文章やリンクはあるが、音声を聞けず、映像も数コマしか見ていないので、動画の内容をすべて伝えているかを確かめられない。リンク先の書き起こしは読んでいない。",
@@ -128,8 +128,8 @@ function guides(): Record<string, { question: string; failWhen: string; unsureWh
         "Does each video with an audio track (kind video-with-audio-track in media) have captions? Look at the caption tracks in tracks, at captions burnt into the frames, and at alternatives.",
       ),
       failWhen: tr(
-        "見えていないメディア (visible が false) と、omittedByKind に挙がったメディアは、この達成基準の対象にせず inapplicable と答える。omittedByKind は、種類がこの達成基準に当たらないので media から外したメディアで、スクリーンショットやコマに写っていても対象ではない。字幕トラック (kind が captions か subtitles) がなく、どのコマにも焼き込みの字幕が見えず、alternatives にも代替がない。メディアそのものが、ページの文章の代替として置かれている場合は該当しない。streams に captions か subtitles のトラックの宣言があるときは、トラックがないことを理由に fail としない。配信には字幕があり、動画の要素に現れていないだけで、中身は読んでいない。pass にできるのは、字幕トラックがあり、キューがメディアの長さ全体にわたっていて (firstCueStart と lastCueEnd)、最初、途中、最後のキュー (firstCues、middleCues、lastCues) が台詞や音の説明として読める場合だけ。",
-        "Media that is not visible (visible is false) and media listed in omittedByKind are out of scope for this criterion: answer inapplicable for them. omittedByKind lists media left out of media because their kind does not fall under this criterion; they are out of scope even when they appear in the screenshots or frames. There is no caption track (kind captions or subtitles), no captions are burnt into any frame, and alternatives lists nothing. Media that is itself an alternative to text on the page does not count. When streams declares a captions or subtitles track, do not answer fail for lack of a track: the stream has captions that the video element does not expose, and their content was not read. Answer pass only when a caption track exists, its cues span the whole duration (firstCueStart and lastCueEnd), and the first, middle and last cues (firstCues, middleCues, lastCues) read like speech or descriptions of sound.",
+        "live が true のメディアには、ライブ配信らしい手がかり (liveSignal) がある。ライブ配信なら収録済みのメディアではないので、この達成基準の対象にせず inapplicable と答える (ライブは 1.2.4 と 1.2.9 の対象)。見えていないメディア (visible が false) と、omittedByKind に挙がったメディアは、この達成基準の対象にせず inapplicable と答える。omittedByKind は、種類がこの達成基準に当たらないので media から外したメディアで、スクリーンショットやコマに写っていても対象ではない。字幕トラック (kind が captions か subtitles) がなく、どのコマにも焼き込みの字幕が見えず、alternatives にも代替がない。メディアそのものが、ページの文章の代替として置かれている場合は該当しない。streams に captions か subtitles のトラックの宣言があるときは、トラックがないことを理由に fail としない。配信には字幕があり、動画の要素に現れていないだけで、中身は読んでいない。pass にできるのは、字幕トラックがあり、キューがメディアの長さ全体にわたっていて (firstCueStart と lastCueEnd)、最初、途中、最後のキュー (firstCues、middleCues、lastCues) が台詞や音の説明として読める場合だけ。",
+        "Media whose live is true shows a sign of a live stream (liveSignal). If it is live, it is not prerecorded and is out of scope for this criterion: answer inapplicable for it (live media falls under 1.2.4 and 1.2.9). Media that is not visible (visible is false) and media listed in omittedByKind are out of scope for this criterion: answer inapplicable for them. omittedByKind lists media left out of media because their kind does not fall under this criterion; they are out of scope even when they appear in the screenshots or frames. There is no caption track (kind captions or subtitles), no captions are burnt into any frame, and alternatives lists nothing. Media that is itself an alternative to text on the page does not count. When streams declares a captions or subtitles track, do not answer fail for lack of a track: the stream has captions that the video element does not expose, and their content was not read. Answer pass only when a caption track exists, its cues span the whole duration (firstCueStart and lastCueEnd), and the first, middle and last cues (firstCues, middleCues, lastCues) read like speech or descriptions of sound.",
       ),
       unsureWhen: tr(
         "音を聞かないと決められない場合は、fail にせず unsure と答える。たとえば、字幕が途中で終わっている (lastCueEnd が durationSeconds よりかなり短い)、キューが [音楽] のような説明ばかりで台詞があるかどうか分からない、字幕トラックを読み込めなかった (cueCount が null)、streams に字幕の宣言はあるが tracks に現れず、中身を確かめられない、hasAudioTrack が null、音声トラックが無音かもしれない (audioSilent が null で、ミュートで自動再生して繰り返す動画など)。",
@@ -142,8 +142,8 @@ function guides(): Record<string, { question: string; failWhen: string; unsureWh
         "Does each video with an audio track have an audio description, or a text alternative that conveys both what is seen and what is heard? If nothing is conveyed only visually (on-screen text, diagrams, actions), the criterion does not apply.",
       ),
       failWhen: tr(
-        "見えていないメディア (visible が false) と、omittedByKind に挙がったメディアは、この達成基準の対象にせず inapplicable と答える。omittedByKind は、種類がこの達成基準に当たらないので media から外したメディアで、スクリーンショットやコマに写っていても対象ではない。コマに、映像だけで伝えている情報が写っている。かつ、解説つきの版へのリンクも、映像の内容まで書いた書き起こしも見当たらない。tracks の中の kind が descriptions のトラックは、ブラウザが利用者に示さないので、それだけでは音声解説にも代替にも数えない。streams の中の descriptions は、音声解説の入った音声トラックの宣言なので、音声解説がある手がかりになる。",
-        "Media that is not visible (visible is false) and media listed in omittedByKind are out of scope for this criterion: answer inapplicable for them. omittedByKind lists media left out of media because their kind does not fall under this criterion; they are out of scope even when they appear in the screenshots or frames. The frames show information conveyed only visually, and there is neither a link to a described version nor a transcript that also covers what is seen. A track of kind descriptions in tracks does not count on its own as an audio description or an alternative, because browsers do not present it to users. A descriptions entry in streams declares an audio track that carries audio description, so it is a sign that one exists.",
+        "live が true のメディアには、ライブ配信らしい手がかり (liveSignal) がある。ライブ配信なら収録済みのメディアではないので、この達成基準の対象にせず inapplicable と答える (ライブは 1.2.4 と 1.2.9 の対象)。見えていないメディア (visible が false) と、omittedByKind に挙がったメディアは、この達成基準の対象にせず inapplicable と答える。omittedByKind は、種類がこの達成基準に当たらないので media から外したメディアで、スクリーンショットやコマに写っていても対象ではない。コマに、映像だけで伝えている情報が写っている。かつ、解説つきの版へのリンクも、映像の内容まで書いた書き起こしも見当たらない。tracks の中の kind が descriptions のトラックは、ブラウザが利用者に示さないので、それだけでは音声解説にも代替にも数えない。streams の中の descriptions は、音声解説の入った音声トラックの宣言なので、音声解説がある手がかりになる。",
+        "Media whose live is true shows a sign of a live stream (liveSignal). If it is live, it is not prerecorded and is out of scope for this criterion: answer inapplicable for it (live media falls under 1.2.4 and 1.2.9). Media that is not visible (visible is false) and media listed in omittedByKind are out of scope for this criterion: answer inapplicable for them. omittedByKind lists media left out of media because their kind does not fall under this criterion; they are out of scope even when they appear in the screenshots or frames. The frames show information conveyed only visually, and there is neither a link to a described version nor a transcript that also covers what is seen. A track of kind descriptions in tracks does not count on its own as an audio description or an alternative, because browsers do not present it to users. A descriptions entry in streams declares an audio track that carries audio description, so it is a sign that one exists.",
       ),
       unsureWhen: tr(
         "音声の中身を聞かないと決められない場合は、fail にせず unsure と答える。コマからは、映像だけで伝えている情報があるかどうか分からない。または、音声がその情報を言葉で説明しているかもしれないが、聞けないので決められない。",
@@ -156,8 +156,8 @@ function guides(): Record<string, { question: string; failWhen: string; unsureWh
         "Does each video with an audio track have an audio description? Unlike 1.2.3, a text alternative alone does not satisfy this. If nothing is conveyed only visually, the criterion does not apply.",
       ),
       failWhen: tr(
-        "見えていないメディア (visible が false) と、omittedByKind に挙がったメディアは、この達成基準の対象にせず inapplicable と答える。omittedByKind は、種類がこの達成基準に当たらないので media から外したメディアで、スクリーンショットやコマに写っていても対象ではない。コマに、映像だけで伝えている情報が写っている。かつ、解説つきの版へのリンクが見当たらない。tracks の中の kind が descriptions のトラックは、ブラウザが利用者に示さないので、それだけでは音声解説に数えない。streams の中の descriptions は、音声解説の入った音声トラックの宣言なので、音声解説がある手がかりになる。",
-        "Media that is not visible (visible is false) and media listed in omittedByKind are out of scope for this criterion: answer inapplicable for them. omittedByKind lists media left out of media because their kind does not fall under this criterion; they are out of scope even when they appear in the screenshots or frames. The frames show information conveyed only visually, and there is no link to a described version. A track of kind descriptions in tracks does not count on its own as an audio description, because browsers do not present it to users. A descriptions entry in streams declares an audio track that carries audio description, so it is a sign that one exists.",
+        "live が true のメディアには、ライブ配信らしい手がかり (liveSignal) がある。ライブ配信なら収録済みのメディアではないので、この達成基準の対象にせず inapplicable と答える (ライブは 1.2.4 と 1.2.9 の対象)。見えていないメディア (visible が false) と、omittedByKind に挙がったメディアは、この達成基準の対象にせず inapplicable と答える。omittedByKind は、種類がこの達成基準に当たらないので media から外したメディアで、スクリーンショットやコマに写っていても対象ではない。コマに、映像だけで伝えている情報が写っている。かつ、解説つきの版へのリンクが見当たらない。tracks の中の kind が descriptions のトラックは、ブラウザが利用者に示さないので、それだけでは音声解説に数えない。streams の中の descriptions は、音声解説の入った音声トラックの宣言なので、音声解説がある手がかりになる。",
+        "Media whose live is true shows a sign of a live stream (liveSignal). If it is live, it is not prerecorded and is out of scope for this criterion: answer inapplicable for it (live media falls under 1.2.4 and 1.2.9). Media that is not visible (visible is false) and media listed in omittedByKind are out of scope for this criterion: answer inapplicable for them. omittedByKind lists media left out of media because their kind does not fall under this criterion; they are out of scope even when they appear in the screenshots or frames. The frames show information conveyed only visually, and there is no link to a described version. A track of kind descriptions in tracks does not count on its own as an audio description, because browsers do not present it to users. A descriptions entry in streams declares an audio track that carries audio description, so it is a sign that one exists.",
       ),
       unsureWhen: tr(
         "音声の中身を聞かないと決められない場合は、fail にせず unsure と答える。コマからは、映像だけで伝えている情報があるかどうか分からない。または、音声がその情報を言葉で説明しているかもしれないが、聞けないので決められない。",
@@ -220,8 +220,8 @@ function guides(): Record<string, { question: string; failWhen: string; unsureWh
         "Audio lasting more than 3 seconds plays automatically, the media has no controls, and controlsNearTop has no component that stops the audio or changes its volume.",
       ),
       unsureWhen: tr(
-        "音声トラックが無音かもしれない (hasAudioTrack は、無音のトラックでも true になる)。長さが分からない。または、部品の名前からは、音声を止めるものかどうかを決められない。",
-        "The audio track may be silent (hasAudioTrack is true for a silent track too). The duration is unknown. Or the names of the components do not tell whether one of them stops the audio.",
+        "音声トラックが無音かもしれない (hasAudioTrack は、無音のトラックでも true になる)。長さが分からない。または、部品の名前からは、音声を止めるものかどうかを決められない。controlsTruncated が true で、controlsNearTop に音声を止める部品が見当たらない (ページの部品は controlsTotal 個あり、一部しか載せていない)。",
+        "The audio track may be silent (hasAudioTrack is true for a silent track too). The duration is unknown. Or the names of the components do not tell whether one of them stops the audio. Or controlsTruncated is true and controlsNearTop has no component that stops the audio (the page has controlsTotal components, and only some are listed).",
       ),
     },
     "1.4.5": {
@@ -260,12 +260,12 @@ function guides(): Record<string, { question: string; failWhen: string; unsureWh
         "events lists what happened when the page's clock was advanced. Is any of it a time limit that can run out before the user finishes? If so, can the limit be turned off, adjusted, or extended before it runs out?",
       ),
       failWhen: tr(
-        "時間が来ると、予告も延長の手段もなく、別のページへ移動する、または入力が失われる。20 時間を超える制限と、リアルタイムの催しや試験のように時間制限が欠かせない場合は該当しない。",
-        "When the time comes, the page moves elsewhere or input is lost, with no warning and no way to extend. A limit longer than 20 hours, and a limit that is essential such as a real-time event or a timed test, do not count.",
+        "時間が来ると、別のページへ移動する、または入力が失われるのに、次の 3 つのどれもない。制限を解除する手段。制限の長さを既定の 10 倍以上まで調整する手段。切れる前に予告し、少なくとも 20 秒の間に簡単な操作 (「スペースキーを押す」など) で延長でき、それを 10 回以上できる手段。予告するだけで延長できないものは、手段にあたらない。リアルタイムの催し (オークションなど)、時間制限が欠かせない場合 (試験など)、20 時間を超える制限は該当しない。",
+        "When the time comes, the page moves elsewhere or input is lost, and none of these three is available: a way to turn the limit off; a way to adjust it to at least ten times the default; or a warning before it runs out, with at least 20 seconds to extend it with a simple action (such as \"press the space bar\"), allowed at least ten times. A warning without a way to extend is not one of them. A real-time event (an auction, for example), a limit that is essential (a timed test, for example), and a limit longer than 20 hours do not count.",
       ),
       unsureWhen: tr(
-        "移動や通知が時間制限によるものかどうかを、events の文面からは決められない。たとえば、一定時間ごとに内容を更新するだけの移動かもしれない。または、通知に延長の手段があるかどうかが分からない。",
-        "The text in events does not tell whether a move or a notice comes from a time limit. It may only refresh the content at intervals, for example. Or it is unclear whether the notice offers a way to extend.",
+        "移動や通知が時間制限によるものかどうかを、events の文面からは決められない。たとえば、一定時間ごとに内容を更新するだけの移動かもしれない。または、通知に延長の手段があるかどうか、延長に 20 秒以上あるか、解除や調整の設定がページのどこかにあるかが分からない。",
+        "The text in events does not tell whether a move or a notice comes from a time limit. It may only refresh the content at intervals, for example. Or it is unclear whether the notice offers a way to extend, whether it leaves at least 20 seconds to do so, or whether a setting elsewhere on the page turns the limit off or adjusts it.",
       ),
     },
     "2.2.3": {
@@ -284,7 +284,14 @@ function guides(): Record<string, { question: string; failWhen: string; unsureWh
     },
     "2.3.1": {
       question: tr("動画、GIF、canvas の中に、1 秒に 3 回を超えて明滅する内容はありませんか。", "Does any video, GIF or canvas flash more than three times in one second?"),
-      failWhen: tr("広い範囲が 1 秒に 3 回を超えて明滅する。", "A large area flashes more than three times in one second."),
+      failWhen: tr(
+        "広い範囲が、どの 1 秒の間にも 3 回を超えて明滅する。明滅は、相対輝度が 10% 以上変わり、暗い側が 0.80 未満の、向きの逆な変化の組 (一般閃光) か、飽和した赤の変化 (赤色閃光) を指す。広い範囲とは、視野の 10 度にあたる 341 × 256 px の中で、同時に明滅する面積が合わせて 25% (約 21,824 px) を超えること。細かい模様が全体の明るさを変えずに入れ替わるだけのものは数えない。",
+        "A large area flashes more than three times in some one-second period. A flash is a pair of opposing changes in relative luminance of 10% or more where the darker state is below 0.80 (a general flash), or a change involving a saturated red (a red flash). A large area means more than 25% (about 21,824 px) of a 341 × 256 px rectangle, the size of 10 degrees of the visual field, flashing together. A fine pattern that swaps without changing the overall luminance does not count.",
+      ),
+      unsureWhen: tr(
+        "スクリーンショットやコマからは、1 秒あたりの明滅の回数を数えられない (動画を再生していない、GIF や canvas の動きが撮れていない)。または、明滅の面積や明るさの変化がしきい値に近い。",
+        "The screenshots or frames cannot show how many times per second something flashes (the video was not played, or the motion of a GIF or canvas was not captured). Or the flashing area or the change in luminance is close to the thresholds.",
+      ),
     },
     "2.4.2": {
       question: tr("ページのタイトルは、そのページの主題や目的を表していますか。", "Does the page title describe the topic or purpose of the page?"),
@@ -337,11 +344,25 @@ function guides(): Record<string, { question: string; failWhen: string; unsureWh
     },
     "2.5.1": {
       question: tr("スワイプやピンチのように、軌跡や複数の指を使う操作はありますか。ある場合、1 回のタップなどでも同じ操作ができますか。", "Is there any path-based or multipoint gesture, such as swipe or pinch? If so, can the same thing be done with a single tap or similar?"),
-      failWhen: tr("軌跡や複数の指による操作でしか使えない機能がある。", "A function can only be operated with a path-based or multipoint gesture."),
+      failWhen: tr(
+        "軌跡や複数の指による操作でしか使えない機能がある。その操作が欠かせない場合 (署名を書く、線を描くなど) と、ブラウザや支援技術の操作 (ページの拡大やスクロール) は該当しない。",
+        "A function can only be operated with a path-based or multipoint gesture. It does not count when the gesture is essential (writing a signature, drawing a line) or when the gesture belongs to the browser or assistive technology (zooming or scrolling the page).",
+      ),
+      unsureWhen: tr(
+        "材料はイベントの処理の有無だけで、その要素がジェスチャで何をするのか、同じことが 1 回のタップやボタンでできるのかが、材料からは分からない。",
+        "The material only shows which events are handled. It does not show what the gesture does on that element, or whether a single tap or a button can do the same.",
+      ),
     },
     "2.5.2": {
       question: tr("ボタンなどを押した時点 (離す前) で機能を実行している箇所はありますか。", "Does anything run its function on the down event, before the pointer is released?"),
-      failWhen: tr("押した時点で実行され、取り消す手段がない。", "It runs on the down event and cannot be cancelled."),
+      failWhen: tr(
+        "押した時点で機能が実行され、次のどれもない。離した時点で実行すること、実行の前に取り消せること、離した時点で押した時点の動きを元に戻せること。押した時点で動くことが欠かせない場合 (鍵盤を弾く、キーボードをまねるなど) は該当しない。",
+        "The function runs on the down event, and none of these applies: it completes on the up event, it can be aborted before it completes, or the up event reverses what the down event did. It does not count when acting on the down event is essential (playing a piano key, emulating a keyboard).",
+      ),
+      unsureWhen: tr(
+        "材料は押した時点のイベントを受けていることだけで、そこで機能が実行されるのか、取り消せるのかが、材料からは分からない。",
+        "The material only shows that the down event is handled. It does not show whether the function runs then, or whether it can be aborted or undone.",
+      ),
     },
     "3.1.1": {
       question: tr("html 要素の lang 属性は、ページの本文で主に使われている言語と合っていますか。", "Does the lang attribute of the html element match the main language of the page content?"),
@@ -449,12 +470,12 @@ function guides(): Record<string, { question: string; failWhen: string; unsureWh
         "Does the error text shown when a form is submitted with wrong input (appeared, and linkedMessage and validationMessage of fields, in the attempts of forms) suggest how to correct it?",
       ),
       failWhen: tr(
-        "「入力に誤りがあります」のように誤りがあることだけを伝え、どう直せばよいかが分からない。必須の欄が空であることを伝えるだけのエラーは、直し方が明らかなので該当しない。",
-        "The text only says that something is wrong, such as \"Invalid input\", and does not tell how to correct it. An error that only says a required field is empty does not count, because the correction is obvious.",
+        "「入力に誤りがあります」のように誤りがあることだけを伝え、どう直せばよいかが分からない。必須の欄が空であることを伝えるだけのエラーは、直し方が明らかなので該当しない。直し方を示すとセキュリティや内容の目的を損なう場合は、該当しない (3.3.3 の例外)。パスワード、暗証番号、確認用の質問の答えなどの誤りと、試験やクイズの答えの誤りがこれにあたる。",
+        "The text only says that something is wrong, such as \"Invalid input\", and does not tell how to correct it. An error that only says a required field is empty does not count, because the correction is obvious. It does not count either when suggesting a correction would jeopardize the security or purpose of the content (the exception in 3.3.3): errors in a password, a PIN or the answer to a security question, and wrong answers in a test or quiz.",
       ),
       unsureWhen: tr(
-        "エラーが 1 つも現れていない (outcome が sent か nothing-happened)。または、形式の誤りを試せた欄がなく、空欄のエラーしか見ていない。",
-        "No error appeared at all (outcome is sent or nothing-happened). Or no field could be tried with a wrong format, so only empty-field errors were seen.",
+        "エラーが 1 つも現れていない (outcome が sent か nothing-happened)。または、形式の誤りを試せた欄がなく、空欄のエラーしか見ていない。または、誤りのある欄がパスワードや確認用の答えなどの欄か、フォームが試験やクイズのように見え、直し方を示すとセキュリティや目的を損なうかを決められない。",
+        "No error appeared at all (outcome is sent or nothing-happened). Or no field could be tried with a wrong format, so only empty-field errors were seen. Or the field in error is a password, an answer to a security question or the like, or the form looks like a test or quiz, and you cannot tell whether suggesting a correction would jeopardize its security or purpose.",
       ),
     },
     "3.3.4": {
@@ -548,6 +569,8 @@ const WRITING_CRITERIA = ["2.4.10", "3.1.3", "3.1.4", "3.1.5"];
 const MEDIA_CRITERIA = ["1.2.1", "1.2.2", "1.2.3", "1.2.5", "1.2.8"];
 /** コマを撮る動画の本数の上限と、撮る位置 (長さに対する割合) */
 const MAX_FRAMED_VIDEOS = 2;
+/** 1.4.2 の材料に入れる操作部品の数の上限。止める、消音などの名前の部品を先に入れる。 */
+const MAX_AUDIO_CONTROLS = 15;
 /** 達成基準ごとに、コマを撮る動画の種類。材料の media に入れる種類と同じにする */
 const FRAMED_KINDS: Record<string, MediaInfo["kind"][]> = {
   "1.2.1": ["video-only"],
@@ -700,10 +723,12 @@ export async function collectEvidence(options: EvidenceOptions): Promise<Evidenc
       "hasAudioTrack が true でも、音声トラックが無音のことがあります。audioSilent が false なら音が入っていて、true なら無音です。null のときは確かめられていません。音声の内容は聞けないので、字幕や代替が音声と合っているかは、この材料からは決められません。",
       "hasAudioTrack can be true for a silent audio track. audioSilent is false when the track has sound and true when it is silent; null means this could not be checked. What is said cannot be listened to, so whether captions or an alternative match it cannot be decided from this material.",
     );
-    const mediaEvidence = (kinds: MediaInfo["kind"][]): Record<string, unknown> => ({
-      media: report.media.filter((item) => kinds.includes(item.kind) || item.kind === "unknown"),
+    // 音声トラックはあるが、無音かどうかを確かめられなかった動画。音が入っていなければ映像だけのメディアなので、1.2.1 の材料にも入れる。
+    const silenceUnknown = (item: MediaInfo): boolean => item.tag === "video" && item.kind === "video-with-audio-track" && item.audioSilent === null;
+    const mediaEvidence = (kinds: MediaInfo["kind"][], also: (item: MediaInfo) => boolean = () => false): Record<string, unknown> => ({
+      media: report.media.filter((item) => kinds.includes(item.kind) || item.kind === "unknown" || also(item)),
       // 種類が違うので media から外した要素。ページにメディアがないわけではないことを、判断する側に伝える。
-      omittedByKind: report.media.filter((item) => !kinds.includes(item.kind) && item.kind !== "unknown").map((item) => ({ selector: item.selector, kind: item.kind })),
+      omittedByKind: report.media.filter((item) => !kinds.includes(item.kind) && item.kind !== "unknown" && !also(item)).map((item) => ({ selector: item.selector, kind: item.kind })),
       embeddedPlayers: report.embeds,
       streams: report.streams,
       note: mediaNote,
@@ -720,14 +745,19 @@ export async function collectEvidence(options: EvidenceOptions): Promise<Evidenc
     // 自動で再生され、音が出うるメディア。ミュートのものと、音声トラックがないと分かったものは除く。
     const autoplaying = report.media.filter((item) => item.autoplay && !item.muted && item.hasAudioTrack !== false && item.audioSilent !== true);
     if (!explicit && autoplaying.length === 0) wanted = wanted.filter((id) => id !== "1.4.2");
-    const controlsNearTop = wanted.includes("1.4.2")
-      ? await page.evaluate(() =>
-          Array.from(document.querySelectorAll<HTMLElement>('button, [role="button"], input[type="button"], input[type="range"], [role="slider"], a[href]'))
+    // 1.4.2 の材料にする操作部品。止める、一時停止、消音、音量を思わせる名前の部品を先に、そのあとに文書の順で並べ、15 件までにする。
+    // 先頭の 15 件だけを文書の順で切ると、ページの後ろにある停止のボタンが材料から落ちる。総数と、切ったかどうかも返す。
+    const audioControls = wanted.includes("1.4.2")
+      ? await page.evaluate((max) => {
+          const AUDIO = /pause|stop|mute|unmute|volume|sound|audio|一時停止|停止|止め|消音|ミュート|音量|音声|サウンド/i;
+          const all = Array.from(document.querySelectorAll<HTMLElement>('button, [role="button"], input[type="button"], input[type="range"], [role="slider"], a[href]'))
             .filter((el) => window.__kikori.isVisible(el))
-            .slice(0, 15)
-            .map((el) => ({ selector: window.__kikori.selector(el), name: (el.getAttribute("aria-label")?.trim() || el.textContent?.trim() || (el as HTMLInputElement).value || el.getAttribute("title") || "").replace(/\s+/g, " ").trim().slice(0, 60) })),
-        )
-      : [];
+            .map((el) => ({ selector: window.__kikori.selector(el), name: (el.getAttribute("aria-label")?.trim() || el.textContent?.trim() || (el as HTMLInputElement).value || el.getAttribute("title") || "").replace(/\s+/g, " ").trim().slice(0, 60) }));
+          const ordered = [...all.filter((control) => AUDIO.test(control.name)), ...all.filter((control) => !AUDIO.test(control.name))];
+          return { controls: ordered.slice(0, max), total: all.length };
+        }, MAX_AUDIO_CONTROLS)
+      : { controls: [], total: 0 };
+    const controlsNearTop = audioControls.controls;
 
     // 見出しのように目立たせてあるのに、見出しとしてマークアップされていない文字の候補。候補がなければ、求められていない限り項目を返さない。
     const pseudoHeadings: PseudoHeadingReport | null = wanted.includes("1.3.1") || wanted.includes("2.4.10") ? await probePseudoHeadings(page) : null;
@@ -772,7 +802,7 @@ export async function collectEvidence(options: EvidenceOptions): Promise<Evidenc
           "These candidates come from a short list of words known to be misread. The list is not exhaustive. Text with ruby is left out. A word whose besideKanji is true has a kanji right before or after it. It may be part of a compound whose reading is fixed. Words without besideKanji come first in the list.",
         ),
       },
-      "1.2.1": mediaEvidence(["audio-only", "video-only"]),
+      "1.2.1": mediaEvidence(["audio-only", "video-only"], silenceUnknown),
       "1.2.2": mediaEvidence(["video-with-audio-track"]),
       "1.2.3": mediaEvidence(["video-with-audio-track"]),
       "1.2.5": mediaEvidence(["video-with-audio-track"]),
@@ -811,7 +841,13 @@ export async function collectEvidence(options: EvidenceOptions): Promise<Evidenc
           : {}),
         ...(raw.layoutTables.length > 0 ? { layoutTables: raw.layoutTables } : {}),
       },
-      "1.4.2": { autoplayingMedia: autoplaying, controlsNearTop, note: mediaNote },
+      "1.4.2": {
+        autoplayingMedia: autoplaying,
+        controlsNearTop,
+        controlsTotal: audioControls.total,
+        ...(audioControls.total > controlsNearTop.length ? { controlsTruncated: true } : {}),
+        note: mediaNote,
+      },
       "2.2.1": timeEvidence,
       "2.2.3": timeEvidence,
       "1.3.6": {
@@ -993,19 +1029,33 @@ export async function collectEvidence(options: EvidenceOptions): Promise<Evidenc
       // 求められた達成基準が対象にする種類の動画だけを撮る。対象外の動画のコマが、材料の media と食い違わないようにする。
       const framedKinds = new Set<MediaInfo["kind"]>(["unknown"]);
       for (const id of wanted) for (const kind of FRAMED_KINDS[id] ?? []) framedKinds.add(kind);
-      const videos = report.media
-        .filter((item) => item.tag === "video" && item.kind !== "audio-only" && framedKinds.has(item.kind) && item.durationSeconds !== null)
-        .slice(0, MAX_FRAMED_VIDEOS);
+      const candidates = report.media.filter((item) => item.tag === "video" && item.kind !== "audio-only" && framedKinds.has(item.kind));
+      const videos = candidates.filter((item) => item.durationSeconds !== null).slice(0, MAX_FRAMED_VIDEOS);
+      // 動画ごとに、撮ったコマの数と、撮れなかった理由を記録する。コマが 1 枚もないのに何も書かないと、
+      // 「焼き込みの字幕はない」「映像だけで伝える内容はない」と読まれてしまう。
+      type FrameRecord = { selector: string; frames: number; reason?: "duration-unknown" | "seek-failed" | "capture-failed" };
+      const frameRecords: FrameRecord[] = candidates
+        .filter((item) => item.durationSeconds === null)
+        .map((item) => ({ selector: item.selector, frames: 0, reason: "duration-unknown" as const }));
       for (const video of videos) {
+        const record: FrameRecord = { selector: video.selector, frames: 0 };
+        frameRecords.push(record);
         for (const fraction of FRAME_POSITIONS) {
-          if (!(await seekMedia(page, video.selector, fraction))) break;
+          if (!(await seekMedia(page, video.selector, fraction))) {
+            if (record.frames === 0) record.reason = "seek-failed";
+            break;
+          }
           const locator = page.locator(video.selector).first();
           await locator.scrollIntoViewIfNeeded({ timeout: 3000 }).catch(() => undefined);
           // ビューポートの外を撮れないブラウザでは、動画までスクロールして表示領域を撮る。
           const buffer = getPlatform().capturesBeyondViewport
             ? await locator.screenshot({ type: "jpeg", quality: 75, timeout: 5000 }).catch(() => null)
             : await page.screenshot({ type: "jpeg", quality: 70 }).catch(() => null);
-          if (!buffer) break;
+          if (!buffer) {
+            if (record.frames === 0) record.reason = "capture-failed";
+            break;
+          }
+          record.frames++;
           const at = Math.round(video.durationSeconds! * fraction * 10) / 10;
           screenshots.push({
             data: buffer.toString("base64"),
@@ -1014,11 +1064,20 @@ export async function collectEvidence(options: EvidenceOptions): Promise<Evidenc
           });
         }
       }
-      if (report.media.filter((item) => item.tag === "video").length > videos.length && videos.length === MAX_FRAMED_VIDEOS) {
+      const cut = candidates.filter((item) => item.durationSeconds !== null).length > videos.length;
+      const unframed = frameRecords.filter((record) => record.frames === 0);
+      // 材料は items のものを書き換える。closedShadowHosts を足した items は、evidenceFor の写しを持つため。
+      for (const item of items) {
+        if (!MEDIA_CRITERIA.includes(item.id)) continue;
+        if (frameRecords.length > 0) item.evidence.frames = frameRecords;
         // 撮らなかった動画があることは、材料の側に書いておく。
-        for (const id of MEDIA_CRITERIA) {
-          const target = evidenceFor[id];
-          if (target) target.framesNote = tr(`コマを撮ったのは、先頭の ${MAX_FRAMED_VIDEOS} 本の動画だけです。`, `Frames were taken only for the first ${MAX_FRAMED_VIDEOS} videos.`);
+        if (cut) item.evidence.framesNote = tr(`コマを撮ったのは、先頭の ${MAX_FRAMED_VIDEOS} 本の動画だけです。`, `Frames were taken only for the first ${MAX_FRAMED_VIDEOS} videos.`);
+        if (unframed.length > 0) {
+          const unsure = tr(
+            `frames の中で frames が 0 の動画 (${unframed.map((record) => record.selector).join("、")}) は、コマを 1 枚も撮れていません。その動画の焼き込みの字幕や、映像だけで伝える内容は確かめられないので、コマがないことを根拠に pass や fail にせず、unsure と答える。`,
+            `The videos with frames 0 in frames (${unframed.map((record) => record.selector).join(", ")}) have no frames at all. Captions burnt into them and content conveyed only by their picture cannot be confirmed, so do not answer pass or fail on the strength of missing frames; answer unsure.`,
+          );
+          item.unsureWhen = [item.unsureWhen, unsure].filter(Boolean).join(" ");
         }
       }
     }
@@ -1164,7 +1223,8 @@ async function renderDestinations(groups: string[][], origin: string, notOpened:
     if (new URL(url).origin !== origin || notOpened.has(url)) return null;
     return withPage({ url, viewport: { width: 1280, height: 720 } }, async (page) => {
       // すぐに別のページへ送る指定があれば、移動が済むのを待つ。
-      const refreshes = await page.evaluate(() => /^\s*[0-2]\s*([;,]|$)/.test(document.querySelector("meta[http-equiv='refresh' i]")?.getAttribute("content") ?? ""));
+      // 待ち時間の数字のあとは、「;」「,」空白のどれかで区切るか、そこで終わる (HTML の読み方。「1 /dest」も有効)。
+      const refreshes = await page.evaluate(() => /^\s*[0-2](?:\.\d*)?(?:$|[;,\s])/.test(document.querySelector("meta[http-equiv='refresh' i]")?.getAttribute("content") ?? ""));
       if (refreshes) await page.waitForURL((next) => next.href !== url, { timeout: 4000 }).catch(() => undefined);
       if (new URL(page.url()).origin !== origin) return null;
       const shown = await page.evaluate(() => {
@@ -1629,7 +1689,7 @@ function collectRaw(language: "ja" | "en") {
   }
   // 見えない文言でも、名前として読み上げられるものは言語の判断に含める。
   const namesInPageLanguage: string[] = [];
-  for (const el of document.body.querySelectorAll("[alt], [aria-label], [aria-labelledby], [title]")) {
+  for (const el of (document.body ?? document.documentElement).querySelectorAll("[alt], [aria-label], [aria-labelledby], [title]")) {
     if (namesInPageLanguage.length >= 10) break;
     for (const attr of ["alt", "aria-label", "title"]) {
       const value = clean(el.getAttribute(attr));
@@ -1640,7 +1700,7 @@ function collectRaw(language: "ja" | "en") {
     if (fromReferences) namesInPageLanguage.push(fromReferences);
   }
   const referenced = new Set<Element>();
-  for (const el of document.body.querySelectorAll("[aria-labelledby], [aria-describedby], [aria-errormessage]")) {
+  for (const el of (document.body ?? document.documentElement).querySelectorAll("[aria-labelledby], [aria-describedby], [aria-errormessage]")) {
     for (const attr of ["aria-labelledby", "aria-describedby", "aria-errormessage"]) {
       for (const id of (el.getAttribute(attr) ?? "").split(/\s+/)) {
         const target = id ? document.getElementById(id) : null;
@@ -1651,12 +1711,16 @@ function collectRaw(language: "ja" | "en") {
 
   // check_link_purpose も、同じ一覧でリンクの名前を不適合にする。片方を変えたら、もう片方も変える。
   const GENERIC = /^(こちら|ここ|詳細|詳しく|もっと見る|続きを読む|続き|クリック|click here|here|more|read more|learn more|details?)$/i;
-  /** その要素より前にある、いちばん近い見出しの文言 */
+  /**
+   * その要素より前にある、いちばん近い見出しの文言。描かれない見出し (display: none、visibility: hidden) と、
+   * 支援技術から隠した見出し (aria-hidden) は、見出しとして伝わらないので飛ばす (H80 は、見出しとして伝わることを前提にする)。
+   */
   const headingBefore = (el: Element): string | null => {
     let found: string | null = null;
     for (const heading of document.querySelectorAll<HTMLElement>("h1, h2, h3, h4, h5, h6, [role='heading']")) {
-      if (heading.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING) found = contentText(heading);
-      else break;
+      if (!(heading.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING)) break;
+      if (heading.closest("[aria-hidden='true']") || !heading.checkVisibility({ visibilityProperty: true })) continue;
+      found = contentText(heading);
     }
     return found;
   };
@@ -1718,7 +1782,19 @@ function collectRaw(language: "ja" | "en") {
     const whole = (container.innerText ?? "").replace(/\s+/g, " ").trim();
     if (whole.length <= 160) return whole;
     const own = (link.innerText ?? "").replace(/\s+/g, " ").trim();
-    const at = own ? whole.indexOf(own) : -1;
+    // リンクの文字が最初に出た位置ではなく、リンクそのものの位置で切る。容器の先頭からリンクの手前までに、同じ文字が何回出るかを数え、
+    // その次に出る位置をリンクの位置とみなす。同じ文字のリンクや語が前にあると、最初の位置は別の場所を指す。
+    let before = 0;
+    if (own) {
+      const range = document.createRange();
+      range.setStart(container, 0);
+      range.setEndBefore(link);
+      const prefix = range.toString().replace(/\s+/g, " ");
+      for (let from = prefix.indexOf(own); from >= 0; from = prefix.indexOf(own, from + own.length)) before++;
+    }
+    let at = own ? whole.indexOf(own) : -1;
+    for (let n = 0; n < before && at >= 0; n++) at = whole.indexOf(own, at + own.length);
+    if (own && at < 0) at = whole.lastIndexOf(own);
     if (at < 0) return clean(whole, 160);
     const start = Math.max(0, at - 80);
     const end = Math.min(whole.length, at + own.length + 80);
@@ -1785,7 +1861,7 @@ function collectRaw(language: "ja" | "en") {
     const range = document.createRange();
     range.setStartAfter(heading);
     if (next) range.setEndBefore(next);
-    else range.setEndAfter(document.body.lastChild ?? document.body);
+    else range.setEndAfter((document.body ?? document.documentElement).lastChild ?? document.body ?? document.documentElement);
     return clean(range.toString(), 160);
   };
   /**
@@ -1967,7 +2043,7 @@ function collectRaw(language: "ja" | "en") {
       textBoxes.push({ text, rect, el: parent, inButton: parent.closest("button, [role='button']") !== null });
     }
     // input 要素のボタンの文言は、文字のノードではなく value にある。
-    for (const button of document.body.querySelectorAll<HTMLInputElement>("input[type='submit'], input[type='button'], input[type='reset']")) {
+    for (const button of (document.body ?? document.documentElement).querySelectorAll<HTMLInputElement>("input[type='submit'], input[type='button'], input[type='reset']")) {
       const text = clean(button.value, 80);
       if (text && kikori.isVisible(button)) textBoxes.push({ text, rect: button.getBoundingClientRect(), el: button, inButton: true });
     }
@@ -2146,7 +2222,7 @@ function collectRaw(language: "ja" | "en") {
     forms: kikori.queryAll<HTMLFormElement>("form").slice(0, 10).map((form) => ({ selector: kikori.selector(form), fields: form.querySelectorAll("input, select, textarea").length })),
     title: document.title,
     pageLanguage: document.documentElement.getAttribute("lang"),
-    textSample: clean(document.body.innerText, 400),
+    textSample: clean(document.body?.innerText ?? document.documentElement.textContent, 400),
     languageParts: languagePartElements.slice(0, PART_CAP).map((el) => ({
         selector: kikori.selector(el),
         lang: el.getAttribute("lang"),

@@ -252,7 +252,7 @@ function collectReading({ words, maxNotes, maxReviews, maxPerKind, maxCandidates
   // 文字を直接持つ要素を、文章の単位として調べる。ルビの中と、読み上げられない部分は外す。
   const SKIP = "script, style, template, noscript, ruby, rt, rp, code, pre, kbd, samp, [aria-hidden='true']";
   const blocks: HTMLElement[] = [];
-  const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  const walker = document.createTreeWalker(document.body ?? document.documentElement, NodeFilter.SHOW_TEXT);
   const owners = new Set<HTMLElement>();
   for (let node = walker.nextNode(); node; node = walker.nextNode()) {
     const parent = node.parentElement;

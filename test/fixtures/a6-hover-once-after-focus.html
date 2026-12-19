@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>Hover card that stops after focus</title>
+<style>
+  #card { position: absolute; top: 40px; left: 0; width: 240px; padding: 8px; border: 1px solid #000; background: #fff; }
+</style>
+</head>
+<body>
+<p style="position: relative; margin-top: 60px;">
+  <a href="#profile" id="who">山田さん</a>
+  <span id="card" hidden>山田さんの紹介です。<a href="#follow">フォローする</a></span>
+</p>
+<script>
+  const who = document.getElementById("who");
+  const card = document.getElementById("card");
+  // 一度フォーカスを受けて外れたら、案内はもう出さない (「一度見た案内は出さない」作り)。
+  let seen = false;
+  who.addEventListener("blur", () => { seen = true; });
+  who.addEventListener("mouseenter", () => { if (!seen) card.hidden = false; });
+  who.parentElement.addEventListener("mouseleave", () => { card.hidden = true; });
+</script>
+</body>
+</html>
