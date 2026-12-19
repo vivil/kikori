@@ -11,6 +11,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSy
 import { createServer } from "node:http";
 import { createRequire } from "node:module";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 
 const require = createRequire(import.meta.url);
 const args = process.argv.slice(2);
@@ -21,7 +22,9 @@ mkdirSync(out, { recursive: true });
 const only = option("--case", null);
 const jobs = Number(option("--jobs", "3"));
 const verbose = args.includes("--verbose");
-const root = path.resolve(new URL("../benchmarks/operated/", import.meta.url).pathname);
+// The pathname of a URL keeps spaces and Japanese characters percent-encoded, and starts with a slash
+// on Windows, so it cannot be used as a file path. fileURLToPath turns the URL into a real path.
+const root = fileURLToPath(new URL("../benchmarks/operated/", import.meta.url));
 
 if (args.includes("--report-only")) {
   const existing = JSON.parse(readFileSync(path.join(out, "operated-results.json"), "utf8"));
