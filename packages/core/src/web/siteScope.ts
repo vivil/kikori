@@ -593,6 +593,10 @@ async function collectWithin(options: CollectOptions): Promise<Collected> {
         }
         const key = urlKey(pageUrl);
         if (opened.has(key)) continue;
+        // 開く候補に並べたあとで、別のリンクの名前から印が付いた URL は開かない。
+        // 最初に見たリンクがアイコンだけで、名前のあるリンクがあとから出てくることがある。
+        const queued = at > 0 ? found.get(key) : undefined;
+        if (queued && (queued.caution || queued.disallowed)) continue;
         if (outOfTime()) {
           unopenedForTime++;
           continue;
