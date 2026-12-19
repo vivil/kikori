@@ -684,7 +684,15 @@ export async function checkInteraction(options: InteractionOptions): Promise<Che
     if (hover) {
       findings.push(...hover.findings);
       // 上限で試さなかった内容や部品、shadow root の中で試さなかった部品が残るときは、確かめたことにしない。
-      if (hover.skipped === 0 && hover.notRestored === 0 && !hover.truncated && hover.inShadowRoots === 0) checked.push("1.4.13");
+      if (hover.skipped === 0 && hover.notRestored === 0 && hover.vanished === 0 && !hover.truncated && hover.inShadowRoots === 0) checked.push("1.4.13");
+      if (hover.vanished > 0) {
+        notes.push(
+          tr(
+            `ホバーで現れる内容のうち ${hover.vanished} 個は、一度現れたあと消え、ポインタを載せ直しても現れませんでした。1 回限りの通知かもしれませんが、ポインタを載せても消えないことと、消せることは確かめていません。そのため、1.4.13 は確かめたことにしていません。`,
+            `${hover.vanished} pieces of content shown on hover appeared once, then disappeared and did not appear again when the pointer was put back. They may be one-time notifications, but whether they stay while the pointer is over them and whether they can be dismissed was not checked. So 1.4.13 is not counted as checked.`,
+          ),
+        );
+      }
       if (hover.notRestored > 0) {
         notes.push(
           tr(
@@ -1141,7 +1149,7 @@ async function reachedByFocus(page: Page, index: number, contentSelector: string
   return { shown, ...inside };
 }
 
-async function probeHover(page: Page): Promise<{ findings: Finding[]; found: number; skipped: number; notRestored: number; truncated: boolean; inShadowRoots: number }> {
+async function probeHover(page: Page): Promise<{ findings: Finding[]; found: number; skipped: number; notRestored: number; vanished: number; truncated: boolean; inShadowRoots: number }> {
   const findings: Finding[] = [];
   // 現れた内容は、セレクタで見つけ直す。shadow root の中の内容も見つけられるよう、先に置く。
   await installFinder(page);
@@ -1361,23 +1369,28 @@ async function probeHover(page: Page): Promise<{ findings: Finding[]; found: num
   };
   /**
    * 部品にポインタを載せた直後に見えるようになった内容が、ホバーで現れたのかを確かめる。ポインタを外すと消え、外したままでは
-   * 現れず、載せ直すと現れることを、2 回確かめる。外したまま現れたり、載せ直しても現れなかったりすれば、ポインタと関係なく
-   * 見え方が変わる要素なので、false を返す。ポインタを外しても消えない内容は、ホバーで開いて残る内容かもしれないので、true を返す。
-   * true のときは、ポインタを部品に載せ、内容が見えている状態で返る。
+   * 現れず、載せ直すと現れることを、2 回確かめる。外したまま現れれば、ポインタと関係なく見え方が変わる要素なので unrelated を返す。
+   * 現れたあと消えて載せ直しても現れなければ、1 回限りの通知のようにもう試せないので、not-again を返す。
+   * ポインタを外しても消えない内容は、ホバーで開いて残る内容かもしれないので、caused を返す。
+   * caused のときは、ポインタを部品に載せ、内容が見えている状態で返る。
    */
-  const causedByHover = async (point: Point, selector: string): Promise<boolean> => {
+  // ホバーで現れたのかを確かめた結果。not-again は、現れたあと消え、ポインタを載せ直しても現れなかったもの。
+  // 1 回限りの通知のように、もう一度は試せない。ホバーと関係なく変わる内容とは分けて数える。
+  type HoverCause = "caused" | "unrelated" | "not-again";
+  const causedByHover = async (point: Point, selector: string): Promise<HoverCause> => {
     for (let round = 0; round < 2; round++) {
       await page.mouse.move(0, 0);
       if (await pollVisible(selector, false, HOVER_LEAVE_MS)) {
-        if (round > 0) return false;
+        if (round > 0) return "unrelated";
         await page.mouse.move(point.x, point.y);
-        return pollVisible(selector, true, HOVER_SHOW_MS);
+        return (await pollVisible(selector, true, HOVER_SHOW_MS)) ? "caused" : "not-again";
       }
-      if (await pollVisible(selector, true, HOVER_AWAY_MS)) return false;
+      if (await pollVisible(selector, true, HOVER_AWAY_MS)) return "unrelated";
       await page.mouse.move(point.x, point.y);
-      if (!(await pollVisible(selector, true, HOVER_SHOW_MS))) return false;
+      // 外している間に消え、外したままでは現れず、載せ直しても現れない。1 回限りの通知のように、もう試せない。
+      if (!(await pollVisible(selector, true, HOVER_SHOW_MS))) return "not-again";
     }
-    return true;
+    return "caused";
   };
 
   let found = 0;
@@ -1385,6 +1398,8 @@ async function probeHover(page: Page): Promise<{ findings: Finding[]; found: num
   let skipped = 0;
   /** キーボードで試したあと、載せ直しても戻らなかった内容の数 */
   let notRestored = 0;
+  /** 一度現れたあと消え、載せ直しても現れなかったので、試せなかった内容の数 */
+  let vanished = 0;
   for (let i = 0; i < total.picked; i++) {
     await page.mouse.move(0, 0);
     await page.waitForTimeout(60);
@@ -1405,7 +1420,11 @@ async function probeHover(page: Page): Promise<{ findings: Finding[]; found: num
     const probe = await appeared(i);
     if (!probe) continue;
     // ホバーで現れたのかを確かめる。点滅するバッジのように、ポインタと関係なく見え方が変わる要素が、たまたま現れたのかもしれない。
-    if (!(await causedByHover(box, probe.content.selector))) {
+    const cause = await causedByHover(box, probe.content.selector);
+    if (cause !== "caused") {
+      // 外すと消えたのに載せ直しても現れない内容は、1 回限りの通知のようにもう試せない。
+      // 関係のない変化として捨てず、試せなかったものとして数える。
+      if (cause === "not-again") vanished++;
       await page.evaluate(() => {
         const store = (window as unknown as { __kikoriHover: { content: Element | null; ignored: Set<Element> } }).__kikoriHover;
         if (store.content) store.ignored.add(store.content);
@@ -1528,10 +1547,19 @@ async function probeHover(page: Page): Promise<{ findings: Finding[]; found: num
       await page.mouse.move(0, 0);
       await page.waitForTimeout(60);
       const again = await hoverTarget(i, false);
-      if (!again) continue;
+      if (!again) {
+        // 部品が見つからず、載せ直して確かめられなかった。試していないので数に入れる。
+        vanished++;
+        continue;
+      }
       await page.mouse.move(again.x, again.y);
       await page.waitForTimeout(250);
-      if (!(await stillVisible(probe.content.selector))) continue;
+      if (!(await stillVisible(probe.content.selector))) {
+        // 1 回限りの通知かもしれず、不適合にはしない。ただし、載せても消えないことと消せることは
+        // 確かめられていないので、確かめたことにしないための数に入れる。
+        vanished++;
+        continue;
+      }
       findings.push({
         sc: SC.hoverContent,
         severity: "fail",
@@ -1562,7 +1590,7 @@ async function probeHover(page: Page): Promise<{ findings: Finding[]; found: num
     }
   }
   await page.mouse.move(0, 0);
-  return { findings, found, skipped, notRestored, truncated: total.all > total.picked, inShadowRoots: total.inShadowRoots };
+  return { findings, found, skipped, notRestored, vanished, truncated: total.all > total.picked, inShadowRoots: total.inShadowRoots };
 }
 
 /**

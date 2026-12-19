@@ -48,6 +48,13 @@ test("操作: 一度だけ現れて消えた内容は 1.4.13 の不適合にせ�
   assert.deepEqual(hoverFindings(result), ["fail #timed #timed-tip 1.5 秒で消える説明 timed"]);
   const after = vanishedAfter(result, "#timed");
   assert.ok(typeof after === "number" && after > 0 && after <= 2500, String(after));
+  // ただし #oneshot は、載せても消えないことと消せることを確かめられていない。
+  // 指摘しないことと、確かめたことは別なので、1.4.13 は確かめたことにせず、その理由を注記する。
+  assert.ok(!result.checked?.includes("1.4.13"), "1.4.13 を確かめたことにしている");
+  assert.ok(
+    result.notes?.some((note) => note.includes("1.4.13") && note.includes("現れませんでした")),
+    "1.4.13 を確かめたことにしない理由の注記がない",
+  );
 });
 
 test("操作: pointer のイベントと touch-action で作ったスワイプを、2.5.1 の要確認にし、近くのボタンを候補として書く", async () => {

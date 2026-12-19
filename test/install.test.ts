@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
+import { readFile } from "node:fs/promises";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { launchWithInstall, MissingBrowserError, packageVersion } from "../src/install.js";
@@ -31,8 +32,10 @@ test("自動取得を止めているときは、次に打つコマンドを案�
   assert.doesNotMatch(result.stdout, /Looks like Playwright/);
 });
 
-test("サーバーが名乗るバージョンは、package.json と一致する", () => {
-  assert.match(packageVersion(), /^\d+\.\d+\.\d+/);
+test("サーバーが名乗るバージョンは、package.json と一致する", async () => {
+  // 形だけを見ると、別の版を名乗っていても通ってしまう。package.json の version そのものと比べる。
+  const pkg = JSON.parse(await readFile(new URL("../../package.json", import.meta.url), "utf8")) as { version: string };
+  assert.equal(packageVersion(), pkg.version);
 });
 
 const missing = (): Error => new Error("browserType.launch: Executable doesn't exist at /somewhere/chrome");

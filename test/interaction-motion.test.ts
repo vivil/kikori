@@ -49,6 +49,12 @@ test("操作による動き: 目標がレベル AAA より低い検査では、�
   // 2.3.3 はレベル AAA の達成基準。auditPage は、目標が AAA のときにだけ interactionMotion を有効にする。
   const skipped = await checkInteraction({ url: fixture("motion-interaction-bad.html"), interactionMotion: false });
   assert.deepEqual(skipped.findings.filter((f) => f.sc.id === "2.3.3"), []);
+  // checkInteraction を直接呼ぶと有効になるので、目標レベルで切り替わることは auditPage で確かめる。
+  // AA では、動きのあるページでも 2.3.3 は調べない (行がないか、未検査のまま) し、指摘も出ない。
+  const aa = await auditPage({ url: fixture("motion-interaction-bad.html"), level: "AA", motion: false });
+  const row = [...aa.criteria, ...aa.beyondTarget].find((each) => each.id === "2.3.3");
+  assert.ok(row === undefined || row.status === "not_checked", `2.3.3 の状態: ${row?.status}`);
+  assert.deepEqual(aa.results.flatMap((result) => result.findings).filter((f) => f.sc.id === "2.3.3"), []);
 });
 
 test("操作による動き: 結果は要確認にまとまり、何も見つからなければ未検査の確認のままになる", async () => {
