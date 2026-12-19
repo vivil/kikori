@@ -24,7 +24,9 @@ const jobs = Number(option("--jobs", "3"));
 const verbose = args.includes("--verbose");
 // The pathname of a URL keeps spaces and Japanese characters percent-encoded, and starts with a slash
 // on Windows, so it cannot be used as a file path. fileURLToPath turns the URL into a real path.
-const root = fileURLToPath(new URL("../benchmarks/operated/", import.meta.url));
+// path.resolve で末尾の区切りを取り除く。fileURLToPath の戻りは末尾に区切りが残り、
+// サーバーの「root の中だけ出す」照合 (root + path.sep との前方一致) が常に外れてしまう。
+const root = path.resolve(fileURLToPath(new URL("../benchmarks/operated/", import.meta.url)));
 
 if (args.includes("--report-only")) {
   const existing = JSON.parse(readFileSync(path.join(out, "operated-results.json"), "utf8"));

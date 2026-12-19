@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { copyFileSync, existsSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
@@ -46,6 +46,14 @@ test("M-88: operated-benchmark は、空白や日本語を含むパスの下で�
     });
     assert.equal(result.status, 0, result.stderr);
     assert.ok(existsSync(path.join(out, "operated-results.json")), "結果の JSON が書かれる");
+    // ケースのページが本当に届いて検査されたことも確かめる。サーバーが 404 を返すと、
+    // 終了コードは 0 のままで、ケースの結果だけが error になる (M-88 の直しで一度起きた)。
+    const written = JSON.parse(readFileSync(path.join(out, "operated-results.json"), "utf8")) as {
+      cases: { id: string; kikori: { outcome: string } }[];
+    };
+    const plain = written.cases.find((entry) => entry.id === "1.1.1-pass-plain-page");
+    assert.ok(plain, "ケースの結果が書かれる");
+    assert.notEqual(plain.kikori.outcome, "error", JSON.stringify(plain.kikori));
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
