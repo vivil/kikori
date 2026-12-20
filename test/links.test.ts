@@ -57,6 +57,7 @@ const pages: Record<string, string> = {
       <div class="card"><h3>Annual report 2024</h3><p>Results for the year.</p><a id="card" href="#b">more</a></div>
       <div class="card"><h3>こちら</h3><a id="same-words" href="#c">こちら</a></div>
       <section><h2>Downloads</h2><p><a id="first" href="#d">here</a></p><p><a id="second" href="#e">details</a></p></section>
+      <section><h2>Annual report 2025</h2><p><a id="same-dest-1" href="#x">more</a></p><p><a id="same-dest-2" href="#x">details</a></p></section>
       <section><div role="heading" aria-level="2">Press releases</div><a id="role-heading" href="#f">read more</a></section>
       <section><h2><a id="inside" href="#g">more</a></h2></section>
       <section><h2>Contact</h2><p>Write to us <a id="with-context" href="#h">here</a>.</p></section>
@@ -165,10 +166,13 @@ test("直前の見出しがそのリンクだけの目的を補いうるとき�
   const card = result.findings.find((finding) => finding.selector === "#card" && finding.sc.id === "2.4.4")!;
   assert.match(card.message, /直前の見出し「Annual report 2024」/);
   assert.equal(card.details?.heading, "Annual report 2024");
-  // 見出しより前、見出しがリンクと同じ文言だけ、同じ見出しの下にいくつもある、見出しの中にある、別の領域にある。どれも不適合のまま。
+  // 見出しより前、見出しがリンクと同じ文言だけ、同じ見出しの下にいくつもある (行き先は別)、見出しの中にある、別の領域にある。どれも不適合のまま。
   for (const selector of ["#before", "#same-words", "#first", "#second", "#inside", "#footer"]) {
     assert.deepEqual(kinds(selector), ["2.4.4:fail", "2.4.9:fail"], selector);
   }
+  // 同じ見出しの下にいくつあっても、行き先がフラグメントまで含めて完全に同じなら、見出しで目的が分かるかもしれないので要確認にする。
+  assert.deepEqual(kinds("#same-dest-1"), ["2.4.4:review", "2.4.9:fail"]);
+  assert.deepEqual(kinds("#same-dest-2"), ["2.4.4:review", "2.4.9:fail"]);
   // 文に文脈があれば、見出しは見ない。
   assert.deepEqual(kinds("#with-context"), ["2.4.9:fail"]);
   assert.equal(result.findings.find((finding) => finding.selector === "#with-context")?.details?.heading, undefined);

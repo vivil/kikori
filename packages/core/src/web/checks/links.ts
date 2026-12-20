@@ -671,7 +671,7 @@ function collectLinkFacts({ pattern, flags, maxLinks, mechanisms }: { pattern: s
       if (heading && addsContext(clean(heading.textContent), named.name)) {
         underHeading.set(heading, [...(underHeading.get(heading) ?? []), fact]);
         const href = link instanceof HTMLAnchorElement || link instanceof HTMLAreaElement ? link.href : "";
-        destinationOf.set(fact, href ? href.split("#")[0]! : `element:${fact.selector}`);
+        destinationOf.set(fact, href ? href : `element:${fact.selector}`);
       }
     }
   }
@@ -699,7 +699,8 @@ function collectLinkFacts({ pattern, flags, maxLinks, mechanisms }: { pattern: s
     }
   }
   // 同じ見出しの下に、文脈の無い決まった文言のリンクがいくつもあるときは、見出しではそれぞれの行き先を区別できない。
-  // ただし、どれも同じ行き先 (フラグメントを除いた URL) なら、見出しで目的が分かるかもしれないので、それぞれ要確認にする。
+  // ただし、どれも行き先が完全に同じ (フラグメントまで含めた URL が同じ) なら、見出しで目的が分かるかもしれないので、それぞれ要確認にする。
+  // フラグメントだけが違うリンクは、行き先の場所が違うので、同じ行き先には数えない。
   for (const [heading, facts] of underHeading) {
     const destinations = new Set(facts.map((fact) => destinationOf.get(fact)));
     if (destinations.size === 1) for (const fact of facts) fact.heading = clean(heading.textContent).slice(0, 80);
