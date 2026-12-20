@@ -109,12 +109,16 @@ export function installHelpers(): void {
     let cur: Element = el;
     for (;;) {
       const root = cur.getRootNode();
-      if (!(root instanceof ShadowRoot)) {
-        segments.unshift(within(cur, document));
-        break;
+      if (root instanceof ShadowRoot) {
+        segments.unshift(within(cur, root));
+        cur = root.host;
+        continue;
       }
-      segments.unshift(within(cur, root));
-      cur = root.host;
+      segments.unshift(within(cur, root as Document));
+      // iframe の中の要素は、その文書だけでは組み立てず、しまう側の iframe 要素から続ける。
+      const frame = root === document ? null : ((root as Document).defaultView?.frameElement ?? null);
+      if (!frame) break;
+      cur = frame;
     }
     return segments.join(" >> ");
   };
@@ -124,6 +128,16 @@ export function installHelpers(): void {
     // visibility と display: none は、箱の有無より先に見る。display: contents は箱を持たないが、中身は見える (CSS Display)。
     if (style.visibility !== "visible" || style.display === "none") return false;
     if (style.display === "contents") {
+      // opacity: 0 の中では、中身も見えない。自身と祖先 (shadow root のホストを越えた先を含む) をたどる。
+      for (let cur: Element | null = el; cur; ) {
+        if (parseFloat(getComputedStyle(cur).opacity) === 0) return false;
+        if (cur.parentElement) {
+          cur = cur.parentElement;
+          continue;
+        }
+        const root = cur.getRootNode();
+        cur = root instanceof ShadowRoot ? root.host : null;
+      }
       // 要素自身の箱は空になる。見えているかは、直接の文字の範囲と、子の見え方で決める。
       // getBoundingClientRect が空でも、中の文字が画面にあれば、文章の材料から落とさない。
       const range = document.createRange();

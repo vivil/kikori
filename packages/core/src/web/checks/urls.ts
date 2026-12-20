@@ -328,7 +328,6 @@ export async function auditUrls(
         return judgment;
       });
       try {
-        for (const index of matched) applied.add(index);
         const audit = await auditPageLoweringUrlChanges({
           url: target.url,
           level,
@@ -362,6 +361,9 @@ export async function auditUrls(
           if (at >= 0) pageNotes.splice(at, 1);
           pageNotes.unshift(note);
         }
+        // 判断を適用済みにするのは、監査が成功して結果を記録するときだけ。途中で失敗した
+        // ページの判断は、未適用の警告に残す。
+        for (const index of matched) applied.add(index);
         pages.push({
           requestedUrl: target.url,
           outcome: "audited",

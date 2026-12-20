@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { checkPresentation } from "../packages/core/src/web/checks/presentation.js";
 import { checkReflow } from "../packages/core/src/web/checks/reflow.js";
+import { withPage } from "../packages/core/src/web/page.js";
 
 const fixture = (name: string): string => new URL(`../../test/fixtures/${name}`, import.meta.url).href;
 const of = (result: Awaited<ReturnType<typeof checkReflow>>, id: string, selector?: string) =>
@@ -40,4 +41,25 @@ test("M-14: display: contents の中の文字を、拡大しても大きくな�
   const growth = result.findings.find((f) => f.sc.id === "1.4.4" && f.details?.smallestGrowth !== undefined);
   assert.ok(growth, JSON.stringify(result.findings.filter((f) => f.sc.id === "1.4.4")));
   assert.equal(growth?.severity, "fail");
+});
+
+test("A-3: opacity: 0 の祖先の中の display: contents は、見えていることにしない", async () => {
+  const visibility = await withPage({ url: fixture("a6-contents-opacity.html"), viewport: { width: 1280, height: 720 } }, async (page) =>
+    page.evaluate(() => ({
+      contents: window.__kikori.isVisible(document.getElementById("contents")!),
+      shown: window.__kikori.isVisible(document.getElementById("shown")!),
+    })),
+  );
+  assert.equal(visibility.contents, false);
+  assert.equal(visibility.shown, true);
+});
+
+test("B-1: aria-disabled の小さいターゲットは 2.5.8 で要確認にし、有効な隣は不適合にしない", async () => {
+  const result = await checkPresentation({ url: fixture("a6-adjacent-targets.html") });
+  const minimum = result.findings.filter((f) => f.sc.id === "2.5.8");
+  assert.ok(!minimum.some((f) => f.selector === "#ok"), JSON.stringify(minimum.map((f) => [f.selector, f.severity])));
+  const off = minimum.filter((f) => f.selector === "#off");
+  assert.equal(off.length, 1, JSON.stringify(minimum.map((f) => [f.selector, f.severity, f.details?.doubt])));
+  assert.equal(off[0]!.severity, "review");
+  assert.equal(off[0]!.details?.doubt, "inactive");
 });

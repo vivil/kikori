@@ -718,11 +718,13 @@ function collectLinks(): { links: { href: string; name: string }[]; truncated: b
     return (labelledBy || el.getAttribute("aria-label")?.trim() || el.getAttribute("alt") || inner || el.getAttribute("title") || "").replace(/\s+/g, " ").trim().slice(0, 80);
   };
   const push = (href: string | null, el: Element): void => {
+    // 行き先のないリンクは数えない。上限の判定より先に返すので、ちょうど上限に達した直後の
+    // 無効なリンクで、打ち切ったことにしない。
+    if (!href) return;
     if (links.length >= 2000) {
       truncated = true;
       return;
     }
-    if (!href) return;
     links.push({ href, name: nameOf(el) });
   };
   const visit = (root: ParentNode): void => {

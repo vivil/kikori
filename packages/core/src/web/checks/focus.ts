@@ -1462,7 +1462,9 @@ async function walkBackward(page: Page, steps: number): Promise<{ walked: boolea
     await page.waitForTimeout(30);
     const state = await page.evaluate(() => {
       // 開いた shadow root と、同じオリジンの iframe の奥まで、いまフォーカスがある要素をたどる。
+      // 通過した iframe は覚えておき、あとで位置をしまう側の文書の座標へ直すのに使う。
       let el: Element | null = document.activeElement;
+      const frames: HTMLIFrameElement[] = [];
       const seenActive = new Set<Element>();
       while (el && !seenActive.has(el)) {
         seenActive.add(el);
@@ -1475,6 +1477,7 @@ async function walkBackward(page: Page, steps: number): Promise<{ walked: boolea
             const inner = el.contentDocument?.activeElement ?? null;
             const doc = el.contentDocument;
             if (inner && doc && inner !== doc.body && inner !== doc.documentElement) {
+              frames.push(el);
               el = inner;
               continue;
             }
@@ -1488,7 +1491,10 @@ async function walkBackward(page: Page, steps: number): Promise<{ walked: boolea
       const up = (node: Element): Element | null => {
         if (node.parentElement) return node.parentElement;
         const parent = node.parentNode;
-        return parent instanceof ShadowRoot ? parent.host : null;
+        if (parent instanceof ShadowRoot) return parent.host;
+        // iframe の中の文書のてっぺんからは、しまう側の iframe 要素へ出る。
+        const doc = node.ownerDocument;
+        return doc && doc !== document ? (doc.defaultView?.frameElement ?? null) : null;
       };
       const own = (hit: Element): boolean => {
         if (hit === el || el!.contains(hit) || hit.contains(el!)) return true;
@@ -1502,7 +1508,19 @@ async function walkBackward(page: Page, steps: number): Promise<{ walked: boolea
         if (style.display === "contents") continue;
         if (style.position === "fixed" || style.position === "sticky") return { done: false as const, hidden: null };
       }
-      const rect = el.getBoundingClientRect();
+      // iframe の中の要素の矩形は、その iframe の中の座標なので、しまう側の文書の座標へ直す。
+      // 通過した iframe ごとに、箱の位置と、境界 (clientLeft) と padding の分を足す。
+      const ownRect = el.getBoundingClientRect();
+      let rx = ownRect.left;
+      let ry = ownRect.top;
+      for (let i = frames.length - 1; i >= 0; i--) {
+        const frame = frames[i]!;
+        const box = frame.getBoundingClientRect();
+        const frameStyle = getComputedStyle(frame);
+        rx += box.left + frame.clientLeft + parseFloat(frameStyle.paddingLeft);
+        ry += box.top + frame.clientTop + parseFloat(frameStyle.paddingTop);
+      }
+      const rect: DOMRect = new DOMRect(rx, ry, ownRect.width, ownRect.height);
       const vw = document.documentElement.clientWidth;
       const vh = document.documentElement.clientHeight;
       if (rect.width < 1 || rect.height < 1 || rect.bottom <= 0 || rect.top >= vh) return { done: false as const, hidden: null };

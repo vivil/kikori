@@ -199,7 +199,11 @@ function watchNotices(): void {
       }
     }
   });
+  // 監視を始めた根。同じ shadow root が何度も現れても、toggle リスナーは 1 度だけ付ける。
+  const observedRoots = new WeakSet<ParentNode>();
   const observe = (root: ParentNode): void => {
+    if (observedRoots.has(root)) return;
+    observedRoots.add(root);
     observer.observe(root, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ["open", "hidden", "class", "style", "aria-hidden", "popover"] });
     // Popover API は、表示の切替で class や hidden を変えないことがある。toggle を聞く。
     root.addEventListener(

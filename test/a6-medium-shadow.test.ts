@@ -117,3 +117,35 @@ test("M-08 (補い): Popover API で現れた時間制限の知らせを記録�
   const events = result.data?.events as { kind: string; detail: string }[];
   assert.ok(events.some((event) => event.kind === "notice" && event.detail.includes("有効期限")), JSON.stringify(events));
 });
+
+test("A-2: 開いた shadow root の中の正常なモーダルを、2.4.3 で指摘しない", async () => {
+  const result = await checkStates({ url: fixture("a6-shadow-dialog.html") });
+  const states = (result.data?.states as { dialog: { focusInside: boolean; tabStaysInside: boolean | null; focusReturns: boolean | null } | null }[]) ?? [];
+  const dialog = states.find((state) => state.dialog)?.dialog;
+  assert.ok(dialog, JSON.stringify(states));
+  assert.equal(dialog.focusInside, true);
+  assert.equal(dialog.tabStaysInside, true);
+  assert.equal(dialog.focusReturns, true);
+  assert.ok(!result.findings.some((f) => f.sc.id === "2.4.3"), JSON.stringify(result.findings.map((f) => [f.sc.id, f.selector])));
+});
+
+test("B-2: shadow root をはさんでも、見出しの続きとリンクの前の見出しが取れる", async () => {
+  const result = await collectEvidence({ url: fixture("a6-shadow-headings.html"), criteria: ["2.4.6", "2.4.4"], screenshot: false });
+  const headings = (result.items.find((item) => item.id === "2.4.6")?.evidence.headings as { selector: string; text: string; following: string }[]) ?? [];
+  const light = headings.find((heading) => heading.text === "外側の見出し");
+  const inner = headings.find((heading) => heading.text === "内側の見出し");
+  assert.ok(light && inner, JSON.stringify(headings));
+  assert.match(light.following, /外側の文章です/);
+  assert.match(inner.following, /内側の文章です/);
+  const links = (result.items.find((item) => item.id === "2.4.4")?.evidence.links as { selector?: string; headingBefore: string | null }[]) ?? [];
+  const innerLink = links.find((link) => (link.selector ?? "").includes(">>"));
+  assert.equal(innerLink?.headingBefore, "内側の見出し", JSON.stringify(links));
+});
+
+test("B-4: 有効なリンクがちょうど 2000 件で、後ろの無効な SVG リンクでは打ち切りにしない", async () => {
+  const found = await collectSiteUrls({ url: fixture("a6-link-exact-2000.html"), sources: ["links"], depth: 1 });
+  const pages = found.candidates.filter((candidate) => candidate.url.includes("a6-page-"));
+  // 候補の上限 (500 件、起点のページを含む) まで、有効なリンクだけで埋まる。
+  assert.equal(pages.length, 499);
+  assert.ok(!found.notes.some((note) => note.includes("2000")), JSON.stringify(found.notes));
+});

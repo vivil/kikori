@@ -775,9 +775,10 @@ function collectOverflow(): OverflowReport {
     const presentational = (role === "presentation" || role === "none") && !named;
     if (!presentational && el instanceof HTMLImageElement && (named || el.getAttribute("alt") !== "")) return true;
     if (el instanceof HTMLInputElement && el.type === "image") return true;
-    if (!presentational && (el.tagName === "SVG" || el.tagName === "CANVAS" || role === "img")) {
+    // SVG 要素の tagName は、文書の書き方で大文字にも小文字にもなる。localName で比べる。
+    if (!presentational && (el.localName === "svg" || el.tagName === "CANVAS" || role === "img")) {
       if (named || role === "img") return true;
-      if (el.tagName === "SVG" && el.querySelector("title, text") !== null) return true;
+      if (el.localName === "svg" && el.querySelector("title, text") !== null) return true;
     }
     const text = ownTextRect(el);
     return text !== null && overflowOfRect(text) !== null;

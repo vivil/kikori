@@ -943,10 +943,24 @@ function markBefore(input: { selector: string; name: string }): "marked" | "miss
   const kikori = window.__kikori;
   const trigger = kikori.find(input.selector);
   if (!trigger) return "missing";
+  // id の参照は、要素がある木 (文書か shadow root) の中で解決する。文書だけを探すと、
+  // shadow root の中の名前や開閉先を取りこぼす。
+  const byId = (from: Element, id: string): Element | null => {
+    if (!id) return null;
+    const root = from.getRootNode();
+    if (root instanceof ShadowRoot || root instanceof Document) {
+      try {
+        return root.querySelector(`#${CSS.escape(id)}`);
+      } catch {
+        return null;
+      }
+    }
+    return document.getElementById(id);
+  };
   const nameOf = (el: Element): string => {
     const labelledBy = (el.getAttribute("aria-labelledby") ?? "")
       .split(/\s+/)
-      .map((id) => document.getElementById(id)?.textContent ?? "")
+      .map((id) => byId(el, id)?.textContent ?? "")
       .join(" ");
     const labels = Array.from((el as HTMLInputElement).labels ?? [])
       .map((label) => label.innerText)
@@ -966,7 +980,7 @@ function markBefore(input: { selector: string; name: string }): "marked" | "miss
   const visible = new WeakSet<Element>();
   for (const el of kikori.queryAll("*", document.body ?? document.documentElement)) if (kikori.isVisible(el)) visible.add(el);
   const targetId = trigger.getAttribute("popovertarget") ?? trigger.getAttribute("commandfor");
-  const target = targetId ? document.getElementById(targetId) : null;
+  const target = targetId ? byId(trigger, targetId) : null;
   const details = trigger.tagName === "SUMMARY" ? (trigger.parentElement as HTMLDetailsElement | null) : null;
   const state: BeforeState = {
     visible,
@@ -1042,8 +1056,48 @@ function readAfter(input: { selector: string; maxRevealed: number }): AfterState
       // :modal を知らないブラウザでは、aria-modal だけで決める。
     }
     const modal = native || dialogEl.getAttribute("aria-modal") === "true";
-    const active = document.activeElement;
-    dialog = { selector: kikori.selector(dialogEl), modal, native, focusInside: active !== null && active !== document.body && dialogEl.contains(active) };
+    // フォーカスは、開いた shadow root や iframe の奥にあることがある。document.activeElement は
+    // ホストや iframe 要素を返すので、tabThrough と同じように奥までたどり、包含も木をたどって見る。
+    let active: Element | null = document.activeElement;
+    const followed = new Set<Element>();
+    while (active && !followed.has(active)) {
+      followed.add(active);
+      if (active.shadowRoot?.activeElement) {
+        active = active.shadowRoot.activeElement;
+        continue;
+      }
+      if (active instanceof HTMLIFrameElement) {
+        try {
+          const doc = active.contentDocument;
+          const inner = doc?.activeElement ?? null;
+          if (inner && doc && inner !== doc.body && inner !== doc.documentElement) {
+            active = inner;
+            continue;
+          }
+        } catch {
+          // 別オリジンの iframe の中は見えない。ホストのまま測る。
+        }
+      }
+      break;
+    }
+    const up = (node: Node): Node | null => {
+      if (node instanceof Element && node.assignedSlot) return node.assignedSlot;
+      if (node instanceof Element && node.parentElement) return node.parentElement;
+      const parent = node.parentNode;
+      if (parent instanceof ShadowRoot) return parent.host;
+      if (node instanceof Document) return node.defaultView?.frameElement ?? null;
+      return null;
+    };
+    let focusInside = false;
+    if (active && active !== document.body) {
+      for (let cur: Node | null = active; cur; cur = up(cur)) {
+        if (cur === dialogEl) {
+          focusInside = true;
+          break;
+        }
+      }
+    }
+    dialog = { selector: kikori.selector(dialogEl), modal, native, focusInside };
   }
   return { stateChanged, revealed, revealedTotal, dialog };
 }
@@ -1052,9 +1106,48 @@ function readAfter(input: { selector: string; maxRevealed: number }): AfterState
 function readClosed(input: { dialog: string; trigger: string }): { closed: boolean; focusOnTrigger: boolean } {
   const dialog = window.__kikori.find(input.dialog);
   const trigger = window.__kikori.find(input.trigger);
-  const active = document.activeElement;
+  // readAfter と同じように、フォーカスを shadow root と iframe の奥までたどり、包含も木をたどって見る。
+  let active: Element | null = document.activeElement;
+  const followed = new Set<Element>();
+  while (active && !followed.has(active)) {
+    followed.add(active);
+    if (active.shadowRoot?.activeElement) {
+      active = active.shadowRoot.activeElement;
+      continue;
+    }
+    if (active instanceof HTMLIFrameElement) {
+      try {
+        const doc = active.contentDocument;
+        const inner = doc?.activeElement ?? null;
+        if (inner && doc && inner !== doc.body && inner !== doc.documentElement) {
+          active = inner;
+          continue;
+        }
+      } catch {
+        // 別オリジンの iframe の中は見えない。ホストのまま測る。
+      }
+    }
+    break;
+  }
+  const up = (node: Node): Node | null => {
+    if (node instanceof Element && node.assignedSlot) return node.assignedSlot;
+    if (node instanceof Element && node.parentElement) return node.parentElement;
+    const parent = node.parentNode;
+    if (parent instanceof ShadowRoot) return parent.host;
+    if (node instanceof Document) return node.defaultView?.frameElement ?? null;
+    return null;
+  };
+  let focusOnTrigger = false;
+  if (trigger && active) {
+    for (let cur: Node | null = active; cur; cur = up(cur)) {
+      if (cur === trigger) {
+        focusOnTrigger = true;
+        break;
+      }
+    }
+  }
   return {
     closed: !dialog || !window.__kikori.isVisible(dialog),
-    focusOnTrigger: trigger !== null && active !== null && (active === trigger || trigger.contains(active)),
+    focusOnTrigger,
   };
 }

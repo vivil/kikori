@@ -1378,7 +1378,9 @@ function collectStatic(minTarget: number): StaticReport {
   // 2.5.8: 24 × 24px に届かないターゲットは、中心に置いた直径 24px の円が、ほかのターゲットにも、
   // ほかの小さいターゲットの円にも重ならなければ、間隔による例外として認められる。
   const MIN = 24;
-  const undersized = placed.filter(({ size }) => size.width < MIN || size.height < MIN);
+  // 小ささの判定は、aria-disabled のものも含める。間隔の相手は有効なターゲット (placed) のままだが、
+  // 無効な部品自身が有効な隣と近ければ、不適合にはせず要確認にする (doubt: "inactive")。
+  const undersized = targets.filter(({ inline, size }) => !inline && (size.width < MIN || size.height < MIN));
   const center = (rect: DOMRect): { x: number; y: number } => ({ x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 });
   /** 円の中心から矩形までの距離が、円の半径より短いか */
   const reaches = (c: { x: number; y: number }, rect: DOMRect): boolean => {

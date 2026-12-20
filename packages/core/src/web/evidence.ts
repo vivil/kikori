@@ -1,4 +1,4 @@
-import type { Page } from "playwright";
+import type { CDPSession, Page } from "playwright";
 import { probeForms, type FormsReport } from "./forms.js";
 import { probeMedia, seekMedia, type MediaInfo } from "./media.js";
 import { JA_READINGS } from "./jaReadings.js";
@@ -1290,8 +1290,10 @@ async function renderDestinations(groups: string[][], origin: string, notOpened:
  * 失敗したときは null。中を見ていないのに、見ていないものがないとは言えない。
  */
 async function countClosedShadowHosts(page: Page): Promise<number | null> {
-  const cdp = await page.context().newCDPSession(page);
+  // セッションの作成自体が失敗することもある。失敗したら null (数えられなかった) にする。
+  let cdp: CDPSession | null = null;
   try {
+    cdp = await page.context().newCDPSession(page);
     type DomNode = { children?: DomNode[]; shadowRoots?: (DomNode & { shadowRootType?: string })[] };
     const { root } = (await cdp.send("DOM.getDocument", { depth: -1, pierce: true })) as { root: DomNode };
     const count = (node: DomNode): number =>
@@ -1301,7 +1303,7 @@ async function countClosedShadowHosts(page: Page): Promise<number | null> {
   } catch {
     return null;
   } finally {
-    await cdp.detach().catch(() => undefined);
+    await cdp?.detach().catch(() => undefined);
   }
 }
 
@@ -1716,13 +1718,21 @@ function collectRaw(language: "ja" | "en") {
    * 支援技術から隠した見出し (aria-hidden) は、見出しとして伝わらないので飛ばす (H80 は、見出しとして伝わることを前提にする)。
    */
   const headingBefore = (el: Element): string | null => {
-    let found: string | null = null;
-    for (const heading of document.querySelectorAll<HTMLElement>("h1, h2, h3, h4, h5, h6, [role='heading']")) {
-      if (!(heading.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING)) break;
-      if (heading.closest("[aria-hidden='true']") || !heading.checkVisibility({ visibilityProperty: true })) continue;
-      found = contentText(heading);
+    // まず要素と同じ根 (文書か shadow root) の中の見出しを探す。なければ、shadow root の
+    // ホストをたどって外側の根で探す。文書だけを探すと、shadow root の中の見出しを取りこぼす。
+    let target: Element = el;
+    for (;;) {
+      const root = target.getRootNode() as ParentNode;
+      let found: string | null = null;
+      for (const heading of root.querySelectorAll<HTMLElement>("h1, h2, h3, h4, h5, h6, [role='heading']")) {
+        if (!(heading.compareDocumentPosition(target) & Node.DOCUMENT_POSITION_FOLLOWING)) break;
+        if (heading.closest("[aria-hidden='true']") || !heading.checkVisibility({ visibilityProperty: true })) continue;
+        found = contentText(heading);
+      }
+      if (found !== null) return found;
+      if (!(root instanceof ShadowRoot)) return null;
+      target = root.host;
     }
-    return found;
   };
   const tableHeaders = (cell: Element | null): string[] | null => {
     if (!(cell instanceof HTMLTableCellElement)) return null;
@@ -1858,9 +1868,13 @@ function collectRaw(language: "ja" | "en") {
   const headingElements = allHeadings.slice(0, HEADING_CAP);
   /** 見出しのあと、次の見出しまでに続く文章。見出しが内容を表しているかを見比べるのに使う。 */
   const following = (heading: HTMLElement, next: HTMLElement | undefined): string => {
-    const range = document.createRange();
+    // 範囲は、見出しと同じ根の中で取る。次の見出しが別の根 (shadow root の内外) にあると、
+    // 範囲が木の境界をまたいで潰れ、同じ根の文章まで空になる。
+    const range = heading.ownerDocument.createRange();
     range.setStartAfter(heading);
-    if (next) range.setEndBefore(next);
+    const root = heading.getRootNode();
+    if (next && next.getRootNode() === root) range.setEndBefore(next);
+    else if (root instanceof ShadowRoot) range.setEndAfter(root.lastChild ?? heading);
     else range.setEndAfter((document.body ?? document.documentElement).lastChild ?? document.body ?? document.documentElement);
     return clean(range.toString(), 160);
   };
