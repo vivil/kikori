@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Custom checkbox, light DOM</title>
+<style>
+  body { margin: 0; font: 16px/1.5 sans-serif; }
+  header { position: fixed; top: 0; left: 0; right: 0; height: 80px; background: #fff; border-bottom: 1px solid #000; }
+  main { padding: 120px 1rem 1rem; }
+  .sr { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; border: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .box { display: inline-block; padding: 4px 8px; background: #fff; border: 2px solid #333; }
+  a:focus { outline: 3px solid #005fcc; }
+</style>
+</head>
+<body>
+<header><p>Shop</p></header>
+<main>
+  <p><a href="#x">First link</a></p>
+  <p><label><input type="checkbox" class="sr"><span class="box">Subscribe</span></label></p>
+  <p><a href="#y">Last link</a></p>
+</main>
+</body>
+</html>

@@ -92,7 +92,7 @@ export interface SkippedFlash {
 
 declare global {
   interface Window {
-    __kikoriFlash?: { groups: { element: Element; animations: Animation[]; base: number[]; original: number[] }[]; paused: Animation[] };
+    __kikoriFlash?: { groups: { element: Element; animations: Animation[]; base: number[]; local: number[]; original: number[] }[]; paused: Animation[] };
   }
 }
 
@@ -466,7 +466,9 @@ function prepareFlashes({ limit, maxCycleMs }: { limit: number; maxCycleMs: numb
   // (border-color は borderTopColor など、background は backgroundColor と backgroundImage など)。
   // 名前の完全一致では、そうした明滅が候補から落ちる。色の付くプロパティは末尾の Color で選び、画像と影も足す。
   const FLASHING = ["opacity", "visibility", "color", "filter", "backdropFilter", "fill", "stroke", "boxShadow", "textShadow", "background", "backgroundImage", "border", "borderImage", "borderImageSource", "outline"];
-  const flashing = (prop: string): boolean => FLASHING.includes(prop) || /Color$/.test(prop);
+  // 塗りの透明度、表示の切り替え、背景の位置と大きさ (スプライトで絵を切り替える明滅)、切り抜きとマスク、辺ごとの枠の短い形も、明るさを変えうる。
+  const MORE_FLASHING = ["fillOpacity", "strokeOpacity", "display", "content", "backgroundPosition", "backgroundPositionX", "backgroundPositionY", "backgroundSize", "clipPath", "borderTop", "borderRight", "borderBottom", "borderLeft"];
+  const flashing = (prop: string): boolean => FLASHING.includes(prop) || MORE_FLASHING.includes(prop) || /Color$/.test(prop) || /^(webkitM|m)ask/.test(prop);
   // 要素の枠の外に描かれるもの。影、outline、filter (drop-shadow や blur) は、枠の外まで広がる。
   const OUTSIDE = ["boxShadow", "textShadow", "outlineColor", "outlineWidth", "outlineOffset", "outline", "filter", "borderImage", "borderImageSource"];
   // 明滅する要素は、調べた瞬間に透明なことがある。透明かどうかではなく、場所を占めているかで決める。
@@ -560,7 +562,7 @@ function prepareFlashes({ limit, maxCycleMs }: { limit: number; maxCycleMs: numb
       paused.push(animation);
     }
   }
-  window.__kikoriFlash = { groups: groups.map(([element, list]) => ({ element, animations: list.map((each) => each.animation), base: list.map((each) => each.base), original: list.map((each) => Number(each.animation.currentTime ?? 0)) })), paused };
+  window.__kikoriFlash = { groups: groups.map(([element, list]) => ({ element, animations: list.map((each) => each.animation), base: list.map((each) => each.base), local: list.map((each) => each.localCycleMs), original: list.map((each) => Number(each.animation.currentTime ?? 0)) })), paused };
   const targets = groups.map(([el, list, wide, order]) => ({
     selector: kikori.selector(el),
     cycleMs: list[0]!.cycleMs,
@@ -602,12 +604,16 @@ function locateFlash({ index, wide }: { index: number; wide: boolean }): Rect | 
   return width > 0 && height > 0 ? { x, y, width, height } : null;
 }
 
-/** ブラウザ側で実行する。対象のアニメーションを、周期の中の指定した位置に動かす。 */
+/**
+ * ブラウザ側で実行する。対象のアニメーションを、周期の中の指定した位置に動かす。
+ * currentTime はアニメーションの中の時間なので、それぞれのアニメーションの中の周期 (local) で刻む。
+ * playbackRate の違うアニメーションは、実際の時間の周期が同じでも、中の周期が違う。
+ */
 async function stepFlash({ index, fraction, cycleMs }: { index: number; fraction: number; cycleMs: number }): Promise<void> {
   const group = window.__kikoriFlash?.groups[index];
   if (!group) return;
   group.animations.forEach((animation, i) => {
-    animation.currentTime = group.base[i]! + cycleMs * fraction;
+    animation.currentTime = group.base[i]! + (group.local[i] ?? cycleMs) * fraction;
   });
   // 動かした先の見た目が描かれるのを待つ。
   await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));

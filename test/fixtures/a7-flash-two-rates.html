@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Two animations with different playback rates</title>
+<style>
+  body { margin: 0; height: 3200px; }
+  /* The first animation changes only the text colour, and the box has no text, so it shows nothing. Its cycle is 400 ms. */
+  @keyframes tint { 0% { color: #000; } 100% { color: #333; } }
+  /* The second one turns black and white four times in its 800 ms. */
+  @keyframes flash { 0% { background-color: #000; } 25% { background-color: #fff; } 50% { background-color: #000; } 75% { background-color: #fff; } 100% { background-color: #000; } }
+  #box { position: absolute; top: 1600px; left: 0; width: 540px; height: 400px; animation: tint 400ms linear infinite, flash 800ms steps(1, end) infinite; }
+</style>
+</head>
+<body>
+<p>Scroll down.</p>
+<div id="box"></div>
+<script>
+  // At playback rate 2, the 800 ms flash runs a full cycle in 400 ms of real time, the same as the first animation:
+  // four changes every 400 ms, five flashes a second.
+  document.getElementById("box").getAnimations().find((animation) => animation.animationName === "flash").playbackRate = 2;
+</script>
+</body>
+</html>

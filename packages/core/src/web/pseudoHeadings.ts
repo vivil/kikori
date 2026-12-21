@@ -79,7 +79,8 @@ function collectPseudoHeadings(maxCandidates: number): PseudoHeadingReport {
     italic: boolean;
   }
   const runs: { owner: Element; parts: Part[] }[] = [];
-  const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  // body のない HTML の文書では、html の下を見る。
+  const walker = document.createTreeWalker((document.body ?? (document.documentElement.localName === "html" ? document.documentElement : null)) as Node, NodeFilter.SHOW_TEXT);
   for (let node = walker.nextNode() as Text | null; node; node = walker.nextNode() as Text | null) {
     const parent = node.parentElement;
     const chars = collapse(node.textContent ?? "").length;

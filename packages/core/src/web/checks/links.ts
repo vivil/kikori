@@ -261,18 +261,27 @@ function collectLinkFacts({ pattern, flags, maxLinks, mechanisms }: { pattern: s
   };
   const nearestBlock = (el: Element): Element => {
     for (let node = el.parentElement; node && node !== document.documentElement; node = node.parentElement) if (isBlock(node)) return node;
-    return document.body;
+    // body のない文書 (body を消したページなど) では、文書の根を使う。
+    return document.body ?? document.documentElement;
   };
   /**
    * 文字が描かれないか (display: none の中、visibility が visible でない)。描かれない文字は、名前にも文脈にもならない (accname 1.2 の手順 2A)。
    * display: contents の要素は箱を持たないが、中身は描かれる。箱を持つ祖先で決める。
    * https://www.w3.org/TR/accname-1.2/#comp_hidden_not_referenced
    */
+  const renderedCache = new Map<Element, boolean>();
   const notRendered = (el: Element): boolean => {
-    if (getComputedStyle(el).visibility !== "visible") return true;
-    let box: Element | null = el;
-    while (box && getComputedStyle(box).display === "contents") box = box.parentElement;
-    return box !== null && !box.checkVisibility();
+    const known = renderedCache.get(el);
+    if (known !== undefined) return known;
+    let result: boolean;
+    if (getComputedStyle(el).visibility !== "visible") result = true;
+    else {
+      let box: Element | null = el;
+      while (box && getComputedStyle(box).display === "contents") box = box.parentElement;
+      result = box !== null && !box.checkVisibility();
+    }
+    renderedCache.set(el, result);
+    return result;
   };
   /** root の中の、link の外の文字。otherLinks が false なら、ほかのリンクの中の文字も省く。描かれない文字は省く。 */
   const textExcept = (root: Element, link: Element, otherLinks = true): string => {
@@ -315,8 +324,9 @@ function collectLinkFacts({ pattern, flags, maxLinks, mechanisms }: { pattern: s
   /**
    * 同じ文に、名前以外の文脈があるか。文の区切りを決めきれず、隣の文まで含めれば文脈があるときは null を返す。
    * 「Inc.」「U.S.」「Dr.」のような略語の点は、文の終わりではない。区切りの点の直前が、大文字で始まる 4 文字以下の語か 1 文字の語のとき、
-   * または点の後が小文字で始まるときは、略語の点かもしれないとみなす。
+   * 小文字で書くよく使う略語 (etc.、vol.、vs. など) の点も、略語の点かもしれないとみなす。点の後が小文字で始まるときも同じ。
    */
+  const LOWER_ABBREVIATION = /(?:^|[^\p{L}])(?:etc|vs|vol|vols|cf|approx|fig|figs|al|no|nos|pp|incl|dept|ch|sec)\.$/u;
   const sentenceContext = (link: Element, name: string): boolean | null => {
     const flow = inlineFlow(nearestBlock(link), link);
     if (!flow.includes("\u0000")) return false;
@@ -324,7 +334,8 @@ function collectLinkFacts({ pattern, flags, maxLinks, mechanisms }: { pattern: s
     const at = parts.findIndex((part) => part.includes("\u0000"));
     const sentence = parts[at] ?? "";
     if (addsContext(sentence.replaceAll("\u0000", " "), name)) return true;
-    const abbreviation = (before: string, after: string): boolean => /(?:^|[^\p{L}])(?:\p{Lu}[\p{L}]{0,3}|\p{L})\.$/u.test(before.trimEnd()) || /^\s*\p{Ll}/u.test(after);
+    const abbreviation = (before: string, after: string): boolean =>
+      /(?:^|[^\p{L}])(?:\p{Lu}[\p{L}]{0,3}|\p{L})\.$/u.test(before.trimEnd()) || LOWER_ABBREVIATION.test(before.trimEnd()) || /^\s*\p{Ll}/u.test(after);
     const before = at > 0 && abbreviation(parts[at - 1]!, sentence) ? parts[at - 1]! : "";
     const after = at < parts.length - 1 && abbreviation(sentence, parts[at + 1]!) ? parts[at + 1]! : "";
     if ((before || after) && addsContext(`${before}${sentence}${after}`.replaceAll("\u0000", " "), name)) return null;
@@ -346,10 +357,20 @@ function collectLinkFacts({ pattern, flags, maxLinks, mechanisms }: { pattern: s
     }
     return false;
   };
+  /** リストごとの、リンクの外の文字。どのリンクから見ても同じなので、リストごとに 1 回だけ集める。 */
+  const listTexts = new Map<Element, string>();
   /** リンクを含む説明リスト (dl) か、リスト (ul、ol、role="list") の全体に、名前以外の文字があるか */
   const wholeListContext = (link: Element, name: string): boolean => {
     const list = link.closest("dl, ul, ol, [role='list']");
-    return list !== null && addsContext(textExcept(list, link, false), name);
+    if (!list) return false;
+    // textExcept は、ほかのリンクの文字を a[href]、area[href]、[role='link'] で見分ける。リンク自身がそれに当たらないときは、そのたびに集める。
+    if (!link.matches("a[href], area[href], [role='link']")) return addsContext(textExcept(list, link, false), name);
+    let text = listTexts.get(list);
+    if (text === undefined) {
+      text = textExcept(list, link, false);
+      listTexts.set(list, text);
+    }
+    return addsContext(text, name);
   };
   const cellOf = (link: Element): Element | null => {
     const cell = link.closest("td, th, [role='cell'], [role='gridcell']");
@@ -611,6 +632,21 @@ function collectLinkFacts({ pattern, flags, maxLinks, mechanisms }: { pattern: s
   const underHeading = new Map<Element, LinkFact[]>();
   /** 見出しの下のリンクの行き先。href のないリンク (role="link" など) は、要素ごとに別の行き先とみなす */
   const destinationOf = new Map<LinkFact, string>();
+  const withoutHash = (href: string): string => {
+    try {
+      const url = new URL(href);
+      url.hash = "";
+      return url.href;
+    } catch {
+      return href;
+    }
+  };
+  /**
+   * 行き先を比べる形。同じ文書の中のリンクは、フラグメントが指す場所が行き先なので、フラグメントを残す。
+   * 別の文書へのリンクは、フラグメントを落とす。/report と /report#summary は、同じ文書を指す。
+   */
+  const thisDocument = withoutHash(document.URL);
+  const destination = (href: string): string => (withoutHash(href) === thisDocument ? href : withoutHash(href));
   const truncated = candidates.length > maxLinks;
   const links: LinkFact[] = [];
   let applicable = truncated;
@@ -671,7 +707,7 @@ function collectLinkFacts({ pattern, flags, maxLinks, mechanisms }: { pattern: s
       if (heading && addsContext(clean(heading.textContent), named.name)) {
         underHeading.set(heading, [...(underHeading.get(heading) ?? []), fact]);
         const href = link instanceof HTMLAnchorElement || link instanceof HTMLAreaElement ? link.href : "";
-        destinationOf.set(fact, href ? href : `element:${fact.selector}`);
+        destinationOf.set(fact, href ? destination(href) : `element:${fact.selector}`);
       }
     }
   }
@@ -699,8 +735,9 @@ function collectLinkFacts({ pattern, flags, maxLinks, mechanisms }: { pattern: s
     }
   }
   // 同じ見出しの下に、文脈の無い決まった文言のリンクがいくつもあるときは、見出しではそれぞれの行き先を区別できない。
-  // ただし、どれも行き先が完全に同じ (フラグメントまで含めた URL が同じ) なら、見出しで目的が分かるかもしれないので、それぞれ要確認にする。
-  // フラグメントだけが違うリンクは、行き先の場所が違うので、同じ行き先には数えない。
+  // ただし、どれも行き先が同じなら、見出しで目的が分かるかもしれないので、それぞれ要確認にする。
+  // 同じ文書の中でフラグメントだけが違うリンクは、行き先の場所が違うので、同じ行き先には数えない。
+  // 別の文書へのリンクは、フラグメントを除いて比べる (destination)。
   for (const [heading, facts] of underHeading) {
     const destinations = new Set(facts.map((fact) => destinationOf.get(fact)));
     if (destinations.size === 1) for (const fact of facts) fact.heading = clean(heading.textContent).slice(0, 80);

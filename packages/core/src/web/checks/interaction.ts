@@ -146,6 +146,12 @@ export async function checkInteraction(options: InteractionOptions): Promise<Che
     const dragCandidates = new Map<string, string[]>();
     /** 2.5.7 を調べ終えたか。リスナーを読めなかったときと、押したまま動かす操作を試せなかったときは false。 */
     let draggingExamined = false;
+    /** イベントの処理をすべて読めたので、センサーの記録しだいで 2.5.4 を確かめたことにできるか */
+    let sensorsDecide = false;
+    /** 操作を試す前に読んだ、センサーの記録 */
+    let sensorsAtLoad: string[] | null = null;
+    /** センサーの記録を読んだあとに、主文書が新しい文書を読み込んだ回数。読み込むと、それまでの記録は消える。 */
+    let documentsSinceLoad = 0;
 
     /** 要確認を上限で切ったことを、補足に書く。ここで切るのは要確認だけなので、不適合と分けて切る必要はない。 */
     const cutNote = (sc: string, ja: string, en: string): void => {
@@ -516,24 +522,9 @@ export async function checkInteraction(options: InteractionOptions): Promise<Che
       }
       draggingExamined = true;
       const report254 = group(["devicemotion", "deviceorientation"]);
-      // Generic Sensor API のセンサーは、イベントの処理ではないので、リスナーを読んでも見つからない。ページを開く前に入れた仕掛けが、作られたセンサーを記録している。
-      // 仕掛けがない (記録を読めない) ときは null。
-      const sensors = await page.evaluate((key) => {
-        const used = (window as unknown as Record<string, unknown>)[key];
-        return Array.isArray(used) ? (used as string[]) : null;
-      }, SENSORS_KEY).catch(() => null);
-      if (sensors && sensors.length > 0) {
-        findings.push({
-          sc: SC.motionActuation,
-          severity: "review",
-          selector: "html",
-          message: tr(
-            `ページが ${sensors.join("、")} のセンサーを使っています。端末を動かして操作する機能がある場合は、画面上の部品でも操作でき、動きによる起動を無効にできるか確認してください。`,
-            `The page uses the ${sensors.join(", ")} sensor. If a function is operated by moving the device, check that on-screen controls can do the same and that motion actuation can be turned off.`,
-          ),
-          details: { sensors },
-        });
-      }
+      // 読み込みのときに作られたセンサーを、操作を試す前に読んでおく。操作の途中でページが別の文書へ移ると、それまでの記録は消える。
+      sensorsAtLoad = await readSensors(page);
+      page.on("domcontentloaded", () => documentsSinceLoad++);
       for (const [selector, types] of report254) {
         findings.push({
           sc: SC.motionActuation,
@@ -554,15 +545,8 @@ export async function checkInteraction(options: InteractionOptions): Promise<Che
           ),
         );
       } else {
-        if (sensors === null) {
-          needsJudgment.push("2.5.4");
-          notes.push(
-            tr(
-              "2.5.4: Generic Sensor API (Accelerometer など) を使うかを記録できなかったので、2.5.4 は確かめたことにしていません。",
-              "2.5.4: Whether the page uses the Generic Sensor API (Accelerometer and the like) could not be recorded, so 2.5.4 is not counted as checked.",
-            ),
-          );
-        } else checked.push("2.5.4");
+        // 2.5.4 は、操作を試し終えてからセンサーの記録を読んで決める (下の readSensors)。
+        sensorsDecide = true;
         if (listenerReport.delegated && !listenerReport.resolved) {
           // 全種類のイベントを 1 か所で受ける作りで、個々の要素の処理も読み取れなかった。
           needsJudgment.push("2.5.1", "2.5.2");
@@ -652,7 +636,7 @@ export async function checkInteraction(options: InteractionOptions): Promise<Che
     }
 
     // --- 2.1.4: 文字キーだけで動くショートカットがないか ---
-    const keyWatch = { dom: true };
+    const keyWatch: { dom: boolean; shiftAlone?: boolean } = { dom: true };
     const reacted = await tryOut("文字キー", "character keys", () => probeCharacterKeys(page, navigations, PROBE_KEYS, keyWatch));
     if (reacted && reacted.length > 0) {
       findings.push({
@@ -663,7 +647,16 @@ export async function checkInteraction(options: InteractionOptions): Promise<Che
         details: { keys: reacted },
       });
     }
-    if (reacted && keyWatch.dom) checked.push("2.1.4");
+    if (reacted && keyWatch.shiftAlone) {
+      // 大文字のショートカットは試していない。
+      needsJudgment.push("2.1.4");
+      notes.push(
+        tr(
+          "2.1.4: Shift キーだけを押しても画面が変わったので、Shift と英字 (大文字) のショートカットは試していません。そのため、2.1.4 は確かめたことにしていません。",
+          "2.1.4: Pressing Shift alone changed the page, so shortcuts on Shift with a letter (upper case) were not tried. So 2.1.4 is not counted as checked.",
+        ),
+      );
+    } else if (reacted && keyWatch.dom) checked.push("2.1.4");
     else if (reacted) {
       // DOM の変化を見張れなかったので、URL、スクロール、フォーカス、移動しか比べていない。内容を開くだけのショートカットは見えない。
       needsJudgment.push("2.1.4");
@@ -783,6 +776,36 @@ export async function checkInteraction(options: InteractionOptions): Promise<Che
     if (dragging) findings.push(...dragging);
     if (dragging && dragTargets.length > MAX_REPORTED) cutNote("2.5.7", "ドラッグで操作する要素", "elements operated by dragging");
     if (draggingExamined && dragging) checked.push("2.5.7");
+
+    // Generic Sensor API のセンサーは、イベントの処理ではないので、リスナーを読んでも見つからない。ページを開く前に入れた仕掛けが、作られたセンサーを記録している。
+    // キーやポインタの操作で作られるセンサーもあるので、操作を試し終えてから読む。iframe の中で作られることもあるので、すべてのフレームで読む。
+    // 読めないフレームが 1 つでもあれば、そこでセンサーが作られたかは分からない。途中で文書が替わったときも、消えた記録の分は分からない。
+    const sensorsAfter = await readSensors(page);
+    const sensors = sensorsAtLoad === null || sensorsAfter === null || documentsSinceLoad > 0 ? null : [...new Set([...sensorsAtLoad, ...sensorsAfter])];
+    const sensorsSeen = [...new Set([...(sensorsAtLoad ?? []), ...(sensorsAfter ?? [])])];
+    if (sensorsSeen.length > 0) {
+      findings.push({
+        sc: SC.motionActuation,
+        severity: "review",
+        selector: "html",
+        message: tr(
+          `ページが ${sensorsSeen.join("、")} のセンサーを使っています。端末を動かして操作する機能がある場合は、画面上の部品でも操作でき、動きによる起動を無効にできるか確認してください。`,
+          `The page uses the ${sensorsSeen.join(", ")} sensor. If a function is operated by moving the device, check that on-screen controls can do the same and that motion actuation can be turned off.`,
+        ),
+        details: { sensors: sensorsSeen },
+      });
+    }
+    if (sensorsDecide) {
+      if (sensors === null) {
+        needsJudgment.push("2.5.4");
+        notes.push(
+          tr(
+            "2.5.4: Generic Sensor API (Accelerometer など) を使うかを、すべてのフレームでは記録できなかったか、検査の途中でページが別の文書へ移って記録が消えたので、2.5.4 は確かめたことにしていません。",
+            "2.5.4: Whether the page uses the Generic Sensor API (Accelerometer and the like) could not be recorded in every frame, or the record was lost when the page moved to another document during the check, so 2.5.4 is not counted as checked.",
+          ),
+        );
+      } else checked.push("2.5.4");
+    }
 
     const result: CheckResult = {
       check: "interaction",
@@ -981,7 +1004,7 @@ const KEY_EVENTS = new Set(["keydown", "keypress", "keyup", "input"]);
  * watch を渡すと、DOM の変化を見張れたかを watch.dom に書く。ページがひとりでに書き換わり続けるときは見張らないので false になり、
  * そのときは、内容を開くだけのショートカットは見えない。
  */
-export async function probeCharacterKeys(page: Page, navigations: NavigationAttempt[], keys: readonly string[] = PROBE_KEYS, watch?: { dom: boolean }): Promise<string[]> {
+export async function probeCharacterKeys(page: Page, navigations: NavigationAttempt[], keys: readonly string[] = PROBE_KEYS, watch?: { dom: boolean; shiftAlone?: boolean }): Promise<string[]> {
   // キーの処理の中で始まった移動だけを、キーへの反応に数える。タイマーで始まった移動が、押した直後にたまたま重なることがあるため。
   // 要求の段階で止めた移動は、何の処理が始めたのかが分からないので、これまでどおり数える。
   const moves = (): number => navigations.filter((each) => each.held === "request" || (each.trigger !== null && KEY_EVENTS.has(each.trigger))).length;
@@ -1020,7 +1043,25 @@ export async function probeCharacterKeys(page: Page, navigations: NavigationAtte
   const reacted: string[] = [];
   try {
     let before = `${await snapshot()}|${moves()}`;
+    /** Shift だけを押して確かめたか */
+    let shiftTried = false;
     for (const key of keys) {
+      if (key.startsWith("Shift+") && !shiftTried) {
+        // Shift+英字は、先に Shift だけの keydown を送る。Shift だけに反応するページ (キーの案内を出すなど) では、
+        // どの大文字でも画面が変わり、26 個のショートカットに見えてしまう。先に Shift だけを押し、反応するなら大文字は試さない。
+        shiftTried = true;
+        await page.keyboard.press("Shift");
+        await page.waitForTimeout(25);
+        const afterShift = `${await snapshot()}|${moves()}`;
+        if (afterShift !== before) {
+          if (watch) watch.shiftAlone = true;
+          await page.keyboard.press("Escape");
+          await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+          await page.waitForTimeout(25);
+          before = `${await snapshot()}|${moves()}`;
+        }
+      }
+      if (key.startsWith("Shift+") && watch?.shiftAlone) continue;
       await page.keyboard.press(key);
       await page.waitForTimeout(25);
       const after = `${await snapshot()}|${moves()}`;
@@ -1407,7 +1448,7 @@ async function probeHover(page: Page): Promise<{ findings: Finding[]; found: num
       const store = (window as unknown as { __kikoriHover: { targets: Element[] } }).__kikoriHover;
       const el = store.targets[index];
       if (!el || !el.isConnected) return false;
-      el.scrollIntoView({ block: "center", inline: "center" });
+      el.scrollIntoView({ block: "center", inline: "center", behavior: "instant" });
       return true;
     }, i);
     if (!scrolled) continue;
@@ -1591,6 +1632,25 @@ async function probeHover(page: Page): Promise<{ findings: Finding[]; found: num
   }
   await page.mouse.move(0, 0);
   return { findings, found, skipped, notRestored, vanished, truncated: total.all > total.picked, inShadowRoots: total.inShadowRoots };
+}
+
+/**
+ * すべてのフレームで、recordSensors が記録した、作られたセンサーの名前を読んで合わせる。
+ * 読めないフレーム (記録の仕掛けがない、途中で外れた) が 1 つでもあれば null を返す。
+ */
+async function readSensors(page: Page): Promise<string[] | null> {
+  const found = new Set<string>();
+  for (const frame of page.frames()) {
+    const used = await frame
+      .evaluate((key) => {
+        const record = (window as unknown as Record<string, unknown>)[key];
+        return Array.isArray(record) ? (record as string[]) : null;
+      }, SENSORS_KEY)
+      .catch(() => null);
+    if (used === null) return null;
+    for (const name of used) found.add(name);
+  }
+  return [...found];
 }
 
 /**

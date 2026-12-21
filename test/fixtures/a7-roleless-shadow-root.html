@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Revealed region inside a shadow root</title>
+</head>
+<body>
+<h1>Menu</h1>
+<menu-box></menu-box>
+<script>
+  customElements.define("menu-box", class extends HTMLElement {
+    constructor() {
+      super();
+      this.attachShadow({ mode: "open" }).innerHTML = `<div id="panel"><div id="item" tabindex="0">Open</div></div>`;
+      this.shadowRoot.getElementById("item").addEventListener("click", () => {});
+    }
+  });
+</script>
+</body>
+</html>

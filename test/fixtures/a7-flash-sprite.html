@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Flash made by moving a sprite</title>
+<style>
+  body { margin: 0; height: 3200px; }
+  /* The image is black on top and white below. Moving it flashes the box between black and white. */
+  @keyframes sprite { 0% { background-position: 0 0; } 50% { background-position: 0 100%; } 100% { background-position: 0 0; } }
+  #sprite { position: absolute; top: 1600px; left: 0; width: 540px; height: 400px; background-image: linear-gradient(#000 50%, #fff 50%); background-size: 100% 200%; animation: sprite 200ms steps(1, end) infinite; }
+</style>
+</head>
+<body>
+<p>Scroll down.</p>
+<div id="sprite"></div>
+</body>
+</html>

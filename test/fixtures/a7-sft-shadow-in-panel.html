@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Cards</title></head>
+<body>
+<h1>Plans</h1>
+<button id="more" type="button" aria-expanded="false" aria-controls="panel">Show plans</button>
+<div id="panel" hidden>
+  <x-card></x-card><x-card></x-card><x-card></x-card>
+</div>
+<script>
+  customElements.define("x-card", class extends HTMLElement {
+    constructor() { super(); this.attachShadow({ mode: "open" }).innerHTML = '<div style="width:200px;padding:8px"><h2>Plan</h2><p>Monthly price and what is included.</p></div>'; }
+  });
+  document.getElementById("more").addEventListener("click", (e) => { document.getElementById("panel").hidden = false; e.currentTarget.setAttribute("aria-expanded", "true"); });
+</script>
+</body></html>

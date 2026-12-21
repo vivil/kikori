@@ -22,8 +22,10 @@ test("M-12: html が overflow を隠し body がスクロールするページ�
   const body = await checkReflow({ url: fixture("a6-body-scroll.html") });
   assert.ok(of(body, "1.4.10", "#wide").some((f) => f.severity === "fail"), JSON.stringify(of(body, "1.4.10")));
 
+  // 画面全体を覆う殻をページのスクロール元とみなすのは形からの推定なので、殻の中のはみ出しは要確認にとどめる (R4-01)。
   const shell = await checkReflow({ url: fixture("a6-shell-scroll.html") });
-  assert.ok(of(shell, "1.4.10", "#wide").some((f) => f.severity === "fail"), JSON.stringify(of(shell, "1.4.10")));
+  const wide = of(shell, "1.4.10", "#wide");
+  assert.ok(wide.length > 0 && wide.every((f) => f.severity === "review"), JSON.stringify(of(shell, "1.4.10")));
 });
 
 test("M-13: 中身のない箱のはみ出しは要確認にし、端を越える文字は不適合にする", async () => {

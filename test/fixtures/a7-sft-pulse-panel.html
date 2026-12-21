@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Pulsing panel</title>
+<style>
+  [hidden] { display: none; }
+  @keyframes pulse { from { opacity: 1; } to { opacity: 0.4; } }
+  /* Never ends: the colours of this text are always measured mid-animation. */
+  .pulse { animation: pulse 1.2s ease-in-out infinite alternate; color: #777; background: #fff; }
+</style></head>
+<body>
+<h1>Offers</h1>
+<button id="more" type="button" aria-expanded="false" aria-controls="panel">Show offer</button>
+<div id="panel" hidden>
+  <p class="pulse">Limited offer: free delivery on every order this week.</p>
+</div>
+<script>
+  document.getElementById("more").addEventListener("click", (e) => { document.getElementById("panel").hidden = false; e.currentTarget.setAttribute("aria-expanded", "true"); });
+</script>
+</body></html>

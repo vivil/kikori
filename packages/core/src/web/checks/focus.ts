@@ -123,10 +123,12 @@ export async function checkKeyboardFocus(options: FocusOptions): Promise<CheckRe
     /** sequence の各要素の、ページ内で記憶している番号 */
     const indexes: number[] = [];
     // 照合はセレクターではなく、ページ内で記憶した要素の番号で行う。Shadow DOM の中では、別の要素が同じセレクターになることがある。
-    // 結果に出す文字列は、これまでどおりセレクターにする。
+    // 結果に出す文字列は、これまでどおりセレクターにする。フォーカスを手放した要素の番号は、順序の番号とは別に数える (describeDroppedFocus)。
     const dropped = new Map<number, string>();
     /** フォーカスを一度手放したが、確かめ直すと手放す作りとは言えなかった要素 (フォーカスが戻った、当て直すと留まった、取り除かれた、無効になった)。不適合にしない。 */
     const notRepeated = new Map<number, string>();
+    /** 前へ進んだときに、2.4.11 の隠れを報告した要素の番号 (sequence と同じ番号) */
+    const obscuredForward = new Set<number>();
     const startUrl = withoutHash(page.url());
     // フォーカスの処理でページが別の文書へ移ると、移った先では検査を続けられない。移動は止めて、あとで指摘にする。
     // キーを押すとページのスクリプトがサーバーへ書き込むことがあるので、ほかの操作の検査と同じく、GET 以外の要求も止める。
@@ -272,11 +274,18 @@ export async function checkKeyboardFocus(options: FocusOptions): Promise<CheckRe
       await page.evaluate(recordFocusin);
       // Tab によるスクロールは、scroll-behavior: smooth に従う。30ms 後に測ると、スクロールの途中になり、
       // 2.4.7 の要確認が増え、後ろ向きの 2.4.11 の不適合を見逃す。prefers-reduced-motion は、作者が無条件に指定した smooth を止めない。
+      // style 要素は、ページの Content Security Policy (style-src) に止められることがある。スクリプトから作るスタイルシートは対象外なので、そちらを使う (textSpacing.ts と同じ)。
+      // 作者が html { scroll-behavior: smooth !important } と書いても負けないよう、:root (html より詳細度が高い) に書き、
+      // さらに html 要素の style 属性にも !important で入れる。style 属性の !important は、作者のどの規則の !important にも勝つ。
       await page.evaluate(() => {
-        const style = document.createElement("style");
-        style.setAttribute("data-kikori", "scroll");
-        style.textContent = "*, *::before, *::after { scroll-behavior: auto !important; }";
-        document.documentElement.appendChild(style);
+        try {
+          const sheet = new CSSStyleSheet();
+          sheet.replaceSync(":root, :root *, :root *::before, :root *::after { scroll-behavior: auto !important; }");
+          document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
+        } catch {
+          // 作れないときも、html 要素の分は下で止める。
+        }
+        document.documentElement.style.setProperty("scroll-behavior", "auto", "important");
       });
       // 新しいウィンドウを開いたときに処理していたイベントを記録する。フォーカスの処理で開いたのかを見分けるため。
       await page.evaluate(watchWindowOpen);
@@ -464,7 +473,8 @@ export async function checkKeyboardFocus(options: FocusOptions): Promise<CheckRe
             break;
           }
 
-          if (state.revisit) {
+          // 前に見たが順序の一覧には入れなかった要素に来ても、輪の始まりが一覧にないので閉じ込めとは言えない。初めての訪問として扱う。
+          if (state.revisit && indexes.includes(state.index)) {
             /** モーダルの中を巡っていて、検査が押したキーでモーダルが閉じたか。閉じたなら、ページの残りの走査を続ける。 */
             let closed = false;
             const canClose = modalsClosed < MAX_MODAL_CLOSES;
@@ -511,7 +521,10 @@ export async function checkKeyboardFocus(options: FocusOptions): Promise<CheckRe
           if (state.isFrame) {
             notes.push(tr(`${state.info.selector} は iframe です。中の要素は順序の一覧に含めておらず、フォーカス表示も検査していません。`, `${state.info.selector} is an iframe. Elements inside it are not listed in the sequence and their focus indicators were not checked.`));
           } else {
-            findings.push(...(await inspectIndicator(page, state, ambientMotion, wideCache)));
+            const indicator = await inspectIndicator(page, state, ambientMotion, wideCache);
+            // 隠れを報告した要素は、戻る向きで重ねて報告しない。番号は内部のものなので、指摘の details には入れず、ここで覚えておく。
+            if (indicator.some((f) => f.sc.id === SC.focusNotObscured.id)) obscuredForward.add(state.index);
+            findings.push(...indicator);
             if (reactsToFocus) await settleAfterProbe(page, state.index);
           }
 
@@ -627,12 +640,7 @@ export async function checkKeyboardFocus(options: FocusOptions): Promise<CheckRe
         try {
           // 前へ進んだときに報告した要素は、重ねて報告しない。上限は、戻る向きの指摘だけで、不適合と要確認を別々に数える。
           // 前へ進んだときに報告した要素は、セレクターではなく番号で照合する。同じ id を付け替える部品は、別の要素でも同じセレクターになる。
-          const already = new Set<number>();
-          for (const finding of findings) {
-            if (finding.sc.id !== SC.focusNotObscured.id) continue;
-            const index = finding.details?.focusIndex;
-            if (typeof index === "number") already.add(index);
-          }
+          const already = new Set<number>(obscuredForward);
           const counts = { fail: 0, review: 0 };
           // 戻る向きの走査は、フォーカスが文書の外にある状態から始める。先頭へ戻ったあとに一巡を終えたときは、フォーカスはまだ要素にある。
           // 上に固定した要素があって戻る向きを調べるときだけ、文書の外に出るまで Tab キーを押し進める。要素はもう調べてあるので、調べ直さない。
@@ -664,7 +672,7 @@ export async function checkKeyboardFocus(options: FocusOptions): Promise<CheckRe
                 severity: "review",
                 selector: hidden.selector,
                 message: obscuredDoubt(hidden.by, hidden.doubt === "focus-change-visible", true),
-                details: { text: hidden.text, obscuredBy: hidden.by, direction: "backward", doubt: hidden.doubt, ...(hidden.index >= 0 ? { focusIndex: hidden.index } : {}) },
+                details: { text: hidden.text, obscuredBy: hidden.by, direction: "backward", doubt: hidden.doubt },
               });
               continue;
             }
@@ -676,7 +684,7 @@ export async function checkKeyboardFocus(options: FocusOptions): Promise<CheckRe
                 `Shift+Tab で戻ってこの要素にフォーカスしたとき、要素の全体が別の要素 (${hidden.by}) に隠れています。固定ヘッダーなどの裏に入らないよう、scroll-padding-top などで調整してください。`,
                 `When focus moves back to this element with Shift+Tab, the element is entirely hidden behind another element (${hidden.by}). Adjust with scroll-padding-top or similar so it does not go under a fixed header.`,
               ),
-              details: { text: hidden.text, obscuredBy: hidden.by, direction: "backward", ...(hidden.index >= 0 ? { focusIndex: hidden.index } : {}) },
+              details: { text: hidden.text, obscuredBy: hidden.by, direction: "backward" },
             });
           }
           for (const kind of ["fail", "review"] as const) {
@@ -1292,7 +1300,8 @@ async function tryStandardExits(page: Page, loop: number[]): Promise<{ exit: str
  */
 function unreachedTabStops(): string[] {
   const kikori = window.__kikori;
-  const seen = new Set(window.__kikoriFocus?.seen ?? []);
+  // すぐにフォーカスを手放した要素も、フォーカスは受けているので、届いた要素に数える。
+  const seen = new Set([...(window.__kikoriFocus?.seen ?? []), ...(window.__kikoriDropped ?? [])]);
   const CANDIDATES = "a[href], area[href], button, input:not([type='hidden']), select, textarea, summary, [tabindex], [contenteditable]:not([contenteditable='false']), audio[controls], video[controls]";
   const radioSeen = (radio: HTMLInputElement): boolean =>
     [...seen].some((el) => el instanceof HTMLInputElement && el.type === "radio" && el.name === radio.name && el.form === radio.form);
@@ -1355,6 +1364,8 @@ declare global {
   interface Window {
     /** Tab を押してからフォーカスを受けた要素 */
     __kikoriFocusin?: Element[];
+    /** フォーカスを受けてすぐ手放した要素。番号は、dropped と notRepeated の照合に使う。 */
+    __kikoriDropped?: Element[];
     /** 移る先の要素がないままフォーカスを失った要素。フォーカスが文書の外へ出たときに増える。 */
     __kikoriBlurOut?: Element[];
     /** Tab を押す直前にフォーカスがあった要素 */
@@ -1516,6 +1527,8 @@ async function walkBackward(page: Page, steps: number): Promise<{ walked: boolea
       for (let i = frames.length - 1; i >= 0; i--) {
         const frame = frames[i]!;
         const box = frame.getBoundingClientRect();
+        // 拡大、縮小、回転 (transform や zoom) のかかった iframe では、中の座標を足し算だけでは直せない。そうした iframe の中の要素は調べない。
+        if (Math.abs(box.width - frame.offsetWidth) > 1 || Math.abs(box.height - frame.offsetHeight) > 1) return { done: false as const, hidden: null };
         const frameStyle = getComputedStyle(frame);
         rx += box.left + frame.clientLeft + parseFloat(frameStyle.paddingLeft);
         ry += box.top + frame.clientTop + parseFloat(frameStyle.paddingTop);
@@ -1524,6 +1537,18 @@ async function walkBackward(page: Page, steps: number): Promise<{ walked: boolea
       const vw = document.documentElement.clientWidth;
       const vh = document.documentElement.clientHeight;
       if (rect.width < 1 || rect.height < 1 || rect.bottom <= 0 || rect.top >= vh) return { done: false as const, hidden: null };
+      // 前へ進む走査 (inspectFocus) と同じく、見た目を持たない要素 (幅か高さが 4px 未満、または透明) の隠れは調べない。
+      // 独自のチェックボックスでは、本物の入力欄を 1px にして、隣の見た目の箱で表す。当たり判定はその箱に当たるが、隠れてはいない。
+      if (rect.width < 4 || rect.height < 4 || Number(getComputedStyle(el).opacity) === 0) return { done: false as const, hidden: null };
+      // この走査は、上に固定した要素の裏に入った要素を探すためのもの。固定 (fixed か sticky) の要素とその中身による隠れだけを数える。
+      // ほかの要素との重なりは、前へ進む走査が調べている。
+      const pinned = (node: Element): boolean => {
+        for (let cur: Element | null = node; cur; cur = up(cur)) {
+          const position = getComputedStyle(cur).position;
+          if (position === "fixed" || position === "sticky") return true;
+        }
+        return false;
+      };
       const deepest = (x: number, y: number): Element | null => {
         let hit = document.elementFromPoint(x, y);
         while (hit?.shadowRoot) {
@@ -1541,7 +1566,7 @@ async function walkBackward(page: Page, steps: number): Promise<{ walked: boolea
           const y = rect.top + rect.height * fy;
           if (x < 0 || y < 0 || x >= vw || y >= vh) continue;
           const hit = deepest(x, y);
-          if (!hit || own(hit)) return { done: false as const, hidden: null };
+          if (!hit || own(hit) || !pinned(hit)) return { done: false as const, hidden: null };
           by ??= hit;
           if (!window.__kikori.paintsOver(hit, el)) solid = false;
         }
@@ -1756,17 +1781,10 @@ function describeDroppedFocus(): (ElementInfo & { index: number }) | null {
   for (let i = log.length - 1; i >= 0; i--) {
     const el = log[i];
     if (!el || !el.isConnected || el === document.body || el === document.documentElement || el === document.activeElement) continue;
-    const store = (window.__kikoriFocus ??= {
-      seen: [],
-      blur(index) {
-        (this.seen[index] as HTMLElement | undefined)?.blur();
-      },
-      refocus(index) {
-        (this.seen[index] as HTMLElement | undefined)?.focus({ preventScroll: true });
-      },
-    });
-    let index = store.seen.indexOf(el);
-    if (index === -1) index = store.seen.push(el) - 1;
+    // 順序の一覧 (__kikoriFocus.seen) には入れない。入れると、あとでこの要素が本当にフォーカスを受けたときに、二度目の訪問に見えてしまう。
+    const store = (window.__kikoriDropped ??= []);
+    let index = store.indexOf(el);
+    if (index === -1) index = store.push(el) - 1;
     return { ...window.__kikori.describe(el), index };
   }
   return null;
@@ -2157,7 +2175,7 @@ async function inspectIndicator(page: Page, state: Extract<FocusState, { kind: "
         severity: "fail",
         selector: info.selector,
         message: tr(`フォーカス中の要素が、別の要素 (${state.obscuredBy ?? "不明"}) に全体が隠れています。固定ヘッダーなどの裏に入らないよう、scroll-padding などで調整してください。`, `The focused element is entirely hidden behind another element (${state.obscuredBy ?? "unknown"}). Adjust with scroll-padding or similar so it does not go under a fixed header.`),
-        details: { text: info.text, obscuredBy: state.obscuredBy, focusIndex: state.index },
+        details: { text: info.text, obscuredBy: state.obscuredBy },
       });
     } else {
       findings.push({
@@ -2165,7 +2183,7 @@ async function inspectIndicator(page: Page, state: Extract<FocusState, { kind: "
         severity: "review",
         selector: info.selector,
         message: obscuredDoubt(state.obscuredBy, seenThrough),
-        details: { text: info.text, obscuredBy: state.obscuredBy, doubt: seenThrough ? "focus-change-visible" : "cover-not-solid", focusIndex: state.index },
+        details: { text: info.text, obscuredBy: state.obscuredBy, doubt: seenThrough ? "focus-change-visible" : "cover-not-solid" },
       });
     }
   } else if (state.obscured === "partial" && !state.obscuredPaints) {

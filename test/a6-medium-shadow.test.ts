@@ -70,10 +70,12 @@ test("M-06: shadow root、area、SVG の a を集め、2000 件で打ち切っ�
   assert.ok(cut.notes.some((note) => note.includes("2000")));
 });
 
-test("M-07: shadow root の欄があるフォームは試し、カスタム要素だけのフォームは数える", async () => {
+test("M-07: shadow root の欄だけのフォームと、カスタム要素だけのフォームは、試さずに数える", async () => {
+  // shadow root の中の欄はフォームに属さず、送信の前後でその状態を読み取れない。試して「送信された」と記録しない。
   const shadow = await checkFormErrors({ url: fixture("a6-shadow-form.html") });
-  const forms = shadow.data?.forms as { selector: string }[];
-  assert.ok(forms.some((form) => form.selector === "#mail"), JSON.stringify(forms));
+  const forms = shadow.data?.forms as { selector: string; attempts: { outcome: string }[] }[];
+  assert.ok(!forms.some((form) => form.attempts.some((attempt) => attempt.outcome === "sent")), JSON.stringify(forms));
+  assert.ok(shadow.notes?.some((note) => note.includes("shadow root") && note.includes("試していません")), JSON.stringify(shadow.notes));
 
   const custom = await checkFormErrors({ url: fixture("a6-custom-form.html") });
   assert.ok(custom.notes?.some((note) => note.includes("試していません")));

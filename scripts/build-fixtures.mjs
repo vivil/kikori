@@ -11,6 +11,7 @@ await build({
     react: path("fixtures-src/frameworks/react.jsx"),
     vue: path("fixtures-src/frameworks/vue.js"),
     angular: path("fixtures-src/frameworks/angular.ts"),
+    "a7-react-f54": path("fixtures-src/frameworks/a7-react-f54.jsx"),
   },
   outdir: path("test/fixtures/frameworks/dist"),
   bundle: true,

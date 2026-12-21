@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Shell inside a fixed wrapper</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; font: 16px/1.4 sans-serif; }
+  #frame { position: fixed; inset: 0; }
+  #app { height: 100%; overflow: auto; }
+  #wide { width: 900px; white-space: nowrap; margin: 0; }
+</style>
+</head>
+<body>
+<div id="frame"><div id="app"><p id="wide">This text runs past the right edge of the screen and must be scrolled to.</p></div></div>
+</body>
+</html>

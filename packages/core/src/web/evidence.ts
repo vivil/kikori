@@ -220,7 +220,7 @@ function guides(): Record<string, { question: string; failWhen: string; unsureWh
         "Audio lasting more than 3 seconds plays automatically, the media has no controls, and controlsNearTop has no component that stops the audio or changes its volume.",
       ),
       unsureWhen: tr(
-        "音声トラックが無音かもしれない (hasAudioTrack は、無音のトラックでも true になる)。長さが分からない。または、部品の名前からは、音声を止めるものかどうかを決められない。controlsTruncated が true で、controlsNearTop に音声を止める部品が見当たらない (ページの部品は controlsTotal 個あり、一部しか載せていない)。",
+        "音声トラックが無音かもしれない (hasAudioTrack は、無音のトラックでも true になる)。長さが分からない。または、部品の名前からは、音声を止めるものかどうかを決められない。または、controlsTruncated が true で、controlsNearTop に音声を止める部品が見当たらない (ページの部品は controlsTotal 個あり、一部しか載せていない)。",
         "The audio track may be silent (hasAudioTrack is true for a silent track too). The duration is unknown. Or the names of the components do not tell whether one of them stops the audio. Or controlsTruncated is true and controlsNearTop has no component that stops the audio (the page has controlsTotal components, and only some are listed).",
       ),
     },
@@ -285,7 +285,7 @@ function guides(): Record<string, { question: string; failWhen: string; unsureWh
     "2.3.1": {
       question: tr("動画、GIF、canvas の中に、1 秒に 3 回を超えて明滅する内容はありませんか。", "Does any video, GIF or canvas flash more than three times in one second?"),
       failWhen: tr(
-        "広い範囲が、どの 1 秒の間にも 3 回を超えて明滅する。明滅は、相対輝度が 10% 以上変わり、暗い側が 0.80 未満の、向きの逆な変化の組 (一般閃光) か、飽和した赤の変化 (赤色閃光) を指す。広い範囲とは、視野の 10 度にあたる 341 × 256 px の中で、同時に明滅する面積が合わせて 25% (約 21,824 px) を超えること。細かい模様が全体の明るさを変えずに入れ替わるだけのものは数えない。",
+        "広い範囲が、ある 1 秒の間に 3 回を超えて明滅する (どこかの 1 秒間でも超えれば該当する)。明滅は、相対輝度が 10% 以上変わり、暗い側が 0.80 未満の、向きの逆な変化の組 (一般閃光) か、飽和した赤の変化 (赤色閃光) を指す。広い範囲とは、視野の 10 度にあたる 341 × 256 px の中で、同時に明滅する面積が合わせて 25% (約 21,824 px) を超えること。細かい模様が全体の明るさを変えずに入れ替わるだけのものは数えない。",
         "A large area flashes more than three times in some one-second period. A flash is a pair of opposing changes in relative luminance of 10% or more where the darker state is below 0.80 (a general flash), or a change involving a saturated red (a red flash). A large area means more than 25% (about 21,824 px) of a 341 × 256 px rectangle, the size of 10 degrees of the visual field, flashing together. A fine pattern that swaps without changing the overall luminance does not count.",
       ),
       unsureWhen: tr(
@@ -749,8 +749,27 @@ export async function collectEvidence(options: EvidenceOptions): Promise<Evidenc
     // 先頭の 15 件だけを文書の順で切ると、ページの後ろにある停止のボタンが材料から落ちる。総数と、切ったかどうかも返す。
     const audioControls = wanted.includes("1.4.2")
       ? await page.evaluate((max) => {
-          const AUDIO = /pause|stop|mute|unmute|volume|sound|audio|一時停止|停止|止め|消音|ミュート|音量|音声|サウンド/i;
-          const all = Array.from(document.querySelectorAll<HTMLElement>('button, [role="button"], input[type="button"], input[type="range"], [role="slider"], a[href]'))
+          // 英語の語は、語の一部 (Desktop、commute、SoundCloud) に当てない。日本語には語の区切りがないので、文字の並びで当てる。
+          const AUDIO = /\b(?:pause|stop|mute|unmute|volume|sound|audio)\b|一時停止|停止|止め|消音|ミュート|音量|音声|サウンド/i;
+          // 独自の再生部品は、開いた shadow root の中に止めるボタンを置くことが多い。その中も、文書の順で集める。
+          const all = window.__kikori
+            .queryAll<HTMLElement>('button, [role="button"], input[type="button"], input[type="range"], [role="slider"], a[href]')
+            .sort((a, b) => {
+              const chain = (node: Node): Node[] => {
+                const out: Node[] = [];
+                for (let cur: Node | null = node; cur; cur = cur instanceof ShadowRoot ? cur.host : cur.parentNode) out.unshift(cur);
+                return out;
+              };
+              const ca = chain(a);
+              const cb = chain(b);
+              let i = 0;
+              while (i < ca.length && i < cb.length && ca[i] === cb[i]) i++;
+              if (i === ca.length) return -1;
+              if (i === cb.length) return 1;
+              if (ca[i] instanceof ShadowRoot) return -1;
+              if (cb[i] instanceof ShadowRoot) return 1;
+              return ca[i]!.compareDocumentPosition(cb[i]!) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1;
+            })
             .filter((el) => window.__kikori.isVisible(el))
             .map((el) => ({ selector: window.__kikori.selector(el), name: (el.getAttribute("aria-label")?.trim() || el.textContent?.trim() || (el as HTMLInputElement).value || el.getAttribute("title") || "").replace(/\s+/g, " ").trim().slice(0, 60) }));
           const ordered = [...all.filter((control) => AUDIO.test(control.name)), ...all.filter((control) => !AUDIO.test(control.name))];
@@ -1029,7 +1048,9 @@ export async function collectEvidence(options: EvidenceOptions): Promise<Evidenc
       // 求められた達成基準が対象にする種類の動画だけを撮る。対象外の動画のコマが、材料の media と食い違わないようにする。
       const framedKinds = new Set<MediaInfo["kind"]>(["unknown"]);
       for (const id of wanted) for (const kind of FRAMED_KINDS[id] ?? []) framedKinds.add(kind);
-      const candidates = report.media.filter((item) => item.tag === "video" && item.kind !== "audio-only" && framedKinds.has(item.kind));
+      // 無音かどうかを確かめられなかった動画は、1.2.1 の media にも入る (silenceUnknown)。1.2.1 を求められたら、そのコマも撮る。
+      const framed1_2_1 = wanted.includes("1.2.1");
+      const candidates = report.media.filter((item) => item.tag === "video" && item.kind !== "audio-only" && (framedKinds.has(item.kind) || (framed1_2_1 && silenceUnknown(item))));
       const videos = candidates.filter((item) => item.durationSeconds !== null).slice(0, MAX_FRAMED_VIDEOS);
       // 動画ごとに、撮ったコマの数と、撮れなかった理由を記録する。コマが 1 枚もないのに何も書かないと、
       // 「焼き込みの字幕はない」「映像だけで伝える内容はない」と読まれてしまう。
@@ -1065,11 +1086,15 @@ export async function collectEvidence(options: EvidenceOptions): Promise<Evidenc
         }
       }
       const cut = candidates.filter((item) => item.durationSeconds !== null).length > videos.length;
-      const unframed = frameRecords.filter((record) => record.frames === 0);
       // 材料は items のものを書き換える。closedShadowHosts を足した items は、evidenceFor の写しを持つため。
       for (const item of items) {
         if (!MEDIA_CRITERIA.includes(item.id)) continue;
-        if (frameRecords.length > 0) item.evidence.frames = frameRecords;
+        // その達成基準の media に入れた動画の記録だけを付ける。種類が違って外した動画の記録を付けると、
+        // 該当しない動画について unsure と答えるよう求めることになる。
+        const listed = new Set(((item.evidence.media ?? []) as MediaInfo[]).map((media) => media.selector));
+        const records = frameRecords.filter((record) => listed.has(record.selector));
+        const unframed = records.filter((record) => record.frames === 0);
+        if (records.length > 0) item.evidence.frames = records;
         // 撮らなかった動画があることは、材料の側に書いておく。
         if (cut) item.evidence.framesNote = tr(`コマを撮ったのは、先頭の ${MAX_FRAMED_VIDEOS} 本の動画だけです。`, `Frames were taken only for the first ${MAX_FRAMED_VIDEOS} videos.`);
         if (unframed.length > 0) {
@@ -1311,9 +1336,57 @@ async function countClosedShadowHosts(page: Page): Promise<number | null> {
 function collectRaw(language: "ja" | "en") {
   const kikori = window.__kikori;
   const clean = (value: string | null | undefined, max = 80): string => (value ?? "").replace(/\s+/g, " ").trim().slice(0, max);
+  /**
+   * id で指された要素を、指す側の要素と同じ木 (文書か shadow root) の中で探す。aria-labelledby などの id の参照は、
+   * 要素と同じ木の中でだけ解決する (HTML の「ID の参照」、WAI-ARIA 1.2)。shadow root の中の id は、document.getElementById では見つからない。
+   */
+  const byId = (from: Node, id: string): Element | null => {
+    if (!id) return null;
+    const root = from.getRootNode();
+    return root instanceof ShadowRoot || root instanceof Document ? root.getElementById(id) : document.getElementById(id);
+  };
+  /** 要素を id の参照の並び (空白区切り) から集める。見つからない id は飛ばす。 */
+  const byIds = (from: Node, ids: string | null): Element[] =>
+    (ids ?? "")
+      .split(/\s+/)
+      .map((id) => byId(from, id))
+      .filter((el): el is Element => el !== null);
+  /** composed な木 (shadow root はホストの位置に入る) での祖先の並び。根から順に並べる。 */
+  const chainOf = (node: Node, cache: Map<Node, Node[]>): Node[] => {
+    const known = cache.get(node);
+    if (known) return known;
+    const chain: Node[] = [];
+    for (let cur: Node | null = node; cur; cur = cur instanceof ShadowRoot ? cur.host : cur.parentNode) chain.unshift(cur);
+    cache.set(node, chain);
+    return chain;
+  };
+  /**
+   * 要素を、shadow root の中を含む文書の順に並べる。shadow root の中身は、ホストの直後、ホストの子より前に置く。
+   * kikori.queryAll は、文書の一致をすべて返したあとで shadow root ごとの一致を返す。そのまま上限で切ると、
+   * shadow root の中が先に落ち、見出しの並びも崩れる。
+   */
+  const inOrder = <T extends Element>(list: T[]): T[] => {
+    if (!list.some((el) => el.getRootNode() instanceof ShadowRoot)) return list;
+    const cache = new Map<Node, Node[]>();
+    return [...list].sort((a, b) => {
+      const ca = chainOf(a, cache);
+      const cb = chainOf(b, cache);
+      let i = 0;
+      while (i < ca.length && i < cb.length && ca[i] === cb[i]) i++;
+      if (i === ca.length) return -1;
+      if (i === cb.length) return 1;
+      const x = ca[i]!;
+      const y = cb[i]!;
+      if (x instanceof ShadowRoot) return -1;
+      if (y instanceof ShadowRoot) return 1;
+      return x.compareDocumentPosition(y) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1;
+    });
+  };
+  /** kikori.queryAll の結果を、文書の順に並べ直したもの。 */
+  const queryAll = <T extends Element>(selector: string, root?: ParentNode): T[] => inOrder(kikori.queryAll<T>(selector, root));
   // 開いた shadow root の中も数える。document.querySelectorAll だけでは、中の一覧が黙って欠け、上限の印も立たない。
   const visible = <T extends Element>(selector: string, max: number): T[] =>
-    kikori.queryAll<T>(selector).filter((el) => kikori.isVisible(el)).slice(0, max);
+    queryAll<T>(selector).filter((el) => kikori.isVisible(el)).slice(0, max);
 
   const NO_CONTENT = ["SCRIPT", "STYLE", "NOSCRIPT", "TEMPLATE"];
   const isImage = (el: Element): boolean => ["IMG", "SVG", "CANVAS"].includes(el.tagName.toUpperCase()) || el.getAttribute("role") === "img" || (el instanceof HTMLInputElement && el.type === "image");
@@ -1363,7 +1436,7 @@ function collectRaw(language: "ja" | "en") {
       (el.getAttribute(attribute) ?? "")
         .split(/\s+/)
         .map((id) => {
-          const target = id ? document.getElementById(id) : null;
+          const target = byId(el, id);
           return target ? referencedNodeText(target, max, el) : "";
         })
         .join(" "),
@@ -1386,7 +1459,7 @@ function collectRaw(language: "ja" | "en") {
     clean(el.getAttribute("aria-label")) !== "" ||
     (followReferences
       ? referencedText(el, "aria-labelledby") !== ""
-      : (el.getAttribute("aria-labelledby") ?? "").split(/\s+/).some((id) => id !== "" && document.getElementById(id) !== null));
+      : byIds(el, el.getAttribute("aria-labelledby")).length > 0);
   /**
    * 要素の中身を文字にする。画像は、その代替テキストに置き換える。代替テキストのない画像と、装飾の画像は、何も足さない。
    * - images: false なら、画像を数えず、文字だけを集める。
@@ -1572,7 +1645,7 @@ function collectRaw(language: "ja" | "en") {
   // 見えている文字を、いちばん近いブロックごとにまとめ、HTML の順に並べる。
   // 同じブロックの文字でも、間に別のブロックが挟まれば、別の項目にする。HTML の順を崩さないため。
   const runs: { el: Element; parts: string[] }[] = [];
-  const textWalker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT);
+  const textWalker = document.createTreeWalker(document.body ?? document.documentElement, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT);
   for (let node = textWalker.nextNode(); node; node = textWalker.nextNode()) {
     const last = runs[runs.length - 1];
     if (node.nodeType === Node.ELEMENT_NODE) {
@@ -1663,7 +1736,7 @@ function collectRaw(language: "ja" | "en") {
     return parts.join("");
   };
   const CELL_CAP = 40;
-  const layoutTables = kikori.queryAll<HTMLTableElement>("table", document.body ?? document.documentElement)
+  const layoutTables = queryAll<HTMLTableElement>("table", document.body ?? document.documentElement)
     .filter((table) => isLayoutTable(table) && kikori.isVisible(table) && !(table.parentElement?.closest("table") && isLayoutTable(table.parentElement.closest("table")!)))
     .map((table) => {
       const cells = Array.from(table.querySelectorAll<HTMLTableCellElement>("td"))
@@ -1681,9 +1754,19 @@ function collectRaw(language: "ja" | "en") {
     .slice(0, 3);
 
   /** その要素に効いている lang 属性が、html 要素のものかどうか */
-  const inPageLanguage = (el: Element | null): boolean => (el?.closest("[lang]") ?? document.documentElement) === document.documentElement;
+  // shadow root の中の要素は、ホストの言語を受け継ぐ (HTML の「要素の言語」)。closest は shadow root の境界で止まるので、ホストをたどって探す。
+  const languageOwner = (el: Element): Element => {
+    for (let cur: Element | null = el; cur; ) {
+      const found = cur.closest("[lang]");
+      if (found) return found;
+      const root = cur.getRootNode();
+      cur = root instanceof ShadowRoot ? root.host : null;
+    }
+    return document.documentElement;
+  };
+  const inPageLanguage = (el: Element | null): boolean => !el || languageOwner(el) === document.documentElement;
   const pageLanguageText: string[] = [];
-  const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  const walker = document.createTreeWalker(document.body ?? document.documentElement, NodeFilter.SHOW_TEXT);
   for (let node = walker.nextNode(); node && pageLanguageText.join(" ").length < 1500; node = walker.nextNode()) {
     const parent = node.parentElement;
     if (!parent || ["SCRIPT", "STYLE", "NOSCRIPT", "TEMPLATE"].includes(parent.tagName)) continue;
@@ -1691,7 +1774,7 @@ function collectRaw(language: "ja" | "en") {
   }
   // 見えない文言でも、名前として読み上げられるものは言語の判断に含める。
   const namesInPageLanguage: string[] = [];
-  for (const el of (document.body ?? document.documentElement).querySelectorAll("[alt], [aria-label], [aria-labelledby], [title]")) {
+  for (const el of queryAll("[alt], [aria-label], [aria-labelledby], [title]", document.body ?? document.documentElement)) {
     if (namesInPageLanguage.length >= 10) break;
     for (const attr of ["alt", "aria-label", "title"]) {
       const value = clean(el.getAttribute(attr));
@@ -1702,12 +1785,9 @@ function collectRaw(language: "ja" | "en") {
     if (fromReferences) namesInPageLanguage.push(fromReferences);
   }
   const referenced = new Set<Element>();
-  for (const el of (document.body ?? document.documentElement).querySelectorAll("[aria-labelledby], [aria-describedby], [aria-errormessage]")) {
+  for (const el of queryAll("[aria-labelledby], [aria-describedby], [aria-errormessage]", document.body ?? document.documentElement)) {
     for (const attr of ["aria-labelledby", "aria-describedby", "aria-errormessage"]) {
-      for (const id of (el.getAttribute(attr) ?? "").split(/\s+/)) {
-        const target = id ? document.getElementById(id) : null;
-        if (target) referenced.add(target);
-      }
+      for (const target of byIds(el, el.getAttribute(attr))) referenced.add(target);
     }
   }
 
@@ -1726,7 +1806,9 @@ function collectRaw(language: "ja" | "en") {
       let found: string | null = null;
       for (const heading of root.querySelectorAll<HTMLElement>("h1, h2, h3, h4, h5, h6, [role='heading']")) {
         if (!(heading.compareDocumentPosition(target) & Node.DOCUMENT_POSITION_FOLLOWING)) break;
-        if (heading.closest("[aria-hidden='true']") || !heading.checkVisibility({ visibilityProperty: true })) continue;
+        // display: contents の見出しは箱を持たないので、checkVisibility は false を返す。それでも見出しとして伝わるので、isVisible で見る。
+        const drawn = getComputedStyle(heading).display === "contents" ? kikori.isVisible(heading) : heading.checkVisibility({ visibilityProperty: true });
+        if (heading.closest("[aria-hidden='true']") || !drawn) continue;
         found = contentText(heading);
       }
       if (found !== null) return found;
@@ -1741,7 +1823,7 @@ function collectRaw(language: "ja" | "en") {
     if (!row || !table) return null;
     const found = new Set<string>();
     for (const id of (cell.getAttribute("headers") ?? "").split(/\s+/)) {
-      const text = clean(document.getElementById(id)?.textContent);
+      const text = clean(byId(cell, id)?.textContent);
       if (text) found.add(text);
     }
     // セルの位置は、表全体の格子に結合 (colspan、rowspan) を置いて求める。
@@ -1794,17 +1876,28 @@ function collectRaw(language: "ja" | "en") {
     const own = (link.innerText ?? "").replace(/\s+/g, " ").trim();
     // リンクの文字が最初に出た位置ではなく、リンクそのものの位置で切る。容器の先頭からリンクの手前までに、同じ文字が何回出るかを数え、
     // その次に出る位置をリンクの位置とみなす。同じ文字のリンクや語が前にあると、最初の位置は別の場所を指す。
+    // 数えるのは、whole (innerText) と同じく、描かれている文字だけにする。display: none の文字や script の中身まで数えると、
+    // 後ろの別の位置を指してしまう。text-transform は innerText にだけ効くので、大文字と小文字を区別せずに比べる。
+    const caseless = [whole, own].every((text) => text.toLowerCase().length === text.length);
+    const fold = (text: string): string => (caseless ? text.toLowerCase() : text);
+    const needle = fold(own);
+    const haystack = fold(whole);
     let before = 0;
     if (own) {
-      const range = document.createRange();
-      range.setStart(container, 0);
-      range.setEndBefore(link);
-      const prefix = range.toString().replace(/\s+/g, " ");
-      for (let from = prefix.indexOf(own); from >= 0; from = prefix.indexOf(own, from + own.length)) before++;
+      const parts: string[] = [];
+      const texts = document.createTreeWalker(container, NodeFilter.SHOW_TEXT);
+      for (let node = texts.nextNode(); node; node = texts.nextNode()) {
+        if (link.contains(node) || !(link.compareDocumentPosition(node) & Node.DOCUMENT_POSITION_PRECEDING)) break;
+        const parent = node.parentElement;
+        if (!parent || NO_CONTENT.includes(parent.tagName) || !kikori.isVisible(parent)) continue;
+        parts.push(node.textContent ?? "");
+      }
+      const prefix = fold(parts.join("").replace(/\s+/g, " "));
+      for (let from = prefix.indexOf(needle); from >= 0; from = prefix.indexOf(needle, from + needle.length)) before++;
     }
-    let at = own ? whole.indexOf(own) : -1;
-    for (let n = 0; n < before && at >= 0; n++) at = whole.indexOf(own, at + own.length);
-    if (own && at < 0) at = whole.lastIndexOf(own);
+    let at = own ? haystack.indexOf(needle) : -1;
+    for (let n = 0; n < before && at >= 0; n++) at = haystack.indexOf(needle, at + needle.length);
+    if (own && at < 0) at = haystack.lastIndexOf(needle);
     if (at < 0) return clean(whole, 160);
     const start = Math.max(0, at - 80);
     const end = Math.min(whole.length, at + own.length + 80);
@@ -1999,13 +2092,13 @@ function collectRaw(language: "ja" | "en") {
   };
   // ラベルを見る欄。ボタンの類 (submit、button、reset、image) は、値を入力する欄ではないので含めない。
   // 欄も、結び付いたラベルも見えていない欄は、画面を見ている人に何も示さないので含めない。
-  const labelledFields = kikori.queryAll<HTMLInputElement>("input:not([type='hidden']):not([type='submit']):not([type='button']):not([type='reset']):not([type='image']), select, textarea").filter(
+  const labelledFields = queryAll<HTMLInputElement>("input:not([type='hidden']):not([type='submit']):not([type='button']):not([type='reset']):not([type='image']), select, textarea").filter(
     (field) => kikori.isVisible(field) || Array.from(field.labels ?? []).some((label) => kikori.isVisible(label)),
   );
   const labels = labelledFields
     .slice(0, LABEL_CAP)
     .map((field) => {
-      const sources = (field.getAttribute("aria-labelledby") ?? "").split(/\s+/).map((id) => (id ? document.getElementById(id) : null)).filter((el): el is HTMLElement => el !== null);
+      const sources = byIds(field, field.getAttribute("aria-labelledby"));
       const fromSources = referencedText(field, "aria-labelledby");
       // 画像だけのラベルもある。画像を含む label 要素は、画像の代替テキストをラベルの文字に含める。
       const first = field.labels?.[0];
@@ -2040,13 +2133,13 @@ function collectRaw(language: "ja" | "en") {
 
   // 3.3.2: 値を入力または選択する欄と、その欄を示す手がかり。
   // 名前が画面に見えるかどうかと、欄の周りに見える文章を、位置 (上下左右) と距離で返す。
-  const allFields = kikori.inputFields();
+  const allFields = inOrder(kikori.inputFields());
   const fieldElements = allFields.slice(0, 40);
   /** 画面に見えている文字と、その位置。欄の周りの文章を探すのに使う。 */
   const textBoxes: { text: string; rect: DOMRect; el: Element; inButton: boolean }[] = [];
   if (fieldElements.length > 0) {
     const range = document.createRange();
-    const texts = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    const texts = document.createTreeWalker(document.body ?? document.documentElement, NodeFilter.SHOW_TEXT);
     for (let node = texts.nextNode(); node && textBoxes.length < 3000; node = texts.nextNode()) {
       const parent = node.parentElement;
       const text = clean(node.textContent, 80);
@@ -2118,7 +2211,7 @@ function collectRaw(language: "ja" | "en") {
     const native = el instanceof HTMLInputElement || el instanceof HTMLSelectElement || el instanceof HTMLTextAreaElement;
     const role = el.getAttribute("role");
     const kind = el instanceof HTMLInputElement ? `input[type=${field.type}]` : native ? el.tagName.toLowerCase() : role ? `role=${role}` : "contenteditable";
-    const sources = (el.getAttribute("aria-labelledby") ?? "").split(/\s+/).map((id) => (id ? document.getElementById(id) : null)).filter((node): node is HTMLElement => node !== null);
+    const sources = byIds(el, el.getAttribute("aria-labelledby"));
     const labelElements = native ? Array.from(field.labels ?? []) : [];
     const fromContent = !native && NAME_FROM_CONTENT.includes(role ?? "");
     const candidates: [string, string][] = [
@@ -2205,8 +2298,8 @@ function collectRaw(language: "ja" | "en") {
 
   const LIVE = "[role='status'], [role='alert'], [role='log'], [aria-live]:not([aria-live='off']), output";
   // 見えない部分でも、名前や説明として参照されていれば読み上げられる。
-  const languagePartElements = kikori.queryAll<HTMLElement>("[lang]", document.body ?? document.documentElement).filter((el) => kikori.isVisible(el) || referenced.has(el));
-  const messageElements = kikori.queryAll<HTMLElement>("[aria-invalid='true'], [role='alert'], [aria-errormessage], [class*='error' i], [id*='error' i]").filter((el) => kikori.isVisible(el) || referenced.has(el));
+  const languagePartElements = queryAll<HTMLElement>("[lang]", document.body ?? document.documentElement).filter((el) => kikori.isVisible(el) || referenced.has(el));
+  const messageElements = queryAll<HTMLElement>("[aria-invalid='true'], [role='alert'], [aria-errormessage], [class*='error' i], [id*='error' i]").filter((el) => kikori.isVisible(el) || referenced.has(el));
   return {
     fieldHelp,
     formInstructions,
@@ -2229,11 +2322,11 @@ function collectRaw(language: "ja" | "en") {
     fields,
     fieldsTotal: allFields.length,
     // 開いた shadow root の中も数える。document.querySelectorAll だけでは、部品の中の一覧が黙って欠ける。
-    iconCount: kikori.queryAll("svg, i[class*='icon'], [class*='icon'] > img").length,
-    media: kikori.queryAll("video, canvas, img[src$='.gif' i]").slice(0, 20).map((el) => ({ selector: kikori.selector(el), tag: el.tagName.toLowerCase() })),
-    draggable: kikori.queryAll("[draggable='true'], input[type='range'], [role='slider']").slice(0, 20).map((el) => kikori.selector(el)),
-    liveRegions: kikori.queryAll(LIVE).slice(0, 20).map((el) => ({ selector: kikori.selector(el), role: el.getAttribute("role"), ariaLive: el.getAttribute("aria-live") })),
-    forms: kikori.queryAll<HTMLFormElement>("form").slice(0, 10).map((form) => ({ selector: kikori.selector(form), fields: form.querySelectorAll("input, select, textarea").length })),
+    iconCount: queryAll("svg, i[class*='icon'], [class*='icon'] > img").length,
+    media: queryAll("video, canvas, img[src$='.gif' i]").slice(0, 20).map((el) => ({ selector: kikori.selector(el), tag: el.tagName.toLowerCase() })),
+    draggable: queryAll("[draggable='true'], input[type='range'], [role='slider']").slice(0, 20).map((el) => kikori.selector(el)),
+    liveRegions: queryAll(LIVE).slice(0, 20).map((el) => ({ selector: kikori.selector(el), role: el.getAttribute("role"), ariaLive: el.getAttribute("aria-live") })),
+    forms: queryAll<HTMLFormElement>("form").slice(0, 10).map((form) => ({ selector: kikori.selector(form), fields: form.querySelectorAll("input, select, textarea").length })),
     title: document.title,
     pageLanguage: document.documentElement.getAttribute("lang"),
     textSample: clean(document.body?.innerText ?? document.documentElement.textContent, 400),
@@ -2260,11 +2353,7 @@ function collectRaw(language: "ja" | "en") {
           ["aria-errormessage", invalid ? el.getAttribute("aria-errormessage") : null],
         ] as const
       ).flatMap(([from, value]) =>
-        (value ?? "")
-          .split(/\s+/)
-          .map((id) => (id ? document.getElementById(id) : null))
-          .filter((target): target is HTMLElement => target !== null)
-          .map((target) => ({ from, selector: kikori.selector(target), text: referencedNodeText(target, 160), visible: kikori.isVisible(target) })),
+        byIds(el, value).map((target) => ({ from, selector: kikori.selector(target), text: referencedNodeText(target, 160), visible: kikori.isVisible(target) })),
       );
       const field = el as HTMLInputElement;
       return {

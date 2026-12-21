@@ -303,7 +303,7 @@ ${timingLine(data.timing, data.jobs ?? jobs)}
 
 ## By success criterion
 
-Each cell gives the pages expected to fail that the tool reported or flagged, out of those expected to fail. "Missed" and "False alarms" are for kikori with the experimental checks. A page expected to fail that is neither found nor missed is one where kikori asked for a judgment.
+Each cell gives the pages expected to fail that the tool reported or flagged, out of those expected to fail. "Missed" and "False alarms" are for kikori with the experimental checks. A page expected to fail that is neither found nor missed is one where kikori asked for a judgment or did not check the criterion.
 
 | Success criterion | Level | ${TOOLS.map(([, name]) => name).join(" | ")} | Missed | False alarms |
 |---|---|---|---|---|---|---|

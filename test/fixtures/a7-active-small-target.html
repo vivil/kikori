@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Small target and a disabled large twin</title>
+<style>
+  button { all: unset; display: inline-block; background: #ccc; }
+  #small { width: 20px; height: 20px; }
+  #big { width: 60px; height: 60px; margin-top: 40px; }
+</style>
+</head>
+<body>
+<p>The large button with the same name is disabled, so it is not an equivalent control that meets the size.</p>
+<button id="small" type="button">Go</button>
+<div><button id="big" type="button" aria-disabled="true">Go</button></div>
+</body>
+</html>

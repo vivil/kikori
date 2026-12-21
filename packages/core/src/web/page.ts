@@ -774,7 +774,21 @@ function holdInPage({ binding, token }: { binding: string; token: string }): voi
   // kikori の処理は、いつも最後に動かす。ページのルーター (Navigation API) が、見張りを始めたあとで navigate の処理を足すと、
   // kikori が先に取り消してしまい、ルーターが intercept で引き受ける移動を、別の文書への移動として止めて報告していた。
   // ページが処理を足すたびに、kikori の処理を外して、末尾に付け直す。ページが取り消した移動 (defaultPrevented) は、移動ではない。
-  const onNavigate = (event: NavigateEvent): void => {
+  //
+  // ただし、navigate を配っている途中では外さない。DOM は、配る前に処理の並びを写し取り、途中で外された処理を呼ばない。
+  // 付け直した処理は写しにないので、その移動を kikori が見逃す。配っている途中に処理が足されたら、印だけ付けておき、
+  // kikori の処理が動いた最後に付け直す。
+  const decided = new WeakSet<Event>();
+  /** いま配っている navigate のイベント。配り終えると、eventPhase が NONE に戻る。 */
+  let current: Event | null = null;
+  let moveLater = false;
+  const inDispatch = (): boolean => {
+    const now = (window as unknown as { event?: Event }).event;
+    return (current !== null && current.eventPhase !== Event.NONE) || (now instanceof NavigateEvent && now.eventPhase !== Event.NONE);
+  };
+  const decide = (event: NavigateEvent): void => {
+    if (decided.has(event)) return;
+    decided.add(event);
     if (
       event.hashChange ||
       event.destination.sameDocument ||
@@ -806,27 +820,90 @@ function holdInPage({ binding, token }: { binding: string; token: string }): voi
   };
   const addListener = EventTarget.prototype.addEventListener;
   const removeListener = EventTarget.prototype.removeEventListener;
-  const toEnd = (): void => {
+  const moveToEnd = (): void => {
     removeListener.call(navigation, "navigate", onNavigate as EventListener);
     addListener.call(navigation, "navigate", onNavigate as EventListener);
   };
+  const onNavigate = (event: NavigateEvent): void => {
+    try {
+      decide(event);
+    } finally {
+      // 動いている処理そのものを外して付け直しても、いまの配りには影響しない。
+      if (moveLater) {
+        moveLater = false;
+        moveToEnd();
+      }
+    }
+  };
+  const toEnd = (): void => {
+    if (inDispatch()) moveLater = true;
+    else moveToEnd();
+  };
+  // 配り始めを知るための処理。キャプチャで最初に登録し、外さない。キャプチャの処理は、ふつうの処理より先に呼ばれる。
+  addListener.call(navigation, "navigate", (event: Event) => {
+    current = event;
+  }, true);
   addListener.call(navigation, "navigate", onNavigate as EventListener);
+  // ページの処理が stopImmediatePropagation を呼ぶと、末尾の kikori の処理は呼ばれない。見張りを始めたあとに足された処理は包んでおき、
+  // その処理が止めたら、処理が終わったところで kikori が判断する。止めたあとに同じ処理で intercept を呼ぶルーターもあるので、
+  // 止めた時点では判断しない。
+  const stopped = new WeakSet<Event>();
+  const stopImmediately = Event.prototype.stopImmediatePropagation;
+  NavigateEvent.prototype.stopImmediatePropagation = function (this: NavigateEvent): void {
+    stopped.add(this);
+    return stopImmediately.call(this);
+  };
+  type Listener = EventListenerOrEventListenerObject;
+  const wrappers = new WeakMap<object, EventListener>();
+  const wrap = (listener: Listener): EventListener => {
+    const known = wrappers.get(listener);
+    if (known) return known;
+    const wrapper = function (this: unknown, event: Event): unknown {
+      try {
+        return typeof listener === "function" ? (listener as (this: unknown, event: Event) => unknown).call(this, event) : listener.handleEvent(event);
+      } finally {
+        if (event instanceof NavigateEvent && stopped.has(event)) onNavigate(event);
+      }
+    };
+    wrappers.set(listener, wrapper);
+    return wrapper;
+  };
   Object.defineProperty(navigation, "addEventListener", {
     configurable: true,
     writable: true,
-    value: function (this: Navigation, type: string, listener: EventListenerOrEventListenerObject | null, options?: boolean | AddEventListenerOptions): void {
-      addListener.call(this, type, listener, options);
-      if (type === "navigate") toEnd();
+    value: function (this: Navigation, type: string, listener: Listener | null, options?: boolean | AddEventListenerOptions): void {
+      if (type !== "navigate" || listener === null || (typeof listener !== "function" && typeof listener !== "object")) {
+        addListener.call(this, type, listener, options);
+        return;
+      }
+      addListener.call(this, type, wrap(listener), options);
+      toEnd();
+    },
+  });
+  Object.defineProperty(navigation, "removeEventListener", {
+    configurable: true,
+    writable: true,
+    value: function (this: Navigation, type: string, listener: Listener | null, options?: boolean | EventListenerOptions): void {
+      const wrapper = type === "navigate" && listener !== null && (typeof listener === "object" || typeof listener === "function") ? wrappers.get(listener) : undefined;
+      if (wrapper) removeListener.call(this, type, wrapper, options);
+      // 見張りの前に登録された処理は、包んでいない。
+      removeListener.call(this, type, listener, options);
     },
   });
   // onnavigate に入れた処理も、入れた時点で並びに加わる。入れたあとで、kikori の処理を末尾に付け直す。
   const handler = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(navigation) as object, "onnavigate");
   if (handler?.set && handler.get) {
+    let given: unknown = null;
     Object.defineProperty(navigation, "onnavigate", {
       configurable: true,
-      get: handler.get,
+      get(this: Navigation) {
+        // 包んだ処理ではなく、ページが入れた処理を返す。
+        const value: unknown = handler.get!.call(this);
+        return given !== null && value === wrappers.get(given as object) ? given : value;
+      },
       set(this: Navigation, value: unknown) {
-        handler.set!.call(this, value);
+        given = typeof value === "function" ? value : null;
+        handler.set!.call(this, typeof value === "function" ? wrap(value as EventListener) : value);
         toEnd();
       },
     });

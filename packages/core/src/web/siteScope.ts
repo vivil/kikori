@@ -1,5 +1,6 @@
 import { tr } from "../i18n.js";
-import { assertAllowedUrl, CheckTimeoutError, DEFAULT_DEADLINE_MS, deadlineLength, outOfTime, withDeadline, withPage } from "./page.js";
+import { assertAllowedUrl, CheckTimeoutError, ErrorPageError, DEFAULT_DEADLINE_MS, deadlineLength, outOfTime, withDeadline, withPage } from "./page.js";
+import { urlWords } from "./riskyLinks.js";
 import { getWebSettings, isHostAllowed } from "./settings.js";
 
 /**
@@ -50,27 +51,33 @@ const MAX_LOCS = 5000;
 const MAX_URL_LENGTH = 2048;
 const MAX_RULES = 500;
 /** robots.txt から読む行の数の上限 */
-const MAX_ROBOTS_LINES = 5000;
+export const MAX_ROBOTS_LINES = 5000;
 const EXAMPLES = 3;
 
 /** 広告や計測のためのクエリ。ページの内容を変えないので、同じページとみなす。 */
 const TRACKING = /^(utm_[a-z0-9_]+|gclid|fbclid|msclkid|yclid|mc_cid|mc_eid|_ga)$/i;
 const SKIP_EXTENSIONS = /\.(pdf|zip|png|jpe?g|gif|svg|webp|avif|ico|mp4|webm|mp3|wav|csv|xlsx?|docx?|pptx?|xml|json|txt|css|js)$/i;
 /**
- * 開くだけで状態が変わりそうな URL や、リンクの名前。cautionText でならした文字に当てる。
- * 空白、下線、ハイフンを除き、大文字と小文字をそろえるので、「Log out」「sign_out」「log-off」「doLogout」も当たる。
+ * 開くだけで状態が変わりそうな URL や、リンクの名前の語。
+ * 区切りのある「log out」「sign_out」「log-off」の形は、英字に続かない語として見る。blog と Outdoor、catalog と outlet、sign と offers のように、
+ * 別の語にまたがる並びは当たらない。区切りのない logout などと、delete や cancel などの語は、ほかの語の一部でも当たる (userlogout、withdrawal、Cancellation)。
+ * 日本語には語の区切りがないので、文字の並びで見る。
  */
-const CAUTION = /logout|logoff|signout|signoff|delete|remove|destroy|unsubscribe|cancel|withdraw|ログアウト|ログオフ|サインアウト|削除|退会|解約/;
+const CAUTION = /(?<![a-z])(?:log|sign)[\s_-]?(?:out|off)(?![a-z])|logout|logoff|signout|signoff|delete|remove|destroy|unsubscribe|cancel|withdraw|ログアウト|ログオフ|サインアウト|削除|退会|解約/;
 
-/** CAUTION に当てる形にならす。URL の % の並びは戻す (日本語の語がパスに入っているとき)。戻せないときは、そのまま使う。 */
-function cautionText(path: string, name: string): string {
+/**
+ * URL のパスと問い合わせ、またはリンクの名前が、CAUTION に当たるか。パスと名前は、つながないで別々に見る。
+ * URL の % の並びは戻す (日本語の語がパスに入っているとき)。戻せないときは、そのまま見る。
+ * URL はキャメルケースの大文字の手前も語の切れ目にする (doLogout、deleteAccount)。
+ */
+function cautionFor(path: string, name: string): boolean {
   let decoded = path;
   try {
     decoded = decodeURIComponent(path);
   } catch {
     // 壊れた % の並びは、戻さずに見る。
   }
-  return `${path} ${decoded} ${name}`.toLowerCase().replace(/[\s_-]+/g, "");
+  return [path, decoded].some((each) => CAUTION.test(urlWords(each).toLowerCase())) || CAUTION.test(name.toLowerCase());
 }
 
 /** SPA の画面を指すフラグメントか。#/ や #! で始まるものは、画面の指定とみなす。 */
@@ -189,7 +196,8 @@ export function parseRobots(text: string): Robots {
   let applies = false;
   let lastWasAgent = false;
   let truncated = false;
-  const lines = text.split(/\r?\n/, MAX_ROBOTS_LINES + 1);
+  // 最後の行の末尾の改行は、行を増やさない。ちょうど上限の行数のファイルを、打ち切ったことにしない。
+  const lines = text.replace(/\r?\n$/, "").split(/\r?\n/, MAX_ROBOTS_LINES + 1);
   if (lines.length > MAX_ROBOTS_LINES) {
     lines.length = MAX_ROBOTS_LINES;
     truncated = true;
@@ -259,7 +267,7 @@ type Fetched = { text: string } | { elsewhere: string } | { failed: "too-large" 
 
 /**
  * 大きさと時間に上限を付けて、文章を取ってくる。
- * 転送には、同じオリジンで、許可されたホストの中にあるあいだだけ付いていく。取れなければ null。
+ * 転送には、同じオリジンで、許可されたホストの中にあるあいだだけ付いていく。取れなければ、その理由を返す。
  */
 async function fetchText(start: URL, maxBytes: number): Promise<Fetched> {
   const controller = new AbortController();
@@ -301,14 +309,46 @@ async function fetchText(start: URL, maxBytes: number): Promise<Fetched> {
   }
 }
 
+/** robots.txt を読めなかったか、すべては読まなかったこと。failed は読めなかった理由の文、elsewhere は転送先のホスト */
+export type RobotsProblem = { failed: { ja: string; en: string } } | { elsewhere: string } | { truncated: true };
+
 /**
- * 起点のオリジンの robots.txt を読む。読めないとき、または決まりがないとき (4xx) は null。file: の URL では読まない。
- * audit_site がリンクをたどるときにも使う。
+ * 起点のオリジンの robots.txt を読む。audit_site がリンクをたどるときにも使う。file: の URL では読まない。
+ * robots は読めた決まり。読めないとき、または決まりがないとき (4xx) は null。
+ * problem は、読めなかったこと、ほかのホストへ転送されたこと、長いので一部だけを読んだこと。注記は、呼び出す側が書く。
  */
-export async function readRobots(start: URL): Promise<Robots | null> {
-  if (start.protocol !== "http:" && start.protocol !== "https:") return null;
+export async function readRobots(start: URL): Promise<{ robots: Robots | null; problem?: RobotsProblem }> {
+  if (start.protocol !== "http:" && start.protocol !== "https:") return { robots: null };
   const fetched = await fetchText(new URL("/robots.txt", start), MAX_ROBOTS_BYTES);
-  return "text" in fetched ? parseRobots(fetched.text) : null;
+  if ("text" in fetched) {
+    const robots = parseRobots(fetched.text);
+    return robots.truncated ? { robots, problem: { truncated: true } } : { robots };
+  }
+  if ("elsewhere" in fetched) return { robots: null, problem: { elsewhere: fetched.elsewhere } };
+  // 4xx は robots.txt がないことを意味し、決まりはない (RFC 9309 の 2.3.1.3)。それ以外は、読めなかったことを伝える。
+  // https://www.rfc-editor.org/rfc/rfc9309#section-2.3.1.3
+  if (fetched.failed === "status" && fetched.status >= 400 && fetched.status < 500) return { robots: null };
+  return { robots: null, problem: { failed: fetchFailure(fetched) } };
+}
+
+/** list_site_urls の注記。robots.txt を読めなかったか、すべては読まなかったことを伝える。 */
+function robotsNote(problem: RobotsProblem): string {
+  if ("truncated" in problem) {
+    return tr(
+      `robots.txt が長いので、先頭の ${MAX_ROBOTS_LINES} 行、すべてのクローラーに向けた決まり ${MAX_RULES} 件、sitemap ${MAX_SITEMAPS} つまでを読みました。残りの決まりは disallowed の印に反映していません。`,
+      `robots.txt is long, so only its first ${MAX_ROBOTS_LINES} lines, ${MAX_RULES} rules for all crawlers and ${MAX_SITEMAPS} sitemaps were read. The rest of its rules are not reflected in the disallowed marks.`,
+    );
+  }
+  if ("failed" in problem) {
+    return tr(
+      `robots.txt を読めませんでした (${problem.failed.ja})。disallowed の印は付いていません。拒まれている URL があるかもしれません。`,
+      `robots.txt could not be read (${problem.failed.en}). No URL is marked disallowed, though some may be disallowed.`,
+    );
+  }
+  return tr(
+    `robots.txt は、ほかのホスト (${problem.elsewhere}) へ転送されたので読んでいません。disallowed の印は付いていません。`,
+    `robots.txt redirected to another host (${problem.elsewhere}) and was not read. No URL is marked disallowed.`,
+  );
 }
 
 export interface CollectOptions {
@@ -413,7 +453,7 @@ async function collectWithin(options: CollectOptions): Promise<Collected> {
     if (existing) {
       if (!existing.from.includes(source)) existing.from.push(source);
       // 同じ URL が、別のリンクの名前 (「ログアウト」など) で出てきたときも、印を付ける。最初に見たリンクがアイコンだけのこともある。
-      if (!existing.caution && CAUTION.test(cautionText(`${url.pathname}${url.search}`, name))) existing.caution = true;
+      if (!existing.caution && cautionFor(`${url.pathname}${url.search}`, name)) existing.caution = true;
       return existing;
     }
     if (found.size >= MAX_CANDIDATES) {
@@ -422,7 +462,7 @@ async function collectWithin(options: CollectOptions): Promise<Collected> {
       return null;
     }
     const candidate: Candidate = { url: cleaned, from: [source] };
-    if (CAUTION.test(cautionText(`${url.pathname}${url.search}`, name))) candidate.caution = true;
+    if (cautionFor(`${url.pathname}${url.search}`, name)) candidate.caution = true;
     if (start.protocol !== "file:" && isDisallowed(robots, cleaned)) candidate.disallowed = true;
     found.set(key, candidate);
     return candidate;
@@ -430,38 +470,9 @@ async function collectWithin(options: CollectOptions): Promise<Collected> {
 
   const http = start.protocol !== "file:";
   if (http) {
-    const fetched = await fetchText(new URL("/robots.txt", start), MAX_ROBOTS_BYTES);
-    if ("text" in fetched) {
-      robots = parseRobots(fetched.text);
-      if (robots.truncated) {
-        notes.push(
-          tr(
-            `robots.txt が長いので、先頭の ${MAX_ROBOTS_LINES} 行、すべてのクローラーに向けた決まり ${MAX_RULES} 件、sitemap ${MAX_SITEMAPS} つまでを読みました。残りの決まりは disallowed の印に反映していません。`,
-            `robots.txt is long, so only its first ${MAX_ROBOTS_LINES} lines, ${MAX_RULES} rules for all crawlers and ${MAX_SITEMAPS} sitemaps were read. The rest of its rules are not reflected in the disallowed marks.`,
-          ),
-        );
-      }
-    } else if ("failed" in fetched) {
-      // 4xx は robots.txt がないことを意味し、決まりはない (RFC 9309 の 2.3.1.3)。それ以外は、読めなかったことを伝える。
-      // https://www.rfc-editor.org/rfc/rfc9309#section-2.3.1.3
-      const absent = fetched.failed === "status" && fetched.status >= 400 && fetched.status < 500;
-      if (!absent) {
-        const why = fetchFailure(fetched);
-        notes.push(
-          tr(
-            `robots.txt を読めませんでした (${why.ja})。disallowed の印は付いていません。拒まれている URL があるかもしれません。`,
-            `robots.txt could not be read (${why.en}). No URL is marked disallowed, though some may be disallowed.`,
-          ),
-        );
-      }
-    } else {
-      notes.push(
-        tr(
-          `robots.txt は、ほかのホスト (${fetched.elsewhere}) へ転送されたので読んでいません。disallowed の印は付いていません。`,
-          `robots.txt redirected to another host (${fetched.elsewhere}) and was not read. No URL is marked disallowed.`,
-        ),
-      );
-    }
+    const read = await readRobots(start);
+    if (read.robots) robots = read.robots;
+    if (read.problem) notes.push(robotsNote(read.problem));
   }
   add(start.href, "links");
   const rejected: Rejected[] = [];
@@ -562,10 +573,11 @@ async function collectWithin(options: CollectOptions): Promise<Collected> {
     if (queue.length > 0) notes.push(tr(`sitemap は ${MAX_SITEMAPS} つまで読みました。残りは読んでいません。`, `Up to ${MAX_SITEMAPS} sitemaps were read. The rest were not.`));
   }
 
-    let crawled = 0;
-    /** 1 ページのリンクを 2000 件で打ち切ったページの数 */
-    let linkCutPages = 0;
-    if (sources.includes("links")) {
+  /** リンクを集めるために開けたページの数 */
+  let crawled = 0;
+  /** 1 ページのリンクを 2000 件で打ち切ったページの数 */
+  let linkCutPages = 0;
+  if (sources.includes("links")) {
     // ログイン状態のままリンクをたどると、ログアウトや削除のような操作のリンクを開きかねない。
     const loggedIn = getWebSettings().storageState !== null;
     const maxDepth = loggedIn ? Math.min(depth, 1) : depth;
@@ -579,6 +591,8 @@ async function collectWithin(options: CollectOptions): Promise<Collected> {
     }
     let level: string[] = [start.href];
     const opened = new Set<string>();
+    /** 開こうとしたページの数。開けなかったページも数える。開くページの数の上限 (MAX_CRAWLED) は、これで決める */
+    let attempts = 0;
     let unopened = 0;
     /** 時間を使い切ったため、開かなかったページの数。開いている途中で打ち切ったページも含める */
     let unopenedForTime = 0;
@@ -587,7 +601,7 @@ async function collectWithin(options: CollectOptions): Promise<Collected> {
     for (let at = 0; at < maxDepth && level.length > 0; at++) {
       const next: string[] = [];
       for (const pageUrl of level) {
-        if (crawled >= MAX_CRAWLED) {
+        if (attempts >= MAX_CRAWLED) {
           unopened++;
           continue;
         }
@@ -602,6 +616,7 @@ async function collectWithin(options: CollectOptions): Promise<Collected> {
           continue;
         }
         opened.add(key);
+        attempts++;
         const links = await withPage(
           // waitForSelector は、起点のページのためのもの。ほかのページにその要素がなければ、待つだけ待って開けなかったことになる。
           { url: pageUrl, viewport: { width: 1280, height: 720 }, ...(at === 0 && options.waitForSelector ? { waitForSelector: options.waitForSelector } : {}), ...(options.waitMs ? { waitMs: options.waitMs } : {}) },
@@ -614,7 +629,7 @@ async function collectWithin(options: CollectOptions): Promise<Collected> {
           }
           if (error instanceof CheckTimeoutError && outOfTime()) unopenedForTime++;
           else {
-            const reason = error instanceof Error ? (error.name && error.name !== "Error" ? error.name : (error.message.split("\n")[0] ?? "").slice(0, 80)) : String(error).slice(0, 80);
+            const reason = failureReason(error);
             failedPages.set(reason, (failedPages.get(reason) ?? 0) + 1);
           }
           return null;
@@ -644,16 +659,16 @@ async function collectWithin(options: CollectOptions): Promise<Collected> {
       const reasons = [...failedPages].slice(0, 5).map(([reason, count]) => `${reason} (${count})`).join(tr("、", ", "));
       notes.push(
         tr(
-          `リンクを集めるために開こうとした ${total} ページは、開けませんでした (${reasons})。その先のリンクは集めておらず、開いたページの数 (crawled) にも数えていません。`,
-          `${total} page(s) opened to collect links could not be opened (${reasons}). The links beyond them were not collected, and they are not counted in crawled.`,
+          `リンクを集めるために開こうとした ${total} ページは、開けませんでした (${reasons})。その先のリンクは集めていません。`,
+          `${total} page(s) opened to collect links could not be opened (${reasons}). The links beyond them were not collected.`,
         ),
       );
     }
     if (unopened > 0) {
       notes.push(
         tr(
-          `リンクを集めるために開くのは ${MAX_CRAWLED} ページまでです。${unopened} ページは開いておらず、その先のリンクは集めていません。`,
-          `At most ${MAX_CRAWLED} pages are opened to collect links. ${unopened} page(s) were not opened, and the links beyond them were not collected.`,
+          `リンクを集めるために開くのは ${MAX_CRAWLED} ページまでです (開けなかったページも数えます)。${unopened} ページは開いておらず、その先のリンクは集めていません。`,
+          `At most ${MAX_CRAWLED} pages are opened to collect links, counting pages that could not be opened. ${unopened} page(s) were not opened, and the links beyond them were not collected.`,
         ),
       );
     }
@@ -687,6 +702,16 @@ async function collectWithin(options: CollectOptions): Promise<Collected> {
     );
   }
   return { start: cleanUrl(start.href) ?? start.href, candidates: [...found.values()], truncated, crawled, ...(rejected.length > 0 ? { rejected } : {}), notes };
+}
+
+/**
+ * 開けなかったページの理由を、注記でまとめる短い形にする。エラーのページは HTTP の状態で、名前のあるエラーはその名前でまとめる。
+ * URL を含む文では、ページごとに別の理由になり、まとまらない。
+ */
+function failureReason(error: unknown): string {
+  if (error instanceof ErrorPageError) return `HTTP ${error.status}`;
+  if (error instanceof Error) return error.name && error.name !== "Error" ? error.name : (error.message.split("\n")[0] ?? "").slice(0, 80);
+  return String(error).slice(0, 80);
 }
 
 /** 1 ページから集めるリンクの上限。超えた分は、打ち切った印と注記で伝える。 */

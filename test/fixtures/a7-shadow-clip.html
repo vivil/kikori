@@ -1,0 +1,10 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Shadow clip</title>
+<style>.box { width: 120px; overflow: hidden; white-space: nowrap; }</style></head>
+<body>
+<div class="box"><span id="light">Light text that is far too long for the box and is cut off</span></div>
+<div class="box"><x-label id="host"></x-label></div>
+<script>
+customElements.define("x-label", class extends HTMLElement { constructor() { super(); this.attachShadow({ mode: "open" }).innerHTML = '<span id="inner">Shadow text that is far too long for the box and is cut off</span>'; } });
+</script>
+</body></html>

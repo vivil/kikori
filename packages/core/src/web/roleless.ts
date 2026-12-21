@@ -64,6 +64,16 @@ export async function findRolelessControls(page: Page, roots?: string[]): Promis
       ),
     );
   }
+  // 候補は light DOM の tabindex 付きの要素から集める。shadow root の中にある範囲を渡されても、その中の部品は調べていない。
+  const inShadow = (roots ?? []).filter((root) => root.includes(" >> "));
+  if (inShadow.length > 0) {
+    notes.push(
+      tr(
+        `4.1.2 (F59): ${inShadow.join("、")} は Shadow DOM の中にあります。Shadow DOM の中の、役割 (role) のない部品は調べていません。`,
+        `4.1.2 (F59): ${inShadow.join(", ")} is inside a Shadow DOM. Controls without a role inside Shadow DOM were not examined.`,
+      ),
+    );
+  }
   // 処理が多すぎて読み切れなかったときは、処理を持つ要素を見落としているかもしれない。
   // 不適合は、要素そのものに処理があると読めたものだけなので、読まなかった処理があっても変わらない。
   if (listeners?.truncated) {

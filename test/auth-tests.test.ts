@@ -1,38 +1,19 @@
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
-import { createServer, type Server } from "node:http";
+import type { Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { after, before, test } from "node:test";
 import { auditPage } from "../packages/core/src/web/checks/audit.js";
 import { checkInteraction } from "../packages/core/src/web/checks/interaction.js";
 import type { CheckResult, Finding } from "../packages/core/src/types.js";
+import { startFixtureServer } from "./helpers/fixture-server.js";
 
 const fixtures = new URL("../../test/fixtures/", import.meta.url);
 let server: Server;
 let base: string;
 
 before(async () => {
-  server = createServer((req, res) => {
-    const name = new URL(req.url ?? "/", "http://x").pathname.replace(/^\//, "");
-    const target = new URL(name, fixtures);
-    // フィクスチャの外は出さない。`..` を含む宛先は URL の解決で外を指すので、ここで断る。
-    if (!target.href.startsWith(fixtures.href)) {
-      res.writeHead(404);
-      res.end();
-      return;
-    }
-    readFile(target)
-      .then((body) => {
-        res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
-        res.end(body);
-      })
-      .catch(() => {
-        res.writeHead(404);
-        res.end();
-      });
-  });
-  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
-  base = `http://localhost:${(server.address() as AddressInfo).port}/`;
+  ({ server } = await startFixtureServer(fixtures));
+  base = `http://127.0.0.1:${(server.address() as AddressInfo).port}/`;
 });
 
 after(async () => {

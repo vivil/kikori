@@ -1,0 +1,11 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Toast</title></head>
+<body>
+<h1>Booking</h1>
+<script>
+  customElements.define("session-toast", class extends HTMLElement {
+    connectedCallback() { this.attachShadow({ mode: "open" }).innerHTML = "<p>Your session will expire in 2 minutes.</p>"; }
+  });
+  setTimeout(() => document.body.append(document.createElement("session-toast")), 30000);
+</script>
+</body></html>

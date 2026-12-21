@@ -47,6 +47,8 @@ test("M-51: React の根にページが付けたキーの処理を捨てず、�
   const f54 = result.findings.filter((f) => f.sc.id === "2.1.1" && f.selector === "#item");
   assert.ok(f54.length > 0, JSON.stringify(result.findings.map((f) => [f.sc.id, f.severity, f.selector])));
   assert.ok(f54.every((f) => f.severity === "review"), JSON.stringify(f54));
+  // React 自身の処理 (根に付けた click など) は、ページの処理として数えない。数えると、根の要素に要確認が出る。
+  assert.deepEqual(result.findings.filter((f) => f.selector === "#root").map((f) => [f.sc.id, f.severity]), []);
 });
 
 test("M-52: F59 は tabindex を HTML の整数の読み方で読み、空の tabindex をフォーカスできるものにしない", async () => {

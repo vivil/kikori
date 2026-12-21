@@ -99,8 +99,10 @@ interface AutoplayMedia extends ElementInfo {
   pageHasButtons: boolean;
   /** ページにスクリプトがあるか。on で始まる属性の処理も含む。 */
   pageHasScripts: boolean;
-  /** メディアを読み込めなかったか (error がある、または長さなどの情報がまだ届いていない)。読めなければ、鳴るかも長さも分からない */
+  /** メディアを読み込めなかったか (読み込みに失敗した、または使える読み込み先がない)。読めなければ、鳴るかも長さも分からない */
   unloaded?: boolean;
+  /** 待っても、長さなどの情報がまだ届いていないか。読み込み中なので、鳴るかも長さもまだ分からない */
+  loading?: boolean;
 }
 
 /**
@@ -124,6 +126,7 @@ function audioControlFindings(autoplay: AutoplayMedia[], probed: MediaInfo[]): F
     const doubts: string[] = [];
     if (media.tag === "video" && !(track?.hasAudioTrack === true && track.audioSilent === false)) doubts.push(tr("動画に聞こえる音が入っているかを、確かめられませんでした。", "Whether the video has audible sound could not be confirmed."));
     if (media.unloaded) doubts.push(tr("メディアのファイルを読み込めていません。鳴るかどうかも、鳴る長さも分かりません。", "The media file has not loaded, so whether it sounds, and for how long, is not known."));
+    else if (media.loading) doubts.push(tr(`メディアのファイルは、${MEDIA_WAIT_MS / 1000} 秒待っても読み込みが終わっていません。読み込めたあとに鳴るか、鳴る長さはどれだけかは、確かめていません。`, `The media file was still loading after waiting ${MEDIA_WAIT_MS / 1000} seconds. Whether it sounds once loaded, and for how long, was not checked.`));
     else if (media.seconds === null) doubts.push(tr("再生が続く長さを読み取れませんでした。", "How long it plays could not be read."));
     else if (media.seconds <= 3) doubts.push(tr(`メディアの長さは ${media.seconds.toFixed(1)} 秒ですが、スクリプトが繰り返し再生するかもしれません。`, `The media lasts ${media.seconds.toFixed(1)} seconds, but a script may play it again.`));
     if (media.pageHasButtons) doubts.push(tr("ページにリンクや操作部品があり、その中に音を止める手段があるかもしれません。", "The page has links or controls, and one of them may be a way to stop the sound."));
@@ -153,6 +156,34 @@ interface MovingElement extends ElementInfo {
 }
 
 const MAX_REPORTED = 15;
+/** 自動で再生するメディアの読み込みを待つ上限 (ミリ秒) */
+const MEDIA_WAIT_MS = 5000;
+
+/**
+ * ブラウザ側で実行する。外側の変数は参照できない。
+ * 自動で再生し、音を消していないメディアのうち、失敗も終わりもしていない読み込みの途中のものを、長さなどの情報が届くか失敗するまで待つ。上限は limit ミリ秒。
+ */
+async function waitForAutoplayMedia(limit: number): Promise<void> {
+  const roots: (Document | ShadowRoot)[] = [document];
+  for (let i = 0; i < roots.length; i++) {
+    for (const el of roots[i]!.querySelectorAll("*")) if (el.shadowRoot) roots.push(el.shadowRoot);
+  }
+  const pending = roots
+    .flatMap((root) => Array.from(root.querySelectorAll<HTMLMediaElement>("video[autoplay], audio[autoplay]")))
+    .filter((m) => !m.muted && m.error === null && m.networkState !== HTMLMediaElement.NETWORK_NO_SOURCE && m.readyState < HTMLMediaElement.HAVE_METADATA);
+  if (pending.length === 0) return;
+  const settled = (m: HTMLMediaElement): Promise<void> =>
+    new Promise((resolve) => {
+      const done = (): void => resolve();
+      m.addEventListener("loadedmetadata", done, { once: true });
+      m.addEventListener("error", done, { once: true });
+      // <source> の読み込み先がすべて失敗したときは、最後の source 要素に error が届く。
+      const sources = m.querySelectorAll("source");
+      sources[sources.length - 1]?.addEventListener("error", done, { once: true });
+      if (m.readyState >= HTMLMediaElement.HAVE_METADATA || m.error !== null) resolve();
+    });
+  await Promise.race([Promise.all(pending.map(settled)), new Promise((resolve) => setTimeout(resolve, limit))]);
+}
 /** 撮り比べで変わった範囲のうち、要素に結び付けて調べる数の上限 */
 const MAX_REGIONS = 60;
 const MIN_TARGET = 44;
@@ -231,7 +262,8 @@ function watchSwitches(): void {
       }
     }
   });
-  observer.observe(document.body, { subtree: true, childList: true, characterData: true, characterDataOldValue: true, attributes: true, attributeOldValue: true, attributeFilter: ["hidden", "class", "style", "aria-hidden"] });
+  // body のない HTML の文書では、html の下を見る。
+  observer.observe((document.body ?? (document.documentElement.localName === "html" ? document.documentElement : null)) as Node, { subtree: true, childList: true, characterData: true, characterDataOldValue: true, attributes: true, attributeOldValue: true, attributeFilter: ["hidden", "class", "style", "aria-hidden"] });
   (window as unknown as { __kikoriSwitches: typeof state }).__kikoriSwitches = state;
 }
 
@@ -339,6 +371,8 @@ export async function checkPresentation(options: PresentationOptions): Promise<C
     if (options.motion !== false) await page.evaluate(watchSwitches).catch(() => undefined);
     const findings: Finding[] = [];
     const notes: string[] = [];
+    // 自動で再生するメディアの長さは、読み込みが進むまで分からない。読み込み中のものがあれば、少しだけ待つ。
+    await page.evaluate(waitForAutoplayMedia, MEDIA_WAIT_MS).catch(() => undefined);
     const report = await page.evaluate(collectStatic, MIN_TARGET);
     // 3.3.4: 入力欄がなくても、保存したデータの削除や、支払いや注文を確定する操作は対象になる。
     const consequential = await page.evaluate(findConsequentialActions).catch(() => [] as ConsequentialAction[]);
@@ -663,6 +697,16 @@ export async function checkPresentation(options: PresentationOptions): Promise<C
             feature: "media",
             what: tr("media に false が指定されたため、動画と音声は調べていません。", "media was set to false, so video and audio were not looked at."),
           }))
+        : []),
+      // 1.4.2 は、この文書の video と audio で調べる。iframe の中の自動再生は、どの検査も見ていないので、補足に残す。
+      ...(report.hasTopLevelMedia && report.hasFrame
+        ? [
+            {
+              id: "1.4.2",
+              feature: "presentation",
+              what: tr("iframe の中で自動で再生される音は、調べていません。", "Sound that plays automatically inside iframes was not looked at."),
+            },
+          ]
         : []),
       ...(report.hasSubmittableForms
         ? unexamined("form-errors", ["3.3.1", "3.3.3", "3.3.4", "3.3.6", "4.1.3"], "フォームを送信したときのエラーの示し方は、調べていません。", "How errors are shown when a form is submitted was not looked at.")
@@ -1437,7 +1481,9 @@ function collectStatic(minTarget: number): StaticReport {
       if (list) list.push(el);
       else map.set(key, [el]);
     };
-    for (const { el, size, inline, enhanced } of targets) {
+    for (const { el, size, inline, enhanced, inactive } of targets) {
+      // aria-disabled の部品は操作できないので、同じ機能を果たす部品 (Understanding の Equivalent) にはならない。
+      if (inactive) continue;
       const meets = (spacing ? inline : enhanced === "exempt") || (size.width >= need && size.height >= need) || (spacing && !crowdedSet.has(el));
       if (!meets) continue;
       const href = destination(el);
@@ -1568,10 +1614,13 @@ function collectStatic(minTarget: number): StaticReport {
   }
 
   /** 再生が続く長さ (秒)。繰り返し再生は、終わらないものとして扱う。読めないときは null を返す。 */
-  // 読み込めなかったメディア (ファイルがない、形式が読めないなど) は、長さを決めない。繰り返しの指定だけで、終わらない音とはしない。
-  const unloaded = (m: HTMLMediaElement): boolean => m.error !== null || m.readyState < HTMLMediaElement.HAVE_METADATA;
+  // 読み込めなかったメディア (読み込みの失敗、使える読み込み先がない) は、長さを決めない。繰り返しの指定だけで、終わらない音とはしない。
+  // <source> だけを並べ、どれも読めなかったときは、error が null のまま networkState が NETWORK_NO_SOURCE になる (HTML の media element)。
+  const unloaded = (m: HTMLMediaElement): boolean => m.error !== null || m.networkState === HTMLMediaElement.NETWORK_NO_SOURCE;
+  // 失敗していないが、長さなどの情報がまだ届いていないメディア。読み込み中なので、鳴るかどうかも長さもまだ分からない。
+  const loading = (m: HTMLMediaElement): boolean => !unloaded(m) && m.readyState < HTMLMediaElement.HAVE_METADATA;
   const playSeconds = (m: HTMLMediaElement): number | null => {
-    if (unloaded(m)) return null;
+    if (unloaded(m) || loading(m)) return null;
     if (!Number.isFinite(m.duration)) return m.loop ? Infinity : null;
     // URL の末尾に #t=開始,終了 があると、その範囲だけが再生される (Media Fragments URI)。
     const fragment = m.currentSrc.split("#")[1] ?? "";
@@ -1596,7 +1645,7 @@ function collectStatic(minTarget: number): StaticReport {
   const autoplay = openRoots
     .flatMap((root) => Array.from(root.querySelectorAll<HTMLMediaElement>("video[autoplay], audio[autoplay]")))
     .filter((m) => !m.muted)
-    .map((m) => ({ ...kikori.describe(m), hasControls: m.controls, seconds: playSeconds(m), pageHasButtons, pageHasScripts, ...(unloaded(m) ? { unloaded: true } : {}) }));
+    .map((m) => ({ ...kikori.describe(m), hasControls: m.controls, seconds: playSeconds(m), pageHasButtons, pageHasScripts, ...(unloaded(m) ? { unloaded: true } : loading(m) ? { loading: true } : {}) }));
 
   const hasMedia = anyIn("video, audio, iframe, object, embed");
   // iframe の中の自動再生は、この文書の video と audio ではない。1.4.2 を調べたことにはしない。
@@ -1752,7 +1801,7 @@ function collectStatic(minTarget: number): StaticReport {
     const near = (r: DOMRect): boolean => entries.some(({ box, left, right }) => r.left < right + NEAR_PX && r.right > left - NEAR_PX && r.top < box.bottom + NEAR_PX && r.bottom > box.top - NEAR_PX);
     const boxes: { rect: DOMRect; el: Element; kind: "text" | "button" | "icon"; heading: boolean }[] = [];
     const range = document.createRange();
-    const texts = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    const texts = document.createTreeWalker((document.body ?? (document.documentElement.localName === "html" ? document.documentElement : null)) as Node, NodeFilter.SHOW_TEXT);
     let cut = false;
     for (let node = texts.nextNode(); node; node = texts.nextNode()) {
       const parent = node.parentElement;
@@ -1817,7 +1866,7 @@ function collectStatic(minTarget: number): StaticReport {
       const input = field as HTMLInputElement;
       const labels = [...Array.from(input.labels ?? []), ...byIds(field.getAttribute("aria-labelledby"))];
       if (labels.some(shownText) || structuralCue(field, box, members)) continue;
-      const scope = field.closest("form") ?? document.body;
+      const scope = (field.closest("form") ?? (document.body ?? (document.documentElement.localName === "html" ? document.documentElement : null))) as Element;
       const alone = fieldBoxes.filter((other) => scope.contains(other.el)).length === 1;
       const others = fieldBoxes.filter((other) => !members.has(other.el));
       const cued = boxes.some((item) => {

@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Blocked submit</title></head>
+<body>
+<h1>Search</h1>
+<form id="search">
+  <label>Words <input name="q"></label>
+  <label>Email for results <input type="email" name="mail" required></label>
+  <x-button>Search</x-button>
+</form>
+<script>
+  // The design-system button cannot take a pointer click (pointer-events: none), so kikori cannot press it.
+  customElements.define("x-button", class extends HTMLElement {
+    constructor() {
+      super();
+      this.attachShadow({ mode: "open" }).innerHTML = '<button type="submit" style="pointer-events:none"><slot></slot></button>';
+    }
+  });
+</script>
+</body></html>

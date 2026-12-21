@@ -210,6 +210,23 @@ export async function checkReflow(options: ReflowOptions): Promise<CheckResult> 
           details: { ...details, substantive: false },
         } satisfies Finding;
       }
+      // 画面全体を覆ってスクロールする殻を、ページのスクロール元とみなしたのは、形からの推定である。殻がページのスクロール元でなく、
+      // ページの中のスクロールする領域なら、その中のはみ出しは 1.4.10 の不適合とは言い切れない。不適合にできるのは、
+      // html が overflow を隠し body がスクロールする、CSS の決まりでページのスクロール元が決まるときだけにする。
+      if (report.pageScroller === "shell") {
+        return {
+          sc: SC.reflow,
+          severity: "review",
+          selector: el.selector,
+          message:
+            overflows +
+            tr(
+              "画面全体を覆ってスクロールする領域の中で、端を越えています。この領域をページのスクロール元とみなしましたが、それは形からの推定です。この領域で読む内容に、縦と横の 2 方向のスクロールが要らないか確認してください。",
+              " It crosses the edge inside a region that covers the viewport and scrolls. That region was taken to be the page's scrolling box, but only from its shape. Check that reading the content of this region does not require scrolling in two directions.",
+            ),
+          details: { ...details, doubt: "shell" },
+        } satisfies Finding;
+      }
       return {
         sc: SC.reflow,
         severity: "fail",
@@ -251,9 +268,12 @@ export async function checkReflow(options: ReflowOptions): Promise<CheckResult> 
         severity: "review",
         selector: "html",
         message: tr(`${at}ページ全体が${way.ja}に ${scrollSize - viewportSize}px スクロールします。`, `The whole page scrolls ${way.en} by ${scrollSize - viewportSize}px ${at}.`) + hidden,
-        details: vertical
-          ? { documentScrollHeight: report.documentScrollHeight, viewportHeight: report.viewportHeight }
-          : { documentScrollWidth: report.documentScrollWidth, viewportWidth: report.viewportWidth },
+        // body や殻がスクロールするときは、文書の大きさではなく、そのスクロール元の大きさを示す。メッセージの量もその差である。
+        details: report.pageScroller
+          ? { pageScroller: report.pageScroller, scrollerScroll: report.scrollerScroll, scrollerClient: report.scrollerClient }
+          : vertical
+            ? { documentScrollHeight: report.documentScrollHeight, viewportHeight: report.viewportHeight }
+            : { documentScrollWidth: report.documentScrollWidth, viewportWidth: report.viewportWidth },
       });
     }
 
@@ -423,6 +443,19 @@ export async function checkReflow(options: ReflowOptions): Promise<CheckResult> 
       summary: summarize(findings),
       findings,
       checked: textTruncated ? [] : ["1.4.4", "1.4.10"],
+      // 打ち切ったことを、達成基準の補足に残す。ほかの検査 (axe の meta-viewport など) が同じ達成基準を見ていても、補足のない「問題なし」にしない。
+      ...(textTruncated
+        ? {
+            unexamined: ["1.4.4", "1.4.10"].map((id) => ({
+              id,
+              feature: "reflow",
+              what: tr(
+                `文字を持つ要素が多いため、reflow は先頭の ${TEXT_LIMIT} 件だけを調べました。残りの要素の文字が切れたり見えなくなったりしないかは、確かめていません。`,
+                `There were too many elements with text, so reflow looked at the first ${TEXT_LIMIT} only. Whether the text of the rest is clipped or disappears was not checked.`,
+              ),
+            })),
+          }
+        : {}),
       data: {
         viewportWidth: report.viewportWidth,
         documentScrollWidth: report.documentScrollWidth,
@@ -565,7 +598,9 @@ function findLostText(indexes: number[]): LostText {
 function collectOverflow(): OverflowReport {
   const kikori = window.__kikori;
   const html = document.documentElement;
-  const body = document.body;
+  // body のない HTML の文書 (スクリプトが body を消したものなど) では、html を body の代わりに使う。
+  // SVG のような HTML ではない文書では null のままにする。読もうとして失敗し、withPage が HTML ではない文書として伝える。
+  const body = (document.body ?? (html.localName === "html" ? html : null)) as Element;
   const viewportWidth = html.clientWidth;
   const viewportHeight = html.clientHeight;
   const documentScrollWidth = Math.max(html.scrollWidth, body.scrollWidth);
@@ -593,8 +628,12 @@ function collectOverflow(): OverflowReport {
     const rect = el.getBoundingClientRect();
     return rect.top <= 2 && rect.left <= 2 && rect.width >= viewportWidth - 4 && rect.height >= viewportHeight - 4;
   };
+  // 画面全体を覆ってスクロールする殻を、ページのスクロール元の候補にするのは、html か body がその向きのはみ出しを隠し、
+  // 文書そのものがその向きにスクロールできないときだけにする。文書がスクロールできるページでは、上端に置いた横に流れるカルーセルなども
+  // 画面全体を覆う大きさになりうるが、それはページのスクロール元ではなく、ページの中のスクロールする領域である。
+  const documentClipped = hides(overflowOf(html)) || hides(overflowOf(body));
   const shells: Element[] = [];
-  if (!bodyIsPage) {
+  if (!bodyIsPage && documentClipped) {
     const look: ParentNode[] = [body];
     for (let i = 0; i < look.length; i++) {
       for (const el of look[i]!.querySelectorAll("*")) {
@@ -724,8 +763,8 @@ function collectOverflow(): OverflowReport {
   /** 画面に固定した箱の中にあるか。固定した箱は、ページのスクロールの幅を広げない (CSS Overflow の scrollable overflow に入らない)。 */
   const insideFixed = (el: Element): boolean => {
     for (let cur: Element | null = el; cur && cur !== html; cur = up(cur)) {
-      // ページのスクロール元である殻は、position: fixed でも、中のはみ出しをページのスクロールから外さない。
-      if (cur === pageShell) continue;
+      // ページのスクロール元である殻の中身は、殻とともにスクロールする。殻やその外側が position: fixed でも、中のはみ出しをページのスクロールから外さない。
+      if (cur === pageShell) break;
       // display: contents の要素は箱を持たないので、position: fixed の指定があっても、固定した箱にならない。
       const style = getComputedStyle(cur);
       if (style.display !== "contents" && style.position === "fixed") return true;
@@ -784,9 +823,34 @@ function collectOverflow(): OverflowReport {
     return text !== null && overflowOfRect(text) !== null;
   };
   // 親子がそろってはみ出しているときは、原因に近い子のほうだけを残す。
+  // ただし、子が中身のない箱 (飾りの線など) で、親の文字や部品が端を越えているときは、親を残して子を除く。
+  // 子だけを残すと、端を越える文字の不適合が、飾りのはみ出しの要確認に置き換わってしまう。
+  const substantive = new Map<Element, boolean>();
+  const substantiveAt = (el: Element): boolean => {
+    let known = substantive.get(el);
+    if (known === undefined) {
+      known = substantiveOf(el);
+      substantive.set(el, known);
+    }
+    return known;
+  };
+  /** 要素か、はみ出した子孫 (はみ出した子をたどった先) に、端を越える文字、部品、画像があるか */
+  const subtreeSubstantive = (el: Element): boolean => substantiveAt(el) || Array.from(el.children).some((child) => candidates.has(child) && subtreeSubstantive(child));
+  /** はみ出した子があっても残す親。自身が端を越える中身を持ち、はみ出した子孫のどれも中身を持たない。 */
+  const keptParent = (el: Element): boolean => substantiveAt(el) && !Array.from(el.children).some((child) => candidates.has(child) && subtreeSubstantive(child));
   const overflowing: Overflowing[] = [];
   for (const [el, rect] of candidates) {
-    if (Array.from(el.children).some((child) => candidates.has(child))) continue;
+    const parentOfCandidate = Array.from(el.children).some((child) => candidates.has(child));
+    if (parentOfCandidate && !keptParent(el)) continue;
+    // 残した親の中の、中身のないはみ出しは、親のはみ出しとして示したので、別には挙げない。
+    let explained = false;
+    for (let cur = el.parentElement; cur && candidates.has(cur); cur = cur.parentElement) {
+      if (keptParent(cur)) {
+        explained = true;
+        break;
+      }
+    }
+    if (explained) continue;
     const over = overflowOfRect(rect);
     if (!over) continue;
     overflowing.push({
@@ -798,7 +862,7 @@ function collectOverflow(): OverflowReport {
       fixed: insideFixed(el),
       mixed: isVertical(el) !== vertical,
       paintClipped: paintClipped.has(el),
-      substantive: substantiveOf(el),
+      substantive: substantiveAt(el),
     });
   }
   overflowing.sort((a, b) => b.overflowPx - a.overflowPx);

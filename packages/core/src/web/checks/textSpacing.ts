@@ -217,6 +217,21 @@ export async function checkTextSpacing(options: TextSpacingOptions): Promise<Che
       summary: summarize(findings),
       findings,
       checked: truncated ? [] : ["1.4.12"],
+      // 打ち切ったことを、達成基準の補足に残す。axe の avoid-inline-spacing が 1.4.12 を見ていても、補足のない「問題なし」にしない。
+      ...(truncated
+        ? {
+            unexamined: [
+              {
+                id: "1.4.12",
+                feature: "text_spacing",
+                what: tr(
+                  `文字を持つ要素が多いため、text_spacing は先頭の ${TEXT_LIMIT} 件だけを調べました。残りの要素で、間隔を広げたときに文字が切れたり重なったりしないかは、確かめていません。`,
+                  `There were too many elements with text, so text_spacing looked at the first ${TEXT_LIMIT} only. Whether the text of the rest is clipped or overlaps when spacing is increased was not checked.`,
+                ),
+              },
+            ],
+          }
+        : {}),
       data: { inspectedTextElements: count },
       ...(notes.length > 0 ? { notes } : {}),
     };

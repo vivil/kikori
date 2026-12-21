@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Names from references inside a shadow root</title>
+</head>
+<body>
+<h1>Report</h1>
+<p id="outside">Text outside the shadow root</p>
+<sales-card></sales-card>
+<section lang="ja"><jp-badge></jp-badge></section>
+<script>
+  // The shadow root inherits the language of its host's ancestors (lang="ja"), so this name is not in the page language.
+  customElements.define("jp-badge", class extends HTMLElement {
+    constructor() {
+      super();
+      this.attachShadow({ mode: "open" }).innerHTML = `<img src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='20'/%3E" width="20" height="20" alt="新着のお知らせ">`;
+    }
+  });
+</script>
+<script>
+  // The ids are inside the shadow root. aria-labelledby and aria-describedby resolve in the element's own tree,
+  // so "outside" (in the document) must not name the image inside the shadow root.
+  customElements.define("sales-card", class extends HTMLElement {
+    constructor() {
+      super();
+      this.attachShadow({ mode: "open" }).innerHTML = `
+        <figure><img id="chart" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='100'%3E%3Crect width='200' height='100' fill='%23369'/%3E%3C/svg%3E" width="200" height="100" aria-labelledby="cap">
+        <figcaption id="cap">Sales grew 20% in 2025</figcaption></figure>
+        <img id="stray" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='50' height='50'%3E%3Ccircle cx='25' cy='25' r='20' fill='%23c33'/%3E%3C/svg%3E" width="50" height="50" aria-labelledby="outside">
+        <p id="mail-label">Email address</p>
+        <input id="mail" type="email" aria-labelledby="mail-label" aria-invalid="true" aria-describedby="mail-error">
+        <p id="mail-error">Enter an email address that contains @</p>`;
+    }
+  });
+</script>
+</body>
+</html>

@@ -322,13 +322,15 @@ async function openOne(page: Page, widget: Widget, options: { frozen: boolean; k
   }
   if (after.revealed.length > 0) {
     const failed: string[] = [];
+    // 落ち着くのを待つときは、終わりのないアニメーション (点滅するバッジなど) を数えない。現れた内容やその祖先で動いているものがあれば、色は動いている途中で測ることになる。
+    const moving = stillMoving || (await animatedAround(page, after.revealed.map((root) => root.selector)));
     // 現れた内容の中だけに axe をかける。もともと見えていた部分の指摘を、重ねて出さない。
     const axe = await runAxe(page, { level: options.level, wcag: options.wcag, include: after.revealed.map((root) => root.selector) }).catch(() => null);
     if (axe) {
       // 動いている途中の色で測った不適合は、確かとは言えない。1.4.3 と 1.4.6 と 1.4.11 の不適合を要確認にする。
       const COLOUR = ["1.4.3", "1.4.6", "1.4.11"];
-      report.findings = stillMoving ? axe.findings.map((finding) => (COLOUR.includes(finding.sc.id) && finding.severity === "fail" ? { ...finding, severity: "review" as const } : finding)) : axe.findings;
-      if (stillMoving && axe.findings.some((finding) => COLOUR.includes(finding.sc.id) && finding.severity === "fail")) {
+      report.findings = moving ? axe.findings.map((finding) => (COLOUR.includes(finding.sc.id) && finding.severity === "fail" ? { ...finding, severity: "review" as const } : finding)) : axe.findings;
+      if (moving && axe.findings.some((finding) => COLOUR.includes(finding.sc.id) && finding.severity === "fail")) {
         checkNotes.push(
           tr(
             `「${who}」を押したあと、アニメーションが終わらないまま色を測りました。色の不適合は、要確認にしています。`,
@@ -395,11 +397,21 @@ async function pressSwitches(page: Page, roots: string[]): Promise<SwitchReport[
   const read = (input: { roots: string[]; only: string | null }): SwitchLook[] => {
     const kikori = window.__kikori;
     const SWITCH = '[role="switch"], [role="checkbox"]:not(input), [role="menuitemcheckbox"], button[aria-pressed], [role="button"][aria-pressed]';
+    // aria-labelledby の id は、要素がある木 (文書か shadow root) の中で探す。shadow root の中の危ない名前のスイッチを押さないため。
+    const byId = (from: Element, id: string): Element | null => {
+      if (!id) return null;
+      const root = from.getRootNode();
+      try {
+        return root instanceof ShadowRoot || root instanceof Document ? root.querySelector(`#${CSS.escape(id)}`) : null;
+      } catch {
+        return null;
+      }
+    };
     // 名前は、aria-labelledby、aria-label、label 要素、入力のボタンの value、内容の順に探す (HTML-AAM)。
     const nameOf = (el: Element): string => {
       const labelledBy = (el.getAttribute("aria-labelledby") ?? "")
         .split(/\s+/)
-        .map((id) => document.getElementById(id)?.textContent ?? "")
+        .map((id) => byId(el, id)?.textContent ?? "")
         .join(" ");
       const labels = Array.from((el as HTMLInputElement).labels ?? [])
         .map((label) => label.innerText)
@@ -458,10 +470,6 @@ async function pressSwitches(page: Page, roots: string[]): Promise<SwitchReport[
 }
 
 /**
- * 開いたあと、表示が落ち着くのを待つ。アニメーションの途中で調べると、途中の状態への指摘が出る。
- * 終わりのあるアニメーションがなくなり、ページの大きさが続けて同じになったら、落ち着いたとみなす。
- */
-/**
  * 押したあと、アニメーションが終わり、ページの大きさと要素の数が落ち着くまで待つ。STABLE_TIMEOUT_MS で落ち着かなければ false を返す。
  */
 async function settleAfterPress(page: Page): Promise<boolean> {
@@ -483,6 +491,33 @@ async function settleAfterPress(page: Page): Promise<boolean> {
     last = now;
   }
   return false;
+}
+
+/**
+ * 現れた内容の中か、その祖先 (shadow root のホストを越えた先を含む) で、まだ動いているアニメーションがあるか。終わりのないものも数える。
+ * 読み取れなければ、動いているものとして扱う。
+ */
+async function animatedAround(page: Page, roots: string[]): Promise<boolean> {
+  return page
+    .evaluate((selectors) => {
+      const kikori = window.__kikori;
+      const els = selectors.map((selector) => kikori.find(selector)).filter((el): el is Element => el !== null);
+      const parentOf = (el: Element): Element | null => {
+        if (el.parentElement) return el.parentElement;
+        const parent = el.parentNode;
+        return parent && parent.nodeType === 11 && "host" in parent ? (parent as ShadowRoot).host : null;
+      };
+      const containsDeep = (outer: Element, el: Element): boolean => {
+        for (let cur: Element | null = el; cur; cur = parentOf(cur)) if (cur === outer) return true;
+        return false;
+      };
+      return document.getAnimations().some((animation) => {
+        if (animation.playState !== "running") return false;
+        const target = (animation.effect as KeyframeEffect | null)?.target;
+        return target instanceof Element && els.some((root) => containsDeep(root, target) || containsDeep(target, root));
+      });
+    }, roots)
+    .catch(() => true);
 }
 
 /**
@@ -519,12 +554,17 @@ async function tabThrough(page: Page, dialog: string): Promise<boolean | null> {
       .evaluate((selector) => {
         const kikori = window.__kikori;
         const root = kikori.find(selector);
+        // iframe の中の要素は、別の realm のもの。instanceof は常に false になるので、nodeType で見る。
         const up = (node: Node): Node | null => {
-          if (node instanceof Element && node.assignedSlot) return node.assignedSlot;
-          if (node instanceof Element && node.parentElement) return node.parentElement;
+          if (node.nodeType === 1) {
+            const el = node as Element;
+            if (el.assignedSlot) return el.assignedSlot;
+            if (el.parentElement) return el.parentElement;
+          }
           const parent = node.parentNode;
-          if (parent instanceof ShadowRoot) return parent.host;
-          if (node instanceof Document) return node.defaultView?.frameElement ?? null;
+          if (!parent) return null;
+          if (parent.nodeType === 11 && "host" in parent) return (parent as ShadowRoot).host;
+          if (parent.nodeType === 9) return (parent as Document).defaultView?.frameElement ?? null;
           return null;
         };
         const inside = (el: Element): boolean => {
@@ -534,38 +574,46 @@ async function tabThrough(page: Page, dialog: string): Promise<boolean | null> {
         };
         let active: Element | null = document.activeElement;
         const followed = new Set<Element>();
-        let blocked = false;
+        let opaque = false;
         while (active && !followed.has(active)) {
           followed.add(active);
           if (active.shadowRoot?.activeElement) {
             active = active.shadowRoot.activeElement;
             continue;
           }
-          if (active instanceof HTMLIFrameElement) {
+          // iframe の中の iframe も、別の realm の要素なので、タグの名前で見る。
+          if (active.tagName === "IFRAME") {
+            let doc: Document | null = null;
             try {
-              const doc = active.contentDocument;
-              const inner = doc?.activeElement ?? null;
-              if (inner && doc && inner !== doc.body && inner !== doc.documentElement) {
-                active = inner;
-                continue;
-              }
+              doc = (active as HTMLIFrameElement).contentDocument;
             } catch {
-              // 別オリジンの iframe の中は見えない。ホストが繰り返したことを、閉じ込めとはしない。
-              blocked = true;
+              doc = null;
+            }
+            // 別オリジンや sandbox の iframe では、contentDocument が null になる (例外にはならない)。中のどこにフォーカスがあるかは見えない。
+            if (!doc) {
+              opaque = true;
               break;
+            }
+            const inner = doc.activeElement;
+            if (inner && inner !== doc.body && inner !== doc.documentElement) {
+              active = inner;
+              continue;
             }
           }
           break;
         }
         if (!root) return "gone";
-        if (blocked) return "unknown";
         if (!active || active === document.body || active === document.documentElement) return "nowhere";
-        return inside(active) ? `in:${kikori.selector(active)}` : "out";
+        if (!inside(active)) return "out";
+        return opaque ? "opaque" : `in:${kikori.selector(active)}`;
       }, dialog)
       .catch(() => "gone");
     if (where === "out") return false;
-    // フォーカスがどこにもないのは、ブラウザの枠へ出たときにも起きる。中を見られないときも、どちらとも言えない。
-    if (where === "gone" || where === "nowhere" || where === "unknown") return null;
+    // フォーカスがどこにもないのは、ブラウザの枠へ出たときにも起きる。どちらとも言えない。
+    if (where === "gone" || where === "nowhere") return null;
+    // 中を読めない iframe の中では、Tab のたびに同じ iframe 要素が返る。それを、ひと回りしたとはみなさない。
+    // 押し続けて、外へ出るか、見えている要素に戻るかを見る。上限まで iframe の中にとどまれば、どちらとも言えない。
+    if (where === "opaque") continue;
     // 同じ要素に戻ってきたら、ひと回りした。
     if (seen.has(where)) return true;
     seen.add(where);
@@ -767,12 +815,28 @@ function planStates(limits: { max: number; perGroup: number; maxUndeclared: numb
   const MENU = /メニュー|ナビゲーション|ナビ|menu|navigation|hamburger|drawer/i;
   const skipped: Plan["skipped"] = { "risky-name": 0, toggle: 0, link: 0, submit: 0, "not-a-button": 0, disabled: 0, hidden: 0, "same-group": 0, "over-limit": 0 };
 
+  // id の参照は、markBefore と同じく、要素がある木 (文書か shadow root) の中で解決する (aria-labelledby の id は、要素と同じ木の中で探す)。
+  // 文書だけを探すと、shadow root の中の名前を取りこぼし、危ない名前の部品も見逃す。
+  const byId = (from: Element, id: string): Element | null => {
+    if (!id) return null;
+    const root = from.getRootNode();
+    if (root instanceof ShadowRoot || root instanceof Document) {
+      try {
+        return root.querySelector(`#${CSS.escape(id)}`);
+      } catch {
+        return null;
+      }
+    }
+    return document.getElementById(id);
+  };
+
   // 名前は、aria-labelledby、aria-label、label 要素、入力のボタンの value と画像の alt、内容、title の順に探す (HTML-AAM)。
   // 入力のボタンは内容を持たないので、value を読まないと、名前が空になり、危ない名前でも押してしまう。
+  // markBefore の nameOf と同じもの (外の関数は呼べないので、同じものを両方に置く)。
   const nameOf = (el: Element): string => {
     const labelledBy = (el.getAttribute("aria-labelledby") ?? "")
       .split(/\s+/)
-      .map((id) => document.getElementById(id)?.textContent ?? "")
+      .map((id) => byId(el, id)?.textContent ?? "")
       .join(" ");
     const labels = Array.from((el as HTMLInputElement).labels ?? [])
       .map((label) => label.innerText)
@@ -976,7 +1040,9 @@ function markBefore(input: { selector: string; name: string }): "marked" | "miss
     const text = labelledBy.trim() || el.getAttribute("aria-label")?.trim() || labels.trim() || own || el.getAttribute("title") || el.querySelector("img[alt]")?.getAttribute("alt") || "";
     return text.replace(/\s+/g, " ").trim().slice(0, 80);
   };
-  if (nameOf(trigger) !== input.name) return "different";
+  // 数だけが変わる名前 (「通知 (3)」など) は、読み込みごとに違うことがある。数を除いて比べる。
+  const gist = (name: string): string => name.replace(/\d+/g, "#");
+  if (gist(nameOf(trigger)) !== gist(input.name)) return "different";
   const visible = new WeakSet<Element>();
   for (const el of kikori.queryAll("*", document.body ?? document.documentElement)) if (kikori.isVisible(el)) visible.add(el);
   const targetId = trigger.getAttribute("popovertarget") ?? trigger.getAttribute("commandfor");
@@ -1008,10 +1074,34 @@ function readAfter(input: { selector: string; maxRevealed: number }): AfterState
   const trigger = kikori.find(input.selector);
   if (!before) return null;
 
+  // markBefore と同じく、id の参照は、要素がある木 (文書か shadow root) の中で解決する。
+  const byId = (from: Element, id: string): Element | null => {
+    if (!id) return null;
+    const root = from.getRootNode();
+    if (root instanceof ShadowRoot || root instanceof Document) {
+      try {
+        return root.querySelector(`#${CSS.escape(id)}`);
+      } catch {
+        return null;
+      }
+    }
+    return document.getElementById(id);
+  };
+  // shadow root をまたいで親をたどる。shadow root の一番上の要素の parentElement は null になる。
+  const parentOf = (el: Element): Element | null => {
+    if (el.parentElement) return el.parentElement;
+    const parent = el.parentNode;
+    return parent && parent.nodeType === 11 && "host" in parent ? (parent as ShadowRoot).host : null;
+  };
+  const containsDeep = (outer: Element, el: Element): boolean => {
+    for (let cur: Element | null = el; cur; cur = parentOf(cur)) if (cur === outer) return true;
+    return false;
+  };
+
   let stateChanged: boolean | null = null;
   if (trigger) {
     const targetId = trigger.getAttribute("popovertarget") ?? trigger.getAttribute("commandfor");
-    const target = targetId ? document.getElementById(targetId) : null;
+    const target = targetId ? byId(trigger, targetId) : null;
     const details = trigger.tagName === "SUMMARY" ? (trigger.parentElement as HTMLDetailsElement | null) : null;
     if (before.detailsOpen !== null && details) stateChanged = details.open !== before.detailsOpen;
     else if (before.expanded !== null) stateChanged = trigger.getAttribute("aria-expanded") !== before.expanded;
@@ -1025,9 +1115,11 @@ function readAfter(input: { selector: string; maxRevealed: number }): AfterState
   for (const el of kikori.queryAll("*", document.body ?? document.documentElement)) {
     if (before.visible.has(el) || !kikori.isVisible(el)) continue;
     fresh.add(el);
-    // 押した部品の中で入れ替わったアイコンなどは、現れた内容として数えない。
-    if (trigger && trigger.contains(el)) continue;
-    if (el.parentElement && fresh.has(el.parentElement)) continue;
+    // 押した部品の中 (その shadow root の中を含む) で入れ替わったアイコンなどは、現れた内容として数えない。
+    if (trigger && containsDeep(trigger, el)) continue;
+    // 新しく現れた要素の中にあるものは、外側の要素に含める。現れたカスタム要素の shadow root の中身も、ホストの側で数える。
+    const parent = parentOf(el);
+    if (parent && fresh.has(parent)) continue;
     const rect = el.getBoundingClientRect();
     if (rect.width * rect.height < 64) continue;
     roots.push(el);
@@ -1066,26 +1158,34 @@ function readAfter(input: { selector: string; maxRevealed: number }): AfterState
         active = active.shadowRoot.activeElement;
         continue;
       }
-      if (active instanceof HTMLIFrameElement) {
+      // iframe の中の iframe も、別の realm の要素なので、タグの名前で見る。
+      if (active.tagName === "IFRAME") {
+        let doc: Document | null = null;
         try {
-          const doc = active.contentDocument;
-          const inner = doc?.activeElement ?? null;
-          if (inner && doc && inner !== doc.body && inner !== doc.documentElement) {
-            active = inner;
-            continue;
-          }
+          doc = (active as HTMLIFrameElement).contentDocument;
         } catch {
-          // 別オリジンの iframe の中は見えない。ホストのまま測る。
+          doc = null;
+        }
+        // 別オリジンや sandbox の iframe の中は見えない (contentDocument が null)。iframe 要素のまま測る。
+        const inner = doc?.activeElement ?? null;
+        if (doc && inner && inner !== doc.body && inner !== doc.documentElement) {
+          active = inner;
+          continue;
         }
       }
       break;
     }
+    // iframe の中の要素は、別の realm のもの。instanceof は常に false になるので、nodeType で見る。
     const up = (node: Node): Node | null => {
-      if (node instanceof Element && node.assignedSlot) return node.assignedSlot;
-      if (node instanceof Element && node.parentElement) return node.parentElement;
+      if (node.nodeType === 1) {
+        const el = node as Element;
+        if (el.assignedSlot) return el.assignedSlot;
+        if (el.parentElement) return el.parentElement;
+      }
       const parent = node.parentNode;
-      if (parent instanceof ShadowRoot) return parent.host;
-      if (node instanceof Document) return node.defaultView?.frameElement ?? null;
+      if (!parent) return null;
+      if (parent.nodeType === 11 && "host" in parent) return (parent as ShadowRoot).host;
+      if (parent.nodeType === 9) return (parent as Document).defaultView?.frameElement ?? null;
       return null;
     };
     let focusInside = false;
@@ -1115,26 +1215,34 @@ function readClosed(input: { dialog: string; trigger: string }): { closed: boole
       active = active.shadowRoot.activeElement;
       continue;
     }
-    if (active instanceof HTMLIFrameElement) {
+    // iframe の中の iframe も、別の realm の要素なので、タグの名前で見る。
+    if (active.tagName === "IFRAME") {
+      let doc: Document | null = null;
       try {
-        const doc = active.contentDocument;
-        const inner = doc?.activeElement ?? null;
-        if (inner && doc && inner !== doc.body && inner !== doc.documentElement) {
-          active = inner;
-          continue;
-        }
+        doc = (active as HTMLIFrameElement).contentDocument;
       } catch {
-        // 別オリジンの iframe の中は見えない。ホストのまま測る。
+        doc = null;
+      }
+      // 別オリジンや sandbox の iframe の中は見えない (contentDocument が null)。iframe 要素のまま測る。
+      const inner = doc?.activeElement ?? null;
+      if (doc && inner && inner !== doc.body && inner !== doc.documentElement) {
+        active = inner;
+        continue;
       }
     }
     break;
   }
+  // iframe の中の要素は、別の realm のもの。instanceof は常に false になるので、nodeType で見る。
   const up = (node: Node): Node | null => {
-    if (node instanceof Element && node.assignedSlot) return node.assignedSlot;
-    if (node instanceof Element && node.parentElement) return node.parentElement;
+    if (node.nodeType === 1) {
+      const el = node as Element;
+      if (el.assignedSlot) return el.assignedSlot;
+      if (el.parentElement) return el.parentElement;
+    }
     const parent = node.parentNode;
-    if (parent instanceof ShadowRoot) return parent.host;
-    if (node instanceof Document) return node.defaultView?.frameElement ?? null;
+    if (!parent) return null;
+    if (parent.nodeType === 11 && "host" in parent) return (parent as ShadowRoot).host;
+    if (parent.nodeType === 9) return (parent as Document).defaultView?.frameElement ?? null;
     return null;
   };
   let focusOnTrigger = false;

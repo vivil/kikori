@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Key hints on Shift</title>
+</head>
+<body>
+<h1>Editor</h1>
+<p id="hints" hidden>Shortcuts: Ctrl+S saves.</p>
+<script>
+  // Holding Shift shows the key hints. No letter key does anything.
+  const hints = document.getElementById("hints");
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Shift") hints.hidden = !hints.hidden;
+  });
+</script>
+</body>
+</html>

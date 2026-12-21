@@ -33,6 +33,10 @@ export interface TimeReport {
   advancedSeconds: number;
   /** ページを開いたときに withPage が付けた補足 (止めた読み込み、iframe、エラーの応答など) */
   notes?: string[];
+  /** 種類ごとの上限 (MAX_EVENTS) を超えたため、記録しなかった出来事の数。なければ付かない */
+  dropped?: number;
+  /** 変わった要素の下を探す数の上限 (SCAN_LIMIT) に達して、探しきれなかったことがあれば true */
+  scanCut?: boolean;
 }
 
 /**
@@ -45,11 +49,14 @@ const JUMPS = [5, 10, 20, 30, 45, 60, 90, 120, 300, 600, 900, 1200, 1800, 2700, 
 const RUN_UNTIL = 120;
 /** 進めたあと、ページの処理が終わるのを待つ時間 (ミリ秒) */
 const SETTLE_MS = 200;
+/** 種類 (移動、ダイアログ、通知) ごとに記録する数の上限 */
 const MAX_EVENTS = 10;
+/** 1 回の変化で、変わった要素の下を探す要素の数の上限 */
+const SCAN_LIMIT = 400;
 
 declare global {
   interface Window {
-    __kikoriNotices?: { found: { detail: string; selector: string }[]; seen: { el: Element; text: string }[] };
+    __kikoriNotices?: { found: { detail: string; selector: string }[]; seen: { el: Element; text: string }[]; cut: boolean };
   }
 }
 
@@ -67,11 +74,19 @@ export async function probeTimeLimits(options: Omit<PageOptions, "viewport" | "b
     },
     async (page) => {
       const events: TimeEvent[] = [];
+      let dropped = 0;
+      let scanCut = false;
       let now = 0;
       /** 時計を進めている途中なら、進める先の時刻。進め終えたあとは now と同じ。 */
       let reaching = 0;
+      // 上限は種類ごとに数える。通知で上限が埋まっても、そのあとの移動やダイアログは記録する。
       const add = (event: Omit<TimeEvent, "withinSeconds">, withinSeconds = now): void => {
-        if (events.length < MAX_EVENTS && !events.some((each) => each.kind === event.kind && each.detail === event.detail)) events.push({ ...event, withinSeconds });
+        if (events.some((each) => each.kind === event.kind && each.detail === event.detail)) return;
+        if (events.filter((each) => each.kind === event.kind).length >= MAX_EVENTS) {
+          dropped++;
+          return;
+        }
+        events.push({ ...event, withinSeconds });
       };
       page.on("dialog", (dialog) => {
         add({ kind: "dialog", detail: dialog.message().slice(0, 200) });
@@ -82,7 +97,7 @@ export async function probeTimeLimits(options: Omit<PageOptions, "viewport" | "b
       await holdNavigations(page, { blockWrites: true, onAttempt: (attempt) => add({ kind: "navigation", detail: attempt.url }, reaching) });
       // 開いている WebSocket は、時計を進めて動いたタイマーの処理を、サーバーへ伝えうる。GET 以外の要求と同じく、進める前に閉じる。
       await closeWebSockets(page);
-      await page.evaluate(watchNotices);
+      await page.evaluate(watchNotices, SCAN_LIMIT);
 
       for (const jump of JUMPS) {
         reaching = jump;
@@ -90,22 +105,27 @@ export async function probeTimeLimits(options: Omit<PageOptions, "viewport" | "b
         else await page.clock.fastForward((jump - now) * 1000);
         now = jump;
         await page.waitForTimeout(SETTLE_MS);
-        const notices = await drain(page);
-        for (const notice of notices) add({ kind: "notice", ...notice });
-        if (events.length >= MAX_EVENTS) break;
+        const drained = await drain(page);
+        for (const notice of drained.found) add({ kind: "notice", ...notice });
+        if (drained.cut) scanCut = true;
+        // 上限に達しても、時計は最後まで進める。あとで起きる移動 (時間切れのログアウトなど) を見落とさないため。
       }
-      return { events, advancedSeconds: now };
+      events.sort((a, b) => a.withinSeconds - b.withinSeconds);
+      return { events, advancedSeconds: now, ...(dropped > 0 ? { dropped } : {}), ...(scanCut ? { scanCut } : {}) };
     },
   );
 }
 
-async function drain(page: Page): Promise<{ detail: string; selector: string }[]> {
+async function drain(page: Page): Promise<{ found: { detail: string; selector: string }[]; cut: boolean }> {
   return page
     .evaluate(() => {
       const state = window.__kikoriNotices;
-      return state ? state.found.splice(0) : [];
+      if (!state) return { found: [], cut: false };
+      const cut = state.cut;
+      state.cut = false;
+      return { found: state.found.splice(0), cut };
     })
-    .catch(() => []);
+    .catch(() => ({ found: [], cut: false }));
 }
 
 export interface TimeVerdict {
@@ -144,28 +164,65 @@ export function judgeTimeLimits(report: TimeReport): TimeVerdict {
   // 何も見つからなくても、見ていない範囲がある。空の記録を、時間制限がないことの確認にしない。
   const notes = [
     tr(
-      "時間制限は、ページの時計を進めて探しました。サーバー側で切れるセッションは、この方法では見つかりません。閉じた shadow root の中と、時計を進めても DOM が変わらない知らせは、記録していません。",
-      "Time limits were looked for by advancing the page's clock. A session that expires on the server cannot be found this way. Notices inside a closed shadow root, and notices that do not change the DOM when the clock advances, were not recorded.",
+      "時間制限は、ページの時計を進めて探しました。サーバー側で切れるセッションは、この方法では見つかりません。閉じた shadow root の中と、時計を進めても DOM が変わらない知らせは、記録していません。時計を進める前から見えていて、文が変わらなかった文章も、知らせとして記録していません。",
+      "Time limits were looked for by advancing the page's clock. A session that expires on the server cannot be found this way. Notices inside a closed shadow root, and notices that do not change the DOM when the clock advances, were not recorded. Text that was already shown before the clock was advanced and did not change was not recorded as a notice either.",
     ),
   ];
+  if (report.scanCut) {
+    notes.push(
+      tr(
+        `1 回の変化につき、変わった要素の下は ${SCAN_LIMIT} 個の要素までしか調べていません。それより先 (開いた shadow root の中を含む) に現れた知らせは、記録していないことがあります。`,
+        `For each change, at most ${SCAN_LIMIT} elements under the changed element were examined. Notices that appeared beyond that (including inside open shadow roots) may not have been recorded.`,
+      ),
+    );
+  }
+  if (report.dropped) {
+    notes.push(
+      tr(
+        `記録は種類ごとに ${MAX_EVENTS} 件までにしたので、${report.dropped} 件の出来事は記録していません。`,
+        `At most ${MAX_EVENTS} events of each kind were recorded, so ${report.dropped} event(s) were not recorded.`,
+      ),
+    );
+  }
   // 2.2.3 は、同じ記録を材料にして判断させる。延長や調整の手段があっても満たせないので、2.2.1 とは別に問う。
   // https://www.w3.org/WAI/WCAG22/Understanding/no-timing.html
   return { findings, needsJudgment: report.events.length > 0 ? ["2.2.1", "2.2.3"] : [], notes };
 }
 
 /** ブラウザ側で実行する。現れたダイアログと、時間切れを知らせる文章を記録しはじめる。 */
-function watchNotices(): void {
+function watchNotices(limit: number): void {
   const kikori = window.__kikori;
   const TIMEOUT =
     /time(d)?\s?out|session|expire|inactiv|logged out|log you out|ran out|run(s)? out|time('s| is) up|time left|time remaining|\d+\s*(seconds?|minutes?|secs?|mins?)\s*(left|remaining)|will be released|be released in|extend (my |your )?(time|session)|タイムアウト|セッション|有効期限|時間切れ|一定時間|自動的にログアウト|操作がない|残り時間|残り\s*\d+\s*(秒|分)|解放されます|時間を延長/i;
-  const state: NonNullable<Window["__kikoriNotices"]> = { found: [], seen: [] };
+  // 知らせとして現れる要素。文面を問わず記録する。
+  const NOTICE = 'dialog[open], [role="dialog"], [role="alertdialog"], [role="alert"]';
+  const state: NonNullable<Window["__kikoriNotices"]> = { found: [], seen: [], cut: false };
+  const textOf = (el: Element): string => (el.textContent ?? "").replace(/\s+/g, " ").trim();
+  // 監視を始めた時点で見えていた要素と、その文 (見えていなければ null)。見えたまま文が変わらない要素は、知らせとして記録しない。
+  // 祖先の class が切り替わっただけで、最初から見えていた「Session 1」のような文を、現れた知らせと取り違えないため。
+  // 調べるたびに、いまの状態で書き換える。記録がない要素は、監視を始めたあとに現れたか、文が変わって候補になった要素。
+  const shown = new WeakMap<Element, string | null>();
+  const candidate = (el: Element): boolean => {
+    if (el.matches(NOTICE)) return true;
+    const raw = el.textContent ?? "";
+    if (raw.length > 3000) return false;
+    const text = raw.replace(/\s+/g, " ").trim();
+    return text.length > 0 && text.length <= 300 && TIMEOUT.test(text);
+  };
+  for (const el of kikori.queryAll("*", document.documentElement)) {
+    if (candidate(el)) shown.set(el, kikori.isVisible(el) ? textOf(el) : null);
+  }
   const consider = (el: Element): void => {
-    if (!el.isConnected || !kikori.isVisible(el)) return;
-    const text = (el.textContent ?? "").replace(/\s+/g, " ").trim();
-    if (text.length === 0) return;
-    // 知らせとして現れる要素 (ダイアログと role="alert") は、文面を問わず記録する。それ以外は、時間切れを知らせる文面だけを記録する。
-    const dialog = el.matches('dialog[open], [role="dialog"], [role="alertdialog"], [role="alert"]');
-    if (!dialog && !(text.length <= 300 && TIMEOUT.test(text))) return;
+    if (!el.isConnected) return;
+    const visible = kikori.isVisible(el);
+    const text = visible ? textOf(el) : "";
+    const before = shown.get(el);
+    shown.set(el, visible ? text : null);
+    if (!visible || text.length === 0) return;
+    // 見えていて、文も同じなら、新しく現れたものはない。カウントダウンのように文が変われば、知らせとして読む。
+    if (before === text) return;
+    // 監視を始めたときと同じ決まりで、候補かを決める。決まりが違うと、始めに覚えなかった要素を、現れた知らせと取り違える。
+    if (!candidate(el)) return;
     // 同じ知らせを、外側と内側の要素で二重に数えない。同じ要素でも、文面が変われば別の知らせとして記録する。
     // ライブリージョンは、同じ要素に予告と時間切れを続けて出すことがある。カウントダウンのように数だけが変わるものは、同じ知らせとする。
     const gist = text.replace(/\d+/g, "#");
@@ -173,14 +230,38 @@ function watchNotices(): void {
     state.seen.push({ el, text: gist });
     state.found.push({ detail: text.slice(0, 200), selector: kikori.selector(el) });
   };
-  // 変わった要素の下を探し直す。大きな祖先の class が切り替わって、中の知らせが見えるようになる作りがある。
-  const considerTree = (el: Element): void => {
-    consider(el);
-    let seen = 0;
-    for (const node of el.querySelectorAll("*")) {
-      if (++seen > 400) break;
-      if (node.shadowRoot) observe(node.shadowRoot);
-      consider(node);
+  // 囲んでいるダイアログや role="alert" を、shadow root のホストを越えて探す。
+  const closestNotice = (el: Element): Element | null => {
+    for (let cur: Element | null = el; cur; ) {
+      const hit = cur.closest(NOTICE);
+      if (hit) return hit;
+      const root = cur.getRootNode();
+      cur = root instanceof ShadowRoot ? root.host : null;
+    }
+    return null;
+  };
+  // 変わった要素と、それを囲む知らせの要素を読み、変わった要素の下 (開いた shadow root の中を含む) を探し直す。
+  // 大きな祖先の class が切り替わって、中の知らせが見えるようになる作りがある。
+  // 既存の role="alert" に子要素として入った文は、囲む要素の文の変化として、文面を問わず記録する。
+  const considerTree = (start: Element): void => {
+    const notice = closestNotice(start);
+    if (notice && notice !== start) consider(notice);
+    let budget = limit;
+    const stack: Element[] = [start];
+    while (stack.length > 0) {
+      if (budget-- <= 0) {
+        state.cut = true;
+        return;
+      }
+      const el = stack.pop()!;
+      consider(el);
+      const children = Array.from(el.children);
+      // 差し込まれたときに中身を作るカスタム要素は、ホストしか記録に現れない。shadow root の中も読む。
+      if (el.shadowRoot) {
+        observe(el.shadowRoot);
+        children.unshift(...Array.from(el.shadowRoot.children));
+      }
+      for (let i = children.length - 1; i >= 0; i--) stack.push(children[i]!);
     }
   };
   const observer = new MutationObserver((records) => {
@@ -189,9 +270,7 @@ function watchNotices(): void {
       if (record.type === "childList") {
         record.addedNodes.forEach((node) => {
           const el = node instanceof Element ? node : node.parentElement;
-          if (!el) return;
-          if (el.shadowRoot) observe(el.shadowRoot);
-          considerTree(el);
+          if (el) considerTree(el);
         });
       } else if (target) {
         // 祖先の class や style が変わったときも、その下の知らせを読む。変わった要素自身だけを見ると、中の文を落とす。

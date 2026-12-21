@@ -123,20 +123,28 @@ export function installHelpers(): void {
     return segments.join(" >> ");
   };
 
+  /** 親をたどる。shadow root の直下の要素は、その host へ進む。描画の木 (flat tree) では、shadow root の中身は host の子として並ぶ。 */
+  const up = (el: Element): Element | null => {
+    if (el.parentElement) return el.parentElement;
+    const parent = el.parentNode;
+    return parent instanceof ShadowRoot ? parent.host : null;
+  };
+  /** outer が inner を含むか。shadow root をまたいで、host の中身も含むとみなす。 */
+  const containsAcross = (outer: Element, inner: Element): boolean => {
+    for (let cur: Element | null = inner; cur; cur = up(cur)) if (cur === outer) return true;
+    return false;
+  };
+
   const isVisible = (el: Element): boolean => {
     const style = getComputedStyle(el);
     // visibility と display: none は、箱の有無より先に見る。display: contents は箱を持たないが、中身は見える (CSS Display)。
     if (style.visibility !== "visible" || style.display === "none") return false;
     if (style.display === "contents") {
-      // opacity: 0 の中では、中身も見えない。自身と祖先 (shadow root のホストを越えた先を含む) をたどる。
-      for (let cur: Element | null = el; cur; ) {
-        if (parseFloat(getComputedStyle(cur).opacity) === 0) return false;
-        if (cur.parentElement) {
-          cur = cur.parentElement;
-          continue;
-        }
-        const root = cur.getRootNode();
-        cur = root instanceof ShadowRoot ? root.host : null;
+      // opacity: 0 の祖先の中では、中身も見えない。祖先 (shadow root のホストを越えた先を含む) をたどる。
+      // opacity は継承されず、箱のない display: contents の要素には効かない (CSS Color 4、CSS Display)。要素自身と、display: contents の祖先の opacity は数えない。
+      for (let cur: Element | null = el; cur; cur = up(cur)) {
+        const own = getComputedStyle(cur);
+        if (own.display !== "contents" && parseFloat(own.opacity) === 0) return false;
       }
       // 要素自身の箱は空になる。見えているかは、直接の文字の範囲と、子の見え方で決める。
       // getBoundingClientRect が空でも、中の文字が画面にあれば、文章の材料から落とさない。
@@ -265,7 +273,7 @@ export function installHelpers(): void {
    */
   const lineContainer = (el: Element): Element | null => {
     let inline = false;
-    for (let cur: Element | null = el; cur; cur = cur.parentElement) {
+    for (let cur: Element | null = el; cur; cur = up(cur)) {
       const style = getComputedStyle(cur);
       if (style.display === "contents") continue;
       if (style.display !== "inline") return inline ? cur : null;
@@ -293,7 +301,7 @@ export function installHelpers(): void {
    * - 絶対配置の要素は、位置を決めた祖先 (position が static でないか、transform などを持つ祖先) に着くまで、間の祖先に切り取られない。
    * - 固定配置の要素は、transform などを持つ祖先に着くまで、間の祖先に切り取られない。なければビューポートが包含ブロックになる。
    * - html の overflow は、ビューポートに移る。html が visible なら、body の overflow もビューポートに移る。ビューポートの外の文字は、切れたとはみなさない。
-   * presentation.ts の visiblePart と同じたどり方をする。
+   * presentation.ts の visiblePart と同じたどり方をする。ただし、ここでは shadow root の中の文字も集めるので、shadow root で止めずに host へ進む。
    */
   const isClipped = (el: Element, rect: DOMRect): boolean => {
     let checkX = true;
@@ -302,7 +310,8 @@ export function installHelpers(): void {
     const rootOverflowVisible = root.overflowX === "visible" && root.overflowY === "visible";
     // たどっている途中の要素の position。要素自身の overflow は、自分の文字を切り取るので、要素自身は飛ばさない。
     let position: string | null = null;
-    for (let cur: Element | null = el; cur && (checkX || checkY); cur = cur.parentElement) {
+    // shadow root の中の要素は、host とその祖先の overflow で切り取られる。shadow root で止めず、host へ進む。
+    for (let cur: Element | null = el; cur && (checkX || checkY); cur = up(cur)) {
       if (cur === document.documentElement || (cur === document.body && rootOverflowVisible)) break;
       const style = getComputedStyle(cur);
       // display: contents の要素は箱を持たない。大きさ 0 の箱を、視覚的に隠すための箱と取り違えないよう、飛ばして外側を見る (CSS Display)。
@@ -377,7 +386,7 @@ export function installHelpers(): void {
           if (!b || !overlaps(a, b)) continue;
           const ea = els[i]!;
           const eb = els[j]!;
-          if (ea.contains(eb) || eb.contains(ea)) continue;
+          if (containsAcross(ea, eb) || containsAcross(eb, ea)) continue;
           // 同じ段落の行に並ぶインライン要素どうしは、重ならない。
           const box = containerOf(i);
           if (box && box === containerOf(j)) continue;

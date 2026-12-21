@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Page without body, link outside any block</title>
+</head>
+<body>
+<p>Intro text</p>
+<a href="#more" id="bare">read more</a>
+<main><p>Main text</p></main>
+<script>
+  // After loading, move the content of body directly under html and remove body.
+  // The link then has no block ancestor at all.
+  const body = document.body;
+  document.documentElement.append(...body.childNodes);
+  body.remove();
+</script>
+</body>
+</html>

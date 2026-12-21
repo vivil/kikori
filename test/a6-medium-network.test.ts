@@ -119,8 +119,8 @@ test("M-64: 見張りを始めたあとでページが登録した Navigation AP
         await p.evaluate(() => {
           location.href = "/next";
         });
-        await p.waitForTimeout(300);
-        assert.equal(await p.evaluate(() => document.querySelector("h1")?.textContent), "routed");
+        // 決まった時間は待たず、ルーターが見出しを書き換えるのを待つ。止められたら書き換わらず、ここで失敗する。
+        await p.waitForFunction(() => document.querySelector("h1")?.textContent === "routed", null, { timeout: 5000 });
         assert.deepEqual(hold.attempts, []);
       });
     },

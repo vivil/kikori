@@ -19,10 +19,18 @@ test("M-10: iframe のセレクタを、兄弟の中の位置で作る", async (
   const finding = result.findings.find((f) => f.sc.id === "4.1.2");
   const frames = (finding?.details?.frames as { selector: string; url: string }[]) ?? [];
   assert.equal(frames.length, 2, JSON.stringify(result.findings));
-  for (const frame of frames) {
+  // それぞれのセレクタは、ページの中でちょうど 1 つの iframe を指し、2 つのセレクタは別々の iframe を指す。
+  const resolved = await withPage({ url: fixture("a6-iframe-frames.html"), viewport: { width: 1280, height: 720 } }, (page) =>
+    page.evaluate((selectors) => {
+      const all = [...document.querySelectorAll("iframe")];
+      return selectors.map((selector) => [...document.querySelectorAll(selector)].map((el) => all.indexOf(el as HTMLIFrameElement)));
+    }, frames.map((frame) => frame.selector)),
+  );
+  frames.forEach((frame, i) => {
     assert.ok(!/^iframe:nth-of-type\(\d+\)$/.test(frame.selector), frame.selector);
-    assert.match(frame.selector, /div/);
-  }
+    assert.equal(resolved[i]!.length, 1, `${frame.selector}: ${JSON.stringify(resolved[i])}`);
+  });
+  assert.deepEqual(resolved.map((found) => found[0]).sort(), [0, 1], JSON.stringify(frames));
 });
 
 test("A-1: 固定ヘッダーの下にない iframe 内のボタンを、戻る向きの 2.4.11 で不適合にしない", async (t) => {
@@ -37,7 +45,8 @@ test("A-1: 固定ヘッダーの下にない iframe 内のボタンを、戻る�
 
   // iframe の中の要素のセレクターは、iframe 要素をたどる形になり、中の文書だけの組み立てにはならない。
   const selector = await withPage({ url: fixture("a6-frame-focus-page.html"), viewport: { width: 1280, height: 720 } }, async (page) => {
-    await page.waitForTimeout(300);
+    // 決まった時間は待たず、iframe の中のボタンが読み込まれるのを待つ。
+    await page.waitForFunction(() => document.querySelector("iframe")?.contentDocument?.getElementById("inner-btn") != null, null, { timeout: 5000 });
     return page.evaluate(() => {
       const frame = document.querySelector("iframe");
       const button = frame?.contentDocument?.getElementById("inner-btn");

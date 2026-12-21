@@ -144,10 +144,6 @@ export function parseArgs(argv: string[], env: NodeJS.ProcessEnv = process.env):
   const frameHosts: string[] = [];
   const experimental: Experimental[] = [];
   let states = envFlagValue(env.KIKORI_STATES) === true;
-  // 真偽の環境変数が、どちらとも読めない値のときは、黙って既定のまま動かずに起動を止める (デスクトップの kikori と同じ読み方)。
-  const unclear = unclearEnvFlags(env, ["KIKORI_STATES", "KIKORI_KEEP_RECORD_TRACE", "KIKORI_KEEP_EVIDENCE_TRACE"]);
-  if (unclear.length > 0)
-    throw new Error(say(`次の環境変数には 1 か 0 (true か false、yes か no、on か off) を指定してください: ${unclear.join("、")}`, `These environment variables take 1 or 0 (true or false, yes or no, on or off): ${unclear.join(", ")}`));
   let help = false;
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i]!;
@@ -220,6 +216,11 @@ export function parseArgs(argv: string[], env: NodeJS.ProcessEnv = process.env):
         throw new Error(say(`知らないオプションです: ${arg}`, `Unknown option: ${arg}`));
     }
   }
+  // 真偽の環境変数が、どちらとも読めない値のときは、黙って既定のまま動かずに起動を止める (デスクトップの kikori と同じ読み方)。
+  // 引数を読み終えてから確かめるので、--lang の言語で知らせる。
+  const unclear = unclearEnvFlags(env, ["KIKORI_STATES", "KIKORI_KEEP_RECORD_TRACE", "KIKORI_KEEP_EVIDENCE_TRACE"]);
+  if (unclear.length > 0)
+    throw new Error(say(`次の環境変数には 1 か 0 (true か false、yes か no、on か off) を指定してください: ${unclear.join("、")}`, `These environment variables take 1 or 0 (true or false, yes or no, on or off): ${unclear.join(", ")}`));
   if (hosts.length > 0) settings.allowedHosts = hostList(hosts);
   if (frameHosts.length > 0) settings.allowedFrameHosts = frameHosts;
   if (experimental.length > 0) settings.experimental = [...new Set(experimental)];

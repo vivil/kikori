@@ -8,11 +8,16 @@
 <h1>一覧</h1>
 <div id="root"><div id="item" tabindex="0" role="button">項目を開く</div></div>
 <script>
-  // React の根の要素をまねる。React は、根に全種類のイベントを受ける処理 (bind した関数) を付ける。
+  // React の根の要素をまねる。React は、根に全種類のイベントを受ける処理を付ける。どれも、数少ない関数を種類ごとに bind したもの。
   const root = document.getElementById("root");
   root.__reactContainer$test = {};
-  const dispatch = function dispatchDiscreteEvent() {}.bind(null);
-  for (const type of ["click", "keydown", "pointerdown"]) root.addEventListener(type, dispatch);
+  function dispatchDiscreteEvent() {}
+  function dispatchContinuousEvent() {}
+  for (const type of ["click", "keydown", "keyup", "pointerdown", "pointerup", "touchstart", "touchend", "input", "focusin", "focusout"]) {
+    root.addEventListener(type, dispatchDiscreteEvent.bind(null, type, 0));
+    root.addEventListener(type, dispatchDiscreteEvent.bind(null, type, 4), true);
+  }
+  for (const type of ["pointermove", "mousemove", "touchmove", "wheel", "scroll"]) root.addEventListener(type, dispatchContinuousEvent.bind(null, type, 0));
   // ページ自身も、根で Enter を扱う。部品は、この処理でキーボードから操作できる。
   root.addEventListener("keydown", (event) => {
     if (event.key === "Enter" && event.target.id === "item") event.target.textContent = "開きました";

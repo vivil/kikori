@@ -139,7 +139,6 @@ export const RENAMED: Record<string, string> = {
   KIKORI_KEEP_EVIDENCE_TRACE: "KIKORI_KEEP_RECORD_TRACE",
 };
 
-/** 環境変数を読む。新しい名前がなければ、古い名前の値を使い、使ったことを used に書く。 */
 /** 有効を表す環境変数の値。1 のほか、true、yes、on も受け付ける (大文字と小文字は区別しない)。 */
 const ENV_ON = new Set(["1", "true", "yes", "on"]);
 /** 無効を表す環境変数の値。空も、指定なしとみなす。 */
@@ -161,6 +160,7 @@ export function unclearEnvFlags(env: Record<string, string | undefined>, names: 
   return names.filter((name) => env[name] !== undefined && envFlagValue(env[name]) === null).map((name) => `${name}=${env[name]}`);
 }
 
+/** 環境変数を読む。新しい名前がなければ、古い名前の値を使い、使ったことを used に書く。 */
 export function renamedEnv(env: Record<string, string | undefined>, name: string, used: string[]): string | undefined {
   if (env[name] !== undefined && env[name] !== "") return env[name];
   const old = Object.keys(RENAMED).find((key) => RENAMED[key] === name);

@@ -531,7 +531,9 @@ async function collectMedia({ limit, only }: { limit: number; only: string[] | n
     // aria-describedby と aria-details で結びつけた内容は、位置にかかわらず代替の候補にする。
     for (const attribute of ["aria-describedby", "aria-details"]) {
       for (const id of (el.getAttribute(attribute) ?? "").split(/\s+/).filter(Boolean)) {
-        const target = document.getElementById(id);
+        // id の参照は、メディアの要素と同じ木 (文書か shadow root) の中で解決する。
+        const root = el.getRootNode();
+        const target = root instanceof ShadowRoot || root instanceof Document ? root.getElementById(id) : document.getElementById(id);
         if (target) add(target, target.textContent ?? "", target instanceof HTMLAnchorElement ? target.href : null);
       }
     }

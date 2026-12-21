@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Hero carousel</title>
+<style>
+body { margin: 0; font: 16px/1.4 sans-serif; }
+#hero { height: 300px; overflow-x: auto; display: flex; gap: 16px; padding: 0 16px; box-sizing: border-box; scroll-snap-type: x mandatory; }
+.card { flex: 0 0 260px; scroll-snap-align: start; background: #eef; padding: 8px; box-sizing: border-box; }
+</style></head>
+<body>
+<div id="hero" role="region" aria-label="Featured">
+  <div class="card" id="c1"><h2>Spring sale</h2><p>Up to 30 percent off garden tools this week.</p></div>
+  <div class="card" id="c2"><h2>New arrivals</h2><p>Fresh seeds and bulbs for the new season.</p></div>
+  <div class="card" id="c3"><h2>Workshops</h2><p>Join a free planting class on Saturday.</p></div>
+</div>
+<main><h1>Garden shop</h1><p>Our shop is open every day from 10 to 19.</p><p>We sell tools, seeds, bulbs and pots. Ask our staff for advice on what to plant this month.</p><p>Free parking is available behind the building.</p></main>
+</body></html>

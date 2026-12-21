@@ -8,8 +8,8 @@ import { SC, summarize, type CheckResult, type Finding } from "../../types.js";
 import { CORE_VERSION } from "../../version.js";
 import { sharedTitles } from "../titles.js";
 import { resolveJudgments } from "../evidence.js";
-import { safeToOpen } from "../riskyLinks.js";
-import { isDisallowed, readRobots } from "../siteScope.js";
+import { RISKY_LINK_NAME, safeToOpen } from "../riskyLinks.js";
+import { isDisallowed, MAX_ROBOTS_LINES, readRobots, type RobotsProblem } from "../siteScope.js";
 
 export interface SiteOptions {
   /** 起点のページ。urls を省いたときは、ここから同じサイト内のリンクをたどる。 */
@@ -63,6 +63,8 @@ export interface PageSnapshot {
   repeatedLinks: LinkInfo[];
   /** 同じサイト内へのリンク先 */
   internalLinks: string[];
+  /** 同じサイト内へのリンク先のうち、名前がログアウト、削除、購入などの操作を思わせるもの (RISKY_LINK_NAME)。古い形の値にはないことがある */
+  actionLinks?: string[];
   hasSearch: boolean;
   hasSitemapLink: boolean;
   hasBreadcrumb: boolean;
@@ -97,7 +99,7 @@ export interface UnvisitedLink {
   /**
    * - max_pages: 上限 (maxPages) に達した
    * - not_on_start_page: 起点のページにないリンク
-   * - unsafe: ログアウト、削除、購入などの操作を思わせる URL なので開かなかった
+   * - unsafe: URL かリンクの名前が、ログアウト、削除、購入などの操作を思わせるので開かなかった
    * - robots: robots.txt が拒んでいるので開かなかった
    */
   reason: "max_pages" | "not_on_start_page" | "unsafe" | "robots";
@@ -168,6 +170,26 @@ function cutByDeadline(error: unknown): boolean {
   return error instanceof TimeBudgetError || (error instanceof CheckTimeoutError && outOfTime());
 }
 
+/** audit_site の注記。robots.txt を読めなかったか、すべては読まなかったので、拒まれた URL を開いたかもしれないことを伝える。 */
+function robotsNote(problem: RobotsProblem): string {
+  if ("truncated" in problem) {
+    return tr(
+      `robots.txt が長いので、先頭の ${MAX_ROBOTS_LINES} 行と、決まりの上限までを読みました。残りの決まりが拒む URL を、開いたかもしれません。`,
+      `robots.txt is long, so only its first ${MAX_ROBOTS_LINES} lines, up to the rule limit, were read. URLs that the remaining rules disallow may have been opened.`,
+    );
+  }
+  if ("failed" in problem) {
+    return tr(
+      `robots.txt を読めませんでした (${problem.failed.ja})。robots.txt が拒む URL を見分けずに、起点のページのリンクをたどりました。`,
+      `robots.txt could not be read (${problem.failed.en}). The links on the start page were followed without telling which URLs robots.txt disallows.`,
+    );
+  }
+  return tr(
+    `robots.txt は、ほかのホスト (${problem.elsewhere}) へ転送されたので読んでいません。robots.txt が拒む URL を見分けずに、起点のページのリンクをたどりました。`,
+    `robots.txt redirected to another host (${problem.elsewhere}) and was not read. The links on the start page were followed without telling which URLs robots.txt disallows.`,
+  );
+}
+
 export async function auditSite(options: SiteOptions): Promise<SiteResult> {
   assertSupported("audit_site");
   // 呼び出しの全体に、時間の上限を 1 つ設ける。ページごと、検査ごとの上限を重ねると、止まるページが続くと何時間もかかる。
@@ -202,9 +224,13 @@ async function auditSiteWithin(options: SiteOptions): Promise<SiteResult> {
   // collect_evidence が行き先を開くかどうかと同じ語で決める。開かなかった URL は、理由を付けて crawl.unvisited に挙げる。
   const refused: UnvisitedLink[] = [];
   if (followsLinks && targets.length > 0) {
-    const robots = await readRobots(new URL(first.landedAt ?? first.url)).catch(() => null);
+    const read = await readRobots(new URL(first.landedAt ?? first.url)).catch(() => ({ robots: null, problem: { failed: { ja: "取得に失敗した", en: "the request failed" } } as RobotsProblem }));
+    const robots = read.robots;
+    if (read.problem) notes.push(robotsNote(read.problem));
+    // 名前が操作を思わせるリンクの行き先も開かない。URL が無害に見えても、名前が「ログアウト」や「削除」のことがある。
+    const actions = new Set(first.actionLinks ?? []);
     targets = targets.filter((url) => {
-      if (!safeToOpen(url)) refused.push({ url, reason: "unsafe" });
+      if (!safeToOpen(url) || actions.has(url)) refused.push({ url, reason: "unsafe" });
       else if (robots && isDisallowed(robots, url)) refused.push({ url, reason: "robots" });
       else return true;
       return false;
@@ -504,8 +530,11 @@ export async function takeSnapshot(options: { url: string; waitForSelector?: str
       const landedAt = navigation.url || page.url();
       const fix = (links: LinkInfo[], keepFragment = false): LinkInfo[] => links.map((l) => ({ ...l, href: keepFragment ? normalizeKeepingFragment(l.href) : normalize(l.href) }));
       const helpLinks = unique(raw.helpLinks.map(normalize));
+      const { internalLinkNames, ...rest } = raw;
+      const actionLinks = unique(internalLinkNames.filter((link) => RISKY_LINK_NAME.test(link.name)).map((link) => normalize(link.href)));
       return {
-        ...raw,
+        ...rest,
+        ...(actionLinks.length > 0 ? { actionLinks } : {}),
         url: normalize(page.url()),
         landedAt,
         ...(status > 0 ? { status } : {}),
@@ -520,7 +549,7 @@ export async function takeSnapshot(options: { url: string; waitForSelector?: str
 }
 
 /** ブラウザ側で実行する。外側の変数は参照できない。 */
-function collectSnapshot(): Omit<PageSnapshot, "url"> {
+function collectSnapshot(): Omit<PageSnapshot, "url" | "actionLinks"> & { internalLinkNames: LinkInfo[] } {
   const kikori = window.__kikori;
   const SKIP_EXTENSIONS = /\.(pdf|zip|png|jpe?g|gif|svg|webp|mp4|mp3|csv|xlsx?|docx?|pptx?)$/i;
 
@@ -571,9 +600,13 @@ function collectSnapshot(): Omit<PageSnapshot, "url"> {
   // file: の URL はオリジンを比べられないので、同じディレクトリ以下を同じサイトとみなす。
   const base = location.href.slice(0, location.href.lastIndexOf("/") + 1);
   const sameSite = (a: HTMLAnchorElement): boolean => (location.protocol === "file:" ? a.href.startsWith(base) : a.origin === location.origin);
-  const internalLinks = Array.from(document.querySelectorAll<HTMLAnchorElement>("a[href]"))
-    .filter((a) => /^(https?|file):$/.test(a.protocol) && sameSite(a) && !SKIP_EXTENSIONS.test(a.pathname) && !a.hasAttribute("download"))
-    .map((a) => a.href);
+  const internalAnchors = Array.from(document.querySelectorAll<HTMLAnchorElement>("a[href]")).filter(
+    (a) => /^(https?|file):$/.test(a.protocol) && sameSite(a) && !SKIP_EXTENSIONS.test(a.pathname) && !a.hasAttribute("download"),
+  );
+  const internalLinks = internalAnchors.map((a) => a.href);
+  // 名前は、ログアウトや削除のような操作のリンクを開かないために使う (RISKY_LINK_NAME はブラウザ側に渡せないので、外で当てる)。
+  // 見えないリンクも含める。aria-label と title も名前の手がかりにする。
+  const internalLinkNames = internalAnchors.map((a) => ({ href: a.href, name: [nameOf(a), a.getAttribute("title") ?? ""].join(" ").trim() }));
 
   // 検索の欄は、type、ロール、検索のランドマークで見分ける。name の文字列では決めない。
   const isSearchField = (el: Element): boolean =>
@@ -582,9 +615,10 @@ function collectSnapshot(): Omit<PageSnapshot, "url"> {
   const inputs = Array.from(document.querySelectorAll<HTMLInputElement>("input, select, textarea")).filter((el) => !["hidden", "submit", "button", "reset", "image"].includes(el.type));
   const fields = inputs.filter((el) => !["file", "password"].includes(el.type));
 
+  // autocomplete が on か off のときは、値が情報の種類を示さないので、name で見分ける。
   const keyOf = (el: HTMLInputElement): string => {
-    const key = (el.getAttribute("autocomplete") ?? "").trim() || el.name;
-    return key === "off" || key === "on" ? "" : key;
+    const auto = (el.getAttribute("autocomplete") ?? "").trim();
+    return auto && !/^(on|off)$/i.test(auto) ? auto : el.name;
   };
 
   // ヘルプや問い合わせへの案内を示す語 (Understanding 3.2.6 の、人への連絡先、連絡の手段、自分で解決する手段)。
@@ -611,6 +645,7 @@ function collectSnapshot(): Omit<PageSnapshot, "url"> {
     navs,
     repeatedLinks,
     internalLinks,
+    internalLinkNames,
     hasSearch: document.querySelector("[role='search'], search, input[type='search']") !== null,
     hasSitemapLink: Array.from(document.querySelectorAll("a[href]")).some((a) => /サイトマップ|sitemap/i.test(`${a.textContent ?? ""} ${a.getAttribute("href") ?? ""}`)),
     hasBreadcrumb: breadcrumb,
