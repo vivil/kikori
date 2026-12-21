@@ -449,7 +449,9 @@ export function judgeForms(report: FormsReport): FormsVerdict {
   }
   // 時間を使い切って試さなかった送信があるときは、調べた範囲に問題がなかったとは言えない。調べた達成基準として挙げない。
   // 終えられなかった試行があれば、そのときのエラーの示し方 (3.3.1) と、読み上げられるか (4.1.3) は確かめていない。
-  if (failed.length > 0 || unpressed.length > 0) for (const id of ["3.3.1", "4.1.3"]) checked.delete(id);
+  // 欄が多くて、先頭の欄にだけ値を入れたフォームも、残りの欄のエラーの示し方は確かめていない。
+  const fieldsCut = report.forms.some((form) => form.fieldsTotal !== undefined);
+  if (failed.length > 0 || unpressed.length > 0 || fieldsCut) for (const id of ["3.3.1", "4.1.3"]) checked.delete(id);
   return { findings, checked: report.outOfTime ? [] : [...checked].sort(), needsJudgment: [...needs].sort(), notes };
 }
 

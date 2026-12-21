@@ -10,7 +10,7 @@
  * 英語の語は、語の切れ目で数える (border の order には当てない)。
  */
 export const RISKY_ACTION_NAME =
-  /削除|消去|購入|注文|決済|支払|送信|投稿|申し?込|確定|取り?消|解除|解約|退会|キャンセル|配信停止|購読停止|^公開$|公開(する|します)|ログアウト|ログオフ|サインアウト|オプトアウト|(新規|会員|無料|本|仮)登録|登録(する|します|はこちら)|^登録$|保存(する|します)|を保存$|^保存$|\b(delete|remove|erase|destroy|buy|purchase|checkout|order|pay|payment|submit|send|post|publish|sign ?up|register|save|confirm|approve|log ?(?:out|off)|sign ?(?:out|off)|opt ?out|unsubscribe|cancel)\b/i;
+  /削除|消去|消す|購入|買う|注文|決済|支払|払う|(?<!見)送る|送信|投稿|申し?込|確定|取り?消|取り下げ|破棄|解除|解約|退会|キャンセル|配信停止|購読停止|^公開$|公開(する|します)|ログアウト|ログオフ|サインアウト|オプトアウト|(新規|会員|無料|本|仮)登録|登録(する|します|はこちら)|^登録$|保存(する|します)|を保存$|^保存$|\b(delete|remove|erase|destroy|buy|purchase|checkout|order|pay|payment|submit|send|post|publish|sign ?up|register|save|confirm|approve|log ?(?:out|off)|sign ?(?:out|off)|opt ?out|unsubscribe|cancel)\b/i;
 
 /** 開閉ではなく、押すとサーバー側の状態を変えるトグルを思わせる名前 (フォロー、いいね、購読など)。 */
 export const STATE_TOGGLE_NAME = /お気に入り|いいね|フォロー|ブックマーク|購読|ミュート|\b(?:like|favou?rite|follow|bookmark|subscribe|mute|star|pin)\b/i;
@@ -18,11 +18,23 @@ export const STATE_TOGGLE_NAME = /お気に入り|いいね|フォロー|ブッ�
 /**
  * 開いたり押したりすると、取り返しのつかない操作になりかねないリンクの文言。
  * リンクは、ふつうは別のページを見せるだけなので、部品の名前 (RISKY_ACTION_NAME) ほど広くは取らない。
- * 「投稿一覧」「確定申告について」「Latest post」「Save 20%」のような、開いて確かめたいリンクを巻き込まないよう、
- * 投稿、確定、公開、登録、保存は、それをする言い方 (「投稿する」「保存」) だけを拾い、英語の post、save、register、confirm などは数えない。
+ * 「投稿一覧」「確定申告について」「Latest post」「Save 20%」「Sign up」のような、開いて確かめたいリンクを巻き込まないよう、
+ * 投稿、確定、公開、登録、保存は、それをする言い方 (「投稿する」「保存」) だけを拾い、英語の post、save、register、confirm、sign up は数えない。
+ * 言い方のあとの記号や括弧 (「公開する →」「変更を保存 (Ctrl+S)」) は、あってもよい。
+ * 英語の語は、語の切れ目で数える (Border の order、Replay の pay、Catalog output の log out には当てない)。
+ * フォローやいいねのような、押すと状態が変わるトグル (STATE_TOGGLE_NAME) も含める。
  */
-export const RISKY_LINK_NAME =
-  /log\s*-?\s*(?:out|off)|sign\s*-?\s*(?:out|off)|opt\s*-?\s*out|ログアウト|ログオフ|サインアウト|オプトアウト|delete|remove|unsubscribe|cancel|purchase|buy|pay|order|submit|send|\b(?:erase|destroy|checkout)\b|削除|消去|退会|解除|解約|取り消|取消|キャンセル|配信停止|購読停止|購入|注文|支払|決済|送信|申し込|申込|(?:投稿|確定|公開|登録|保存)(?:する|します)$|^(?:公開|登録|保存)$|を保存$/i;
+const TAIL = String.raw`(?=\s*(?:[(（\[［<＜→›»>].*)?$)`;
+export const RISKY_LINK_NAME = new RegExp(
+  [
+    String.raw`(?<![a-z])(?:log|sign)\s*-?\s*(?:out|off)(?![a-z])|(?<![a-z])opt\s*-?\s*out(?![a-z])`,
+    String.raw`\b(?:delete|remove|unsubscribe|cancel|purchase|buy|pay|order|submit|send|erase|destroy|checkout|publish|approve)\b`,
+    "ログアウト|ログオフ|サインアウト|オプトアウト|削除|消去|消す|退会|解除|解約|取り消|取消|取り下げ|破棄|キャンセル|配信停止|購読停止|購入|買う|注文|支払|払う|決済|(?<!見)送る|送信|申し込|申込",
+    `(?:投稿|確定|公開|登録|保存)(?:する|します)${TAIL}|^(?:公開|登録|保存)${TAIL}|を保存${TAIL}`,
+    STATE_TOGGLE_NAME.source,
+  ].join("|"),
+  "i",
+);
 
 /** 開くと操作になりかねない URL の語。パスと問い合わせの部分に、語として現れるものを数える。 */
 export const RISKY_LINK_URL =

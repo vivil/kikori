@@ -75,6 +75,13 @@ test("フォーカスでページが移動しても、操作の検査は続き�
   assert.ok(result.checked.includes("1.4.13"));
 });
 
+test("フォーカスでページが移動した欄のあとも、残りの欄の値を変えて試す", async () => {
+  const result = await checkInteraction({ url: `${base}focus-navigates-then-select.html` });
+  assert.ok(result.findings.some((f) => f.sc.id === "3.2.1" && f.severity === "fail" && f.selector === "#q"));
+  // #q より後の #area まで試したので、#area の 3.2.2 の指摘がある。
+  assert.ok(result.findings.some((f) => f.sc.id === "3.2.2" && f.selector === "#area"), JSON.stringify(result.findings.map((f) => `${f.sc.id}:${f.selector}`)));
+});
+
 test("フォーカスでページが移動するページでも、audit_page は全基準の結果を返す", async () => {
   const result = await auditPage({ url: `${base}focus-navigates.html`, level: "AA" });
   assert.equal(status(result, "3.2.1"), "fail");

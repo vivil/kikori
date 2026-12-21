@@ -350,3 +350,8 @@ test("L-isClipped: 高さ 0 の囲みで止まらず、その外の overflow: hi
   const result = await checkTextSpacing({ url: fixture("a8-l2-zero-height.html") });
   assert.ok(result.findings.some((f) => f.sc.id === "1.4.12" && f.selector.includes("#text")), JSON.stringify(result.findings.map((f) => [f.sc.id, f.severity, f.selector])));
 });
+
+test("1.3.5: 見える欄がチェックボックス、ラジオボタン、送信ボタンだけなら、1.3.5 を確かめたことにしない", async () => {
+  const result = await checkPresentation({ url: fixture("a8-l8-135-no-text-fields.html"), motion: false });
+  assert.ok(!result.checked.includes("1.3.5"), JSON.stringify(result.checked));
+});

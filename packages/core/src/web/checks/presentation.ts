@@ -1934,7 +1934,12 @@ function collectStatic(minTarget: number): StaticReport {
   }
   const hasInputFields = inputFields.length > 0;
   const hasNativeFields = document.querySelector("input:not([type='hidden']), select, textarea, [contenteditable]") !== null;
-  const hasVisibleNativeFields = Array.from(document.querySelectorAll("input:not([type='hidden']), select, textarea, [contenteditable]")).some((el) => kikori.isVisible(el));
+  // 1.3.5 は、利用者の情報を入力する欄で調べる。ボタン、チェックボックス、ラジオボタン、ファイルや色を選ぶ欄、無効な欄、contenteditable は数えない。
+  const hasVisibleNativeFields = Array.from(
+    document.querySelectorAll<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>(
+      "input:not([type]), input[type='text'], input[type='email'], input[type='tel'], input[type='url'], input[type='password'], input[type='number'], input[type='date'], input[type='month'], select, textarea",
+    ),
+  ).some((el) => !el.disabled && kikori.isVisible(el));
   // role で作った欄 (role="textbox" など) も、入力を受け付ける部品として数える。
   const hasFormControls = hasNativeFields || hasInputFields;
 

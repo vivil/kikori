@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>選ぶとページを移る欄</title>
+</head>
+<body>
+<header><a href="#">お店</a><nav aria-label="メイン"><a href="#">新着</a> <a href="#">セール</a></nav></header>
+<main>
+  <!-- aria-labelledby の 2 つめが指す文章は、知らせの候補に数える。文章は欄から離れた所にある。 -->
+  <p><span id="l">言語</span> <select id="lang" aria-labelledby="l n" onchange="location.href = 'good.html?lang=' + this.value"><option value="ja">日本語</option><option value="en">English</option></select></p>
+</main>
+<footer><p><span id="n">選ぶと移ります</span></p></footer>
+</body>
+</html>

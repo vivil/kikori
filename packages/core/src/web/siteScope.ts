@@ -1,6 +1,6 @@
 import { tr } from "../i18n.js";
 import { assertAllowedUrl, CheckTimeoutError, ErrorPageError, DEFAULT_DEADLINE_MS, deadlineLength, lengthOf, outOfTime, withDeadline, withPage } from "./page.js";
-import { urlWords } from "./riskyLinks.js";
+import { RISKY_LINK_NAME, urlWords } from "./riskyLinks.js";
 import { getWebSettings, isHostAllowed } from "./settings.js";
 
 /**
@@ -77,7 +77,8 @@ function cautionFor(path: string, name: string): boolean {
   } catch {
     // 壊れた % の並びは、戻さずに見る。
   }
-  return [path, decoded].some((each) => CAUTION.test(urlWords(each).toLowerCase())) || CAUTION.test(name.toLowerCase());
+  // リンクの名前は、ほかの検査がリンクを開かないときと同じ語 (RISKY_LINK_NAME) でも見る (購入、注文、送信など)。
+  return [path, decoded].some((each) => CAUTION.test(urlWords(each).toLowerCase())) || CAUTION.test(name.toLowerCase()) || RISKY_LINK_NAME.test(name);
 }
 
 /** SPA の画面を指すフラグメントか。#/ や #! で始まるものは、画面の指定とみなす。 */
@@ -183,8 +184,6 @@ export function parseSitemap(text: string): { index: boolean; locs: string[]; tr
   for (;;) {
     const open = opening.exec(text);
     if (!open) break;
-    // 上限を超えた loc があれば、打ち切った印を立てる。上限ちょうどで尽きたときは立てない。
-    if (locs.length >= MAX_LOCS) return { index, locs, truncated: true };
     const start = open.index + open[0].length;
     const closing = new RegExp(`</${open[1]!.replace(/[.]/g, "\\.")}loc\\s*>`, "g");
     closing.lastIndex = start;
@@ -193,6 +192,8 @@ export function parseSitemap(text: string): { index: boolean; locs: string[]; tr
     opening.lastIndex = close.index + close[0].length;
     if (close.index - start > MAX_URL_LENGTH) continue;
     if (extensionPrefixes.has(open[1]!)) continue;
+    // 上限を超えるページの loc があれば、打ち切った印を立てる。上限ちょうどで尽きたときや、読まない loc だけが残るときは立てない。
+    if (locs.length >= MAX_LOCS) return { index, locs, truncated: true };
     let value = text.slice(start, close.index).trim();
     if (value.startsWith("<![CDATA[") && value.endsWith("]]>")) value = value.slice(9, -3).trim();
     else value = decodeEntities(value);

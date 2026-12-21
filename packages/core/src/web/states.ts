@@ -368,7 +368,8 @@ async function openOne(page: Page, widget: Widget, options: { frozen: boolean; k
     else {
       if (pressedSwitches.reports.length > 0) report.switches = pressedSwitches.reports;
       if (pressedSwitches.notPressed.length > 0) {
-        const names = pressedSwitches.notPressed.slice(0, 5).map((name) => `「${name}」`).join(tr("、", ", "));
+        const shownNames = pressedSwitches.notPressed.slice(0, 5).map((name) => tr(`「${name}」`, `"${name}"`));
+        const names = shownNames.join(tr("、", ", ")) + (pressedSwitches.notPressed.length > shownNames.length ? tr(" ほか", " and others") : "");
         checkNotes.push(
           tr(
             `「${who}」を押して現れた内容の切り替えスイッチのうち、${pressedSwitches.notPressed.length} 個 (${names}) は、押すとデータや保存された設定が変わったり、取り消せないことが起きたりしそうな名前なので、押していません。オンとオフが支援技術に伝わるかは確かめていません。`,

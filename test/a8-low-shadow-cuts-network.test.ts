@@ -146,6 +146,8 @@ test("L-cut-screenshot: capture_screenshot のページ全体を 6000px で切�
 test("L-cut-form-fields: 欄が 30 個を超えるフォームでは、値を入れなかった欄があることを書く", async () => {
   const result = await withExperimental(["form-errors"], () => checkFormErrors({ url: fixture("a8-l1-long-form.html") }));
   assert.ok(result.notes?.some((note) => note.includes("35 個の欄") && note.includes("先頭の 30 個だけ")), JSON.stringify(result.notes));
+  // 残りの欄のエラーの示し方は確かめていないので、3.3.1 と 4.1.3 は確かめたことにしない。
+  assert.ok(!result.checked.includes("3.3.1") && !result.checked.includes("4.1.3"), JSON.stringify(result.checked));
 });
 
 test("L-cut-embeds: 埋め込みのプレーヤーは 20 件を超えても総数を数える", async () => {
@@ -264,6 +266,19 @@ test("L-net-risky-link-names: リンクは、それをする言い方だけを�
   for (const name of ["投稿一覧", "最新の投稿", "確定申告について", "Latest post", "Register for the conference", "Save 20%", "How to confirm your booking", "公開日", "登録情報"]) {
     assert.ok(!RISKY_LINK_NAME.test(name), name);
   }
+  // 英語の語は語の切れ目で数える。言い方のあとの記号や括弧はあってもよい。和語の言い方と、状態を変えるトグルも拾う。
+  for (const name of ["公開する →", "変更を保存 (Ctrl+S)", "今すぐ買う", "消す", "下書きを破棄", "メールを送る", "Publish", "フォロー", "Sign-out"]) assert.ok(RISKY_LINK_NAME.test(name), name);
+  for (const name of ["Display settings", "Replay", "Sendai", "Descending", "Buyer's guide", "Catalog output", "Blog outdoor", "見送る理由", "Sign up"]) assert.ok(!RISKY_LINK_NAME.test(name), name);
+  for (const name of ["見送る理由"]) assert.ok(!RISKY_ACTION_NAME.test(name), name);
+});
+
+test("L-net-sitemap-cut: 上限ちょうどのページの loc のあとに、読まない拡張の loc だけが残っても、打ち切りにしない", () => {
+  const pages = Array.from({ length: 5000 }, (_, i) => `<url><loc>https://example.com/p${i}</loc></url>`).join("");
+  const text = `<urlset xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">${pages}<url><image:image><image:loc>https://example.com/i.png</image:loc></image:image></url></urlset>`;
+  const parsed = parseSitemap(text);
+  assert.equal(parsed.locs.length, 5000);
+  assert.equal(parsed.truncated, undefined);
+  assert.equal(parseSitemap(`${text.slice(0, -9)}<url><loc>https://example.com/over</loc></url></urlset>`).truncated, true);
 });
 
 test("L-net-sitemap-extensions: 画像、動画、ニュースの拡張の loc は、ページの URL として読まない", () => {

@@ -730,7 +730,7 @@ export async function checkInteraction(options: InteractionOptions): Promise<Che
       // role で作った部品は値を変えて試していないので、該当しないとは言わず、確かめていないままにする。
       if (report.customControls === 0 && report.shadowControls === 0 && !formsUnseen) inapplicable.push("3.2.2");
     } else {
-      const probed = await tryOut("入力欄", "form fields", () => probeInputs(page, hold, () => popups));
+      const probed = await tryOut("入力欄", "form fields", () => probeInputs(page, hold, () => popups, formsUnseen));
       if (probed) {
         findings.push(...probed.findings);
         notes.push(...probed.notes);
@@ -2140,12 +2140,15 @@ function restoreFieldStates(): boolean {
   return changed.length > 0;
 }
 
-async function probeInputs(page: Page, hold: NavigationHold, popupCount: () => number): Promise<{ findings: Finding[]; notes: string[]; complete: boolean }> {
+/**
+ * unseenText: iframe の中か閉じた shadow root の中に、たどれない文章があるかもしれない。そのときは、知らせの候補がないとは言えない。
+ */
+async function probeInputs(page: Page, hold: NavigationHold, popupCount: () => number, unseenText: boolean): Promise<{ findings: Finding[]; notes: string[]; complete: boolean }> {
   const navigations: NavigationAttempt[] = hold.attempts;
   const findings: Finding[] = [];
   const notes: string[] = [];
   const mark = (): Promise<{ targets: InputTarget[]; cut: number; untried: number }> =>
-    page.evaluate((max) => {
+    page.evaluate(({ max, unseen }) => {
       const kikori = window.__kikori;
       const clean = (text: string | null | undefined): string => (text ?? "").replace(/\s+/g, " ").trim();
       /** aria-describedby と aria-description で欄に結び付いた説明。ラジオボタンなどは、まとめる fieldset や radiogroup の説明も含める。 */
@@ -2196,10 +2199,11 @@ async function probeInputs(page: Page, hold: NavigationHold, popupCount: () => n
       ];
       // 事前の知らせの候補になる文章を集める (達成方法 G13)。知らせは欄に結び付いていなくてもよく、欄の前の文章でもよい。
       // 言葉の意味は見ない。候補が 1 つもないときだけ、知らせがないと言える。
-      // 文書の順に 1 回だけたどり、開いた shadow root の中も見る。部品の文字 (リンク、ボタン、ナビ、選択肢、欄の中身) は候補にしない。
+      // 文書の順に 1 回だけたどり、開いた shadow root の中も見る。部品の文字 (リンク、ボタン、メニューの項目、タブ、選択肢、欄の中身) は候補にしない。
+      // 画像の代替テキスト (alt と、svg や role="img" の aria-label)、::before と ::after の文字も、候補に入れる。
       const SKIP = "script, style, template, noscript, input, select, textarea, option, optgroup, datalist";
       const NOT_NOTICE =
-        "a[href], button, [role='link'], [role='button'], [role='menuitem'], [role='menuitemcheckbox'], [role='menuitemradio'], [role='tab'], [role='option'], [role='menu'], [role='menubar'], [role='tablist'], [role='listbox']";
+        "a[href], button, [role='link'], [role='button'], [role='menuitem'], [role='menuitemcheckbox'], [role='menuitemradio'], [role='tab'], [role='option']";
       const segments: { owner: Element; text: string }[] = [];
       const positions = new Map<Element, number>();
       const probed = new Set<Element>(Array.from(document.querySelectorAll("[data-kikori-probe]")));
@@ -2227,8 +2231,24 @@ async function probeInputs(page: Page, hold: NavigationHold, popupCount: () => n
         // display: none の中には、見える文章がない。
         if (typeof node.checkVisibility === "function" && !node.checkVisibility() && getComputedStyle(node).display !== "contents") return;
         const skip = excluded || node.matches(NOT_NOTICE);
+        const visible = !skip && seen(node);
+        // 画像の代替テキストは、画面の文字の代わりになる。ランドマーク (nav など) の aria-label は、領域の名前なので数えない。
+        if (visible && node.matches("img, area, svg, [role='img']")) {
+          const label = clean(node.matches("img, area") ? node.getAttribute("alt") : node.getAttribute("aria-label"));
+          if (label) segments.push({ owner: node, text: label });
+        }
+        const pseudo = (which: "::before" | "::after"): void => {
+          if (!visible) return;
+          const content = getComputedStyle(node, which).content;
+          // 文字の並び ("…") だけを数える。counter() や url() は文章ではない。
+          const quoted = /^"((?:[^"\\]|\\.)*)"$/.exec(content);
+          const text = clean(quoted?.[1]?.replace(/\\(.)/g, "$1"));
+          if (text && /[\p{L}\p{N}]/u.test(text)) segments.push({ owner: node, text });
+        };
+        pseudo("::before");
         if (node.shadowRoot) walk(node.shadowRoot, skip);
         for (const child of node.childNodes) walk(child, skip);
+        pseudo("::after");
       };
       const top = document.body ?? document.documentElement;
       // 入れ子の文書の中の欄は、その文書の順で見る。ここで集めるのは、いまの文書の欄だけ。
@@ -2242,27 +2262,42 @@ async function probeInputs(page: Page, hold: NavigationHold, popupCount: () => n
         const el = document.querySelector(`[data-kikori-probe="${target.mark}"]`);
         const at = el ? positions.get(el) : undefined;
         // 欄がたどった中になかった (描画されない祖先の中など) か、欄そのものが見えないときは、候補がないとは言えない。
-        if (!el || at === undefined || !seen(el)) {
+        // iframe や閉じた shadow root の中の文章はたどれないので、そういうページでも候補がないとは言えない。
+        if (!el || at === undefined || !seen(el) || unseen) {
           target.nearby = null;
           continue;
         }
-        // 欄のラベルと、aria-labelledby が指す要素は、欄の名前であって知らせではない。
+        // 欄のラベルと、aria-labelledby が最初に指す要素は、欄の名前であって知らせではない。
+        // aria-labelledby の 2 つめ以降は、名前に足した説明のことがある (「言語」「選ぶとページが移ります」)。候補に入れる。
         const own: Element[] = [...(((el as HTMLInputElement).labels ?? []) as Iterable<Element>)];
-        for (const id of (el.getAttribute("aria-labelledby") ?? "").split(/\s+/).filter(Boolean)) {
-          const ref = kikori.byId(el, id);
-          if (ref) own.push(ref);
-        }
+        const extra: string[] = [];
+        (el.getAttribute("aria-labelledby") ?? "")
+          .split(/\s+/)
+          .filter(Boolean)
+          .forEach((id, i) => {
+            const ref = kikori.byId(el, id);
+            if (!ref) return;
+            if (i === 0 || own.length === 0) own.push(ref);
+            else extra.push(clean(ref.textContent));
+          });
         const isOwn = (owner: Element): boolean => own.some((each) => each === owner || each.contains(owner));
         const before = segments.slice(0, at).filter((each) => !isOwn(each.owner));
         // 欄より後でも、同じ form か fieldset の中の文章は、欄と一緒に読まれる。shadow root の中の文章も含める。
-        const groups: Element[] = [el.closest("fieldset"), el.closest("form"), (el as HTMLInputElement).form].filter((each): each is HTMLFieldSetElement | HTMLFormElement => each != null);
+        // 欄を包む要素の 2 つ上までの中の文章も、欄のすぐそばにあるので含める (フォームの外の言語の切り替えなど)。
+        const box = el.parentElement?.parentElement ?? el.parentElement;
+        const groups: Element[] = [el.closest("fieldset"), el.closest("form"), (el as HTMLInputElement).form, el.closest("[role='group'], [role='radiogroup']"), box].filter(
+          (each): each is Element => each != null && each !== document.body && each !== document.documentElement,
+        );
         const after = segments.slice(at).filter((each) => groups.some((group) => within(group, each.owner)) && !isOwn(each.owner));
-        const title = clean([el.getAttribute("title"), el.getAttribute("placeholder")].filter(Boolean).join(" "));
+        // 選択欄の、値が空の最初の選択肢 (「選ぶとページが移ります」) は、入力欄の placeholder と同じく、知らせの候補にする。
+        const first = el instanceof HTMLSelectElement ? el.options[0] : undefined;
+        const prompt = first && first.value === "" ? first.text : "";
+        const title = clean([el.getAttribute("title"), el.getAttribute("placeholder"), prompt, ...extra].filter(Boolean).join(" "));
         // 欄自身のラベルは、ふつうは欄の名前で、知らせではない。ただし、ラベルに知らせを書くこともある
-        // (「表示する言語 (選ぶと、すぐにそのページへ移ります)」)。言葉の意味は見ず、名前より長い文の形をしているとき
-        // (句読点か括弧を含むか、30 文字以上) だけ、候補に数える。
+        // (「表示する言語 (選ぶと、すぐにそのページへ移ります)」「Country reloads page」)。言葉の意味は見ず、
+        // 短い名前 (「国」「表示する言語」「Country」「Sort by」) より長いとき (句読点か括弧を含むか、10 文字以上か、3 語以上) は、候補に数える。
         const ownText = clean([...own.map((each) => each.textContent ?? ""), el.getAttribute("aria-label") ?? ""].join(" "));
-        const labelNotice = /[。、．，.,;；:：!?！？()（）「」『』]/.test(ownText) || ownText.length >= 30 ? ownText : "";
+        const labelNotice = /[。、．，.,;；:：!?！？()（）「」『』]/.test(ownText) || ownText.length >= 10 || ownText.split(" ").length >= 3 ? ownText : "";
         const texts = [...before.map((each) => each.text), ...(labelNotice ? [labelNotice] : []), ...(title ? [title] : []), ...after.map((each) => each.text)];
         const joined = texts.join(" ");
         // 結果に添えるのは、欄にいちばん近い前の文章を中心にした 200 文字まで。
@@ -2277,7 +2312,7 @@ async function probeInputs(page: Page, hold: NavigationHold, popupCount: () => n
         (el) => !el.matches("input, select, textarea, [aria-disabled='true']") && el.parentElement?.closest("[contenteditable='true'], [contenteditable='']") == null && kikori.isVisible(el),
       ).length;
       return { targets, cut, untried };
-    }, MAX_INPUT_TARGETS);
+    }, { max: MAX_INPUT_TARGETS, unseen: unseenText });
   const { targets, cut, untried } = await mark();
   // 新しいウィンドウを開いたときに処理していたイベントを記録する。欄の処理の中で開いたのかを見分けるため。
   await page.evaluate(watchWindowOpen);
@@ -2469,6 +2504,18 @@ async function probeInputs(page: Page, hold: NavigationHold, popupCount: () => n
               ),
               details: { text: target.info.text, description: target.described, ...(onValue ? { movedTo: onValue } : {}) },
             }
+          : target.nearby === null
+            ? // 欄が見えない (閉じたパネルの中など) か、たどれない文章が残るので、知らせの候補がないとは言えない。
+              {
+                sc: SC.onInput,
+                severity: "review",
+                selector: target.info.selector,
+                message: tr(
+                  `値を変えただけで、${whatJa}。この欄に結び付いた説明 (aria-describedby など) には、変化を事前に知らせる文章が見つかりませんでした。欄が見えないか、iframe や閉じた shadow root の中の文章を見ていないので、ほかに知らせがないかは確かめていません。欄の近くで、値を変えると何が起きるかを事前に知らせているか確認してください (達成方法 G13)。知らせていなければ、送信ボタンを押したときに実行するか、変化が起きることを事前に知らせてください。`,
+                  `Merely changing the value ${whatEn}. kikori found no advance notice tied to the field (such as aria-describedby). The field is not visible, or text inside iframes or closed shadow roots was not looked at, so whether any other notice exists was not checked. Check whether text near the field tells users beforehand what changing the value does (technique G13). If there is no such notice, run this when a submit button is pressed, or tell users beforehand that the change will happen.`,
+                ),
+                details: { text: target.info.text, ...(onValue ? { movedTo: onValue } : {}) },
+              }
           : target.nearby !== ""
             ? // 事前の知らせは、欄に結び付いていなくてもよい。欄の前に置いた文章でも、G13 と 3.2.2 の解説は認めている。
               // 近くの文章が知らせになっているかは機械では確かめられないので、要確認にする。その文章を添える。
@@ -2483,14 +2530,14 @@ async function probeInputs(page: Page, hold: NavigationHold, popupCount: () => n
                 details: { text: target.info.text, ...(target.nearby ? { nearbyText: target.nearby } : {}), ...(onValue ? { movedTo: onValue } : {}) },
               }
             : // 欄の前にも、同じ form や fieldset の中にも、欄の title にも、知らせになりうる文章が 1 つもない。
-              // リンク、ボタン、ナビ、選択肢の文字と、欄自身のラベルは、知らせとして数えていない。
+              // リンク、ボタン、メニューの項目、タブ、選択肢の文字と、欄自身の短いラベルは、知らせとして数えていない。
               {
                 sc: SC.onInput,
                 severity: "fail",
                 selector: target.info.selector,
                 message: tr(
-                  `値を変えただけで、${whatJa}。欄の前にも近くにも、変化を事前に知らせる文章がありません (欄のラベル、リンク、ボタン、ナビの文字は数えていません)。送信ボタンを押したときに実行するか、変化が起きることを事前に知らせてください。`,
-                  `Merely changing the value ${whatEn}. There is no text before or near the field that could tell users about the change beforehand (the field's own label and the text of links, buttons and navigation are not counted). Run this when a submit button is pressed, or tell users beforehand that the change will happen.`,
+                  `値を変えただけで、${whatJa}。欄の前にも近くにも、変化を事前に知らせる文章がありません (欄の短いラベルと、リンク、ボタン、メニューの項目、タブ、選択肢の文字は数えていません)。送信ボタンを押したときに実行するか、変化が起きることを事前に知らせてください。`,
+                  `Merely changing the value ${whatEn}. There is no text before or near the field that could tell users about the change beforehand (the field's own short label and the text of links, buttons, menu items, tabs and options are not counted). Run this when a submit button is pressed, or tell users beforehand that the change will happen.`,
                 ),
                 details: { text: target.info.text, noticeCandidates: 0, ...(onValue ? { movedTo: onValue } : {}) },
               },
