@@ -1,6 +1,6 @@
 import { tr } from "../i18n.js";
 import { assertAllowedUrl, CheckTimeoutError, ErrorPageError, DEFAULT_DEADLINE_MS, deadlineLength, lengthOf, outOfTime, withDeadline, withPage } from "./page.js";
-import { RISKY_LINK_NAME, urlWords } from "./riskyLinks.js";
+import { urlWords } from "./riskyLinks.js";
 import { getWebSettings, isHostAllowed } from "./settings.js";
 
 /**
@@ -77,8 +77,7 @@ function cautionFor(path: string, name: string): boolean {
   } catch {
     // 壊れた % の並びは、戻さずに見る。
   }
-  // リンクの名前は、ほかの検査がリンクを開かないときと同じ語 (RISKY_LINK_NAME) でも見る (購入、注文、送信など)。
-  return [path, decoded].some((each) => CAUTION.test(urlWords(each).toLowerCase())) || CAUTION.test(name.toLowerCase()) || RISKY_LINK_NAME.test(name);
+  return [path, decoded].some((each) => CAUTION.test(urlWords(each).toLowerCase())) || CAUTION.test(name.toLowerCase());
 }
 
 /** SPA の画面を指すフラグメントか。#/ や #! で始まるものは、画面の指定とみなす。 */

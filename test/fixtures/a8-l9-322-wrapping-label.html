@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>暗黙ラベル</title>
+</head>
+<body>
+<header><a href="#">お店</a></header>
+<main>
+  <!-- <label> が欄を包むときは、選択肢の文字を含めない。 -->
+  <p><label>言語
+    <select id="lang" onchange="location.href = 'good.html?lang=' + this.value">
+      <option value="ja">日本語のページを表示する</option>
+      <option value="en">English version of this site</option>
+    </select>
+  </label></p>
+</main>
+</body>
+</html>

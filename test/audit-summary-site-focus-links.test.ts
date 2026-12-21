@@ -154,7 +154,8 @@ test("キーボード: Tab を押した回数で打ち切りを判断し、見�
   assert.ok((focus.data?.focusableCount as number) < 8);
   assert.ok(focus.notes?.some((note) => /Tab キーを 8 回押しても/.test(note)), JSON.stringify(focus.notes));
   assert.ok(focus.notes?.some((note) => /^2\.4\.11: .*Shift\+Tab/.test(note) && /一巡/.test(note)), JSON.stringify(focus.notes));
-  assert.deepEqual(focus.unexamined?.map((gap) => gap.id).sort(), ["2.1.1", "2.4.11", "2.4.12", "2.4.13", "2.4.3", "2.4.7", "3.2.1"]);
+  assert.deepEqual(focus.unexamined?.map((gap) => gap.id).sort(), ["2.1.1", "2.1.2", "2.4.11", "2.4.12", "2.4.13", "2.4.3", "2.4.7", "3.2.1"]);
+  assert.deepEqual(focus.checked, []);
   const summary = summarizeCriteria([focus], "AAA");
   assert.match(summary.criteria.find((c) => c.id === "2.4.7")?.note ?? "", /maxSteps/);
 });

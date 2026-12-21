@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>見えない iframe だけのページ</title>
+</head>
+<body>
+<header><a href="#">お店</a></header>
+<main>
+  <!-- 見えない iframe しかないページでは、候補が 0 ならこれまでどおり不適合にする。 -->
+  <iframe title="計測" style="display:none" srcdoc="<p>計測用</p>"></iframe>
+  <iframe title="計測2" width="0" height="0" style="border:0" srcdoc="<p>計測用</p>"></iframe>
+  <p><label for="lang">言語</label>
+    <select id="lang" onchange="location.href = 'good.html?lang=' + this.value"><option value="ja">日本語</option><option value="en">English</option></select></p>
+</main>
+</body>
+</html>

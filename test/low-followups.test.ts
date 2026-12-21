@@ -185,9 +185,11 @@ test("記号だけの生成コンテンツは、決まった文言のリンク�
 test("3.2.1: Tab の走査が途中で止まったときと、モーダルの中だけを巡ったときは、3.2.1 も調べていない範囲に挙げる", { timeout: 180_000 }, async () => {
   const cut = await checkKeyboardFocus({ url: `${origin}/lo2-focus-cutshort.html`, maxSteps: 3 });
   assert.equal(cut.data?.completedCycle, false);
-  assert.deepEqual(unexaminedIds(cut), ["2.1.1", "2.4.11", "2.4.12", "2.4.13", "2.4.3", "2.4.7", "3.2.1"]);
+  assert.deepEqual(unexaminedIds(cut), ["2.1.1", "2.1.2", "2.4.11", "2.4.12", "2.4.13", "2.4.3", "2.4.7", "3.2.1"]);
+  assert.deepEqual(cut.checked, []);
   const modal = await checkKeyboardFocus({ url: `${origin}/lo6-focus-modal.html` });
-  assert.deepEqual(unexaminedIds(modal), ["2.1.1", "2.4.11", "2.4.12", "2.4.13", "2.4.3", "2.4.7", "3.2.1"]);
+  assert.deepEqual(unexaminedIds(modal), ["2.1.1", "2.1.2", "2.4.11", "2.4.12", "2.4.13", "2.4.3", "2.4.7", "3.2.1"]);
+  assert.deepEqual(modal.checked, []);
 });
 
 test("操作のあとの検査は、aria-label より aria-labelledby を名前にする。参照先が削除を思わせる部品は押さない", { timeout: 180_000 }, async () => {

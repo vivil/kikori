@@ -47,11 +47,11 @@ test("3.2.2: 欄より後でも、同じ form の中の文章は、知らせの�
   assert.match(String(found[0]?.details?.nearbyText), /ページが移ります/);
 });
 
-test("3.2.2: form の外でも、欄の 2 つ上の要素の中で欄より後にある文章は、知らせの候補に数える", async () => {
+test("3.2.2: form の外にある、欄より後の文章は、知らせの候補に数えない", async () => {
   const result = await checkInteraction({ url: fixture("a8-l7-322-after-outside.html") });
   const found = of(result, "#lang");
-  assert.deepEqual(found.map((f) => f.severity), ["review"]);
-  assert.match(String(found[0]?.details?.nearbyText), /選ぶと、すぐにページが移ります/);
+  assert.deepEqual(found.map((f) => f.severity), ["fail"]);
+  assert.equal(found[0]?.details?.noticeCandidates, 0);
 });
 
 test("3.2.2: 欄自身のラベルが、名前より長い文の形で知らせを書いていれば、要確認にする", async () => {
@@ -88,6 +88,15 @@ for (const [name, file, text] of [
   ["画像の代替テキスト", "a8-l8-322-image-alt.html", /選ぶとすぐに移ります/],
   ["::before で足した文字", "a8-l8-322-pseudo.html", /選ぶとすぐに移ります/],
   ["3 語以上の短いラベル", "a8-l8-322-short-label-en.html", /Country reloads page/],
+  ["body 直下の親の中にある、欄より後の文章", "a8-l9-322-box-body-child.html", /選ぶとすぐに移ります/],
+  ["3 段上までの祖先の中にある、欄より後の文章", "a8-l9-322-box-three-levels.html", /選ぶとすぐに移ります/],
+  ["日本語 5 文字の短い予告ラベル", "a8-l9-322-short-ja-notice.html", /選ぶと移動/],
+  ["value 属性がない <option disabled selected>", "a8-l9-322-disabled-selected-option.html", /選ぶとすぐに移ります/],
+  ["img の aria-label", "a8-l9-322-img-aria-label.html", /選ぶとすぐに移ります/],
+  ["svg の子の title", "a8-l9-322-svg-title.html", /選ぶとすぐに移ります/],
+  ['role="img" の aria-labelledby', "a8-l9-322-role-img-labelledby.html", /選ぶとすぐに移ります/],
+  ["見える iframe があるページの近くの文章", "a8-l9-322-iframe-with-text.html", /すぐにその言語のページへ移ります/],
+  ["閉じた shadow root があるページの近くの文章", "a8-l9-322-closed-shadow-with-text.html", /すぐにその言語のページへ移ります/],
 ] as const) {
   test(`3.2.2: ${name}も、知らせの候補に数えて、要確認にする`, async () => {
     const result = await checkInteraction({ url: fixture(file) });
@@ -98,10 +107,29 @@ for (const [name, file, text] of [
 }
 
 for (const [name, file] of [
-  ["閉じた shadow root", "a8-l8-322-closed-shadow.html"],
-  ["iframe", "a8-l8-322-iframe.html"],
+  ["ほかの入力欄を含む祖先より外にある後ろの文章", "a8-l9-322-box-other-field.html"],
+  ["英語 2 語の欄名と短い alt・短い最初の選択肢", "a8-l9-322-short-names-fail.html"],
+  ["日本語 4 文字の欄名と短い alt・aria-labelledby・最初の選択肢", "a8-l9-322-short-ja-fail.html"],
+  ["欄を包む <label> の中の選択肢の文字", "a8-l9-322-wrapping-label.html"],
+  ["ラベルと同じ文字の aria-label と重複する aria-labelledby", "a8-l9-322-duplicate-aria-label.html"],
+  ["欄自身や欄を含む要素を指す aria-labelledby", "a8-l9-322-labelledby-self-ancestor.html"],
+  ['aria-hidden="true" の中の擬似要素とラテン 1 語の合字', "a8-l9-322-pseudo-ignore.html"],
+  ["文字も数字も含まない記号だけの文字ノード", "a8-l9-322-symbol-only.html"],
+  ["見えない iframe しかないページ", "a8-l9-322-hidden-iframe.html"],
 ] as const) {
-  test(`3.2.2: ${name}があって中の文章を読めないページでは、不適合にしない`, async () => {
+  test(`3.2.2: ${name}は候補に数えず、不適合にする`, async () => {
+    const result = await checkInteraction({ url: fixture(file) });
+    const found = of(result, "#lang");
+    assert.deepEqual(found.map((f) => f.severity), ["fail"], JSON.stringify(found));
+    assert.equal(found[0]?.details?.noticeCandidates, 0);
+  });
+}
+
+for (const [name, file] of [
+  ["閉じた shadow root", "a8-l8-322-closed-shadow.html"],
+  ["見えている iframe", "a8-l8-322-iframe.html"],
+] as const) {
+  test(`3.2.2: ${name}があって中の文章を読めず、近くの候補もないページでは、不適合にしない`, async () => {
     const result = await checkInteraction({ url: fixture(file) });
     const found = of(result, "#lang");
     assert.deepEqual(found.map((f) => f.severity), ["review"]);

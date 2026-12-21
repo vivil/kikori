@@ -49,13 +49,14 @@ after(async () => {
   await new Promise((resolve) => server.close(resolve));
 });
 
-const BEHIND = ["2.1.1", "2.4.11", "2.4.12", "2.4.13", "2.4.3", "2.4.7", "3.2.1"];
+const BEHIND = ["2.1.1", "2.1.2", "2.4.11", "2.4.12", "2.4.13", "2.4.3", "2.4.7", "3.2.1"];
 
 // 1: 読み込んだときから開いているモーダルの中だけを巡ったときは、裏のページを見ていないと述べる。
 test("2.4.7 ほか: showModal() で開いたままのダイアログの中を巡ったら、裏のページは見ていないと補足し、閉じ込めとはしない", async () => {
   const result = await checkKeyboardFocus({ url: `${origin}/a2-focus-dialog-behind.html` });
   assert.deepEqual(of(result, "2.1.2"), []);
   assert.deepEqual(unexaminedIds(result), BEHIND);
+  assert.deepEqual(result.checked, []);
   for (const gap of result.unexamined ?? []) assert.match(gap.what, /#notice/);
   assert.ok(result.notes?.some((note) => note.includes("#notice") && note.includes("モーダル")), JSON.stringify(result.notes));
   // 裏のボタンには届いていない。届いていないものを、表示がないとは言わない。
@@ -68,6 +69,7 @@ test("2.4.7 ほか: aria-modal のダイアログを閉じるボタンで閉じ�
   assert.deepEqual(of(result, "2.1.2"), []);
   assert.deepEqual(sequenceOf(result), ["#mail", "#save", "#close"]);
   assert.deepEqual(unexaminedIds(result), BEHIND);
+  assert.deepEqual(result.checked, []);
   assert.ok(result.notes?.some((note) => note.includes("#settings")), JSON.stringify(result.notes));
 });
 

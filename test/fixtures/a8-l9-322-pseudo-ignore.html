@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>擬似要素の除外</title>
+<style>
+.hidden-icon::before { content: "選ぶとすぐに移ります"; }
+.ligature::before { content: "menu"; }
+.ligature::after { content: "language"; }
+</style>
+</head>
+<body>
+<header><a href="#">お店</a></header>
+<main>
+  <!-- aria-hidden="true" の中の ::before と、ラテン文字だけの 1 語 (アイコンフォントの合字) は数えない。 -->
+  <div aria-hidden="true"><span class="hidden-icon"></span></div>
+  <span class="ligature"></span>
+  <p><label for="lang">言語</label>
+    <select id="lang" onchange="location.href = 'good.html?lang=' + this.value"><option value="ja">日本語</option><option value="en">English</option></select></p>
+</main>
+</body>
+</html>

@@ -70,10 +70,10 @@ test("M-18: 一巡のあとに文書が替わったら、1 以上の tabindex �
   assert.ok(done.checked.includes("2.4.7"), JSON.stringify(done.checked));
 
   const cut = await checkKeyboardFocus({ url: fixture("a6-focus-replace-after.html"), maxSteps: 2 });
-  assert.ok(!cut.checked.includes("2.4.3"), JSON.stringify(cut.checked));
+  assert.deepEqual(cut.checked, []);
   const ids = (cut.unexamined ?? []).map((gap) => gap.id);
-  // 走査を途中で打ち切ったので、後ろの要素のフォーカス表示などは見ていない。その記録を捨てない。
-  assert.ok(ids.includes("2.4.7") && ids.includes("2.4.11"), JSON.stringify(cut.unexamined));
+  // 走査を途中で打ち切ったので、後ろの要素のフォーカス表示などは見ていない。その記録を捨てず、checked にも残さない。
+  assert.ok(ids.includes("2.1.2") && ids.includes("2.4.7") && ids.includes("2.4.11"), JSON.stringify(cut.unexamined));
 });
 
 test("M-20: reflow と keyboard_focus を使えない基盤では、ほかの検査が一部だけ見た達成基準に、見ていない範囲を書く", async () => {

@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>選ぶとページを移る欄</title>
+</head>
+<body>
+<header><a href="#">お店</a></header>
+<main>
+  <!-- 日本語 5 文字の短い予告は、知らせの候補に数える。 -->
+  <p><label for="lang">選ぶと移動</label>
+    <select id="lang" onchange="location.href = 'good.html?lang=' + this.value"><option value="ja">日本語</option><option value="en">English</option></select></p>
+</main>
+</body>
+</html>

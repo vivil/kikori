@@ -730,7 +730,7 @@ export async function checkInteraction(options: InteractionOptions): Promise<Che
       // role で作った部品は値を変えて試していないので、該当しないとは言わず、確かめていないままにする。
       if (report.customControls === 0 && report.shadowControls === 0 && !formsUnseen) inapplicable.push("3.2.2");
     } else {
-      const probed = await tryOut("入力欄", "form fields", () => probeInputs(page, hold, () => popups, formsUnseen));
+      const probed = await tryOut("入力欄", "form fields", () => probeInputs(page, hold, () => popups, closedRoots !== false));
       if (probed) {
         findings.push(...probed.findings);
         notes.push(...probed.notes);
@@ -2141,14 +2141,14 @@ function restoreFieldStates(): boolean {
 }
 
 /**
- * unseenText: iframe の中か閉じた shadow root の中に、たどれない文章があるかもしれない。そのときは、知らせの候補がないとは言えない。
+ * closedShadow: 閉じた shadow root の中にたどれない文章があるかもしれない。見えている iframe と合わせて、候補が 0 のときだけ不適合にせず要確認にする。
  */
-async function probeInputs(page: Page, hold: NavigationHold, popupCount: () => number, unseenText: boolean): Promise<{ findings: Finding[]; notes: string[]; complete: boolean }> {
+async function probeInputs(page: Page, hold: NavigationHold, popupCount: () => number, closedShadow: boolean): Promise<{ findings: Finding[]; notes: string[]; complete: boolean }> {
   const navigations: NavigationAttempt[] = hold.attempts;
   const findings: Finding[] = [];
   const notes: string[] = [];
-  const mark = (): Promise<{ targets: InputTarget[]; cut: number; untried: number }> =>
-    page.evaluate(({ max, unseen }) => {
+  const mark = (): Promise<{ targets: InputTarget[]; cut: number; untried: number; unseen: boolean }> =>
+    page.evaluate(({ max, hasClosedShadow }) => {
       const kikori = window.__kikori;
       const clean = (text: string | null | undefined): string => (text ?? "").replace(/\s+/g, " ").trim();
       /** aria-describedby と aria-description で欄に結び付いた説明。ラジオボタンなどは、まとめる fieldset や radiogroup の説明も含める。 */
@@ -2200,10 +2200,80 @@ async function probeInputs(page: Page, hold: NavigationHold, popupCount: () => n
       // 事前の知らせの候補になる文章を集める (達成方法 G13)。知らせは欄に結び付いていなくてもよく、欄の前の文章でもよい。
       // 言葉の意味は見ない。候補が 1 つもないときだけ、知らせがないと言える。
       // 文書の順に 1 回だけたどり、開いた shadow root の中も見る。部品の文字 (リンク、ボタン、メニューの項目、タブ、選択肢、欄の中身) は候補にしない。
-      // 画像の代替テキスト (alt と、svg や role="img" の aria-label)、::before と ::after の文字も、候補に入れる。
+      // 画像の代替テキスト、::before と ::after の文字、ラベルなどは、短い名前より長いものだけを候補に入れる。
       const SKIP = "script, style, template, noscript, input, select, textarea, option, optgroup, datalist";
       const NOT_NOTICE =
         "a[href], button, [role='link'], [role='button'], [role='menuitem'], [role='menuitemcheckbox'], [role='menuitemradio'], [role='tab'], [role='option']";
+      const LANDMARK = "main, header, footer, nav, aside, article, section, [role='main' i], [role='banner' i], [role='contentinfo' i], [role='region' i]";
+      const OTHER_FIELD =
+        "input:not([type='hidden']):not([type='submit']):not([type='button']):not([type='reset']):not([type='image']), select, textarea, [contenteditable='true'], [contenteditable=''], [contenteditable='plaintext-only'], [role='textbox'], [role='searchbox'], [role='combobox'], [role='listbox'], [role='spinbutton'], [role='slider'], [role='checkbox'], [role='radio'], [role='switch'], [role='menuitemcheckbox'], [role='menuitemradio']";
+      /**
+       * 短い名前 (「言語」「都道府県」「Department」「Display language」) より長い、知らせになりうる文章か。
+       * 句読点か括弧を含む、日本語・中国語・韓国語の文字を 5 文字以上含む、またはラテン文字で 3 語以上あるときに true。
+       */
+      const longerThanName = (text: string): boolean => {
+        if (!text) return false;
+        if (/[。、．，.,;；:：!?！？()（）\[\]［］【】「」『』]/.test(text)) return true;
+        if ((text.match(/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\u30FC\u3005]/gu) ?? []).length >= 5) return true;
+        if ((text.match(/\p{Script=Latin}+(?:['’]\p{Script=Latin}+)*/gu) ?? []).length >= 3) return true;
+        return false;
+      };
+      // shadow root の境界を越えて、中にあるかを確かめる。
+      const within = (outer: Element, inner: Element): boolean => {
+        for (let cur: Node | null = inner; cur; cur = cur instanceof ShadowRoot ? cur.host : cur.parentNode) if (cur === outer) return true;
+        return false;
+      };
+      /** 欄を包む <label> などから、欄自身と選択肢の文字を除いてテキストを取り出す。 */
+      const textWithoutField = (root: Element, field: Element): string => {
+        const parts: string[] = [];
+        const collect = (node: Node): void => {
+          if (node === field) return;
+          if (node.nodeType === Node.TEXT_NODE) {
+            const t = clean(node.textContent);
+            if (t) parts.push(t);
+            return;
+          }
+          if (node instanceof Element) {
+            if (node.matches(SKIP)) return;
+            for (const child of node.childNodes) collect(child);
+          }
+        };
+        collect(root);
+        return clean(parts.join(" "));
+      };
+      /** img / area / svg / role="img" の代替テキストのうち、短い名前より長いものを集める。 */
+      const imageTexts = (node: Element): string[] => {
+        const found: string[] = [];
+        const push = (raw: string | null | undefined): void => {
+          const t = clean(raw);
+          if (t && longerThanName(t) && !found.includes(t)) found.push(t);
+        };
+        if (node.matches("img, area")) {
+          push(node.getAttribute("alt"));
+          push(node.getAttribute("aria-label"));
+        }
+        if (node.matches("svg, [role='img']")) {
+          push(node.getAttribute("aria-label"));
+          const labelled = clean(
+            (node.getAttribute("aria-labelledby") ?? "")
+              .split(/\s+/)
+              .filter(Boolean)
+              .map((id) => {
+                const ref = kikori.byId(node, id);
+                return ref && ref !== node && !within(ref, node) ? clean(ref.textContent) : "";
+              })
+              .filter(Boolean)
+              .join(" "),
+          );
+          push(labelled);
+          if (node.tagName.toLowerCase() === "svg") {
+            for (const child of node.children) {
+              if (child.tagName.toLowerCase() === "title") push(child.textContent);
+            }
+          }
+        }
+        return found;
+      };
       const segments: { owner: Element; text: string }[] = [];
       const positions = new Map<Element, number>();
       const probed = new Set<Element>(Array.from(document.querySelectorAll("[data-kikori-probe]")));
@@ -2213,17 +2283,18 @@ async function probeInputs(page: Page, hold: NavigationHold, popupCount: () => n
         if (v === undefined) shown.set(el, (v = kikori.isVisible(el)));
         return v;
       };
-      const walk = (node: Node, excluded: boolean): void => {
+      const walk = (node: Node, excluded: boolean, ariaHidden: boolean): void => {
         if (node.nodeType === Node.TEXT_NODE) {
           const text = clean(node.textContent);
           // shadow root の直下の文字は、親の要素がない。ホストを持ち主とする。
           const parent = node.parentNode;
           const owner = node.parentElement ?? (parent instanceof ShadowRoot ? parent.host : null);
-          if (!excluded && text && owner && seen(owner)) segments.push({ owner, text });
+          // 文字も数字も含まない記号 (| や / などの区切り) は候補にしない。
+          if (!excluded && text && /[\p{L}\p{N}]/u.test(text) && owner && seen(owner)) segments.push({ owner, text });
           return;
         }
         if (!(node instanceof Element)) {
-          for (const child of node.childNodes) walk(child, excluded);
+          for (const child of node.childNodes) walk(child, excluded, ariaHidden);
           return;
         }
         if (probed.has(node)) positions.set(node, segments.length);
@@ -2231,44 +2302,42 @@ async function probeInputs(page: Page, hold: NavigationHold, popupCount: () => n
         // display: none の中には、見える文章がない。
         if (typeof node.checkVisibility === "function" && !node.checkVisibility() && getComputedStyle(node).display !== "contents") return;
         const skip = excluded || node.matches(NOT_NOTICE);
+        const hiddenAt = ariaHidden || node.getAttribute("aria-hidden") === "true";
         const visible = !skip && seen(node);
         // 画像の代替テキストは、画面の文字の代わりになる。ランドマーク (nav など) の aria-label は、領域の名前なので数えない。
         if (visible && node.matches("img, area, svg, [role='img']")) {
-          const label = clean(node.matches("img, area") ? node.getAttribute("alt") : node.getAttribute("aria-label"));
-          if (label) segments.push({ owner: node, text: label });
+          for (const text of imageTexts(node)) segments.push({ owner: node, text });
         }
         const pseudo = (which: "::before" | "::after"): void => {
-          if (!visible) return;
+          if (!visible || hiddenAt) return;
           const content = getComputedStyle(node, which).content;
           // 文字の並び ("…") だけを数える。counter() や url() は文章ではない。
           const quoted = /^"((?:[^"\\]|\\.)*)"$/.exec(content);
           const text = clean(quoted?.[1]?.replace(/\\(.)/g, "$1"));
-          if (text && /[\p{L}\p{N}]/u.test(text)) segments.push({ owner: node, text });
+          // アイコンフォントの合字 (menu、language など) を除くため、ラテン文字だけの 1 語は数えない。
+          if (text && /[\p{L}\p{N}]/u.test(text) && !/^\p{Script=Latin}+$/u.test(text) && longerThanName(text)) segments.push({ owner: node, text });
         };
         pseudo("::before");
-        if (node.shadowRoot) walk(node.shadowRoot, skip);
-        for (const child of node.childNodes) walk(child, skip);
+        if (node.shadowRoot) walk(node.shadowRoot, skip, hiddenAt);
+        for (const child of node.childNodes) walk(child, skip, hiddenAt);
         pseudo("::after");
       };
       const top = document.body ?? document.documentElement;
       // 入れ子の文書の中の欄は、その文書の順で見る。ここで集めるのは、いまの文書の欄だけ。
-      if (top) walk(top, false);
-      // shadow root の境界を越えて、中にあるかを確かめる。
-      const within = (outer: Element, inner: Element): boolean => {
-        for (let cur: Node | null = inner; cur; cur = cur instanceof ShadowRoot ? cur.host : cur.parentNode) if (cur === outer) return true;
-        return false;
-      };
+      if (top) walk(top, false, false);
+      // 3.2.2 の知らせになりうる読めない部分は、閉じた shadow root と、見えている iframe / frame だけ。見えない iframe しかないページは不適合にできる。
+      const unseen = hasClosedShadow || kikori.queryAll("iframe, frame").some((frame) => seen(frame));
       for (const target of targets) {
         const el = document.querySelector(`[data-kikori-probe="${target.mark}"]`);
         const at = el ? positions.get(el) : undefined;
         // 欄がたどった中になかった (描画されない祖先の中など) か、欄そのものが見えないときは、候補がないとは言えない。
-        // iframe や閉じた shadow root の中の文章はたどれないので、そういうページでも候補がないとは言えない。
-        if (!el || at === undefined || !seen(el) || unseen) {
+        // 読めない部分 (見えている iframe や閉じた shadow root) があるページでも、近くの文章は集めて nearbyText に添える。
+        if (!el || at === undefined || !seen(el)) {
           target.nearby = null;
           continue;
         }
         // 欄のラベルと、aria-labelledby が最初に指す要素は、欄の名前であって知らせではない。
-        // aria-labelledby の 2 つめ以降は、名前に足した説明のことがある (「言語」「選ぶとページが移ります」)。候補に入れる。
+        // aria-labelledby の 2 つめ以降は、名前に足した説明のことがある (「言語」「選ぶとページが移ります」)。短い名前より長いものだけを候補に入れる。
         const own: Element[] = [...(((el as HTMLInputElement).labels ?? []) as Iterable<Element>)];
         const extra: string[] = [];
         (el.getAttribute("aria-labelledby") ?? "")
@@ -2276,28 +2345,49 @@ async function probeInputs(page: Page, hold: NavigationHold, popupCount: () => n
           .filter(Boolean)
           .forEach((id, i) => {
             const ref = kikori.byId(el, id);
-            if (!ref) return;
-            if (i === 0 || own.length === 0) own.push(ref);
-            else extra.push(clean(ref.textContent));
+            // 欄自身や、欄を含む要素を指す参照は、候補に入れない。
+            if (!ref || ref === el || within(ref, el)) return;
+            if (i === 0 || own.length === 0) {
+              if (!own.includes(ref)) own.push(ref);
+            } else {
+              const t = textWithoutField(ref, el);
+              if (t && longerThanName(t) && !extra.includes(t)) extra.push(t);
+            }
           });
-        const isOwn = (owner: Element): boolean => own.some((each) => each === owner || each.contains(owner));
+        const isOwn = (owner: Element): boolean => own.some((each) => within(each, owner));
         const before = segments.slice(0, at).filter((each) => !isOwn(each.owner));
-        // 欄より後でも、同じ form か fieldset の中の文章は、欄と一緒に読まれる。shadow root の中の文章も含める。
-        // 欄を包む要素の 2 つ上までの中の文章も、欄のすぐそばにあるので含める (フォームの外の言語の切り替えなど)。
-        const box = el.parentElement?.parentElement ?? el.parentElement;
+        // 欄より後でも、同じ form や fieldset、role="group" / "radiogroup" の中の文章は、欄と一緒に読まれる。
+        // それに加えて、欄から上へ 3 段までの祖先のうち、body、html、ランドマークや区分けの要素、ほかの入力欄を含む祖先の手前で止めた範囲も含める。
+        let box: Element | null = null;
+        for (let cur = el.parentElement, depth = 0; cur && depth < 3; cur = cur.parentElement, depth++) {
+          if (cur === document.body || cur === document.documentElement) break;
+          if (cur.matches(LANDMARK)) break;
+          if (kikori.queryAll(OTHER_FIELD, cur).some((other) => other !== el && !within(other, el) && !within(el, other))) break;
+          box = cur;
+        }
         const groups: Element[] = [el.closest("fieldset"), el.closest("form"), (el as HTMLInputElement).form, el.closest("[role='group'], [role='radiogroup']"), box].filter(
           (each): each is Element => each != null && each !== document.body && each !== document.documentElement,
         );
         const after = segments.slice(at).filter((each) => groups.some((group) => within(group, each.owner)) && !isOwn(each.owner));
-        // 選択欄の、値が空の最初の選択肢 (「選ぶとページが移ります」) は、入力欄の placeholder と同じく、知らせの候補にする。
+        // 選択欄の、値が空の最初の選択肢 (value 属性がない <option disabled selected> を含む) は、短い名前より長いときだけ知らせの候補にする。
         const first = el instanceof HTMLSelectElement ? el.options[0] : undefined;
-        const prompt = first && first.value === "" ? first.text : "";
-        const title = clean([el.getAttribute("title"), el.getAttribute("placeholder"), prompt, ...extra].filter(Boolean).join(" "));
-        // 欄自身のラベルは、ふつうは欄の名前で、知らせではない。ただし、ラベルに知らせを書くこともある
-        // (「表示する言語 (選ぶと、すぐにそのページへ移ります)」「Country reloads page」)。言葉の意味は見ず、
-        // 短い名前 (「国」「表示する言語」「Country」「Sort by」) より長いとき (句読点か括弧を含むか、10 文字以上か、3 語以上) は、候補に数える。
-        const ownText = clean([...own.map((each) => each.textContent ?? ""), el.getAttribute("aria-label") ?? ""].join(" "));
-        const labelNotice = /[。、．，.,;；:：!?！？()（）「」『』]/.test(ownText) || ownText.length >= 10 || ownText.split(" ").length >= 3 ? ownText : "";
+        const isPromptOption = first !== undefined && (first.value === "" || (!first.hasAttribute("value") && first.disabled && (first.defaultSelected || first.selected)));
+        const promptRaw = isPromptOption ? clean(first.text) : "";
+        const prompt = longerThanName(promptRaw) ? promptRaw : "";
+        const attrTexts = [el.getAttribute("title"), el.getAttribute("placeholder")].map(clean).filter((t) => /[\p{L}\p{N}]/u.test(t));
+        const title = clean([...attrTexts, ...(prompt ? [prompt] : []), ...extra].join(" "));
+        // 欄自身のラベルは、ふつうは欄の名前で、知らせではない。ただし、ラベルに知らせを書くこともある。
+        // <label> が欄を包むときは欄の中の文字 (選択肢) を含めず、aria-label がラベルと同じ文字なら二重に数えない。
+        const labelParts: string[] = [];
+        for (const each of own) {
+          const t = textWithoutField(each, el);
+          if (t && !labelParts.includes(t)) labelParts.push(t);
+        }
+        const labelText = clean(labelParts.join(" "));
+        const ariaLabel = clean(el.getAttribute("aria-label"));
+        const labelCandidates = [labelText];
+        if (ariaLabel && ariaLabel.toLowerCase() !== labelText.toLowerCase()) labelCandidates.push(ariaLabel);
+        const labelNotice = clean(labelCandidates.filter(longerThanName).join(" "));
         const texts = [...before.map((each) => each.text), ...(labelNotice ? [labelNotice] : []), ...(title ? [title] : []), ...after.map((each) => each.text)];
         const joined = texts.join(" ");
         // 結果に添えるのは、欄にいちばん近い前の文章を中心にした 200 文字まで。
@@ -2311,9 +2401,9 @@ async function probeInputs(page: Page, hold: NavigationHold, popupCount: () => n
       const untried = Array.from(document.querySelectorAll(CUSTOM)).filter(
         (el) => !el.matches("input, select, textarea, [aria-disabled='true']") && el.parentElement?.closest("[contenteditable='true'], [contenteditable='']") == null && kikori.isVisible(el),
       ).length;
-      return { targets, cut, untried };
-    }, { max: MAX_INPUT_TARGETS, unseen: unseenText });
-  const { targets, cut, untried } = await mark();
+      return { targets, cut, untried, unseen };
+    }, { max: MAX_INPUT_TARGETS, hasClosedShadow: closedShadow });
+  const { targets, cut, untried, unseen } = await mark();
   // 新しいウィンドウを開いたときに処理していたイベントを記録する。欄の処理の中で開いたのかを見分けるため。
   await page.evaluate(watchWindowOpen);
   /** 上限で試さなかった欄や、値を変えて試さない部品が残るときは、確かめたことにしない。 */
@@ -2505,14 +2595,14 @@ async function probeInputs(page: Page, hold: NavigationHold, popupCount: () => n
               details: { text: target.info.text, description: target.described, ...(onValue ? { movedTo: onValue } : {}) },
             }
           : target.nearby === null
-            ? // 欄が見えない (閉じたパネルの中など) か、たどれない文章が残るので、知らせの候補がないとは言えない。
+            ? // 欄が見えない (閉じたパネルの中など) ので、知らせの候補がないとは言えない。
               {
                 sc: SC.onInput,
                 severity: "review",
                 selector: target.info.selector,
                 message: tr(
-                  `値を変えただけで、${whatJa}。この欄に結び付いた説明 (aria-describedby など) には、変化を事前に知らせる文章が見つかりませんでした。欄が見えないか、iframe や閉じた shadow root の中の文章を見ていないので、ほかに知らせがないかは確かめていません。欄の近くで、値を変えると何が起きるかを事前に知らせているか確認してください (達成方法 G13)。知らせていなければ、送信ボタンを押したときに実行するか、変化が起きることを事前に知らせてください。`,
-                  `Merely changing the value ${whatEn}. kikori found no advance notice tied to the field (such as aria-describedby). The field is not visible, or text inside iframes or closed shadow roots was not looked at, so whether any other notice exists was not checked. Check whether text near the field tells users beforehand what changing the value does (technique G13). If there is no such notice, run this when a submit button is pressed, or tell users beforehand that the change will happen.`,
+                  `値を変えただけで、${whatJa}。この欄に結び付いた説明 (aria-describedby など) には、変化を事前に知らせる文章が見つかりませんでした。欄が見えないため、ほかに知らせがないかは確かめていません。欄の近くで、値を変えると何が起きるかを事前に知らせているか確認してください (達成方法 G13)。知らせていなければ、送信ボタンを押したときに実行するか、変化が起きることを事前に知らせてください。`,
+                  `Merely changing the value ${whatEn}. kikori found no advance notice tied to the field (such as aria-describedby). The field is not visible, so whether any other notice exists was not checked. Check whether text near the field tells users beforehand what changing the value does (technique G13). If there is no such notice, run this when a submit button is pressed, or tell users beforehand that the change will happen.`,
                 ),
                 details: { text: target.info.text, ...(onValue ? { movedTo: onValue } : {}) },
               }
@@ -2528,6 +2618,18 @@ async function probeInputs(page: Page, hold: NavigationHold, popupCount: () => n
                   `Merely changing the value ${whatEn}. kikori found no advance notice tied to the field (such as aria-describedby). If text before the field, or elsewhere near it, tells users beforehand what changing the value does, this conforms (technique G13). Check the text near the field (nearbyText). If there is no such notice, run this when a submit button is pressed, or tell users beforehand that the change will happen.`,
                 ),
                 details: { text: target.info.text, ...(target.nearby ? { nearbyText: target.nearby } : {}), ...(onValue ? { movedTo: onValue } : {}) },
+              }
+          : unseen
+            ? // 見える文書の中には候補が 1 つもないが、見えている iframe や閉じた shadow root の中の文章は読めないので、不適合とは言い切らない。
+              {
+                sc: SC.onInput,
+                severity: "review",
+                selector: target.info.selector,
+                message: tr(
+                  `値を変えただけで、${whatJa}。この欄に結び付いた説明 (aria-describedby など) にも、欄の近くにも、変化を事前に知らせる文章は見つかりませんでした。ただし、見えている iframe や閉じた shadow root の中の文章は読んでいないため、ほかに知らせがないかは確かめていません。欄の近くで、値を変えると何が起きるかを事前に知らせているか確認してください (達成方法 G13)。知らせていなければ、送信ボタンを押したときに実行するか、変化が起きることを事前に知らせてください。`,
+                  `Merely changing the value ${whatEn}. kikori found no advance notice tied to the field (such as aria-describedby) or near it. However, text inside visible iframes or closed shadow roots was not read, so whether any other notice exists was not checked. Check whether text near the field tells users beforehand what changing the value does (technique G13). If there is no such notice, run this when a submit button is pressed, or tell users beforehand that the change will happen.`,
+                ),
+                details: { text: target.info.text, ...(onValue ? { movedTo: onValue } : {}) },
               }
             : // 欄の前にも、同じ form や fieldset の中にも、欄の title にも、知らせになりうる文章が 1 つもない。
               // リンク、ボタン、メニューの項目、タブ、選択肢の文字と、欄自身の短いラベルは、知らせとして数えていない。

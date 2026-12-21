@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Duplicate aria-label</title>
+</head>
+<body>
+<header><a href="#">Shop</a></header>
+<main>
+  <!-- aria-label がラベルと同じ文字なら二重に数えない。aria-labelledby が同じ label を指しても二重に数えない。 -->
+  <p><label id="lbl" for="lang">Display language</label>
+    <select id="lang" aria-label="Display language" aria-labelledby="lbl" onchange="location.href = 'good.html?l=' + this.value">
+      <option value="en">English</option>
+      <option value="ja">Japanese</option>
+    </select></p>
+</main>
+</body>
+</html>

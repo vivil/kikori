@@ -46,9 +46,21 @@ test("L-focus-modal-limit: モーダルを閉じた回数が上限に達した�
   assert.ok(result.notes?.some((note) => note.includes("上限 (3 回)") && note.includes("#answer-4")), JSON.stringify(result.notes));
   // 裏のページの要素には届いていないので、届いていない要素の達成基準を確かめたことにしない。
   const gaps = (result.unexamined ?? []).map((gap) => gap.id);
-  for (const id of ["2.1.1", "2.4.3", "2.4.7", "2.4.11", "3.2.1"]) assert.ok(gaps.includes(id), JSON.stringify(result.unexamined));
+  for (const id of ["2.1.1", "2.1.2", "2.4.3", "2.4.7", "2.4.11", "2.4.12", "2.4.13", "3.2.1"]) assert.ok(gaps.includes(id), JSON.stringify(result.unexamined));
+  assert.deepEqual(result.checked, []);
   // 閉じ込めの指摘は出さない。
   assert.deepEqual(brief(result.findings).filter((f) => f.startsWith("2.1.2")), []);
+});
+
+test("L-focus-zero-removed: 先頭の要素が連続で消えて 1 件も調べられないまま止まったときも、確かめたことにしない", async () => {
+  const result = await checkKeyboardFocus({ url: fixture("a8-l9-focus-zero-removed.html") });
+  assert.equal(result.data?.completedCycle, false);
+  assert.equal(result.data?.focusableCount, 0);
+  assert.deepEqual(result.checked, []);
+  assert.deepEqual(
+    (result.unexamined ?? []).map((gap) => gap.id).sort(),
+    ["2.1.1", "2.1.2", "2.4.11", "2.4.12", "2.4.13", "2.4.3", "2.4.7", "3.2.1"],
+  );
 });
 
 test("L-focus-popup: 前へ進む走査の外 (Shift+Tab で戻る間) に開いたウィンドウも、要確認として報告する", async () => {
@@ -252,24 +264,150 @@ test("L-net-history-back: 戻る先の見えない history.back() を、about:bl
 });
 
 test("L-net-risky-names: 押さない部品の名前を 1 つの一覧にそろえ、取り消し、解除、投稿、確定、登録、フォローを含める", () => {
-  for (const name of ["キャンセル", "予約を取り消す", "取消", "通知を解除", "投稿する", "Post", "Confirm", "確定", "会員登録", "Cancel subscription", "Publish", "公開する"]) {
+  for (const name of [
+    "キャンセル",
+    "予約を取り消す",
+    "取消",
+    "通知を解除",
+    "投稿する",
+    "Post",
+    "Confirm",
+    "確定",
+    "承認",
+    "会員登録",
+    "Cancel subscription",
+    "Publish",
+    "Approve",
+    "公開する",
+    "公開 →",
+    "登録 !",
+    "保存 >",
+    "変更を保存 (Ctrl+S)",
+    "記事を公開",
+    "記事を公開 →",
+    "記事を投稿",
+    "会員を登録 (無料)",
+    "消します",
+    "買います",
+    "払います",
+    "送ります",
+    "Log-out",
+    "Log-off",
+    "Sign-out",
+    "Sign-off",
+    "Sign-up",
+    "Opt-out",
+  ]) {
     assert.ok(RISKY_ACTION_NAME.test(name), name);
   }
   for (const name of ["Follow", "フォロー", "いいね", "Subscribe"]) assert.ok(STATE_TOGGLE_NAME.test(name), name);
-  // 開いて確かめたい部品と、ふつうのリンクの名前は巻き込まない。語の途中 (Spin、Starter) にも当てない。
-  for (const name of ["登録情報", "非公開", "公開日", "Border style", "Details", "Posts", "Read more"]) assert.ok(!RISKY_ACTION_NAME.test(name), name);
+  // 開いて確かめたい部品と、ふつうのリンクの名前は巻き込まない。語の途中 (Spin、Starter) や見送る、公開 (日付) にも当てない。
+  for (const name of ["登録情報", "非公開", "公開日", "公開 (2025年1月)", "登録 > 手続きの流れ", "見送る理由", "見送ります", "Catalog output", "Blog outdoor", "Border style", "Details", "Posts", "Read more"]) {
+    assert.ok(!RISKY_ACTION_NAME.test(name), name);
+  }
   for (const name of ["Spin", "Starter kit", "Pinned posts"]) assert.ok(!STATE_TOGGLE_NAME.test(name), name);
 });
 
 test("L-net-risky-link-names: リンクは、それをする言い方だけを拾い、開いて確かめたいリンクは開く", () => {
-  for (const name of ["キャンセル", "予約を取り消す", "取消", "通知を解除", "投稿する", "公開する", "保存", "Log out", "Delete account", "Checkout"]) assert.ok(RISKY_LINK_NAME.test(name), name);
-  for (const name of ["投稿一覧", "最新の投稿", "確定申告について", "Latest post", "Register for the conference", "Save 20%", "How to confirm your booking", "公開日", "登録情報"]) {
+  for (const name of [
+    "キャンセル",
+    "予約を取り消す",
+    "取消",
+    "通知を解除",
+    "投稿する",
+    "公開する",
+    "保存",
+    "公開 →",
+    "登録 !",
+    "保存！",
+    "公開する →",
+    "公開する ↗",
+    "保存 ⇒",
+    "変更を保存 (Ctrl+S)",
+    "変更を保存（Ctrl+S）",
+    "変更を保存 [Ctrl+S]",
+    "変更を保存［任意］",
+    "変更を保存【確定】",
+    "下書きを破棄",
+    "申請を取り下げ",
+    "Log out",
+    "Sign-out",
+    "Delete account",
+    "Checkout",
+  ]) {
+    assert.ok(RISKY_LINK_NAME.test(name), name);
+  }
+  for (const name of [
+    "投稿一覧",
+    "最新の投稿",
+    "確定申告について",
+    "Latest post",
+    "Register for the conference",
+    "Save 20%",
+    "How to confirm your booking",
+    "公開日",
+    "登録情報",
+    "公開 (2025年1月)",
+    "登録 > 手続きの流れ",
+    "公開する → 詳しくはこちら",
+    "変更を保存 (a) (b)",
+    "今すぐ買う",
+    "消す",
+    "消します",
+    "払う",
+    "メールを送る",
+    "記事を公開",
+    "記事を投稿",
+    "会員を登録",
+    "承認",
+    "Publish",
+    "Approve",
+    "フォロー",
+    "いいね",
+    "Like",
+    "Star",
+    "Display settings",
+    "Replay",
+    "Sendai",
+    "Descending",
+    "Buyer's guide",
+    "Catalog output",
+    "Blog outdoor",
+    "見送る理由",
+    "Sign up",
+  ]) {
     assert.ok(!RISKY_LINK_NAME.test(name), name);
   }
-  // 英語の語は語の切れ目で数える。言い方のあとの記号や括弧はあってもよい。和語の言い方と、状態を変えるトグルも拾う。
-  for (const name of ["公開する →", "変更を保存 (Ctrl+S)", "今すぐ買う", "消す", "下書きを破棄", "メールを送る", "Publish", "フォロー", "Sign-out"]) assert.ok(RISKY_LINK_NAME.test(name), name);
-  for (const name of ["Display settings", "Replay", "Sendai", "Descending", "Buyer's guide", "Catalog output", "Blog outdoor", "見送る理由", "Sign up"]) assert.ok(!RISKY_LINK_NAME.test(name), name);
-  for (const name of ["見送る理由"]) assert.ok(!RISKY_ACTION_NAME.test(name), name);
+});
+
+test("L-net-caution-narrow: list_site_urls の caution に RISKY_LINK_NAME やトグル名を巻き込まず、先のページまでたどる", async () => {
+  const page = (body: string): string => `<!doctype html><html lang="ja"><head><meta charset="utf-8"><title>t</title></head><body>${body}</body></html>`;
+  const server = createServer((req, res) => {
+    const pathname = new URL(req.url ?? "/", "http://x").pathname;
+    const body =
+      pathname === "/"
+        ? '<a href="/follow-guide">フォロー</a> <a href="/orders">注文履歴</a> <a href="/logout">ログアウト</a>'
+        : pathname === "/follow-guide"
+          ? '<a href="/follow-detail">詳しい案内</a>'
+          : pathname === "/orders"
+            ? '<a href="/order-detail">注文の見方</a>'
+            : "<p>leaf</p>";
+    res.writeHead(200, { "content-type": "text/html; charset=utf-8" }).end(page(body));
+  });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  try {
+    const origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+    const result = await listSiteUrls({ url: `${origin}/`, sources: ["links"], depth: 2 });
+    const byPath = new Map((result.urls ?? []).map((each) => [new URL(each.url).pathname, each]));
+    assert.equal(byPath.get("/follow-guide")?.caution, undefined);
+    assert.equal(byPath.get("/orders")?.caution, undefined);
+    assert.equal(byPath.get("/logout")?.caution, true);
+    // フォローや注文履歴に caution が付かないので、その先のページまでたどれる。
+    assert.ok(byPath.has("/follow-detail"), JSON.stringify([...byPath.keys()]));
+    assert.ok(byPath.has("/order-detail"), JSON.stringify([...byPath.keys()]));
+  } finally {
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  }
 });
 
 test("L-net-sitemap-cut: 上限ちょうどのページの loc のあとに、読まない拡張の loc だけが残っても、打ち切りにしない", () => {

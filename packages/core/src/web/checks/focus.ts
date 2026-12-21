@@ -181,13 +181,14 @@ export async function checkKeyboardFocus(options: FocusOptions): Promise<CheckRe
      */
     const cutShort = (checked: string[], gaps: Unexamined[] = []): CheckResult => {
       reportMoves();
+      const gapIds = new Set(gaps.map((gap) => gap.id));
       return {
         check: "keyboard_focus",
         url: options.url,
         viewport,
         summary: summarize(findings),
         findings,
-        checked,
+        checked: checked.filter((id) => !gapIds.has(id)),
         ...(gaps.length > 0 ? { unexamined: gaps } : {}),
         data: {
           completedCycle: false,
@@ -586,9 +587,10 @@ export async function checkKeyboardFocus(options: FocusOptions): Promise<CheckRe
         notes.push(tr(`Tab キーを ${maxSteps} 回押してもフォーカスが一巡しなかったため、途中で打ち切りました。maxSteps を増やすと続きを検査できます。`, `Focus did not complete a cycle within ${maxSteps} Tab presses, so the check was cut short. Raise maxSteps to continue.`));
       }
       // 一巡しなかったときは、最後に調べた要素より後の要素を見ていない。達成基準の補足に残す。
+      const UNEXAMINED_BY_WALK = ["2.1.1", "2.1.2", "2.4.3", "2.4.7", "2.4.11", "2.4.12", "2.4.13", "3.2.1"] as const;
       const gaps: Unexamined[] = [];
       // 開いたままのモーダルの中だけを巡ったときは、その裏のページの要素に Tab キーで届いていない。
-      // 裏のページのフォーカス表示、隠れ、順序、キーボードでの操作、フォーカスを受けたときの状況の変化は、どれも調べていない。モーダルを閉じたあとの状態は、別に確かめる必要がある。
+      // 裏のページのフォーカス表示、隠れ、順序、キーボードでの操作、閉じ込め、フォーカスを受けたときの状況の変化は、どれも調べていない。モーダルを閉じたあとの状態は、別に確かめる必要がある。
       const behind = contextChanged ? null : await page.evaluate(modalBehind, indexes.slice()).catch(() => null);
       if (behind) {
         const what = tr(
@@ -596,15 +598,22 @@ export async function checkKeyboardFocus(options: FocusOptions): Promise<CheckRe
           `Tab moved only inside the open modal dialog (${behind}), so the elements of the page behind it were not checked. Check the page with the dialog closed separately.`,
         );
         notes.push(what);
-        for (const id of ["2.1.1", "2.4.3", "2.4.7", "2.4.11", "2.4.12", "2.4.13", "3.2.1"]) gaps.push({ id, feature: "keyboard_focus", what });
-      } else if (!completed && !contextChanged && !inModal && sequence.length > 0) {
-        const after = sequence.at(-1)!.selector;
+        for (const id of UNEXAMINED_BY_WALK) gaps.push({ id, feature: "keyboard_focus", what });
+      } else if (!completed && !contextChanged && !inModal && (sequence.length > 0 || exhausted || stopped)) {
+        const after = sequence.at(-1)?.selector;
         const base = exhausted
-          ? tr(
-              `Tab キーでの走査を ${maxSteps} 回で打ち切ったため、${after} より後の要素は調べていません。maxSteps を増やすと調べます。`,
-              `The walk with the Tab key stopped after ${maxSteps} presses, so elements after ${after} were not checked. Raise maxSteps to check them.`,
-            )
-          : tr(`Tab キーでの走査が途中で止まったため、${after} より後の要素は調べていません。`, `The walk with the Tab key stopped early, so elements after ${after} were not checked.`);
+          ? after
+            ? tr(
+                `Tab キーでの走査を ${maxSteps} 回で打ち切ったため、${after} より後の要素は調べていません。maxSteps を増やすと調べます。`,
+                `The walk with the Tab key stopped after ${maxSteps} presses, so elements after ${after} were not checked. Raise maxSteps to check them.`,
+              )
+            : tr(
+                `Tab キーでの走査を ${maxSteps} 回で打ち切ったため、残りの要素は調べていません。maxSteps を増やすと調べます。`,
+                `The walk with the Tab key stopped after ${maxSteps} presses, so the remaining elements were not checked. Raise maxSteps to check them.`,
+              )
+          : after
+            ? tr(`Tab キーでの走査が途中で止まったため、${after} より後の要素は調べていません。`, `The walk with the Tab key stopped early, so elements after ${after} were not checked.`)
+            : tr("Tab キーでの走査が途中で止まったため、残りの要素は調べていません。", "The walk with the Tab key stopped early, so the remaining elements were not checked.");
         // 走査を読み込んだときのフォーカスの位置から始めたときは、文書の先頭からその要素までにも、届いていない要素が残りうる。
         const what = initialFocus
           ? `${base}${tr(
@@ -612,9 +621,9 @@ export async function checkKeyboardFocus(options: FocusOptions): Promise<CheckRe
               ` The walk started from ${initialFocus}, which had focus at load, so the elements from the top of the document up to ${initialFocus} that it had not reached were not checked either.`,
             )}`
           : base;
-        // 届いていない要素は、フォーカス表示と隠れ (2.4.7、2.4.11、2.4.12、2.4.13) のほか、順序の飛び (2.4.3) と、
-        // フォーカスを受けてすぐ手放すか (2.1.1)、フォーカスを受けたときに状況が変わるか (3.2.1) も調べていない。モーダルの裏の要素と同じ達成基準を挙げる。
-        for (const id of ["2.1.1", "2.4.3", "2.4.7", "2.4.11", "2.4.12", "2.4.13", "3.2.1"]) gaps.push({ id, feature: "keyboard_focus", what });
+        // 届いていない要素は、フォーカス表示と隠れ (2.4.7、2.4.11、2.4.12、2.4.13) のほか、順序の飛び (2.4.3)、
+        // キーボードでの操作と閉じ込め (2.1.1、2.1.2)、フォーカスを受けたときに状況が変わるか (3.2.1) も調べていない。モーダルの裏の要素と同じ達成基準を挙げる。
+        for (const id of UNEXAMINED_BY_WALK) gaps.push({ id, feature: "keyboard_focus", what });
       }
       if (sequence.length === 0 && dropped.size === 0) {
         notes.push(tr("Tab キーでフォーカスできる要素が見つかりませんでした。", "No element could be focused with the Tab key."));
@@ -658,6 +667,7 @@ export async function checkKeyboardFocus(options: FocusOptions): Promise<CheckRe
           ),
         );
       }
+      let backwardCut = false;
       if (completed) {
         try {
           // 前へ進んだときに報告した要素は、重ねて報告しない。上限は、戻る向きの指摘だけで、不適合と要確認を別々に数える。
@@ -668,6 +678,7 @@ export async function checkKeyboardFocus(options: FocusOptions): Promise<CheckRe
           // 上に固定した要素があって戻る向きを調べるときだけ、文書の外に出るまで Tab キーを押し進める。要素はもう調べてあるので、調べ直さない。
           const atRest = !endedOnRevisit || !(await hasPinnedOnTop(page)) || (await tabOutOfDocument(page, wrapPresses + 2));
           if (!atRest) {
+            backwardCut = true;
             notes.push(
               tr(
                 "2.4.11: 一巡を終えたあと、Tab キーでフォーカスを文書の外へ出せなかったため、Shift+Tab で戻りながら、上に固定した要素に隠れる要素を探す検査は行っていません。",
@@ -677,6 +688,7 @@ export async function checkKeyboardFocus(options: FocusOptions): Promise<CheckRe
           }
           const backward = atRest ? await walkBackward(page, Math.min(sequence.length, MAX_BACKWARD_STEPS)) : { walked: false, hidden: [] };
           if (backward.walked && sequence.length > MAX_BACKWARD_STEPS) {
+            backwardCut = true;
             notes.push(
               tr(
                 `2.4.11: Shift+Tab で戻りながら隠れを調べたのは、最後の ${MAX_BACKWARD_STEPS} 個の要素だけです。残りの ${sequence.length - MAX_BACKWARD_STEPS} 個は、戻る向きでは調べていません。`,
@@ -714,6 +726,7 @@ export async function checkKeyboardFocus(options: FocusOptions): Promise<CheckRe
           }
         } catch (error) {
           await becauseMoved(error);
+          backwardCut = true;
           notes.push(tr("Shift+Tab で戻る間にページが別の文書へ移ったため、戻る向きでの隠れは調べていません。", "The page moved to another document while focus was moved back with Shift+Tab, so hiding in that direction was not checked."));
         }
       }
@@ -753,7 +766,7 @@ export async function checkKeyboardFocus(options: FocusOptions): Promise<CheckRe
           ),
         );
         // 1 以上の tabindex (2.4.3 の順序の飛び) は、ここで集める情報から調べる。集められなかったので、2.4.3 は確かめたことにしない。
-        return cutShort(["2.1.2", "2.4.7", "2.4.11", "2.4.12", "2.4.13", "3.2.1"], gaps);
+        return cutShort(["2.1.2", "2.4.7", ...(backwardCut ? [] : ["2.4.11"]), "2.4.12", "2.4.13", "3.2.1"], gaps);
       }
       if (report.positiveTabindex.length > MAX_REPORTED) notes.push(cutNote("2.4.3", ["tabindex に 1 以上の値を持つ要素", "elements with a tabindex of 1 or more"], report.positiveTabindex.length));
       for (const info of report.positiveTabindex.slice(0, MAX_REPORTED)) {
@@ -869,13 +882,16 @@ export async function checkKeyboardFocus(options: FocusOptions): Promise<CheckRe
       notes.push(...coverage.notes);
 
       reportMoves();
+      const gapIds = new Set(gaps.map((gap) => gap.id));
+      const clicksComplete = clicks !== null && !clicks.truncated;
+      const checked = [...(coverage.keyboardChecked && clicksComplete ? ["2.1.1"] : []), "2.1.2", "2.4.3", "2.4.7", ...(backwardCut ? [] : ["2.4.11"]), "2.4.12", "2.4.13", "3.2.1"].filter((id) => !gapIds.has(id));
       return {
         check: "keyboard_focus",
         url: options.url,
         viewport,
         summary: summarize(findings),
         findings,
-        checked: [...(coverage.keyboardChecked ? ["2.1.1"] : []), "2.1.2", "2.4.3", "2.4.7", "2.4.11", "2.4.12", "2.4.13", "3.2.1"],
+        checked,
         ...(gaps.length > 0 ? { unexamined: gaps } : {}),
         data: {
           completedCycle: completed,

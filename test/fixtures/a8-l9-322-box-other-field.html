@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>選ぶとページを移る欄</title>
+</head>
+<body>
+<main>
+  <!-- 2 段上の祖先がほかの入力欄を含むので、その手前で止まり、外の文章は数えない。 -->
+  <div class="outer">
+    <div class="row">
+      <label for="lang">言語</label>
+      <select id="lang" onchange="location.href = 'good.html?lang=' + this.value"><option value="ja">日本語</option><option value="en">English</option></select>
+    </div>
+    <div class="other">
+      <label for="q">検索</label>
+      <input id="q" type="text">
+    </div>
+    <p>選ぶとすぐに移ります。</p>
+  </div>
+</main>
+</body>
+</html>
