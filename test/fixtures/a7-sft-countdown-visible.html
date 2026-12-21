@@ -1,0 +1,11 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Countdown</title></head>
+<body>
+<h1>Checkout</h1>
+<p id="left">Seats are held for you: 600 seconds left.</p>
+<script>
+  // The hold counts down from load. Its text changes, so it is a notice even though it was visible from the start.
+  let n = 600;
+  setInterval(() => { n -= 1; document.getElementById("left").textContent = `Seats are held for you: ${n} seconds left.`; }, 1000);
+</script>
+</body></html>

@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
-import { createServer, type Server } from "node:http";
+import type { Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { after, before, test } from "node:test";
 import { auditPage, type AuditResult } from "../packages/core/src/web/checks/audit.js";
 import { checkAxe, readAxeResults } from "../packages/core/src/web/checks/axe.js";
 import { checkInteraction } from "../packages/core/src/web/checks/interaction.js";
 import { configure, getSettings } from "../src/config.js";
+import { startFixtureServer } from "./helpers/fixture-server.js";
 
 // ポップアップやページの移動は、http で配信したページで試す。file: のページとは、要求の流れ方が違うため。
 const fixtures = new URL("../../test/fixtures/", import.meta.url);
@@ -15,19 +15,7 @@ let server: Server;
 let base: string;
 
 before(async () => {
-  server = createServer((req, res) => {
-    const name = (req.url ?? "/").split("?")[0]!.replace(/^\//, "");
-    readFile(new URL(name, fixtures))
-      .then((body) => {
-        res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
-        res.end(body);
-      })
-      .catch(() => {
-        res.writeHead(404);
-        res.end();
-      });
-  });
-  await new Promise<void>((resolve) => server.listen(0, resolve));
+  ({ server } = await startFixtureServer(fixtures));
   const { port } = server.address() as AddressInfo;
   base = `http://127.0.0.1:${port}/`;
   configure({ ...original, lang: "ja", allowedHosts: [`127.0.0.1:${port}`] });
@@ -219,8 +207,9 @@ test("axe のルールのタグがすでに指している達成基準には、m
   assert.deepEqual(read(["wcag221", "wcag224", "wcag325"]), ["2.2.1 fail axe", "2.2.4 fail axe", "3.2.5 fail axe"]);
 });
 
-test("20 時間を超える meta refresh は、2.2.1 の不適合にせず、2.2.4 と 3.2.5 に 1 件ずつ報告する", async () => {
-  assert.deepEqual(await refreshFindings("meta-refresh-over-20-hours.html"), ["2.2.4 fail", "3.2.5 fail"]);
+test("20 時間を超える meta refresh は、2.2.1 の不適合にせず、2.2.4 と 3.2.5 に 1 件ずつ要確認として報告する", async () => {
+  // 止める手段がページにあれば失敗にあたらない (3.2.5 の本文、F40 と F41)。kikori は確かめられないので、20 時間以下の場合と同じく要確認にする。
+  assert.deepEqual(await refreshFindings("meta-refresh-over-20-hours.html"), ["2.2.4 review", "3.2.5 review"]);
 });
 
 test("0 秒の meta refresh と、meta refresh のないページには、2.2.1、2.2.4、3.2.5 の指摘を出さない", async () => {

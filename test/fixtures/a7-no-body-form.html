@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>Form without body</title>
+</head>
+<body>
+<h1>お問い合わせ</h1>
+<form action="/send" method="post">
+  <label for="mail">メールアドレス</label>
+  <input id="mail" name="mail" type="email" required>
+  <button type="submit">送信</button>
+</form>
+<script>
+  // 読み込みのあと、body の中身を html の直下へ移して、body を消す。body のない文書になる。
+  const body = document.body;
+  document.documentElement.append(...body.childNodes);
+  body.remove();
+</script>
+</body>
+</html>

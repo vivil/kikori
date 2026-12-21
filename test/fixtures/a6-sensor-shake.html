@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>Shake to undo</title>
+</head>
+<body>
+<h1>メモ</h1>
+<p id="memo">端末を振ると、最後の入力を取り消します。</p>
+<script>
+  // devicemotion ではなく、Generic Sensor API で揺れを読む。
+  try {
+    const sensor = new Accelerometer({ frequency: 30 });
+    sensor.addEventListener("reading", () => {
+      if (Math.abs(sensor.x) > 15) document.getElementById("memo").textContent = "取り消しました。";
+    });
+    sensor.start();
+  } catch (error) {
+    document.getElementById("memo").dataset.error = String(error);
+  }
+</script>
+</body>
+</html>

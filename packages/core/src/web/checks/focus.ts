@@ -122,9 +122,13 @@ export async function checkKeyboardFocus(options: FocusOptions): Promise<CheckRe
     const sequence: SequenceEntry[] = [];
     /** sequence の各要素の、ページ内で記憶している番号 */
     const indexes: number[] = [];
-    const dropped = new Set<string>();
+    // 照合はセレクターではなく、ページ内で記憶した要素の番号で行う。Shadow DOM の中では、別の要素が同じセレクターになることがある。
+    // 結果に出す文字列は、これまでどおりセレクターにする。フォーカスを手放した要素の番号は、順序の番号とは別に数える (describeDroppedFocus)。
+    const dropped = new Map<number, string>();
     /** フォーカスを一度手放したが、確かめ直すと手放す作りとは言えなかった要素 (フォーカスが戻った、当て直すと留まった、取り除かれた、無効になった)。不適合にしない。 */
-    const notRepeated = new Set<string>();
+    const notRepeated = new Map<number, string>();
+    /** 前へ進んだときに、2.4.11 の隠れを報告した要素の番号 (sequence と同じ番号) */
+    const obscuredForward = new Set<number>();
     const startUrl = withoutHash(page.url());
     // フォーカスの処理でページが別の文書へ移ると、移った先では検査を続けられない。移動は止めて、あとで指摘にする。
     // キーを押すとページのスクリプトがサーバーへ書き込むことがあるので、ほかの操作の検査と同じく、GET 以外の要求も止める。
@@ -170,8 +174,11 @@ export async function checkKeyboardFocus(options: FocusOptions): Promise<CheckRe
         if (counts[kind] > MAX_REPORTED) notes.push(cutNote("3.2.1", ["止めたページの移動", "page moves that were stopped"], counts[kind], kind));
       }
     };
-    /** 止められずに別の文書へ移ったあとの結果。移る前に集めた指摘は残す。 */
-    const cutShort = (checked: string[]): CheckResult => {
+    /**
+     * 止められずに別の文書へ移ったあとの結果。移る前に集めた指摘は残す。
+     * gaps は、移る前に分かっていた、調べていない範囲 (一巡しなかったときの、届かなかった要素など)。移ったことで捨てない。
+     */
+    const cutShort = (checked: string[], gaps: Unexamined[] = []): CheckResult => {
       reportMoves();
       return {
         check: "keyboard_focus",
@@ -180,13 +187,14 @@ export async function checkKeyboardFocus(options: FocusOptions): Promise<CheckRe
         summary: summarize(findings),
         findings,
         checked,
+        ...(gaps.length > 0 ? { unexamined: gaps } : {}),
         data: {
           completedCycle: false,
           focusableCount: sequence.length,
           sequence,
           ...(initialFocus ? { initialFocus } : {}),
-          droppedFocus: [...dropped],
-          ...(notRepeated.size > 0 ? { droppedFocusNotRepeated: [...notRepeated] } : {}),
+          droppedFocus: [...dropped.values()],
+          ...(notRepeated.size > 0 ? { droppedFocusNotRepeated: [...notRepeated.values()] } : {}),
         },
         notes,
       };
@@ -264,6 +272,21 @@ export async function checkKeyboardFocus(options: FocusOptions): Promise<CheckRe
       // フォーカスを受けた直後に自ら外す要素 (onfocus="blur()" など) は、Tab を押した後に調べてもフォーカスが残っていない。
       // その要素を見落とさないよう、フォーカスを受けた要素を記録し、Tab を押すたびに見る。
       await page.evaluate(recordFocusin);
+      // Tab によるスクロールは、scroll-behavior: smooth に従う。30ms 後に測ると、スクロールの途中になり、
+      // 2.4.7 の要確認が増え、後ろ向きの 2.4.11 の不適合を見逃す。prefers-reduced-motion は、作者が無条件に指定した smooth を止めない。
+      // style 要素は、ページの Content Security Policy (style-src) に止められることがある。スクリプトから作るスタイルシートは対象外なので、そちらを使う (textSpacing.ts と同じ)。
+      // 作者が html { scroll-behavior: smooth !important } と書いても負けないよう、:root (html より詳細度が高い) に書き、
+      // さらに html 要素の style 属性にも !important で入れる。style 属性の !important は、作者のどの規則の !important にも勝つ。
+      await page.evaluate(() => {
+        try {
+          const sheet = new CSSStyleSheet();
+          sheet.replaceSync(":root, :root *, :root *::before, :root *::after { scroll-behavior: auto !important; }");
+          document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
+        } catch {
+          // 作れないときも、html 要素の分は下で止める。
+        }
+        document.documentElement.style.setProperty("scroll-behavior", "auto", "important");
+      });
       // 新しいウィンドウを開いたときに処理していたイベントを記録する。フォーカスの処理で開いたのかを見分けるため。
       await page.evaluate(watchWindowOpen);
 
@@ -384,13 +407,13 @@ export async function checkKeyboardFocus(options: FocusOptions): Promise<CheckRe
             }
             // 要素がフォーカスを受けた直後に外した。ブラウザは外れた位置から次の Tab を続けるので、走査は止めない。
             // 1 回見ただけでは、部品の作り直しなどで一瞬外れただけのこともある。もう一度フォーカスを当てて、また外れるときだけ不適合にする。
-            if (!dropped.has(lost.selector) && !notRepeated.has(lost.selector)) {
+            if (!dropped.has(lost.index) && !notRepeated.has(lost.index)) {
               const verdict = await page.evaluate(confirmDroppedFocus, DROP_CONFIRM_MS).catch(() => "unclear" as const);
               if (verdict === "repeated") {
-                dropped.add(lost.selector);
+                dropped.set(lost.index, lost.selector);
                 if (dropped.size <= MAX_REPORTED) findings.push(...droppedFocusFindings(lost));
               } else {
-                notRepeated.add(lost.selector);
+                notRepeated.set(lost.index, lost.selector);
               }
             }
             continue;
@@ -450,7 +473,8 @@ export async function checkKeyboardFocus(options: FocusOptions): Promise<CheckRe
             break;
           }
 
-          if (state.revisit) {
+          // 前に見たが順序の一覧には入れなかった要素に来ても、輪の始まりが一覧にないので閉じ込めとは言えない。初めての訪問として扱う。
+          if (state.revisit && indexes.includes(state.index)) {
             /** モーダルの中を巡っていて、検査が押したキーでモーダルが閉じたか。閉じたなら、ページの残りの走査を続ける。 */
             let closed = false;
             const canClose = modalsClosed < MAX_MODAL_CLOSES;
@@ -497,7 +521,10 @@ export async function checkKeyboardFocus(options: FocusOptions): Promise<CheckRe
           if (state.isFrame) {
             notes.push(tr(`${state.info.selector} は iframe です。中の要素は順序の一覧に含めておらず、フォーカス表示も検査していません。`, `${state.info.selector} is an iframe. Elements inside it are not listed in the sequence and their focus indicators were not checked.`));
           } else {
-            findings.push(...(await inspectIndicator(page, state, ambientMotion, wideCache)));
+            const indicator = await inspectIndicator(page, state, ambientMotion, wideCache);
+            // 隠れを報告した要素は、戻る向きで重ねて報告しない。番号は内部のものなので、指摘の details には入れず、ここで覚えておく。
+            if (indicator.some((f) => f.sc.id === SC.focusNotObscured.id)) obscuredForward.add(state.index);
+            findings.push(...indicator);
             if (reactsToFocus) await settleAfterProbe(page, state.index);
           }
 
@@ -612,7 +639,8 @@ export async function checkKeyboardFocus(options: FocusOptions): Promise<CheckRe
       if (completed) {
         try {
           // 前へ進んだときに報告した要素は、重ねて報告しない。上限は、戻る向きの指摘だけで、不適合と要確認を別々に数える。
-          const already = new Set(findings.filter((f) => f.sc.id === SC.focusNotObscured.id).map((f) => f.selector));
+          // 前へ進んだときに報告した要素は、セレクターではなく番号で照合する。同じ id を付け替える部品は、別の要素でも同じセレクターになる。
+          const already = new Set<number>(obscuredForward);
           const counts = { fail: 0, review: 0 };
           // 戻る向きの走査は、フォーカスが文書の外にある状態から始める。先頭へ戻ったあとに一巡を終えたときは、フォーカスはまだ要素にある。
           // 上に固定した要素があって戻る向きを調べるときだけ、文書の外に出るまで Tab キーを押し進める。要素はもう調べてあるので、調べ直さない。
@@ -635,8 +663,8 @@ export async function checkKeyboardFocus(options: FocusOptions): Promise<CheckRe
             );
           }
           for (const hidden of backward.hidden) {
-            if (already.has(hidden.selector)) continue;
-            already.add(hidden.selector);
+            if (hidden.index >= 0 && already.has(hidden.index)) continue;
+            if (hidden.index >= 0) already.add(hidden.index);
             if (++counts[hidden.doubt ? "review" : "fail"] > MAX_REPORTED) continue;
             if (hidden.doubt) {
               findings.push({
@@ -690,7 +718,8 @@ export async function checkKeyboardFocus(options: FocusOptions): Promise<CheckRe
             "After the Tab cycle was finished, the page moved to another document by itself. Controls that the keyboard cannot reach and positive tabindex values were not checked.",
           ),
         );
-        return cutShort(["2.1.2", "2.4.3", "2.4.7", "2.4.11", "2.4.12", "2.4.13", "3.2.1"]);
+        // 1 以上の tabindex (2.4.3 の順序の飛び) は、ここで集める情報から調べる。集められなかったので、2.4.3 は確かめたことにしない。
+        return cutShort(["2.1.2", "2.4.7", "2.4.11", "2.4.12", "2.4.13", "3.2.1"], gaps);
       }
       if (report.positiveTabindex.length > MAX_REPORTED) notes.push(cutNote("2.4.3", ["tabindex に 1 以上の値を持つ要素", "elements with a tabindex of 1 or more"], report.positiveTabindex.length));
       for (const info of report.positiveTabindex.slice(0, MAX_REPORTED)) {
@@ -819,8 +848,8 @@ export async function checkKeyboardFocus(options: FocusOptions): Promise<CheckRe
           focusableCount: sequence.length,
           sequence,
           ...(initialFocus ? { initialFocus } : {}),
-          droppedFocus: [...dropped],
-          ...(notRepeated.size > 0 ? { droppedFocusNotRepeated: [...notRepeated] } : {}),
+          droppedFocus: [...dropped.values()],
+          ...(notRepeated.size > 0 ? { droppedFocusNotRepeated: [...notRepeated.values()] } : {}),
         },
         ...(notes.length > 0 ? { notes } : {}),
       };
@@ -990,7 +1019,7 @@ function modalAround(loop: number[]): { dialog: string; closer: { selector: stri
   // 閉じるとも、次へ進むとも、何かを取り消すとも取れる言葉。
   const AMBIGUOUS = /^(ok|okay|done|back|got it|no|no thanks|not now|later|cancel|close|dismiss)\b|^(完了|戻る|もどる|いいえ|あとで|了解|わかりました|キャンセル|取り消)|(キャンセル|キャンセルする|取り消す|取り消し|戻る|完了)$/i;
   const nameOf = (el: Element): string => {
-    const labelledBy = (el.getAttribute("aria-labelledby") ?? "").split(/\s+/).map((id) => document.getElementById(id)?.textContent ?? "").join(" ").trim();
+    const labelledBy = (el.getAttribute("aria-labelledby") ?? "").split(/\s+/).map((id) => window.__kikori.byId(el, id)?.textContent ?? "").join(" ").trim();
     // 空や空白だけの aria-label は、名前にならない (accname 1.2)。
     const name = labelledBy || el.getAttribute("aria-label")?.trim() || el.textContent?.trim() || (el instanceof HTMLInputElement ? el.value : "") || el.getAttribute("title") || "";
     return name.replace(/\s+/g, " ").trim();
@@ -1271,7 +1300,8 @@ async function tryStandardExits(page: Page, loop: number[]): Promise<{ exit: str
  */
 function unreachedTabStops(): string[] {
   const kikori = window.__kikori;
-  const seen = new Set(window.__kikoriFocus?.seen ?? []);
+  // すぐにフォーカスを手放した要素も、フォーカスは受けているので、届いた要素に数える。
+  const seen = new Set([...(window.__kikoriFocus?.seen ?? []), ...(window.__kikoriDropped ?? [])]);
   const CANDIDATES = "a[href], area[href], button, input:not([type='hidden']), select, textarea, summary, [tabindex], [contenteditable]:not([contenteditable='false']), audio[controls], video[controls]";
   const radioSeen = (radio: HTMLInputElement): boolean =>
     [...seen].some((el) => el instanceof HTMLInputElement && el.type === "radio" && el.name === radio.name && el.form === radio.form);
@@ -1334,6 +1364,8 @@ declare global {
   interface Window {
     /** Tab を押してからフォーカスを受けた要素 */
     __kikoriFocusin?: Element[];
+    /** フォーカスを受けてすぐ手放した要素。番号は、dropped と notRepeated の照合に使う。 */
+    __kikoriDropped?: Element[];
     /** 移る先の要素がないままフォーカスを失った要素。フォーカスが文書の外へ出たときに増える。 */
     __kikoriBlurOut?: Element[];
     /** Tab を押す直前にフォーカスがあった要素 */
@@ -1402,17 +1434,30 @@ function recordFocusin(): void {
   );
 }
 
-/** 上に固定した要素 (position: fixed か sticky で、画面の上半分にあり、幅が画面の半分以上のもの) があるか。 */
+/**
+ * 上に固定した要素 (position: fixed か sticky で、画面の上半分にあり、幅が画面の半分以上のもの) があるか。
+ * 開いた shadow root の中も見る。document.querySelectorAll は shadow root をまたがない。
+ */
 async function hasPinnedOnTop(page: Page): Promise<boolean> {
   return page.evaluate(() => {
     const vw = document.documentElement.clientWidth;
     const vh = document.documentElement.clientHeight;
-    return Array.from(document.body.querySelectorAll("*")).some((el) => {
-      const position = getComputedStyle(el).position;
-      if (position !== "fixed" && position !== "sticky") return false;
+    const pinned = (el: Element): boolean => {
+      const style = getComputedStyle(el);
+      // display: contents の要素は箱を持たないので、position の指定があっても固定した箱にならない。
+      if (style.display === "contents") return false;
+      if (style.position !== "fixed" && style.position !== "sticky") return false;
       const rect = el.getBoundingClientRect();
       return rect.width >= vw * 0.5 && rect.height > 0 && rect.height < vh * 0.6 && rect.top < vh * 0.5;
-    });
+    };
+    const scopes: ParentNode[] = [document.body ?? document.documentElement];
+    for (let i = 0; i < scopes.length; i++) {
+      for (const el of scopes[i]!.querySelectorAll("*")) {
+        if (el.shadowRoot) scopes.push(el.shadowRoot);
+        if (pinned(el)) return true;
+      }
+    }
+    return false;
   });
 }
 
@@ -1420,24 +1465,99 @@ async function hasPinnedOnTop(page: Page): Promise<boolean> {
  * 上に固定した要素 (position: fixed か sticky で、画面の上半分にあるもの) があれば、Shift+Tab で戻りながら、
  * フォーカスした要素の全体が別の要素に隠れていないかを調べる。前へ進んだ一巡のあと、フォーカスは文書の外にある。
  */
-async function walkBackward(page: Page, steps: number): Promise<{ walked: boolean; hidden: { selector: string; text: string; by: string; doubt: "focus-change-visible" | "cover-not-solid" | null }[] }> {
+async function walkBackward(page: Page, steps: number): Promise<{ walked: boolean; hidden: { selector: string; text: string; by: string; index: number; doubt: "focus-change-visible" | "cover-not-solid" | null }[] }> {
   if (!(await hasPinnedOnTop(page))) return { walked: false, hidden: [] };
-  const hidden: { selector: string; text: string; by: string; doubt: "focus-change-visible" | "cover-not-solid" | null }[] = [];
+  const hidden: { selector: string; text: string; by: string; index: number; doubt: "focus-change-visible" | "cover-not-solid" | null }[] = [];
   for (let step = 0; step < steps; step++) {
     await page.keyboard.press("Shift+Tab");
     await page.waitForTimeout(30);
     const state = await page.evaluate(() => {
-      const el = document.activeElement;
-      if (!el || el === document.body || el === document.documentElement) return { done: true as const };
-      // 固定した要素そのものの中にある部品は、隠れる側ではない。
-      for (let cur: Element | null = el; cur; cur = cur.parentElement) {
-        const position = getComputedStyle(cur).position;
-        if (position === "fixed" || position === "sticky") return { done: false as const, hidden: null };
+      // 開いた shadow root と、同じオリジンの iframe の奥まで、いまフォーカスがある要素をたどる。
+      // 通過した iframe は覚えておき、あとで位置をしまう側の文書の座標へ直すのに使う。
+      let el: Element | null = document.activeElement;
+      const frames: HTMLIFrameElement[] = [];
+      const seenActive = new Set<Element>();
+      while (el && !seenActive.has(el)) {
+        seenActive.add(el);
+        if (el.shadowRoot?.activeElement) {
+          el = el.shadowRoot.activeElement;
+          continue;
+        }
+        if (el instanceof HTMLIFrameElement) {
+          try {
+            const inner = el.contentDocument?.activeElement ?? null;
+            const doc = el.contentDocument;
+            if (inner && doc && inner !== doc.body && inner !== doc.documentElement) {
+              frames.push(el);
+              el = inner;
+              continue;
+            }
+          } catch {
+            // 別オリジンの iframe の中は見えない。ホストのまま測る。
+          }
+        }
+        break;
       }
-      const rect = el.getBoundingClientRect();
+      if (!el || el === document.body || el === document.documentElement) return { done: true as const };
+      const up = (node: Element): Element | null => {
+        if (node.parentElement) return node.parentElement;
+        const parent = node.parentNode;
+        if (parent instanceof ShadowRoot) return parent.host;
+        // iframe の中の文書のてっぺんからは、しまう側の iframe 要素へ出る。
+        const doc = node.ownerDocument;
+        return doc && doc !== document ? (doc.defaultView?.frameElement ?? null) : null;
+      };
+      const own = (hit: Element): boolean => {
+        if (hit === el || el!.contains(hit) || hit.contains(el!)) return true;
+        for (let cur: Element | null = el; cur; cur = up(cur)) if (cur === hit) return true;
+        for (let cur: Element | null = hit; cur; cur = up(cur)) if (cur === el) return true;
+        return false;
+      };
+      // 固定した要素そのものの中にある部品は、隠れる側ではない。shadow root の境界も越える。
+      for (let cur: Element | null = el; cur; cur = up(cur)) {
+        const style = getComputedStyle(cur);
+        if (style.display === "contents") continue;
+        if (style.position === "fixed" || style.position === "sticky") return { done: false as const, hidden: null };
+      }
+      // iframe の中の要素の矩形は、その iframe の中の座標なので、しまう側の文書の座標へ直す。
+      // 通過した iframe ごとに、箱の位置と、境界 (clientLeft) と padding の分を足す。
+      const ownRect = el.getBoundingClientRect();
+      let rx = ownRect.left;
+      let ry = ownRect.top;
+      for (let i = frames.length - 1; i >= 0; i--) {
+        const frame = frames[i]!;
+        const box = frame.getBoundingClientRect();
+        // 拡大、縮小、回転 (transform や zoom) のかかった iframe では、中の座標を足し算だけでは直せない。そうした iframe の中の要素は調べない。
+        if (Math.abs(box.width - frame.offsetWidth) > 1 || Math.abs(box.height - frame.offsetHeight) > 1) return { done: false as const, hidden: null };
+        const frameStyle = getComputedStyle(frame);
+        rx += box.left + frame.clientLeft + parseFloat(frameStyle.paddingLeft);
+        ry += box.top + frame.clientTop + parseFloat(frameStyle.paddingTop);
+      }
+      const rect: DOMRect = new DOMRect(rx, ry, ownRect.width, ownRect.height);
       const vw = document.documentElement.clientWidth;
       const vh = document.documentElement.clientHeight;
       if (rect.width < 1 || rect.height < 1 || rect.bottom <= 0 || rect.top >= vh) return { done: false as const, hidden: null };
+      // 前へ進む走査 (inspectFocus) と同じく、見た目を持たない要素 (幅か高さが 4px 未満、または透明) の隠れは調べない。
+      // 独自のチェックボックスでは、本物の入力欄を 1px にして、隣の見た目の箱で表す。当たり判定はその箱に当たるが、隠れてはいない。
+      if (rect.width < 4 || rect.height < 4 || Number(getComputedStyle(el).opacity) === 0) return { done: false as const, hidden: null };
+      // この走査は、上に固定した要素の裏に入った要素を探すためのもの。固定 (fixed か sticky) の要素とその中身による隠れだけを数える。
+      // ほかの要素との重なりは、前へ進む走査が調べている。
+      const pinned = (node: Element): boolean => {
+        for (let cur: Element | null = node; cur; cur = up(cur)) {
+          const position = getComputedStyle(cur).position;
+          if (position === "fixed" || position === "sticky") return true;
+        }
+        return false;
+      };
+      const deepest = (x: number, y: number): Element | null => {
+        let hit = document.elementFromPoint(x, y);
+        while (hit?.shadowRoot) {
+          const inner = hit.shadowRoot.elementFromPoint(x, y);
+          if (!inner || inner === hit) break;
+          hit = inner;
+        }
+        return hit;
+      };
       let by: Element | null = null;
       let solid = true;
       for (const fx of [0.1, 0.5, 0.9]) {
@@ -1445,19 +1565,20 @@ async function walkBackward(page: Page, steps: number): Promise<{ walked: boolea
           const x = rect.left + rect.width * fx;
           const y = rect.top + rect.height * fy;
           if (x < 0 || y < 0 || x >= vw || y >= vh) continue;
-          const hit = document.elementFromPoint(x, y);
-          if (!hit || hit === el || el.contains(hit) || hit.contains(el)) return { done: false as const, hidden: null };
+          const hit = deepest(x, y);
+          if (!hit || own(hit) || !pinned(hit)) return { done: false as const, hidden: null };
           by ??= hit;
           if (!window.__kikori.paintsOver(hit, el)) solid = false;
         }
       }
       if (!by) return { done: false as const, hidden: null };
       const info = window.__kikori.describe(el);
+      const index = window.__kikoriFocus?.seen.indexOf(el) ?? -1;
       const margin = 6;
       const left = Math.max(0, Math.floor(rect.left - margin));
       const top = Math.max(0, Math.floor(rect.top - margin));
       const clip = { x: left, y: top, width: Math.min(vw, Math.ceil(rect.right + margin)) - left, height: Math.min(vh, Math.ceil(rect.bottom + margin)) - top };
-      return { done: false as const, hidden: { selector: info.selector, text: info.text, by: window.__kikori.selector(by), solid, clip } };
+      return { done: false as const, hidden: { selector: info.selector, text: info.text, by: window.__kikori.selector(by), solid, clip, index } };
     });
     if (state.done) break;
     if (!state.hidden) continue;
@@ -1655,11 +1776,16 @@ async function tabOutOfDocument(page: Page, limit: number): Promise<boolean> {
 }
 
 /** ブラウザ側で実行する。直前の Tab でフォーカスを受け、もう手放している要素があれば、その情報を返す。 */
-function describeDroppedFocus(): ElementInfo | null {
+function describeDroppedFocus(): (ElementInfo & { index: number }) | null {
   const log = window.__kikoriFocusin ?? [];
   for (let i = log.length - 1; i >= 0; i--) {
     const el = log[i];
-    if (el && el.isConnected && el !== document.body && el !== document.documentElement && el !== document.activeElement) return window.__kikori.describe(el);
+    if (!el || !el.isConnected || el === document.body || el === document.documentElement || el === document.activeElement) continue;
+    // 順序の一覧 (__kikoriFocus.seen) には入れない。入れると、あとでこの要素が本当にフォーカスを受けたときに、二度目の訪問に見えてしまう。
+    const store = (window.__kikoriDropped ??= []);
+    let index = store.indexOf(el);
+    if (index === -1) index = store.push(el) - 1;
+    return { ...window.__kikori.describe(el), index };
   }
   return null;
 }
@@ -2543,7 +2669,7 @@ function collectStatic(clickSelectors: string[]): StaticReport {
     (el.getAttribute(name) ?? "")
       .split(/\s+/)
       .filter(Boolean)
-      .map((id) => document.getElementById(id))
+      .map((id) => window.__kikori.byId(el, id))
       .filter((node): node is HTMLElement => node !== null);
   // 矢印キーで項目を移るウィジェット。項目の 1 つだけを Tab で届くようにし、ほかは tabindex="-1" にする作り (roving tabindex) が
   // 正しい。メニューは、開いたときにスクリプトが項目へフォーカスを移すので、Tab で届く項目がなくてもよい。メニューバーには、

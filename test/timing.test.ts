@@ -221,7 +221,10 @@ test("時間制限: 機械的に言うのは要確認までで、何も起きな
   assert.match(found.notes.join("\n"), /サーバー側で切れるセッションは、この方法では見つかりません/);
 
   const quiet = judgeTimeLimits({ events: [], advancedSeconds: 7200 });
-  assert.deepEqual([quiet.findings, quiet.needsJudgment, quiet.notes], [[], [], []]);
+  // 何も起きなくても、見ていない範囲がある。空の注記は、時間制限がないと読めてしまうので、注記は常に付ける。
+  assert.deepEqual(quiet.findings, []);
+  assert.deepEqual(quiet.needsJudgment, []);
+  assert.match(quiet.notes.join("\n"), /サーバー側で切れるセッションは、この方法では見つかりません/);
 });
 
 test("時間制限: 時計を進めて、スクリプトによる移動と時間切れの知らせを見つける", async () => {

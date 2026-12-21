@@ -49,6 +49,8 @@ export function hasPurposeTargets(report: PurposeReport): boolean {
 /** ブラウザ側で実行する。外側の変数は参照できない。 */
 function collectPurpose(): PurposeReport {
   const kikori = window.__kikori;
+  // body のない文書 (body を消したページなど) では、文書の根を body の代わりにする。
+  const root = document.body ?? document.documentElement;
   const SKIP_TEXT = ["SCRIPT", "STYLE", "NOSCRIPT", "TEMPLATE", "OPTION", "TEXTAREA"];
   const collapse = (value: string | null | undefined): string => (value ?? "").replace(/\s+/g, " ").trim();
   const labelOf = (el: Element): string =>
@@ -70,7 +72,7 @@ function collectPurpose(): PurposeReport {
   // ランドマークかどうかは、マークアップで決める。要素自身の箱の大きさでは決めない。
   // 中身を position: fixed で置いたヘッダーや、display: contents の main は、箱の大きさが 0 でもランドマークとして伝わる。
   const candidates = new Map<Element, string>();
-  for (const el of document.body.querySelectorAll("main, nav, aside, search, header, footer, section, form, [role]")) {
+  for (const el of root.querySelectorAll("main, nav, aside, search, header, footer, section, form, [role]")) {
     const role = roleOf(el);
     if (role) candidates.set(el, role);
   }
@@ -81,7 +83,7 @@ function collectPurpose(): PurposeReport {
     const known = inside.get(el);
     if (known !== undefined) return known;
     let result = false;
-    for (let cur: Element | null = el; cur && cur !== document.body; cur = cur.parentElement) {
+    for (let cur: Element | null = el; cur && cur !== root; cur = cur.parentElement) {
       if (candidates.has(cur)) {
         // 外側のランドマークも、見えている内容を持つ。
         landmarkElements.add(cur);
@@ -94,7 +96,7 @@ function collectPurpose(): PurposeReport {
   let charactersIn = 0;
   let charactersOut = 0;
   const outside = new Map<Element, string[]>();
-  const texts = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  const texts = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
   for (let node = texts.nextNode(); node; node = texts.nextNode()) {
     const parent = node.parentElement;
     const text = collapse(node.textContent);
@@ -104,9 +106,9 @@ function collectPurpose(): PurposeReport {
       continue;
     }
     charactersOut += text.length;
-    // body の直下の要素ごとにまとめる。領域の単位に近い。
+    // body (body のない文書では html) の直下の要素ごとにまとめる。領域の単位に近い。
     let top: Element = parent;
-    while (top.parentElement && top.parentElement !== document.body) top = top.parentElement;
+    while (top.parentElement && top.parentElement !== root) top = top.parentElement;
     outside.set(top, [...(outside.get(top) ?? []), text]);
   }
   for (const el of candidates.keys()) {
@@ -118,7 +120,7 @@ function collectPurpose(): PurposeReport {
   const ICON_PX = 48;
   const ICON_CLASS = /(^|[\s_-])(icon|icons|fa|fas|far|fab|glyphicon|material-icons|bi)([\s_-]|$)/i;
   const CONTROL = "a[href], button, [role='button'], [role='link'], [role='menuitem'], [role='tab'], summary";
-  const iconElements = Array.from(document.body.querySelectorAll<HTMLElement>("svg, img, [role='img'], i[class], span[class]")).filter((el) => {
+  const iconElements = Array.from(root.querySelectorAll<HTMLElement>("svg, img, [role='img'], i[class], span[class]")).filter((el) => {
     if (!kikori.isVisible(el) || el.parentElement?.closest("svg, [role='img']")) return false;
     const rect = el.getBoundingClientRect();
     if (rect.width === 0 || rect.height === 0 || rect.width > ICON_PX || rect.height > ICON_PX) return false;
@@ -138,7 +140,7 @@ function collectPurpose(): PurposeReport {
     // 部品の外のアイコンでは、そばの文字を返す。文字のある祖先を、3 つ上まで探す。
     let nearbyText = "";
     let holder: Element | null = control ? null : el.parentElement;
-    for (let depth = 0; holder && holder !== document.body && depth < 3 && !nearbyText; depth++, holder = holder.parentElement) {
+    for (let depth = 0; holder && holder !== root && depth < 3 && !nearbyText; depth++, holder = holder.parentElement) {
       if (collapse(holder.textContent).length > 2000) break;
       const copy = holder.cloneNode(true) as Element;
       for (const hidden of copy.querySelectorAll("svg, img, [role='img'], [aria-hidden='true'], script, style")) hidden.remove();
@@ -167,7 +169,7 @@ function collectPurpose(): PurposeReport {
     };
   });
 
-  const controls = Array.from(document.body.querySelectorAll<HTMLElement>("a[href], button, [role='button'], [role='link'], input[type='button'], input[type='submit'], input[type='reset'], input[type='image']")).filter((el) => kikori.isVisible(el));
+  const controls = Array.from(root.querySelectorAll<HTMLElement>("a[href], button, [role='button'], [role='link'], input[type='button'], input[type='submit'], input[type='reset'], input[type='image']")).filter((el) => kikori.isVisible(el));
   const nameless = controls.filter((el) => {
     if (labelOf(el) || collapse(el.getAttribute("title")) || collapse(el.textContent)) return false;
     if (el instanceof HTMLInputElement) return !collapse(el.value) && !collapse(el.alt) && el.type !== "submit" && el.type !== "reset";

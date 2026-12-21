@@ -38,7 +38,7 @@ interface SmallTarget extends ElementInfo {
    * clipped: 要素の箱は基準を満たすが、祖先の overflow: hidden か clip、または contain: paint に切り取られて、見えている部分が足りない。
    * pseudo-element: 疑似要素で広げた範囲は基準を満たすが、その範囲のすべてが押せると確かめられなかった。
    */
-  doubt?: "user-agent-control" | "equivalent" | "inline-neighbour" | "clipped" | "pseudo-element" | "inline";
+  doubt?: "user-agent-control" | "equivalent" | "inline-neighbour" | "clipped" | "pseudo-element" | "inline" | "inactive";
   /** doubt が equivalent のとき、同じ機能とみられる部品のセレクタ */
   equivalent?: string;
   /** doubt が inline-neighbour のとき、近くにある文章の中のリンクのセレクタ */
@@ -63,6 +63,10 @@ interface StaticReport {
   textBlocks: TextBlock[];
   autoplay: AutoplayMedia[];
   hasMedia: boolean;
+  /** この文書の video か audio。iframe の中は含めない。1.4.2 を調べたと言えるのは、これがあるときだけ。 */
+  hasTopLevelMedia: boolean;
+  /** iframe か frame があるか。中のフォームは、この文書からは見えない。 */
+  hasFrame: boolean;
   hasFormControls: boolean;
   /** input、select、textarea か、contenteditable の要素があるか。autocomplete を調べられるのは、これらだけ。 */
   hasNativeFields: boolean;
@@ -95,6 +99,10 @@ interface AutoplayMedia extends ElementInfo {
   pageHasButtons: boolean;
   /** ページにスクリプトがあるか。on で始まる属性の処理も含む。 */
   pageHasScripts: boolean;
+  /** メディアを読み込めなかったか (読み込みに失敗した、または使える読み込み先がない)。読めなければ、鳴るかも長さも分からない */
+  unloaded?: boolean;
+  /** 待っても、長さなどの情報がまだ届いていないか。読み込み中なので、鳴るかも長さもまだ分からない */
+  loading?: boolean;
 }
 
 /**
@@ -117,7 +125,9 @@ function audioControlFindings(autoplay: AutoplayMedia[], probed: MediaInfo[]): F
 
     const doubts: string[] = [];
     if (media.tag === "video" && !(track?.hasAudioTrack === true && track.audioSilent === false)) doubts.push(tr("動画に聞こえる音が入っているかを、確かめられませんでした。", "Whether the video has audible sound could not be confirmed."));
-    if (media.seconds === null) doubts.push(tr("再生が続く長さを読み取れませんでした。", "How long it plays could not be read."));
+    if (media.unloaded) doubts.push(tr("メディアのファイルを読み込めていません。鳴るかどうかも、鳴る長さも分かりません。", "The media file has not loaded, so whether it sounds, and for how long, is not known."));
+    else if (media.loading) doubts.push(tr(`メディアのファイルは、${MEDIA_WAIT_MS / 1000} 秒待っても読み込みが終わっていません。読み込めたあとに鳴るか、鳴る長さはどれだけかは、確かめていません。`, `The media file was still loading after waiting ${MEDIA_WAIT_MS / 1000} seconds. Whether it sounds once loaded, and for how long, was not checked.`));
+    else if (media.seconds === null) doubts.push(tr("再生が続く長さを読み取れませんでした。", "How long it plays could not be read."));
     else if (media.seconds <= 3) doubts.push(tr(`メディアの長さは ${media.seconds.toFixed(1)} 秒ですが、スクリプトが繰り返し再生するかもしれません。`, `The media lasts ${media.seconds.toFixed(1)} seconds, but a script may play it again.`));
     if (media.pageHasButtons) doubts.push(tr("ページにリンクや操作部品があり、その中に音を止める手段があるかもしれません。", "The page has links or controls, and one of them may be a way to stop the sound."));
     if (media.pageHasScripts) doubts.push(tr("ページにスクリプトがあり、音を 3 秒以内に止めたり、止める手段を用意したりしているかもしれません。", "The page has scripts, which may stop the sound within 3 seconds or provide a way to stop it."));
@@ -146,6 +156,34 @@ interface MovingElement extends ElementInfo {
 }
 
 const MAX_REPORTED = 15;
+/** 自動で再生するメディアの読み込みを待つ上限 (ミリ秒) */
+const MEDIA_WAIT_MS = 5000;
+
+/**
+ * ブラウザ側で実行する。外側の変数は参照できない。
+ * 自動で再生し、音を消していないメディアのうち、失敗も終わりもしていない読み込みの途中のものを、長さなどの情報が届くか失敗するまで待つ。上限は limit ミリ秒。
+ */
+async function waitForAutoplayMedia(limit: number): Promise<void> {
+  const roots: (Document | ShadowRoot)[] = [document];
+  for (let i = 0; i < roots.length; i++) {
+    for (const el of roots[i]!.querySelectorAll("*")) if (el.shadowRoot) roots.push(el.shadowRoot);
+  }
+  const pending = roots
+    .flatMap((root) => Array.from(root.querySelectorAll<HTMLMediaElement>("video[autoplay], audio[autoplay]")))
+    .filter((m) => !m.muted && m.error === null && m.networkState !== HTMLMediaElement.NETWORK_NO_SOURCE && m.readyState < HTMLMediaElement.HAVE_METADATA);
+  if (pending.length === 0) return;
+  const settled = (m: HTMLMediaElement): Promise<void> =>
+    new Promise((resolve) => {
+      const done = (): void => resolve();
+      m.addEventListener("loadedmetadata", done, { once: true });
+      m.addEventListener("error", done, { once: true });
+      // <source> の読み込み先がすべて失敗したときは、最後の source 要素に error が届く。
+      const sources = m.querySelectorAll("source");
+      sources[sources.length - 1]?.addEventListener("error", done, { once: true });
+      if (m.readyState >= HTMLMediaElement.HAVE_METADATA || m.error !== null) resolve();
+    });
+  await Promise.race([Promise.all(pending.map(settled)), new Promise((resolve) => setTimeout(resolve, limit))]);
+}
 /** 撮り比べで変わった範囲のうち、要素に結び付けて調べる数の上限 */
 const MAX_REGIONS = 60;
 const MIN_TARGET = 44;
@@ -224,7 +262,8 @@ function watchSwitches(): void {
       }
     }
   });
-  observer.observe(document.body, { subtree: true, childList: true, characterData: true, characterDataOldValue: true, attributes: true, attributeOldValue: true, attributeFilter: ["hidden", "class", "style", "aria-hidden"] });
+  // body のない HTML の文書では、html の下を見る。
+  observer.observe((document.body ?? (document.documentElement.localName === "html" ? document.documentElement : null)) as Node, { subtree: true, childList: true, characterData: true, characterDataOldValue: true, attributes: true, attributeOldValue: true, attributeFilter: ["hidden", "class", "style", "aria-hidden"] });
   (window as unknown as { __kikoriSwitches: typeof state }).__kikoriSwitches = state;
 }
 
@@ -332,6 +371,8 @@ export async function checkPresentation(options: PresentationOptions): Promise<C
     if (options.motion !== false) await page.evaluate(watchSwitches).catch(() => undefined);
     const findings: Finding[] = [];
     const notes: string[] = [];
+    // 自動で再生するメディアの長さは、読み込みが進むまで分からない。読み込み中のものがあれば、少しだけ待つ。
+    await page.evaluate(waitForAutoplayMedia, MEDIA_WAIT_MS).catch(() => undefined);
     const report = await page.evaluate(collectStatic, MIN_TARGET);
     // 3.3.4: 入力欄がなくても、保存したデータの削除や、支払いや注文を確定する操作は対象になる。
     const consequential = await page.evaluate(findConsequentialActions).catch(() => [] as ConsequentialAction[]);
@@ -522,8 +563,8 @@ export async function checkPresentation(options: PresentationOptions): Promise<C
     if (options.motion === false) {
       notes.push(
         tr(
-          "motion に false が指定されたため、画面の撮り比べは行っていません。スクリプト、動画、GIF、canvas による動きは、2.2.2 の検査に含まれていません。",
-          "motion was set to false, so screenshots were not compared. Motion made by scripts, videos, GIFs and canvas is not covered by the 2.2.2 check.",
+          "motion に false が指定されたため、画面の撮り比べは行っていません。スクリプト、動画、GIF、canvas による動きは、2.2.2 の検査に含まれていません。そのため、2.2.2 は確かめたことにしていません。",
+          "motion was set to false, so screenshots were not compared. Motion made by scripts, videos, GIFs and canvas is not covered by the 2.2.2 check, so 2.2.2 is not counted as checked.",
         ),
       );
     } else {
@@ -657,6 +698,16 @@ export async function checkPresentation(options: PresentationOptions): Promise<C
             what: tr("media に false が指定されたため、動画と音声は調べていません。", "media was set to false, so video and audio were not looked at."),
           }))
         : []),
+      // 1.4.2 は、この文書の video と audio で調べる。iframe の中の自動再生は、どの検査も見ていないので、補足に残す。
+      ...(report.hasTopLevelMedia && report.hasFrame
+        ? [
+            {
+              id: "1.4.2",
+              feature: "presentation",
+              what: tr("iframe の中で自動で再生される音は、調べていません。", "Sound that plays automatically inside iframes was not looked at."),
+            },
+          ]
+        : []),
       ...(report.hasSubmittableForms
         ? unexamined("form-errors", ["3.3.1", "3.3.3", "3.3.4", "3.3.6", "4.1.3"], "フォームを送信したときのエラーの示し方は、調べていません。", "How errors are shown when a form is submitted was not looked at.")
         : []),
@@ -682,15 +733,16 @@ export async function checkPresentation(options: PresentationOptions): Promise<C
       viewport,
       summary: summarize(findings),
       findings,
-      checked: ["1.4.8", ...(heldWhileWatching ? [] : ["2.2.2"]), "2.5.5", "2.5.8", ...(report.hasMedia ? ["1.4.2"] : []), ...(report.hasNativeFields ? ["1.3.5"] : [])],
+      // 画面を撮り比べなかったとき (motion: false) は、宣言のない動きを見ていないので、2.2.2 を確かめたことにしない。
+      checked: ["1.4.8", ...(heldWhileWatching || options.motion === false ? [] : ["2.2.2"]), "2.5.5", "2.5.8", ...(report.hasTopLevelMedia ? ["1.4.2"] : []), ...(report.hasNativeFields ? ["1.3.5"] : [])],
       // 音声や映像を埋め込む要素、入力欄がなければ、それぞれに関する達成基準は該当しないと推定する。
       // 1.4.2 は除く。スクリプトは、要素を置かずに音を鳴らせる (new Audio() や Web Audio API)。
       inapplicable: [
         // media の検査が、閉じた shadow root の中にメディアを数えたか、中を確かめられなかったときも、該当しないとは推定しない。
         ...(report.hasMedia ? (media?.inapplicable ?? []) : mediaInShadow ? [] : ["1.2.1", "1.2.2", "1.2.3", "1.2.4", "1.2.5", "1.2.6", "1.2.7", "1.2.8", "1.2.9", "1.4.7"]),
-        ...(report.hasFormControls ? [] : ["1.3.5", "3.3.1", "3.3.3", "3.3.5", ...(consequential.length > 0 ? [] : ["3.3.4", "3.3.6"])]),
-        // 送信ボタンだけのように、値を入力する欄がなければ、ラベルや説明を求める欄もない。
-        ...(report.hasInputFields ? [] : ["3.3.2"]),
+        ...(report.hasFormControls || report.hasFrame ? [] : ["1.3.5", "3.3.1", "3.3.3", "3.3.5", ...(consequential.length > 0 ? [] : ["3.3.4", "3.3.6"])]),
+        // 送信ボタンだけのように、値を入力する欄がなければ、ラベルや説明を求める欄もない。iframe の中の欄は見えないので、該当なしにしない。
+        ...(report.hasInputFields || report.hasFrame ? [] : ["3.3.2"]),
       ],
       ...(needsJudgment.length > 0 ? { needsJudgment } : {}),
       ...(gaps.length > 0 ? { unexamined: gaps } : {}),
@@ -751,6 +803,11 @@ function targetException(sc: Finding["sc"], target: SmallTarget, need: number): 
         ? tr(
             `押せる範囲が ${size} で、${need} × ${need}px に届きません。中心に置いた直径 ${need}px の円が、文章の中のリンク (${target.neighbour ?? "不明"}) に重なります。ほかのターゲットとの間隔は足りています。文章の中のリンクを、間隔を測る相手に数えるかは、達成基準の書き方から決めきれません。押し間違えのおそれがないか確認してください。`,
             `The target is ${size}, smaller than ${need} × ${need}px. A circle of ${need}px diameter centred on it overlaps a link inside a sentence (${target.neighbour ?? "unknown"}). It is spaced well enough from other targets. Whether a link inside a sentence counts as a neighbour for the spacing exception cannot be settled from the wording of the criterion, so check that the two are not easily mistaken for each other.`,
+          )
+        : target.doubt === "inactive"
+        ? tr(
+            `押せる範囲が ${size} で、${need} × ${need}px に届きません。ただし、aria-disabled が付いています。操作を受け付けない部品は、2.5.8 と 2.5.5 の対象になるとは言い切れません。まだ押せるなら、大きさが足りているか確認してください。`,
+            `The target is ${size}, smaller than ${need} × ${need}px. It has aria-disabled, though. A component that does not accept input cannot be said to be a target of 2.5.8 or 2.5.5. If it can still be pressed, check that it is large enough.`,
           )
         : tr(
             `押せる範囲が ${size} で、${need} × ${need}px に届きません。ただし、同じ機能とみられる、大きさを満たす部品 (${target.equivalent ?? "不明"}) がページにあります。同じ機能なら達成基準の例外 (同等のもの) にあたるので、2 つが同じ機能かどうかを確認してください。`,
@@ -942,7 +999,7 @@ function collectStatic(minTarget: number): StaticReport {
     if (by) {
       const named = by
         .split(/\s+/)
-        .map((id) => document.getElementById(id))
+        .map((id) => window.__kikori.byId(el, id))
         .filter((node): node is HTMLElement => node !== null)
         .map(textOf)
         .join(" ")
@@ -965,9 +1022,16 @@ function collectStatic(minTarget: number): StaticReport {
   };
   /** ページ内のどこかへ行くリンクかどうかを決める href。"#" だけ、javascript: は、行き先を表さない。 */
   const destination = (el: Element): string | null => {
-    if (!(el instanceof HTMLAnchorElement)) return null;
+    if (!(el instanceof HTMLAnchorElement) && !(el instanceof SVGAElement)) return null;
     const raw = (el.getAttribute("href") ?? "").trim();
-    return raw === "" || raw === "#" || /^javascript:/i.test(raw) ? null : el.href;
+    if (raw === "" || raw === "#" || /^javascript:/i.test(raw)) return null;
+    if (el instanceof HTMLAnchorElement) return el.href;
+    // SVG の a の href は SVGAnimatedString なので、文書の基準 URL で解決する。
+    try {
+      return new URL(el.href.baseVal, document.baseURI).href;
+    } catch {
+      return null;
+    }
   };
 
   /**
@@ -1325,9 +1389,11 @@ function collectStatic(minTarget: number): StaticReport {
    * hit は、疑似要素で広げた範囲。小さいターゲットだけを調べる。size は大きさを測る範囲で、広げた範囲を確かめられたときはそれ、ほかは rect。
    * 間隔を測る相手としては、これまでどおり rect を使う。
    */
-  const targets: { el: Element; rect: DOMRect; whole: DOMRect; inline: boolean; enhanced: "exempt" | "unsure" | false; hit: PseudoHit | null; size: DOMRect }[] = [];
+  const targets: { el: Element; rect: DOMRect; whole: DOMRect; inline: boolean; enhanced: "exempt" | "unsure" | false; hit: PseudoHit | null; size: DOMRect; inactive: boolean }[] = [];
   for (const el of document.querySelectorAll(INTERACTIVE)) {
-    if ((el as HTMLInputElement).disabled || el.closest("[inert], [aria-hidden='true']")) continue;
+    // :disabled は、disabled 属性に加え、無効な fieldset の中の部品にも当たる (HTML)。pointer-events: none は、ポインターの対象にならない (CSS UI)。
+    if (el.matches(":disabled") || el.closest("[inert], [aria-hidden='true']")) continue;
+    if (getComputedStyle(el).pointerEvents === "none") continue;
     if (scrollOnly(el)) continue;
     let rect: DOMRect | null;
     let whole: DOMRect;
@@ -1352,16 +1418,20 @@ function collectStatic(minTarget: number): StaticReport {
     const hit = rect.width < Math.max(minTarget, 24) || rect.height < Math.max(minTarget, 24) ? pseudoHitArea(el, rect) : null;
     // 文章の中に置かれたリンクは、達成基準の例外にあたる。
     // inline は 2.5.8 の Inline の例外、enhanced は 2.5.5 の Inline の例外にあたるか。
-    targets.push({ el, rect, whole, inline: inLine(el, whole), enhanced: inSentenceEnhanced(el), hit, size: hit?.sure ? hit.rect : rect });
+    // aria-disabled はクリックを止めないこともある。不適合にはせず、間隔を測る隣にも数えない。
+    const inactive = el.getAttribute("aria-disabled") === "true" || el.closest("[aria-disabled='true']") !== null;
+    targets.push({ el, rect, whole, inline: inLine(el, whole), enhanced: inSentenceEnhanced(el), hit, size: hit?.sure ? hit.rect : rect, inactive });
   }
-  /** 間隔を確かめる対象。文章の中のリンクは含めない。 */
-  const placed = targets.filter(({ inline }) => !inline);
+  /** 間隔を確かめる対象。文章の中のリンクと、aria-disabled の部品は含めない。 */
+  const placed = targets.filter(({ inline, inactive }) => !inline && !inactive);
   const smallCandidates = targets.filter(({ enhanced, size }) => enhanced !== "exempt" && (size.width < minTarget || size.height < minTarget));
 
   // 2.5.8: 24 × 24px に届かないターゲットは、中心に置いた直径 24px の円が、ほかのターゲットにも、
   // ほかの小さいターゲットの円にも重ならなければ、間隔による例外として認められる。
   const MIN = 24;
-  const undersized = placed.filter(({ size }) => size.width < MIN || size.height < MIN);
+  // 小ささの判定は、aria-disabled のものも含める。間隔の相手は有効なターゲット (placed) のままだが、
+  // 無効な部品自身が有効な隣と近ければ、不適合にはせず要確認にする (doubt: "inactive")。
+  const undersized = targets.filter(({ inline, size }) => !inline && (size.width < MIN || size.height < MIN));
   const center = (rect: DOMRect): { x: number; y: number } => ({ x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 });
   /** 円の中心から矩形までの距離が、円の半径より短いか */
   const reaches = (c: { x: number; y: number }, rect: DOMRect): boolean => {
@@ -1374,7 +1444,7 @@ function collectStatic(minTarget: number): StaticReport {
   // 折り返したリンクは、全体を囲む箱が行の間の広い範囲を含むので、行ごとの矩形 (getClientRects) で測る。
   // 文章の中のリンクを相手に数えるかは、解説の書き方からは決めきれないので、その相手だけで間隔が足りないものは要確認にする。
   const inlineFragments = targets
-    .filter(({ inline }) => inline)
+    .filter(({ inline, inactive }) => inline && !inactive)
     .map(({ el }) => ({ el, rects: [...el.getClientRects(), ...atomicBoxes(el)].filter((rect) => rect.width > 0 && rect.height > 0).flatMap((rect) => visiblePart(el, rect) ?? []) }));
   /** 文章の中のリンクとだけ間隔が足りないターゲットと、そのリンク */
   const inlineNeighbours = new Map<Element, Element>();
@@ -1418,7 +1488,9 @@ function collectStatic(minTarget: number): StaticReport {
       if (list) list.push(el);
       else map.set(key, [el]);
     };
-    for (const { el, size, inline, enhanced } of targets) {
+    for (const { el, size, inline, enhanced, inactive } of targets) {
+      // aria-disabled の部品は操作できないので、同じ機能を果たす部品 (Understanding の Equivalent) にはならない。
+      if (inactive) continue;
       const meets = (spacing ? inline : enhanced === "exempt") || (size.width >= need && size.height >= need) || (spacing && !crowdedSet.has(el));
       if (!meets) continue;
       const href = destination(el);
@@ -1459,14 +1531,14 @@ function collectStatic(minTarget: number): StaticReport {
   const crowdedTargets: SmallTarget[] = [];
   // 例外を調べる間だけ、比べるための入れ物がページにある。途中で失敗しても、finally で必ず外す。
   try {
-    for (const { el, size, whole, hit, enhanced } of smallCandidates) {
-      const doubt = exception(el, size, minTarget, false) ?? pseudo(hit, minTarget) ?? clipped(whole, minTarget) ?? (enhanced === "unsure" ? { doubt: "inline" as const } : undefined);
+    for (const { el, size, whole, hit, enhanced, inactive } of smallCandidates) {
+      const doubt = (inactive ? { doubt: "inactive" as const } : undefined) ?? exception(el, size, minTarget, false) ?? pseudo(hit, minTarget) ?? clipped(whole, minTarget) ?? (enhanced === "unsure" ? { doubt: "inline" as const } : undefined);
       smallTargets.push({ ...kikori.describe(el), width: Math.round(size.width), height: Math.round(size.height), ...doubt });
     }
-    for (const { el, size, whole, hit } of crowded) {
+    for (const { el, size, whole, hit, inactive } of crowded) {
       const neighbour = inlineNeighbours.get(el);
       const doubt =
-        exception(el, size, MIN, true) ?? pseudo(hit, MIN) ?? clipped(whole, MIN) ?? (neighbour ? { doubt: "inline-neighbour" as const, neighbour: kikori.selector(neighbour) } : undefined);
+        (inactive ? { doubt: "inactive" as const } : undefined) ?? exception(el, size, MIN, true) ?? pseudo(hit, MIN) ?? clipped(whole, MIN) ?? (neighbour ? { doubt: "inline-neighbour" as const, neighbour: kikori.selector(neighbour) } : undefined);
       crowdedTargets.push({ ...kikori.describe(el), width: Math.round(size.width), height: Math.round(size.height), ...doubt });
     }
   } finally {
@@ -1514,7 +1586,7 @@ function collectStatic(minTarget: number): StaticReport {
   };
 
   const textBlocks: TextBlock[] = [];
-  for (const el of document.body.querySelectorAll("p, li, dd, blockquote")) {
+  for (const el of (document.body ?? document.documentElement).querySelectorAll("p, li, dd, blockquote")) {
     if (!kikori.isVisible(el)) continue;
     const text = ((el as HTMLElement).innerText ?? "").replace(/\s+/g, " ").trim();
     if (text.length < 20) continue;
@@ -1549,7 +1621,13 @@ function collectStatic(minTarget: number): StaticReport {
   }
 
   /** 再生が続く長さ (秒)。繰り返し再生は、終わらないものとして扱う。読めないときは null を返す。 */
+  // 読み込めなかったメディア (読み込みの失敗、使える読み込み先がない) は、長さを決めない。繰り返しの指定だけで、終わらない音とはしない。
+  // <source> だけを並べ、どれも読めなかったときは、error が null のまま networkState が NETWORK_NO_SOURCE になる (HTML の media element)。
+  const unloaded = (m: HTMLMediaElement): boolean => m.error !== null || m.networkState === HTMLMediaElement.NETWORK_NO_SOURCE;
+  // 失敗していないが、長さなどの情報がまだ届いていないメディア。読み込み中なので、鳴るかどうかも長さもまだ分からない。
+  const loading = (m: HTMLMediaElement): boolean => !unloaded(m) && m.readyState < HTMLMediaElement.HAVE_METADATA;
   const playSeconds = (m: HTMLMediaElement): number | null => {
+    if (unloaded(m) || loading(m)) return null;
     if (!Number.isFinite(m.duration)) return m.loop ? Infinity : null;
     // URL の末尾に #t=開始,終了 があると、その範囲だけが再生される (Media Fragments URI)。
     const fragment = m.currentSrc.split("#")[1] ?? "";
@@ -1574,9 +1652,13 @@ function collectStatic(minTarget: number): StaticReport {
   const autoplay = openRoots
     .flatMap((root) => Array.from(root.querySelectorAll<HTMLMediaElement>("video[autoplay], audio[autoplay]")))
     .filter((m) => !m.muted)
-    .map((m) => ({ ...kikori.describe(m), hasControls: m.controls, seconds: playSeconds(m), pageHasButtons, pageHasScripts }));
+    .map((m) => ({ ...kikori.describe(m), hasControls: m.controls, seconds: playSeconds(m), pageHasButtons, pageHasScripts, ...(unloaded(m) ? { unloaded: true } : loading(m) ? { loading: true } : {}) }));
 
   const hasMedia = anyIn("video, audio, iframe, object, embed");
+  // iframe の中の自動再生は、この文書の video と audio ではない。1.4.2 を調べたことにはしない。
+  const hasTopLevelMedia = anyIn("video, audio");
+  // iframe の中にフォームがあっても、この文書の query には現れない。フォームの基準を該当なしにしない。
+  const hasFrame = anyIn("iframe, frame");
 
   const PURPOSES: [RegExp, string][] = [
     [/e-?mail|メール/i, "email"],
@@ -1726,7 +1808,7 @@ function collectStatic(minTarget: number): StaticReport {
     const near = (r: DOMRect): boolean => entries.some(({ box, left, right }) => r.left < right + NEAR_PX && r.right > left - NEAR_PX && r.top < box.bottom + NEAR_PX && r.bottom > box.top - NEAR_PX);
     const boxes: { rect: DOMRect; el: Element; kind: "text" | "button" | "icon"; heading: boolean }[] = [];
     const range = document.createRange();
-    const texts = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    const texts = document.createTreeWalker((document.body ?? (document.documentElement.localName === "html" ? document.documentElement : null)) as Node, NodeFilter.SHOW_TEXT);
     let cut = false;
     for (let node = texts.nextNode(); node; node = texts.nextNode()) {
       const parent = node.parentElement;
@@ -1741,12 +1823,12 @@ function collectStatic(minTarget: number): StaticReport {
       boxes.push({ rect, el: parent, kind: parent.closest(BUTTON) ? "button" : "text", heading: parent.closest(HEADING) !== null });
     }
     // 文字のないボタンも、隣にあれば手がかりになる。
-    for (const button of document.body.querySelectorAll(BUTTON)) {
+    for (const button of (document.body ?? document.documentElement).querySelectorAll(BUTTON)) {
       const rect = button.getBoundingClientRect();
       if (near(rect) && kikori.isVisible(button)) boxes.push({ rect, el: button, kind: "button", heading: false });
     }
     // ボタンでないアイコンも、欄のすぐ隣にあれば、見える手がかりになる。虫眼鏡の付いた検索の欄がその例になる。
-    for (const icon of document.body.querySelectorAll<HTMLElement | SVGElement>("svg, img, [role='img'], i[class], span[class]")) {
+    for (const icon of (document.body ?? document.documentElement).querySelectorAll<HTMLElement | SVGElement>("svg, img, [role='img'], i[class], span[class]")) {
       const rect = icon.getBoundingClientRect();
       if (rect.width === 0 || rect.height === 0 || rect.width > ICON_PX || rect.height > ICON_PX || !near(rect)) continue;
       const graphic = icon.matches("svg, img, [role='img']") || (ICON_CLASS.test(icon.getAttribute("class") ?? "") && (icon.textContent ?? "").trim().length <= 1);
@@ -1791,7 +1873,7 @@ function collectStatic(minTarget: number): StaticReport {
       const input = field as HTMLInputElement;
       const labels = [...Array.from(input.labels ?? []), ...byIds(field.getAttribute("aria-labelledby"))];
       if (labels.some(shownText) || structuralCue(field, box, members)) continue;
-      const scope = field.closest("form") ?? document.body;
+      const scope = (field.closest("form") ?? (document.body ?? (document.documentElement.localName === "html" ? document.documentElement : null))) as Element;
       const alone = fieldBoxes.filter((other) => scope.contains(other.el)).length === 1;
       const others = fieldBoxes.filter((other) => !members.has(other.el));
       const cued = boxes.some((item) => {
@@ -1844,7 +1926,7 @@ function collectStatic(minTarget: number): StaticReport {
   const hasMediaElements = anyIn("video, audio");
   const hasJapanese = Array.from(document.querySelectorAll<HTMLElement>("[lang]")).some((el) => /^ja\b/i.test(el.lang) && (el.innerText ?? "").trim() !== "");
 
-  return { smallTargets, crowdedTargets, textBlocks, autoplay, hasMedia, hasFormControls, hasNativeFields, hasInputFields, hasSubmittableForms, hasMediaElements, hasScripts: pageHasScripts, hasJapanese, missingAutocomplete, mismatchedAutocomplete, placeholderOnly, placeholderUnexamined };
+  return { smallTargets, crowdedTargets, textBlocks, autoplay, hasMedia, hasTopLevelMedia, hasFrame, hasFormControls, hasNativeFields, hasInputFields, hasSubmittableForms, hasMediaElements, hasScripts: pageHasScripts, hasJapanese, missingAutocomplete, mismatchedAutocomplete, placeholderOnly, placeholderUnexamined };
 }
 
 /**

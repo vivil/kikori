@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Unreadable form</title></head>
+<body>
+<h1>Contact</h1>
+<form id="contact" novalidate>
+  <label>Name <input name="name"></label>
+  <button type="submit">Send</button>
+</form>
+<script>
+  // The page stops the submission, then removes the state kikori keeps on the page, so the result cannot be read.
+  // The page was not replaced, so the attempt must not be reported as sent.
+  document.getElementById("contact").addEventListener("submit", (event) => {
+    event.preventDefault();
+    setTimeout(() => { delete window.__kikoriForm; }, 0);
+  });
+</script>
+</body></html>

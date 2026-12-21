@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { after, before, test } from "node:test";
@@ -10,6 +9,7 @@ import { checkPresentation } from "../packages/core/src/web/checks/presentation.
 import { SC, summarize, type CheckResult, type Finding, type Severity } from "../packages/core/src/types.js";
 import { isNavigationError } from "../packages/core/src/web/page.js";
 import { configure, getSettings } from "../src/config.js";
+import { startFixtureServer } from "./helpers/fixture-server.js";
 
 // 検査の途中でページが自分から移動する場合を試す。移動の要求は http と file: とで流れ方が違うので、両方で試す。
 const fixtures = new URL("../../test/fixtures/", import.meta.url);
@@ -21,26 +21,14 @@ let base: string;
 let away: string;
 
 before(async () => {
-  server = createServer((req, res) => {
-    const name = (req.url ?? "/").split("?")[0]!.replace(/^\//, "");
-    readFile(new URL(name, fixtures))
-      .then((body) => {
-        res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
-        res.end(body);
-      })
-      .catch(() => {
-        res.writeHead(404);
-        res.end();
-      });
-  });
+  ({ server } = await startFixtureServer(fixtures));
   elsewhere = createServer((_req, res) => {
     setTimeout(() => {
       res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
       res.end('<!doctype html><html lang="ja"><head><meta charset="utf-8"><title>別のサイト</title></head><body><main><h1>別のサイト</h1></main></body></html>');
     }, 200);
   });
-  await new Promise<void>((resolve) => server.listen(0, resolve));
-  await new Promise<void>((resolve) => elsewhere.listen(0, resolve));
+  await new Promise<void>((resolve) => elsewhere.listen(0, "127.0.0.1", resolve));
   const { port } = server.address() as AddressInfo;
   base = `http://127.0.0.1:${port}/`;
   // ホスト名が違えば、同じコンピューターでも別のオリジンになる。

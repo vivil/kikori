@@ -1,0 +1,9 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Idle warning</title></head>
+<body>
+<h1>Application form</h1>
+<div id="live" role="alert"></div>
+<script>
+  setTimeout(() => { document.getElementById("live").innerHTML = "<p>Are you still there? Press Continue to keep working.</p>"; }, 30000);
+</script>
+</body></html>

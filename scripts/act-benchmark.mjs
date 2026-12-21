@@ -7,7 +7,7 @@
 // The test cases are downloaded from www.w3.org with curl and kept in the cache directory. They are
 // served from a local HTTP server under their original paths, so the checks run against localhost.
 import { execFile } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { createRequire } from "node:module";
 import path from "node:path";
@@ -19,11 +19,21 @@ const ORIGIN = "https://www.w3.org";
 const INDEX = "/WAI/content-assets/wcag-act-rules/testcases.json";
 
 const args = process.argv.slice(2);
-const option = (name, fallback) => (args.includes(name) ? args[args.indexOf(name) + 1] : fallback);
+// A value that is missing, or that is the next option, is a mistake: taking "--verbose" as the rule or the number of jobs
+// would run nothing, or run everything with a wrong setting, and then overwrite the published results.
+const option = (name, fallback) => {
+  if (!args.includes(name)) return fallback;
+  const value = args[args.indexOf(name) + 1];
+  if (value === undefined || value.startsWith("--")) throw new Error(`${name} needs a value.`);
+  return value;
+};
 const cache = path.resolve(option("--cache", ".act-cache"));
 const out = path.resolve(option("--out", "docs"));
 const onlyRule = option("--rule", null);
 const jobs = Number(option("--jobs", "4"));
+if (!Number.isInteger(jobs) || jobs < 1 || jobs > 32) throw new Error(`--jobs must be a whole number from 1 to 32, not ${option("--jobs", "4")}.`);
+// A run of one rule is partial. Writing it to docs/ would replace the published results with it.
+if (onlyRule !== null && !args.includes("--out")) throw new Error("--rule runs one rule only. Give --out <dir> as well, so that the results in docs/ are not overwritten by a partial run.");
 // Judgments a model made from kikori's evidence without seeing the expected outcomes.
 const judgmentFile = JSON.parse(readFileSync(new URL("../docs/act-judgments.json", import.meta.url), "utf8"));
 const judgments = judgmentFile.rules;
@@ -120,13 +130,34 @@ const JUDGED_EXPERIMENTAL = ["c3232f", "e7aa44", "eac66b", "c5a4ea", "1ec09b", "
 const EXPERIMENTAL = ["media", "form-errors", "time-limits", "flashes", "extra-reviews"];
 
 /** Downloads a path from www.w3.org into the cache unless it is already there. */
+/** Downloads in progress, by file. Requests for the same file share one download. */
+const downloading = new Map();
+
 async function fetchCached(urlPath) {
   const file = path.join(cache, urlPath);
   if (!file.startsWith(cache + path.sep)) throw new Error(`Refusing to leave the cache directory: ${urlPath}`);
-  if (!existsSync(file)) {
-    mkdirSync(path.dirname(file), { recursive: true });
-    await run("curl", ["-sS", "-f", "--retry", "2", "-o", file, ORIGIN + urlPath]);
+  if (existsSync(file)) return file;
+  // Download to a temporary name and rename it when it is complete. A request that comes in meanwhile waits for the same
+  // download instead of reading a half-written file, and a failed download leaves nothing in the cache to be reused.
+  if (!downloading.has(file)) {
+    downloading.set(
+      file,
+      (async () => {
+        mkdirSync(path.dirname(file), { recursive: true });
+        const partial = `${file}.part-${process.pid}-${downloading.size}`;
+        try {
+          await run("curl", ["-sS", "-f", "--retry", "2", "-o", partial, ORIGIN + urlPath]);
+          renameSync(partial, file);
+        } catch (error) {
+          rmSync(partial, { force: true });
+          throw error;
+        } finally {
+          downloading.delete(file);
+        }
+      })(),
+    );
   }
+  await downloading.get(file);
   return file;
 }
 
@@ -144,6 +175,7 @@ function criteriaOf(requirements) {
 
 const index = JSON.parse(readFileSync(await fetchCached(INDEX), "utf8"));
 const cases = index.testcases.filter((t) => !onlyRule || t.ruleId === onlyRule);
+if (cases.length === 0) throw new Error(onlyRule ? `No test case belongs to the rule ${onlyRule}.` : "The ACT index lists no test cases.");
 
 const server = createServer(async (req, res) => {
   try {
@@ -778,6 +810,8 @@ const summary = {
   rules: perRule,
 };
 
+// A run that judged nothing would replace the published results with an empty table.
+if (all.length === 0) throw new Error("No test case was run, so the results were not written.");
 mkdirSync(out, { recursive: true });
 writeFileSync(path.join(out, "act-results.json"), `${JSON.stringify(summary, null, 2)}\n`);
 writeFileSync(path.join(out, "act-results.md"), report(summary));
@@ -837,7 +871,11 @@ function report(data) {
   const e = data.overall.experimental;
   const ej = data.overall.experimentalWithJudgment;
   const judgedRules = data.rules.filter((r) => r.judgedExperimental);
-  const judgedCases = judgedRules.reduce((sum, r) => sum + r.cases.length, 0);
+  // Count only the test cases that have an answer. act-judge-sheet.mjs prepares HTML and XHTML pages only, so the SVG and
+  // XML test cases of a judged rule have no answer and keep kikori's automatic outcome.
+  const answered = (r, c) => judgments[r.id]?.[c.id] !== undefined;
+  const judgedCases = judgedRules.reduce((sum, r) => sum + r.cases.filter((c) => answered(r, c)).length, 0);
+  const unjudgedCases = judgedRules.reduce((sum, r) => sum + r.cases.filter((c) => !answered(r, c)).length, 0);
   const covered = (key) => data.rules.filter((r) => r[key]).length;
   // The rules about video and audio, which are judged without hearing the audio.
   const mediaRules = { expected: 0, found: 0, flagged: 0, falseAlarm: 0, cases: 0 };
@@ -912,7 +950,7 @@ The rows below them use the outcome model described under [Outcomes](#outcomes).
 
 The consistency of a rule follows the code that builds the W3C implementation tables, [act-tools](https://github.com/act-rules/act-tools) (see [Understanding ACT Consistency](https://www.w3.org/WAI/standards-guidelines/act/implementations/)). A rule is inconsistent when the tool fails an expected pass or inapplicable case. It is consistent when, in addition, the tool fails every expected failure, has a result on every test case, and reports under exactly the success criteria the rule requires. It is partially consistent when the tool fails at least one expected failure, or when it flags some case for review and reports every expected inapplicable case as passed or inapplicable. Every other rule is inconsistent. A rule is untested when the tool has no result on any of its test cases. When a rule has approved test cases, only those count, as in act-tools. Each column is rated as one procedure.
 
-The first three columns are what everyone gets by default. The last two are measured with the experimental checks turned on (\`--experimental media,form-errors,time-limits,flashes,extra-reviews\`), which are off unless asked for. Of those checks only \`media\` and \`extra-reviews\` have ACT rules to be measured against; form errors, time limits and flashes have none, so these columns say nothing about them. \`extra-reviews\` only ever flags for review, which is why the automatic column with \`--experimental\` gains review flags and no reported failures.
+The first three columns are what everyone gets without \`--experimental\`, measured with the target level set to AAA. The default target is AA, so a call that keeps the default reports less: Level AAA criteria, and axe-core rules tagged for AAA only, are left out. The last two are measured with the experimental checks turned on (\`--experimental media,form-errors,time-limits,flashes,extra-reviews\`), which are off unless asked for. Of those checks only \`media\` and \`extra-reviews\` have ACT rules to be measured against; form errors, time limits and flashes have none, so these columns say nothing about them. \`extra-reviews\` only ever flags for review, which is why the automatic column with \`--experimental\` gains review flags and no reported failures.
 
 An axe-core finding counts for an ACT rule when axe-core declares that its rule implements it. Three axe-core rules test what an ACT rule tests without declaring it, and are mapped by hand: \`summary-name\` to the rule about \`summary\` names (2t702h), \`list\` to the rule about required owned elements (bc4a75), and \`identical-links-same-purpose\` to the rule about links with identical names in the same context (fd3a94). axe-core already declares \`identical-links-same-purpose\` for b20e66. Before the 2t702h and bc4a75 mappings, the four failures they report were counted as missed in every column, axe-core's included. Neither of those mappings adds a false alarm or a review flag on its rule's test cases. The fd3a94 mapping does not report failures. axe-core ships \`identical-links-same-purpose\` disabled, and its check never returns a violation: differing URLs are incomplete (needs review), and the rest pass. axe-core's default run therefore still leaves every fd3a94 case untested. The table shows 0 / 0 / 0 for that column because the rule is covered, while every outcome stays untested. kikori runs the rule when the level is AAA: the rule is tagged \`wcag2aaa\`, and a run limited to tags includes a disabled rule that carries one of those tags. The benchmark asks checkAxe for AAA, so the mapping flags fd3a94 for review in kikori's columns. On this rule's test cases it flags all 8 expected failures and reports none of them as failures. It also flags Passed Examples 2, 4, 5, 6, 7 and 9, and Inapplicable Example 6, because fd3a94 allows the same name when the context differs and the axe-core rule does not look at the context. The mapping adds no false alarm, because it never reports a failure. A false alarm is a failure on a case that should pass or be inapplicable. The rule is inconsistent, not partially consistent, because that review flag on an expected inapplicable case keeps it out of the partially-consistent label.
 
@@ -920,7 +958,7 @@ The columns of automatic checks are fully automatic and anyone can reproduce the
 
 ### How the columns with a model's judgment were produced
 
-- Claude was the judging model. Each rule was judged once, by one agent, which judged every test case of the rule. It judged ${judgedCases} test cases from ${judgedRules.length} rules. It was given only what \`collect_evidence\` returns, including its instructions, and a screenshot of each page.
+- Claude was the judging model. Each rule was judged once, by one agent, which judged every HTML and XHTML test case of the rule. It judged ${judgedCases} test cases from ${judgedRules.length} rules.${unjudgedCases > 0 ? ` The other ${unjudgedCases} test cases of those rules are SVG or XML documents, which were not given to the model; they keep kikori's automatic outcome in the columns with a judgment.` : ""} It was given only what \`collect_evidence\` returns, including its instructions, and a screenshot of each page.
 - The expected outcomes were hidden. The page titles, which give them away, were masked, and the cases were ordered by test case id.
 - The judgment follows kikori's rules: a failing judgment has to point to the evidence it relies on, and the model answers unsure when the material is not enough. A fail answer counts as a reported failure, a pass or inapplicable answer as passed, and an unsure answer as flagged for review.
 ${evidenceCheckLine(data)}
@@ -957,7 +995,7 @@ Each tool gets one outcome per test case: one of the four ACT outcomes, passed, 
 The benchmark can also write its results as an ACT implementation report: EARL in JSON-LD, in the [format W3C asks for](https://www.w3.org/WAI/standards-guidelines/act/report/earl/). The report of the automatic checks is published at https://kikori.dev/act-implementation-report.json.
 
 - \`npm run benchmark:act -- --earl <file>\` writes the report next to the other results.
-- \`--earl-config default\` (the default) reports the column "kikori, automatic checks": what anyone gets without a model and without \`--experimental\`. \`--earl-config experimental\` reports the column "kikori with \`--experimental\`, automatic checks". The columns with a model's judgment are never written as EARL.
+- \`--earl-config default\` (the default) reports the column "kikori, automatic checks": what anyone gets without a model and without \`--experimental\`, with the target level set to AAA. \`--earl-config experimental\` reports the column "kikori with \`--experimental\`, automatic checks". The columns with a model's judgment are never written as EARL.
 - \`node scripts/act-benchmark.mjs --report-only --earl <file>\` writes the report again from act-results.json, without running the checks.
 - Each test case has one assertion per procedure of kikori that covers its rule: the mapped axe-core rules, or one of kikori's own checks. Rules that kikori has no procedure for are left out.
 - The report holds the tool's name and version and the outcomes, and no date. The same results always give the same file.

@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Audio controls inside a custom player</title>
+</head>
+<body>
+<h1>News</h1>
+<ul>
+  <li><a href="#d1">Desktop 1</a></li>
+  <li><a href="#d2">Desktop 2</a></li>
+  <li><a href="#d3">Desktop 3</a></li>
+  <li><a href="#d4">Desktop 4</a></li>
+  <li><a href="#d5">Desktop 5</a></li>
+  <li><a href="#d6">Desktop 6</a></li>
+  <li><a href="#d7">Desktop 7</a></li>
+  <li><a href="#d8">Desktop 8</a></li>
+  <li><a href="#d9">Desktop 9</a></li>
+  <li><a href="#d10">Desktop 10</a></li>
+  <li><a href="#d11">Desktop 11</a></li>
+  <li><a href="#d12">Desktop 12</a></li>
+  <li><a href="#d13">Desktop 13</a></li>
+  <li><a href="#d14">Desktop 14</a></li>
+  <li><a href="#d15">Desktop 15</a></li>
+  <li><a href="#d16">Desktop 16</a></li>
+  <li><a href="#c1">Commute tips</a></li>
+</ul>
+<x-player></x-player>
+<script>
+  customElements.define("x-player", class extends HTMLElement {
+    constructor() {
+      super();
+      this.attachShadow({ mode: "open" }).innerHTML = '<p>Background music: <button type="button" id="pause">Pause</button></p>';
+    }
+  });
+</script>
+</body>
+</html>

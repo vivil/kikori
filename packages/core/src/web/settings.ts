@@ -139,6 +139,27 @@ export const RENAMED: Record<string, string> = {
   KIKORI_KEEP_EVIDENCE_TRACE: "KIKORI_KEEP_RECORD_TRACE",
 };
 
+/** 有効を表す環境変数の値。1 のほか、true、yes、on も受け付ける (大文字と小文字は区別しない)。 */
+const ENV_ON = new Set(["1", "true", "yes", "on"]);
+/** 無効を表す環境変数の値。空も、指定なしとみなす。 */
+const ENV_OFF = new Set(["", "0", "false", "no", "off"]);
+
+/**
+ * 有効か無効かを指定する環境変数の値を読む。指定がなければ false。どちらとも読めない値は null。
+ * 真偽の環境変数は、どれもこの読み方にそろえる。=1 だけを有効と読むと、=true が黙って無視される。
+ */
+export function envFlagValue(value: string | undefined): boolean | null {
+  const normalized = (value ?? "").trim().toLowerCase();
+  if (ENV_ON.has(normalized)) return true;
+  if (ENV_OFF.has(normalized)) return false;
+  return null;
+}
+
+/** 真偽の環境変数のうち、どちらとも読めない値のものの「名前=値」。起動を止めるために使う。 */
+export function unclearEnvFlags(env: Record<string, string | undefined>, names: string[]): string[] {
+  return names.filter((name) => env[name] !== undefined && envFlagValue(env[name]) === null).map((name) => `${name}=${env[name]}`);
+}
+
 /** 環境変数を読む。新しい名前がなければ、古い名前の値を使い、使ったことを used に書く。 */
 export function renamedEnv(env: Record<string, string | undefined>, name: string, used: string[]): string | undefined {
   if (env[name] !== undefined && env[name] !== "") return env[name];

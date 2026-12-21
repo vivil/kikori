@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Shadow disclosure</title></head>
+<body>
+<h1>FAQ</h1>
+<x-faq></x-faq>
+<x-danger></x-danger>
+<script>
+  customElements.define("x-faq", class extends HTMLElement {
+    constructor() {
+      super();
+      const root = this.attachShadow({ mode: "open" });
+      root.innerHTML = '<h2 id="q1">Shipping questions</h2><button id="t" type="button" aria-expanded="false" aria-labelledby="q1">Show</button><div id="a" hidden><p>We ship worldwide within five working days.</p></div>';
+      const t = root.getElementById("t"), a = root.getElementById("a");
+      t.addEventListener("click", () => { a.hidden = false; t.setAttribute("aria-expanded", "true"); });
+    }
+  });
+  // Named "Delete account" by aria-labelledby inside the same shadow root. Its own text is only a chevron.
+  customElements.define("x-danger", class extends HTMLElement {
+    constructor() {
+      super();
+      const root = this.attachShadow({ mode: "open" });
+      root.innerHTML = '<span id="d">Delete account</span> <button id="go" type="button" aria-expanded="false" aria-labelledby="d">v</button><div id="c" hidden><p>Your account is gone.</p></div>';
+      const go = root.getElementById("go"), c = root.getElementById("c");
+      go.addEventListener("click", () => { c.hidden = false; go.setAttribute("aria-expanded", "true"); document.title = "pressed"; });
+    }
+  });
+</script>
+</body></html>

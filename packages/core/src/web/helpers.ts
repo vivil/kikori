@@ -25,18 +25,32 @@ export interface KikoriHelpers {
   selector(el: Element): string;
   describe(el: Element): ElementInfo;
   isVisible(el: Element): boolean;
+  /** id で指された要素を、指す側と同じ木 (文書か shadow root) の中で探す。id の参照は同じ木の中でだけ解決する (WAI-ARIA 1.2)。 */
+  byId(from: Node, id: string): Element | null;
   /**
    * cover が、その下にある target を塗りつぶして隠すか。cover から、target を含む祖先の手前までをたどり、
    * 透けない背景色、背景画像、画像や動画などの要素があり、全体の不透明度が半分以上あるときに true。
    * 当たり判定 (elementFromPoint) は、背景のない透明な要素にも当たるので、それだけでは隠れているとは言えない。
    */
   paintsOver(cover: Element, target: Element): boolean;
-  /** 文字を直接持つ要素を集めて記憶し、件数を返す */
+  /** 文字を直接持つ要素を、limit 件まで集めて記憶し、件数を返す。limit を超えてまだあれば、textTruncated を立てる */
   collectText(limit: number): number;
+  /** 直前の collectText が、上限を超えた要素を残したか。上限ちょうどで尽きたときは立てない */
+  textTruncated: boolean;
   /** collectText で集めた要素を、同じ並びで測り直す */
   measureText(): TextMeasure[];
   /** collectText で集めた要素のうち、新しく重なった組を返す */
   overlappingPairs(): string[];
+  /**
+   * 開いた shadow root もたどって、セレクタに合う要素を集める。閉じた shadow root の中は見えない。
+   * document.querySelectorAll は shadow root をまたがない (DOM の仕様)。
+   */
+  queryAll<T extends Element>(selector: string, root?: ParentNode): T[];
+  /**
+   * selector() が返した文字列を要素に戻す。shadow root をまたぐ " >> " は CSS のセレクタではないので、
+   * document.querySelector では解決できない。木ごとに、その木の中のセレクタで探す。
+   */
+  find(selector: string): Element | null;
   textElement(index: number): Element | undefined;
   textElements: Element[];
   /**
@@ -97,25 +111,99 @@ export function installHelpers(): void {
     let cur: Element = el;
     for (;;) {
       const root = cur.getRootNode();
-      if (!(root instanceof ShadowRoot)) {
-        segments.unshift(within(cur, document));
-        break;
+      if (root instanceof ShadowRoot) {
+        segments.unshift(within(cur, root));
+        cur = root.host;
+        continue;
       }
-      segments.unshift(within(cur, root));
-      cur = root.host;
+      segments.unshift(within(cur, root as Document));
+      // iframe の中の要素は、その文書だけでは組み立てず、しまう側の iframe 要素から続ける。
+      const frame = root === document ? null : ((root as Document).defaultView?.frameElement ?? null);
+      if (!frame) break;
+      cur = frame;
     }
     return segments.join(" >> ");
   };
 
+  /** 親をたどる。shadow root の直下の要素は、その host へ進む。描画の木 (flat tree) では、shadow root の中身は host の子として並ぶ。 */
+  const up = (el: Element): Element | null => {
+    if (el.parentElement) return el.parentElement;
+    const parent = el.parentNode;
+    return parent instanceof ShadowRoot ? parent.host : null;
+  };
+  /** outer が inner を含むか。shadow root をまたいで、host の中身も含むとみなす。 */
+  const containsAcross = (outer: Element, inner: Element): boolean => {
+    for (let cur: Element | null = inner; cur; cur = up(cur)) if (cur === outer) return true;
+    return false;
+  };
+
   const isVisible = (el: Element): boolean => {
+    const style = getComputedStyle(el);
+    // visibility と display: none は、箱の有無より先に見る。display: contents は箱を持たないが、中身は見える (CSS Display)。
+    if (style.visibility !== "visible" || style.display === "none") return false;
+    if (style.display === "contents") {
+      // opacity: 0 の祖先の中では、中身も見えない。祖先 (shadow root のホストを越えた先を含む) をたどる。
+      // opacity は継承されず、箱のない display: contents の要素には効かない (CSS Color 4、CSS Display)。要素自身と、display: contents の祖先の opacity は数えない。
+      for (let cur: Element | null = el; cur; cur = up(cur)) {
+        const own = getComputedStyle(cur);
+        if (own.display !== "contents" && parseFloat(own.opacity) === 0) return false;
+      }
+      // 要素自身の箱は空になる。見えているかは、直接の文字の範囲と、子の見え方で決める。
+      // getBoundingClientRect が空でも、中の文字が画面にあれば、文章の材料から落とさない。
+      const range = document.createRange();
+      for (const node of el.childNodes) {
+        if (node.nodeType !== Node.TEXT_NODE || (node.textContent ?? "").trim() === "") continue;
+        range.selectNodeContents(node);
+        for (const rect of range.getClientRects()) if (rect.width > 0 && rect.height > 0) return true;
+      }
+      for (const child of el.children) if (isVisible(child)) return true;
+      return false;
+    }
     const rect = el.getBoundingClientRect();
     if (rect.width <= 0 || rect.height <= 0) return false;
-    const style = getComputedStyle(el);
-    if (style.visibility !== "visible" || style.display === "none") return false;
     if (typeof el.checkVisibility === "function") {
       return el.checkVisibility({ opacityProperty: true, visibilityProperty: true });
     }
     return true;
+  };
+
+  /** 開いた shadow root を深さ優先でたどる。閉じたものは shadowRoot が null なので、ここには現れない。 */
+  const shadowScopes = (root: ParentNode): ParentNode[] => {
+    const scopes: ParentNode[] = [root];
+    for (let i = 0; i < scopes.length; i++) {
+      for (const el of scopes[i]!.querySelectorAll("*")) if (el.shadowRoot) scopes.push(el.shadowRoot);
+    }
+    return scopes;
+  };
+
+  const queryAll = <T extends Element>(selector: string, root: ParentNode = document): T[] => {
+    const found: T[] = [];
+    for (const scope of shadowScopes(root)) {
+      try {
+        for (const el of scope.querySelectorAll<T>(selector)) found.push(el);
+      } catch {
+        // セレクタとして読めない文字列は、その木では何も返さない。
+      }
+    }
+    return found;
+  };
+
+  const find = (wanted: string): Element | null => {
+    const parts = wanted.split(" >> ");
+    try {
+      if (parts.length === 1) return document.querySelector(wanted);
+      let found: Element | null = null;
+      for (let i = 0; i < parts.length; i++) {
+        const scope: Document | ShadowRoot | null = found ? found.shadowRoot : document;
+        if (!scope) return null;
+        const path = parts.slice(0, i + 1).join(" >> ");
+        found = Array.from(scope.querySelectorAll(parts[i]!)).find((match) => selector(match) === path) ?? null;
+        if (!found) return null;
+      }
+      return found;
+    } catch {
+      return null;
+    }
   };
 
   const paintsOver = (cover: Element, target: Element): boolean => {
@@ -187,7 +275,7 @@ export function installHelpers(): void {
    */
   const lineContainer = (el: Element): Element | null => {
     let inline = false;
-    for (let cur: Element | null = el; cur; cur = cur.parentElement) {
+    for (let cur: Element | null = el; cur; cur = up(cur)) {
       const style = getComputedStyle(cur);
       if (style.display === "contents") continue;
       if (style.display !== "inline") return inline ? cur : null;
@@ -215,7 +303,7 @@ export function installHelpers(): void {
    * - 絶対配置の要素は、位置を決めた祖先 (position が static でないか、transform などを持つ祖先) に着くまで、間の祖先に切り取られない。
    * - 固定配置の要素は、transform などを持つ祖先に着くまで、間の祖先に切り取られない。なければビューポートが包含ブロックになる。
    * - html の overflow は、ビューポートに移る。html が visible なら、body の overflow もビューポートに移る。ビューポートの外の文字は、切れたとはみなさない。
-   * presentation.ts の visiblePart と同じたどり方をする。
+   * presentation.ts の visiblePart と同じたどり方をする。ただし、ここでは shadow root の中の文字も集めるので、shadow root で止めずに host へ進む。
    */
   const isClipped = (el: Element, rect: DOMRect): boolean => {
     let checkX = true;
@@ -224,7 +312,8 @@ export function installHelpers(): void {
     const rootOverflowVisible = root.overflowX === "visible" && root.overflowY === "visible";
     // たどっている途中の要素の position。要素自身の overflow は、自分の文字を切り取るので、要素自身は飛ばさない。
     let position: string | null = null;
-    for (let cur: Element | null = el; cur && (checkX || checkY); cur = cur.parentElement) {
+    // shadow root の中の要素は、host とその祖先の overflow で切り取られる。shadow root で止めず、host へ進む。
+    for (let cur: Element | null = el; cur && (checkX || checkY); cur = up(cur)) {
       if (cur === document.documentElement || (cur === document.body && rootOverflowVisible)) break;
       const style = getComputedStyle(cur);
       // display: contents の要素は箱を持たない。大きさ 0 の箱を、視覚的に隠すための箱と取り違えないよう、飛ばして外側を見る (CSS Display)。
@@ -251,19 +340,33 @@ export function installHelpers(): void {
 
   const helpers: KikoriHelpers = {
     selector,
+    byId(from, id) {
+      if (!id) return null;
+      const root = from.getRootNode();
+      return root instanceof ShadowRoot || root instanceof Document ? root.getElementById(id) : document.getElementById(id);
+    },
     describe,
     isVisible,
     paintsOver,
     textElements: [],
+    textTruncated: false,
     collectText(limit) {
       const found: Element[] = [];
-      // SVG のように body のない文書では、文書の根から探す。
-      for (const el of (document.body ?? document.documentElement).querySelectorAll("*")) {
-        if (found.length >= limit) break;
+      // SVG のように body のない文書では、文書の根から探す。開いた shadow root の中の文字も、同じ上限で数える。
+      const root = document.body ?? document.documentElement;
+      // 上限で打ち切ったかは、上限の次の 1 件があるかで決める。上限ちょうどで尽きたときは、すべてを調べている。
+      let truncated = false;
+      for (const el of queryAll<Element>("*", root)) {
         if (["SCRIPT", "STYLE", "NOSCRIPT", "TEMPLATE"].includes(el.tagName)) continue;
-        if (hasDirectText(el) && isVisible(el)) found.push(el);
+        if (!hasDirectText(el) || !isVisible(el)) continue;
+        if (found.length >= limit) {
+          truncated = true;
+          break;
+        }
+        found.push(el);
       }
       helpers.textElements = found;
+      helpers.textTruncated = truncated;
       return found.length;
     },
     measureText() {
@@ -290,7 +393,7 @@ export function installHelpers(): void {
           if (!b || !overlaps(a, b)) continue;
           const ea = els[i]!;
           const eb = els[j]!;
-          if (ea.contains(eb) || eb.contains(ea)) continue;
+          if (containsAcross(ea, eb) || containsAcross(eb, ea)) continue;
           // 同じ段落の行に並ぶインライン要素どうしは、重ならない。
           const box = containerOf(i);
           if (box && box === containerOf(j)) continue;
@@ -305,11 +408,14 @@ export function installHelpers(): void {
     textElement(index) {
       return helpers.textElements[index];
     },
+    queryAll,
+    find,
     inputFields() {
       const ROLES = ["textbox", "searchbox", "combobox", "listbox", "spinbutton", "slider", "checkbox", "radio", "switch"];
       const query = ["input", "select", "textarea", "[contenteditable]", ...ROLES.map((role) => `[role="${role}"]`)].join(", ");
       const found: Element[] = [];
-      for (const el of document.body.querySelectorAll(query)) {
+      const scope = document.body ?? document.documentElement;
+      for (const el of queryAll(query, scope)) {
         if (el instanceof HTMLInputElement && ["hidden", "submit", "reset", "button", "image"].includes(el.type)) continue;
         const native = el instanceof HTMLInputElement || el instanceof HTMLSelectElement || el instanceof HTMLTextAreaElement;
         // contenteditable は、編集できる範囲のいちばん外側だけを数える。

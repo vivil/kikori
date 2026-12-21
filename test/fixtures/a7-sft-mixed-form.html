@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Mixed form</title></head>
+<body>
+<h1>Newsletter</h1>
+<form id="news">
+  <label>Email <input type="email" name="email" required></label>
+  <x-note></x-note>
+  <button type="submit">Subscribe</button>
+</form>
+<script>
+  // A light-DOM field next to a field inside a shadow root. The browser still validates the light field.
+  customElements.define("x-note", class extends HTMLElement {
+    constructor() {
+      super();
+      this.attachShadow({ mode: "open" }).innerHTML = '<label>Note <input type="text"></label>';
+    }
+  });
+</script>
+</body></html>

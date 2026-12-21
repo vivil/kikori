@@ -2,7 +2,7 @@ import type { Page } from "playwright";
 import { criterion } from "../criteria.js";
 import { tr } from "../i18n.js";
 import type { Finding } from "../types.js";
-import { CheckTimeoutError, DEFAULT_DEADLINE_MS, deadlineLength, freezeNetwork, isMainFrameRequest, outOfTime, withDeadline, withPage, type PageOptions } from "./page.js";
+import { DEFAULT_DEADLINE_MS, deadlineLength, freezeNetwork, isMainFrameRequest, outOfTime, withDeadline, withPage, type PageOptions } from "./page.js";
 
 /**
  * フォームを誤った内容のまま送信してみて、エラーの示し方を記録する。
@@ -78,8 +78,16 @@ export interface FormsReport {
   forms: FormReport[];
   /** 送信ボタンのないフォームなど、試さなかったものの数 */
   skipped: number;
+  /** skipped のうち、欄が shadow root の中か、フォームに関連付けたカスタム要素にしかないため、試さなかったものの数。なければ付かない */
+  skippedCustom?: number;
+  /** 送信ボタンが shadow root の中にあり、押せなかったため、試さなかった送信。フォームを直接送信して代えることはしない。なければ付かない */
+  unpressed?: { form: string; attempt: Attempt }[];
   /** 検査の全体に許した時間を使い切ったため、試さなかった送信と、その時間 (ミリ秒)。使い切らなければ付かない */
   outOfTime?: { attempts: { form: string; attempt: Attempt }[]; deadlineMs: number };
+  /** 時間切れ以外の理由 (ページが閉じた、移った、操作に失敗したなど) で終えられなかった送信の試行と、その理由。なければ付かない */
+  failed?: { form: string; attempt: Attempt; reason: string }[];
+  /** ページを開いたときに withPage が付けた補足 (止めた読み込み、iframe、エラーの応答など)。同じものは 1 回だけ */
+  notes?: string[];
 }
 
 /** 1 ページで試すフォームの数の上限 */
@@ -96,11 +104,16 @@ const INVALID_VALUES: Record<string, string> = {
 /** 必須の欄を埋めるための値。invalid の試行で、空欄のエラーと型のエラーを分けるために使う。 */
 const FILLER = "kikori";
 
+/** shadow root の中の送信ボタンを押せなかった。フォームを直接送信すると、部品の処理を通らない送信になるので、試さない。 */
+class UnpressedError extends Error {}
+
 interface FormPlan {
   selector: string;
   name: string;
   submitLabel: string;
   submitSelector: string | null;
+  /** 送信ボタンが shadow root の中にあるか */
+  submitInShadow: boolean;
   purposes: string[];
   safeguards: string[];
   fields: { selector: string; type: string; hasPattern: boolean; outOfRange: string | null; fillable: boolean }[];
@@ -117,18 +130,40 @@ export function probeForms(options: Omit<PageOptions, "viewport"> & { viewport?:
 
 async function probeWithin(options: Omit<PageOptions, "viewport"> & { viewport?: PageOptions["viewport"] }): Promise<FormsReport> {
   const viewport = options.viewport ?? { width: 1280, height: 720 };
+  /** 時間を使い切ったため、試さなかった送信。試している途中で打ち切ったものも含める */
+  const cut: { form: string; attempt: Attempt }[] = [];
+  /** 時間切れ以外の理由で終えられなかった送信 */
+  const failed: { form: string; attempt: Attempt; reason: string }[] = [];
+  /** shadow root の中の送信ボタンを押せなかった送信 */
+  const unpressed: { form: string; attempt: Attempt }[] = [];
+  // 試行の失敗を分ける。時間を使い切っていれば、どんな失敗でも時間切れとして数える (閉じたページの例外なども含む)。
+  const classify = (plan: FormPlan, attempt: Attempt, error: unknown): null => {
+    if (error instanceof UnpressedError) unpressed.push({ form: plan.selector, attempt });
+    else if (outOfTime()) cut.push({ form: plan.selector, attempt });
+    else failed.push({ form: plan.selector, attempt, reason: error instanceof Error ? error.message.split("\n")[0]!.slice(0, 200) : String(error).slice(0, 200) });
+    return null;
+  };
   const first = await withPage({ ...options, check: "form_errors", viewport }, async (page) => {
     const found = await page.evaluate(planForms, MAX_FORMS);
     const attempts: FormAttempt[] = [];
-    // 1 つめのフォームの 1 回めの試行は、開いたこのページで行う。
-    if (found.plans[0]) attempts.push(await attemptOn(page, found.plans[0], "empty"));
+    // 1 つめのフォームの 1 回めの試行は、開いたこのページで行う。失敗しても、検査の全体は止めずに記録する。
+    const plan = found.plans[0];
+    if (plan) {
+      const result = await attemptOn(page, plan, "empty").catch((error: unknown) => classify(plan, "empty", error));
+      if (result) attempts.push(result);
+    }
     return { ...found, attempts };
   });
+  // ページを開くたびに withPage が付ける補足は、結果の notes に移す。試行ごとの結果には残さない。
+  const pageNotes = new Set<string>((first as { notes?: string[] }).notes ?? []);
+  const carry = (attempt: FormAttempt): FormAttempt => {
+    const carried = attempt as FormAttempt & { notes?: string[] };
+    for (const note of carried.notes ?? []) pageNotes.add(note);
+    delete carried.notes;
+    return attempt;
+  };
   const forms: FormReport[] = first.plans.map(({ selector, name, submitLabel, purposes, safeguards }) => ({ selector, name, submitLabel, purposes, safeguards, attempts: [] }));
   if (first.attempts[0]) forms[0]!.attempts.push(first.attempts[0]);
-
-  /** 時間を使い切ったため、試さなかった送信。試している途中で打ち切ったものも含める */
-  const cut: { form: string; attempt: Attempt }[] = [];
   // 残りの試行は、そのたびにページを開き直す。1 回めの送信で、ページの状態が変わっているため。
   for (const [index, plan] of first.plans.entries()) {
     for (const attempt of ["empty", "invalid"] as const) {
@@ -139,14 +174,19 @@ async function probeWithin(options: Omit<PageOptions, "viewport"> & { viewport?:
         cut.push({ form: plan.selector, attempt });
         continue;
       }
-      const result = await withPage({ ...options, check: "form_errors", viewport }, (page) => attemptOn(page, plan, attempt)).catch((error: unknown) => {
-        if (error instanceof CheckTimeoutError && outOfTime()) cut.push({ form: plan.selector, attempt });
-        return null;
-      });
-      if (result) forms[index]!.attempts.push(result);
+      const result = await withPage({ ...options, check: "form_errors", viewport }, (page) => attemptOn(page, plan, attempt)).catch((error: unknown) => classify(plan, attempt, error));
+      if (result) forms[index]!.attempts.push(carry(result));
     }
   }
-  return { forms, skipped: first.skipped, ...(cut.length > 0 ? { outOfTime: { attempts: cut, deadlineMs: deadlineLength() ?? DEFAULT_DEADLINE_MS } } : {}) };
+  return {
+    forms,
+    skipped: first.skipped,
+    ...(first.skippedCustom > 0 ? { skippedCustom: first.skippedCustom } : {}),
+    ...(unpressed.length > 0 ? { unpressed } : {}),
+    ...(cut.length > 0 ? { outOfTime: { attempts: cut, deadlineMs: deadlineLength() ?? DEFAULT_DEADLINE_MS } } : {}),
+    ...(failed.length > 0 ? { failed } : {}),
+    ...(pageNotes.size > 0 ? { notes: [...pageNotes] } : {}),
+  };
 }
 
 async function attemptOn(page: Page, plan: FormPlan, attempt: Attempt): Promise<FormAttempt> {
@@ -181,15 +221,26 @@ async function attemptOn(page: Page, plan: FormPlan, attempt: Attempt): Promise<
         .then(() => true)
         .catch(() => false)
     : false;
-  if (!clicked) await page.evaluate((selector) => (document.querySelector(selector) as HTMLFormElement | null)?.requestSubmit(), plan.selector).catch(() => undefined);
+  if (!clicked) {
+    // shadow root の中のボタンは、フォームに属さない。押したときの処理 (requestSubmit を呼ぶなど) は部品が決めるので、フォームを直接送信して代えない。
+    if (plan.submitInShadow) throw new UnpressedError(`the submit button ${plan.submitSelector} inside a shadow root could not be pressed`);
+    await page.evaluate((selector) => (window.__kikori.find(selector) as HTMLFormElement | null)?.requestSubmit(), plan.selector).catch(() => undefined);
+  }
   await page.waitForTimeout(SETTLE_MS);
   // 送信ボタンを押したポインタが載ったままだと、ホバーで見える文章 (:hover のヒントなど) が、送信で現れた文章に見える。読む前に、ポインタを画面の隅へ動かす。
   await page.mouse.move(0, 0).catch(() => undefined);
 
-  const after = await page.evaluate(readForm, { selector: plan.selector, submitter: clicked ? plan.submitSelector : null }).catch(() => null);
+  let readError: unknown = null;
+  const after = await page.evaluate(readForm, { selector: plan.selector, submitter: clicked ? plan.submitSelector : null }).catch((error: unknown) => {
+    readError = error;
+    return null;
+  });
   if (!after) {
-    // 送信でページが入れ替わると、読み取れない。送信されたものとして扱う。
-    return { attempt, outcome: "sent", fields: [], appeared: [], focusMovedTo: null };
+    // 送信でページが入れ替わると、読み取れない。送信されたものとして扱うのは、ページの移動が起きたときだけ。
+    // それ以外の理由で読めなかった試行を、送信されたとは言わない。終えられなかった試行として返す。
+    const message = readError instanceof Error ? readError.message : String(readError);
+    if (navigated || /Execution context was destroyed|navigation/i.test(message)) return { attempt, outcome: "sent", fields: [], appeared: [], focusMovedTo: null };
+    throw new Error(`the page could not be read after submitting: ${message.split("\n")[0]!.slice(0, 160)}`);
   }
   // ブラウザの吹き出しが出るのは、検証を外す指定 (novalidate、formnovalidate) がなく、ブラウザが invalid を送り、ページがそれを取り消さなかったときだけ。
   // 欄が不正なだけでは、ブラウザが示したとは言えない。novalidate のフォームでボタンの処理が送信を止めると、何も示されない。
@@ -229,8 +280,26 @@ export function judgeForms(report: FormsReport): FormsVerdict {
   const notes: string[] = [];
   const checked = new Set<string>();
   const needs = new Set<string>();
-  if (report.skipped > 0) {
-    notes.push(tr(`送信ボタンが見つからないなどの理由で、${report.skipped} 件のフォームは試していません。`, `${report.skipped} form(s) were not tried, for example because no submit button was found.`));
+  const custom = report.skippedCustom ?? 0;
+  if (report.skipped - custom > 0) {
+    notes.push(tr(`送信ボタンが見つからないなどの理由で、${report.skipped - custom} 件のフォームは試していません。`, `${report.skipped - custom} form(s) were not tried, for example because no submit button was found.`));
+  }
+  if (custom > 0) {
+    notes.push(
+      tr(
+        `${custom} 件のフォームは、入力欄が開いた shadow root の中か、フォームに関連付けたカスタム要素にしかないので、試していません。その欄の状態とエラーの表示を、送信の前後で読み取れないためです。`,
+        `${custom} form(s) were not tried, because their fields are only inside open shadow roots or in form-associated custom elements. The state of those fields and the errors shown cannot be read before and after submitting.`,
+      ),
+    );
+  }
+  const unpressed = report.unpressed ?? [];
+  for (const each of unpressed) {
+    notes.push(
+      tr(
+        `${each.form} の送信の試行 (${each.attempt === "empty" ? "空のまま" : "形式の合わない値"}) は、shadow root の中の送信ボタンを押せなかったので、試していません。フォームを直接送信すると、ボタンの部品の処理を通らないためです。3.3.1 と 4.1.3 は確かめたことにしていません。`,
+        `The submission attempt on ${each.form} (${each.attempt === "empty" ? "left empty" : "with values in the wrong format"}) was not tried, because the submit button inside a shadow root could not be pressed. Submitting the form directly would bypass the button component's own handling. 3.3.1 and 4.1.3 are not counted as checked.`,
+      ),
+    );
   }
   if (report.outOfTime) {
     const minutes = Math.max(1, Math.round(report.outOfTime.deadlineMs / 60_000));
@@ -239,6 +308,16 @@ export function judgeForms(report: FormsReport): FormsVerdict {
       tr(
         `検査の全体に許した時間 (${minutes} 分) を使い切ったため、${report.outOfTime.attempts.length} 回の送信は試していません (${forms.join("、")})。そのときのエラーの示し方は確かめていません。`,
         `The time allowed for the whole check (${minutes} min) ran out, so ${report.outOfTime.attempts.length} submission(s) were not tried (${forms.join(", ")}). How errors are shown in those cases was not checked.`,
+      ),
+    );
+  }
+
+  const failed = report.failed ?? [];
+  for (const each of failed) {
+    notes.push(
+      tr(
+        `${each.form} の送信の試行 (${each.attempt === "empty" ? "空のまま" : "形式の合わない値"}) は、途中で失敗したので終えられませんでした (${each.reason})。そのときのエラーの示し方は確かめていないので、3.3.1 と 4.1.3 は確かめたことにしていません。`,
+        `The submission attempt on ${each.form} (${each.attempt === "empty" ? "left empty" : "with values in the wrong format"}) failed before it finished (${each.reason}). How errors are shown then was not checked, so 3.3.1 and 4.1.3 are not counted as checked.`,
       ),
     );
   }
@@ -345,11 +424,13 @@ export function judgeForms(report: FormsReport): FormsVerdict {
     if (sawError) for (const id of ["3.3.1", "3.3.3"]) needs.add(id);
   }
   // 時間を使い切って試さなかった送信があるときは、調べた範囲に問題がなかったとは言えない。調べた達成基準として挙げない。
+  // 終えられなかった試行があれば、そのときのエラーの示し方 (3.3.1) と、読み上げられるか (4.1.3) は確かめていない。
+  if (failed.length > 0 || unpressed.length > 0) for (const id of ["3.3.1", "4.1.3"]) checked.delete(id);
   return { findings, checked: report.outOfTime ? [] : [...checked].sort(), needsJudgment: [...needs].sort(), notes };
 }
 
 /** ブラウザ側で実行する。試すフォームと、その欄を決める。 */
-function planForms(limit: number): { plans: FormPlan[]; skipped: number } {
+function planForms(limit: number): { plans: FormPlan[]; skipped: number; skippedCustom: number } {
   const kikori = window.__kikori;
   const clean = (value: string | null | undefined, max = 80): string => (value ?? "").replace(/\s+/g, " ").trim().slice(0, max);
   const FIELD = 'input:not([type="hidden"]):not([type="submit"]):not([type="button"]):not([type="reset"]):not([type="image"]), select, textarea';
@@ -357,27 +438,67 @@ function planForms(limit: number): { plans: FormPlan[]; skipped: number } {
   const SAFEGUARD = /confirm|review|undo|cancel|確認|見直|取り消|キャンセル|戻る/i;
   const plans: FormPlan[] = [];
   let skipped = 0;
+  let skippedCustom = 0;
   for (const form of Array.from(document.querySelectorAll("form"))) {
     // フォームに属する部品は、form 属性でフォームの外から結び付けることもできる。子孫ではなく、部品が属するフォームで集める。
     // form.elements は、画像の送信ボタン (input type="image") を含まない (HTML の仕様) ので、部品の form で確かめる。
+    // 開いた shadow root の中の入力欄は、document の query にも form.elements にも入らないことがある。
     const owned = <T extends HTMLElement>(selector: string): T[] =>
       Array.from(document.querySelectorAll<T>(selector)).filter((el) => (el as unknown as { form?: HTMLFormElement | null }).form === form);
-    const fields = owned<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>(FIELD).filter((el) => kikori.isVisible(el) && !el.disabled);
+    // shadow root の中だけを探す。フォームの子孫 (light DOM) は、上の owned で、属するフォームを確かめて集める。
+    // 子孫から探すと、form 属性で別のフォームに属する部品まで拾ってしまう。
+    const shadowRootsIn = (root: ParentNode): ShadowRoot[] => {
+      const found: ShadowRoot[] = [];
+      for (const el of root.querySelectorAll("*")) if (el.shadowRoot) found.push(el.shadowRoot, ...shadowRootsIn(el.shadowRoot));
+      return found;
+    };
+    const shadowRoots = shadowRootsIn(form);
+    // shadow root の中の入力欄は、フォームに属さない (form の値は null)。ブラウザの検証も送信の内容も、それらを含まない。
+    const shadowFields = shadowRoots
+      .flatMap((root) => Array.from(root.querySelectorAll(FIELD)))
+      .filter((el) => kikori.isVisible(el) && !el.matches(":disabled"));
+    const fromElements = Array.from(form.elements).filter((el) => {
+      if (el instanceof HTMLInputElement && ["hidden", "submit", "button", "reset", "image"].includes(el.type)) return false;
+      return el instanceof HTMLInputElement || el instanceof HTMLSelectElement || el instanceof HTMLTextAreaElement;
+    });
+    const fields = [...new Set<Element>([...owned(FIELD), ...fromElements])].filter(
+      (el): el is HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement =>
+        (el instanceof HTMLInputElement || el instanceof HTMLSelectElement || el instanceof HTMLTextAreaElement) && kikori.isVisible(el) && !el.matches(":disabled"),
+    );
+    // 見える欄が開いた shadow root の中にしかないフォームは、試さずに数える。その欄の状態とエラーの表示は、送信の前後で読み取れないため。
+    // フォームに関連付けたカスタム要素にしか欄がないときも、同じく数える。黙って捨てない。
+    // light DOM にも欄があれば試す。shadow root の中の欄はフォームに属さないので、ブラウザの検証にも送信にも加わらない。
+    // 欄がどれも隠れているか無効なフォーム (閉じたモーダルの中のログインなど) は、見えていないので、数えない。
+    // カスタム要素は、中身がなければ箱を持たないことがある。見えているかは、フォームの側で見る。
+    const customOnly = fields.length === 0 && kikori.isVisible(form) && Array.from(form.elements).some((el) => el.tagName.includes("-"));
+    if ((fields.length === 0 && shadowFields.length > 0) || customOnly) {
+      skipped++;
+      skippedCustom++;
+      continue;
+    }
     if (fields.length === 0) continue;
-    const submit = owned<HTMLElement>('button:not([type="button"]):not([type="reset"]), input[type="submit"], input[type="image"]').find((el) => kikori.isVisible(el));
+    const SUBMIT = 'button:not([type="button"]):not([type="reset"]), input[type="submit"], input[type="image"]';
+    const shadowSubmits = shadowRoots.flatMap((root) => Array.from(root.querySelectorAll<HTMLElement>(SUBMIT)));
+    const submit = [...owned<HTMLElement>(SUBMIT), ...shadowSubmits].find((el) => kikori.isVisible(el));
     if (!submit || plans.length >= limit) {
       skipped++;
       continue;
     }
     const heading = form.querySelector("legend, h1, h2, h3, h4, h5, h6");
-    const labelled = (form.getAttribute("aria-labelledby") ?? "").split(/\s+/).map((id) => document.getElementById(id)?.textContent ?? "").join(" ");
+    const labelled = (form.getAttribute("aria-labelledby") ?? "").split(/\s+/).map((id) => window.__kikori.byId(form, id)?.textContent ?? "").join(" ");
     plans.push({
       selector: kikori.selector(form),
       // 名前の計算 (accname 1.2) の順に、aria-labelledby の参照先の文字を先に使い、なければ aria-label を使う。
       // 参照先がどれもないときと、空や空白だけの aria-label は、名前にならない。
       name: clean(labelled.trim() || form.getAttribute("aria-label")?.trim() || heading?.textContent || form.getAttribute("name") || ""),
-      submitLabel: clean(submit instanceof HTMLInputElement ? submit.value || submit.alt : submit.textContent || submit.getAttribute("aria-label")),
+      // shadow root の中のボタンの文字は、slot でホストから差し込まれることが多い。ボタン自身に文字がなければ、ホストの文字を使う。
+      submitLabel: clean(
+        submit instanceof HTMLInputElement
+          ? submit.value || submit.alt
+          : submit.textContent?.trim() || submit.getAttribute("aria-label") || (submit.getRootNode() instanceof ShadowRoot ? (submit.getRootNode() as ShadowRoot).host.textContent : ""),
+      ),
       submitSelector: kikori.selector(submit),
+      submitInShadow: submit.getRootNode() instanceof ShadowRoot,
       purposes: [...new Set(fields.map((el) => el.getAttribute("autocomplete") ?? "").filter((value) => value && value !== "off" && value !== "on"))].slice(0, 12),
       safeguards: Array.from(new Set([...form.querySelectorAll<HTMLElement>('input[type="checkbox"], button, a[href], [role="button"]'), ...owned<HTMLElement>('input[type="checkbox"], button')]))
         .map((el) => clean(el instanceof HTMLInputElement ? (el.labels?.[0]?.textContent ?? el.getAttribute("aria-label")) : el.textContent || el.getAttribute("aria-label")))
@@ -406,7 +527,7 @@ function planForms(limit: number): { plans: FormPlan[]; skipped: number } {
       }),
     });
   }
-  return { plans, skipped };
+  return { plans, skipped, skippedCustom };
 }
 
 interface WatchState {
@@ -435,7 +556,7 @@ declare global {
 /** ブラウザ側で実行する。送信の前の状態を覚え、送信のあとに変わったところを記録しはじめる。 */
 function watchForm(selector: string): void {
   const kikori = window.__kikori;
-  const form = document.querySelector(selector);
+  const form = kikori.find(selector);
   const FIELD = 'input:not([type="hidden"]):not([type="submit"]):not([type="button"]):not([type="reset"]):not([type="image"]), select, textarea';
   // 欄に結び付いた文章のうち、見えているもの。readForm と同じ数え方にする。
   // 隠れていた文章が表示されただけのときも、送信の前後で違いが出るようにするため。
@@ -443,7 +564,7 @@ function watchForm(selector: string): void {
     `${el.getAttribute("aria-describedby") ?? ""} ${el.getAttribute("aria-errormessage") ?? ""}`
       .split(/\s+/)
       .filter(Boolean)
-      .map((id) => document.getElementById(id))
+      .map((id) => window.__kikori.byId(el, id))
       .filter((target): target is HTMLElement => target !== null && kikori.isVisible(target))
       .map((target) => target.textContent ?? "")
       .join(" ")
@@ -457,7 +578,7 @@ function watchForm(selector: string): void {
   const roots = new Set<Element>();
   for (const el of fields) {
     for (const id of `${el.getAttribute("aria-describedby") ?? ""} ${el.getAttribute("aria-errormessage") ?? ""}`.split(/\s+/)) {
-      const target = id ? document.getElementById(id) : null;
+      const target = id ? window.__kikori.byId(el, id) : null;
       if (target) roots.add(target);
     }
   }
@@ -539,7 +660,7 @@ function watchForm(selector: string): void {
     },
     true,
   );
-  state.observer.observe(document.body, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ["hidden", "class", "style", "aria-hidden"] });
+  state.observer.observe(document.body ?? document.documentElement, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ["hidden", "class", "style", "aria-hidden"] });
   window.__kikoriForm = state;
 }
 
@@ -549,7 +670,8 @@ function readForm({ selector, submitter }: { selector: string; submitter: string
   const state = window.__kikoriForm!;
   state.reading = true;
   state.observer.disconnect();
-  const form = document.querySelector(selector)!;
+  const form = kikori.find(selector);
+  if (!form) throw new Error(`the form ${selector} is no longer on the page`);
   const clean = (value: string | null | undefined, max = 160): string => (value ?? "").replace(/\s+/g, " ").trim().slice(0, max);
   const styleOf = (el: Element): string => {
     const style = getComputedStyle(el);
@@ -563,7 +685,7 @@ function readForm({ selector, submitter }: { selector: string; submitter: string
   const fieldElements = Array.from(state.before.keys()).filter((el) => el.isConnected);
   for (const el of fieldElements) {
     for (const id of linkedIds(el)) {
-      const target = document.getElementById(id);
+      const target = window.__kikori.byId(el, id);
       if (target) owner.set(target, el);
     }
     for (const label of Array.from((el as HTMLInputElement).labels ?? [])) owner.set(label, el);
@@ -580,7 +702,7 @@ function readForm({ selector, submitter }: { selector: string; submitter: string
     const input = el as HTMLInputElement;
     const previous = state.before.get(el)!;
     const linked = linkedIds(el)
-      .map((id) => document.getElementById(id))
+      .map((id) => window.__kikori.byId(el, id))
       .filter((target): target is HTMLElement => target !== null && kikori.isVisible(target))
       .map((target) => target.textContent ?? "")
       .join(" ");
@@ -649,7 +771,8 @@ function readForm({ selector, submitter }: { selector: string; submitter: string
   const onInvalidField = active !== null && state.before.has(active) && (active.getAttribute("aria-invalid") === "true" || (active as HTMLInputElement).validity?.valid === false);
   const moved = active && (active !== state.focusBefore || onInvalidField) && active !== document.body && !active.matches('button, input[type="submit"], input[type="image"]');
   // novalidate のフォームと、formnovalidate の送信ボタンでは、ブラウザは誤りを示さない。ページのスクリプトが checkValidity() を呼んでも、invalid は届く。
-  const pressed = submitter ? (document.querySelector(submitter) as HTMLButtonElement | HTMLInputElement | null) : null;
+  // 送信ボタンは、shadow root の中にあると " >> " でつないだセレクタになる。document.querySelector では読めない。
+  const pressed = submitter ? (kikori.find(submitter) as HTMLButtonElement | HTMLInputElement | null) : null;
   const validationOff = (form as HTMLFormElement).noValidate === true || pressed?.formNoValidate === true;
   return { submitFired: state.submitFired, defaultPrevented: state.defaultPrevented, browserBubble: state.browserBubble && !validationOff, fields, appeared, focusMovedTo: moved ? kikori.selector(active) : null };
 }

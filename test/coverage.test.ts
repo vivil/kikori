@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
-import { createServer, type Server } from "node:http";
+import type { Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { after, before, test } from "node:test";
 import { auditPage, summarizeCriteria, type AuditResult, type CriterionRow } from "../packages/core/src/web/checks/audit.js";
@@ -8,6 +7,7 @@ import { checkInteraction } from "../packages/core/src/web/checks/interaction.js
 import { enableOption, EXPERIMENTAL, getWebSettings, setWebSettings, type Experimental } from "../packages/core/src/web/settings.js";
 import type { CheckResult } from "../packages/core/src/types.js";
 import { configure, getSettings } from "../src/config.js";
+import { startFixtureServer } from "./helpers/fixture-server.js";
 
 // 実験的な検査だけが見る範囲を、既定の結果がどう伝えるかを確かめる。
 const fixtures = new URL("../../test/fixtures/", import.meta.url);
@@ -16,19 +16,7 @@ let server: Server;
 let base: string;
 
 before(async () => {
-  server = createServer((req, res) => {
-    const name = (req.url ?? "/").split("?")[0]!.replace(/^\//, "");
-    readFile(new URL(name, fixtures))
-      .then((body) => {
-        res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
-        res.end(body);
-      })
-      .catch(() => {
-        res.writeHead(404);
-        res.end();
-      });
-  });
-  await new Promise<void>((resolve) => server.listen(0, resolve));
+  ({ server } = await startFixtureServer(fixtures));
   const { port } = server.address() as AddressInfo;
   base = `http://127.0.0.1:${port}/`;
   configure({ ...original, lang: "ja", allowedHosts: [`127.0.0.1:${port}`], experimental: [] });
@@ -123,9 +111,10 @@ test("既定の検査が見ていない範囲があるページでは、その�
 
 test("実験的な検査が調べない内容しかないページでは、補足は付かず、該当しないという推定も変わらない", async () => {
   // 欄のないフォームは form-errors が試さない。名前の違う iframe は extra-reviews が比べない。iframe の中は media が調べない。
+  // iframe の中にフォームがあるかは見ていないので、3.3.x を該当なしにはしない。
   const result = await auditPage({ url: `${base}coverage-no-gaps.html`, level: "AAA" });
   assert.deepEqual(hinted(result), ["2.3.3"]);
-  for (const id of ["3.3.1", "3.3.3", "3.3.4"]) assert.equal(row(result, id).status, "inapplicable", id);
+  for (const id of ["3.3.1", "3.3.3", "3.3.4"]) assert.equal(row(result, id).status, "not_checked", id);
   assert.equal(row(result, "4.1.2").note, undefined);
   // iframe の中に動画や音声があるかは分からないので、1.2.1 は未検査 (not_checked) のままにする。media を挙げる補足は付けない。
   assert.equal(row(result, "1.2.1").status, "not_checked");
@@ -149,7 +138,8 @@ test("実験的な検査を有効にすると、その検査を挙げる補足�
   const all = EXPERIMENTAL.filter((name) => name !== "site-scope");
   const result = await withExperimental([...all], () => auditPage({ url: `${base}coverage-gaps.html`, level: "AAA" }));
   assert.deepEqual(hinted(result), []);
-  assert.ok(result.results.every((r) => (r.unexamined ?? []).length === 0));
+  // 残るのは、どの実験的な検査も見ない、iframe の中の自動再生 (1.4.2) の補足だけである。
+  assert.ok(result.results.every((r) => (r.unexamined ?? []).every((u) => u.feature === "presentation" && u.id === "1.4.2")), JSON.stringify(result.results.map((r) => r.unexamined ?? [])));
 
   // 1 つだけ有効にしたときは、その検査の補足だけが消える。
   const flashes = await withExperimental(["flashes"], () => auditPage({ url: `${base}flash-script-ok.html`, level: "AAA" }));

@@ -1,6 +1,7 @@
 import type { Level, WcagVersion } from "../../criteria.js";
 import { summarize, type CheckResult } from "../../types.js";
 import { judgeStates, probeStates } from "../states.js";
+import { notesOf } from "./notes.js";
 
 export interface StatesCheckOptions {
   url: string;
@@ -31,12 +32,13 @@ export async function checkStates(options: StatesCheckOptions): Promise<CheckRes
     // 押したのは一部の部品だけ。指摘がなくても、その達成基準を調べたとは言わない。
     checked: [],
     data: {
-      states: report.states.map(({ findings: _findings, ...state }) => state),
+      states: report.states.map(({ findings: _findings, checkNotes: _notes, ...state }) => state),
       skipped: report.skipped,
       undeclared: report.undeclared,
       // 時間の上限に達したため、押さなかった部品
       ...(report.outOfTime ? { notPressedForTime: report.outOfTime.widgets.map(({ selector, name, kind }) => ({ selector, name, kind })) } : {}),
     },
-    ...(verdict.notes.length > 0 ? { notes: verdict.notes } : {}),
+    // ページを開いたときの補足 (止めた読み込みなど) も、検査の補足と合わせて返す。
+    ...(notesOf(report.notes, verdict.notes).length > 0 ? { notes: notesOf(report.notes, verdict.notes) } : {}),
   };
 }

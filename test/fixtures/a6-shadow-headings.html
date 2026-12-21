@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>Shadow headings</title>
+</head>
+<body>
+<h2>外側の見出し</h2>
+<x-notes id="host"></x-notes>
+<p>外側の文章です。</p>
+<script>
+  customElements.define("x-notes", class extends HTMLElement {
+    constructor() {
+      super();
+      this.attachShadow({ mode: "open" }).innerHTML = `
+        <h3>内側の見出し</h3>
+        <p>内側の文章です。</p>
+        <p><a href="a6-shadow-target.html">内側のリンク</a></p>`;
+    }
+  });
+</script>
+</body>
+</html>

@@ -211,10 +211,14 @@ function watchMotion({ properties, minDurationMs, phase }: { properties: string[
       const scrollDriven = animation.timeline !== null && !(animation.timeline instanceof DocumentTimeline);
       if (known.has(animation)) continue;
       if (scrollDriven && watch.phase !== "scroll") continue;
-      known.add(animation);
+      // スクロールに連動するものは、画面の外にあるうちは既知にしない。画面に入って動いたときに記録する。
+      if (!scrollDriven) known.add(animation);
       const target = effect.target;
       const moving = properties.filter((property) => effect.getKeyframes().some((frame) => property in frame));
-      if (moving.length === 0) continue;
+      if (moving.length === 0) {
+        known.add(animation);
+        continue;
+      }
       const timing = effect.getComputedTiming();
       const repeats = Number.isFinite(timing.iterations) ? Number(timing.iterations) : 1;
       const durationMs = Number(timing.duration) * repeats;
@@ -239,6 +243,7 @@ function watchMotion({ properties, minDurationMs, phase }: { properties: string[
         const bottom = box.bottom + window.scrollY;
         if (top >= watch.previousTop && bottom <= watch.previousTop + window.innerHeight) continue;
       }
+      known.add(animation);
       watch.seen.push({
         selector: window.__kikori.selector(target),
         trigger: watch.phase === "hover" ? "hover" : "scroll",
@@ -274,7 +279,7 @@ function pickHoverTargets({ max, properties }: { max: number; properties: string
     return box.width > 0 && box.height > 0 && getComputedStyle(el).visibility === "visible";
   };
   const interactive = new Set(document.querySelectorAll("a[href], button, [role='button'], [role='menuitem'], [role='tab'], summary, [tabindex]:not([tabindex='-1'])"));
-  const all = [...document.body.querySelectorAll("*")].filter(shown);
+  const all = [...(document.body ?? document.documentElement).querySelectorAll("*")].filter(shown);
   const declared = all.filter(declares);
   watch.targets = [...new Set([...declared.filter((el) => interactive.has(el)), ...declared, ...all.filter((el) => interactive.has(el))])].slice(0, max);
   return watch.targets.length;

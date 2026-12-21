@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Design-system button</title></head>
+<body>
+<h1>Contact</h1>
+<form id="contact">
+  <label>Email <input type="email" name="email" required></label>
+  <x-button>Send</x-button>
+</form>
+<script>
+  // Like many design systems: the visible button lives in a shadow root and asks the form to submit.
+  customElements.define("x-button", class extends HTMLElement {
+    constructor() {
+      super();
+      this.attachShadow({ mode: "open" }).innerHTML = '<button type="submit"><slot></slot></button>';
+      this.shadowRoot.querySelector("button").addEventListener("click", () => this.closest("form").requestSubmit());
+    }
+  });
+</script>
+</body></html>

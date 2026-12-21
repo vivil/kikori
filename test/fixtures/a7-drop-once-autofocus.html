@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Search</title>
+<style> a:focus, input:focus { outline: 3px solid #005fcc; } </style>
+</head>
+<body>
+<h1>Search</h1>
+<p><input id="q" aria-label="Search" autofocus></p>
+<!-- The first time the help link takes focus, a lazy widget re-renders and focus is lost once. Afterwards it keeps focus. -->
+<p><a id="help" href="#help">Help</a></p>
+<p><a id="one" href="#one">One</a></p>
+<p><a id="two" href="#two">Two</a></p>
+<script>
+  let initialised = false;
+  document.getElementById("help").addEventListener("focus", (event) => {
+    if (initialised) return;
+    initialised = true;
+    event.target.blur();
+  });
+</script>
+</body>
+</html>

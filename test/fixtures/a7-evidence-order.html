@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Evidence order and link context</title>
+<style>
+  .upper { text-transform: uppercase; }
+  .contents { display: contents; }
+</style>
+</head>
+<body>
+<h1>Library</h1>
+<x-sec></x-sec>
+<h3>Opening hours</h3>
+<p>Fees Our library lends books, runs reading sessions for children, classes for adults and exhibitions on local history. Our library lends books, runs reading sessions for children, classes for adults and exhibitions on local history. <span style="display: none">Fees</span><script>/* Fees */</script> For copy prices see the <a id="fees" href="/fees">Fees</a> table on the desk. Our library lends books, runs reading sessions for children, classes for adults and exhibitions on local history. Our library lends books, runs reading sessions for children, classes for adults and exhibitions on local history. Fees for lost cards are listed elsewhere.</p>
+<p><span class="upper">rooms</span> can be booked. Our library lends books, runs reading sessions for children, classes for adults and exhibitions on local history. Our library lends books, runs reading sessions for children, classes for adults and exhibitions on local history. To book one, open the <a id="rooms" href="/rooms">ROOMS</a> page and choose a date. Our library lends books, runs reading sessions for children, classes for adults and exhibitions on local history. Our library lends books, runs reading sessions for children, classes for adults and exhibitions on local history. ROOMS close at six.</p>
+<h2 class="contents">Events</h2>
+<p><a id="events" href="/events">Calendar</a></p>
+<script>
+  customElements.define("x-sec", class extends HTMLElement {
+    constructor() {
+      super();
+      this.attachShadow({ mode: "open" }).innerHTML = "<h2>Services</h2><p>We offer many services.</p>";
+    }
+  });
+</script>
+</body>
+</html>

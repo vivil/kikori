@@ -27,6 +27,8 @@ interface Overflowing extends ElementInfo {
   mixed: boolean;
   /** はみ出した部分を、contain: paint の祖先が切り取っているか。切り取られた部分は見えず、ページも広げない。 */
   paintClipped: boolean;
+  /** 端を越えるのが、文字、操作部品、意味のある画像か。そうでない箱は、不適合とは言い切らない。 */
+  substantive: boolean;
 }
 
 interface ScrollRegion extends ElementInfo {
@@ -43,8 +45,14 @@ interface OverflowReport {
   documentScrollHeight: number;
   /** ページが縦書きか。縦書きでは、行が右から左 (または左から右) へ進み、横のスクロールはふつうの読み方になる。 */
   vertical: boolean;
-  /** html か body が、はみ出しを隠しているか。隠していれば、利用者はスクロールできない。 */
+  /** html か body が、はみ出しを隠しているか。隠していれば、利用者はスクロールできない。ページのスクロール元があるときは null。 */
   clippedBy: "html" | "body" | null;
+  /** html が overflow を隠し body がスクロールするとき body。画面全体を覆う殻が 1 つだけスクロールするとき shell。 */
+    pageScroller: "body" | "shell" | null;
+  scrollerScroll: number;
+  scrollerClient: number;
+  /** 画面全体を覆ってスクロールする殻が複数あり、どれをページのスクロールとみなすか決められなかったとき、その数。 */
+  ambiguousShells?: number;
   overflowing: Overflowing[];
   scrollRegions: ScrollRegion[];
 }
@@ -63,7 +71,7 @@ export async function checkReflow(options: ReflowOptions): Promise<CheckResult> 
 
   return withPage({ ...options, check: "reflow", viewport: BASELINE, mustStay: true, holdMoves: "note" }, async (page) => {
     // 広い画面での状態を基準にして、狭めたときに新しく切れた文字だけを拾う。
-    const textCount = await page.evaluate((limit) => window.__kikori.collectText(limit), TEXT_LIMIT);
+    const { truncated: textTruncated } = await page.evaluate((limit) => ({ count: window.__kikori.collectText(limit), truncated: window.__kikori.textTruncated }), TEXT_LIMIT);
     const before = await page.evaluate(() => window.__kikori.measureText());
     const sizesBefore = await page.evaluate(fontSizes);
 
@@ -91,11 +99,12 @@ export async function checkReflow(options: ReflowOptions): Promise<CheckResult> 
     const findings: Finding[] = [];
     const notes: string[] = [];
     // 切れた文字、見えなくなった文字、拡大しても大きくならない文字は、文字を持つ要素を上限まで集めて調べる。はみ出しの検査は、上限なしにページ全体を見る。
-    if (textCount >= TEXT_LIMIT) {
+    // 上限を超えて残った要素の切れや消失は見ていないので、1.4.4 と 1.4.10 は確かめたことにしない。上限ちょうどで尽きたときは、すべてを見ている。
+    if (textTruncated) {
       notes.push(
         tr(
-          `文字を持つ要素が多いため、切れた文字、見えなくなった文字、拡大しても大きくならない文字は、先頭の ${TEXT_LIMIT} 件だけを検査しました。`,
-          `Too many elements contain text; clipped text, text that disappears, and text that does not grow when zoomed were checked on the first ${TEXT_LIMIT} only.`,
+          `文字を持つ要素が多いため、切れた文字、見えなくなった文字、拡大しても大きくならない文字は、先頭の ${TEXT_LIMIT} 件だけを検査しました。残りの要素は見ていないので、1.4.4 と 1.4.10 は確かめたことにしていません。`,
+          `Too many elements contain text; clipped text, text that disappears, and text that does not grow when zoomed were checked on the first ${TEXT_LIMIT} only. The rest were not looked at, so 1.4.4 and 1.4.10 are not counted as checked.`,
         ),
       );
     }
@@ -103,10 +112,11 @@ export async function checkReflow(options: ReflowOptions): Promise<CheckResult> 
     // 縦書きのページでは、行が横に進むので、横のスクロールはふつうの読み方になる。そのときは、縦のはみ出しを調べる。
     // https://www.w3.org/WAI/WCAG22/Understanding/reflow.html
     const vertical = report.vertical;
-    const scrollSize = vertical ? report.documentScrollHeight : report.documentScrollWidth;
-    const viewportSize = vertical ? report.viewportHeight : report.viewportWidth;
+    // body や、画面全体を覆う殻がスクロールするときは、その箱をページのスクロール元として測る。
+    const scrollSize = report.pageScroller ? report.scrollerScroll : vertical ? report.documentScrollHeight : report.documentScrollWidth;
+    const viewportSize = report.pageScroller ? report.scrollerClient : vertical ? report.viewportHeight : report.viewportWidth;
     // html か body が、はみ出しを隠していれば (overflow: hidden か clip)、ページはスクロールしない。はみ出した部分は見えなくなる。
-    const pageScrolls = scrollSize > viewportSize + 1 && report.clippedBy === null;
+    const pageScrolls = report.pageScroller ? scrollSize > viewportSize + 1 : scrollSize > viewportSize + 1 && report.clippedBy === null;
     const at = vertical ? tr(`高さ ${viewport.height}px で`, `at ${viewport.height}px high`) : tr(`幅 ${viewport.width}px で`, `at ${viewport.width}px wide`);
     const toward = (side: Side): { ja: string; en: string } => ({ ja: { right: "右", left: "左", bottom: "下" }[side], en: { right: "right", left: "left", bottom: "bottom" }[side] });
     const way = vertical ? { ja: "縦", en: "vertically" } : { ja: "横", en: "horizontally" };
@@ -185,6 +195,38 @@ export async function checkReflow(options: ReflowOptions): Promise<CheckResult> 
           details: { ...details, doubt: "unsettled" },
         } satisfies Finding;
       }
+      // 1.4.10 が問題にするのは、情報や機能が 2 方向のスクロールを要すること (Understanding 1.4.10)。中身のない箱や背景だけは、不適合とは言い切らない。
+      if (!el.substantive) {
+        return {
+          sc: SC.reflow,
+          severity: "review",
+          selector: el.selector,
+          message:
+            overflows +
+            tr(
+              "端を越えているのは、文字、操作部品、意味のある画像ではない箱です。背景や飾りがはみ出しているだけなら、1.4.10 の不適合とは言い切れません。読む内容や操作が端の外に出ていないか確認してください。",
+              " What crosses the edge is a box that is not text, a control or a meaningful image. A background or decoration alone cannot be called a failure of 1.4.10. Check that no content to read and no control sits past the edge.",
+            ),
+          details: { ...details, substantive: false },
+        } satisfies Finding;
+      }
+      // 画面全体を覆ってスクロールする殻を、ページのスクロール元とみなしたのは、形からの推定である。殻がページのスクロール元でなく、
+      // ページの中のスクロールする領域なら、その中のはみ出しは 1.4.10 の不適合とは言い切れない。不適合にできるのは、
+      // html が overflow を隠し body がスクロールする、CSS の決まりでページのスクロール元が決まるときだけにする。
+      if (report.pageScroller === "shell") {
+        return {
+          sc: SC.reflow,
+          severity: "review",
+          selector: el.selector,
+          message:
+            overflows +
+            tr(
+              "画面全体を覆ってスクロールする領域の中で、端を越えています。この領域をページのスクロール元とみなしましたが、それは形からの推定です。この領域で読む内容に、縦と横の 2 方向のスクロールが要らないか確認してください。",
+              " It crosses the edge inside a region that covers the viewport and scrolls. That region was taken to be the page's scrolling box, but only from its shape. Check that reading the content of this region does not require scrolling in two directions.",
+            ),
+          details: { ...details, doubt: "shell" },
+        } satisfies Finding;
+      }
       return {
         sc: SC.reflow,
         severity: "fail",
@@ -202,6 +244,14 @@ export async function checkReflow(options: ReflowOptions): Promise<CheckResult> 
     if (overflowReviews.length > MAX_REPORTED) {
       notes.push(tr(`はみ出した要素のうち、要確認は ${overflowReviews.length} 件あり、はみ出し量の大きい ${MAX_REPORTED} 件だけを報告しています。`, `Of the overflowing elements, ${overflowReviews.length} are review items; only the ${MAX_REPORTED} largest are reported.`));
     }
+    if (report.ambiguousShells) {
+      notes.push(
+        tr(
+          `画面全体を覆ってスクロールする領域が ${report.ambiguousShells} 個あります。どれをページのスクロールとみなすか決められないので、ページ全体のはみ出しとしては扱わず、領域の要確認のままにしています。`,
+          `${report.ambiguousShells} regions cover the viewport and scroll. Which one is the page's scrolling box cannot be decided, so their overflow is left as a region to review rather than treated as the page scrolling.`,
+        ),
+      );
+    }
 
     if (pageScrolls && overflowFails.length === 0) {
       // 見える要素がはみ出していないのにページが広がるのは、見えない要素 (画面の外に置いた、隠したメニューなど) のためと考えられる。
@@ -218,9 +268,12 @@ export async function checkReflow(options: ReflowOptions): Promise<CheckResult> 
         severity: "review",
         selector: "html",
         message: tr(`${at}ページ全体が${way.ja}に ${scrollSize - viewportSize}px スクロールします。`, `The whole page scrolls ${way.en} by ${scrollSize - viewportSize}px ${at}.`) + hidden,
-        details: vertical
-          ? { documentScrollHeight: report.documentScrollHeight, viewportHeight: report.viewportHeight }
-          : { documentScrollWidth: report.documentScrollWidth, viewportWidth: report.viewportWidth },
+        // body や殻がスクロールするときは、文書の大きさではなく、そのスクロール元の大きさを示す。メッセージの量もその差である。
+        details: report.pageScroller
+          ? { pageScroller: report.pageScroller, scrollerScroll: report.scrollerScroll, scrollerClient: report.scrollerClient }
+          : vertical
+            ? { documentScrollHeight: report.documentScrollHeight, viewportHeight: report.viewportHeight }
+            : { documentScrollWidth: report.documentScrollWidth, viewportWidth: report.viewportWidth },
       });
     }
 
@@ -284,6 +337,7 @@ export async function checkReflow(options: ReflowOptions): Promise<CheckResult> 
           details: { count: lost.count, texts: lost.texts, controls: lost.controls },
         });
       }
+      if (lost.behindToggles.count > 0) findings.push(behindTogglesFinding(SC.reflow, lost.behindToggles, { ja: `幅 ${viewport.width}px `, en: `at ${viewport.width}px wide` }, false));
     }
 
     if (lostZoomed && lostZoomed.texts.length > 0) {
@@ -298,6 +352,7 @@ export async function checkReflow(options: ReflowOptions): Promise<CheckResult> 
         details: { count: lostZoomed.count, texts: lostZoomed.texts, controls: lostZoomed.controls, zoom: "200%" },
       });
     }
+    if (lostZoomed && lostZoomed.behindToggles.count > 0) findings.push(behindTogglesFinding(SC.resizeText, lostZoomed.behindToggles, { ja: "200% に拡大した状態", en: "at 200% zoom" }, true));
 
     const clippedWhenZoomed: number[] = [];
     zoomed.forEach((m, i) => {
@@ -387,7 +442,20 @@ export async function checkReflow(options: ReflowOptions): Promise<CheckResult> 
       viewport,
       summary: summarize(findings),
       findings,
-      checked: ["1.4.4", "1.4.10"],
+      checked: textTruncated ? [] : ["1.4.4", "1.4.10"],
+      // 打ち切ったことを、達成基準の補足に残す。ほかの検査 (axe の meta-viewport など) が同じ達成基準を見ていても、補足のない「問題なし」にしない。
+      ...(textTruncated
+        ? {
+            unexamined: ["1.4.4", "1.4.10"].map((id) => ({
+              id,
+              feature: "reflow",
+              what: tr(
+                `文字を持つ要素が多いため、reflow は先頭の ${TEXT_LIMIT} 件だけを調べました。残りの要素の文字が切れたり見えなくなったりしないかは、確かめていません。`,
+                `There were too many elements with text, so reflow looked at the first ${TEXT_LIMIT} only. Whether the text of the rest is clipped or disappears was not checked.`,
+              ),
+            })),
+          }
+        : {}),
       data: {
         viewportWidth: report.viewportWidth,
         documentScrollWidth: report.documentScrollWidth,
@@ -453,48 +521,86 @@ function fontSizes(): number[] {
   return window.__kikori.textElements.map((el) => (el.isConnected ? parseFloat(getComputedStyle(el).fontSize) || 0 : 0));
 }
 
+/**
+ * 見えなくなった文字のうち、開く部品 (aria-controls で指す、aria-expanded を持つ部品の親の中、summary の details) の後ろにあるとみなしたものの要確認。
+ * kikori は部品を押していないので、押すと本当にその内容が現れて読めるかは確かめていない。機械では決めきれないので、要確認にする。
+ */
+function behindTogglesFinding(sc: Finding["sc"], behind: LostText["behindToggles"], where: { ja: string; en: string }, zoomed: boolean): Finding {
+  const names = behind.toggles.map((toggle) => toggle.name || toggle.selector);
+  return {
+    sc,
+    severity: "review",
+    selector: behind.toggles[0]?.selector ?? "html",
+    message: tr(
+      `${where.ja}で見えなくなった文字のうち ${behind.count} 件は、開く部品 (${names.join("、")}) の後ろにあるとみなして、見えなくなった文字には数えていません。kikori はその部品を押していません。押すとその内容が現れて読めるか確認してください。`,
+      `Of the text no longer shown ${where.en}, ${behind.count} pieces were taken to be behind controls that open them (${names.join(", ")}) and were not counted as lost. kikori did not press those controls. Check that pressing them reveals the content so that it can be read.`,
+    ),
+    details: { behindToggles: behind.count, toggles: behind.toggles, ...(zoomed ? { zoom: "200%" } : {}) },
+  };
+}
+
 /** ブラウザ側で実行する。外側の変数は参照できない。 */
 interface LostText {
   count: number;
   texts: { selector: string; text: string }[];
   controls: string[];
+  /** 開く部品の後ろにあるとみなして除いた文字の数と、その部品。部品は押していないので、開けば本当に読めるかは確かめていない。 */
+  behindToggles: { count: number; toggles: { selector: string; name: string }[] };
 }
 
 /** ブラウザ側で実行する。見えなくなった文字のうち、開く部品から読めないものと、この幅で見えるボタンの名前を返す。 */
 function findLostText(indexes: number[]): LostText {
   const kikori = window.__kikori;
   const toggles = [...document.querySelectorAll("[aria-controls], [aria-expanded], summary")].filter((el) => kikori.isVisible(el));
-  const opens = (el: Element): boolean =>
-    toggles.some((toggle) => {
+  const opener = (el: Element): Element | undefined =>
+    toggles.find((toggle) => {
       const ids = (toggle.getAttribute("aria-controls") ?? "").split(/\s+/).filter(Boolean);
       if (ids.some((id) => document.getElementById(id)?.contains(el))) return true;
       if (toggle.matches("summary")) return toggle.parentElement?.contains(el) === true;
       return toggle.hasAttribute("aria-expanded") && toggle.parentElement !== null && toggle.parentElement !== document.body && toggle.parentElement.contains(el);
     });
   const lost: Element[] = [];
+  let behind = 0;
+  const usedToggles = new Set<Element>();
   for (const i of indexes) {
     const el = kikori.textElement(i);
     if (!el || !el.isConnected || el.closest("[aria-hidden='true']")) continue;
-    if (opens(el)) continue;
+    const toggle = opener(el);
+    if (toggle) {
+      // 開く部品の後ろにある内容は、開けば読めるとみなして、見えなくなった文字には数えない。押していないので、別の要確認にする。
+      behind++;
+      usedToggles.add(toggle);
+      continue;
+    }
     // 同じ文字が、この幅でほかの場所に見えていれば、読めるので除く。狭い画面向けに別の場所へ出し直す作りがある。
     const text = (el.textContent ?? "").replace(/\s+/g, " ").trim();
     if (text.length === 0) continue;
     lost.push(el);
   }
-  const visibleText = (document.body.innerText ?? "").replace(/\s+/g, " ");
+  const visibleText = (document.body?.innerText ?? document.documentElement.textContent ?? "").replace(/\s+/g, " ");
   const kept = lost.filter((el) => !visibleText.includes((el.textContent ?? "").replace(/\s+/g, " ").trim()));
   const controls = [...document.querySelectorAll("button, [role='button'], summary")]
     .filter((el) => kikori.isVisible(el))
     .map((el) => (el.getAttribute("aria-label")?.trim() || el.textContent || "").replace(/\s+/g, " ").trim())
     .filter((name) => name.length > 0)
     .slice(0, 6);
-  return { count: kept.length, texts: kept.slice(0, 6).map((el) => ({ selector: kikori.describe(el).selector, text: (el.textContent ?? "").replace(/\s+/g, " ").trim().slice(0, 80) })), controls };
+  return {
+    count: kept.length,
+    texts: kept.slice(0, 6).map((el) => ({ selector: kikori.describe(el).selector, text: (el.textContent ?? "").replace(/\s+/g, " ").trim().slice(0, 80) })),
+    controls,
+    behindToggles: {
+      count: behind,
+      toggles: [...usedToggles].slice(0, 6).map((el) => ({ selector: kikori.selector(el), name: (el.getAttribute("aria-label")?.trim() || el.textContent || "").replace(/\s+/g, " ").trim().slice(0, 60) })),
+    },
+  };
 }
 
 function collectOverflow(): OverflowReport {
   const kikori = window.__kikori;
   const html = document.documentElement;
-  const body = document.body;
+  // body のない HTML の文書 (スクリプトが body を消したものなど) では、html を body の代わりに使う。
+  // SVG のような HTML ではない文書では null のままにする。読もうとして失敗し、withPage が HTML ではない文書として伝える。
+  const body = (document.body ?? (html.localName === "html" ? html : null)) as Element;
   const viewportWidth = html.clientWidth;
   const viewportHeight = html.clientHeight;
   const documentScrollWidth = Math.max(html.scrollWidth, body.scrollWidth);
@@ -512,7 +618,40 @@ function collectOverflow(): OverflowReport {
   };
   // html の overflow が visible なら、body の overflow がビューポートに移る。どちらで隠しても、ページはその向きにスクロールしない。
   const hides = (value: string): boolean => value === "hidden" || value === "clip";
-  const clippedBy = hides(overflowOf(html)) ? "html" : hides(overflowOf(body)) ? "body" : null;
+  // html が overflow を隠し、body がその向きにスクロールするときは、body がページのスクロール元である。
+  // よくあるアプリの殻 (html { overflow: hidden; height: 100% } body { overflow: auto; height: 100% }) がこれにあたる。
+  const bodyScrollable = overflowOf(body) === "auto" || overflowOf(body) === "scroll";
+  const bodyScrollSize = vertical ? body.scrollHeight : body.scrollWidth;
+  const bodyClientSize = vertical ? body.clientHeight : body.clientWidth;
+  const bodyIsPage = hides(overflowOf(html)) && bodyScrollable && bodyScrollSize > bodyClientSize + 1;
+  const coversViewport = (el: Element): boolean => {
+    const rect = el.getBoundingClientRect();
+    return rect.top <= 2 && rect.left <= 2 && rect.width >= viewportWidth - 4 && rect.height >= viewportHeight - 4;
+  };
+  // 画面全体を覆ってスクロールする殻を、ページのスクロール元の候補にするのは、html か body がその向きのはみ出しを隠し、
+  // 文書そのものがその向きにスクロールできないときだけにする。文書がスクロールできるページでは、上端に置いた横に流れるカルーセルなども
+  // 画面全体を覆う大きさになりうるが、それはページのスクロール元ではなく、ページの中のスクロールする領域である。
+  const documentClipped = hides(overflowOf(html)) || hides(overflowOf(body));
+  const shells: Element[] = [];
+  if (!bodyIsPage && documentClipped) {
+    const look: ParentNode[] = [body];
+    for (let i = 0; i < look.length; i++) {
+      for (const el of look[i]!.querySelectorAll("*")) {
+        if (el.shadowRoot) look.push(el.shadowRoot);
+        if (el.closest("dialog, [role='dialog'], [role='alertdialog']")) continue;
+        const value = overflowOf(el);
+        if (value !== "auto" && value !== "scroll") continue;
+        if (!coversViewport(el) || !kikori.isVisible(el)) continue;
+        const size = vertical ? el.scrollHeight : el.scrollWidth;
+        const client = vertical ? el.clientHeight : el.clientWidth;
+        if (size > client + 1) shells.push(el);
+      }
+    }
+  }
+  // 殻が 1 つだけのときだけ、ページのスクロール元にする。複数あるときは、どれか決めずに領域の要確認のままにする。
+  const pageShell = !bodyIsPage && shells.length === 1 ? shells[0]! : null;
+  const pageScroller: Element | null = bodyIsPage ? body : pageShell;
+  const clippedBy = pageScroller ? null : hides(overflowOf(html)) ? "html" : hides(overflowOf(body)) ? "body" : null;
 
   /**
    * contain: paint (strict と content も paint を含む) の箱か。この箱は、中身を overflow: clip と同じく両方の向きで切り取り、
@@ -530,9 +669,17 @@ function collectOverflow(): OverflowReport {
    * overflow の祖先がなく、contain: paint の祖先だけが切り取るときは "paint" を返す。ページは広げないが、切り取られた部分は見えないので、要確認にする。
    * overflow: hidden か clip で切り取られた文字は、文字の切れの検査 (helpers.ts の isClipped) が拾う。contain: paint で切り取られた文字は、そこで拾わないので、ここで拾う。
    */
+  /** 親をたどる。shadow root の直下の要素は、その host へ進む。 */
+  const up = (el: Element): Element | null => {
+    if (el.parentElement) return el.parentElement;
+    const parent = el.parentNode;
+    return parent instanceof ShadowRoot ? parent.host : null;
+  };
   const containedByAncestor = (el: Element): "overflow" | "paint" | null => {
     let paint = false;
-    for (let cur = el.parentElement; cur && cur !== body && cur !== html; cur = cur.parentElement) {
+    for (let cur = up(el); cur && cur !== body && cur !== html; cur = up(cur)) {
+      // ページのスクロール元である殻は、中のはみ出しをページから切り離さない。
+      if (cur === pageShell) continue;
       // display: contents の要素は箱を持たないので、overflow の指定があっても、はみ出しを切りもスクロールさせもしない (CSS Display)。
       if (getComputedStyle(cur).display === "contents") continue;
       if (overflowOf(cur) !== "visible") return "overflow";
@@ -588,7 +735,7 @@ function collectOverflow(): OverflowReport {
       return value.trim().endsWith("%") ? (number / 100) * base : number;
     };
     const clipping = (value: string): boolean => value === "hidden" || value === "clip";
-    for (let cur: Element | null = el; cur && cur !== html; cur = cur.parentElement) {
+    for (let cur: Element | null = el; cur && cur !== html; cur = up(cur)) {
       const style = getComputedStyle(cur);
       // display: contents の要素は箱を持たない。overflow、clip、clip-path は効かないので、切り取りに数えない。
       if (style.display === "contents") continue;
@@ -615,7 +762,9 @@ function collectOverflow(): OverflowReport {
   };
   /** 画面に固定した箱の中にあるか。固定した箱は、ページのスクロールの幅を広げない (CSS Overflow の scrollable overflow に入らない)。 */
   const insideFixed = (el: Element): boolean => {
-    for (let cur: Element | null = el; cur && cur !== html; cur = cur.parentElement) {
+    for (let cur: Element | null = el; cur && cur !== html; cur = up(cur)) {
+      // ページのスクロール元である殻の中身は、殻とともにスクロールする。殻やその外側が position: fixed でも、中のはみ出しをページのスクロールから外さない。
+      if (cur === pageShell) break;
       // display: contents の要素は箱を持たないので、position: fixed の指定があっても、固定した箱にならない。
       const style = getComputedStyle(cur);
       if (style.display !== "contents" && style.position === "fixed") return true;
@@ -628,12 +777,16 @@ function collectOverflow(): OverflowReport {
   /** はみ出した部分を、contain: paint の祖先が切り取っている要素 */
   const paintClipped = new Set<Element>();
   const scrollRegions: ScrollRegion[] = [];
-  for (const el of body.querySelectorAll("*")) {
+  // 開いた shadow root の中も見る。閉じた shadow root は host の外から中の要素を特定できない。
+  const scopes: ParentNode[] = [body];
+  for (let scopeIndex = 0; scopeIndex < scopes.length; scopeIndex++) {
+    for (const el of scopes[scopeIndex]!.querySelectorAll("*")) {
+    if (el.shadowRoot) scopes.push(el.shadowRoot);
     if (!kikori.isVisible(el)) continue;
     const scrolls = overflowOf(el) === "auto" || overflowOf(el) === "scroll";
     const scrollSize = vertical ? el.scrollHeight : el.scrollWidth;
     const clientSize = vertical ? el.clientHeight : el.clientWidth;
-    if (scrolls && scrollSize > clientSize + 1) {
+    if (scrolls && scrollSize > clientSize + 1 && el !== pageShell) {
       scrollRegions.push({
         ...kikori.describe(el),
         scrollSize,
@@ -649,12 +802,55 @@ function collectOverflow(): OverflowReport {
     if (contained === "overflow") continue;
     candidates.set(el, rect);
     if (contained === "paint") paintClipped.add(el);
+    }
   }
 
+  const CONTROL = "a[href], area[href], button, input:not([type='hidden']), select, textarea, summary, [role='button'], [role='link'], [role='checkbox'], [role='radio'], [role='switch']";
+  /** 端を越える文字、操作部品、意味のある画像か。空の飾りや、背景だけがはみ出す箱は、これにあたらない。 */
+  const substantiveOf = (el: Element): boolean => {
+    if (el.matches(CONTROL) && !el.matches(":disabled")) return true;
+    const role = el.getAttribute("role");
+    const named = (el.getAttribute("aria-label") ?? "").trim() !== "" || (el.getAttribute("aria-labelledby") ?? "").trim() !== "";
+    const presentational = (role === "presentation" || role === "none") && !named;
+    if (!presentational && el instanceof HTMLImageElement && (named || el.getAttribute("alt") !== "")) return true;
+    if (el instanceof HTMLInputElement && el.type === "image") return true;
+    // SVG 要素の tagName は、文書の書き方で大文字にも小文字にもなる。localName で比べる。
+    if (!presentational && (el.localName === "svg" || el.tagName === "CANVAS" || role === "img")) {
+      if (named || role === "img") return true;
+      if (el.localName === "svg" && el.querySelector("title, text") !== null) return true;
+    }
+    const text = ownTextRect(el);
+    return text !== null && overflowOfRect(text) !== null;
+  };
   // 親子がそろってはみ出しているときは、原因に近い子のほうだけを残す。
+  // ただし、子が中身のない箱 (飾りの線など) で、親の文字や部品が端を越えているときは、親を残して子を除く。
+  // 子だけを残すと、端を越える文字の不適合が、飾りのはみ出しの要確認に置き換わってしまう。
+  const substantive = new Map<Element, boolean>();
+  const substantiveAt = (el: Element): boolean => {
+    let known = substantive.get(el);
+    if (known === undefined) {
+      known = substantiveOf(el);
+      substantive.set(el, known);
+    }
+    return known;
+  };
+  /** 要素か、はみ出した子孫 (はみ出した子をたどった先) に、端を越える文字、部品、画像があるか */
+  const subtreeSubstantive = (el: Element): boolean => substantiveAt(el) || Array.from(el.children).some((child) => candidates.has(child) && subtreeSubstantive(child));
+  /** はみ出した子があっても残す親。自身が端を越える中身を持ち、はみ出した子孫のどれも中身を持たない。 */
+  const keptParent = (el: Element): boolean => substantiveAt(el) && !Array.from(el.children).some((child) => candidates.has(child) && subtreeSubstantive(child));
   const overflowing: Overflowing[] = [];
   for (const [el, rect] of candidates) {
-    if (Array.from(el.children).some((child) => candidates.has(child))) continue;
+    const parentOfCandidate = Array.from(el.children).some((child) => candidates.has(child));
+    if (parentOfCandidate && !keptParent(el)) continue;
+    // 残した親の中の、中身のないはみ出しは、親のはみ出しとして示したので、別には挙げない。
+    let explained = false;
+    for (let cur = el.parentElement; cur && candidates.has(cur); cur = cur.parentElement) {
+      if (keptParent(cur)) {
+        explained = true;
+        break;
+      }
+    }
+    if (explained) continue;
     const over = overflowOfRect(rect);
     if (!over) continue;
     overflowing.push({
@@ -666,8 +862,24 @@ function collectOverflow(): OverflowReport {
       fixed: insideFixed(el),
       mixed: isVertical(el) !== vertical,
       paintClipped: paintClipped.has(el),
+      substantive: substantiveAt(el),
     });
   }
   overflowing.sort((a, b) => b.overflowPx - a.overflowPx);
-  return { viewportWidth, viewportHeight, documentScrollWidth, documentScrollHeight, vertical, clippedBy, overflowing, scrollRegions };
+  const scrollerScroll = pageScroller ? (vertical ? pageScroller.scrollHeight : pageScroller.scrollWidth) : 0;
+  const scrollerClient = pageScroller ? (vertical ? pageScroller.clientHeight : pageScroller.clientWidth) : 0;
+  return {
+    viewportWidth,
+    viewportHeight,
+    documentScrollWidth,
+    documentScrollHeight,
+    vertical,
+    clippedBy,
+    pageScroller: bodyIsPage ? "body" : pageShell ? "shell" : null,
+    scrollerScroll,
+    scrollerClient,
+    ...(shells.length > 1 ? { ambiguousShells: shells.length } : {}),
+    overflowing,
+    scrollRegions,
+  };
 }

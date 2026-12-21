@@ -827,8 +827,8 @@ export function registerTools(server: McpServer): void {
           .optional()
           .describe(
             tr(
-              "利用者が挙げた URL。候補に加えて、同じページを指すものをまとめる。",
-              "URLs the user listed. They are added to the candidates, and ones pointing to the same page are merged.",
+              `利用者が挙げた URL。候補に加えて、同じページを指すものをまとめる。起点と別のオリジン、ページではないファイル、2048 文字を超える URL などは加えず、rejected に理由とともに返す。${MAX_URL_LENGTH} 文字を超える URL が 1 つでもあると、呼び出しの全体を受け付けない。`,
+              `URLs the user listed. They are added to the candidates, and ones pointing to the same page are merged. URLs on another origin, files that are not pages, URLs longer than 2048 characters and the like are not added; rejected returns them with the reason. If any URL is longer than ${MAX_URL_LENGTH} characters, the whole call is refused.`,
             ),
           ),
       },

@@ -244,8 +244,8 @@
     "expected": "pass",
     "title": "'Added to basket' message is written into an existing role=status region",
     "basis": "ARIA22 (using role=status to present status messages)",
-    "why": "The confirmation is written into a role=status container, so it can be announced without moving focus. The container is hidden with display:none while it is empty, so it enters the accessibility tree only when the message is written into it. The 'Basket: N items' counter is also updated, in an element with no role, but the status message repeats the new count.",
-    "how_to_observe": "Press 'Add olive oil to basket' and inspect the element the confirmation text appears in."
+    "why": "The 'Basket: N items' counter and the confirmation are both inside one role=status container that is rendered from page load, so both updates can be announced without moving focus. Only the empty confirmation paragraph inside it is hidden until text is written into it.",
+    "how_to_observe": "Before pressing anything, check that the role=status container is in the accessibility tree (it holds the basket counter). Press 'Add olive oil to basket' and confirm that the counter and the confirmation both change inside that container."
   },
   {
     "id": "4.1.3-pass-calculated-price-in-output-element",

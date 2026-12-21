@@ -116,7 +116,7 @@ export function probeSensory(): SensoryReport {
 
   const candidates: SensoryCandidate[] = [];
   const review: SensoryCandidate[] = [];
-  for (const el of document.body.querySelectorAll<HTMLElement>("p, li, dd, td, label, span, div")) {
+  for (const el of (document.body ?? document.documentElement).querySelectorAll<HTMLElement>("p, li, dd, td, label, span, div")) {
     if (candidates.length >= 20 || !kikori.isVisible(el)) continue;
     const own = Array.from(el.childNodes)
       .filter((n) => n.nodeType === Node.TEXT_NODE)

@@ -261,16 +261,36 @@ function collectLinkFacts({ pattern, flags, maxLinks, mechanisms }: { pattern: s
   };
   const nearestBlock = (el: Element): Element => {
     for (let node = el.parentElement; node && node !== document.documentElement; node = node.parentElement) if (isBlock(node)) return node;
-    return document.body;
+    // body のない文書 (body を消したページなど) では、文書の根を使う。
+    return document.body ?? document.documentElement;
   };
-  /** root の中の、link の外の文字。otherLinks が false なら、ほかのリンクの中の文字も省く。 */
+  /**
+   * 文字が描かれないか (display: none の中、visibility が visible でない)。描かれない文字は、名前にも文脈にもならない (accname 1.2 の手順 2A)。
+   * display: contents の要素は箱を持たないが、中身は描かれる。箱を持つ祖先で決める。
+   * https://www.w3.org/TR/accname-1.2/#comp_hidden_not_referenced
+   */
+  const renderedCache = new Map<Element, boolean>();
+  const notRendered = (el: Element): boolean => {
+    const known = renderedCache.get(el);
+    if (known !== undefined) return known;
+    let result: boolean;
+    if (getComputedStyle(el).visibility !== "visible") result = true;
+    else {
+      let box: Element | null = el;
+      while (box && getComputedStyle(box).display === "contents") box = box.parentElement;
+      result = box !== null && !box.checkVisibility();
+    }
+    renderedCache.set(el, result);
+    return result;
+  };
+  /** root の中の、link の外の文字。otherLinks が false なら、ほかのリンクの中の文字も省く。描かれない文字は省く。 */
   const textExcept = (root: Element, link: Element, otherLinks = true): string => {
     const parts: string[] = [];
     const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
     for (let node = walker.nextNode(); node; node = walker.nextNode()) {
       if (link.contains(node)) continue;
       const parent = node.parentElement;
-      if (!parent || parent.closest("script, style, noscript, template") || parent.closest("[aria-hidden='true']")) continue;
+      if (!parent || parent.closest("script, style, noscript, template") || parent.closest("[aria-hidden='true']") || notRendered(parent)) continue;
       if (!otherLinks && parent.closest("a[href], area[href], [role='link']")) continue;
       parts.push(node.textContent ?? "");
     }
@@ -286,7 +306,7 @@ function collectLinkFacts({ pattern, flags, maxLinks, mechanisms }: { pattern: s
       }
       if (node.nodeType === Node.TEXT_NODE) {
         const parent = node.parentElement;
-        if (!parent || parent.closest("[aria-hidden='true']")) return;
+        if (!parent || parent.closest("[aria-hidden='true']") || notRendered(parent)) return;
         const owner = parent.closest("a[href], area[href], [role='link']");
         if (owner && owner !== link) return;
         parts.push(node.textContent ?? "");
@@ -301,11 +321,25 @@ function collectLinkFacts({ pattern, flags, maxLinks, mechanisms }: { pattern: s
     for (const child of container.childNodes) visit(child);
     return parts.join("");
   };
-  const sentenceContext = (link: Element, name: string): boolean => {
+  /**
+   * 同じ文に、名前以外の文脈があるか。文の区切りを決めきれず、隣の文まで含めれば文脈があるときは null を返す。
+   * 「Inc.」「U.S.」「Dr.」のような略語の点は、文の終わりではない。区切りの点の直前が、大文字で始まる 4 文字以下の語か 1 文字の語のとき、
+   * 小文字で書くよく使う略語 (etc.、vol.、vs. など) の点も、略語の点かもしれないとみなす。点の後が小文字で始まるときも同じ。
+   */
+  const LOWER_ABBREVIATION = /(?:^|[^\p{L}])(?:etc|vs|vol|vols|cf|approx|fig|figs|al|no|nos|pp|incl|dept|ch|sec)\.$/u;
+  const sentenceContext = (link: Element, name: string): boolean | null => {
     const flow = inlineFlow(nearestBlock(link), link);
     if (!flow.includes("\u0000")) return false;
-    const sentence = flow.split(/(?<=[.!?。！？])/).find((part) => part.includes("\u0000")) ?? "";
-    return addsContext(sentence.replaceAll("\u0000", " "), name);
+    const parts = flow.split(/(?<=[.!?。！？])/);
+    const at = parts.findIndex((part) => part.includes("\u0000"));
+    const sentence = parts[at] ?? "";
+    if (addsContext(sentence.replaceAll("\u0000", " "), name)) return true;
+    const abbreviation = (before: string, after: string): boolean =>
+      /(?:^|[^\p{L}])(?:\p{Lu}[\p{L}]{0,3}|\p{L})\.$/u.test(before.trimEnd()) || LOWER_ABBREVIATION.test(before.trimEnd()) || /^\s*\p{Ll}/u.test(after);
+    const before = at > 0 && abbreviation(parts[at - 1]!, sentence) ? parts[at - 1]! : "";
+    const after = at < parts.length - 1 && abbreviation(sentence, parts[at + 1]!) ? parts[at + 1]! : "";
+    if ((before || after) && addsContext(`${before}${sentence}${after}`.replaceAll("\u0000", " "), name)) return null;
+    return false;
   };
   const paragraphOf = (link: Element): Element | null => {
     const paragraph = link.closest("p, [role='paragraph']");
@@ -323,6 +357,21 @@ function collectLinkFacts({ pattern, flags, maxLinks, mechanisms }: { pattern: s
     }
     return false;
   };
+  /** リストごとの、リンクの外の文字。どのリンクから見ても同じなので、リストごとに 1 回だけ集める。 */
+  const listTexts = new Map<Element, string>();
+  /** リンクを含む説明リスト (dl) か、リスト (ul、ol、role="list") の全体に、名前以外の文字があるか */
+  const wholeListContext = (link: Element, name: string): boolean => {
+    const list = link.closest("dl, ul, ol, [role='list']");
+    if (!list) return false;
+    // textExcept は、ほかのリンクの文字を a[href]、area[href]、[role='link'] で見分ける。リンク自身がそれに当たらないときは、そのたびに集める。
+    if (!link.matches("a[href], area[href], [role='link']")) return addsContext(textExcept(list, link, false), name);
+    let text = listTexts.get(list);
+    if (text === undefined) {
+      text = textExcept(list, link, false);
+      listTexts.set(list, text);
+    }
+    return addsContext(text, name);
+  };
   const cellOf = (link: Element): Element | null => {
     const cell = link.closest("td, th, [role='cell'], [role='gridcell']");
     if (!cell) return null;
@@ -336,7 +385,7 @@ function collectLinkFacts({ pattern, flags, maxLinks, mechanisms }: { pattern: s
     let unresolved = false;
     const headerIds = (cell.getAttribute("headers") ?? "").split(/\s+/).filter((id) => id);
     for (const id of headerIds) {
-      const target = document.getElementById(id);
+      const target = window.__kikori.byId(cell, id);
       if (!target) {
         unresolved = true;
         continue;
@@ -388,7 +437,7 @@ function collectLinkFacts({ pattern, flags, maxLinks, mechanisms }: { pattern: s
     let unresolved = false;
     const parts: string[] = [];
     for (const id of ids) {
-      const target = document.getElementById(id);
+      const target = window.__kikori.byId(link, id);
       if (!target) unresolved = true;
       else parts.push(target.textContent ?? "");
     }
@@ -416,21 +465,22 @@ function collectLinkFacts({ pattern, flags, maxLinks, mechanisms }: { pattern: s
   /**
    * 子孫から名前の文字を集める。referenced は、aria-labelledby の参照先から集めるとき。
    * そのときは、名前の計算 (accname 1.2) の手順 2B のとおり、参照先の中の aria-labelledby はたどらない。
-   * また、参照先が見えていれば、隠れた子孫を除く (手順 2A)。
+   * 隠れた子孫は除く (手順 2A)。参照先そのものが隠れているときだけ、参照先の中の隠れた子孫も名前に入る。
    */
   const contentsOf = (el: Element, referenced: { skipHidden: boolean } | null = null, found: { shadow: boolean; title?: boolean } | null = null): string => {
     const parts: string[] = [];
+    const skipHidden = referenced ? referenced.skipHidden : true;
     const visit = (node: Node): void => {
       for (const child of node.childNodes) {
         if (child.nodeType === Node.TEXT_NODE) {
-          if (referenced?.skipHidden && child.parentElement && getComputedStyle(child.parentElement).visibility !== "visible") continue;
+          if (skipHidden && child.parentElement && getComputedStyle(child.parentElement).visibility !== "visible") continue;
           parts.push(child.textContent ?? "");
           continue;
         }
         if (child.nodeType !== Node.ELEMENT_NODE) continue;
         const childEl = child as Element;
         if (childEl.getAttribute("aria-hidden") === "true" || ["script", "style", "noscript", "template"].includes(childEl.localName)) continue;
-        if (referenced?.skipHidden && (getComputedStyle(childEl).display === "none" || (childEl instanceof HTMLElement && childEl.hidden))) continue;
+        if (skipHidden && (getComputedStyle(childEl).display === "none" || (childEl instanceof HTMLElement && childEl.hidden))) continue;
         // 参照先の中の部品は、aria-label ではなく値が名前に入る (手順 2C、2E)。値のない部品は何も足さない。
         if (referenced && childEl.matches(EMBEDDED)) {
           if (childEl instanceof HTMLInputElement || childEl instanceof HTMLTextAreaElement) parts.push(childEl.value);
@@ -442,7 +492,7 @@ function collectLinkFacts({ pattern, flags, maxLinks, mechanisms }: { pattern: s
           continue;
         }
         if (!referenced && childEl.hasAttribute("aria-labelledby")) {
-          parts.push(clean(childEl.getAttribute("aria-labelledby")!.split(/\s+/).map((id) => document.getElementById(id)?.textContent ?? "").join(" ")));
+          parts.push(clean(childEl.getAttribute("aria-labelledby")!.split(/\s+/).map((id) => window.__kikori.byId(childEl, id)?.textContent ?? "").join(" ")));
           continue;
         }
         // 空や空白だけの aria-label は、名前にならない (accname 1.2)。そのときは中身をたどる。
@@ -496,7 +546,7 @@ function collectLinkFacts({ pattern, flags, maxLinks, mechanisms }: { pattern: s
     if ((el.getAttribute("aria-labelledby") ?? "").trim()) {
       const parts = (el.getAttribute("aria-labelledby") ?? "")
         .split(/\s+/)
-        .map((id) => (id ? document.getElementById(id) : null))
+        .map((id) => (id ? window.__kikori.byId(el, id) : null))
         .filter((target): target is HTMLElement => target !== null)
         .map(referencedName);
       const text = clean(parts.map((part) => part.text).join(" "));
@@ -533,7 +583,8 @@ function collectLinkFacts({ pattern, flags, maxLinks, mechanisms }: { pattern: s
       if (el.shadowRoot) walk(el.shadowRoot);
     }
   };
-  if (document.body) walk(document.body);
+  // body のない文書 (SVG など) では、文書の根から探す。リンクを見ないまま 2.4.4 と 2.4.9 を確かめたことにしない。
+  walk(document.body ?? document.documentElement);
   const candidates = elements.filter((el) => isSemanticLink(el) && exposed(el));
   const isHeading = (el: Element): boolean => {
     const role = explicitRole(el);
@@ -579,6 +630,35 @@ function collectLinkFacts({ pattern, flags, maxLinks, mechanisms }: { pattern: s
   };
   /** 見出しごとの、文脈の無い決まった文言のリンク */
   const underHeading = new Map<Element, LinkFact[]>();
+  /** 見出しの下のリンクの行き先。href のないリンク (role="link" など) は、要素ごとに別の行き先とみなす */
+  const destinationOf = new Map<LinkFact, string>();
+  /** リンクの行き先の URL。SVG の a の href は SVGAnimatedString なので、baseVal を文書の基準 URL で解決する。解決できなければ空にする。 */
+  const hrefOf = (link: Element): string => {
+    if (link instanceof HTMLAnchorElement || link instanceof HTMLAreaElement) return link.href;
+    if (link instanceof SVGAElement) {
+      try {
+        return new URL(link.href.baseVal, document.baseURI).href;
+      } catch {
+        return "";
+      }
+    }
+    return "";
+  };
+  const withoutHash = (href: string): string => {
+    try {
+      const url = new URL(href);
+      url.hash = "";
+      return url.href;
+    } catch {
+      return href;
+    }
+  };
+  /**
+   * 行き先を比べる形。同じ文書の中のリンクは、フラグメントが指す場所が行き先なので、フラグメントを残す。
+   * 別の文書へのリンクは、フラグメントを落とす。/report と /report#summary は、同じ文書を指す。
+   */
+  const thisDocument = withoutHash(document.URL);
+  const destination = (href: string): string => (withoutHash(href) === thisDocument ? href : withoutHash(href));
   const truncated = candidates.length > maxLinks;
   const links: LinkFact[] = [];
   let applicable = truncated;
@@ -600,8 +680,13 @@ function collectLinkFacts({ pattern, flags, maxLinks, mechanisms }: { pattern: s
     let context = false;
     const paragraph = paragraphOf(link);
     if (paragraph && addsContext(textExcept(paragraph, link), named.name)) context = true;
-    if (!context && sentenceContext(link, named.name)) context = true;
+    const inSentence = context ? true : sentenceContext(link, named.name);
+    if (inSentence === true) context = true;
+    // 略語の点で文を切ったかもしれず、隣の文まで含めれば文脈がある。不適合にせず要確認にする。
+    if (inSentence === null) uncertain.push("sentence");
     if (!context && listContext(link, named.name)) context = true;
+    // 説明リスト (dl) の dt と dd、同じリストのほかの項目の文字は、リンクの文脈になるかを決めきれない。不適合にせず要確認にする。
+    if (!context && wholeListContext(link, named.name)) uncertain.push("list");
     const cell = cellOf(link);
     if (!context && cell && addsContext(textExcept(cell, link), named.name)) context = true;
     let unresolved = false;
@@ -631,7 +716,11 @@ function collectLinkFacts({ pattern, flags, maxLinks, mechanisms }: { pattern: s
     links.push(fact);
     if (!context) {
       const heading = headingBefore(link);
-      if (heading && addsContext(clean(heading.textContent), named.name)) underHeading.set(heading, [...(underHeading.get(heading) ?? []), fact]);
+      if (heading && addsContext(clean(heading.textContent), named.name)) {
+        underHeading.set(heading, [...(underHeading.get(heading) ?? []), fact]);
+        const href = hrefOf(link);
+        destinationOf.set(fact, href ? destination(href) : `element:${fact.selector}`);
+      }
     }
   }
   // リンクの文言を変える仕組みに見える部品を探す。決まった文言のリンクが無ければ、探さない。
@@ -640,7 +729,7 @@ function collectLinkFacts({ pattern, flags, maxLinks, mechanisms }: { pattern: s
   if (links.length > 0) {
     const CONTROLS = "button, input[type='button'], input[type='submit'], input[type='checkbox'], input[type='radio'], select, summary, a[href], [role='button'], [role='switch'], [role='checkbox'], [role='radio'], [role='menuitemcheckbox'], [role='menuitemradio'], [role='link'], [role='tab']";
     const controlName = (el: Element): string => {
-      const labelledby = (el.getAttribute("aria-labelledby") ?? "").split(/\s+/).filter(Boolean).map((id) => clean(document.getElementById(id)?.textContent)).join(" ");
+      const labelledby = (el.getAttribute("aria-labelledby") ?? "").split(/\s+/).filter(Boolean).map((id) => clean(window.__kikori.byId(el, id)?.textContent)).join(" ");
       if (clean(labelledby)) return clean(labelledby);
       const label = clean(el.getAttribute("aria-label"));
       if (label) return label;
@@ -658,9 +747,12 @@ function collectLinkFacts({ pattern, flags, maxLinks, mechanisms }: { pattern: s
     }
   }
   // 同じ見出しの下に、文脈の無い決まった文言のリンクがいくつもあるときは、見出しではそれぞれの行き先を区別できない。
+  // ただし、どれも行き先が同じなら、見出しで目的が分かるかもしれないので、それぞれ要確認にする。
+  // 同じ文書の中でフラグメントだけが違うリンクは、行き先の場所が違うので、同じ行き先には数えない。
+  // 別の文書へのリンクは、フラグメントを除いて比べる (destination)。
   for (const [heading, facts] of underHeading) {
-    const only = facts[0];
-    if (facts.length === 1 && only) only.heading = clean(heading.textContent).slice(0, 80);
+    const destinations = new Set(facts.map((fact) => destinationOf.get(fact)));
+    if (destinations.size === 1) for (const fact of facts) fact.heading = clean(heading.textContent).slice(0, 80);
   }
   return { applicable, examined: Math.min(candidates.length, maxLinks), links, truncated, ...(mechanism ? { mechanism } : {}) };
 }

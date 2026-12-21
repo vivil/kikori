@@ -171,6 +171,9 @@ export function judgeMedia(report: MediaReport): MediaVerdict {
   for (const item of media) {
     // 種類が分からないメディアは、どちらの達成基準にも当たりうる。
     if (item.kind === "audio-only" || item.kind === "video-only" || item.kind === "unknown") needs.add("1.2.1");
+    // 音声トラックはあるが、無音かどうかを確かめられなかった動画 (異なるオリジン、長すぎる、大きすぎる)。
+    // 音が入っていなければ映像だけのメディアにあたり、1.2.1 の対象になる。該当しないとは言わない。
+    if (item.tag === "video" && item.kind === "video-with-audio-track" && item.audioSilent === null) needs.add("1.2.1");
     if (item.kind === "video-with-audio-track" || (item.kind === "unknown" && item.tag === "video")) for (const id of ["1.2.2", "1.2.3", "1.2.5"]) needs.add(id);
     // 映像のあるメディアは、全体を文章で伝える代替 (1.2.8) の対象になる。
     if (item.kind === "video-with-audio-track" || item.kind === "video-only" || (item.kind === "unknown" && item.tag === "video")) needs.add("1.2.8");
@@ -528,8 +531,10 @@ async function collectMedia({ limit, only }: { limit: number; only: string[] | n
     // aria-describedby と aria-details で結びつけた内容は、位置にかかわらず代替の候補にする。
     for (const attribute of ["aria-describedby", "aria-details"]) {
       for (const id of (el.getAttribute(attribute) ?? "").split(/\s+/).filter(Boolean)) {
-        const target = document.getElementById(id);
-        if (target) add(target, target.textContent ?? "", target instanceof HTMLAnchorElement ? target.href : null);
+        // id の参照は、メディアの要素と同じ木 (文書か shadow root) の中で解決する。
+        const root = el.getRootNode();
+        const target = root instanceof ShadowRoot || root instanceof Document ? root.getElementById(id) : document.getElementById(id);
+        if (target) add(target, target.textContent ?? "", target instanceof HTMLAnchorElement ? target.href : target instanceof SVGAElement ? URL.parse(target.href.baseVal, document.baseURI)?.href ?? null : null);
       }
     }
     for (const link of Array.from(container.querySelectorAll<HTMLAnchorElement>("a[href]"))) {

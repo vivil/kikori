@@ -64,6 +64,16 @@ export async function findRolelessControls(page: Page, roots?: string[]): Promis
       ),
     );
   }
+  // 候補は light DOM の tabindex 付きの要素から集める。shadow root の中にある範囲を渡されても、その中の部品は調べていない。
+  const inShadow = (roots ?? []).filter((root) => root.includes(" >> "));
+  if (inShadow.length > 0) {
+    notes.push(
+      tr(
+        `4.1.2 (F59): ${inShadow.join("、")} は Shadow DOM の中にあります。Shadow DOM の中の、役割 (role) のない部品は調べていません。`,
+        `4.1.2 (F59): ${inShadow.join(", ")} is inside a Shadow DOM. Controls without a role inside Shadow DOM were not examined.`,
+      ),
+    );
+  }
   // 処理が多すぎて読み切れなかったときは、処理を持つ要素を見落としているかもしれない。
   // 不適合は、要素そのものに処理があると読めたものだけなので、読まなかった処理があっても変わらない。
   if (listeners?.truncated) {
@@ -215,7 +225,7 @@ function rolelessIn({ selectors, clicks, roots }: { selectors: string[]; clicks:
     const el = find(selector);
     if (el) clickable.add(el);
   }
-  const scopes = roots ? roots.map((r) => document.querySelector(r)).filter((r): r is Element => r !== null) : null;
+  const scopes = roots ? roots.map((r) => find(r)).filter((r): r is Element => r !== null) : null;
   // 処理をまとめて親で受ける作り (イベントの委譲) もある。すぐ外側 (3 階層まで) の要素が処理を持てば、要確認として拾う。
   // ページ全体を包む要素の処理は、何にでも当てはまってしまうので数えない。
   const WRAPPERS = new Set(["BODY", "HTML", "MAIN", "HEADER", "FOOTER", "ARTICLE", "SECTION", "FORM"]);
@@ -234,8 +244,9 @@ function rolelessIn({ selectors, clicks, roots }: { selectors: string[]; clicks:
   };
   const matched = Array.from(document.querySelectorAll("[tabindex]"))
     .filter((el) => {
-      const tabindex = el.getAttribute("tabindex");
-      if (tabindex === null || Number.isNaN(Number(tabindex)) || Number(tabindex) < 0) return false;
+      // tabindex は HTML の整数の読み方で読む (空の値や数でない値は無効で、フォーカスできない)。ブラウザが読んだ値 (tabIndex) を使う。
+      // https://html.spec.whatwg.org/multipage/interaction.html#attr-tabindex
+      if (!(el instanceof HTMLElement || el instanceof SVGElement) || el.tabIndex < 0) return false;
       if (!NO_ROLE.has((el.getAttribute("role") ?? "").trim().toLowerCase())) return false;
       if (el.matches(NATIVE) || el.querySelector(NATIVE) !== null || scrolls(el)) return false;
       if (!kikori.isVisible(el) || el.closest("[inert], [aria-hidden='true']") !== null) return false;

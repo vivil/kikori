@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>Shadow evidence</title>
+</head>
+<body>
+<my-open></my-open>
+<script>
+  customElements.define("my-open", class extends HTMLElement {
+    constructor() {
+      super();
+      const root = this.attachShadow({ mode: "open" });
+      root.innerHTML = '<img alt="売上のグラフ" src="chart.png" width="40" height="40"><button type="button" aria-expanded="false">詳細</button><p id="panel" hidden>開いた説明です。</p>';
+      root.querySelector("button").addEventListener("click", () => {
+        root.querySelector("button").setAttribute("aria-expanded", "true");
+        root.getElementById("panel").hidden = false;
+      });
+    }
+  });
+</script>
+</body>
+</html>

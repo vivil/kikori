@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
-import { createServer, type Server } from "node:http";
+import type { Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { after, before, test } from "node:test";
 import { auditPage, type AuditResult } from "../packages/core/src/web/checks/audit.js";
@@ -8,6 +7,7 @@ import { checkPresentation } from "../packages/core/src/web/checks/presentation.
 import { expectedScripts, judgeLanguage, WRITTEN_IN, type LanguageSegment } from "../packages/core/src/web/language.js";
 import type { CheckResult, Finding } from "../packages/core/src/types.js";
 import { configure, getSettings } from "../src/config.js";
+import { startFixtureServer } from "./helpers/fixture-server.js";
 
 const fixtures = new URL("../../test/fixtures/", import.meta.url);
 const original = getSettings();
@@ -15,19 +15,7 @@ let server: Server;
 let base: string;
 
 before(async () => {
-  server = createServer((req, res) => {
-    const name = (req.url ?? "/").split("?")[0]!.replace(/^\//, "");
-    readFile(new URL(name, fixtures))
-      .then((body) => {
-        res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
-        res.end(body);
-      })
-      .catch(() => {
-        res.writeHead(404);
-        res.end();
-      });
-  });
-  await new Promise<void>((resolve) => server.listen(0, resolve));
+  ({ server } = await startFixtureServer(fixtures));
   const { port } = server.address() as AddressInfo;
   base = `http://127.0.0.1:${port}/`;
   configure({ ...original, lang: "ja", allowedHosts: [`127.0.0.1:${port}`] });

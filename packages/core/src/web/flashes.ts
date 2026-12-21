@@ -68,7 +68,10 @@ const RED_SWING = 20;
 
 interface Target {
   selector: string;
+  /** 実際の時間での 1 周期 (ミリ秒)。playbackRate で速めたり遅めたりしたものは、その分を割り戻す */
   cycleMs: number;
+  /** アニメーションの時間での 1 周期 (ミリ秒)。周期を刻むときは、こちらで currentTime を動かす */
+  localCycleMs: number;
   /** 要素の枠の外にも描かれうるので、表示領域の全体を撮る */
   wide: boolean;
   /** 文書の中の順。測る順は面積で並べ替えるので、結果はこの順に戻して返す */
@@ -89,7 +92,7 @@ export interface SkippedFlash {
 
 declare global {
   interface Window {
-    __kikoriFlash?: { groups: { element: Element; animations: Animation[]; base: number[]; original: number[] }[]; paused: Animation[] };
+    __kikoriFlash?: { groups: { element: Element; animations: Animation[]; base: number[]; local: number[]; original: number[] }[]; paused: Animation[] };
   }
 }
 
@@ -426,7 +429,7 @@ async function measureDeclared(page: Page, holdReported: boolean): Promise<{ res
       // 画素の多いコマは、撮るたびに縮めて持つ。倍率は最初のコマの大きさで決める。
       let reduction = 1;
       for (let step = 0; step < steps; step++) {
-        await page.evaluate(stepFlash, { index, fraction: step / steps, cycleMs: target.cycleMs });
+        await page.evaluate(stepFlash, { index, fraction: step / steps, cycleMs: target.localCycleMs });
         const shot = decodePng(await page.screenshot({ type: "png", clip: rect, caret: "hide" }));
         if (step === 0) reduction = frameReduction(shot.width, shot.height);
         frames.push(shrinkFrame(shot, reduction));
@@ -459,9 +462,15 @@ async function measureDeclared(page: Page, holdReported: boolean): Promise<{ res
  */
 function prepareFlashes({ limit, maxCycleMs }: { limit: number; maxCycleMs: number }): { targets: Target[]; skipped: SkippedFlash[] } {
   const kikori = window.__kikori;
-  const FLASHING = ["opacity", "visibility", "backgroundColor", "color", "filter", "boxShadow", "borderColor", "outlineColor", "fill", "stroke"];
+  // 明るさや色を変えうるプロパティ。CSS アニメーションの getKeyframes は、短い形を長い形に開いて返す
+  // (border-color は borderTopColor など、background は backgroundColor と backgroundImage など)。
+  // 名前の完全一致では、そうした明滅が候補から落ちる。色の付くプロパティは末尾の Color で選び、画像と影も足す。
+  const FLASHING = ["opacity", "visibility", "color", "filter", "backdropFilter", "fill", "stroke", "boxShadow", "textShadow", "background", "backgroundImage", "border", "borderImage", "borderImageSource", "outline"];
+  // 塗りの透明度、表示の切り替え、背景の位置と大きさ (スプライトで絵を切り替える明滅)、切り抜きとマスク、辺ごとの枠の短い形も、明るさを変えうる。
+  const MORE_FLASHING = ["fillOpacity", "strokeOpacity", "display", "content", "backgroundPosition", "backgroundPositionX", "backgroundPositionY", "backgroundSize", "clipPath", "borderTop", "borderRight", "borderBottom", "borderLeft"];
+  const flashing = (prop: string): boolean => FLASHING.includes(prop) || MORE_FLASHING.includes(prop) || /Color$/.test(prop) || /^(webkitM|m)ask/.test(prop);
   // 要素の枠の外に描かれるもの。影、outline、filter (drop-shadow や blur) は、枠の外まで広がる。
-  const OUTSIDE = ["boxShadow", "outlineColor", "outlineWidth", "outlineOffset", "outline", "filter"];
+  const OUTSIDE = ["boxShadow", "textShadow", "outlineColor", "outlineWidth", "outlineOffset", "outline", "filter", "borderImage", "borderImageSource"];
   // 明滅する要素は、調べた瞬間に透明なことがある。透明かどうかではなく、場所を占めているかで決める。
   // 擬似要素のアニメーションは、ホストの枠とは別の場所と大きさで描かれる。ホストが表示されていて、擬似要素が描かれていればよい。
   const occupiesSpace = (el: Element, pseudo: string | null): boolean => {
@@ -493,7 +502,7 @@ function prepareFlashes({ limit, maxCycleMs }: { limit: number; maxCycleMs: numb
     });
     return generated ? "static" : null;
   };
-  const byElement = new Map<Element, { animation: Animation; cycleMs: number; cycles: number | null; base: number; outside: "animated" | "static" | null }[]>();
+  const byElement = new Map<Element, { animation: Animation; cycleMs: number; localCycleMs: number; cycles: number | null; base: number; outside: "animated" | "static" | null }[]>();
   for (const animation of document.getAnimations()) {
     const effect = animation.effect;
     if (animation.playState !== "running" || !(effect instanceof KeyframeEffect) || !effect.target) continue;
@@ -501,23 +510,27 @@ function prepareFlashes({ limit, maxCycleMs }: { limit: number; maxCycleMs: numb
     const duration = Number(timing.duration);
     if (!(duration > 0)) continue;
     // 行って戻る指定では、明るさが元に戻るまでに 2 回ぶんかかる。
-    const cycleMs = duration * (/alternate/.test(String(timing.direction)) ? 2 : 1);
+    const localCycleMs = duration * (/alternate/.test(String(timing.direction)) ? 2 : 1);
+    // playbackRate が 2 なら、実際の時間では半分の長さで 1 周期が終わる。点滅の回数は、実際の時間で数える。
+    const rate = Math.abs(animation.playbackRate);
+    if (!(rate > 0)) continue;
+    const cycleMs = localCycleMs / rate;
     // 1 周期の中で何度も明滅するものがあるので、周期の長いものも測る。回数は、測った結果から数える。
     if (cycleMs >= maxCycleMs) continue;
     // 繰り返しの回数が決まっているものは、全体の周期の数を覚えておき、全体の明滅の回数を超えて数えない。
     // 1 周期に満たないものは、周期を刻んで測れないので除く。
     const endless = timing.iterations === Infinity;
     const active = Number(timing.activeDuration);
-    if (!endless && !(active >= cycleMs)) continue;
+    if (!endless && !(active >= localCycleMs)) continue;
     const keyframes = effect.getKeyframes();
-    if (!keyframes.some((frame) => FLASHING.some((prop) => prop in frame))) continue;
+    if (!keyframes.some((frame) => Object.keys(frame).some(flashing))) continue;
     const pseudo = effect.pseudoElement;
     if (!occupiesSpace(effect.target, pseudo)) continue;
     // 刻む 1 周期は、アニメーションが動いている間に収める。始まる前 (animation-delay の間) や終わった後を刻むと、明滅が写らない。
     const delay = Number(timing.delay) || 0;
     const now = Number(animation.currentTime ?? 0);
-    const base = endless ? Math.max(now, delay) : Math.min(Math.max(now, delay), delay + active - cycleMs);
-    byElement.set(effect.target, [...(byElement.get(effect.target) ?? []), { animation, cycleMs, cycles: endless ? null : active / cycleMs, base, outside: drawsOutside(effect.target, pseudo, keyframes) }]);
+    const base = endless ? Math.max(now, delay) : Math.min(Math.max(now, delay), delay + active - localCycleMs);
+    byElement.set(effect.target, [...(byElement.get(effect.target) ?? []), { animation, cycleMs, localCycleMs, cycles: endless ? null : active / localCycleMs, base, outside: drawsOutside(effect.target, pseudo, keyframes) }]);
   }
   // 上限で切る前に、明滅しうる面積の広い順、周期の短い順に並べる。閃光の閾値は面積で決まるので、広いものほど先に測る。
   // 擬似要素や、枠の外に描く性質そのものが変わるものは、表示領域の全体に広がりうるとみなす。
@@ -549,10 +562,11 @@ function prepareFlashes({ limit, maxCycleMs }: { limit: number; maxCycleMs: numb
       paused.push(animation);
     }
   }
-  window.__kikoriFlash = { groups: groups.map(([element, list]) => ({ element, animations: list.map((each) => each.animation), base: list.map((each) => each.base), original: list.map((each) => Number(each.animation.currentTime ?? 0)) })), paused };
+  window.__kikoriFlash = { groups: groups.map(([element, list]) => ({ element, animations: list.map((each) => each.animation), base: list.map((each) => each.base), local: list.map((each) => each.localCycleMs), original: list.map((each) => Number(each.animation.currentTime ?? 0)) })), paused };
   const targets = groups.map(([el, list, wide, order]) => ({
     selector: kikori.selector(el),
     cycleMs: list[0]!.cycleMs,
+    localCycleMs: list[0]!.localCycleMs,
     wide,
     order,
     mixed: list.some((each) => Math.abs(each.cycleMs - list[0]!.cycleMs) > 1),
@@ -570,7 +584,8 @@ function prepareFlashes({ limit, maxCycleMs }: { limit: number; maxCycleMs: numb
 function locateFlash({ index, wide }: { index: number; wide: boolean }): Rect | null {
   const el = window.__kikoriFlash?.groups[index]?.element;
   if (!el) return null;
-  el.scrollIntoView({ block: "center", inline: "center" });
+  // scroll-behavior: smooth に従うと、画面の中に着く前に測ってしまう。instant は CSS の smooth を上書きする。
+  el.scrollIntoView({ block: "center", inline: "center", behavior: "instant" });
   if (wide) return { x: 0, y: 0, width: window.innerWidth, height: window.innerHeight };
   const own = el.getBoundingClientRect();
   const box = { left: own.left, top: own.top, right: own.right, bottom: own.bottom };
@@ -589,12 +604,16 @@ function locateFlash({ index, wide }: { index: number; wide: boolean }): Rect | 
   return width > 0 && height > 0 ? { x, y, width, height } : null;
 }
 
-/** ブラウザ側で実行する。対象のアニメーションを、周期の中の指定した位置に動かす。 */
+/**
+ * ブラウザ側で実行する。対象のアニメーションを、周期の中の指定した位置に動かす。
+ * currentTime はアニメーションの中の時間なので、それぞれのアニメーションの中の周期 (local) で刻む。
+ * playbackRate の違うアニメーションは、実際の時間の周期が同じでも、中の周期が違う。
+ */
 async function stepFlash({ index, fraction, cycleMs }: { index: number; fraction: number; cycleMs: number }): Promise<void> {
   const group = window.__kikoriFlash?.groups[index];
   if (!group) return;
   group.animations.forEach((animation, i) => {
-    animation.currentTime = group.base[i]! + cycleMs * fraction;
+    animation.currentTime = group.base[i]! + (group.local[i] ?? cycleMs) * fraction;
   });
   // 動かした先の見た目が描かれるのを待つ。
   await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
@@ -959,7 +978,7 @@ export function analyseSamples(samples: FlashSample[], scale = 1): Omit<SampledF
  */
 export async function sampleFlashes(page: Page): Promise<SampledFlash | null> {
   const viewport = await page.evaluate(() => {
-    window.scrollTo(0, 0);
+    window.scrollTo({ left: 0, top: 0, behavior: "instant" });
     return { width: window.innerWidth, height: window.innerHeight };
   });
   const cdp: CDPSession = await page.context().newCDPSession(page);

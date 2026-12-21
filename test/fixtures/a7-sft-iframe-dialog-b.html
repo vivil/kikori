@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Dialog with iframe</title>
+<style>button:focus,a:focus{outline:3px solid #000}[hidden]{display:none}</style></head>
+<body>
+<button id="open" type="button" aria-expanded="false" aria-haspopup="dialog">Open</button>
+<div id="dialog" role="dialog" aria-modal="true" aria-label="Pay" hidden>
+  <iframe id="frame" title="Card form" srcdoc="<!doctype html><html lang=en><body><label>Card <input id=card></label><label>CVC <input id=cvc></label></body></html>" width="300" height="120"></iframe>
+  <button id="close" type="button">Close</button>
+</div>
+<a id="out" href="#out">Outside link</a>
+<script>
+  const open = document.getElementById("open"), dialog = document.getElementById("dialog"), frame = document.getElementById("frame"), close = document.getElementById("close");
+  open.addEventListener("click", () => {
+    dialog.hidden = false; open.setAttribute("aria-expanded", "true");
+    close.focus();
+  });
+  // A correct trap: from Close, Tab goes back into the iframe.
+  dialog.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") { dialog.hidden = true; open.setAttribute("aria-expanded","false"); open.focus(); }
+    if (e.key === "Tab" && !e.shiftKey && document.activeElement === close) { e.preventDefault(); frame.contentDocument.getElementById("card").focus(); }
+  });
+  frame.addEventListener("load", () => {
+    frame.contentDocument.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") { dialog.hidden = true; open.setAttribute("aria-expanded","false"); open.focus(); }
+    });
+  });
+</script>
+</body></html>

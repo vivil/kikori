@@ -283,7 +283,8 @@ export interface AuditResult {
  */
 export interface IncompleteCheck {
   check: string;
-  reason: "page_moved" | "out_of_time" | "not_run";
+  /** failed は、検査がページの中で動かした処理が想定外に失敗したこと (body のない文書や、ページが要素を消したときなど) */
+  reason: "page_moved" | "out_of_time" | "not_run" | "failed";
 }
 
 /**
@@ -292,15 +293,17 @@ export interface IncompleteCheck {
  * axe を終えられなかったときは、全体の補足と判定 (no_failure_found にしない) で伝える。
  * 実験的な検査は、既定の検査の unexamined が、その検査で調べると挙げている達成基準。
  */
-const COVERS: Record<string, string[]> = {
+export const COVERS: Record<string, string[]> = {
   presentation: [
-    "1.2.1", "1.2.2", "1.2.3", "1.2.4", "1.2.5", "1.2.8", "1.2.9", "1.3.1", "1.3.3", "1.3.5", "1.4.2", "1.4.8",
-    "2.2.2", "2.4.10", "2.5.5", "2.5.8", "3.1.1", "3.1.2", "3.1.3", "3.1.4", "3.1.5", "3.3.2",
+    "1.2.1", "1.2.2", "1.2.3", "1.2.4", "1.2.5", "1.2.6", "1.2.7", "1.2.8", "1.2.9", "1.3.1", "1.3.3", "1.3.5", "1.3.6",
+    "1.4.2", "1.4.7", "1.4.8", "2.2.2", "2.4.10", "2.5.5", "2.5.8", "3.1.1", "3.1.2", "3.1.3", "3.1.4", "3.1.5", "3.3.1",
+    "3.3.2", "3.3.3", "3.3.4", "3.3.5", "3.3.6",
   ],
   reflow: ["1.4.4", "1.4.10"],
   text_spacing: ["1.4.12"],
   keyboard_focus: ["2.1.1", "2.1.2", "2.4.3", "2.4.7", "2.4.11", "2.4.12", "2.4.13", "3.2.1", "4.1.2"],
-  interaction: ["1.4.11", "1.4.13", "2.1.4", "2.3.1", "2.3.3", "2.5.1", "2.5.2", "2.5.4", "2.5.7", "3.2.2", "3.3.8", "3.3.9"],
+  // 2.1.1 (ホバーの内容にキーボードで届くか)、2.2.4 と 3.2.5 (開いた新しいウィンドウ)、3.2.1 (フォーカスでの移動)、4.1.3 (状態のメッセージの候補) も報告する。
+  interaction: ["1.4.11", "1.4.13", "2.1.1", "2.1.4", "2.2.4", "2.3.1", "2.3.3", "2.5.1", "2.5.2", "2.5.4", "2.5.7", "3.2.1", "3.2.2", "3.2.5", "3.3.8", "3.3.9", "4.1.3"],
   link_purpose: ["2.4.4", "2.4.9"],
   form_errors: ["3.3.1", "3.3.3", "3.3.4", "3.3.6", "4.1.3"],
   time_limits: ["2.2.1", "2.2.3"],
@@ -308,6 +311,16 @@ const COVERS: Record<string, string[]> = {
   states: ["2.4.3", "4.1.2"],
   extra_reviews: ["1.3.1", "2.1.1", "2.1.4", "2.2.2", "4.1.2"],
 };
+
+/**
+ * 検査がページの中で動かした処理 (page.evaluate など) が、想定外に失敗したか。ページの中の例外は、Playwright が呼び出しの名前を付けて返す。
+ * 時間切れや、ページが閉じた、移った、通信の失敗は含めない。それらは、ほかの扱いがある。
+ */
+function failedInPage(error: unknown): boolean {
+  if (!(error instanceof Error) || error.name === "TimeoutError") return false;
+  const first = error.message.split("\n")[0] ?? "";
+  return /^(page|frame|locator|elementHandle|jsHandle)\.(evaluate|evaluateHandle|\$eval|\$\$eval|evaluateAll)\b/.test(first) && !/Target (page, context or browser )?(has been )?closed|Execution context was destroyed|net::/.test(first);
+}
 
 /** 時間の長さを、分か秒で書く。 */
 function lengthOf(ms: number): { ja: string; en: string } {
@@ -353,7 +366,9 @@ async function unlessMoved(
   const unfinished = (reason: IncompleteCheck["reason"], note: string): CheckResult => {
     incomplete.push({ check, reason });
     const what =
-      reason === "not_run"
+      reason === "failed"
+        ? tr(`検査 ${check} は、ページの中の処理が途中で失敗したため終えられませんでした。この検査が見る範囲は、確かめていません。`, `The ${check} check could not be finished because its processing inside the page failed. What it looks at was not checked.`)
+        : reason === "not_run"
         ? tr(`検査 ${check} は、時間を使い切ったため実行していません。この検査が見る範囲は、確かめていません。`, `The ${check} check was not run because time ran out. What it looks at was not checked.`)
         : reason === "out_of_time"
           ? tr(`検査 ${check} は、時間の上限で打ち切りました。この検査が見る範囲は、確かめていません。`, `The ${check} check was stopped at the time limit. What it looks at was not checked.`)
@@ -409,6 +424,19 @@ async function unlessMoved(
         tr(
           `この検査 (${check}) は、時間の上限 (${limit.ja}) までに終わらなかったため、打ち切りました。この検査が調べる達成基準は、確かめていません。ほかの検査の結果は残しています。`,
           `This check (${check}) did not finish within the time limit (${limit.en}) and was stopped. The criteria it covers were not checked. The results of the other checks are kept.`,
+        ),
+      );
+    }
+    // ページの中で動かした検査の処理が、想定外に失敗した (body のない文書、ページが要素を消した、など)。
+    // 監査の全体を失わないよう、この検査だけを終えられなかったものにして、ほかの検査の結果を残す。
+    // エラーのページや開いてはいけない URL のように、監査の全体で扱う失敗は、これまでどおり投げ直す。
+    if (!(error instanceof PageMovedError) && failedInPage(error)) {
+      const reason = (error as Error).message.split("\n")[0]!.slice(0, 200);
+      return unfinished(
+        "failed",
+        tr(
+          `この検査 (${check}) は、ページの中の処理が途中で失敗したため、終えられませんでした (${reason})。この検査が調べる達成基準は、確かめていません。ほかの検査の結果は残しています。`,
+          `This check (${check}) could not be finished, because its processing inside the page failed (${reason}). The criteria it covers were not checked. The results of the other checks are kept.`,
         ),
       );
     }
@@ -531,6 +559,7 @@ async function auditWithin(options: AuditOptions): Promise<AuditResult> {
   const named = (reason: IncompleteCheck["reason"]): string[] =>
     incomplete.filter((each) => each.reason === reason).map((each) => each.check);
   const moved = named("page_moved");
+  const failedChecks = named("failed");
   const stopped = named("out_of_time");
   const notRun = named("not_run");
 
@@ -539,6 +568,14 @@ async function auditWithin(options: AuditOptions): Promise<AuditResult> {
     ...new Set(
       results.flatMap((result) => (result.notes ?? []).filter(isErrorPageNote)),
     ),
+    ...(failedChecks.length > 0
+      ? [
+          tr(
+            `${failedChecks.length} 個の検査 (${failedChecks.join("、")}) は、ページの中の処理が途中で失敗したため、終えられませんでした。これらの検査が調べる達成基準は確かめていないので、不適合と要確認の数は、実際より少ないかもしれません。ほかの検査の結果は残しています。`,
+            `${failedChecks.length} check(s) (${failedChecks.join(", ")}) could not be finished, because their processing inside the page failed. The criteria they cover were not checked, so the numbers of failures and review items may be lower than they really are. The results of the other checks are kept.`,
+          ),
+        ]
+      : []),
     ...(moved.length > 0
       ? [
           tr(
@@ -672,6 +709,17 @@ async function runChecks(
         `${skipped.join(", ")} cannot be used in this browser and were not run. This result does not cover the criteria they check.`,
       ),
     ];
+    // 飛ばした検査が調べる達成基準を、見ていない範囲として残す。ほかの検査 (axe など) が一部だけ見た達成基準が、
+    // 補足なしの no_issue_found にならないようにする。
+    const gaps: Unexamined[] = skipped.flatMap((tool) => {
+      const check = tool.replace(/^check_/, "");
+      const what = tr(
+        `このブラウザでは ${tool} を使えないので、この検査が調べる範囲は確かめていません。`,
+        `${tool} cannot be used in this browser, so what it checks was not checked.`,
+      );
+      return (COVERS[check] ?? []).map((id) => ({ id, feature: check, what }));
+    });
+    axe.unexamined = [...(axe.unexamined ?? []), ...gaps];
   }
   return [
     axe,

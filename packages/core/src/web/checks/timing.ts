@@ -1,5 +1,6 @@
 import { summarize, type CheckResult } from "../../types.js";
 import { judgeTimeLimits, probeTimeLimits } from "../timing.js";
+import { notesOf } from "./notes.js";
 
 export interface TimeLimitsOptions {
   url: string;
@@ -27,6 +28,7 @@ export async function checkTimeLimits(options: TimeLimitsOptions): Promise<Check
     checked: [],
     ...(verdict.needsJudgment.length > 0 ? { needsJudgment: verdict.needsJudgment } : {}),
     data: { events: report.events, advancedSeconds: report.advancedSeconds },
-    ...(verdict.notes.length > 0 ? { notes: verdict.notes } : {}),
+    // ページを開いたときの補足 (止めた読み込みなど) も、検査の補足と合わせて返す。
+    ...(notesOf(report.notes, verdict.notes).length > 0 ? { notes: notesOf(report.notes, verdict.notes) } : {}),
   };
 }

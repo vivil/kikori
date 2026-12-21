@@ -28,6 +28,22 @@ export interface ListenerReport {
 const FROM_WINDOW = new Set(["devicemotion", "deviceorientation", "click", "keydown", "keyup", "keypress"]);
 /** 要素を調べる処理の数の上限 (window と document のそれぞれで)。1 つにつき、ブラウザとのやり取りが 2 回要る。 */
 const MAX_LISTENERS = 300;
+/** React の根の処理とみなすのに要る、同じ関数を bind した処理が付いている種類の数。React は 1 つの関数を何十種類にも付ける。 */
+const REACT_MIN_TYPES = 4;
+/**
+ * Playwright が自分のスクリプトを読み込んだときに window に置く処理 (waitForSelector などで読み込む)。ページのものではない。
+ * 検査の都合で置かれるかどうかが変わるので、数えると、同じページの結果が開き方で変わってしまう。
+ */
+const PLAYWRIGHT_LISTENER = /_hitTargetInterceptor|__playwright_/;
+/** 検査やブラウザの操作のために置かれた処理で、ページのものではないか */
+const notThePage = (description: string): boolean => OWN_LISTENER.test(description) || PLAYWRIGHT_LISTENER.test(description);
+/** 中身のない関数 */
+const EMPTY_FUNCTION = /^(?:function\s*[\w$]*\s*\(\s*\)\s*\{\s*\}|\(\s*\)\s*=>\s*\{\s*\})$/;
+
+/** bind した関数か。DevTools のプロトコルは bind を解き、originalHandler に bind した関数そのもの ([native code]) を返す。 */
+function isBound(listener: { handler?: { description?: string }; originalHandler?: { description?: string } }): boolean {
+  return /\[native code\]/.test(listener.originalHandler?.description ?? "") && !/\[native code\]/.test(listener.handler?.description ?? "");
+}
 
 /**
  * ページに登録されたイベントの処理を集める。
@@ -51,9 +67,21 @@ export async function collectListeners(page: Page, types: string[]): Promise<Lis
       const { result } = await cdp.send("Runtime.evaluate", { expression, objectGroup: "kikori-listeners" });
       if (!result.objectId) continue;
       const found = await cdp.send("DOMDebugger.getEventListeners", { objectId: result.objectId, depth, pierce: true });
-      // window の処理は、決まった種類だけを読む。検査が移動の原因を知るために置いた処理 (OWN_LISTENER) は、ページのものではないので除く。
-      const usable = found.listeners.filter((l) => wanted.has(l.type) && (expression !== "window" || FROM_WINDOW.has(l.type)) && !OWN_LISTENER.test(l.handler?.description ?? ""));
+      // window の処理は、決まった種類だけを読む。検査が移動の原因を知るために置いた処理 (OWN_LISTENER) と Playwright の処理は、ページのものではないので除く。
+      const usable = found.listeners.filter((l) => wanted.has(l.type) && (expression !== "window" || FROM_WINDOW.has(l.type)) && !notThePage(l.handler?.description ?? ""));
       if (usable.length > MAX_LISTENERS) truncated = true;
+      // React は根の要素に、自分の数少ない関数 (dispatchDiscreteEvent など) を bind したものを、何十種類ものイベントに付ける。
+      // DevTools のプロトコルは bind を解いて返すので、handler は元の関数の中身、originalHandler が bind した関数 ([native code]) になる。
+      // 同じ元の関数を bind したものが同じ要素の多くの種類に付いていれば、React 自身の処理とみる。ページが自分で bind した処理は、
+      // ふつう 1 つか 2 つの種類にしか付かないので、祖先の処理として残る。種類は、絞り込む前の全部の処理で数える。
+      const boundTypes = new Map<string, Set<string>>();
+      for (const l of found.listeners) {
+        if (!l.backendNodeId || !isBound(l)) continue;
+        const key = `${l.backendNodeId}\u0000${l.handler?.description ?? ""}`;
+        const set = boundTypes.get(key) ?? new Set<string>();
+        set.add(l.type);
+        boundTypes.set(key, set);
+      }
       for (const listener of usable.slice(0, MAX_LISTENERS)) {
         let selector: string = fallback;
         if (listener.backendNodeId) {
@@ -85,11 +113,14 @@ export async function collectListeners(page: Page, types: string[]): Promise<Lis
             unread++;
             continue;
           }
-          if (value.root) {
-            // React の根の要素は全種類のイベントを受けるので、ここからは何も分からない。
+          // React 自身の処理だけは、ここからは何も分からないとみなす。ページが自分で根に付けた処理 (Enter を扱う keydown など) は、
+          // 祖先の処理として残す。捨てると、その処理で操作できる部品を、キー操作のないものとして不適合にしてしまう。
+          if (value.root && isBound(listener) && (boundTypes.get(`${listener.backendNodeId}\u0000${listener.handler?.description ?? ""}`)?.size ?? 0) >= REACT_MIN_TYPES) {
             delegated = true;
             continue;
           }
+          // React は根の要素の onclick にも、何もしない関数を入れる (iOS の Safari で click を受けるため)。中身のない関数は、何も操作できない。
+          if (value.root && EMPTY_FUNCTION.test(listener.handler?.description ?? "")) continue;
           selector = value.selector;
         }
         listeners.push({ type: listener.type, selector });
@@ -146,7 +177,7 @@ export async function collectListenerTypes(page: Page): Promise<ListenerTypes> {
       const found = await cdp.send("DOMDebugger.getEventListeners", { objectId: result.objectId, depth, pierce: true });
       for (const listener of found.listeners) {
         // 検査が自分で置いた処理は、ページのものではない。
-        if (!OWN_LISTENER.test(listener.handler?.description ?? "")) types.add(listener.type);
+        if (!notThePage(listener.handler?.description ?? "") && !PLAYWRIGHT_LISTENER.test(listener.type)) types.add(listener.type);
       }
     }
   } finally {

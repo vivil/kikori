@@ -1,5 +1,6 @@
 import { summarize, type CheckResult } from "../../types.js";
 import { judgeForms, probeForms } from "../forms.js";
+import { notesOf } from "./notes.js";
 
 export interface FormErrorsOptions {
   url: string;
@@ -17,7 +18,8 @@ export async function checkFormErrors(options: FormErrorsOptions): Promise<Check
   const viewport = { width: options.width ?? 1280, height: options.height ?? 720 };
   const report = await probeForms({ ...options, viewport });
   const verdict = judgeForms(report);
-  const notes = [...verdict.notes];
+  // ページを開いたときの補足 (止めた読み込みなど) も、検査の補足と合わせて返す。
+  const notes = notesOf(report.notes, verdict.notes);
   return {
     check: "form_errors",
     url: options.url,

@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Leaky modal</title>
+<style>button:focus,a:focus{outline:3px solid #000}[hidden]{display:none}</style></head>
+<body>
+<button id="open" type="button" aria-expanded="false" aria-haspopup="dialog">Open</button>
+<div id="dialog" role="dialog" aria-modal="true" aria-label="Pay" hidden>
+  <button id="first" type="button" style="min-width:48px;min-height:48px">Help</button>
+  <iframe sandbox="allow-scripts" title="Card form" srcdoc="<!doctype html><html lang=en><body><label>Card <input></label><label>CVC <input></label></body></html>" width="300" height="120"></iframe>
+</div>
+<a id="out" href="#out">Outside link</a>
+<script>
+  // No focus trap: after the iframe, Tab leaves the modal.
+  document.getElementById("open").addEventListener("click", (e) => {
+    document.getElementById("dialog").hidden = false; e.currentTarget.setAttribute("aria-expanded", "true");
+    document.getElementById("first").focus();
+  });
+</script>
+</body></html>

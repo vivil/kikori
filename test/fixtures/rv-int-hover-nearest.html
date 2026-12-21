@@ -2,30 +2,27 @@
 <html lang="ja">
 <head>
 <meta charset="utf-8">
-<title>ホバーで説明と案内が同時に現れるページ</title>
+<title>ホバーで 2 つの説明が同時に現れるページ</title>
 <style>
-  #status { display: none; position: fixed; top: 0; left: 0; right: 0; padding: 12px; background: #eef; border: 1px solid #333; }
-  #status.shown { display: block; }
   .wrap { position: relative; display: inline-block; margin: 200px 40px 40px; }
   #help { width: 240px; }
-  #tip { display: none; position: absolute; top: 100%; left: 0; width: 240px; box-sizing: border-box; padding: 8px; background: #fff; border: 1px solid #333; }
-  .wrap:hover #tip { display: block; }
-  .wrap.dismissed #tip { display: none; }
+  #tip, #note { display: none; position: absolute; left: 0; width: 240px; box-sizing: border-box; padding: 8px; background: #fff; border: 1px solid #333; }
+  #tip { top: 100%; }
+  #note { bottom: 100%; }
+  .wrap:hover #tip, .wrap:hover #note { display: block; }
+  .wrap.dismissed #tip, .wrap.dismissed #note { display: none; }
 </style>
 </head>
 <body>
-<!-- 文書の先頭にある案内。ボタンに載せている間だけ表示されるが、ボタンの説明ではない。 -->
-<div id="status">ボタンの上にポインタがあります</div>
 <main>
-  <h1>ホバーで説明と案内が同時に現れるページ</h1>
-  <!-- ボタンのすぐ下に現れる説明。ポインタを載せても消えず、Esc キーで消せる。 -->
-  <span class="wrap"><button id="help" type="button" aria-describedby="tip">ヘルプ</button><span id="tip" role="tooltip">入力した内容は自動で保存されます</span></span>
+  <h1>ホバーで 2 つの説明が同時に現れるページ</h1>
+  <!-- ボタンの上下に、ホバーで 2 つの説明が同時に現れる。どちらもポインタを載せても消えず、Esc キーで消せる。
+       検査は、部品のそばに現れた内容のほうを試す。 -->
+  <span class="wrap"><button id="help" type="button" aria-describedby="tip">ヘルプ</button><span id="tip" role="tooltip">入力した内容は自動で保存されます</span><span id="note">保存は下書きとして残ります</span></span>
 </main>
 <script>
   const wrap = document.querySelector(".wrap");
-  const status = document.getElementById("status");
-  wrap.addEventListener("mouseenter", () => status.classList.add("shown"));
-  wrap.addEventListener("mouseleave", () => { status.classList.remove("shown"); wrap.classList.remove("dismissed"); });
+  wrap.addEventListener("mouseleave", () => wrap.classList.remove("dismissed"));
   document.addEventListener("keydown", (event) => { if (event.key === "Escape") wrap.classList.add("dismissed"); });
 </script>
 </body>

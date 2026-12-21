@@ -63,7 +63,7 @@ export async function checkTextSpacing(options: TextSpacingOptions): Promise<Che
   const viewport = { width: options.width ?? 1280, height: options.height ?? 720 };
 
   return withPage({ ...options, check: "text_spacing", viewport, mustStay: true, holdMoves: "note" }, async (page) => {
-    const count = await page.evaluate((limit) => window.__kikori.collectText(limit), TEXT_LIMIT);
+    const { count, truncated } = await page.evaluate((limit) => ({ count: window.__kikori.collectText(limit), truncated: window.__kikori.textTruncated }), TEXT_LIMIT);
     // 前後の測定のあいだに動いたものを、文字の間隔のせいにしない。測る前に、アニメーションを止める。
     await page.evaluate(holdAnimations).catch(() => undefined);
     const before = await page.evaluate(() => window.__kikori.measureText());
@@ -184,8 +184,14 @@ export async function checkTextSpacing(options: TextSpacingOptions): Promise<Che
     });
 
     const notes: string[] = [];
-    if (count >= TEXT_LIMIT) {
-      notes.push(tr(`文字を持つ要素が多いため、先頭の ${TEXT_LIMIT} 件だけを検査しました。`, `Too many elements contain text; only the first ${TEXT_LIMIT} were checked.`));
+    // 上限を超えて残った要素は見ていないので、1.4.12 は確かめたことにしない。上限ちょうどで尽きたときは、すべてを見ている。
+    if (truncated) {
+      notes.push(
+        tr(
+          `文字を持つ要素が多いため、先頭の ${TEXT_LIMIT} 件だけを検査しました。残りの要素は見ていないので、1.4.12 は確かめたことにしていません。`,
+          `Too many elements contain text; only the first ${TEXT_LIMIT} were checked. The rest were not looked at, so 1.4.12 is not counted as checked.`,
+        ),
+      );
     }
     if ([clippedFails, clippedReviews, overlapFails, overlapReviews].some((list) => list.length > MAX_REPORTED)) {
       notes.push(
@@ -210,7 +216,22 @@ export async function checkTextSpacing(options: TextSpacingOptions): Promise<Che
       viewport,
       summary: summarize(findings),
       findings,
-      checked: ["1.4.12"],
+      checked: truncated ? [] : ["1.4.12"],
+      // 打ち切ったことを、達成基準の補足に残す。axe の avoid-inline-spacing が 1.4.12 を見ていても、補足のない「問題なし」にしない。
+      ...(truncated
+        ? {
+            unexamined: [
+              {
+                id: "1.4.12",
+                feature: "text_spacing",
+                what: tr(
+                  `文字を持つ要素が多いため、text_spacing は先頭の ${TEXT_LIMIT} 件だけを調べました。残りの要素で、間隔を広げたときに文字が切れたり重なったりしないかは、確かめていません。`,
+                  `There were too many elements with text, so text_spacing looked at the first ${TEXT_LIMIT} only. Whether the text of the rest is clipped or overlaps when spacing is increased was not checked.`,
+                ),
+              },
+            ],
+          }
+        : {}),
       data: { inspectedTextElements: count },
       ...(notes.length > 0 ? { notes } : {}),
     };

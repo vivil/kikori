@@ -307,7 +307,8 @@ export class NotHtmlPageError extends Error {
  */
 export function failedOnMissingElement(error: unknown): boolean {
   if (!(error instanceof Error) || error instanceof PageMovedError || error.name === "TimeoutError") return false;
-  return /TypeError: .*\b(null|undefined)\b/.test(error.message);
+  // body のない文書で、ない要素 (null) を DOM の操作に渡したときも、同じ失敗として扱う ("parameter 1 is not of type 'Node'")。
+  return /TypeError: .*\b(null|undefined)\b/.test(error.message) || /TypeError: .*parameter \d+ is not of type 'Node'/.test(error.message);
 }
 
 /** ページがエラーの応答で返ってきたので、検査しなかった。 */
@@ -428,7 +429,9 @@ async function settle(page: Page, timeout: number): Promise<void> {
           document
             .querySelector('meta[http-equiv="refresh" i]')
             ?.getAttribute("content") ?? "";
-        const match = /^\s*(\d+(?:\.\d+)?)\s*[;,]/.exec(content);
+        // HTML の読み方では、待ち時間の数字のあとは、「;」「,」空白のどれかで区切るか、そこで終わる (「1 /dest」も「1」も有効)。
+        // https://html.spec.whatwg.org/multipage/semantics.html#shared-declarative-refresh-steps
+        const match = /^\s*(\d+)[\d.]*(?:$|[;,\s])/.exec(content);
         return match ? Number(match[1]) : null;
       });
       if (delay !== null && delay <= 1 && attempt === 0) {
@@ -769,11 +772,29 @@ function holdInPage({ binding, token }: { binding: string; token: string }): voi
     intercepted.add(this);
     return intercept.apply(this, args);
   };
-  navigation.addEventListener("navigate", (event) => {
+  // kikori の処理は、いつも最後に動かす。ページのルーター (Navigation API) が、見張りを始めたあとで navigate の処理を足すと、
+  // kikori が先に取り消してしまい、ルーターが intercept で引き受ける移動を、別の文書への移動として止めて報告していた。
+  // ページが処理を足すたびに、kikori の処理を外して、末尾に付け直す。ページが取り消した移動 (defaultPrevented) は、移動ではない。
+  //
+  // ただし、navigate を配っている途中では外さない。DOM は、配る前に処理の並びを写し取り、途中で外された処理を呼ばない。
+  // 付け直した処理は写しにないので、その移動を kikori が見逃す。配っている途中に処理が足されたら、印だけ付けておき、
+  // kikori の処理が動いた最後に付け直す。
+  const decided = new WeakSet<Event>();
+  /** いま配っている navigate のイベント。配り終えると、eventPhase が NONE に戻る。 */
+  let current: Event | null = null;
+  let moveLater = false;
+  const inDispatch = (): boolean => {
+    const now = (window as unknown as { event?: Event }).event;
+    return (current !== null && current.eventPhase !== Event.NONE) || (now instanceof NavigateEvent && now.eventPhase !== Event.NONE);
+  };
+  const decide = (event: NavigateEvent): void => {
+    if (decided.has(event)) return;
+    decided.add(event);
     if (
       event.hashChange ||
       event.destination.sameDocument ||
       event.downloadRequest !== null ||
+      event.defaultPrevented ||
       intercepted.has(event)
     )
       return;
@@ -797,7 +818,97 @@ function holdInPage({ binding, token }: { binding: string; token: string }): voi
       event.formData ? "POST" : "GET",
       event.cancelable,
     );
+  };
+  const addListener = EventTarget.prototype.addEventListener;
+  const removeListener = EventTarget.prototype.removeEventListener;
+  const moveToEnd = (): void => {
+    removeListener.call(navigation, "navigate", onNavigate as EventListener);
+    addListener.call(navigation, "navigate", onNavigate as EventListener);
+  };
+  const onNavigate = (event: NavigateEvent): void => {
+    try {
+      decide(event);
+    } finally {
+      // 動いている処理そのものを外して付け直しても、いまの配りには影響しない。
+      if (moveLater) {
+        moveLater = false;
+        moveToEnd();
+      }
+    }
+  };
+  const toEnd = (): void => {
+    if (inDispatch()) moveLater = true;
+    else moveToEnd();
+  };
+  // 配り始めを知るための処理。キャプチャで最初に登録し、外さない。キャプチャの処理は、ふつうの処理より先に呼ばれる。
+  addListener.call(navigation, "navigate", (event: Event) => {
+    current = event;
+  }, true);
+  addListener.call(navigation, "navigate", onNavigate as EventListener);
+  // ページの処理が stopImmediatePropagation を呼ぶと、末尾の kikori の処理は呼ばれない。見張りを始めたあとに足された処理は包んでおき、
+  // その処理が止めたら、処理が終わったところで kikori が判断する。止めたあとに同じ処理で intercept を呼ぶルーターもあるので、
+  // 止めた時点では判断しない。
+  const stopped = new WeakSet<Event>();
+  const stopImmediately = Event.prototype.stopImmediatePropagation;
+  NavigateEvent.prototype.stopImmediatePropagation = function (this: NavigateEvent): void {
+    stopped.add(this);
+    return stopImmediately.call(this);
+  };
+  type Listener = EventListenerOrEventListenerObject;
+  const wrappers = new WeakMap<object, EventListener>();
+  const wrap = (listener: Listener): EventListener => {
+    const known = wrappers.get(listener);
+    if (known) return known;
+    const wrapper = function (this: unknown, event: Event): unknown {
+      try {
+        return typeof listener === "function" ? (listener as (this: unknown, event: Event) => unknown).call(this, event) : listener.handleEvent(event);
+      } finally {
+        if (event instanceof NavigateEvent && stopped.has(event)) onNavigate(event);
+      }
+    };
+    wrappers.set(listener, wrapper);
+    return wrapper;
+  };
+  Object.defineProperty(navigation, "addEventListener", {
+    configurable: true,
+    writable: true,
+    value: function (this: Navigation, type: string, listener: Listener | null, options?: boolean | AddEventListenerOptions): void {
+      if (type !== "navigate" || listener === null || (typeof listener !== "function" && typeof listener !== "object")) {
+        addListener.call(this, type, listener, options);
+        return;
+      }
+      addListener.call(this, type, wrap(listener), options);
+      toEnd();
+    },
   });
+  Object.defineProperty(navigation, "removeEventListener", {
+    configurable: true,
+    writable: true,
+    value: function (this: Navigation, type: string, listener: Listener | null, options?: boolean | EventListenerOptions): void {
+      const wrapper = type === "navigate" && listener !== null && (typeof listener === "object" || typeof listener === "function") ? wrappers.get(listener) : undefined;
+      if (wrapper) removeListener.call(this, type, wrapper, options);
+      // 見張りの前に登録された処理は、包んでいない。
+      removeListener.call(this, type, listener, options);
+    },
+  });
+  // onnavigate に入れた処理も、入れた時点で並びに加わる。入れたあとで、kikori の処理を末尾に付け直す。
+  const handler = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(navigation) as object, "onnavigate");
+  if (handler?.set && handler.get) {
+    let given: unknown = null;
+    Object.defineProperty(navigation, "onnavigate", {
+      configurable: true,
+      get(this: Navigation) {
+        // 包んだ処理ではなく、ページが入れた処理を返す。
+        const value: unknown = handler.get!.call(this);
+        return given !== null && value === wrappers.get(given as object) ? given : value;
+      },
+      set(this: Navigation, value: unknown) {
+        given = typeof value === "function" ? value : null;
+        handler.set!.call(this, typeof value === "function" ? wrap(value as EventListener) : value);
+        toEnd();
+      },
+    });
+  }
 }
 
 interface HoldState {
@@ -952,6 +1063,36 @@ function removeUnroutedApis(): void {
     } catch {
       // 消せないときは、そのままにする。
     }
+  }
+}
+
+/**
+ * recordSensors が、作られたセンサーの名前を記録する window のプロパティの名前。
+ * ページのスクリプトが記録を偽ったり消したりしにくいよう、起動ごとに変える。
+ */
+export const SENSORS_KEY = `_${randomBytes(12).toString("hex")}`;
+
+/**
+ * ページのスクリプトより先に動き、Generic Sensor API (Accelerometer など) のセンサーが作られたことを記録する。
+ * これらは devicemotion のようなイベントの処理ではないので、イベントリスナーを読んでも見つからない (2.5.4)。
+ * センサーの働きは変えない。名前を記録して、もとの構築子をそのまま呼ぶ。
+ * https://www.w3.org/WAI/WCAG22/Understanding/motion-actuation.html
+ * https://www.w3.org/TR/generic-sensor/
+ */
+function recordSensors(key: string): void {
+  const used: string[] = [];
+  Object.defineProperty(window, key, { value: used });
+  const SENSORS = ["Accelerometer", "LinearAccelerationSensor", "GravitySensor", "Gyroscope", "AbsoluteOrientationSensor", "RelativeOrientationSensor", "Magnetometer", "UncalibratedMagnetometer"];
+  for (const name of SENSORS) {
+    const original = (window as unknown as Record<string, unknown>)[name];
+    if (typeof original !== "function") continue;
+    const wrapped = new Proxy(original, {
+      construct(target, args, newTarget) {
+        if (!used.includes(name)) used.push(name);
+        return Reflect.construct(target, args, newTarget) as object;
+      },
+    });
+    Object.defineProperty(window, name, { value: wrapped, configurable: true, writable: true, enumerable: false });
   }
 }
 
@@ -1195,6 +1336,8 @@ async function openAndRun<T>(
   let endTrace: (() => Promise<void>) | null = null;
   let watchdog: ReturnType<typeof setTimeout> | undefined;
   let timedOut = false;
+  /** 返す結果。閉じる処理が失敗したときに、そのことを補足に足すために持っておく */
+  let produced: unknown = undefined;
   try {
     // ブラウザを開くのも、時間の上限に含める。起動が返らないときは、上限で打ち切る。遅れて開いたブラウザは、そのまま閉じる。
     const opening = getPlatform().open({ url, viewport: options.viewport });
@@ -1229,6 +1372,7 @@ async function openAndRun<T>(
     });
     await context.addInitScript(removeUnroutedApis);
     await context.addInitScript(guardOtherWindows);
+    await context.addInitScript(recordSensors, SENSORS_KEY);
     // 時間の上限を過ぎたら、ブラウザの文脈を閉じて、検査を止める。止まっていた問い合わせは、閉じたことで失敗して返る。
     // 上限は、ブラウザを開く前から数えている。この中で開くページと同じ時刻に終わるよう、残りの時間で見張る。
     const closing = context;
@@ -1632,6 +1776,12 @@ async function openAndRun<T>(
       const contentType = await page.evaluate(() => document.contentType).catch(() => null);
       if (contentType !== null && !/^text\/html$/i.test(contentType) && !/[+/]xml$/i.test(contentType))
         throw new NotHtmlPageError(page.url(), contentType, options.check, undefined);
+      // スタイルシートのない XML 文書は、ブラウザが自前の表示 (XML のツリーを描く HTML) に置き換える。その表示を調べると、
+      // 文書の作者のページではなく、ブラウザの部品を調べて「問題なし」と言うことになる。axe は自分で見分けて伝えるので、ほかの検査だけを止める。
+      if (contentType !== null && options.check !== "axe" && !/^(text\/html|application\/xhtml\+xml)$/i.test(contentType)) {
+        const viewer = await page.evaluate(() => document.getElementById("webkit-xml-viewer-source-xml") !== null).catch(() => false);
+        if (viewer) throw new NotHtmlPageError(page.url(), contentType, options.check, undefined);
+      }
       result = await inCheck(options.check, options.url, async () => {
         // 記録を残しているときは、検査が手を加える前の画面を残す。
         await snap(page, "loaded", { description: "The page as loaded, before the check changed anything", fullPage: getPlatform().capturesBeyondViewport });
@@ -1722,6 +1872,7 @@ async function openAndRun<T>(
     }
     // 時間の上限で文脈を閉じたあと、失敗を受け止めて終わった検査の結果は、途中までのものなので返さない。
     if (timedOut) throw timeoutError();
+    produced = result;
     return result;
   } catch (error) {
     if (timedOut && !(error instanceof CheckTimeoutError))
@@ -1731,19 +1882,31 @@ async function openAndRun<T>(
     clearTimeout(watchdog);
     // 閉じるのも、時間の上限に含める。閉じる処理が返らないときは、上限 (使い切っていれば CLOSE_GRACE_MS) まで待って、先へ進む。
     // 閉じる処理は裏で続く。検査の結果は、閉じ終わる前に返してよい。
+    // 閉じる処理の失敗は、終わった検査の結果を置き換えない。結果があれば、補足に書き足す。
     const closing = (async () => {
       await endTrace?.();
       await context?.close().catch(() => undefined);
       await opened?.close();
-    })();
+    })().then(
+      () => null,
+      (error: unknown) => error,
+    );
     let closeTimer: ReturnType<typeof setTimeout> | undefined;
-    await Promise.race([
+    const closeFailure = await Promise.race([
       closing,
-      new Promise<void>((resolve) => {
-        closeTimer = setTimeout(resolve, Math.min(Math.max(CLOSE_GRACE_MS, timeLeft()), 2 ** 31 - 1));
+      new Promise<null>((resolve) => {
+        closeTimer = setTimeout(() => resolve(null), Math.min(Math.max(CLOSE_GRACE_MS, timeLeft()), 2 ** 31 - 1));
       }),
     ]).finally(() => clearTimeout(closeTimer));
-    // 待つのをやめたあとで失敗しても、拾う相手がいない。
-    closing.catch(() => undefined);
+    if (closeFailure !== null && produced !== undefined) {
+      const reason = closeFailure instanceof Error ? (closeFailure.message.split("\n")[0] ?? "").slice(0, 200) : String(closeFailure).slice(0, 200);
+      addNote(
+        produced,
+        tr(
+          `検査を終えたあと、ブラウザを閉じるときに失敗しました (${reason})。検査の結果は、閉じる前に得たものです。`,
+          `Closing the browser after the check failed (${reason}). The result was obtained before closing.`,
+        ),
+      );
+    }
   }
 }

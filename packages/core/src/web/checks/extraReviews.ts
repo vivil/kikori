@@ -197,9 +197,25 @@ async function collectFrames(page: Page): Promise<{ facts: FrameFacts[]; cut: bo
         const style = getComputedStyle(el);
         const tabindex = el.getAttribute("tabindex");
         // ページのいちばん外からたどれる形にはできないので、フレームの中での位置を書く。
-        const position = Array.from(el.ownerDocument.querySelectorAll("iframe, frame")).indexOf(el) + 1;
+        // :nth-of-type は、文書全体の番号ではなく、同じ親の兄弟の中の番号である。文書全体の番号は、どの要素も指さない。
+        const selectorOf = (node: Element): string => {
+          if (node.id) {
+            const id = `#${CSS.escape(node.id)}`;
+            try {
+              if (node.ownerDocument.querySelectorAll(id).length === 1) return id;
+            } catch {
+              // id をセレクタにできないときは、道筋で指す。
+            }
+          }
+          const parent = node.parentElement;
+          const tag = node.tagName.toLowerCase();
+          const siblings = parent ? Array.from(parent.children).filter((child) => child.tagName === node.tagName) : [];
+          const part = siblings.length > 1 ? `${tag}:nth-of-type(${siblings.indexOf(node) + 1})` : tag;
+          if (!parent || parent === node.ownerDocument.documentElement) return part;
+          return `${selectorOf(parent)} > ${part}`;
+        };
         return {
-          selector: el.id ? `#${CSS.escape(el.id)}` : `${el.tagName.toLowerCase()}:nth-of-type(${position})`,
+          selector: window.__kikori?.selector(el) ?? selectorOf(el),
           name: (squeeze(labelledBy) || squeeze(el.getAttribute("aria-label")) || squeeze(el.getAttribute("title"))).slice(0, 120),
           tabindex: tabindex !== null && /^-?\d+$/.test(tabindex.trim()) ? Number(tabindex) : null,
           // 1px しかないフレームは、利用者に見せるためのものではない。
@@ -310,7 +326,7 @@ function startTextWatch(after: number): void {
       if (target) counts.set(target, (counts.get(target) ?? 0) + 1);
     }
   });
-  observer.observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true });
+  observer.observe(document.body ?? document.documentElement, { subtree: true, childList: true, characterData: true, attributes: true });
   const state = { counts, observer, mutations: 0 };
   (window as unknown as { __kikoriTextWatch?: typeof state }).__kikoriTextWatch = state;
 }
@@ -333,7 +349,7 @@ function stopTextWatch(max: number): { mutations: number; total: number; changed
   }
   // 2.2.2 が問題にするのは、ほかの内容と並んで表示される変化。変わる部分のほかに文字がなければ、対象にしない。
   const squeeze = (value: string | null | undefined): string => (value ?? "").replace(/\s+/g, "");
-  const whole = squeeze(document.body.innerText).length;
+  const whole = squeeze(document.body?.innerText ?? document.documentElement.textContent ?? "").length;
   const alone = found.reduce((sum, { el }) => sum + squeeze((el as HTMLElement).innerText).length, 0) >= whole;
   if (alone) return { mutations: watch.mutations, total: 0, changed: [] };
   return {
