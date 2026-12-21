@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { createServer as createTcpServer, type AddressInfo } from "node:net";
-import { after, before, test } from "node:test";
+import { after, afterEach, before, test } from "node:test";
 import { chromium, type Browser } from "playwright";
 import WebSocket from "ws";
 import type { CheckResult } from "../../core/src/types.js";
@@ -16,7 +16,7 @@ import { auditSite } from "../../core/src/web/checks/site.js";
 import { captureScreenshot, collectEvidence } from "../../core/src/web/evidence.js";
 import { assertAllowedUrl, withPage } from "../../core/src/web/page.js";
 import { configure, getSettings, parseArgs } from "../src/config.js";
-import { openDeviceBrowser, parseBars, parseDisplay, parseReverseList, viewportOf, type Adb, type Probe } from "../src/device/android.js";
+import { openDeviceBrowser, parseBars, parseDisplay, parseReverseList, reversePorts, unreversePorts, viewportOf, type Adb, type Probe } from "../src/device/android.js";
 import { startProxy } from "../src/device/proxy.js";
 import { isLoopbackHost, setDeviceOpenerForTest, useDevice } from "../src/platform.js";
 
@@ -45,6 +45,29 @@ const freePort = (): Promise<number> =>
     });
   });
 
+/**
+ * リモートデバッグのポートを開けた Chromium を起動する。空いているポートを探してからブラウザが使うまでの間に、
+ * ほかのプロセスがそのポートを取ることがある。そのときは、つないだ先が自分の起動したブラウザでないので、
+ * 目印のページがポートの一覧に出るかで見分け、ポートを替えて起動し直す。
+ */
+async function launchWithDebugPort(): Promise<{ browser: Browser; port: number }> {
+  for (let attempt = 1; ; attempt++) {
+    const port = await freePort();
+    const browser = await chromium.launch({ args: [`--remote-debugging-port=${port}`] });
+    const marker = `about:blank#kikori-debug-${port}-${attempt}`;
+    const page = await browser.newPage();
+    await page.goto(marker);
+    const listed = await fetch(`http://127.0.0.1:${port}/json/list`)
+      .then((response) => response.json() as Promise<{ url: string }[]>)
+      .then((targets) => targets.some((target) => target.url === marker))
+      .catch(() => false);
+    await page.close();
+    if (listed) return { browser, port };
+    await browser.close();
+    if (attempt >= 5) throw new Error("リモートデバッグのポートを開けた Chromium を起動できない");
+  }
+}
+
 before(async () => {
   const html = (body: string): string => `<!doctype html><html lang="ja"><head><meta name="viewport" content="width=device-width, initial-scale=1"><title>ページ</title></head><body>${body}</body></html>`;
   server = createServer((req, res) => {
@@ -54,7 +77,7 @@ before(async () => {
       return;
     }
     res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
-    res.end(req.url === "/user" ? html("<h1>利用者が開いているページ</h1>") : html(`<h1>検査するページ</h1><p><img id="no-alt" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" width="20" height="20"></p>`));
+    res.end(req.url === "/user" ? html("<h1>利用者が開いているページ</h1>") : html(`<h1>検査するページ</h1><p><img id="no-alt" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" width="20" height="20"></p>`));
   });
   other = createServer((_req, res) => {
     res.writeHead(200, { "content-type": "text/html; charset=utf-8", "access-control-allow-origin": "*" });
@@ -64,8 +87,7 @@ before(async () => {
   await new Promise<void>((resolve) => other.listen(0, "127.0.0.1", resolve));
   port = (server.address() as AddressInfo).port;
   otherPort = (other.address() as AddressInfo).port;
-  debugPort = await freePort();
-  chrome = await chromium.launch({ args: [`--remote-debugging-port=${debugPort}`] });
+  ({ browser: chrome, port: debugPort } = await launchWithDebugPort());
   direct = await chromium.connectOverCDP(`http://127.0.0.1:${debugPort}`);
   const user = direct.contexts()[0]!;
   await user.addCookies([{ name: "session", value: "secret", url: `http://127.0.0.1:${port}/` }]);
@@ -82,9 +104,29 @@ after(async () => {
   other?.close();
 });
 
+/**
+ * 偽の adb が受けた、筋の通らない forward と reverse の呼び出し。検査は adb の失敗を握りつぶすことがあるので、
+ * 偽の adb が投げるだけでは気づけない。テストごとに、ここが空であることを確かめる。
+ */
+const unexpectedAdbCalls: string[] = [];
+afterEach(() => {
+  const unexpected = unexpectedAdbCalls.splice(0);
+  assert.deepEqual(unexpected, []);
+});
+
 /** 実機の出力をまねた adb。フォワードの先は、上で起動した Chromium にする。 */
 function fakeAdb(overrides: Record<string, string> = {}): { adb: Adb; calls: string[] } {
   const calls: string[] = [];
+  /** forward tcp:0 で返したポートと、reverse でつないだポートの、つないだ数。外すのは、つないだものだけ。 */
+  const forwarded = new Map<number, number>();
+  const reversed = new Map<number, number>();
+  const add = (open: Map<number, number>, port: number): void => void open.set(port, (open.get(port) ?? 0) + 1);
+  const remove = (open: Map<number, number>, port: number): boolean => {
+    const count = open.get(port) ?? 0;
+    if (count === 0) return false;
+    open.set(port, count - 1);
+    return true;
+  };
   const answers: Record<string, string> = {
     "get-state": "device\n",
     "shell dumpsys power": "  mWakefulness=Awake\n",
@@ -106,9 +148,33 @@ function fakeAdb(overrides: Record<string, string> = {}): { adb: Adb; calls: str
   const adb: Adb = async (args) => {
     const key = args.join(" ");
     calls.push(key);
-    if (/^(forward|reverse) (--remove )?tcp:\d+/.test(key) && !(key in answers)) return "";
+    const unexpected = (): never => {
+      unexpectedAdbCalls.push(key);
+      throw new Error(`unexpected adb call: ${key}`);
+    };
+    const removeForward = /^forward --remove tcp:(\d+)$/.exec(key);
+    if (removeForward) {
+      if (!remove(forwarded, Number(removeForward[1]))) unexpected();
+      return "";
+    }
+    const addReverse = /^reverse tcp:(\d+) tcp:(\d+)$/.exec(key);
+    if (addReverse) {
+      if (addReverse[1] !== addReverse[2]) unexpected();
+      add(reversed, Number(addReverse[1]));
+      return "";
+    }
+    const removeReverse = /^reverse --remove tcp:(\d+)$/.exec(key);
+    if (removeReverse) {
+      if (!remove(reversed, Number(removeReverse[1]))) unexpected();
+      return "";
+    }
     if (key === "shell input keyevent KEYCODE_WAKEUP") return "";
-    if (!(key in answers)) throw new Error(`unexpected adb call: ${key}`);
+    if (!(key in answers)) {
+      // 知らない forward と reverse は、筋の通らない呼び出しとして数える。ほかのコマンドは、これまでどおり投げるだけ。
+      if (/^(forward|reverse) /.test(key)) return unexpected();
+      throw new Error(`unexpected adb call: ${key}`);
+    }
+    if (key.startsWith("forward tcp:0 ")) add(forwarded, Number(answers[key]!.trim()));
     return answers[key]!;
   };
   return { adb, calls };
@@ -165,9 +231,12 @@ test("端末: 起動時のオプションでブラウザと端末を選び、書
   // ブラウザは必ず人が選ぶ。指定がなければ起動しない。
   assert.throws(() => parseArgs([], {}), /--browser/);
   assert.equal(parseArgs(["--help"], {}).help, true);
-  assert.throws(() => parseArgs(["--browser", "chrome; rm -rf /"], {}));
-  assert.throws(() => parseArgs(["--browser", "chrome"], {}));
-  assert.throws(() => parseArgs(["--browser", "com.chrome.beta", "--serial", "x y"], {}));
+  // 断る理由まで確かめる。ほかの理由の誤りでは通さない。
+  const badPackage = (name: string): RegExp => new RegExp(`(ブラウザのパッケージ名として解釈できません|Not a valid browser package name): ${name.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&")} `);
+  assert.throws(() => parseArgs(["--browser", "chrome; rm -rf /"], {}), badPackage("chrome; rm -rf /"));
+  assert.throws(() => parseArgs(["--browser", "chrome"], {}), badPackage("chrome"));
+  assert.throws(() => parseArgs(["--browser", "com.chrome.beta", "--serial", "x y"], {}), /(端末のシリアル番号として解釈できません|Not a valid device serial): x y$/);
+  rmSync(stateDir, { recursive: true, force: true });
 });
 
 test("端末: 画面が消えているとき、ロック中、ブラウザがないときは、何もせずにエラーにする", async () => {
@@ -205,6 +274,20 @@ test("端末: 指定したブラウザのソケットだけにつなぎ、見つ
   });
   await assert.rejects(openDeviceBrowser(PACKAGE, twins.adb, [], fakeProbe), /名乗るリモートデバッグのソケットが複数あります/);
   assert.equal(twins.calls.filter((call) => call === `forward --remove tcp:${debugPort}`).length, 2);
+});
+
+test("端末: 並行して走る検査は adb reverse を共有し、最後の検査が終わったときだけ外す", async () => {
+  // audit_page の中の検査の足し外しは adb の呼び出しからは区別できないので、数え方そのものを確かめる。
+  const { adb, calls } = fakeAdb();
+  const reverses = (): string[] => calls.filter((call) => /^reverse (--remove )?tcp:/.test(call));
+  await reversePorts(adb, [4100]);
+  await reversePorts(adb, [4100]);
+  assert.deepEqual(reverses(), ["reverse tcp:4100 tcp:4100"]);
+  // 先に終わった検査は外さない。まだ走っている検査がつないだまま使う。
+  await unreversePorts(adb, [4100]);
+  assert.deepEqual(reverses(), ["reverse tcp:4100 tcp:4100"]);
+  await unreversePorts(adb, [4100]);
+  assert.deepEqual(reverses(), ["reverse tcp:4100 tcp:4100", "reverse --remove tcp:4100"]);
 });
 
 test("端末: 検査の前からつながれていた adb reverse は、つなぎ直しも外しもしない", async () => {
@@ -417,17 +500,20 @@ test("端末: 検査は端末の画面に合わせて開き、ホストの制限
     assert.match(shot.description, /#no-alt までスクロールした表示領域 \(幅 475px\)/);
 
     // audit_page は、PC の画面を前提にした検査を飛ばし、そのことを結果に書く。
-    // 並行して走る検査があっても、adb reverse は 1 回だけ足し、最後に 1 回だけ外す。
-    const before = { add: calls.filter((call) => call.startsWith("reverse tcp:")).length, remove: calls.filter((call) => call.startsWith("reverse --remove")).length };
+    // adb reverse の足し外しの数え方は、下で確かめる。
+    const start = calls.length;
     const audit = await auditPage({ url });
     assert.deepEqual(audit.results.map((each) => each.check), ["axe", "text_spacing", "presentation", "interaction", "link_purpose"]);
     assert.ok(audit.results.flatMap((each) => each.notes ?? []).some((note) => /check_reflow、check_keyboard_focus を実行していません/.test(note)));
     // 飛ばした検査の達成基準を「問題なし」にしない。
     for (const id of ["1.4.10", "2.4.7"]) assert.notEqual(audit.criteria.find((row) => row.id === id)?.status, "no_issue_found", id);
-    const reverses = calls.slice().filter((call) => /^reverse (--remove )?tcp:/.test(call));
-    assert.equal(calls.filter((call) => call.startsWith("reverse tcp:")).length - before.add, calls.filter((call) => call.startsWith("reverse --remove")).length - before.remove);
-    // 検査の途中で外していないこと。足すと外すが交互に並ぶ。
-    assert.ok(reverses.every((call, index) => call.startsWith(index % 2 === 0 ? "reverse tcp:" : "reverse --remove")), reverses.join(" | "));
+    // 並行して走る検査は、1 つの adb reverse を共有する。足すと外すが、このポートだけで、交互に並ぶ。
+    const reverses = calls.slice(start).filter((call) => /^reverse (--remove )?tcp:/.test(call));
+    const pairs = reverses.length / 2;
+    assert.ok(pairs >= 1, reverses.join(" | "));
+    assert.deepEqual(reverses, Array.from({ length: pairs }, () => [`reverse tcp:${port} tcp:${port}`, `reverse --remove tcp:${port}`]).flat());
+    // 検査ごとに足し直してはいない (共有している)。
+    assert.ok(pairs < audit.results.length, `${pairs} pairs for ${audit.results.length} checks`);
 
     // 127.0.0.1 をポートを問わず許可していても、端末では、このコンピューターにつないだポート以外には通信させない。
     // 端末の localhost は端末自身を指すので、ほかのポートは端末の上のサービスに届いてしまう。

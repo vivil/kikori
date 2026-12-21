@@ -57,7 +57,10 @@ test("サイト: 同じ行き先で名前が違うリンクと、重複したタ
 test("サイト: たどり着く手段が 2 つあれば 2.4.5 を指摘せず、現在位置の手がかりがなければ要確認にする", () => {
   assert.equal(cross("2.4.5").length, 0);
   assert.equal(status("2.4.5"), "no_issue_found");
+  // 4 ページそれぞれで、不適合ではなく要確認にする。
   assert.equal(cross("2.4.8").length, 4);
+  assert.ok(cross("2.4.8").every((finding) => finding.severity === "review"));
+  assert.equal(status("2.4.8"), "review");
 });
 
 test("サイト: ページごとの指摘も達成基準の状態に反映する", () => {
@@ -84,7 +87,9 @@ test("フォーカス: フォーカスしただけでページが移動する欄
 
 test("提示: autocomplete のない個人情報の欄を要確認にし、入力欄がなければ該当なしにする", async () => {
   const contact = await checkPresentation({ url: `${origin}/site/contact.html` });
-  assert.ok(contact.findings.some((f) => f.sc.id === "1.3.5" && f.selector === "#mail" && f.details?.hint === "email"));
+  const mail = contact.findings.find((f) => f.sc.id === "1.3.5" && f.selector === "#mail");
+  assert.equal(mail?.details?.hint, "email");
+  assert.equal(mail?.severity, "review");
   const home = await checkPresentation({ url: `${origin}/site/index.html` });
   assert.ok(home.inapplicable?.includes("3.3.1"));
 });

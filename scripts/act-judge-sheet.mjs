@@ -11,55 +11,56 @@
 // are judged from, one file per frame. The images are written as collect_evidence took them, without
 // scaling or combining, so they show what the evidence was collected from. <ruleId>-images.json lists
 // every image file with its case number and the description that collect_evidence gives it.
-import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+// The test cases are read from the cache that act-benchmark.mjs fills, and the pages they link to are fetched into it.
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import path from "node:path";
+import { cacheHandler, cachePath, download, existingFile, maskExampleTitle, optionReader, warnIfStale } from "./lib/act-cache-server.mjs";
 
 const args = process.argv.slice(2);
 const [ruleId, criterion] = args;
-const option = (name, fallback) => (args.includes(name) ? args[args.indexOf(name) + 1] : fallback);
+// The rule and the criterion come first. Without them, or with an option in their place, nothing would be judged.
+if (!ruleId || ruleId.startsWith("--") || !criterion || !/^\d+\.\d+\.\d+$/.test(criterion)) {
+  throw new Error("Usage: node scripts/act-judge-sheet.mjs <ruleId> <criterion such as 1.1.1> --out <dir> [--cache <dir>] [--sheet] [--frames]");
+}
+// A value that is missing, or that is the next option, is a mistake: "--out --sheet" would write into a folder named --sheet.
+const option = optionReader(args);
 const cache = path.resolve(option("--cache", ".act-cache"));
 const out = path.resolve(option("--out", ".act-judging"));
+const indexFile = path.join(cache, "WAI/content-assets/wcag-act-rules/testcases.json");
+if (!existsSync(indexFile)) throw new Error(`${indexFile} is missing. Run the ACT benchmark once with the same --cache to download the test cases.`);
 
 const dist = new URL("../dist/src/", import.meta.url);
-const { configure, getSettings } = await import(new URL("config.js", dist).href);
+const { configure, parseArgs } = await import(new URL("config.js", dist).href);
 const { useDesktop } = await import(new URL("desktop.js", dist).href);
 const { collectEvidence } = await import(new URL("../packages/core/src/web/evidence.js", dist).href);
 useDesktop();
 
-const TYPES = { ".html": "text/html; charset=utf-8", ".png": "image/png", ".jpg": "image/jpeg", ".gif": "image/gif", ".svg": "image/svg+xml", ".css": "text/css", ".js": "text/javascript", ".mp4": "video/mp4", ".mp3": "audio/mpeg", ".webm": "video/webm" };
-const server = createServer((req, res) => {
-  const urlPath = decodeURIComponent(new URL(req.url, "http://localhost").pathname);
-  const file = path.join(cache, urlPath);
-  if (!file.startsWith(cache + path.sep)) return res.writeHead(404).end();
-  // Pages that the test cases link to are not part of the cache yet. Fetch them from www.w3.org on first use.
-  if (!existsSync(file) && urlPath.startsWith("/WAI/content-assets/wcag-act-rules/") && !urlPath.endsWith("/")) {
-    mkdirSync(path.dirname(file), { recursive: true });
-    spawnSync("curl", ["-sS", "-f", "--retry", "2", "-o", file, `https://www.w3.org${urlPath}`]);
-  }
-  if (!existsSync(file) || statSync(file).isDirectory()) return res.writeHead(404).end();
-  let body = readFileSync(file);
-  if (file.endsWith(".html")) {
-    body = Buffer.from(body.toString("utf8").replace(/<title>\s*(Passed|Failed|Inapplicable) Example[^<]*<\/title>/i, "<title>Example</title>"));
-  }
-  const headers = { "content-type": TYPES[path.extname(file)] ?? "application/octet-stream", "accept-ranges": "bytes" };
-  // Large videos keep their index at the end of the file, so the browser has to be able to ask for a range.
-  const range = /bytes=(\d+)-(\d*)/.exec(req.headers.range ?? "");
-  if (range) {
-    const start = Number(range[1]);
-    const end = range[2] ? Number(range[2]) : body.length - 1;
-    return res.writeHead(206, { ...headers, "content-range": `bytes ${start}-${end}/${body.length}` }).end(body.subarray(start, end + 1));
-  }
-  res.writeHead(200, headers).end(body);
-});
+const ORIGIN = "https://www.w3.org";
+/**
+ * The cached file for a path. Pages that the test cases link to are not part of the cache yet; they are fetched from
+ * www.w3.org on first use.
+ */
+async function find(urlPath) {
+  const file = cachePath(cache, urlPath);
+  if (!existsSync(file) && urlPath.startsWith("/WAI/content-assets/wcag-act-rules/") && !urlPath.endsWith("/")) await download(ORIGIN, urlPath, file);
+  return existingFile(file, urlPath);
+}
+// Page titles such as "Failed Example 1" give the answer away; maskExampleTitle hides them in HTML and XHTML pages.
+const server = createServer(cacheHandler({ find, transform: maskExampleTitle }));
 await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
 const base = `http://127.0.0.1:${server.address().port}`;
-configure({ ...getSettings(), lang: "en", allowedHosts: ["127.0.0.1"], allowedFrameHosts: ["self"], storageState: null, experimental: ["media"] });
+// The settings start from kikori's defaults, not from the KIKORI_* variables of the shell.
+configure({ ...parseArgs([], {}).settings, lang: "en", allowedHosts: ["127.0.0.1"], allowedFrameHosts: ["self"], storageState: null, experimental: ["media"] });
 
-const index = JSON.parse(readFileSync(path.join(cache, "WAI/content-assets/wcag-act-rules/testcases.json"), "utf8"));
+warnIfStale(indexFile, "Running the ACT benchmark with --refresh-index");
+const index = JSON.parse(readFileSync(indexFile, "utf8"));
 // Order by test case id, a hash that has nothing to do with the expected outcome.
 const cases = index.testcases.filter((t) => t.ruleId === ruleId && /\.x?html$/.test(new URL(t.url).pathname)).sort((a, b) => a.testcaseId.localeCompare(b.testcaseId));
+if (cases.length === 0) {
+  server.close();
+  throw new Error(`The ACT index lists no HTML or XHTML test case for the rule ${ruleId}.`);
+}
 
 const wantsPage = args.includes("--sheet");
 const wantsFrames = args.includes("--frames");
@@ -88,6 +89,11 @@ for (const [i, testcase] of cases.entries()) {
     written.push(file);
   }
   const item = collected.items[0];
+  // collect_evidence returns no item for a criterion it has no material for; say so instead of failing on a missing item.
+  if (!item) {
+    server.close();
+    throw new Error(`collect_evidence returned no material for ${criterion}. Check the criterion given for the rule ${ruleId}.`);
+  }
   if (number === 1) console.log(`INSTRUCTIONS: ${collected.instructions}\n\nQUESTION: ${item.question}\nFAIL WHEN: ${item.failWhen}\nUNSURE WHEN: ${item.unsureWhen ?? "-"}\nEVIDENCE ID OF THE WHOLE ITEM: ${item.evidenceId}\n`);
   console.log(`Case ${number}: ${JSON.stringify(item.evidence)}`);
   if (written.length > 0) console.log(`Case ${number} images: ${written.join(", ")}`);

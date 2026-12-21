@@ -6,8 +6,7 @@
 <style>
   body { margin: 0; font: 16px/1.5 sans-serif; }
   [role=row] { display: flex; }
-  [role=cell], [role=columnheader] { flex: 0 0 120px; border: 1px solid #000; }
-  [role=grid] { display: grid; grid-template-columns: repeat(4, 120px); }
+  [role=cell], [role=columnheader], [role=gridcell] { flex: 0 0 120px; border: 1px solid #000; }
 </style>
 </head>
 <body>
@@ -18,7 +17,7 @@
   <div role="row"><span role="cell">Basic</span><span role="cell">$5</span><span role="cell">$50</span><span role="cell">1</span></div>
 </div>
 <div id="sheet" role="grid" aria-label="Sheet">
-  <span role="gridcell">A1</span><span role="gridcell">B1</span><span role="gridcell">C1</span><span role="gridcell">D1</span>
+  <div role="row"><span role="gridcell">A1</span><span role="gridcell">B1</span><span role="gridcell">C1</span><span role="gridcell">D1</span></div>
 </div>
 </main>
 </body>

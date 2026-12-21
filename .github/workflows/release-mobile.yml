@@ -19,6 +19,9 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The token stays out of .git/config, so the scripts this job runs cannot read it.
+          persist-credentials: false
       # No registry-url here: setup-node would then set NODE_AUTH_TOKEN, which takes precedence over OIDC.
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
@@ -53,9 +56,49 @@ jobs:
         run: npx playwright install --with-deps chromium
       - run: npm test --workspace kikori-mobile
 
+  # kikori-mobile ships the shared checks (packages/core), so the kikori tests must pass too.
+  # The same split as ci.yml, without the permission to publish. Keep the list in step with SHARDS.
+  core-test:
+    if: ${{ startsWith(github.event.release.tag_name, 'mobile-v') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      matrix:
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+    env:
+      SHARDS: 10
+    name: kikori test (part ${{ matrix.shard }})
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+          cache: npm
+          # Use the newest patch release, not the older one cached on the runner, so security fixes apply.
+          check-latest: true
+      - run: npm ci
+      # The same preparation as the test job in release.yml.
+      - name: Drop package sources that are not used
+        run: |
+          # grep exits with 1 when no source matches, which is fine: there is nothing to drop then.
+          unused=$(grep -rlE 'packages\.microsoft\.com' /etc/apt/sources.list.d || true)
+          for file in $unused; do sudo rm -f "$file"; done
+      - name: Limit how long apt waits for a mirror
+        run: |
+          printf '%s\n' 'Acquire::Retries "3";' 'Acquire::http::Timeout "30";' 'Acquire::https::Timeout "30";' | sudo tee /etc/apt/apt.conf.d/80-kikori-ci > /dev/null
+      - name: Install Japanese fonts
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends fonts-noto-cjk
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+      - run: npm test
+        env:
+          KIKORI_TEST_SHARD: ${{ matrix.shard }}/${{ env.SHARDS }}
+
   publish:
-    # Runs only when the tests passed.
-    needs: test
+    # Runs only when every test passed: the mobile tests and every part of the kikori tests.
+    needs: [test, core-test]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -63,6 +106,9 @@ jobs:
       id-token: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The token stays out of .git/config, so the scripts this job runs cannot read it.
+          persist-credentials: false
       # No registry-url here: setup-node would then set NODE_AUTH_TOKEN, which takes precedence over OIDC.
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:

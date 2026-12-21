@@ -344,25 +344,36 @@ export async function checkAxe(options: AxeOptions): Promise<CheckResult> {
  * 検査 states と、実験的な検査 extra-reviews が調べる対象が、ページにいくつあるかを数える。
  */
 function collectFacts(): { openers: number; framesSharingName: number; framesOutOfTabOrder: number; ariaHeaders: number } {
-  // states が押すのは、開閉を宣言している部品。その条件は states.ts の候補の集め方に合わせる。
-  const OPENERS =
-    'details:not([open]) > summary, [role="tab"]:not([aria-selected="true"]), button[popovertarget], input[popovertarget], button[commandfor], [aria-expanded="false"], [aria-haspopup]:not([aria-haspopup="false"])';
-  const frames = Array.from(document.querySelectorAll("iframe"));
+  const kikori = window.__kikori;
+  // states が押すのは、開閉を宣言している部品。その条件と、開いた shadow root の中も探すことは、states.ts の候補の集め方に合わせる。
+  // commandfor は、開く指定 (show-modal、show-popover、toggle-popover) のものだけを押す。popovertargetaction="hide" のものは押さない。
+  const openers = new Set<Element>();
+  for (const el of kikori.queryAll("details:not([open]) > summary, [role='tab']:not([aria-selected='true']), [aria-expanded='false']")) openers.add(el);
+  for (const el of kikori.queryAll("button[popovertarget], input[popovertarget], button[commandfor]")) {
+    const command = el.getAttribute("command");
+    if (el.hasAttribute("commandfor") && !el.hasAttribute("popovertarget") && !["show-modal", "show-popover", "toggle-popover"].includes(command ?? "")) continue;
+    if (el.getAttribute("popovertargetaction") === "hide") continue;
+    openers.add(el);
+  }
+  for (const el of kikori.queryAll("[aria-haspopup]")) if (el.getAttribute("aria-haspopup") !== "false" && !el.hasAttribute("aria-expanded")) openers.add(el);
+  // extra-reviews は、ページのすべてのフレーム (frame 要素と、shadow root の中のものを含む) を見る。ここでも同じ要素を数える。
+  const frames = kikori.queryAll<HTMLIFrameElement | HTMLFrameElement>("iframe, frame");
   // extra-reviews が比べるのは、同じ名前を持つ iframe どうしだけ。名前の決め方は extraReviews.ts に合わせる。
   const squeeze = (value: string | null | undefined): string => (value ?? "").replace(/\s+/g, " ").trim();
   const names = frames
     .map((frame) => {
       const labelledBy = (frame.getAttribute("aria-labelledby") ?? "")
         .split(/\s+/)
-        .map((id) => (id ? (document.getElementById(id)?.textContent ?? "") : ""))
+        .map((id) => (id ? (kikori.byId(frame, id)?.textContent ?? "") : ""))
         .join(" ");
       return (squeeze(labelledBy) || squeeze(frame.getAttribute("aria-label")) || squeeze(frame.getAttribute("title"))).toLowerCase();
     })
     .filter((name) => name !== "");
   return {
-    openers: document.querySelectorAll(OPENERS).length,
+    openers: openers.size,
     framesSharingName: names.filter((name, index) => names.indexOf(name) !== index).length,
     framesOutOfTabOrder: frames.filter((frame) => Number(frame.getAttribute("tabindex")) < 0).length,
+    // extra-reviews は、文書の表だけを見る (collectUnassignedHeaders)。
     ariaHeaders: document.querySelectorAll('[role="columnheader"], [role="rowheader"]').length,
   };
 }

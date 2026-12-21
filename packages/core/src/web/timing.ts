@@ -92,9 +92,18 @@ export async function probeTimeLimits(options: Omit<PageOptions, "viewport" | "b
         add({ kind: "dialog", detail: dialog.message().slice(0, 200) });
         void dialog.dismiss().catch(() => undefined);
       });
+      // meta refresh は、ページの時計ではなく、実際の時間で動く。秒数の短いものは、時計を進めている間に届き、
+      // そのときの進める先の時刻 (600 秒など) で記録されてしまう。宣言の行き先への移動は、宣言の秒数で記録する。
+      const refreshes = await page.evaluate(readMetaRefreshes).catch(() => [] as { seconds: number; url: string }[]);
       // 移動は記録して止める。GET 以外の要求も止めて、サーバー側のデータを変えない。
       // ページの中で取り消した移動は、時計を進めている間に届く。進める先の時刻までに起きたものとして記録する。
-      await holdNavigations(page, { blockWrites: true, onAttempt: (attempt) => add({ kind: "navigation", detail: attempt.url }, reaching) });
+      await holdNavigations(page, {
+        blockWrites: true,
+        onAttempt: (attempt) => {
+          const declared = refreshes.find((each) => sameUrl(each.url, attempt.url));
+          add({ kind: "navigation", detail: attempt.url }, declared && declared.seconds <= reaching ? declared.seconds : reaching);
+        },
+      });
       // 開いている WebSocket は、時計を進めて動いたタイマーの処理を、サーバーへ伝えうる。GET 以外の要求と同じく、進める前に閉じる。
       await closeWebSockets(page);
       await page.evaluate(watchNotices, SCAN_LIMIT);
@@ -114,6 +123,36 @@ export async function probeTimeLimits(options: Omit<PageOptions, "viewport" | "b
       return { events, advancedSeconds: now, ...(dropped > 0 ? { dropped } : {}), ...(scanCut ? { scanCut } : {}) };
     },
   );
+}
+
+/** フラグメントを除いて、2 つの URL が同じかを比べる。 */
+function sameUrl(a: string, b: string): boolean {
+  try {
+    const left = new URL(a);
+    const right = new URL(b);
+    left.hash = "";
+    right.hash = "";
+    return left.href === right.href;
+  } catch {
+    return a === b;
+  }
+}
+
+/** ブラウザ側で実行する。meta refresh の秒数と行き先を読む。行き先がなければ、いまの文書を読み込み直す (HTML の shared declarative refresh steps)。 */
+function readMetaRefreshes(): { seconds: number; url: string }[] {
+  const found: { seconds: number; url: string }[] = [];
+  for (const meta of document.querySelectorAll("meta[http-equiv]")) {
+    if ((meta.getAttribute("http-equiv") ?? "").trim().toLowerCase() !== "refresh") continue;
+    const match = /^\s*(\d+)(?:\.[\d.]*)?\s*(?:[;,]\s*(?:url\s*=\s*)?(?:(["'])(.*?)\2|(.*)))?\s*$/i.exec(meta.getAttribute("content") ?? "");
+    if (!match) continue;
+    const target = (match[3] ?? match[4] ?? "").trim();
+    try {
+      found.push({ seconds: Number(match[1]), url: new URL(target || location.href, document.baseURI).href });
+    } catch {
+      // 読めない行き先は、記録に使わない。
+    }
+  }
+  return found;
 }
 
 async function drain(page: Page): Promise<{ found: { detail: string; selector: string }[]; cut: boolean }> {

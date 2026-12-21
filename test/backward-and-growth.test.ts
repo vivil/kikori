@@ -8,7 +8,8 @@ const fixture = (name: string): string => new URL(`../../test/fixtures/${name}`,
 test("キーボード: 上に固定した要素の裏に、Shift+Tab で戻った要素が全体ごと隠れたら 2.4.11 の不適合にする", async () => {
   const result = await checkKeyboardFocus({ url: fixture("fixed-header-backward.html") });
   const backward = result.findings.filter((f) => f.sc.id === "2.4.11" && f.details?.direction === "backward");
-  assert.ok(backward.length > 0);
+  // 戻ったときに固定ヘッダーの裏に全体が隠れるのは、商品 B と商品 E のリンク。
+  assert.deepEqual(backward.map((f) => f.selector).sort(), ["body > main > ul > li:nth-of-type(2) > a", "body > main > ul > li:nth-of-type(5) > a"]);
   assert.ok(backward.every((f) => f.severity === "fail"));
   // scroll-padding-top で余白を取れば、戻っても隠れない。
   const padded = await checkKeyboardFocus({ url: fixture("fixed-header-padded.html") });

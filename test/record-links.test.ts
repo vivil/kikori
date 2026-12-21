@@ -58,8 +58,20 @@ test("記録のリンク: 結果に目録へのリンクが付き、目録と画
       "kikori-record://../secret.json",
       "kikori-record://not-a-folder/manifest.json",
     ]) {
-      await assert.rejects(() => client.readResource({ uri }), uri);
+      // 断った理由まで確かめる。サーバーが落ちたときの「接続が閉じた」などの誤りでは通さない。
+      await assert.rejects(() => client.readResource({ uri }), (error: Error) => {
+        assert.match(error.message, /No record file at|not found/i, uri);
+        return true;
+      });
     }
+    // trace の zip は、名前の形が決まっていても読ませない (ログインの Cookie などが入るため)。
+    writeFileSync(path.join(body.record.directory, "trace.zip"), "PK");
+    await assert.rejects(() => client.readResource({ uri: `kikori-record://${folder}/trace.zip` }), /No record file at/);
+    // 上限 (8 MiB) を超える画像は、ここからは読ませず、手元のフォルダから開くよう伝える。
+    writeFileSync(path.join(body.record.directory, "998-big.png"), Buffer.alloc(8 * 1024 * 1024 + 1));
+    await assert.rejects(() => client.readResource({ uri: `kikori-record://${folder}/998-big.png` }), /too large to read from here/);
+    // 断ったあとも、サーバーは動いていて、目録を読める。
+    assert.equal(((await client.readResource({ uri: link.uri })).contents[0] as { text: string }).text, readFileSync(path.join(body.record.directory, "manifest.json"), "utf8"));
   } finally {
     await client.close();
   }
@@ -70,7 +82,7 @@ test("記録のリンク: 記録を残していなければ、リンクは付か
   try {
     const result = (await client.callTool({ name: "check_reflow", arguments: { url: fixture("good.html") } })) as { content: { type: string }[] };
     assert.deepEqual(result.content.map((each) => each.type), ["text"]);
-    await assert.rejects(() => client.readResource({ uri: "kikori-record://20260101T000000Z-file-00000000/manifest.json" }));
+    await assert.rejects(() => client.readResource({ uri: "kikori-record://20260101T000000Z-file-00000000/manifest.json" }), /not found/i);
   } finally {
     await client.close();
   }

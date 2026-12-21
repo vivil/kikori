@@ -145,13 +145,15 @@ export function parseArgs(argv: string[], env: NodeJS.ProcessEnv = process.env):
   const experimental: Experimental[] = [];
   let states = envFlagValue(env.KIKORI_STATES) === true;
   let help = false;
+  /** 記録の範囲を指定したオプションの名前。誤った値を知らせるときに、値をくれた側を名指すため。 */
+  let scopeFrom: string | null = null;
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i]!;
     const [name, inline] = arg.includes("=") ? (arg.split(/=(.*)/s, 2) as [string, string]) : [arg, undefined];
-    // 次の引数が -- で始まるときは、値ではなく次のオプションとみなす (デスクトップの kikori と同じ)。
+    // 次の引数が -- で始まるとき、または -h のときは、値ではなく次のオプションとみなす (デスクトップの kikori と同じ)。
     // --allow-host --states の --states を、ホストとして取り込まないため。値が -- で始まるときは、--allow-host=値 のように = で続けて書く。
     const value = (): string => {
-      const next = inline ?? (argv[i + 1]?.startsWith("--") ? undefined : argv[++i]);
+      const next = inline ?? (argv[i + 1]?.startsWith("--") || argv[i + 1] === "-h" ? undefined : argv[++i]);
       if (next === undefined || next === "") throw new Error(say(`${name} には値が必要です。`, `${name} requires a value.`));
       return next;
     };
@@ -199,6 +201,7 @@ export function parseArgs(argv: string[], env: NodeJS.ProcessEnv = process.env):
       // fallthrough
       case "--keep-record-scope":
         settings.keepRecordScope = value() as "review" | "all";
+        scopeFrom = name;
         break;
       case "--keep-evidence-trace":
         renamed.push(name);
@@ -231,8 +234,10 @@ export function parseArgs(argv: string[], env: NodeJS.ProcessEnv = process.env):
   // adb の引数になる値なので、起動時に書式を確かめる。
   if (settings.browser !== null) assertPackageName(settings.browser);
   if (settings.serial !== null) assertSerial(settings.serial);
-  if (settings.keepRecordScope !== "review" && settings.keepRecordScope !== "all")
-    throw new Error(say(`--keep-record-scope には review か all を指定してください: ${String(settings.keepRecordScope)}`, `--keep-record-scope takes review or all: ${String(settings.keepRecordScope)}`));
+  if (settings.keepRecordScope !== "review" && settings.keepRecordScope !== "all") {
+    const source = scopeFrom ?? (env.KIKORI_KEEP_RECORD_SCOPE ? "KIKORI_KEEP_RECORD_SCOPE" : "KIKORI_KEEP_EVIDENCE_SCOPE");
+    throw new Error(say(`${source} には review か all を指定してください: ${String(settings.keepRecordScope)}`, `${source} takes review or all: ${String(settings.keepRecordScope)}`));
+  }
   assertWebSettings(settings, settings.lang);
   if (!help && settings.browser === null) {
     throw new Error(say("検査に使うブラウザを --browser で指定してください (例: --browser com.android.chrome)。", "Choose the browser to run the checks in with --browser (for example --browser com.android.chrome)."));

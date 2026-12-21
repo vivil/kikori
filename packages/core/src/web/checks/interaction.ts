@@ -10,7 +10,7 @@ import { getWebSettings } from "../settings.js";
 import { SC, summarize, type CheckResult, type Finding, type Unexamined } from "../../types.js";
 import type { ElementInfo } from "../helpers.js";
 import { collectListeners } from "../listeners.js";
-import { movedOnBlur, pageAttemptedMove } from "./focusMoves.js";
+import { attemptedMove, movedOnBlur, pageAttemptedMove } from "./focusMoves.js";
 import { decodePng } from "../pixels.js";
 
 export interface InteractionOptions {
@@ -85,6 +85,8 @@ interface DragTarget {
   events: string[];
   /** 押したまま動かしたときに、ポインタに付いて動いた要素。試していないときは null。 */
   moved: string | null;
+  /** document か window が dragstart を受け取っている。どの要素をドラッグするのかは分からない。 */
+  wholeDocument?: true;
 }
 
 /**
@@ -258,7 +260,7 @@ export async function checkInteraction(options: InteractionOptions): Promise<Che
         selector: control.selector,
         message: certain
           ? `${measured}${tr("欄は空です。同じ行にも、そのすぐ上と下にも、3:1 以上の差がある表示がありません。ラベルにあたるものが見えず、境界だけが欄の位置を示しているので、枠線や背景の色を濃くしてください。", " The field is empty, and nothing in the same row or just above or below it differs by 3:1 or more. No label is visible there and the boundary alone shows where the field is, so darken the border or the background.")}`
-          : `${measured}${control.doubts.map(boundaryDoubt).join(tr("", " "))}${tr("境界のほかに欄を見分ける手がかりがなければ、枠線や背景の色を濃くしてください。", " If nothing but the boundary identifies the field, darken the border or the background.")}`,
+          : `${measured}${control.doubts.map(boundaryDoubt).join("")}${tr("境界のほかに欄を見分ける手がかりがなければ、枠線や背景の色を濃くしてください。", " If nothing but the boundary identifies the field, darken the border or the background.")}`,
         details: { ratio: Number(control.ratio.toFixed(2)), boundary: control.boundary, background: control.background, ...(certain ? {} : { doubts: control.doubts }) },
       });
     }
@@ -512,10 +514,13 @@ export async function checkInteraction(options: InteractionOptions): Promise<Che
           details: { events: types },
         });
       }
-      const draggable = new Map([...group(["dragstart"])]);
+      // document と window の dragstart は、どの要素のドラッグかを決めない。セレクタにならないので、文書全体の要確認にまとめる。
+      const draggable = new Map([...group(["dragstart"])].filter(([selector]) => selector !== "document" && selector !== "window"));
+      const wholeDocument = direct.some((l) => l.type === "dragstart" && (l.selector === "document" || l.selector === "window"));
       for (const selector of report.draggable) if (!draggable.has(selector)) draggable.set(selector, ["draggable"]);
       // 報告の上限は、押したまま動かして見つけた要素と合わせて、あとで切る。
       for (const [selector, types] of draggable) dragTargets.push({ selector, events: types, moved: null });
+      if (wholeDocument) dragTargets.push({ selector: "html", events: ["dragstart"], moved: null, wholeDocument: true });
       // 押したときの処理を持つ要素は、あとで実際に押したまま動かして、ポインタに付いて動くかを確かめる。
       for (const [selector, types] of group(["mousedown", "pointerdown"])) {
         if (selector !== "document" && selector !== "window" && !draggable.has(selector)) dragCandidates.set(selector, types);
@@ -1882,6 +1887,18 @@ async function draggingFindings(page: Page, targets: DragTarget[]): Promise<Find
     .catch((): DragAlternative[][] => targets.map(() => []));
   return targets.map((target, index): Finding => {
     const types = target.events;
+    if (target.wholeDocument) {
+      return {
+        sc: SC.dragging,
+        severity: "review",
+        selector: target.selector,
+        message: tr(
+          "文書全体 (document か window) が dragstart のイベントを受け取っています。どの要素をドラッグで操作するのかは、分かりませんでした。ドラッグで操作する機能があれば、ドラッグせずに、1 回のクリックやタップでも同じ操作ができるか確認してください。ドラッグが不可欠な操作は、例外です。",
+          "The whole document (document or window) listens for dragstart. Which elements are operated by dragging could not be found. If a function is operated by dragging, check that the same thing can be done without dragging, with a single click or tap. Dragging that is essential is an exception.",
+        ),
+        details: { events: types, wholeDocument: true },
+      };
+    }
     const found: DragAlternative[] = alternatives[index] ?? [];
     const names = found.map((a) => a.selector);
     const what =
@@ -1974,6 +1991,12 @@ interface InputTarget {
   value: string;
   /** aria-describedby などで欄に結び付いた説明 */
   described: string;
+  /**
+   * 事前の知らせになりうる、欄の近くの見えている文章 (達成方法 G13)。欄より前の文章、欄の title、
+   * 同じ form か fieldset の中の欄より後の文章。リンク、ボタン、選択肢の文字と、名前だけの欄自身のラベルは除く。
+   * 空なら、知らせの候補がない。null なら、欄がどこにあるかを確かめられなかったので、候補がないとは言えない。
+   */
+  nearby: string | null;
 }
 
 /** 値を変える前と後で比べる、ページの様子 */
@@ -2130,7 +2153,7 @@ async function probeInputs(page: Page, hold: NavigationHold, popupCount: () => n
         const owners = [el, el.closest("fieldset, [role='radiogroup'], [role='group']")].filter((each): each is Element => each !== null);
         const texts: string[] = [];
         for (const owner of owners) {
-          for (const id of (owner.getAttribute("aria-describedby") ?? "").split(/\s+/).filter(Boolean)) texts.push(clean(document.getElementById(id)?.textContent));
+          for (const id of (owner.getAttribute("aria-describedby") ?? "").split(/\s+/).filter(Boolean)) texts.push(clean(kikori.byId(owner, id)?.textContent));
           texts.push(clean(owner.getAttribute("aria-description")));
         }
         return texts.filter(Boolean).join(" ");
@@ -2161,7 +2184,7 @@ async function probeInputs(page: Page, hold: NavigationHold, popupCount: () => n
         return usable.slice(0, max).map((el, i) => {
           const mark = `${kind}-${i}`;
           el.setAttribute("data-kikori-probe", mark);
-          return { kind, info: kikori.describe(el), mark, value: kind === "text" ? fit(el) : "", described: described(el) };
+          return { kind, info: kikori.describe(el), mark, value: kind === "text" ? fit(el) : "", described: described(el), nearby: null };
         });
       };
       const targets = [
@@ -2171,6 +2194,81 @@ async function probeInputs(page: Page, hold: NavigationHold, popupCount: () => n
         // 文字を打ち込めない欄は、値を入れてから、利用者が選んだときと同じく input と change を送る。
         ...pick("input[type='date'], input[type='time'], input[type='month'], input[type='week'], input[type='datetime-local'], input[type='range'], input[type='color']", "value"),
       ];
+      // 事前の知らせの候補になる文章を集める (達成方法 G13)。知らせは欄に結び付いていなくてもよく、欄の前の文章でもよい。
+      // 言葉の意味は見ない。候補が 1 つもないときだけ、知らせがないと言える。
+      // 文書の順に 1 回だけたどり、開いた shadow root の中も見る。部品の文字 (リンク、ボタン、ナビ、選択肢、欄の中身) は候補にしない。
+      const SKIP = "script, style, template, noscript, input, select, textarea, option, optgroup, datalist";
+      const NOT_NOTICE =
+        "a[href], button, [role='link'], [role='button'], [role='menuitem'], [role='menuitemcheckbox'], [role='menuitemradio'], [role='tab'], [role='option'], [role='menu'], [role='menubar'], [role='tablist'], [role='listbox']";
+      const segments: { owner: Element; text: string }[] = [];
+      const positions = new Map<Element, number>();
+      const probed = new Set<Element>(Array.from(document.querySelectorAll("[data-kikori-probe]")));
+      const shown = new Map<Element, boolean>();
+      const seen = (el: Element): boolean => {
+        let v = shown.get(el);
+        if (v === undefined) shown.set(el, (v = kikori.isVisible(el)));
+        return v;
+      };
+      const walk = (node: Node, excluded: boolean): void => {
+        if (node.nodeType === Node.TEXT_NODE) {
+          const text = clean(node.textContent);
+          // shadow root の直下の文字は、親の要素がない。ホストを持ち主とする。
+          const parent = node.parentNode;
+          const owner = node.parentElement ?? (parent instanceof ShadowRoot ? parent.host : null);
+          if (!excluded && text && owner && seen(owner)) segments.push({ owner, text });
+          return;
+        }
+        if (!(node instanceof Element)) {
+          for (const child of node.childNodes) walk(child, excluded);
+          return;
+        }
+        if (probed.has(node)) positions.set(node, segments.length);
+        if (node.matches(SKIP)) return;
+        // display: none の中には、見える文章がない。
+        if (typeof node.checkVisibility === "function" && !node.checkVisibility() && getComputedStyle(node).display !== "contents") return;
+        const skip = excluded || node.matches(NOT_NOTICE);
+        if (node.shadowRoot) walk(node.shadowRoot, skip);
+        for (const child of node.childNodes) walk(child, skip);
+      };
+      const top = document.body ?? document.documentElement;
+      // 入れ子の文書の中の欄は、その文書の順で見る。ここで集めるのは、いまの文書の欄だけ。
+      if (top) walk(top, false);
+      // shadow root の境界を越えて、中にあるかを確かめる。
+      const within = (outer: Element, inner: Element): boolean => {
+        for (let cur: Node | null = inner; cur; cur = cur instanceof ShadowRoot ? cur.host : cur.parentNode) if (cur === outer) return true;
+        return false;
+      };
+      for (const target of targets) {
+        const el = document.querySelector(`[data-kikori-probe="${target.mark}"]`);
+        const at = el ? positions.get(el) : undefined;
+        // 欄がたどった中になかった (描画されない祖先の中など) か、欄そのものが見えないときは、候補がないとは言えない。
+        if (!el || at === undefined || !seen(el)) {
+          target.nearby = null;
+          continue;
+        }
+        // 欄のラベルと、aria-labelledby が指す要素は、欄の名前であって知らせではない。
+        const own: Element[] = [...(((el as HTMLInputElement).labels ?? []) as Iterable<Element>)];
+        for (const id of (el.getAttribute("aria-labelledby") ?? "").split(/\s+/).filter(Boolean)) {
+          const ref = kikori.byId(el, id);
+          if (ref) own.push(ref);
+        }
+        const isOwn = (owner: Element): boolean => own.some((each) => each === owner || each.contains(owner));
+        const before = segments.slice(0, at).filter((each) => !isOwn(each.owner));
+        // 欄より後でも、同じ form か fieldset の中の文章は、欄と一緒に読まれる。shadow root の中の文章も含める。
+        const groups: Element[] = [el.closest("fieldset"), el.closest("form"), (el as HTMLInputElement).form].filter((each): each is HTMLFieldSetElement | HTMLFormElement => each != null);
+        const after = segments.slice(at).filter((each) => groups.some((group) => within(group, each.owner)) && !isOwn(each.owner));
+        const title = clean([el.getAttribute("title"), el.getAttribute("placeholder")].filter(Boolean).join(" "));
+        // 欄自身のラベルは、ふつうは欄の名前で、知らせではない。ただし、ラベルに知らせを書くこともある
+        // (「表示する言語 (選ぶと、すぐにそのページへ移ります)」)。言葉の意味は見ず、名前より長い文の形をしているとき
+        // (句読点か括弧を含むか、30 文字以上) だけ、候補に数える。
+        const ownText = clean([...own.map((each) => each.textContent ?? ""), el.getAttribute("aria-label") ?? ""].join(" "));
+        const labelNotice = /[。、．，.,;；:：!?！？()（）「」『』]/.test(ownText) || ownText.length >= 30 ? ownText : "";
+        const texts = [...before.map((each) => each.text), ...(labelNotice ? [labelNotice] : []), ...(title ? [title] : []), ...after.map((each) => each.text)];
+        const joined = texts.join(" ");
+        // 結果に添えるのは、欄にいちばん近い前の文章を中心にした 200 文字まで。
+        const near = [...before.slice(-8).map((each) => each.text), ...(labelNotice ? [labelNotice] : []), ...(title ? [title] : []), ...after.slice(0, 4).map((each) => each.text)].join(" ");
+        target.nearby = joined ? (near.length > 200 ? `…${near.slice(-200)}` : near) : "";
+      }
       // 値を変えて試さない部品。contenteditable の領域と、role で作った値を入力または選択する部品。
       // どう操作すれば値が変わるかは、部品の作りによる。試していない部品が残るので、数える。
       const CUSTOM =
@@ -2226,6 +2324,8 @@ async function probeInputs(page: Page, hold: NavigationHold, popupCount: () => n
     opened: popupCount() > popupBefore,
     left: documents > documentsBefore,
   });
+  /** フォーカスを移しただけで状況が変わり、値を変えずに終えた欄の数 */
+  let focusStopped = 0;
   for (const target of targets) {
     // 欄の状態を覚えておき、試したあとで元に戻す。前の欄に入れた値が、次の欄を試すときに残らないようにする。
     await page.evaluate(saveFieldStates).catch(() => undefined);
@@ -2317,6 +2417,11 @@ async function probeInputs(page: Page, hold: NavigationHold, popupCount: () => n
     }
     if (!acted) continue;
     await page.waitForTimeout(150).catch(() => undefined);
+    // フォーカスを移しただけで状況が変わった欄は、値を変えていない。3.2.2 は、この欄では試していない。
+    if (any(focusMoved)) {
+      complete = false;
+      focusStopped++;
+    }
 
     const after = moved(navBefore, popupBefore, documentsBefore);
     const left = after.left || destroyed;
@@ -2336,8 +2441,8 @@ async function probeInputs(page: Page, hold: NavigationHold, popupCount: () => n
         severity: "fail",
         selector: target.info.selector,
         message: tr(
-          `入力欄にフォーカスを移しただけで、${windowOnFocus ? "新しいウィンドウが開きました" : `ページが ${movedTo} へ移動しようとしました`}。フォーカスだけでは状況を変えず、利用者の操作を待ってください。`,
-          `Merely moving focus to the field ${windowOnFocus ? "opened a new window" : `tried to move the page to ${movedTo}`}. Focus alone must not change the context; wait for the user to act.`,
+          `入力欄にフォーカスを移しただけで、${windowOnFocus ? "新しいウィンドウが開きました" : attemptedMove(movedTo, urlBefore)}。フォーカスだけでは状況を変えず、利用者の操作を待ってください。`,
+          `Merely moving focus to the field ${windowOnFocus ? "opened a new window" : attemptedMove(movedTo, urlBefore)}. Focus alone must not change the context; wait for the user to act.`,
         ),
         details: { text: target.info.text, trigger: "focus" },
       });
@@ -2346,8 +2451,11 @@ async function probeInputs(page: Page, hold: NavigationHold, popupCount: () => n
     if (onBlur) findings.push(...movedOnBlur(target.info, onBlur.url, urlBefore));
     const openedOnValue = after.opened && !focusMoved.opened && ownWindow(openedLater, VALUE_EVENTS);
     if (onValue || openedOnValue) {
-      const whatJa = openedOnValue ? "新しいウィンドウが開きました" : `ページが ${onValue!.url} へ移動しようとしました`;
-      const whatEn = openedOnValue ? "opened a new window" : `tried to move the page to ${onValue!.url}`;
+      // 行き先の分からない履歴の移動 (history.back()) と、読み込み直しも、URL のように書かない。
+      // attemptedMove は、いまの言語の文を返す。tr はその言語の側だけを使うので、両方に同じものを入れてよい。
+      const move = openedOnValue ? "" : attemptedMove(onValue!.url, urlBefore);
+      const whatJa = openedOnValue ? "新しいウィンドウが開きました" : move;
+      const whatEn = openedOnValue ? "opened a new window" : move;
       // 欄に説明が結び付いていれば、変化を事前に知らせているかもしれない (達成方法 G13)。説明の中身は機械では確かめられないので、要確認にする。
       findings.push(
         target.described
@@ -2361,18 +2469,31 @@ async function probeInputs(page: Page, hold: NavigationHold, popupCount: () => n
               ),
               details: { text: target.info.text, description: target.described, ...(onValue ? { movedTo: onValue } : {}) },
             }
-          : // 事前の知らせは、欄に結び付いていなくてもよい。欄の前に置いた文章でも、G13 と 3.2.2 の解説は認めている。
-            // 結び付いた説明が見つからなくても、近くの文章で知らせているかは機械では確かめられないので、要確認にする。
-            {
-              sc: SC.onInput,
-              severity: "review",
-              selector: target.info.selector,
-              message: tr(
-                `値を変えただけで、${whatJa}。この欄に結び付いた説明 (aria-describedby など) には、変化を事前に知らせる文章が見つかりませんでした。欄の前の文章などで、値を変えると何が起きるかを事前に知らせていれば、適合します (達成方法 G13)。欄の近くの文章を確認してください。知らせていなければ、送信ボタンを押したときに実行するか、変化が起きることを事前に知らせてください。`,
-                `Merely changing the value ${whatEn}. kikori found no advance notice tied to the field (such as aria-describedby). If text before the field, or elsewhere near it, tells users beforehand what changing the value does, this conforms (technique G13). Check the text near the field. If there is no such notice, run this when a submit button is pressed, or tell users beforehand that the change will happen.`,
-              ),
-              details: { text: target.info.text, ...(onValue ? { movedTo: onValue } : {}) },
-            },
+          : target.nearby !== ""
+            ? // 事前の知らせは、欄に結び付いていなくてもよい。欄の前に置いた文章でも、G13 と 3.2.2 の解説は認めている。
+              // 近くの文章が知らせになっているかは機械では確かめられないので、要確認にする。その文章を添える。
+              {
+                sc: SC.onInput,
+                severity: "review",
+                selector: target.info.selector,
+                message: tr(
+                  `値を変えただけで、${whatJa}。この欄に結び付いた説明 (aria-describedby など) には、変化を事前に知らせる文章が見つかりませんでした。欄の前の文章などで、値を変えると何が起きるかを事前に知らせていれば、適合します (達成方法 G13)。欄の近くの文章 (nearbyText) を確認してください。知らせていなければ、送信ボタンを押したときに実行するか、変化が起きることを事前に知らせてください。`,
+                  `Merely changing the value ${whatEn}. kikori found no advance notice tied to the field (such as aria-describedby). If text before the field, or elsewhere near it, tells users beforehand what changing the value does, this conforms (technique G13). Check the text near the field (nearbyText). If there is no such notice, run this when a submit button is pressed, or tell users beforehand that the change will happen.`,
+                ),
+                details: { text: target.info.text, ...(target.nearby ? { nearbyText: target.nearby } : {}), ...(onValue ? { movedTo: onValue } : {}) },
+              }
+            : // 欄の前にも、同じ form や fieldset の中にも、欄の title にも、知らせになりうる文章が 1 つもない。
+              // リンク、ボタン、ナビ、選択肢の文字と、欄自身のラベルは、知らせとして数えていない。
+              {
+                sc: SC.onInput,
+                severity: "fail",
+                selector: target.info.selector,
+                message: tr(
+                  `値を変えただけで、${whatJa}。欄の前にも近くにも、変化を事前に知らせる文章がありません (欄のラベル、リンク、ボタン、ナビの文字は数えていません)。送信ボタンを押したときに実行するか、変化が起きることを事前に知らせてください。`,
+                  `Merely changing the value ${whatEn}. There is no text before or near the field that could tell users about the change beforehand (the field's own label and the text of links, buttons and navigation are not counted). Run this when a submit button is pressed, or tell users beforehand that the change will happen.`,
+                ),
+                details: { text: target.info.text, noticeCandidates: 0, ...(onValue ? { movedTo: onValue } : {}) },
+              },
       );
     }
     const explained = windowOnFocus || onFocus !== undefined || onBlur !== undefined || onValue !== undefined || openedOnValue;
@@ -2392,8 +2513,6 @@ async function probeInputs(page: Page, hold: NavigationHold, popupCount: () => n
         ),
         details: { text: target.info.text, trigger: "unknown", ...(last || left ? { movedTo: last?.url ?? page.url() } : { opened: true }) },
       });
-      // フォーカスの段階で止まったので、値は変えていない。
-      if (duringFocus) complete = false;
     } else if (!explained && urlOnFocus.split("#")[0] !== urlBefore.split("#")[0]) {
       // 文書は替わらずに、URL だけが変わった (history.pushState など)。値は、まだ変えていなかった。
       findings.push({
@@ -2456,6 +2575,14 @@ async function probeInputs(page: Page, hold: NavigationHold, popupCount: () => n
         break;
       }
     }
+  }
+  if (focusStopped > 0) {
+    notes.push(
+      tr(
+        `${focusStopped} 個の入力欄は、フォーカスを移した直後に、ページの移動か新しいウィンドウが起きたので、値を変えて試していません。そのため、3.2.2 は確かめたことにしていません。`,
+        `Right after focus moved to ${focusStopped} field(s), the page moved or a new window opened, so their value was not changed and tried. So 3.2.2 is not counted as checked.`,
+      ),
+    );
   }
   return { findings, notes, complete };
 }

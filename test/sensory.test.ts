@@ -82,7 +82,7 @@ test("1.3.3: 英語では、確認する内容を英語で示す", async () => {
 test("1.3.3: 材料に、部品の種類ごとの数 roleCounts を入れる", async () => {
   const evidence = await collectEvidence({ url: fixture("sensory-review.html"), criteria: ["1.3.3"], screenshot: false });
   const counts = evidence.items[0]!.evidence.roleCounts as Record<string, number>;
-  assert.ok(Object.keys(counts).length > 0);
-  assert.ok(Object.values(counts).every((count) => Number.isInteger(count) && count > 0));
+  // ページにあるのは、リンク 1 つ、iframe 1 つ、ボタン 2 つ。
+  assert.deepEqual(counts, { link: 1, iframe: 1, button: 2 });
   assert.match(evidence.items[0]!.failWhen ?? "", /roleCounts/);
 });

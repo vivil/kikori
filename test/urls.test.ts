@@ -312,7 +312,7 @@ test("候補の収集: 30 件を超えたら、パスの形ごとにまとめる
   assert.equal(items?.examples.length, 3);
 });
 
-test("複数の URL の検査: 渡された URL だけを開き、転送には付いていかない", async () => {
+test("複数の URL の検査: 渡された URL だけを開き、転送の先は検査しない", async () => {
   seen.length = 0;
   const result = await auditUrls({
     urls: [
@@ -414,6 +414,7 @@ test("複数の URL の検査: 範囲の外の URL が 1 つでもあれば何�
   seen.length = 0;
   await assert.rejects(
     auditUrls({ urls: [`${origin}/a`, "https://example.com/"] }),
+    /example\.com は、このサーバーが開いてよいホストに含まれていません/,
   );
   assert.deepEqual(seen, []);
   await assert.rejects(
@@ -423,7 +424,7 @@ test("複数の URL の検査: 範囲の外の URL が 1 つでもあれば何�
         (_, index) => `${origin}/items/${index}`,
       ),
     }),
-    /20 URL まで/,
+    /20 URL までです \(21 件が渡されました\)/,
   );
   assert.deepEqual(seen, []);
 });

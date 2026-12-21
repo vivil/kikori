@@ -1,0 +1,13 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Document drag handler</title></head>
+<body>
+<main>
+<h1>Gallery</h1>
+<p>Pictures of the garden.</p>
+</main>
+<script>
+document.addEventListener("dragstart", (event) => { event.dataTransfer && event.dataTransfer.setData("text/plain", "x"); });
+</script>
+</body>
+</html>

@@ -40,10 +40,11 @@ jobs:
         node: [22, 24, 26]
         # The test files run one at a time, because several of them measure timing in a real browser.
         # Splitting them over jobs keeps that, and shortens the wait. Node.js deals the files out,
-        # so a new test file needs no change here. Keep the list in step with SHARDS.
-        shard: [1, 2, 3, 4, 5, 6, 7, 8]
+        # so a new test file needs no change here. Keep the list in step with SHARDS, and the same in
+        # release.yml and release-mobile.yml. With 8 parts, the longest took 17 of its 20 minutes.
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
     env:
-      SHARDS: 8
+      SHARDS: 10
     name: test (Node.js ${{ matrix.node }}, part ${{ matrix.shard }})
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

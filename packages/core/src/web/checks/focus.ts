@@ -8,6 +8,7 @@ import type { ElementInfo } from "../helpers.js";
 import { collectListeners, collectListenerTypes } from "../listeners.js";
 import { findRolelessControls } from "../roleless.js";
 import { findPointerOnlyControls } from "../pointerOnly.js";
+import { cleanUrl } from "../siteScope.js";
 import { movedOnBlur, movedOnFocus, pageAttemptedMove } from "./focusMoves.js";
 
 export interface FocusOptions {
@@ -242,6 +243,19 @@ export async function checkKeyboardFocus(options: FocusOptions): Promise<CheckRe
       const closedHosts = new Set<number>();
       /** 閉じ込めの疑いで走査を止めたことを補足する。 */
       let stopped = false;
+      /**
+       * 検査がキーでモーダルを閉じた回数が上限に達し、閉じたところで走査を止めた。モーダルは閉じているので、裏のページの要素はまだ調べていない。
+       * 「モーダルの中を巡った」とは扱わない。一巡もしていないので、届いていない要素を補足に残す。
+       */
+      const stoppedAfterClosing = (selector: string): void => {
+        stopped = true;
+        notes.push(
+          tr(
+            `2.1.2: 検査がキーでモーダルダイアログを閉じた回数が上限 (${MAX_MODAL_CLOSES} 回) に達したため、${selector} を含むモーダルを閉じたところで Tab キーでの走査を止めました。ダイアログを閉じた後のページの要素は調べていません。`,
+            `2.1.2: The check had already closed modal dialogs with a key ${MAX_MODAL_CLOSES} times, so the walk with the Tab key ended when it closed the modal around ${selector}. The elements of the page after the dialog closed were not checked.`,
+          ),
+        );
+      };
       /** 開いているモーダルの中を巡って走査を終えた。モーダルの外に届かないのは意図された動きなので、閉じ込めとはしない。裏のページを見ていないことは、あとで補足する。 */
       let inModal = false;
       /** 検査がキーでモーダルを閉じて、ページの走査を続けた回数 */
@@ -483,7 +497,11 @@ export async function checkKeyboardFocus(options: FocusOptions): Promise<CheckRe
               // ブラウザは、最後の要素の次で一度フォーカスを文書の外へ出す (上の kind: "none")。そこを通らずに最初の要素へ戻ったのは、ページが戻したからである。
               // Tab で止まるはずの要素がまだ残っていれば、一巡ではなく、最初の要素を含む領域にフォーカスが閉じ込められている。
               const unreached = await page.evaluate(unreachedTabStops).catch(() => [] as string[]);
-              const modal = unreached.length === 0 ? null : await modalFinding(page, state.info.selector, indexes.slice(), sequence.map((s) => s.selector), canClose);
+              const modal = unreached.length === 0 ? null : await modalFinding(page, state.info.selector, indexes.slice(), sequence.map((s) => s.selector));
+              if (modal === "closed" && !canClose) {
+                stoppedAfterClosing(state.info.selector);
+                break;
+              }
               if (modal === "closed") {
                 closed = true;
               } else if (unreached.length === 0 || modal === "leaves") {
@@ -500,7 +518,11 @@ export async function checkKeyboardFocus(options: FocusOptions): Promise<CheckRe
             } else {
               const loopStart = indexes.indexOf(state.index);
               const loop = indexes.slice(loopStart);
-              const modal = await modalFinding(page, state.info.selector, loop, sequence.slice(loopStart).map((s) => s.selector), canClose);
+              const modal = await modalFinding(page, state.info.selector, loop, sequence.slice(loopStart).map((s) => s.selector));
+              if (modal === "closed" && !canClose) {
+                stoppedAfterClosing(state.info.selector);
+                break;
+              }
               if (modal === "closed") closed = true;
               else if (modal === null) findings.push(await trapFinding(page, state.info.selector, loop, sequence.slice(loopStart).map((s) => s.selector), loop.some((i) => closedHosts.has(i))));
               else if (modal !== "leaves") findings.push(modal);
@@ -693,6 +715,18 @@ export async function checkKeyboardFocus(options: FocusOptions): Promise<CheckRe
         } catch (error) {
           await becauseMoved(error);
           notes.push(tr("Shift+Tab で戻る間にページが別の文書へ移ったため、戻る向きでの隠れは調べていません。", "The page moved to another document while focus was moved back with Shift+Tab, so hiding in that direction was not checked."));
+        }
+      }
+
+      // 前へ進む Tab の直後でなく開いたウィンドウ (最後の Tab のあと、モーダルを閉じるキー、Shift+Tab で戻る走査の間など) も、黙って捨てずに報告する。
+      // どの Tab で開いたのかは確かめられないので、フォーカスの処理の中で開いた記録があっても不適合にはせず、要確認にする。
+      if (popups > handledPopups) {
+        handledPopups = popups;
+        const opened = await page.evaluate(() => (window as unknown as { __kikoriOpened?: OpenedWindow[] }).__kikoriOpened?.splice(0) ?? []).catch(() => [] as OpenedWindow[]);
+        const fallback = openedWindows(page).at(-1)?.url ?? "";
+        for (const each of opened.length > 0 ? opened : [{ type: null, target: null, url: fallback }]) {
+          const finding = popupFinding(each.url || fallback, null, each.target, presses);
+          findings.push({ ...finding, details: { ...finding.details, afterWalk: true, ...(each.type ? { event: each.type } : {}) } });
         }
       }
 
@@ -941,12 +975,12 @@ const NOT_FROM_KEYS = /^(focus|blur|focusin|focusout|load|DOMContentLoaded|ready
  * 部品は押さない。押すと送信や確定が起きうるので、名前と、押しても安全なキーの結果だけで決める。
  * - モーダルの中でなければ null を返す。ふつうの閉じ込めとして調べる。
  * - 閉じられると言えるときは "leaves" を返す。指摘しない。閉じるための部品だと名前から言い切れるとき。モーダルは開いたままである。
- * - Esc などのキーでモーダルが実際に閉じたときは "closed" を返す。指摘しない。canClose が false なら "leaves" を返す。
+ * - Esc などのキーでモーダルが実際に閉じたときは "closed" を返す。指摘しない。
  * - それ以外は、要確認の指摘を返す。「閉じる手段がない」とは、機械的には言い切れない。別のキーや部品で閉じる作りを否定できないからである。
  *   名前が「OK」「完了」のように、閉じるとも進むとも取れる部品しかないときは、その部品を名指しする。
  *   キーでフォーカスが外へ出ても、モーダルが開いたままなら、閉じたとはみなさない。
  */
-async function modalFinding(page: Page, selector: string, loop: number[], selectors: string[], canClose = true): Promise<Finding | "leaves" | "closed" | null> {
+async function modalFinding(page: Page, selector: string, loop: number[], selectors: string[]): Promise<Finding | "leaves" | "closed" | null> {
   const modal = await page.evaluate(modalAround, loop).catch(() => null);
   if (!modal) return null;
   if (modal.closer?.certain) return "leaves";
@@ -957,7 +991,7 @@ async function modalFinding(page: Page, selector: string, loop: number[], select
     const probe = await tryStandardExits(page, loop).catch(() => ({ exit: "unknown" as string | null, tried: [] as string[] }));
     if (probe.exit !== null && probe.exit !== "unknown") {
       // フォーカスが外へ出ただけでは足りない。モーダルが閉じたことまで確かめる。
-      if (await page.evaluate(modalClosed).catch(() => false)) return canClose ? "closed" : "leaves";
+      if (await page.evaluate(modalClosed).catch(() => false)) return "closed";
       leftOpenBy = probe.exit;
     }
   }
@@ -1364,6 +1398,11 @@ declare global {
   interface Window {
     /** Tab を押してからフォーカスを受けた要素 */
     __kikoriFocusin?: Element[];
+    /**
+     * __kikoriFocusin の要素から、実際にフォーカスを受けた一番内側の要素へ。shadow root の中の要素がフォーカスを受けると、
+     * 文書で聞いた focus の target は host に付け替えられる。host にフォーカスを当て直しても、中の要素には戻らない。
+     */
+    __kikoriFocusDeep?: WeakMap<Element, Element>;
     /** フォーカスを受けてすぐ手放した要素。番号は、dropped と notRepeated の照合に使う。 */
     __kikoriDropped?: Element[];
     /** 移る先の要素がないままフォーカスを失った要素。フォーカスが文書の外へ出たときに増える。 */
@@ -1390,11 +1429,16 @@ function recordFocusin(): void {
   window.__kikoriFocusBoxes = boxes;
   const labels = new WeakMap<Element, string>();
   window.__kikoriFocusLabels = labels;
+  const deep = new WeakMap<Element, Element>();
+  window.__kikoriFocusDeep = deep;
   document.addEventListener(
     "focus",
     (event) => {
       const target = event.target as Element;
       log.push(target);
+      const inner = event.composedPath()[0];
+      if (target instanceof Element && inner instanceof Element && inner !== target) deep.set(target, inner);
+      else if (target instanceof Element) deep.delete(target);
       if (target instanceof Element) {
         // 参照先の文字を、いま読んでおく。textContent を読むだけで、配置の計算は起こさない。
         if (target.hasAttribute("aria-labelledby")) {
@@ -1743,13 +1787,19 @@ async function confirmDroppedFocus(waitMs: number): Promise<"repeated" | "stayed
     }
   }
   if (!el) return "unclear";
+  // shadow root の中の要素なら、記録は host に付け替えられている。フォーカスは、実際に受けた中の要素へ当て直す。
+  const inner = window.__kikoriFocusDeep?.get(el);
+  if (inner?.isConnected) el = inner;
   await pause();
   const now = document.activeElement;
   if (now && now !== document.body && now !== document.documentElement) return "returned";
   if (!el.isConnected || !window.__kikori.isVisible(el) || el.matches(":disabled")) return "unclear";
   (el as HTMLElement).focus();
   await pause();
-  return document.activeElement === el ? "stayed" : "repeated";
+  // 開いた shadow root の中までたどって、いまフォーカスがある一番内側の要素と比べる。
+  let active: Element | null = document.activeElement;
+  while (active?.shadowRoot?.activeElement) active = active.shadowRoot.activeElement;
+  return active === el ? "stayed" : "repeated";
 }
 
 /** ブラウザ側で実行する。いまフォーカスがある要素のセレクターを返す。開いた Shadow DOM の中まで見る。どの要素にもなければ null。 */
@@ -1821,7 +1871,13 @@ function removedFocusFinding(removed: ElementInfo, step: number): Finding {
   };
 }
 
+/**
+ * URL の変化を比べるために、画面の指定でないフラグメント (ページ内の位置) を落とす。
+ * SPA のハッシュのルート (#/ や #!) は画面の指定なので、残す。フォーカスでルートが変われば、URL の変化として数える。
+ */
 function withoutHash(url: string): string {
+  const cleaned = cleanUrl(url);
+  if (cleaned !== null) return cleaned;
   const hash = url.indexOf("#");
   return hash === -1 ? url : url.slice(0, hash);
 }
@@ -2408,7 +2464,11 @@ function inspectFocus(): FocusState {
 
   let pinned = false;
   let rotated = false;
-  for (let cur: Element | null = el; cur; cur = cur.parentElement) {
+  // 祖先は平らな木でたどる。slot に差し込まれた要素は slot へ、Shadow DOM の最上位の要素は host へ進む。
+  // host が固定 (fixed か sticky) なら、shadow root の中の要素も画面に固定される。
+  const flatParent = (node: Element): Element | null =>
+    node.assignedSlot ?? node.parentElement ?? (node.parentNode instanceof ShadowRoot ? node.parentNode.host : null);
+  for (let cur: Element | null = el; cur; cur = flatParent(cur)) {
     const cs = getComputedStyle(cur);
     if (cs.position === "fixed" || cs.position === "sticky") pinned = true;
     // 回転や傾きがあると、getBoundingClientRect は要素より大きい長方形を返す。
@@ -2434,15 +2494,10 @@ function inspectFocus(): FocusState {
    * 点の上にある文字のどれかがあれば、描いているとみなす。全体の不透明度が 0 なら、何も描かない。
    */
   /**
-   * フォーカス中の要素と、その祖先 (平らな木でたどる)。slot に差し込まれた要素は slot へ、Shadow DOM の最上位の要素は、その host へ進む。
+   * フォーカス中の要素と、その祖先 (平らな木でたどる。上の flatParent を使う)。
    * 部品が入れ子になると、document.elementFromPoint は一番外側の host を返す。祖先をすべて持っておけば、自分の祖先に当たったと分かる。
    */
-  const flatUp = (node: Element): Element | null => {
-    if (node.assignedSlot) return node.assignedSlot;
-    if (node.parentElement) return node.parentElement;
-    const parent = node.parentNode;
-    return parent instanceof ShadowRoot ? parent.host : null;
-  };
+  const flatUp = flatParent;
   const ownAncestors = new Set<Element>();
   for (let cur = flatUp(el); cur; cur = flatUp(cur)) ownAncestors.add(cur);
   /** 当たった要素が、フォーカス中の要素そのものか、その祖先か子孫か。Shadow DOM と slot の境界を越えて見る。 */

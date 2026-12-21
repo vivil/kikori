@@ -1,0 +1,14 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>One late change</title></head>
+<body>
+<main>
+<h1>News</h1>
+<p>Welcome to the news page. Read the stories below.</p>
+<p id="late">Loading the count of readers.</p>
+</main>
+<script>
+setTimeout(() => { document.getElementById("late").textContent = "1234 readers today."; }, 5600);
+</script>
+</body>
+</html>

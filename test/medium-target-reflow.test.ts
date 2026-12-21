@@ -40,13 +40,14 @@ test("1.4.10: contain: paint の箱の中だけがはみ出すページは、切
 test("1.4.10: 文字を持つ要素が上限を超えたら、先頭だけを調べたと注記する", async () => {
   const result = await checkReflow({ url: fixture("md2-reflow-many.html") });
   const notes = result.notes ?? [];
-  assert.ok(notes.some((note) => note.includes("3000")), JSON.stringify(notes));
+  // 「3000」を含むだけでは、ほかの数にも当たるので、補足の文言ごと確かめる。
+  assert.ok(notes.some((note) => /先頭の 3000 件だけを検査しました/.test(note)), JSON.stringify(notes));
 });
 
 test("1.4.10: 文字を持つ要素が上限に届かなければ、上限の注記はない", async () => {
   const result = await checkReflow({ url: fixture("md2-reflow-contain.html") });
   const notes = result.notes ?? [];
-  assert.ok(!notes.some((note) => note.includes("3000")), JSON.stringify(notes));
+  assert.ok(!notes.some((note) => /先頭の 3000 件だけを検査しました/.test(note)), JSON.stringify(notes));
 });
 
 // --- 2.5.8: キーボードでスクロールするためだけにフォーカスできる領域 ---

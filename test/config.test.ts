@@ -21,7 +21,9 @@ const original = getSettings();
 let server: Server;
 let port: number;
 const pixelHits: string[] = [];
-let toggleHits = 0;
+// 切り替えの経路ごとに、届いた数を数える (fetch、img、beacon、frame)。
+const toggleHits = new Map<string, number>();
+const toggleCount = (): number => [...toggleHits.values()].reduce((a, b) => a + b, 0);
 
 before(async () => {
   server = createServer((req, res) => {
@@ -30,8 +32,9 @@ before(async () => {
       res.writeHead(302, { location: `http://localhost:${port}/page` }).end();
       return;
     }
-    if (req.url === "/toggle") {
-      toggleHits++;
+    if (req.url?.startsWith("/toggle?via=")) {
+      const via = req.url.slice("/toggle?via=".length);
+      toggleHits.set(via, (toggleHits.get(via) ?? 0) + 1);
       res.writeHead(204).end();
       return;
     }
@@ -39,9 +42,9 @@ before(async () => {
       // チェックを切り替えると、GET の通信で設定を書き換える作りのページ。
       res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
       res.end(`<!doctype html><html lang="ja"><title>設定</title><body><h1>設定</h1>
-        <label><input id="notify" type="checkbox" onchange="fetch('/toggle')"> 通知を受け取る</label>
-        <label><input id="beacon" type="checkbox" onchange="new Image().src = '/toggle'; navigator.sendBeacon('/toggle')"> 画像と送信用の API で切り替える</label>
-        <label><input id="framed" type="checkbox" onchange="const f = document.createElement('iframe'); f.src = '/toggle'; document.body.append(f)"> iframe で切り替える</label></body></html>`);
+        <label><input id="notify" type="checkbox" onchange="fetch('/toggle?via=fetch')"> 通知を受け取る</label>
+        <label><input id="beacon" type="checkbox" onchange="new Image().src = '/toggle?via=img'; navigator.sendBeacon('/toggle?via=beacon')"> 画像と送信用の API で切り替える</label>
+        <label><input id="framed" type="checkbox" onchange="const f = document.createElement('iframe'); f.src = '/toggle?via=frame'; document.body.append(f)"> iframe で切り替える</label></body></html>`);
       return;
     }
     if (req.url === "/members") {
@@ -414,18 +417,27 @@ test("ログイン済みの状態: 操作を試す間は、スクリプトから
   writeFileSync(file, JSON.stringify({ cookies: [{ name: "session", value: "valid", domain: "127.0.0.1", path: "/", expires: -1, httpOnly: true, secure: false, sameSite: "Lax" }], origins: [] }));
   const url = `http://127.0.0.1:${port}/settings`;
 
-  // 状態を読み込んでいなければ、チェックの切り替えで通信が届く。
-  // iframe の読み込みも許可して、iframe を使う経路まで確かめる。
-  configure(settings([`127.0.0.1:${port}`], ["self"]));
-  toggleHits = 0;
-  await checkInteraction({ url });
-  assert.ok(toggleHits >= 3);
+  try {
+    // 状態を読み込んでいなければ、チェックの切り替えで通信が届く。経路ごとに確かめるので、
+    // どれかの経路が凍結の前から届かなくなれば、下の「届かない」は何も示さなくなり、ここで落ちる。
+    // iframe の読み込みも許可して、iframe を使う経路まで確かめる。
+    configure(settings([`127.0.0.1:${port}`], ["self"]));
+    toggleHits.clear();
+    await checkInteraction({ url });
+    for (const via of ["fetch", "img", "frame"]) assert.ok((toggleHits.get(via) ?? 0) >= 1, `${via}: ${JSON.stringify([...toggleHits])}`);
+    // sendBeacon は POST なので、操作を試す間の書き込みの保留 (blockWrites) で凍結の前から止まる。
+    // 凍結がこの経路を止めることは、このテストでは示せない。
+    assert.equal(toggleHits.get("beacon") ?? 0, 0);
 
-  configure({ ...settings([`127.0.0.1:${port}`], ["self"]), storageState: file });
-  toggleHits = 0;
-  const frozen = await checkInteraction({ url });
-  assert.equal(toggleHits, 0);
-  assert.match(frozen.notes?.join("\n") ?? "", /通信をすべて止めました/);
+    configure({ ...settings([`127.0.0.1:${port}`], ["self"]), storageState: file });
+    toggleHits.clear();
+    const frozen = await checkInteraction({ url });
+    assert.equal(toggleCount(), 0, JSON.stringify([...toggleHits]));
+    assert.match(frozen.notes?.join("\n") ?? "", /通信をすべて止めました/);
+  } finally {
+    configure(original);
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test("ログイン済みの状態: ファイルを読めないときは、起動時に知らせる", () => {
@@ -459,13 +471,18 @@ test("ログイン済みの状態: trace を残す設定と一緒に使うと、
 test("宛先の制限: file: の URL を無効にできる", () => {
   configure({ lang: "ja", allowedHosts: null, allowedFrameHosts: [], fileRoot: null, allowFile: false, autoInstall: true, storageState: null, experimental: [] });
   const fixture = new URL("../../test/fixtures/good.html", import.meta.url).href;
-  assert.throws(() => assertAllowedUrl(fixture), /受け付けない設定/);
-  configure(original);
+  try {
+    assert.throws(() => assertAllowedUrl(fixture), /受け付けない設定/);
+  } finally {
+    configure(original);
+  }
   assert.equal(assertAllowedUrl(fixture).protocol, "file:");
 });
 
 test("--experimental states で起動したときは、サーバーの説明とツールの応答に、利用者へ伝える知らせが入る", async () => {
   const { warnings } = parseArgs(["--experimental", "states"], { KIKORI_LANG: "ja" });
+  // 前のテストの設定や開発者の環境に頼らず、not-allowed.example を許可しない設定で始める。
+  configure(settings(["127.0.0.1"]));
   setConfigNotices(warnings);
   try {
     const server = createMcpServer();
@@ -492,4 +509,5 @@ test("--experimental states で起動したときは、サーバーの説明と�
   const plain = (await client.callTool({ name: "check_reflow", arguments: { url: "https://not-allowed.example/" } })) as { content: { type: string; text?: string }[] };
   assert.equal(plain.content.length, 1);
   await client.close();
+  configure(original);
 });

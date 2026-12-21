@@ -52,15 +52,25 @@
 <div id="combo-tools" role="combobox" aria-label="書式" aria-expanded="true" tabindex="0" aria-activedescendant="" aria-controls="panel-tools"></div>
 <div id="panel-tools" role="toolbar" aria-label="書式の候補"><span id="linked-tool" role="button">下線</span></div>
 
-<!-- メニューバーには、Tab で届く項目が 1 つ要る。 -->
+<!-- メニューバーには、Tab で届く項目が 1 つ要る。ここにはない (悪い例)。項目は、検査が単独で数える role (button) にしている。 -->
 <div id="bar" role="menubar" aria-label="メニュー">
   <span id="bar-a" role="button" tabindex="-1">ファイル</span>
   <span id="bar-b" role="button" tabindex="-1">編集</span>
 </div>
 
 <!-- メニューは、開いたときにスクリプトが項目へフォーカスを移すので、Tab で届く項目がなくてもよい。 -->
+<button id="menu-opener" type="button" aria-haspopup="menu" aria-controls="menu">操作</button>
 <div id="menu" role="menu" aria-label="操作">
   <span id="menu-a" role="button" tabindex="-1">開く</span>
 </div>
+<script>
+  // メニューを開くボタンを押すと、最初の項目へフォーカスを移す。Esc キーでボタンへ戻す (APG の menu button)。
+  document.getElementById("menu-opener").addEventListener("click", () => document.getElementById("menu-a").focus());
+  document.getElementById("menu").addEventListener("keydown", (event) => {
+    if (event.key !== "Escape") return;
+    document.getElementById("menu-opener").focus();
+    event.preventDefault();
+  });
+</script>
 </body>
 </html>

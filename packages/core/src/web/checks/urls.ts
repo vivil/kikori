@@ -1,4 +1,4 @@
-import type { Level, WcagVersion } from "../../criteria.js";
+import { inVersion, type Level, type WcagVersion } from "../../criteria.js";
 import { tr } from "../../i18n.js";
 import type { CheckResult, Finding } from "../../types.js";
 import { CORE_VERSION } from "../../version.js";
@@ -10,6 +10,7 @@ import {
   DEFAULT_DEADLINE_MS,
   deadlineLength,
   errorPageNote,
+  lengthOf,
   outOfTime,
   TimeBudgetError,
   withDeadline,
@@ -146,7 +147,10 @@ export interface UrlResult {
   finalUrl?: string;
   /** duplicate_of のときの、着いた先にあたる一覧の URL */
   duplicateOf?: string;
-  /** could_not_open と not_audited の理由。not_audited では、budget (予算) か deadline (呼び出しの時間の上限) */
+  /**
+   * could_not_open と not_audited の理由。not_audited では、budget (予算) か deadline (呼び出しの時間の上限)。
+   * duplicate_of では、着いた先にあたる一覧の URL を検査できなかったときだけ、そのことを書く。
+   */
   reason?: string;
   title?: string;
   /** 主たる応答の HTTP ステータス。400 以上なら、検査したのはエラーのページ */
@@ -179,7 +183,11 @@ export interface AuditUrlsResult {
   summary: {
     pages: Record<UrlOutcome, number>;
     counts: { fail: number; review: number };
-    byCriterion: { sc: string; fail: string[]; review: string[] }[];
+    /**
+     * 達成基準ごとに、不適合と要確認になった URL。crossPage は、ページどうしを比べて見つけた指摘の数 (counts にも入る)。
+     * 比べた指摘は URL ごとには分けられないので、fail と review の URL には入れない。
+     */
+    byCriterion: { sc: string; fail: string[]; review: string[]; crossPage?: { fail: number; review: number } }[];
   };
   notes: string[];
 }
@@ -211,13 +219,12 @@ export async function auditUrls(
   const notes: string[] = [];
 
   // 開く前に、すべての URL が開いてよい範囲にあることを確かめる。1 つでも外れていれば、何も開かない。
-  const targets: { url: string; key: string }[] = [];
-  for (const raw of options.urls) {
-    const url = cleanUrl(assertAllowedUrl(raw).href) ?? raw;
-    const key = urlKey(url);
-    if (!targets.some((target) => target.key === key))
-      targets.push({ url, key });
-  }
+  const targets = mergeTargets(
+    options.urls.map((raw) => {
+      const url = cleanUrl(assertAllowedUrl(raw).href) ?? raw;
+      return { url, key: urlKey(url) };
+    }),
+  );
   if (targets.length === 0)
     throw new Error(
       tr("検査する URL がありません。", "There is no URL to audit."),
@@ -238,7 +245,6 @@ export async function auditUrls(
       ),
     );
   }
-  const keys = new Set(targets.map((target) => target.key));
 
   // 呼び出しの全体に、時間の上限を 1 つ設ける。予算 (budgetMinutes) を見るのはページとページの間だけなので、
   // 予算の終わりに始めたページも、audit_page と同じ上限 (DEFAULT_DEADLINE_MS) までは調べられるよう、その分を足す。
@@ -303,7 +309,7 @@ export async function auditUrls(
             each.key === finalKey || onlySchemeUpgraded(each.key, finalKey),
         );
         pages.push(
-          other && keys.has(other.key)
+          other
             ? {
                 requestedUrl: target.url,
                 outcome: "duplicate_of",
@@ -402,22 +408,7 @@ export async function auditUrls(
   const crossPage = limitToLevel(comparePages(snapshots), level);
   const count = (outcome: UrlOutcome): number =>
     pages.filter((page) => page.outcome === outcome).length;
-  const byCriterion = new Map<
-    string,
-    { sc: string; fail: string[]; review: string[] }
-  >();
-  for (const page of pages) {
-    for (const row of page.criteria ?? []) {
-      if (row.status !== "fail" && row.status !== "review") continue;
-      const entry = byCriterion.get(row.id) ?? {
-        sc: row.id,
-        fail: [],
-        review: [],
-      };
-      entry[row.status].push(page.requestedUrl);
-      byCriterion.set(row.id, entry);
-    }
-  }
+  resolveDuplicates(pages, notes);
   const audited = pages.filter((page) => page.outcome === "audited");
   const errors = audited.filter((page) => (page.status ?? 0) >= 400).length;
   if (errors > 0) {
@@ -439,11 +430,11 @@ export async function auditUrls(
   }
   const overDeadline = pages.filter((page) => page.outcome === "not_audited" && page.reason === "deadline").length;
   if (overDeadline > 0) {
-    const minutes = Math.max(1, Math.round(limitMs / 60_000));
+    const limit = lengthOf(limitMs);
     notes.push(
       tr(
-        `呼び出しの時間の上限 (${minutes} 分) に達したので、${overDeadline} 件の URL は検査していません。開けなかったのではありません。残りは、もう一度呼び出して検査してください。`,
-        `The time limit of the call (${minutes} min) was reached, so ${overDeadline} URL(s) were not audited. They did not fail to open. Call again to audit the rest.`,
+        `呼び出しの時間の上限 (${limit.ja}) に達したので、${overDeadline} 件の URL は検査していません。開けなかったのではありません。残りは、もう一度呼び出して検査してください。`,
+        `The time limit of the call (${limit.en}) was reached, so ${overDeadline} URL(s) were not audited. They did not fail to open. Call again to audit the rest.`,
       ),
     );
   }
@@ -507,10 +498,83 @@ export async function auditUrls(
         ],
         version,
       ),
-      byCriterion: [...byCriterion.values()].sort((a, b) =>
-        a.sc.localeCompare(b.sc, undefined, { numeric: true }),
-      ),
+      byCriterion: criteriaByUrl(pages, crossPage, version),
     },
     notes,
   };
+}
+
+/**
+ * 渡された URL のうち、同じページを指すものを 1 つにまとめる。http と https の違いだけの URL も、同じページとみなす。
+ * 着いた先が http から https に上がっただけのときと、判断の url の照らし合わせも、同じページとみなしているため。
+ * 先に渡された URL を残す。
+ */
+export function mergeTargets(targets: { url: string; key: string }[]): { url: string; key: string }[] {
+  const merged: { url: string; key: string }[] = [];
+  for (const target of targets) {
+    if (merged.some((each) => each.key === target.key || onlySchemeUpgraded(each.key, target.key) || onlySchemeUpgraded(target.key, each.key))) continue;
+    merged.push(target);
+  }
+  return merged;
+}
+
+/**
+ * duplicate_of の URL が指す先を、検査したページに合わせる。指す先も duplicate_of なら、その先をたどる。
+ * 指す先を検査していないとき (開けなかった、予算を使い切った) は、reason に書き、補足を足す。このページも、その内容も検査していない。
+ */
+export function resolveDuplicates(pages: UrlResult[], notes: string[]): void {
+  const byUrl = new Map(pages.map((page) => [page.requestedUrl, page]));
+  let unaudited = 0;
+  for (const page of pages) {
+    if (page.outcome !== "duplicate_of" || page.duplicateOf === undefined) continue;
+    let target = byUrl.get(page.duplicateOf);
+    const seen = new Set<UrlResult>([page]);
+    while (target && target.outcome === "duplicate_of" && target.duplicateOf !== undefined && !seen.has(target)) {
+      seen.add(target);
+      target = byUrl.get(target.duplicateOf);
+    }
+    if (target && target.outcome === "audited") {
+      page.duplicateOf = target.requestedUrl;
+      continue;
+    }
+    unaudited++;
+    page.reason = tr(
+      `着いた先にあたる ${page.duplicateOf} を検査していないので、このページの内容は、どちらの結果にもありません。`,
+      `${page.duplicateOf}, where this page landed, was not audited, so the content of this page is in neither result.`,
+    );
+  }
+  if (unaudited > 0) {
+    notes.push(
+      tr(
+        `duplicate_of の ${unaudited} 件の URL は、着いた先にあたる一覧の URL を検査できなかったので、その内容をどこでも検査していません。pages の reason を見てください。`,
+        `${unaudited} duplicate_of URL(s) landed on a listed URL that could not be audited, so their content was not audited anywhere. See reason in pages.`,
+      ),
+    );
+  }
+}
+
+/**
+ * 達成基準ごとに、不適合と要確認になった URL をまとめる。ページどうしを比べて見つけた指摘は、URL ごとに分けられないので、
+ * 数だけを crossPage に入れる。summary.counts と同じく、対象のバージョンの達成基準の指摘だけを数える。
+ */
+export function criteriaByUrl(pages: UrlResult[], crossPage: CheckResult, version: WcagVersion): AuditUrlsResult["summary"]["byCriterion"] {
+  const byCriterion = new Map<string, AuditUrlsResult["summary"]["byCriterion"][number]>();
+  const entryOf = (sc: string): AuditUrlsResult["summary"]["byCriterion"][number] => {
+    const entry = byCriterion.get(sc) ?? { sc, fail: [], review: [] };
+    byCriterion.set(sc, entry);
+    return entry;
+  };
+  for (const page of pages) {
+    for (const row of page.criteria ?? []) {
+      if (row.status !== "fail" && row.status !== "review") continue;
+      entryOf(row.id)[row.status].push(page.requestedUrl);
+    }
+  }
+  for (const finding of crossPage.findings) {
+    if (!inVersion(finding.sc, version)) continue;
+    const entry = entryOf(finding.sc.id);
+    entry.crossPage ??= { fail: 0, review: 0 };
+    entry.crossPage[finding.severity === "fail" ? "fail" : "review"]++;
+  }
+  return [...byCriterion.values()].sort((a, b) => a.sc.localeCompare(b.sc, undefined, { numeric: true }));
 }

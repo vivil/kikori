@@ -69,7 +69,6 @@ test("すぐに許可していないホストへ移るページは、理由を�
 });
 
 test("2.1.2: Tab を押してもフォーカスが動かない要素を報告する", async () => {
-  configure({ ...original, lang: "ja" });
   const result = await checkKeyboardFocus({ url: fixture("trap-self.html") });
   const trap = result.findings.find((f) => f.sc.id === "2.1.2");
   assert.equal(trap?.selector, "#stuck");
@@ -78,7 +77,6 @@ test("2.1.2: Tab を押してもフォーカスが動かない要素を報告す
 });
 
 test("1.4.4: 200% に拡大すると切れる文字を、要確認として報告する", async () => {
-  configure({ ...original, lang: "ja" });
   const result = await checkReflow({ url: fixture("zoom-bad.html") });
   assert.ok(has(result, "1.4.4", "review", "#fixed"));
   assert.ok(!result.findings.some((f) => f.selector === "#free"));
@@ -86,7 +84,6 @@ test("1.4.4: 200% に拡大すると切れる文字を、要確認として報�
 });
 
 test("1.4.2: 止める手段のない音声だけを不適合にする", async () => {
-  configure({ ...original, lang: "ja" });
   const bad = await checkPresentation({ url: fixture("autoplay-bad.html") });
   assert.ok(has(bad, "1.4.2", "fail", "#endless"));
 

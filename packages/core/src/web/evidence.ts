@@ -611,7 +611,8 @@ function skippedCriteria(requested: readonly string[], available: readonly strin
 export async function collectEvidence(options: EvidenceOptions): Promise<EvidenceResult> {
   const explicit = options.criteria && options.criteria.length > 0;
   const available = judgeable().filter((id) => options.media !== false || !(EXPERIMENTAL_CRITERIA.media as readonly string[]).includes(id));
-  let wanted = (explicit ? options.criteria! : available).filter((id) => available.includes(id));
+  // 同じ達成基準を重ねて頼まれても、項目は 1 つにする。
+  let wanted = [...new Set(explicit ? options.criteria! : available)].filter((id) => available.includes(id));
   // 求められたのに材料を返さない達成基準は、黙って落とさず、理由を添えて返す。
   const skipped = explicit ? skippedCriteria(options.criteria!, available, options.media) : [];
   const guide = guides();
@@ -633,6 +634,9 @@ export async function collectEvidence(options: EvidenceOptions): Promise<Evidenc
   const timeEvidence = {
     events: timeReport.events,
     advancedSeconds: timeReport.advancedSeconds,
+    // 種類ごとの上限で記録しなかった出来事の数と、変わった要素の下を探しきれなかったこと。check_time_limits の補足と同じものを、材料にも残す。
+    ...(timeReport.dropped ? { eventsDropped: timeReport.dropped, eventsTruncated: true } : {}),
+    ...(timeReport.scanCut ? { noticeScanCut: true } : {}),
     note: tr(
       "ページの時計を進めて調べました。サーバー側で切れるセッションは、この方法では見つかりません。events が空でも、時間制限がないことの証明にはなりません。",
       "Found by advancing the page's clock. A session that expires on the server cannot be found this way. An empty events list is not proof that there is no time limit.",
@@ -671,7 +675,15 @@ export async function collectEvidence(options: EvidenceOptions): Promise<Evidenc
       // href に書かれた行き先も、スクリプトから得た行き先と同じく扱う。GET で開くだけでも、操作が実行されるサイトがあるため。
       const notOpened = new Set(raw.links.filter((link) => link.url && !mayOpenLink(link)).map((link) => link.url!));
       const origin = new URL(page.url()).origin;
-      const groups = sameNameTargets(raw.links);
+      const { groups, groupsTotal, truncated } = sameNameTargets(raw.links);
+      if (truncated && !getWebSettings().storageState) {
+        destinationsNote.destinationsTruncated = true;
+        destinationsNote.sameTextGroupsTotal = groupsTotal;
+        destinationsNote.destinationsTruncatedNote = tr(
+          `同じ文言で行き先の違うリンクの組は ${groupsTotal} 組ありました。行き先を開いて読んだのは、先頭の ${SAME_NAME_GROUPS} 組の、1 組あたり ${SAME_NAME_URLS} つの行き先までです。それ以外のリンクには destination がありません。`,
+          `There were ${groupsTotal} groups of links that share their text but go to different URLs. Only the destinations of the first ${SAME_NAME_GROUPS} groups, up to ${SAME_NAME_URLS} per group, were opened and read. The other links have no destination entry.`,
+        );
+      }
       // ログイン状態を読み込んでいるときは、リンク先を取りにいかない。ログアウトのような操作を起こしかねないため。
       const destinations = getWebSettings().storageState ? {} : await renderDestinations(groups, origin, notOpened);
       const skippedDestinations = getWebSettings().storageState ? [] : [...new Set(groups.flat().filter((url) => notOpened.has(url) && new URL(url).origin === origin))];
@@ -811,6 +823,9 @@ export async function collectEvidence(options: EvidenceOptions): Promise<Evidenc
     const imageCount = { imagesTotal: raw.imagesTotal, imagesTruncated: raw.imagesTotal > raw.caps.images };
     const linkCount = { linksTotal: raw.linksTotal, linksTruncated: raw.linksTotal > raw.caps.links };
     const labelCount = { labelsTotal: raw.labelsTotal, labelsTruncated: raw.labelsTotal > raw.caps.labels };
+    /** 上限で切った一覧の、全体の数と切ったことの印。切っていなければ何も足さない。 */
+    const cut = (name: keyof typeof raw.totals): Record<string, number | boolean> =>
+      raw.totals[name] > raw.caps[name] ? { [`${name}Total`]: raw.totals[name], [`${name}Truncated`]: true } : {};
     const evidenceFor: Record<string, Record<string, unknown>> = {
       "1.1.1": { images: raw.images, ...imageCount },
       "3.1.6": {
@@ -858,7 +873,7 @@ export async function collectEvidence(options: EvidenceOptions): Promise<Evidenc
               ),
             }
           : {}),
-        ...(raw.layoutTables.length > 0 ? { layoutTables: raw.layoutTables } : {}),
+        ...(raw.layoutTables.length > 0 ? { layoutTables: raw.layoutTables, ...cut("layoutTables") } : {}),
       },
       "1.4.2": {
         autoplayingMedia: autoplaying,
@@ -937,9 +952,9 @@ export async function collectEvidence(options: EvidenceOptions): Promise<Evidenc
         })),
         note: formsNote,
       },
-      "1.3.3": { candidates: sensory.candidates, namedTargets: sensory.namedTargets, roleCounts: sensory.roleCounts },
-      "1.4.5": { images: raw.images, ...imageCount, backgroundImages: raw.backgroundImages },
-      "1.4.9": { images: raw.images, ...imageCount, backgroundImages: raw.backgroundImages },
+      "1.3.3": { candidates: sensory.candidates, ...(sensory.candidatesTotal !== undefined ? { candidatesTotal: sensory.candidatesTotal, candidatesTruncated: true } : {}), namedTargets: sensory.namedTargets, roleCounts: sensory.roleCounts },
+      "1.4.5": { images: raw.images, ...imageCount, backgroundImages: raw.backgroundImages, ...cut("backgroundImages") },
+      "1.4.9": { images: raw.images, ...imageCount, backgroundImages: raw.backgroundImages, ...cut("backgroundImages") },
       "2.4.2": { title: raw.title, headings: raw.headings.slice(0, 5), textSample: raw.textSample, ...titleComparison },
       // リンクの文言だけで決める達成基準なので、文脈は渡さない。
       "2.4.9": { links: raw.links.map(({ context: _context, describedBy: _describedBy, parentListItem: _parentListItem, tableHeaders: _tableHeaders, headingBefore: _headingBefore, ...link }) => link), ...linkCount, ...destinationsNote, ...scriptLinksNote },
@@ -971,7 +986,7 @@ export async function collectEvidence(options: EvidenceOptions): Promise<Evidenc
         ),
       },
       "1.4.11": { note: tr("check_interaction が入力欄の境界のコントラストを測っています。アイコンや図は、スクリーンショットで場所を探し、色を測って確かめてください。スクリーンショットは圧縮した JPEG なので、色が少し変わっています。", "check_interaction measures the contrast of field boundaries. For icons and graphics, find them in the screenshot and measure their colors. The screenshot is a compressed JPEG, so its colors are slightly off."), iconCount: raw.iconCount },
-      "2.3.1": { media: raw.media },
+      "2.3.1": { media: raw.media, ...cut("media") },
       "2.4.4": { links: raw.links, ...linkCount, ...destinationsNote, ...scriptLinksNote },
       "2.4.6": {
         headings: raw.headings,
@@ -982,15 +997,15 @@ export async function collectEvidence(options: EvidenceOptions): Promise<Evidenc
         ...([...raw.headings, ...raw.labels].some((item) => "imagesInside" in item || "nameFromAria" in item)
           ? {
               note: tr(
-                "見出しの text とラベルの label には、中にある画像の代替テキスト (alt、aria-label など) を含めています。imagesInside は中にある画像の数で、imagesWithoutTextAlternative は、そのうち代替テキストがないか、支援技術から隠されている画像の数です。そうした画像は、text や label に何も足しません。nameFromAria は、見出しそのものに aria-label か aria-labelledby で付けた名前です。支援技術には、中身の代わりにこの名前が伝わります。",
-                "text of a heading and label of a field include the text alternatives (alt, aria-label and so on) of images inside. imagesInside counts the images inside, and imagesWithoutTextAlternative counts those that have no text alternative or are hidden from assistive technology: such an image adds nothing to text or label. nameFromAria is the name given to the heading itself with aria-label or aria-labelledby, which assistive technology reads instead of the content.",
+                "見出しの text とラベルの label には、中にある画像の代替テキスト (alt、aria-label など) を含めています。imagesInside は中にある画像の数で、imagesWithoutTextAlternative は、そのうち代替テキストがないか、支援技術から隠されている画像の数です。そうした画像は、text や label に何も足しません。nameFromAria は、見出しそのものに aria-label か aria-labelledby で付けた名前と、欄そのものに aria-label で付けた名前です。支援技術には、中身やラベルの代わりにこの名前が伝わります。",
+                "text of a heading and label of a field include the text alternatives (alt, aria-label and so on) of images inside. imagesInside counts the images inside, and imagesWithoutTextAlternative counts those that have no text alternative or are hidden from assistive technology: such an image adds nothing to text or label. nameFromAria is the name given to the heading itself with aria-label or aria-labelledby, or to the field itself with aria-label, which assistive technology reads instead of the content or the label.",
               ),
             }
           : {}),
       },
-      "2.5.1": { note: tr("ページの見た目と、手元にあるソースコードから判断してください。", "Judge from how the page looks and from the source code you have."), draggable: raw.draggable },
+      "2.5.1": { note: tr("ページの見た目と、手元にあるソースコードから判断してください。", "Judge from how the page looks and from the source code you have."), draggable: raw.draggable, ...cut("draggable") },
       "2.5.2": { note: tr("ソースコードで mousedown、pointerdown、touchstart の扱いを確認してください。", "Check how mousedown, pointerdown and touchstart are handled in the source code.") },
-      "4.1.3": { liveRegions: raw.liveRegions, forms: raw.forms, ...(wantsForms ? { formAttempts: formsReport.forms.map(({ selector, attempts }) => ({ selector, attempts: attempts.map(({ attempt, outcome, appeared, focusMovedTo }) => ({ attempt, outcome, appeared, focusMovedTo })) })) } : {}) },
+      "4.1.3": { liveRegions: raw.liveRegions, ...cut("liveRegions"), forms: raw.forms, ...cut("forms"), ...(wantsForms ? { formAttempts: formsReport.forms.map(({ selector, attempts }) => ({ selector, attempts: attempts.map(({ attempt, outcome, appeared, focusMovedTo }) => ({ attempt, outcome, appeared, focusMovedTo })) })) } : {}) },
     };
 
     const shadowUnsure = !shadowUnseen
@@ -1155,13 +1170,21 @@ export async function captureScreenshot(options: CaptureOptions): Promise<Screen
     }
     const height = await page.evaluate(() => document.documentElement.scrollHeight);
     const full = options.fullPage === true;
+    const clipped = Math.min(height, MAX_SCREENSHOT_HEIGHT);
     const buffer = await page.screenshot({
       type: "jpeg",
       quality: 75,
       animations: "disabled",
-      ...(full ? { fullPage: true, clip: { x: 0, y: 0, width: viewport.width, height: Math.min(height, MAX_SCREENSHOT_HEIGHT) } } : {}),
+      ...(full ? { fullPage: true, clip: { x: 0, y: 0, width: viewport.width, height: clipped } } : {}),
     });
-    return { data: buffer.toString("base64"), mimeType: "image/jpeg", description: tr(`${full ? "ページ全体" : "表示領域"} (幅 ${viewport.width}px)`, `${full ? "Full page" : "Viewport"} (${viewport.width}px wide)`) };
+    // ページ全体は、高さ 6000px で切って撮る。切ったときは、そのことと全体の高さを書き、黙って切らない。
+    const description = full
+      ? tr(
+          `ページ全体 (幅 ${viewport.width}px、高さ ${clipped}px${height > clipped ? `。全体は ${height}px あり、下の部分は切れています` : ""})`,
+          `Full page (${viewport.width}px wide, ${clipped}px high${height > clipped ? `; the page is ${height}px high and the lower part is cut off` : ""})`,
+        )
+      : tr(`表示領域 (幅 ${viewport.width}px)`, `Viewport (${viewport.width}px wide)`);
+    return { data: buffer.toString("base64"), mimeType: "image/jpeg", description };
   });
 }
 
@@ -1187,15 +1210,27 @@ interface Destination {
 /** 行き先の主な内容のうち、材料に入れる冒頭の長さ */
 const MAIN_EXCERPT = 300;
 
-/** 文言が同じで行き先が違うリンクの URL。行き先の内容を比べる対象になる。 */
-function sameNameTargets(links: { name: string; url: string | null; ignoredByAssistiveTech: boolean }[]): string[][] {
+/** 行き先を開いて比べる、同じ文言のリンクの組の数と、1 組あたりの行き先の数の上限 */
+const SAME_NAME_GROUPS = 4;
+const SAME_NAME_URLS = 4;
+
+/**
+ * 文言が同じで行き先が違うリンクの URL。行き先の内容を比べる対象になる。
+ * 開くのは先頭の 4 組、1 組あたり 4 つの行き先まで。切ったときは、組の総数と切ったことを返し、材料で伝える。
+ */
+function sameNameTargets(links: { name: string; url: string | null; ignoredByAssistiveTech: boolean }[]): { groups: string[][]; groupsTotal: number; truncated: boolean } {
   const groups = new Map<string, Set<string>>();
   for (const link of links) {
     if (!link.name || !link.url || link.ignoredByAssistiveTech) continue;
     const key = link.name.toLowerCase();
     groups.set(key, (groups.get(key) ?? new Set()).add(link.url));
   }
-  return [...groups.values()].filter((urls) => urls.size > 1).map((urls) => [...urls].slice(0, 4)).slice(0, 4);
+  const all = [...groups.values()].filter((urls) => urls.size > 1);
+  return {
+    groups: all.slice(0, SAME_NAME_GROUPS).map((urls) => [...urls].slice(0, SAME_NAME_URLS)),
+    groupsTotal: all.length,
+    truncated: all.length > SAME_NAME_GROUPS || all.slice(0, SAME_NAME_GROUPS).some((urls) => urls.size > SAME_NAME_URLS),
+  };
 }
 
 const squeeze = (value: string): string => value.replace(/\s+/g, " ").trim();
@@ -1266,7 +1301,10 @@ async function renderDestinations(groups: string[][], origin: string, notOpened:
         // header と footer は、article や section などの中にあるときは、ページのヘッダーやフッターではないので残す。
         // このページは読むために開いただけなので、除く領域を表示から外してから文字を読む。
         const outside = Array.from(document.querySelectorAll<HTMLElement>("header, footer, nav, aside, [role='banner'], [role='contentinfo'], [role='navigation'], [role='complementary']")).filter(
-          (el) => !/^(HEADER|FOOTER)$/.test(el.tagName) || el.hasAttribute("role") || !el.parentElement?.closest("article, aside, main, nav, section"),
+          (el) =>
+            !/^(HEADER|FOOTER)$/.test(el.tagName) ||
+            el.hasAttribute("role") ||
+            !el.parentElement?.closest("article, aside, main, nav, section, [role='article'], [role='complementary'], [role='main'], [role='navigation'], [role='region']"),
         );
         for (const el of outside) el.style.setProperty("display", "none", "important");
         const rest = squeeze(document.body?.innerText);
@@ -1566,6 +1604,10 @@ function collectRaw(language: "ja" | "en") {
   const LABEL_CAP = 40;
   const MESSAGE_CAP = 20;
   const PART_CAP = 20;
+  /** 背景画像、動く媒体、ドラッグする部品、ライブリージョンの一覧の上限 */
+  const LIST_CAP = 20;
+  const LAYOUT_TABLE_CAP = 3;
+  const FORM_CAP = 10;
   // ほかの svg の中にある svg は、外側のものだけを数える。
   const imageElements = visible<HTMLElement>("img, svg, canvas, [role='img'], input[type='image'], area, object, embed", Infinity).filter((el) => el.parentElement?.closest("svg") == null);
   const images = imageElements
@@ -1611,10 +1653,8 @@ function collectRaw(language: "ja" | "en") {
       };
     });
 
-  const backgroundImages = visible<HTMLElement>("body *", 3000)
-    .filter((el) => /url\(/.test(getComputedStyle(el).backgroundImage))
-    .slice(0, 20)
-    .map((el) => ({ selector: kikori.selector(el), text: clean(el.innerText, 40) }));
+  const backgroundElements = visible<HTMLElement>("body *", 3000).filter((el) => /url\(/.test(getComputedStyle(el).backgroundImage));
+  const backgroundImages = backgroundElements.slice(0, LIST_CAP).map((el) => ({ selector: kikori.selector(el), text: clean(el.innerText, 40) }));
 
   // 長い文は、頭と末尾を残して縮める。ブロックの切れ目で、文がどこで終わり、次がどこから始まるかを読めるようにする。
   const ends = (value: string | null | undefined, head = 45, tail = 40): string => {
@@ -1736,7 +1776,7 @@ function collectRaw(language: "ja" | "en") {
     return parts.join("");
   };
   const CELL_CAP = 40;
-  const layoutTables = queryAll<HTMLTableElement>("table", document.body ?? document.documentElement)
+  const allLayoutTables = queryAll<HTMLTableElement>("table", document.body ?? document.documentElement)
     .filter((table) => isLayoutTable(table) && kikori.isVisible(table) && !(table.parentElement?.closest("table") && isLayoutTable(table.parentElement.closest("table")!)))
     .map((table) => {
       const cells = Array.from(table.querySelectorAll<HTMLTableCellElement>("td"))
@@ -1750,8 +1790,8 @@ function collectRaw(language: "ja" | "en") {
         .filter((cell) => cell.text);
       return { selector: kikori.selector(table), cellsInHtmlOrder: cells.slice(0, CELL_CAP), cellsTotal: cells.length, cellsTruncated: cells.length > CELL_CAP };
     })
-    .filter((table) => table.cellsTotal >= 2)
-    .slice(0, 3);
+    .filter((table) => table.cellsTotal >= 2);
+  const layoutTables = allLayoutTables.slice(0, LAYOUT_TABLE_CAP);
 
   /** その要素に効いている lang 属性が、html 要素のものかどうか */
   // shadow root の中の要素は、ホストの言語を受け継ぐ (HTML の「要素の言語」)。closest は shadow root の境界で止まるので、ホストをたどって探す。
@@ -2063,7 +2103,8 @@ function collectRaw(language: "ja" | "en") {
     const text = contentText(h, {}, inside);
     const nameFromAria = referencedText(h, "aria-labelledby") || clean(h.getAttribute("aria-label"));
     return {
-      level: h.getAttribute("aria-level") ?? h.tagName.slice(1),
+      // 水準は、正の整数の aria-level、なければ h1 から h6 の数字、どちらもなければ 2 (WAI-ARIA 1.2 の heading)。
+      level: /^\s*[1-9]\d*\s*$/.test(h.getAttribute("aria-level") ?? "") ? String(Number(h.getAttribute("aria-level"))) : /^H[1-6]$/.test(h.tagName) ? h.tagName.slice(1) : "2",
       text,
       // 見出しそのものに aria-label や aria-labelledby で付けた名前。支援技術には、中身の代わりにこれが伝わる。
       ...(nameFromAria && nameFromAria !== text ? { nameFromAria } : {}),
@@ -2105,6 +2146,10 @@ function collectRaw(language: "ja" | "en") {
       const pictured = !fromSources && first && Array.from(first.querySelectorAll("img, svg, canvas, [role='img']")).length > 0 ? first : null;
       const inside = { images: 0, withoutTextAlternative: 0 };
       const label = fromSources || (pictured ? contentText(pictured, {}, inside) : clean(first?.innerText ?? field.getAttribute("aria-label") ?? ""));
+      // 欄そのものの aria-label は、accname では label 要素より先に名前になる。支援技術には、見えるラベルの代わりにこの名前が伝わる。
+      // 見出しの nameFromAria と同じく、label とは別に返す。空白だけの aria-label は、名前にならない。
+      const ariaLabel = clean(field.getAttribute("aria-label"));
+      const nameFromAria = !fromSources && ariaLabel !== "" && ariaLabel !== label ? ariaLabel : "";
       // ラベルのうち、画面に見えている部分。ほかの要素から取ったラベルは、元の要素が見えていないことがある。
       const visibleLabel = fromSources
         ? clean(sources.map((el) => splitText(el).shown).join(" "))
@@ -2119,6 +2164,7 @@ function collectRaw(language: "ja" | "en") {
         type: field.type,
         label,
         ...(visibleLabel !== null && visibleLabel !== label ? { visibleLabel } : {}),
+        ...(nameFromAria ? { nameFromAria } : {}),
         ...(inside.images > 0 ? { imagesInside: inside.images } : {}),
         ...(inside.withoutTextAlternative > 0 ? { imagesWithoutTextAlternative: inside.withoutTextAlternative } : {}),
         // ラベルが欄の目的を表しているかを見比べる手がかり。
@@ -2297,6 +2343,10 @@ function collectRaw(language: "ja" | "en") {
           .slice(0, 10);
 
   const LIVE = "[role='status'], [role='alert'], [role='log'], [aria-live]:not([aria-live='off']), output";
+  const mediaElements = queryAll("video, canvas, img[src$='.gif' i]");
+  const draggableElements = queryAll("[draggable='true'], input[type='range'], [role='slider']");
+  const liveRegionElements = queryAll(LIVE);
+  const formElements = queryAll<HTMLFormElement>("form");
   // 見えない部分でも、名前や説明として参照されていれば読み上げられる。
   const languagePartElements = queryAll<HTMLElement>("[lang]", document.body ?? document.documentElement).filter((el) => kikori.isVisible(el) || referenced.has(el));
   const messageElements = queryAll<HTMLElement>("[aria-invalid='true'], [role='alert'], [aria-errormessage], [class*='error' i], [id*='error' i]").filter((el) => kikori.isVisible(el) || referenced.has(el));
@@ -2323,10 +2373,19 @@ function collectRaw(language: "ja" | "en") {
     fieldsTotal: allFields.length,
     // 開いた shadow root の中も数える。document.querySelectorAll だけでは、部品の中の一覧が黙って欠ける。
     iconCount: queryAll("svg, i[class*='icon'], [class*='icon'] > img").length,
-    media: queryAll("video, canvas, img[src$='.gif' i]").slice(0, 20).map((el) => ({ selector: kikori.selector(el), tag: el.tagName.toLowerCase() })),
-    draggable: queryAll("[draggable='true'], input[type='range'], [role='slider']").slice(0, 20).map((el) => kikori.selector(el)),
-    liveRegions: queryAll(LIVE).slice(0, 20).map((el) => ({ selector: kikori.selector(el), role: el.getAttribute("role"), ariaLive: el.getAttribute("aria-live") })),
-    forms: queryAll<HTMLFormElement>("form").slice(0, 10).map((form) => ({ selector: kikori.selector(form), fields: form.querySelectorAll("input, select, textarea").length })),
+    media: mediaElements.slice(0, LIST_CAP).map((el) => ({ selector: kikori.selector(el), tag: el.tagName.toLowerCase() })),
+    draggable: draggableElements.slice(0, LIST_CAP).map((el) => kikori.selector(el)),
+    liveRegions: liveRegionElements.slice(0, LIST_CAP).map((el) => ({ selector: kikori.selector(el), role: el.getAttribute("role"), ariaLive: el.getAttribute("aria-live") })),
+    forms: formElements.slice(0, FORM_CAP).map((form) => ({ selector: kikori.selector(form), fields: form.querySelectorAll("input, select, textarea").length })),
+    // 上の一覧は、上限で切る。全体の数を返し、切ったことを材料で伝える。
+    totals: {
+      backgroundImages: backgroundElements.length,
+      layoutTables: allLayoutTables.length,
+      media: mediaElements.length,
+      draggable: draggableElements.length,
+      liveRegions: liveRegionElements.length,
+      forms: formElements.length,
+    },
     title: document.title,
     pageLanguage: document.documentElement.getAttribute("lang"),
     textSample: clean(document.body?.innerText ?? document.documentElement.textContent, 400),
@@ -2374,7 +2433,7 @@ function collectRaw(language: "ja" | "en") {
     labelsTotal: labelledFields.length,
     errorMessagesTotal: messageElements.length,
     languagePartsTotal: languagePartElements.length,
-    caps: { images: IMAGE_CAP, links: LINK_CAP, headings: HEADING_CAP, labels: LABEL_CAP, errorMessages: MESSAGE_CAP, languageParts: PART_CAP },
+    caps: { images: IMAGE_CAP, links: LINK_CAP, headings: HEADING_CAP, labels: LABEL_CAP, errorMessages: MESSAGE_CAP, languageParts: PART_CAP, backgroundImages: LIST_CAP, layoutTables: LAYOUT_TABLE_CAP, media: LIST_CAP, draggable: LIST_CAP, liveRegions: LIST_CAP, forms: FORM_CAP },
   };
 }
 

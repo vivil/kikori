@@ -8,7 +8,7 @@ import { hasPurposeTargets, probePurpose } from "../purpose.js";
 import { isExperimental } from "../settings.js";
 import { unexamined } from "../unexamined.js";
 import { watchStreams } from "../streams.js";
-import { probeSensory, sensoryFindings } from "../sensory.js";
+import { probeSensory, sensoryCutNote, sensoryFindings } from "../sensory.js";
 import { probeWriting, writingCriteria } from "../writing.js";
 import { changedRegions, decodePng, type Bitmap, type Region } from "../pixels.js";
 import { SC, summarize, type CheckResult, type Finding } from "../../types.js";
@@ -70,6 +70,8 @@ interface StaticReport {
   hasFormControls: boolean;
   /** input、select、textarea か、contenteditable の要素があるか。autocomplete を調べられるのは、これらだけ。 */
   hasNativeFields: boolean;
+  /** 見えている入力欄があるか。見えない欄は 1.3.5 で調べないので、これがないと 1.3.5 は確かめたことにしない。 */
+  hasVisibleNativeFields: boolean;
   /** 利用者が値を入力または選択する、見えていて操作できる欄があるか。ボタンだけのフォームは含めない。 */
   hasInputFields: boolean;
   /** 見えていて操作できる欄と、見えている送信ボタンのある form 要素があるか。実験的な検査 form-errors が送信してみるのは、そのフォームだけ。 */
@@ -195,8 +197,8 @@ const MOTION_AFTER_MS = 5000;
  * そこで、最後の 1 枚を 1 秒より後に撮る。撮影にかかる時間とタイマーの遅れを見込んで、0.3 秒の余裕を置く。
  * 点滅は、撮る時刻がそろって同じ状態にあたると見逃す。ページのタイマーも撮る時刻も読み込みから数えるので、あたり方は毎回同じになる。
  * 0、300、700、1300 では、間隔がすべて 100 の倍数になり、50 ミリ秒ごとに白と黒が入れ替わる点滅を、どの 1 枚でも同じ色で撮っていた。
- * そこで枚数を増やし、時刻をふぞろいにする。下の 7 つの時刻は、50 ミリ秒から 650 ミリ秒までのどの間隔で入れ替わる点滅でも、
- * 入れ替わりの位相がどこにあっても、少なくとも 1 枚が別の状態にあたる (撮る時刻が 12 ミリ秒ずれても成り立つ組を、計算で選んだ)。
+ * そこで枚数を増やし、時刻をふぞろいにする。1 枚めの 0 と下の 6 つの時刻 (合わせて 7 枚) は、50 ミリ秒から 650 ミリ秒までのどの間隔で入れ替わる点滅でも、
+ * 入れ替わりの位相がどこにあっても、少なくとも 1 枚が別の状態にあたる (どの 1 枚も、撮るのが 12 ミリ秒まで遅れても成り立つ組を、計算で選んだ)。
  * これより速い点滅と、一瞬だけ変わってすぐ戻る表示は、それでも撮り逃すことがある。
  */
 const MOTION_SHOTS_AT_MS = [367, 793, 1057, 1132, 1213, 1300];
@@ -387,7 +389,10 @@ export async function checkPresentation(options: PresentationOptions): Promise<C
     findings.push(...language.findings);
     notes.push(...language.notes);
     // 1.3.3: 形、色、大きさ、位置、音に触れている文章。感覚的な特徴だけで対象を示しているかは、文章を見ないと決められないので、要確認にする。
-    findings.push(...sensoryFindings((await page.evaluate(probeSensory)).review));
+    const sensory = await page.evaluate(probeSensory);
+    findings.push(...sensoryFindings(sensory.review));
+    const sensoryCut = sensoryCutNote(sensory);
+    if (sensoryCut) notes.push(sensoryCut);
 
     // 不適合と要確認は、別々に上限で切る。小さい順に並べたまま切ると、標準の部品の要確認が上限を埋めて、不適合が報告から落ちる。
     const smallFails = report.smallTargets.filter((target) => !target.doubt);
@@ -683,6 +688,15 @@ export async function checkPresentation(options: PresentationOptions): Promise<C
     // 値を入力する欄があるときは判断待ちにする。指摘にはしない。
     // 有効にしていない実験的な検査だけが調べる範囲のうち、このページにあるもの。達成基準の一覧で、補足になる。
     const gaps = [
+      // 1.4.8 の 5 つの条件のうち、機械で見ているのは、両端揃え、行の高さ、行の長さだけ。残りは補足に残す。
+      {
+        id: "1.4.8",
+        feature: "presentation",
+        what: tr(
+          "1.4.8 のうち、両端揃え、行の高さ、行の長さだけを調べました。前景と背景の色を利用者が選べるか、段落の間隔が行の間隔の 1.5 倍以上にできるか、200% に拡大したときに横へスクロールせずに読めるかは、調べていません。",
+          "For 1.4.8, only justified text, line height and line length were looked at. Whether users can select the foreground and background colors, whether paragraph spacing can be at least 1.5 times the line spacing, and whether text resized to 200% can be read without scrolling horizontally were not looked at.",
+        ),
+      },
       // media は、収録済みの動画と音声では字幕などを調べ、生配信かどうかも確かめる。1.2.4 と 1.2.9 は、生配信だけが対象になる。
       ...(report.hasMediaElements
         ? [
@@ -734,7 +748,7 @@ export async function checkPresentation(options: PresentationOptions): Promise<C
       summary: summarize(findings),
       findings,
       // 画面を撮り比べなかったとき (motion: false) は、宣言のない動きを見ていないので、2.2.2 を確かめたことにしない。
-      checked: ["1.4.8", ...(heldWhileWatching || options.motion === false ? [] : ["2.2.2"]), "2.5.5", "2.5.8", ...(report.hasTopLevelMedia ? ["1.4.2"] : []), ...(report.hasNativeFields ? ["1.3.5"] : [])],
+      checked: ["1.4.8", ...(heldWhileWatching || options.motion === false ? [] : ["2.2.2"]), "2.5.5", "2.5.8", ...(report.hasTopLevelMedia ? ["1.4.2"] : []), ...(report.hasVisibleNativeFields ? ["1.3.5"] : [])],
       // 音声や映像を埋め込む要素、入力欄がなければ、それぞれに関する達成基準は該当しないと推定する。
       // 1.4.2 は除く。スクリプトは、要素を置かずに音を鳴らせる (new Audio() や Web Audio API)。
       inapplicable: [
@@ -1107,6 +1121,7 @@ function collectStatic(minTarget: number): StaticReport {
     style.filter !== "none" ||
     (style.backdropFilter ?? "none") !== "none" ||
     /paint|layout|strict|content/.test(style.contain) ||
+    /^(auto|hidden)$/.test(style.contentVisibility ?? "") ||
     /transform|perspective|filter/.test(style.willChange);
   /**
    * 祖先の overflow: hidden か clip、または contain: paint に切り取られずに残る部分。1px 以下しか残らなければ null。
@@ -1124,7 +1139,8 @@ function collectStatic(minTarget: number): StaticReport {
    * https://www.w3.org/TR/css-contain-2/#paint-containment
    */
   const paintContains = (style: CSSStyleDeclaration): boolean =>
-    /\b(paint|strict|content)\b/.test(style.contain) &&
+    // content-visibility の auto と hidden も、paint containment をかける (CSS Containment の content-visibility)。計算値の contain には現れない。
+    (/\b(paint|strict|content)\b/.test(style.contain) || /^(auto|hidden)$/.test(style.contentVisibility ?? "")) &&
     !/^(inline|contents|none|ruby|ruby-base|ruby-text|ruby-base-container|ruby-text-container)$|^table-(row|row-group|header-group|footer-group|column|column-group)$/.test(style.display);
   const rootOverflowVisible = (() => {
     const root = getComputedStyle(document.documentElement);
@@ -1605,8 +1621,9 @@ function collectStatic(minTarget: number): StaticReport {
     const content = vertical
       ? html.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom)
       : html.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
-    // 和文は全角 1 文字が 1em、欧文は 1 文字がおよそ 0.5em として見積もる。
-    const cjk = (text.match(/[぀-ヿ㐀-鿿＀-￯]/g) ?? []).length / text.length > 0.3;
+    // 和文と韓国語は全角 1 文字が 1em、欧文は 1 文字がおよそ 0.5em として見積もる。
+    // 1.4.8 の目安の 40 文字は、CJK (中国語、日本語、韓国語) に当てる。ハングルの音節と字母も数える。
+    const cjk = (text.match(/[぀-ヿ㐀-鿿＀-￯\u1100-\u11FF\u3130-\u318F\uAC00-\uD7AF]/g) ?? []).length / text.length > 0.3;
     const capacity = content / (cjk ? fontSize : fontSize * 0.5);
     // 1 行しかない文章では、行の高さも行の長さも読みやすさに影響しない。両端揃えも、1 行だけの行は伸ばさない。
     if (lines < 2) continue;
@@ -1660,25 +1677,30 @@ function collectStatic(minTarget: number): StaticReport {
   // iframe の中にフォームがあっても、この文書の query には現れない。フォームの基準を該当なしにしない。
   const hasFrame = anyIn("iframe, frame");
 
+  // 語の一部に当たりやすい短い手がかりだけを絞る。tel は語として見る (hotel には当てない)。card は discard と cardinal に、
+  // name は filename、hostname のような、人の名前ではない語に当てない (fileName、file_name のように区切っても当てない)。useremail、creditcard、fname のような続け書きは数える。
   const PURPOSES: [RegExp, string][] = [
     [/e-?mail|メール/i, "email"],
-    [/tel|phone|電話/i, "tel"],
+    [/(^|[^a-z])tel([^a-z]|$)|phone|電話/i, "tel"],
     [/zip|postal|郵便/i, "postal-code"],
     [/addr|住所/i, "street-address"],
     [/birth|bday|生年月日|誕生/i, "bday"],
     [/user-?name|login|ユーザー名/i, "username"],
     [/passw|パスワード/i, "current-password / new-password"],
-    [/card|カード番号/i, "cc-number"],
-    [/name|氏名|名前/i, "name"],
+    [/(?<!dis)card(?!inal)|cc-?num|カード番号/i, "cc-number"],
+    [/(?<!(?:file|host|path|domain|class|tag|type|key|font|re)[\s_-]?)name|氏名|名前/i, "name"],
   ];
+  /** camelCase の境目に空白を入れる。userTel を user Tel として、語の区切りで見るため。 */
+  const words = (value: string): string => value.replace(/([a-z])([A-Z])/g, "$1 $2");
   const fields = Array.from(document.querySelectorAll<HTMLInputElement>("input, select, textarea")).filter(
     (el) => !["hidden", "submit", "button", "reset", "image", "file", "checkbox", "radio", "range", "color", "search"].includes(el.type),
   );
   const missingAutocomplete: (ElementInfo & { hint: string })[] = [];
   for (const field of fields) {
-    if (field.getAttribute("autocomplete")?.trim() || field.disabled) continue;
+    // 見えない欄は、利用者が入力しない。type="hidden" と同じく、autocomplete を求めない。
+    if (field.getAttribute("autocomplete")?.trim() || field.disabled || !kikori.isVisible(field)) continue;
     const label = field.labels?.[0]?.innerText ?? field.getAttribute("aria-label") ?? "";
-    const clue = [field.type, field.name, field.id, field.getAttribute("placeholder") ?? "", label].join(" ");
+    const clue = words([field.type, field.name, field.id, field.getAttribute("placeholder") ?? "", label].join(" "));
     const purpose = PURPOSES.find(([pattern]) => pattern.test(clue));
     if (purpose) missingAutocomplete.push({ ...kikori.describe(field), text: label.trim().slice(0, 80), hint: purpose[1] });
   }
@@ -1912,6 +1934,7 @@ function collectStatic(minTarget: number): StaticReport {
   }
   const hasInputFields = inputFields.length > 0;
   const hasNativeFields = document.querySelector("input:not([type='hidden']), select, textarea, [contenteditable]") !== null;
+  const hasVisibleNativeFields = Array.from(document.querySelectorAll("input:not([type='hidden']), select, textarea, [contenteditable]")).some((el) => kikori.isVisible(el));
   // role で作った欄 (role="textbox" など) も、入力を受け付ける部品として数える。
   const hasFormControls = hasNativeFields || hasInputFields;
 
@@ -1926,7 +1949,7 @@ function collectStatic(minTarget: number): StaticReport {
   const hasMediaElements = anyIn("video, audio");
   const hasJapanese = Array.from(document.querySelectorAll<HTMLElement>("[lang]")).some((el) => /^ja\b/i.test(el.lang) && (el.innerText ?? "").trim() !== "");
 
-  return { smallTargets, crowdedTargets, textBlocks, autoplay, hasMedia, hasTopLevelMedia, hasFrame, hasFormControls, hasNativeFields, hasInputFields, hasSubmittableForms, hasMediaElements, hasScripts: pageHasScripts, hasJapanese, missingAutocomplete, mismatchedAutocomplete, placeholderOnly, placeholderUnexamined };
+  return { smallTargets, crowdedTargets, textBlocks, autoplay, hasMedia, hasTopLevelMedia, hasFrame, hasFormControls, hasNativeFields, hasVisibleNativeFields, hasInputFields, hasSubmittableForms, hasMediaElements, hasScripts: pageHasScripts, hasJapanese, missingAutocomplete, mismatchedAutocomplete, placeholderOnly, placeholderUnexamined };
 }
 
 /**

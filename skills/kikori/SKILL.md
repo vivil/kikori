@@ -10,13 +10,14 @@ kikori is an MCP server that audits WCAG success criteria in a real browser. It 
 ## Before you start
 
 - The tools are named `audit_page`, `audit_site`, `collect_evidence`, `capture_screenshot` and `check_*`. If you got this skill from the kikori server, they come from that same server. If you have the skill but not the tools, tell the user to register the server, for example with `claude mcp add kikori -- npx -y kikori`.
-- Some tools exist only when the server was started with an option: `check_states` with `--states`, and the experimental checks with `--experimental`. Do not ask for a tool you were not given. If the user wants what it covers, tell them which option to start the server with.
+- Some tools exist only when the server was started with an option: `check_states` with `--states`, and the experimental checks with `--experimental`, among them `list_site_urls` and `audit_urls` with `--experimental site-scope`. Do not ask for a tool you were not given. If the user wants what it covers, tell them which option to start the server with.
 - The first check may take up to a minute, because kikori downloads its browser once. If a tool reports that the browser is not installed or could not be downloaded, tell the user to run `npx kikori install`.
-- By default kikori opens only `localhost`, `*.localhost`, `127.0.0.1` and `[::1]`. If a tool reports that a host is not allowed, do not try to work around it. Tell the user which host to add with `--allow-host` when starting the server.
+- By default kikori opens only `localhost`, `*.localhost`, `127.0.0.1` and `[::1]`. If a tool reports that a host is not allowed, do not try to work around it. Tell the user which host to allow with `--allow-host` when starting the server. Giving `--allow-host` replaces the default list, so they have to list `localhost` too if they still audit a dev server.
+- Iframes load nothing by default, and their content is not checked. If `notes` say that iframes were blocked and the user wants them loaded, tell the user to start the server with `--allow-frame-host`, for example `--allow-frame-host self` for iframes on the same host. Loading them does not bring the elements inside them into the axe and focus checks, so say so when you report.
 
 ## Workflow
 
-1. Run `audit_page` on the page, or `audit_site` when several pages are involved. The default target is WCAG 2.2 Level AA; pass `level` or `wcag` only if the user asked for another level or for WCAG 2.1.
+1. Run `audit_page` on the page, or `audit_site` when several pages are involved. To audit a set of URLs that the user chooses, with `site-scope` turned on, run `list_site_urls`, show the candidates to the user, and pass only the URLs they chose to `audit_urls`. The default target is WCAG 2.2 Level AA; pass `level` or `wcag` only if the user asked for another level or for WCAG 2.1.
 2. Read `criteria`. Each success criterion has a status:
    - `fail`: a failure was found. Fix it.
    - `review`: look at the findings and decide.
@@ -26,7 +27,7 @@ kikori is an MCP server that audits WCAG success criteria in a real browser. It 
    - `inapplicable`: kikori presumes the page has no relevant content, for example no video for the media criteria.
    - `not_checked`: kikori has no way to check it, so a person has to. Report these to the user.
 3. For `needs_judgment` and `review`, run `collect_evidence`. For each item, read `question`, `failWhen` and `unsureWhen`, then look at `evidence` and the screenshot. Use `capture_screenshot` to zoom in when the overview lacks detail.
-4. Run the audit again with your decisions in `judgments`, each as `{ id, verdict, reason, evidenceIds }`. `verdict` is `pass`, `fail`, `inapplicable` or `unsure`. `evidenceIds` lists the `evidenceId` values of the material you relied on, copied from `collect_evidence`.
+4. Run the audit again with your decisions in `judgments`, each as `{ id, verdict, reason, evidenceIds }`. For `audit_urls`, add `url` to each judgment, naming the page it applies to. `verdict` is `pass`, `fail`, `inapplicable` or `unsure`. `evidenceIds` lists the `evidenceId` values of the material you relied on, copied from `collect_evidence`.
 5. Fix the failures in the source code, then run the relevant `check_*` tool, or the audit, again to confirm.
 
 ## Rules for judging

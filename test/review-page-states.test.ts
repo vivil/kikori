@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
@@ -12,6 +11,7 @@ import { judgeMedia, probeMedia, type MediaInfo } from "../packages/core/src/web
 import { allowingErrorPages, CheckTimeoutError, ErrorPageError, NotHtmlPageError, withPage } from "../packages/core/src/web/page.js";
 import { getWebSettings, setWebSettings } from "../packages/core/src/web/settings.js";
 import type { StatesReport } from "../packages/core/src/web/states.js";
+import { acceptWebSocket } from "./helpers/websocket.js";
 
 const fixtureUrl = (name: string): string => new URL(`../../test/fixtures/${name}`, import.meta.url).href;
 const fixture = (name: string): Buffer => readFileSync(new URL(`../../test/fixtures/${name}`, import.meta.url));
@@ -22,6 +22,8 @@ let server: Server;
 let base: string;
 /** WebSocket でサーバーに届いた文字のメッセージ */
 const socketMessages: string[] = [];
+/** 受け入れた WebSocket の数。ページの WebSocket がつながったことを確かめる。 */
+let upgrades = 0;
 
 before(async () => {
   const files: Record<string, [type: string, body: Buffer]> = {
@@ -38,22 +40,11 @@ before(async () => {
     if (found) return void res.writeHead(200, { "content-type": found[0] }).end(found[1]);
     res.writeHead(404, { "content-type": "text/html; charset=utf-8" }).end(fixture("rv-page-missing.html"));
   });
-  // WebSocket の最小限のサーバー。ページから届いた文字のメッセージを記録する。
+  // WebSocket の受け手。ページから届いた文字のメッセージを記録する。
   server.on("upgrade", (req, socket) => {
-    const accept = createHash("sha1").update(`${req.headers["sec-websocket-key"]}258EAFA5-E914-47DA-95CA-C5AB0DC85B11`).digest("base64");
-    socket.write(`HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ${accept}\r\n\r\n`);
-    socket.on("data", (data: Buffer) => {
-      for (let at = 0; at + 6 <= data.length; ) {
-        const opcode = data[at]! & 0x0f;
-        const length = data[at + 1]! & 0x7f;
-        if (length >= 126) break;
-        const mask = data.subarray(at + 2, at + 6);
-        const payload = Buffer.from(data.subarray(at + 6, at + 6 + length).map((byte, index) => byte ^ mask[index % 4]!));
-        if (opcode === 1) socketMessages.push(payload.toString("utf8"));
-        at += 6 + length;
-      }
-    });
-    socket.on("error", () => undefined);
+    if (req.url !== "/socket") return void socket.destroy();
+    upgrades++;
+    acceptWebSocket(String(req.headers["sec-websocket-key"]), socket, (text) => socketMessages.push(text));
   });
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
@@ -98,11 +89,16 @@ test("操作のあと: ネイティブのチェックボックスの切り替え
 
 test("操作のあと: 押す前に WebSocket を閉じ、押した操作がサーバーへ知らせを送らない", async () => {
   socketMessages.length = 0;
+  upgrades = 0;
   const result = await checkStates({ url: `${base}/live` });
   const data = result.data as StatesData;
   const opened = data.states.find((state) => state.selector.includes("#open"));
   assert.ok(opened, "#open を押していない");
   assert.equal(opened.outcome, "opened");
+  // 知らせは Node を通して届くので、少し待ってから確かめる。
+  await new Promise((resolve) => setTimeout(resolve, 300));
+  // ページの WebSocket はつながっていた。つながっていなければ、下の「何も届かない」は何も確かめていない。
+  assert.ok(upgrades > 0, "ページの WebSocket がつながっていない");
   assert.deepEqual(socketMessages, []);
 });
 

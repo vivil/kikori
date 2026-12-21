@@ -38,9 +38,9 @@ export interface WebSettings {
 
 /**
  * 実験的な機能の名前。
- * - media: 動画と音声の字幕、音声解説、代替の判断材料 (1.2.1、1.2.2、1.2.3、1.2.5、1.4.2)
- * - form-errors: フォームを誤った内容で送信して、エラーの示し方を調べる (3.3.1、3.3.3、3.3.4、4.1.3)
- * - time-limits: 時計を進めて、スクリプトによる時間制限を探す (2.2.1)
+ * - media: 動画と音声の字幕、音声解説、代替の判断材料 (1.2.1、1.2.2、1.2.3、1.2.5、1.2.8、1.4.2)。生配信らしいメディアも要確認にする (1.2.4、1.2.9)
+ * - form-errors: フォームを誤った内容で送信して、エラーの示し方を調べる (3.3.1、3.3.3、3.3.4、3.3.6、4.1.3)
+ * - time-limits: 時計を進めて、スクリプトによる時間制限を探す (2.2.1、2.2.3)
  * - flashes: 既定の検査になったので、指定しても何も変わらない。以前の設定がエラーにならないよう、名前だけ受け付ける
  * - interaction-motion: スクロールとホバーで始まる動きが、動きを減らす設定で止まるかを調べる (2.3.3)
  * - ja-reading: 日本語の文章で、スクリーンリーダーが誤って読みそうな箇所を探す (1.3.2、3.1.6)
@@ -79,13 +79,6 @@ export function enableOption(name: Experimental): string {
 }
 
 /**
- * --experimental で指定された名前のうち、専用のオプションに移ったものについての知らせ。
- * ほかの起動時の文面と同じく、--lang の言語で書く。
- * 標準エラーは MCP クライアントの AI からは見えないことが多いので、同じ文をツールの応答にも添える。
- * AI が利用者に設定の変え方を伝えられるよう、何をどう書き換えるかまで書く。
- * 作業の途中で割り込まないよう、利用者の依頼に答え終えたところで伝えるよう頼む。
- */
-/**
  * ログイン済みの状態を読み込んだまま trace を残す設定への知らせ。
  * Playwright の trace は、通信の記録を持つ。ログイン済みの状態で検査すると、Cookie や Authorization のヘッダーが trace に入る。
  * 起動は止めない。trace を人に渡す前に気づけるように、起動時と、ツールの結果の最後で伝える。
@@ -105,6 +98,13 @@ export function traceCredentialNotices(settings: Pick<WebSettings, "storageState
   ];
 }
 
+/**
+ * --experimental で指定された名前のうち、専用のオプションに移ったものについての知らせ。
+ * ほかの起動時の文面と同じく、--lang の言語で書く。
+ * 標準エラーは MCP クライアントの AI からは見えないことが多いので、同じ文をツールの応答にも添える。
+ * AI が利用者に設定の変え方を伝えられるよう、何をどう書き換えるかまで書く。
+ * 作業の途中で割り込まないよう、利用者の依頼に答え終えたところで伝えるよう頼む。
+ */
 export function promotedNotices(names: string[], lang: "ja" | "en"): string[] {
   return names
     .filter((name) => name in PROMOTED)
@@ -306,7 +306,6 @@ function matchesAny(url: URL, patterns: string[]): boolean {
 
 interface StoredCookie {
   domain?: string;
-  secure?: boolean;
 }
 
 export interface StorageState {

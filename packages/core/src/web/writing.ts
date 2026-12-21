@@ -241,7 +241,10 @@ function collectWriting(): WritingReport {
       if (!el.matches(HEADING) || !shown(el)) continue;
       if (sections.length > MAX_SECTIONS) overflow = true;
       else {
-        sections.push({ heading: { level: el.getAttribute("aria-level") ?? (/^H[1-6]$/.test(el.tagName) ? el.tagName.slice(1) : "2"), text: clip((el as HTMLElement).innerText, 80), selector: kikori.selector(el) }, runs: [] });
+        // 水準は、正の整数の aria-level、なければ h1 から h6 の数字、どちらもなければ 2 (WAI-ARIA 1.2 の heading)。
+        const ariaLevel = el.getAttribute("aria-level") ?? "";
+        const level = /^\s*[1-9]\d*\s*$/.test(ariaLevel) ? String(Number(ariaLevel)) : /^H[1-6]$/.test(el.tagName) ? el.tagName.slice(1) : "2";
+        sections.push({ heading: { level, text: clip((el as HTMLElement).innerText, 80), selector: kikori.selector(el) }, runs: [] });
       }
       continue;
     }

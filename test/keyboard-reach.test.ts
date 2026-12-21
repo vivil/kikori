@@ -21,7 +21,7 @@ test("2.1.1: ポインタ専用の処理しか持たない部品を、キーボ�
 });
 
 test("2.1.1: 操作する部品だと分からない要素と、タッチだけを受ける要素は、不適合にせず確認に回す (F54)", async () => {
-  const result = await checkKeyboardFocus({ url: fixture("pointer-only-good.html") });
+  const result = await checkKeyboardFocus({ url: fixture("pointer-only-mixed.html") });
   const found = result.findings.filter((f) => f.sc.id === "2.1.1" && f.details?.technique === "F54");
   const by = Object.fromEntries(found.map((f) => [f.selector, f]));
   // スワイプを受ける領域。同じ操作ができるボタンが別にある。

@@ -295,6 +295,8 @@ export function installHelpers(): void {
     style.filter !== "none" ||
     (style.backdropFilter ?? "none") !== "none" ||
     /paint|layout|strict|content/.test(style.contain) ||
+    // content-visibility の auto と hidden は、layout containment もかける。計算値の contain には現れない。
+    /^(auto|hidden)$/.test(style.contentVisibility ?? "") ||
     /transform|perspective|filter/.test(style.willChange);
 
   /**
@@ -324,8 +326,14 @@ export function installHelpers(): void {
       position = style.position;
       if (style.display === "inline") continue;
       const box = cur.getBoundingClientRect();
-      // 視覚的に隠すための 1px の箱 (sr-only など) は対象外にする。
-      if (box.width <= 1 || box.height <= 1) return false;
+      // 視覚的に隠すための 1px の箱 (sr-only など) は対象外にする。そうした箱は、自分で中身を切り取る (overflow か clip か clip-path)。
+      // 切り取らない 1px 以下の箱 (高さ 0 の囲みなど) は、中身がはみ出して見えているので、止まらずに外側の祖先を見る。
+      if ((box.width <= 1 || box.height <= 1) && (isClipping(style.overflowX) || isClipping(style.overflowY) || style.clipPath !== "none" || (style.clip !== "" && style.clip !== "auto"))) return false;
+      if (box.width <= 1 || box.height <= 1) {
+        if (isScrolling(style.overflowX)) checkX = false;
+        if (isScrolling(style.overflowY)) checkY = false;
+        continue;
+      }
       if (checkX) {
         if (isClipping(style.overflowX) && (rect.right > box.right + 1 || rect.left < box.left - 1)) return true;
         if (isScrolling(style.overflowX)) checkX = false;

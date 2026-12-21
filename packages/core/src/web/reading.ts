@@ -13,7 +13,7 @@ import type { JaReading } from "./jaReadings.js";
 
 /**
  * - spaced-characters: 1 文字ずつ、空白で区切って並べている
- * - broken-by-line-breaks: 1 文字ずつ、改行で区切って並べている。または、カタカナの語の途中で改行している
+ * - broken-by-line-breaks: 1 文字ずつ、改行で区切って並べている。または、カタカナとカタカナの間で改行している (語の途中かもしれない)
  * - half-width-katakana: 半角カタカナ
  * - machine-dependent: 丸数字、組文字、ローマ数字などの文字
  * - symbol-as-word: 見出しやリンクやボタンの名前の中で、記号を言葉の代わりに使っている
@@ -29,6 +29,8 @@ export interface ReadingNote {
   text: string;
   /** 見出し、リンク、ボタンの名前の中か、本文の中か */
   where: "heading" | "link" | "button" | "body";
+  /** broken-by-line-breaks のうち、カタカナとカタカナの間の改行。1 つの語の途中か、別々の語の境目かは、機械では決められない */
+  betweenKatakana?: true;
 }
 
 export interface ReadingCandidate {
@@ -108,11 +110,16 @@ export function judgeReading(report: ReadingReport): ReadingVerdict {
         sc: criterion("1.3.2"),
         severity: "review",
         selector: note.selector,
-        message: tr(
-          `「${note.text}」は、語の途中で改行されています。スクリーンリーダーは、改行のところで語を区切って読むことがあります。改行は CSS で行ってください。`,
-          `"${note.text}" has a line break inside a word. A screen reader may split the word at the break. Break lines with CSS instead.`,
-        ),
-        details: { kind: note.kind, text: note.text },
+        message: note.betweenKatakana
+          ? tr(
+              `「${note.text}」は、カタカナとカタカナの間で改行されています。1 つの語の途中で改行しているなら、スクリーンリーダーは、改行のところで語を区切って読むことがあります。その場合は、改行を CSS で行ってください。住所や社名のように、別々の語を行ごとに並べているだけなら、問題ありません。`,
+              `"${note.text}" has a line break between two katakana characters. If the break is inside one word, a screen reader may split the word there; then break lines with CSS instead. If separate words, as in an address or a company name, are only placed on separate lines, this is fine.`,
+            )
+          : tr(
+              `「${note.text}」は、語の途中で改行されています。スクリーンリーダーは、改行のところで語を区切って読むことがあります。改行は CSS で行ってください。`,
+              `"${note.text}" has a line break inside a word. A screen reader may split the word at the break. Break lines with CSS instead.`,
+            ),
+        details: { kind: note.kind, text: note.text, ...(note.betweenKatakana ? { betweenKatakana: true } : {}) },
       });
     }
   }
@@ -228,7 +235,7 @@ function collectReading({ words, maxNotes, maxReviews, maxPerKind, maxCandidates
   // 1.3.2 の要確認にあたる種類は、ほかの種類と別の枠で数える。ほかの種類が先に多く並ぶページでも、要確認を落とさない。
   let reviews = 0;
   let memos = 0;
-  const add = (kind: ReadingKind, el: Element, text: string): void => {
+  const add = (kind: ReadingKind, el: Element, text: string, extra: { betweenKatakana?: true } = {}): void => {
     const key = `${kind} ${text}`;
     if (seen.has(key)) return;
     seen.add(key);
@@ -246,7 +253,7 @@ function collectReading({ words, maxNotes, maxReviews, maxPerKind, maxCandidates
       }
       memos++;
     }
-    notes.push({ kind, selector: kikori.selector(el), text: clean(text), where: whereOf(el) });
+    notes.push({ kind, selector: kikori.selector(el), text: clean(text), where: whereOf(el), ...extra });
   };
 
   // 文字を直接持つ要素を、文章の単位として調べる。ルビの中と、読み上げられない部分は外す。
@@ -312,7 +319,8 @@ function collectReading({ words, maxNotes, maxReviews, maxPerKind, maxCandidates
       else {
         for (let i = 0; i + 1 < parts.length; i++) {
           if (/[\p{sc=Katakana}ー]$/u.test(parts[i]!) && /^[\p{sc=Katakana}ー]/u.test(parts[i + 1]!)) {
-            add("broken-by-line-breaks", el, `${parts[i]!.slice(-8)} / ${parts[i + 1]!.slice(0, 8)}`);
+            // 住所や社名のように、別々のカタカナの語を行ごとに並べただけのこともある。語の途中かは決めずに、そのことを書き添える。
+            add("broken-by-line-breaks", el, `${parts[i]!.slice(-8)} / ${parts[i + 1]!.slice(0, 8)}`, { betweenKatakana: true });
             break;
           }
         }

@@ -56,6 +56,16 @@ export interface PageOptions {
  */
 export const DEFAULT_DEADLINE_MS = 10 * 60_000;
 
+/** 時間の長さを、分か秒で書く。1 分に満たない長さは秒で書く。 */
+export function lengthOf(ms: number): { ja: string; en: string } {
+  if (ms >= 60_000) {
+    const minutes = Math.round(ms / 60_000);
+    return { ja: `${minutes} 分`, en: `${minutes} min` };
+  }
+  const seconds = Math.max(1, Math.round(ms / 1000));
+  return { ja: `${seconds} 秒`, en: `${seconds} s` };
+}
+
 /** 時間の上限を使い切ったあとで、ブラウザを閉じ終えるのを待つ長さ (ミリ秒)。閉じる処理が返らなくても、これより長くは待たない。 */
 const CLOSE_GRACE_MS = 5_000;
 
@@ -752,7 +762,9 @@ function holdInPage({ binding, token }: { binding: string; token: string }): voi
     const entry =
       navigation.entries()[(navigation.currentEntry?.index ?? 0) + delta];
     if (entry?.sameDocument) return false;
-    tell(cause(), entry?.url ?? "about:blank", "GET", true);
+    // 戻る先の履歴が見えない (別のオリジンの履歴や、開いたときより前の履歴) ときは、行き先は分からない。
+    // about:blank と書くと、空のページへ移ろうとしたように読めるので、呼び出しそのものを書く。
+    tell(cause(), entry?.url ?? (delta === -1 ? "history.back()" : `history.go(${delta})`), "GET", true);
     return true;
   };
   History.prototype.go = function (this: History, delta?: number): void {
@@ -1840,9 +1852,19 @@ async function openAndRun<T>(
       addNote(result, errorPageNote(auditedStatus));
     }
     if (options.holdMoves === "note" && held && held.attempts.length > 0) {
-      const to = [...new Set(held.attempts.map((attempt) => attempt.url))]
-        .slice(0, 3)
-        .join(tr("、", ", "));
+      // 行き先は先頭の 3 件だけを書く。残りがあれば、その数と総数も書き、黙って切らない。
+      const destinations = [
+        ...new Set(held.attempts.map((attempt) => attempt.url)),
+      ];
+      const shown = destinations.slice(0, 3).join(tr("、", ", "));
+      const rest = destinations.length - 3;
+      const to =
+        rest > 0
+          ? tr(
+              `${shown} ほか ${rest} 件、全 ${destinations.length} 件`,
+              `${shown} and ${rest} more, ${destinations.length} in all`,
+            )
+          : shown;
       addNote(
         result,
         tr(

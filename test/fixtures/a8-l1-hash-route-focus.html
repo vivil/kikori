@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Hash routes</title>
+</head>
+<body>
+<main>
+  <h1 id="view">Home</h1>
+  <p><a href="#/home">Home</a></p>
+  <p><a id="section" href="#details">Details on this page</a></p>
+  <p><a id="settings" href="#/settings">Settings</a></p>
+  <p id="details">Details.</p>
+</main>
+<script>
+  // フォーカスしただけで、ハッシュのルートを変えて画面を入れ替える。
+  document.getElementById("settings").addEventListener("focus", () => {
+    location.hash = "#/settings";
+    document.getElementById("view").textContent = "Settings";
+  });
+  // ページ内の位置を指すだけのフラグメントの変化。状況の変化ではない。
+  document.getElementById("section").addEventListener("focus", () => {
+    history.replaceState(null, "", "#details");
+  });
+</script>
+</body>
+</html>

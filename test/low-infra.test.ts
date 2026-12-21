@@ -90,13 +90,21 @@ test("4: ページのスクリプトは、kikori の知らせの関数を呼ん�
     const hold = await holdNavigations(page);
     // ページのスクリプトとして、kikori の関数を探して呼ぶ。
     const calls = await page.evaluate(() => (window as unknown as { lo4Spoof(): number }).lo4Spoof());
-    await page.waitForTimeout(300);
-    return { calls, attempts: hold.attempts.map((attempt) => attempt.url) };
+    // 知らせの関数は window から消してある。ページのスクリプトは、名前を数え上げても見つけられない。
+    // (同じ形の名前で、関数でない記録の置き場 SENSORS_KEY もあるので、関数だけを数える。)
+    const exposed = await page.evaluate(() => Object.getOwnPropertyNames(window).filter((name) => /^_[0-9a-f]{24}$/.test(name) && typeof (window as unknown as Record<string, unknown>)[name] === "function"));
+    // 決まった時間を待つ代わりに、本物の移動を 1 つ起こし、それが記録されるまで待つ。
+    // 知らせは届いた順に処理されるので、本物が記録されたときには、先に呼んだ偽の知らせも処理を終えている。
+    await page.evaluate(() => void (location.href = "https://real.example/"));
+    const deadline = Date.now() + 5_000;
+    while (!hold.attempts.some((attempt) => attempt.url === "https://real.example/") && Date.now() < deadline) await page.waitForTimeout(20);
+    return { calls, exposed, attempts: hold.attempts.map((attempt) => attempt.url) };
   });
   // 偽装は試みられた (Playwright の仕組みからは、関数の名前を見つけられる)。
   assert.ok(outcome.calls >= 1, `spoof calls: ${outcome.calls}`);
-  // それでも、偽の移動は記録されない。
-  assert.deepEqual(outcome.attempts, []);
+  assert.deepEqual(outcome.exposed, []);
+  // 本物の移動だけが記録され、偽の移動は記録されない。
+  assert.deepEqual(outcome.attempts, ["https://real.example/"]);
 });
 
 /** 実験的な検査を有効にして起動し、ツールの一覧を返す。 */
@@ -137,14 +145,15 @@ test("5: audit_urls の入力は 20 件まで。文字列の入力には長さ�
     if (tool === "audit_urls") assert.equal(typeof judgment.url!.maxLength, "number");
   }
   // 21 件の別々の URL は、1 件も検査せずに断る (黙って 20 件で切らない)。
-  await assert.rejects(auditUrls({ urls: Array.from({ length: 21 }, (_, i) => `${first}/lo4-page-${i}.html`) }), /20/);
+  await assert.rejects(auditUrls({ urls: Array.from({ length: 21 }, (_, i) => `${first}/lo4-page-${i}.html`) }), /20 URL までです \(21 件が渡されました\)/);
 });
 
 test("6: ページを操作する検査は readOnlyHint を false、destructiveHint を false にし、読み込んで調べるだけの検査は readOnlyHint を true のまま", async () => {
   const tools = await listTools();
   const hints = Object.fromEntries(tools.map((tool) => [tool.name, tool.annotations ?? {}]));
-  const operating = ["check_keyboard_focus", "check_interaction", "check_form_errors", "check_states", "check_extra_reviews", "collect_evidence", "audit_page", "audit_site", "audit_urls"];
-  const reading = ["check_reflow", "check_text_spacing", "check_axe", "check_link_purpose", "check_presentation", "check_time_limits", "check_ja_reading", "capture_screenshot", "list_site_urls"];
+  // check_time_limits は時計を進めて、ページのタイマーの処理を動かす。その処理が通信しうるので、ページを操作するツールに数える。
+  const operating = ["check_keyboard_focus", "check_interaction", "check_form_errors", "check_time_limits", "check_states", "check_extra_reviews", "collect_evidence", "audit_page", "audit_site", "audit_urls"];
+  const reading = ["check_reflow", "check_text_spacing", "check_axe", "check_link_purpose", "check_presentation", "check_ja_reading", "capture_screenshot", "list_site_urls"];
   assert.deepEqual([...operating, ...reading].sort(), Object.keys(hints).sort());
   for (const name of operating) {
     assert.equal(hints[name]!.readOnlyHint, false, name);
@@ -182,8 +191,8 @@ test("8: list_site_urls は、起点のページを開けなかった理由を�
   setWebSettings({ ...original, allowedHosts: [...LOOPBACK_HOSTS] });
   await assert.rejects(listSiteUrls({ url: `${first}/lo4-missing.html`, sources: ["links"] }), (error: Error) => {
     assert.match(error.message, /lo4-missing\.html/);
-    // 理由 (HTTP 404 で返ってきたこと) が入る。
-    assert.match(error.message, /404/);
+    // 理由 (HTTP 404 で返ってきたこと) が入る。数字だけでは、URL のポートの番号にも当たるので、文言ごと確かめる。
+    assert.match(error.message, /HTTP 404/);
     return true;
   });
 });
@@ -202,6 +211,9 @@ test("9: 存在しない --file-root は、起動の時点で止める", () => {
   assert.equal(byEnv.status, 2);
   // ファイルは、ディレクトリではないので止める。
   assert.equal(run(["--file-root", fixturePath("lo4-plain.html")]).status, 2);
-  // file: を受け付けないときは、確かめない。
-  assert.notEqual(run(["--file-root", missing, "--no-file"]).status, 2);
+  // file: を受け付けないときは、確かめない。サーバーは起動し、標準入力が閉じると正常に終わる。
+  // (2 でないことだけを見ると、起動の失敗 (1) や、終わらずに打ち切られた場合 (null) でも通ってしまう。)
+  const noFile = run(["--file-root", missing, "--no-file"]);
+  assert.equal(noFile.status, 0, noFile.stderr);
+  assert.doesNotMatch(noFile.stderr, /--file-root/);
 });

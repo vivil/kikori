@@ -44,9 +44,32 @@ const MAX_TAG_LENGTH = 2048;
 /** 一覧ファイルの応答が届ききるのを待つ時間の上限 (ミリ秒)。終わらない応答に、検査を止めさせない。 */
 const MANIFEST_DEADLINE_MS = 3000;
 
+/**
+ * HLS の属性の並び (RFC 8216 4.2) を、前から 1 回たどって読む。名前=値をコンマで区切り、値は引用符で囲むことがある。
+ * 正規表現で名前を探すと、= のない長い行で、位置ごとに行の終わりまで読み直すことになり、時間が行の長さの 2 乗に伸びる。
+ */
 const attributes = (line: string): Record<string, string> => {
   const found: Record<string, string> = {};
-  for (const match of line.matchAll(/([A-Z0-9-]+)=("([^"]*)"|[^,]*)/g)) found[match[1]!] = match[3] ?? match[2]!;
+  let at = 0;
+  while (at < line.length) {
+    const equals = line.indexOf("=", at);
+    if (equals < 0) break;
+    const name = line.slice(at, equals).trim();
+    let value: string;
+    let next: number;
+    if (line[equals + 1] === '"') {
+      const quote = line.indexOf('"', equals + 2);
+      value = line.slice(equals + 2, quote < 0 ? line.length : quote);
+      const comma = quote < 0 ? -1 : line.indexOf(",", quote + 1);
+      next = comma < 0 ? line.length : comma + 1;
+    } else {
+      const comma = line.indexOf(",", equals + 1);
+      value = line.slice(equals + 1, comma < 0 ? line.length : comma);
+      next = comma < 0 ? line.length : comma + 1;
+    }
+    if (/^[A-Z0-9-]+$/.test(name)) found[name] = value;
+    at = next;
+  }
   return found;
 };
 
@@ -89,13 +112,18 @@ export function parseHls(text: string): Pick<StreamManifest, "tracks" | "audioTr
 
 /** DASH の一覧ファイル (.mpd) を読む。 */
 export function parseDash(text: string): Pick<StreamManifest, "tracks" | "audioTracks" | "live"> | null {
-  if (!/<MPD[\s>]/.test(text)) return null;
+  // 名前空間の接頭辞が付いた要素 (<mpd:MPD>) も読む。
+  if (!/<(?:[A-Za-z_][\w.-]*:)?MPD[\s>]/.test(text)) return null;
   const tracks: StreamTrack[] = [];
   let audio = 0;
   let live = false;
   // タグを前から順に 1 つずつ切り出す。属性は、長さを限った 1 つのタグの中だけで探す。
   // 全体や、開始から終了までの中身に正規表現をかけると、壊れた入力で処理が極端に遅くなる。
-  const attributeOf = (tag: string, name: string): string | null => new RegExp(`\\s${name}="([^"]*)"`).exec(tag)?.[1] ?? null;
+  // 属性の値は、二重引用符でも一重引用符でも囲める。= の前後には空白を置ける (XML 1.0)。
+  const attributeOf = (tag: string, name: string): string | null => {
+    const found = new RegExp(`\\s${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)')`).exec(tag);
+    return found ? (found[1] ?? found[2] ?? null) : null;
+  };
   interface Open {
     contentType: string;
     mimeType: string;
@@ -127,7 +155,8 @@ export function parseDash(text: string): Pick<StreamManifest, "tracks" | "audioT
     // 極端に長いタグは、読まずに飛ばす。
     if (end - start > MAX_TAG_LENGTH) continue;
     const tag = text.slice(start + 1, end);
-    const name = /^\/?[A-Za-z:]+/.exec(tag)?.[0] ?? "";
+    // 要素の名前は、名前空間の接頭辞 (mpd: など) を除いて比べる。
+    const name = (/^\/?[A-Za-z_][\w.:-]*/.exec(tag)?.[0] ?? "").replace(/^(\/?)[A-Za-z_][\w.-]*:/, "$1");
     // MPD の type は static か dynamic。dynamic は、配信が続いていて一覧が更新されることを示す (ISO/IEC 23009-1)。
     if (name === "MPD") {
       live = attributeOf(tag, "type") === "dynamic";

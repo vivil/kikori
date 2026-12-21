@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
 import { createSocket, type Socket as UdpSocket } from "node:dgram";
 import { readFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
@@ -10,12 +9,14 @@ import { checkExtraReviews } from "../packages/core/src/web/checks/extraReviews.
 import { checkInteraction } from "../packages/core/src/web/checks/interaction.js";
 import { findInteractionMotion } from "../packages/core/src/web/interaction-motion.js";
 import { freezeNetwork, withPage } from "../packages/core/src/web/page.js";
-import { getWebSettings, LOOPBACK_HOSTS, setWebSettings } from "../packages/core/src/web/settings.js";
+import { getWebSettings, setWebSettings } from "../packages/core/src/web/settings.js";
 import { probeTimeLimits } from "../packages/core/src/web/timing.js";
 import { LAUNCH_ARGS } from "../src/desktop.js";
+import { acceptWebSocket } from "./helpers/websocket.js";
 
 // --allow-host の制限と通信の凍結は、Playwright の route を通らない要求にも効く。
-// 127.0.0.1 は開いてよいホスト (既定の LOOPBACK_HOSTS)、127.0.0.2 は許可していないホストとして使う。
+// 開いてよいのは allowed のホストとポート (127.0.0.1:<allowed のポート>) だけにする。同じ 127.0.0.1 でも、
+// ポートの違う other は許可していないホストになる。127.0.0.2 などのほかのアドレスは、macOS では既定で使えないので使わない。
 const fixture = (name: string): string => readFileSync(new URL(`../../test/fixtures/${name}`, import.meta.url), "utf8");
 const original = getWebSettings();
 let allowed: Server;
@@ -39,22 +40,9 @@ const scripts: Record<string, (search: URLSearchParams) => string> = {
 /** 受け入れた WebSocket。終わりに閉じる。 */
 const accepted = new Set<import("node:stream").Duplex>();
 
-/** WebSocket の最小限の受け手。文字のメッセージを記録する。 */
+/** WebSocket の受け手。文字のメッセージを記録する。 */
 function acceptSocket(req: { headers: Record<string, string | string[] | undefined> }, socket: import("node:stream").Duplex): void {
-  const accept = createHash("sha1").update(`${String(req.headers["sec-websocket-key"])}258EAFA5-E914-47DA-95CA-C5AB0DC85B11`).digest("base64");
-  socket.write(`HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ${accept}\r\n\r\n`);
-  socket.on("data", (data: Buffer) => {
-    for (let at = 0; at + 6 <= data.length; ) {
-      const opcode = data[at]! & 0x0f;
-      const length = data[at + 1]! & 0x7f;
-      if (length >= 126) break;
-      const mask = data.subarray(at + 2, at + 6);
-      const payload = Buffer.from(data.subarray(at + 6, at + 6 + length).map((byte, index) => byte ^ mask[index % 4]!));
-      if (opcode === 1) socketMessages.push(payload.toString("utf8"));
-      at += 6 + length;
-    }
-  });
-  socket.on("error", () => undefined);
+  acceptWebSocket(String(req.headers["sec-websocket-key"]), socket, (text) => socketMessages.push(text));
   accepted.add(socket);
 }
 
@@ -67,14 +55,18 @@ before(async () => {
     reachedAway.push(`UPGRADE ${req.url}`);
     socket.destroy();
   });
-  await new Promise<void>((resolve) => other.listen(0, "127.0.0.2", resolve));
-  const port = (other.address() as AddressInfo).port;
-  away = `http://127.0.0.2:${port}`;
+  await new Promise<void>((resolve) => other.listen(0, "127.0.0.1", resolve));
+  away = `http://127.0.0.1:${(other.address() as AddressInfo).port}`;
+  // STUN の宛先。TCP と同じ番号が UDP で空いているとは限らないので、空いている番号を別に受ける。
   udp = createSocket("udp4");
   udp.on("message", () => reachedAway.push("UDP"));
-  await new Promise<void>((resolve) => udp.bind(port, "127.0.0.2", resolve));
+  await new Promise<void>((resolve, reject) => {
+    udp.once("error", reject);
+    udp.bind(0, "127.0.0.1", resolve);
+  });
+  const stunHost = `127.0.0.1:${udp.address().port}`;
   const fill = (html: string): string =>
-    html.replaceAll("__OTHER_HOST__", `127.0.0.2:${port}`).replaceAll("__OTHER__", away);
+    html.replaceAll("__OTHER_HOST__", stunHost).replaceAll("__OTHER__", away);
   allowed = createServer((req, res) => {
     reachedHere.push(`${req.method} ${req.url}`);
     const url = new URL(req.url ?? "/", "http://localhost");
@@ -91,7 +83,7 @@ before(async () => {
   });
   await new Promise<void>((resolve) => allowed.listen(0, "127.0.0.1", resolve));
   base = `http://127.0.0.1:${(allowed.address() as AddressInfo).port}`;
-  setWebSettings({ ...original, allowedHosts: [...LOOPBACK_HOSTS], allowedFrameHosts: ["self"], storageState: null, experimental: [] });
+  setWebSettings({ ...original, allowedHosts: [new URL(base).host], allowedFrameHosts: ["self"], storageState: null, experimental: [] });
 });
 
 after(async () => {
@@ -129,7 +121,27 @@ async function reachedFrom(page: string): Promise<{ reached: string[]; notes: st
   return { reached: [...reachedAway], notes: result.notes };
 }
 
+/**
+ * 検査の守りのないブラウザで同じページを開き、同じ時間だけ待って、許可していないホストに届いたものを返す。
+ * 下の「届かない」のアサーションの対照にする。同じ待ち時間で届かなければ、待ちが短すぎて何も確かめていない。
+ */
+async function reachedFromPlainBrowser(page: string): Promise<string[]> {
+  reachedAway.length = 0;
+  const plain = await chromium.launch();
+  try {
+    const opened = await plain.newPage();
+    await opened.goto(`${base}/${page}`);
+    await opened.waitForTimeout(2000);
+  } finally {
+    await plain.close();
+  }
+  await new Promise((resolve) => setTimeout(resolve, 300));
+  return [...reachedAway];
+}
+
 test("--allow-host: SharedWorker の要求も、許可していないホストへは届かない", async () => {
+  // 守りのないブラウザでは、同じ待ち時間のうちに届く。
+  assert.ok((await reachedFromPlainBrowser("au-net-shared-worker.html")).includes("GET /shared-fetch"));
   assert.deepEqual((await reachedFrom("au-net-shared-worker.html")).reached, []);
 });
 
@@ -189,6 +201,8 @@ test("検査用のブラウザは、LAUNCH_ARGS の指定で起動する", async
 });
 
 test("--allow-host: 画像の転送が許可していないホストへ向かうときは、送らずに止め、結果は返して補足に書く", async () => {
+  // 守りのないブラウザでは、同じ待ち時間のうちに転送の先へ届く。
+  assert.ok((await reachedFromPlainBrowser("au-net-redirect-image.html")).includes("GET /image"));
   const { reached, notes } = await reachedFrom("au-net-redirect-image.html");
   assert.deepEqual(reached, []);
   assert.ok(
@@ -209,6 +223,16 @@ test("ページから SharedWorker、RTCPeerConnection、WebTransport を取り�
 
 // SharedWorker は、検査で開くページから取り除くので (上のテスト)、ここでは確かめられない。worker だけを確かめる。
 test("通信の凍結: 凍結のあとは、worker の要求も、worker が新しく開く WebSocket も、開いてよいホストへ届かない", async () => {
+  // 凍結しなければ、同じ待ち時間のうちに両方とも届く。届かなければ、下の確認は何も確かめていない。
+  await withPage({ url: `${base}/au-net-frozen.html`, viewport: { width: 800, height: 600 } }, async (page) => {
+    await workerListening(page, "/au-worker-later.js");
+    reachedHere.length = 0;
+    await page.evaluate(() => (window as unknown as { write(): void }).write());
+    await page.waitForTimeout(1500);
+    return { check: "network" };
+  });
+  assert.deepEqual([...reachedHere].sort(), ["GET /later-get", "UPGRADE /later-ws"]);
+
   await withPage({ url: `${base}/au-net-frozen.html`, viewport: { width: 800, height: 600 } }, async (page) => {
     // ページの SharedWorker は取り除かれていて、作られない。
     assert.equal(await page.evaluate(() => (window as unknown as { shared: unknown }).shared), null);
@@ -242,7 +266,11 @@ for (const [name, run] of [
   test(`WebSocket: ${name} は、キーやホバーを試す前に、ページの WebSocket を閉じる`, async () => {
     socketMessages.length = 0;
     await (run as () => Promise<unknown>)();
-    assert.deepEqual(socketMessages, []);
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    // ページの WebSocket はつながっていた (つながっていなければ、下の「何も届かない」は何も確かめていない)。
+    assert.ok(socketMessages.includes("open"), JSON.stringify(socketMessages));
+    // キー、ホバー、タイマーの知らせは、何も届かない。
+    assert.deepEqual(socketMessages.filter((message) => message !== "open"), []);
   });
 }
 

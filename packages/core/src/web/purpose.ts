@@ -37,8 +37,13 @@ export interface PurposeReport {
   controlsTotal: number;
 }
 
+/** WAI-ARIA 1.2 の役割 (抽象的な役割を除く)。role 属性の語のうち、ここにある最初のものを使う。 */
+const VALID_ROLES = [
+  "alert", "alertdialog", "application", "article", "banner", "blockquote", "button", "caption", "cell", "checkbox", "code", "columnheader", "combobox", "complementary", "contentinfo", "definition", "deletion", "dialog", "directory", "document", "emphasis", "feed", "figure", "form", "generic", "grid", "gridcell", "group", "heading", "img", "insertion", "link", "list", "listbox", "listitem", "log", "main", "marquee", "math", "menu", "menubar", "menuitem", "menuitemcheckbox", "menuitemradio", "meter", "navigation", "none", "note", "option", "paragraph", "presentation", "progressbar", "radio", "radiogroup", "region", "row", "rowgroup", "rowheader", "scrollbar", "search", "searchbox", "separator", "slider", "spinbutton", "status", "strong", "subscript", "superscript", "switch", "tab", "table", "tablist", "tabpanel", "term", "textbox", "time", "timer", "toolbar", "tooltip", "tree", "treegrid", "treeitem",
+];
+
 export async function probePurpose(page: Page): Promise<PurposeReport> {
-  return page.evaluate(collectPurpose);
+  return page.evaluate(collectPurpose, VALID_ROLES);
 }
 
 /** 領域、アイコン、操作部品のどれかがページにあるか。どれもなければ、1.3.6 を判断に回さない。 */
@@ -47,24 +52,27 @@ export function hasPurposeTargets(report: PurposeReport): boolean {
 }
 
 /** ブラウザ側で実行する。外側の変数は参照できない。 */
-function collectPurpose(): PurposeReport {
+function collectPurpose(validRoles: string[]): PurposeReport {
   const kikori = window.__kikori;
   // body のない文書 (body を消したページなど) では、文書の根を body の代わりにする。
   const root = document.body ?? document.documentElement;
   const SKIP_TEXT = ["SCRIPT", "STYLE", "NOSCRIPT", "TEMPLATE", "OPTION", "TEXTAREA"];
   const collapse = (value: string | null | undefined): string => (value ?? "").replace(/\s+/g, " ").trim();
   const labelOf = (el: Element): string =>
-    collapse((el.getAttribute("aria-labelledby") ?? "").split(/\s+/).map((id) => (id ? document.getElementById(id)?.textContent ?? "" : "")).join(" ")) || collapse(el.getAttribute("aria-label"));
+    collapse((el.getAttribute("aria-labelledby") ?? "").split(/\s+/).map((id) => (id ? kikori.byId(el, id)?.textContent ?? "" : "")).join(" ")) || collapse(el.getAttribute("aria-label"));
 
   // ランドマーク。role 属性があればそれを使い、なければ要素から決める。
   const ROLES = ["banner", "complementary", "contentinfo", "form", "main", "navigation", "region", "search"];
   const BY_TAG: Record<string, string> = { MAIN: "main", NAV: "navigation", ASIDE: "complementary", SEARCH: "search", HEADER: "banner", FOOTER: "contentinfo", SECTION: "region", FORM: "form" };
+  // header と footer は、main と区分 (article、aside、nav、section と、その役割を持つ要素) の外のものだけがランドマークになる (HTML-AAM)。
+  const SECTIONED = "article, aside, main, nav, section, [role='article'], [role='complementary'], [role='main'], [role='navigation'], [role='region']";
+  const VALID = new Set(validRoles);
   const roleOf = (el: Element): string | null => {
-    const explicit = el.getAttribute("role")?.trim().split(/\s+/)[0];
+    // role 属性は、空白で区切った語のうち、最初の正しい役割を使う。正しい役割がなければ、要素の役割になる (WAI-ARIA 1.2)。
+    const explicit = (el.getAttribute("role") ?? "").trim().toLowerCase().split(/\s+/).find((token) => VALID.has(token));
     const role = explicit ? (ROLES.includes(explicit) ? explicit : null) : (BY_TAG[el.tagName] ?? null);
     if (!role) return null;
-    // header と footer は、ページ全体のものだけがランドマークになる。
-    if (!explicit && ["banner", "contentinfo"].includes(role) && el.closest("article, aside, main, nav, section")) return null;
+    if (!explicit && ["banner", "contentinfo"].includes(role) && el.parentElement?.closest(SECTIONED)) return null;
     // region と form は、名前があるときだけランドマークになる。
     if (["region", "form"].includes(role) && !labelOf(el)) return null;
     return role;
@@ -119,11 +127,16 @@ function collectPurpose(): PurposeReport {
   // アイコン。小さな画像と、アイコン用のクラスが付いた要素。
   const ICON_PX = 48;
   const ICON_CLASS = /(^|[\s_-])(icon|icons|fa|fas|far|fab|glyphicon|material-icons|bi)([\s_-]|$)/i;
+  // リガチャで描くアイコンの書体 (Material Icons、Material Symbols)。中の文字はアイコンの名前 (home など) で、2 文字より長い。
+  // その文字は支援技術にも読まれるので、アイコンの名前の見積もりにする。
+  const LIGATURE_CLASS = /(^|\s)(material-icons(-outlined|-round|-sharp|-two-tone)?|material-symbols(-outlined|-rounded|-sharp)?)(\s|$)/i;
+  const ligature = (el: Element): boolean => (el.tagName === "I" || el.tagName === "SPAN") && LIGATURE_CLASS.test(el.getAttribute("class") ?? "") && /^[a-z0-9_]{1,40}$/.test(collapse(el.textContent));
   const CONTROL = "a[href], button, [role='button'], [role='link'], [role='menuitem'], [role='tab'], summary";
   const iconElements = Array.from(root.querySelectorAll<HTMLElement>("svg, img, [role='img'], i[class], span[class]")).filter((el) => {
     if (!kikori.isVisible(el) || el.parentElement?.closest("svg, [role='img']")) return false;
     const rect = el.getBoundingClientRect();
     if (rect.width === 0 || rect.height === 0 || rect.width > ICON_PX || rect.height > ICON_PX) return false;
+    if (ligature(el)) return true;
     if (el.tagName === "I" || el.tagName === "SPAN") return ICON_CLASS.test(el.getAttribute("class") ?? "") && collapse(el.textContent).length <= 2;
     return true;
   });
@@ -135,6 +148,7 @@ function collectPurpose(): PurposeReport {
       // アイコンのほかに、部品の中にある文字や名前。
       const copy = control.cloneNode(true) as Element;
       for (const hidden of copy.querySelectorAll("svg, img, [role='img'], [aria-hidden='true']")) hidden.remove();
+      for (const icon of copy.querySelectorAll("i, span")) if (ligature(icon)) icon.remove();
       controlText = labelOf(control) || collapse(copy.textContent) || collapse(control.getAttribute("title"));
     }
     // 部品の外のアイコンでは、そばの文字を返す。文字のある祖先を、3 つ上まで探す。
@@ -149,7 +163,7 @@ function collectPurpose(): PurposeReport {
     return {
       selector: kikori.selector(el),
       tag: el.tagName.toLowerCase(),
-      name: labelOf(el) || collapse(el.getAttribute("alt")) || collapse(el.querySelector(":scope > title")?.textContent) || collapse(el.getAttribute("title")) || null,
+      name: labelOf(el) || collapse(el.getAttribute("alt")) || collapse(el.querySelector(":scope > title")?.textContent) || (ligature(el) ? collapse(el.textContent) : "") || collapse(el.getAttribute("title")) || null,
       hiddenFromAssistiveTech: el.closest("[aria-hidden='true']") !== null || role === "presentation" || role === "none" || el.getAttribute("alt") === "",
       inControl: control ? kikori.selector(control) : null,
       controlText: controlText || null,

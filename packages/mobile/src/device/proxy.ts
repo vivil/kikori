@@ -119,12 +119,11 @@ export async function startProxy(upstream: string): Promise<CdpProxy> {
     const roots = new Set<string>();
     /** 応答待ちのコマンド。応答から、作ったコンテキストとセッションを記録する。 */
     const pending = new Map<number, string>();
-    const queue: Message[] = [];
     let internal = INTERNAL_ID;
 
+    // ブラウザへの接続は、この接続を受け付ける前に張り終えている (上の startProxy)。待ち合わせは要らない。
     const toBrowser = (message: Message): void => {
       if (browser.readyState === WebSocket.OPEN) browser.send(JSON.stringify(message));
-      else if (browser.readyState === WebSocket.CONNECTING) queue.push(message);
     };
     const toClient = (message: Message): void => {
       if (client.readyState === WebSocket.OPEN) client.send(JSON.stringify(message));
@@ -137,10 +136,6 @@ export async function startProxy(upstream: string): Promise<CdpProxy> {
         error: { code: -32000, message: `Not allowed by the kikori proxy: ${message.method} (${why})` },
       });
     };
-
-    browser.on("open", () => {
-      for (const message of queue.splice(0)) browser.send(JSON.stringify(message));
-    });
 
     client.on("message", (raw) => {
       let message: Message;

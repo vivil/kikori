@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
@@ -9,6 +8,7 @@ import { checkKeyboardFocus } from "../packages/core/src/web/checks/focus.js";
 import { checkLinkPurpose } from "../packages/core/src/web/checks/links.js";
 import { comparePages, takeSnapshot, type PageSnapshot } from "../packages/core/src/web/checks/site.js";
 import type { CheckResult, Finding } from "../packages/core/src/types.js";
+import { acceptWebSocket } from "./helpers/websocket.js";
 
 const fixtures = new URL("../../test/fixtures/", import.meta.url);
 const of = (result: CheckResult, sc: string, selector?: string): Finding[] => result.findings.filter((f) => f.sc.id === sc && (selector === undefined || f.selector === selector));
@@ -21,22 +21,9 @@ let origin: string;
 const socketMessages: string[] = [];
 const accepted = new Set<Duplex>();
 
-/** WebSocket の最小限の受け手。文字のメッセージを記録する。 */
+/** WebSocket の受け手。文字のメッセージを記録する。 */
 function acceptSocket(key: string, socket: Duplex): void {
-  const accept = createHash("sha1").update(`${key}258EAFA5-E914-47DA-95CA-C5AB0DC85B11`).digest("base64");
-  socket.write(`HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ${accept}\r\n\r\n`);
-  socket.on("data", (data: Buffer) => {
-    for (let at = 0; at + 6 <= data.length; ) {
-      const opcode = data[at]! & 0x0f;
-      const length = data[at + 1]! & 0x7f;
-      if (length >= 126) break;
-      const mask = data.subarray(at + 2, at + 6);
-      const payload = Buffer.from(data.subarray(at + 6, at + 6 + length).map((byte, index) => byte ^ mask[index % 4]!));
-      if (opcode === 1) socketMessages.push(payload.toString("utf8"));
-      at += 6 + length;
-    }
-  });
-  socket.on("error", () => undefined);
+  acceptWebSocket(key, socket, (text) => socketMessages.push(text));
   accepted.add(socket);
 }
 
@@ -99,7 +86,9 @@ test("WebSocket: checkKeyboardFocus は、キーを押す前に、ページの W
   socketMessages.length = 0;
   await checkKeyboardFocus({ url: `${origin}/au-net-socket-probe.html` });
   await new Promise((resolve) => setTimeout(resolve, 300));
-  assert.deepEqual(socketMessages, []);
+  // ページの WebSocket はつながっていた (つながっていなければ、下の「何も届かない」は何も確かめていない)。
+  assert.ok(socketMessages.includes("open"), JSON.stringify(socketMessages));
+  assert.deepEqual(socketMessages.filter((message) => message !== "open"), []);
 });
 
 // 3, 4: フレックスやグリッドの項目に包まれたリンクと、リンクだけが並ぶ行。

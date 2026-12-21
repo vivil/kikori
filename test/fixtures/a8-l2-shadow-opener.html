@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Shadow opener</title></head>
+<body>
+<main>
+<h1>Menu</h1>
+<div id="host"></div>
+<button type="button" commandfor="d" command="close">Close</button>
+<button type="button" commandfor="d" command="request-close">Cancel</button>
+<button type="button" popovertarget="d" popovertargetaction="hide">Hide</button>
+<dialog id="d"><p>Hi</p></dialog>
+</main>
+<script>
+const root = document.getElementById("host").attachShadow({ mode: "open" });
+root.innerHTML = '<button type="button" aria-expanded="false" aria-controls="p">More</button><div id="p" hidden>Panel</div>';
+</script>
+</body>
+</html>

@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Button in a shadow root that always gives up focus</title>
+</head>
+<body>
+<main>
+  <h1>Gives up focus every time</h1>
+  <p><a href="#before">Link before</a></p>
+  <redraw-button></redraw-button>
+  <p><a href="#after">Link after</a></p>
+</main>
+<script>
+  // shadow root の中のボタンは、フォーカスを受けるたびに手放す。
+  customElements.define("redraw-button", class extends HTMLElement {
+    constructor() {
+      super();
+      const root = this.attachShadow({ mode: "open" });
+      root.innerHTML = '<button type="button" id="inner">Save</button>';
+      root.getElementById("inner").addEventListener("focus", (event) => {
+        event.target.blur();
+      });
+    }
+  });
+</script>
+</body>
+</html>

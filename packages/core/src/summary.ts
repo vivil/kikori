@@ -187,6 +187,14 @@ export function summarizeCriteria(results: CheckResult[], level: Level, judgment
       } else {
         status = judgment.verdict === "fail" ? "fail" : judgment.verdict === "pass" ? "judged_pass" : "inapplicable";
         if (judgment.verdict === "pass") note = rules.passCaveats?.[sc.id]?.() ?? note;
+        // 判断の pass が、自動検査の要確認の箇所を上書きした。上書きするかは持ち主が決める事柄なので、扱いは変えずに、上書きしたことを補足に残す。
+        if (judgment.verdict === "pass" && review > 0) {
+          const overrode = tr(
+            `自動検査の要確認 ${review} 件は、渡された判断 (pass) で上書きしました。その箇所を人が確かめたかは、この結果からは分かりません。`,
+            `The ${review} review item(s) from the automated checks were overridden by the supplied judgment (pass). Whether a person checked those spots is not known from this result.`,
+          );
+          note = [note, overrode].filter(Boolean).join(tr("", " "));
+        }
       }
     }
     // 手動のままにする理由。材料を集められないのがなぜかを、人に引き継ぐ。

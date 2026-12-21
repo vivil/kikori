@@ -583,7 +583,9 @@ function findLostText(indexes: number[]): LostText {
     .filter((el) => kikori.isVisible(el))
     .map((el) => (el.getAttribute("aria-label")?.trim() || el.textContent || "").replace(/\s+/g, " ").trim())
     .filter((name) => name.length > 0)
-    .slice(0, 6);
+    .slice(0, 6)
+    // 指摘の文に入るので、ページの文字をそのまま長く流さない。開く部品の名前 (toggles) と同じく 60 字で切る。
+    .map((name) => (name.length > 60 ? `${name.slice(0, 60)}…` : name));
   return {
     count: kept.length,
     texts: kept.slice(0, 6).map((el) => ({ selector: kikori.describe(el).selector, text: (el.textContent ?? "").replace(/\s+/g, " ").trim().slice(0, 80) })),
@@ -661,7 +663,8 @@ function collectOverflow(): OverflowReport {
    */
   const paintContained = (el: Element): boolean => {
     const style = getComputedStyle(el);
-    if (!/\b(paint|strict|content)\b/.test(style.contain)) return false;
+    // content-visibility の auto と hidden も、paint containment をかける。計算値の contain には現れない。
+    if (!/\b(paint|strict|content)\b/.test(style.contain) && !/^(auto|hidden)$/.test(style.contentVisibility ?? "")) return false;
     return !/^(inline|contents|none|ruby|ruby-base|ruby-text|ruby-base-container|ruby-text-container)$|^table-(row|row-group|header-group|footer-group|column|column-group)$/.test(style.display);
   };
   /**
@@ -690,7 +693,9 @@ function collectOverflow(): OverflowReport {
   /** ビューポートの外へはみ出した向きと量。はみ出していなければ null。 */
   const overflowOfRect = (rect: DOMRect): { side: Side; px: number } | null => {
     if (vertical) return rect.bottom > viewportHeight + 1 && rect.top < viewportHeight ? { side: "bottom", px: rect.bottom - viewportHeight } : null;
-    if (rect.right > viewportWidth + 1 && rect.left < viewportWidth) return { side: "right", px: rect.right - viewportWidth };
+    // 右から左に書くページは、左へスクロールし、右端より右にはみ出した部分にはスクロールで届かない。
+    // 左から右に書くページで左端より左にはみ出した部分と同じく、横へスクロールさせるはみ出しには数えない。
+    if (!rtl && rect.right > viewportWidth + 1 && rect.left < viewportWidth) return { side: "right", px: rect.right - viewportWidth };
     // 右から左に書くページは、左へスクロールする。左から右に書くページでは、左端より左にはみ出した部分にスクロールで届かないので、これまでどおり数えない。
     if (rtl && rect.left < -1 && rect.right > 0) return { side: "left", px: -rect.left };
     return null;
