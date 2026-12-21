@@ -534,7 +534,7 @@ async function collectMedia({ limit, only }: { limit: number; only: string[] | n
         // id の参照は、メディアの要素と同じ木 (文書か shadow root) の中で解決する。
         const root = el.getRootNode();
         const target = root instanceof ShadowRoot || root instanceof Document ? root.getElementById(id) : document.getElementById(id);
-        if (target) add(target, target.textContent ?? "", target instanceof HTMLAnchorElement ? target.href : null);
+        if (target) add(target, target.textContent ?? "", target instanceof HTMLAnchorElement ? target.href : target instanceof SVGAElement ? URL.parse(target.href.baseVal, document.baseURI)?.href ?? null : null);
       }
     }
     for (const link of Array.from(container.querySelectorAll<HTMLAnchorElement>("a[href]"))) {

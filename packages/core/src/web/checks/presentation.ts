@@ -999,7 +999,7 @@ function collectStatic(minTarget: number): StaticReport {
     if (by) {
       const named = by
         .split(/\s+/)
-        .map((id) => document.getElementById(id))
+        .map((id) => window.__kikori.byId(el, id))
         .filter((node): node is HTMLElement => node !== null)
         .map(textOf)
         .join(" ")
@@ -1022,9 +1022,16 @@ function collectStatic(minTarget: number): StaticReport {
   };
   /** ページ内のどこかへ行くリンクかどうかを決める href。"#" だけ、javascript: は、行き先を表さない。 */
   const destination = (el: Element): string | null => {
-    if (!(el instanceof HTMLAnchorElement)) return null;
+    if (!(el instanceof HTMLAnchorElement) && !(el instanceof SVGAElement)) return null;
     const raw = (el.getAttribute("href") ?? "").trim();
-    return raw === "" || raw === "#" || /^javascript:/i.test(raw) ? null : el.href;
+    if (raw === "" || raw === "#" || /^javascript:/i.test(raw)) return null;
+    if (el instanceof HTMLAnchorElement) return el.href;
+    // SVG の a の href は SVGAnimatedString なので、文書の基準 URL で解決する。
+    try {
+      return new URL(el.href.baseVal, document.baseURI).href;
+    } catch {
+      return null;
+    }
   };
 
   /**

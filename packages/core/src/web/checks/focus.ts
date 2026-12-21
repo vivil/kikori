@@ -1019,7 +1019,7 @@ function modalAround(loop: number[]): { dialog: string; closer: { selector: stri
   // 閉じるとも、次へ進むとも、何かを取り消すとも取れる言葉。
   const AMBIGUOUS = /^(ok|okay|done|back|got it|no|no thanks|not now|later|cancel|close|dismiss)\b|^(完了|戻る|もどる|いいえ|あとで|了解|わかりました|キャンセル|取り消)|(キャンセル|キャンセルする|取り消す|取り消し|戻る|完了)$/i;
   const nameOf = (el: Element): string => {
-    const labelledBy = (el.getAttribute("aria-labelledby") ?? "").split(/\s+/).map((id) => document.getElementById(id)?.textContent ?? "").join(" ").trim();
+    const labelledBy = (el.getAttribute("aria-labelledby") ?? "").split(/\s+/).map((id) => window.__kikori.byId(el, id)?.textContent ?? "").join(" ").trim();
     // 空や空白だけの aria-label は、名前にならない (accname 1.2)。
     const name = labelledBy || el.getAttribute("aria-label")?.trim() || el.textContent?.trim() || (el instanceof HTMLInputElement ? el.value : "") || el.getAttribute("title") || "";
     return name.replace(/\s+/g, " ").trim();
@@ -2669,7 +2669,7 @@ function collectStatic(clickSelectors: string[]): StaticReport {
     (el.getAttribute(name) ?? "")
       .split(/\s+/)
       .filter(Boolean)
-      .map((id) => document.getElementById(id))
+      .map((id) => window.__kikori.byId(el, id))
       .filter((node): node is HTMLElement => node !== null);
   // 矢印キーで項目を移るウィジェット。項目の 1 つだけを Tab で届くようにし、ほかは tabindex="-1" にする作り (roving tabindex) が
   // 正しい。メニューは、開いたときにスクリプトが項目へフォーカスを移すので、Tab で届く項目がなくてもよい。メニューバーには、

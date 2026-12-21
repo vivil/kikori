@@ -485,7 +485,7 @@ function planForms(limit: number): { plans: FormPlan[]; skipped: number; skipped
       continue;
     }
     const heading = form.querySelector("legend, h1, h2, h3, h4, h5, h6");
-    const labelled = (form.getAttribute("aria-labelledby") ?? "").split(/\s+/).map((id) => document.getElementById(id)?.textContent ?? "").join(" ");
+    const labelled = (form.getAttribute("aria-labelledby") ?? "").split(/\s+/).map((id) => window.__kikori.byId(form, id)?.textContent ?? "").join(" ");
     plans.push({
       selector: kikori.selector(form),
       // 名前の計算 (accname 1.2) の順に、aria-labelledby の参照先の文字を先に使い、なければ aria-label を使う。
@@ -564,7 +564,7 @@ function watchForm(selector: string): void {
     `${el.getAttribute("aria-describedby") ?? ""} ${el.getAttribute("aria-errormessage") ?? ""}`
       .split(/\s+/)
       .filter(Boolean)
-      .map((id) => document.getElementById(id))
+      .map((id) => window.__kikori.byId(el, id))
       .filter((target): target is HTMLElement => target !== null && kikori.isVisible(target))
       .map((target) => target.textContent ?? "")
       .join(" ")
@@ -578,7 +578,7 @@ function watchForm(selector: string): void {
   const roots = new Set<Element>();
   for (const el of fields) {
     for (const id of `${el.getAttribute("aria-describedby") ?? ""} ${el.getAttribute("aria-errormessage") ?? ""}`.split(/\s+/)) {
-      const target = id ? document.getElementById(id) : null;
+      const target = id ? window.__kikori.byId(el, id) : null;
       if (target) roots.add(target);
     }
   }
@@ -660,7 +660,7 @@ function watchForm(selector: string): void {
     },
     true,
   );
-  state.observer.observe(document.body, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ["hidden", "class", "style", "aria-hidden"] });
+  state.observer.observe(document.body ?? document.documentElement, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ["hidden", "class", "style", "aria-hidden"] });
   window.__kikoriForm = state;
 }
 
@@ -685,7 +685,7 @@ function readForm({ selector, submitter }: { selector: string; submitter: string
   const fieldElements = Array.from(state.before.keys()).filter((el) => el.isConnected);
   for (const el of fieldElements) {
     for (const id of linkedIds(el)) {
-      const target = document.getElementById(id);
+      const target = window.__kikori.byId(el, id);
       if (target) owner.set(target, el);
     }
     for (const label of Array.from((el as HTMLInputElement).labels ?? [])) owner.set(label, el);
@@ -702,7 +702,7 @@ function readForm({ selector, submitter }: { selector: string; submitter: string
     const input = el as HTMLInputElement;
     const previous = state.before.get(el)!;
     const linked = linkedIds(el)
-      .map((id) => document.getElementById(id))
+      .map((id) => window.__kikori.byId(el, id))
       .filter((target): target is HTMLElement => target !== null && kikori.isVisible(target))
       .map((target) => target.textContent ?? "")
       .join(" ");

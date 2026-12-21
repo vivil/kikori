@@ -385,7 +385,7 @@ function collectLinkFacts({ pattern, flags, maxLinks, mechanisms }: { pattern: s
     let unresolved = false;
     const headerIds = (cell.getAttribute("headers") ?? "").split(/\s+/).filter((id) => id);
     for (const id of headerIds) {
-      const target = document.getElementById(id);
+      const target = window.__kikori.byId(cell, id);
       if (!target) {
         unresolved = true;
         continue;
@@ -437,7 +437,7 @@ function collectLinkFacts({ pattern, flags, maxLinks, mechanisms }: { pattern: s
     let unresolved = false;
     const parts: string[] = [];
     for (const id of ids) {
-      const target = document.getElementById(id);
+      const target = window.__kikori.byId(link, id);
       if (!target) unresolved = true;
       else parts.push(target.textContent ?? "");
     }
@@ -492,7 +492,7 @@ function collectLinkFacts({ pattern, flags, maxLinks, mechanisms }: { pattern: s
           continue;
         }
         if (!referenced && childEl.hasAttribute("aria-labelledby")) {
-          parts.push(clean(childEl.getAttribute("aria-labelledby")!.split(/\s+/).map((id) => document.getElementById(id)?.textContent ?? "").join(" ")));
+          parts.push(clean(childEl.getAttribute("aria-labelledby")!.split(/\s+/).map((id) => window.__kikori.byId(childEl, id)?.textContent ?? "").join(" ")));
           continue;
         }
         // 空や空白だけの aria-label は、名前にならない (accname 1.2)。そのときは中身をたどる。
@@ -546,7 +546,7 @@ function collectLinkFacts({ pattern, flags, maxLinks, mechanisms }: { pattern: s
     if ((el.getAttribute("aria-labelledby") ?? "").trim()) {
       const parts = (el.getAttribute("aria-labelledby") ?? "")
         .split(/\s+/)
-        .map((id) => (id ? document.getElementById(id) : null))
+        .map((id) => (id ? window.__kikori.byId(el, id) : null))
         .filter((target): target is HTMLElement => target !== null)
         .map(referencedName);
       const text = clean(parts.map((part) => part.text).join(" "));
@@ -632,6 +632,18 @@ function collectLinkFacts({ pattern, flags, maxLinks, mechanisms }: { pattern: s
   const underHeading = new Map<Element, LinkFact[]>();
   /** 見出しの下のリンクの行き先。href のないリンク (role="link" など) は、要素ごとに別の行き先とみなす */
   const destinationOf = new Map<LinkFact, string>();
+  /** リンクの行き先の URL。SVG の a の href は SVGAnimatedString なので、baseVal を文書の基準 URL で解決する。解決できなければ空にする。 */
+  const hrefOf = (link: Element): string => {
+    if (link instanceof HTMLAnchorElement || link instanceof HTMLAreaElement) return link.href;
+    if (link instanceof SVGAElement) {
+      try {
+        return new URL(link.href.baseVal, document.baseURI).href;
+      } catch {
+        return "";
+      }
+    }
+    return "";
+  };
   const withoutHash = (href: string): string => {
     try {
       const url = new URL(href);
@@ -706,7 +718,7 @@ function collectLinkFacts({ pattern, flags, maxLinks, mechanisms }: { pattern: s
       const heading = headingBefore(link);
       if (heading && addsContext(clean(heading.textContent), named.name)) {
         underHeading.set(heading, [...(underHeading.get(heading) ?? []), fact]);
-        const href = link instanceof HTMLAnchorElement || link instanceof HTMLAreaElement ? link.href : "";
+        const href = hrefOf(link);
         destinationOf.set(fact, href ? destination(href) : `element:${fact.selector}`);
       }
     }
@@ -717,7 +729,7 @@ function collectLinkFacts({ pattern, flags, maxLinks, mechanisms }: { pattern: s
   if (links.length > 0) {
     const CONTROLS = "button, input[type='button'], input[type='submit'], input[type='checkbox'], input[type='radio'], select, summary, a[href], [role='button'], [role='switch'], [role='checkbox'], [role='radio'], [role='menuitemcheckbox'], [role='menuitemradio'], [role='link'], [role='tab']";
     const controlName = (el: Element): string => {
-      const labelledby = (el.getAttribute("aria-labelledby") ?? "").split(/\s+/).filter(Boolean).map((id) => clean(document.getElementById(id)?.textContent)).join(" ");
+      const labelledby = (el.getAttribute("aria-labelledby") ?? "").split(/\s+/).filter(Boolean).map((id) => clean(window.__kikori.byId(el, id)?.textContent)).join(" ");
       if (clean(labelledby)) return clean(labelledby);
       const label = clean(el.getAttribute("aria-label"));
       if (label) return label;

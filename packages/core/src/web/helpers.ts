@@ -25,6 +25,8 @@ export interface KikoriHelpers {
   selector(el: Element): string;
   describe(el: Element): ElementInfo;
   isVisible(el: Element): boolean;
+  /** id で指された要素を、指す側と同じ木 (文書か shadow root) の中で探す。id の参照は同じ木の中でだけ解決する (WAI-ARIA 1.2)。 */
+  byId(from: Node, id: string): Element | null;
   /**
    * cover が、その下にある target を塗りつぶして隠すか。cover から、target を含む祖先の手前までをたどり、
    * 透けない背景色、背景画像、画像や動画などの要素があり、全体の不透明度が半分以上あるときに true。
@@ -338,6 +340,11 @@ export function installHelpers(): void {
 
   const helpers: KikoriHelpers = {
     selector,
+    byId(from, id) {
+      if (!id) return null;
+      const root = from.getRootNode();
+      return root instanceof ShadowRoot || root instanceof Document ? root.getElementById(id) : document.getElementById(id);
+    },
     describe,
     isVisible,
     paintsOver,

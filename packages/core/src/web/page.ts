@@ -307,7 +307,8 @@ export class NotHtmlPageError extends Error {
  */
 export function failedOnMissingElement(error: unknown): boolean {
   if (!(error instanceof Error) || error instanceof PageMovedError || error.name === "TimeoutError") return false;
-  return /TypeError: .*\b(null|undefined)\b/.test(error.message);
+  // body のない文書で、ない要素 (null) を DOM の操作に渡したときも、同じ失敗として扱う ("parameter 1 is not of type 'Node'")。
+  return /TypeError: .*\b(null|undefined)\b/.test(error.message) || /TypeError: .*parameter \d+ is not of type 'Node'/.test(error.message);
 }
 
 /** ページがエラーの応答で返ってきたので、検査しなかった。 */
