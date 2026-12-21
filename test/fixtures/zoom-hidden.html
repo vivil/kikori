@@ -27,5 +27,15 @@
     <tr><th>消費電力</th><td>1250 ワット</td></tr>
   </table>
 </main>
+<script>
+  // メニューのボタンは、押すとナビを開閉する。aria-controls で指すだけで何もしないボタンでは、開けば読めるという前提が成り立たない。
+  const menu = document.querySelector(".menu-button");
+  const links = document.getElementById("nav-links");
+  menu.addEventListener("click", () => {
+    const open = menu.getAttribute("aria-expanded") !== "true";
+    menu.setAttribute("aria-expanded", String(open));
+    links.style.display = open ? "block" : "";
+  });
+</script>
 </body>
 </html>

@@ -1,0 +1,13 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>Empty tabindex</title>
+</head>
+<body>
+<h1>カード</h1>
+<!-- 空の tabindex は無効で、この div はフォーカスできない。キーボードで届かないことは F59 (役割のない部品) ではない。 -->
+<div id="card" tabindex="" onclick="this.textContent = '選びました'">カードを選ぶ</div>
+<div id="valid" tabindex=" 0" onclick="this.textContent = '選びました'">こちらはフォーカスできる</div>
+</body>
+</html>

@@ -171,6 +171,9 @@ export function judgeMedia(report: MediaReport): MediaVerdict {
   for (const item of media) {
     // 種類が分からないメディアは、どちらの達成基準にも当たりうる。
     if (item.kind === "audio-only" || item.kind === "video-only" || item.kind === "unknown") needs.add("1.2.1");
+    // 音声トラックはあるが、無音かどうかを確かめられなかった動画 (異なるオリジン、長すぎる、大きすぎる)。
+    // 音が入っていなければ映像だけのメディアにあたり、1.2.1 の対象になる。該当しないとは言わない。
+    if (item.tag === "video" && item.kind === "video-with-audio-track" && item.audioSilent === null) needs.add("1.2.1");
     if (item.kind === "video-with-audio-track" || (item.kind === "unknown" && item.tag === "video")) for (const id of ["1.2.2", "1.2.3", "1.2.5"]) needs.add(id);
     // 映像のあるメディアは、全体を文章で伝える代替 (1.2.8) の対象になる。
     if (item.kind === "video-with-audio-track" || item.kind === "video-only" || (item.kind === "unknown" && item.tag === "video")) needs.add("1.2.8");

@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>Closed shadow</title>
+</head>
+<body>
+<img alt="見えるグラフ" src="seen.png" width="40" height="40">
+<my-closed></my-closed>
+<script>
+  customElements.define("my-closed", class extends HTMLElement {
+    constructor() {
+      super();
+      this.attachShadow({ mode: "closed" }).innerHTML = '<img alt="隠れたグラフ" src="secret.png" width="40" height="40">';
+    }
+  });
+</script>
+</body>
+</html>

@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Smooth scroll flash</title>
+<style>
+  html { scroll-behavior: smooth; }
+  body { margin: 0; height: 2400px; }
+  @keyframes blink { 0%{background:#000} 50%{background:#fff} 100%{background:#000} }
+  #neon { position: absolute; top: 1800px; left: 0; width: 500px; height: 300px; animation: blink 200ms steps(1, end) infinite; }
+</style>
+</head>
+<body>
+<div id="neon"></div>
+</body>
+</html>

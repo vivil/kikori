@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>Frame focus page</title>
+<style>
+  body { margin: 0; padding-top: 76px; }
+  header { position: fixed; top: 0; left: 0; right: 0; height: 56px; background: #123; color: #fff; }
+  iframe { border: 6px solid #999; padding: 10px; width: 300px; height: 120px; background: #fff; }
+  button:focus, a:focus { outline: 3px solid #000; }
+</style>
+</head>
+<body>
+<header>固定ヘッダー</header>
+<p><a href="#top-link" id="top-link">先頭のリンク</a></p>
+<iframe title="埋め込み" srcdoc="<body style='margin:0'><button id='inner-btn' type='button' style='outline-offset:0'>中のボタン</button></body>"></iframe>
+<p><button id="after" type="button">後のボタン</button></p>
+</body>
+</html>

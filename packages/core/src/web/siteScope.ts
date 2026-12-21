@@ -49,13 +49,29 @@ const FETCH_DEADLINE_MS = 3000;
 const MAX_LOCS = 5000;
 const MAX_URL_LENGTH = 2048;
 const MAX_RULES = 500;
+/** robots.txt から読む行の数の上限 */
+const MAX_ROBOTS_LINES = 5000;
 const EXAMPLES = 3;
 
 /** 広告や計測のためのクエリ。ページの内容を変えないので、同じページとみなす。 */
 const TRACKING = /^(utm_[a-z0-9_]+|gclid|fbclid|msclkid|yclid|mc_cid|mc_eid|_ga)$/i;
 const SKIP_EXTENSIONS = /\.(pdf|zip|png|jpe?g|gif|svg|webp|avif|ico|mp4|webm|mp3|wav|csv|xlsx?|docx?|pptx?|xml|json|txt|css|js)$/i;
-/** 開くだけで状態が変わりそうな URL や、リンクの名前。 */
-const CAUTION = /log-?out|sign-?out|signoff|delete|remove|destroy|unsubscribe|cancel|withdraw|ログアウト|サインアウト|削除|退会|解約/i;
+/**
+ * 開くだけで状態が変わりそうな URL や、リンクの名前。cautionText でならした文字に当てる。
+ * 空白、下線、ハイフンを除き、大文字と小文字をそろえるので、「Log out」「sign_out」「log-off」「doLogout」も当たる。
+ */
+const CAUTION = /logout|logoff|signout|signoff|delete|remove|destroy|unsubscribe|cancel|withdraw|ログアウト|ログオフ|サインアウト|削除|退会|解約/;
+
+/** CAUTION に当てる形にならす。URL の % の並びは戻す (日本語の語がパスに入っているとき)。戻せないときは、そのまま使う。 */
+function cautionText(path: string, name: string): string {
+  let decoded = path;
+  try {
+    decoded = decodeURIComponent(path);
+  } catch {
+    // 壊れた % の並びは、戻さずに見る。
+  }
+  return `${path} ${decoded} ${name}`.toLowerCase().replace(/[\s_-]+/g, "");
+}
 
 /** SPA の画面を指すフラグメントか。#/ や #! で始まるものは、画面の指定とみなす。 */
 const isRoute = (hash: string): boolean => hash.startsWith("#/") || hash.startsWith("#!");
@@ -137,13 +153,15 @@ const decodeEntities = (text: string): string =>
  * sitemap から、loc の中身を取り出す。XML の解釈器は使わない。実体を展開しないので、外部実体は働かない。
  * 文字を先頭から 1 回たどるだけで、取り出す数と長さに上限がある。
  */
-export function parseSitemap(text: string): { index: boolean; locs: string[] } {
+export function parseSitemap(text: string): { index: boolean; locs: string[]; truncated?: true } {
   const index = text.includes("<sitemapindex");
   const locs: string[] = [];
   let at = 0;
-  while (locs.length < MAX_LOCS) {
+  for (;;) {
     const open = text.indexOf("<loc>", at);
     if (open < 0) break;
+    // 上限を超えた loc があれば、打ち切った印を立てる。上限ちょうどで尽きたときは立てない。
+    if (locs.length >= MAX_LOCS) return { index, locs, truncated: true };
     const close = text.indexOf("</loc>", open + 5);
     if (close < 0) break;
     at = close + 6;
@@ -160,6 +178,8 @@ export interface Robots {
   sitemaps: string[];
   /** すべてのクローラーに向けた Disallow と Allow */
   rules: { allow: boolean; path: string }[];
+  /** 行の数 (5000)、決まりの数 (500)、sitemap の数 (5) の上限を超えて、読まなかった部分がある */
+  truncated?: true;
 }
 
 /** robots.txt から、Sitemap の行と、すべてのクローラーに向けた決まりを読む。 */
@@ -168,7 +188,13 @@ export function parseRobots(text: string): Robots {
   const rules: Robots["rules"] = [];
   let applies = false;
   let lastWasAgent = false;
-  for (const raw of text.split(/\r?\n/, 5000)) {
+  let truncated = false;
+  const lines = text.split(/\r?\n/, MAX_ROBOTS_LINES + 1);
+  if (lines.length > MAX_ROBOTS_LINES) {
+    lines.length = MAX_ROBOTS_LINES;
+    truncated = true;
+  }
+  for (const raw of lines) {
     const line = raw.split("#", 1)[0]!.trim();
     const colon = line.indexOf(":");
     if (colon < 0) continue;
@@ -176,17 +202,19 @@ export function parseRobots(text: string): Robots {
     const value = line.slice(colon + 1).trim();
     if (field === "sitemap") {
       if (value.length <= MAX_URL_LENGTH && sitemaps.length < MAX_SITEMAPS) sitemaps.push(value);
+      else if (value.length <= MAX_URL_LENGTH) truncated = true;
     } else if (field === "user-agent") {
       // 続けて並んだ User-agent は、同じ組に属する。
       applies = lastWasAgent ? applies || value === "*" : value === "*";
       lastWasAgent = true;
       continue;
-    } else if ((field === "disallow" || field === "allow") && applies && value !== "" && value.length <= MAX_URL_LENGTH && rules.length < MAX_RULES) {
-      rules.push({ allow: field === "allow", path: value });
+    } else if ((field === "disallow" || field === "allow") && applies && value !== "" && value.length <= MAX_URL_LENGTH) {
+      if (rules.length < MAX_RULES) rules.push({ allow: field === "allow", path: value });
+      else truncated = true;
     }
     lastWasAgent = false;
   }
-  return { sitemaps, rules };
+  return { sitemaps, rules, ...(truncated ? { truncated: true as const } : {}) };
 }
 
 /** 決まりの書き方 (* と末尾の $) に、パスが当てはまるか。先頭から順に探すだけなので、長い入力でも遅くならない。 */
@@ -223,8 +251,11 @@ export function isDisallowed(robots: Robots, href: string): boolean {
 
 const MAX_REDIRECTS = 3;
 
-/** 取ってきた結果。text は中身、elsewhere は、よそのオリジンへ転送されたので読まなかったときの宛先のホスト。 */
-type Fetched = { text: string } | { elsewhere: string } | null;
+/**
+ * 取ってきた結果。text は中身、elsewhere は、よそのオリジンへ転送されたので読まなかったときの宛先のホスト。
+ * failed は取れなかった理由 (status は HTTP の状態、too-large は大きさの上限、timeout は時間の上限 3 秒、redirects は転送の回数、error はそのほか)。
+ */
+type Fetched = { text: string } | { elsewhere: string } | { failed: "too-large" | "timeout" | "redirects" | "error"; status?: undefined } | { failed: "status"; status: number };
 
 /**
  * 大きさと時間に上限を付けて、文章を取ってくる。
@@ -241,14 +272,14 @@ async function fetchText(start: URL, maxBytes: number): Promise<Fetched> {
       if (response.status < 300 || response.status >= 400) break;
       const location = response.headers.get("location");
       await response.body?.cancel().catch(() => undefined);
-      if (!location || hops >= MAX_REDIRECTS) return null;
+      if (!location || hops >= MAX_REDIRECTS) return { failed: "redirects" };
       const next = new URL(location, url);
       if (next.origin !== start.origin || !isHostAllowed(next)) return { elsewhere: next.host };
       url = next;
     }
-    if (!response.ok || !response.body) return null;
+    if (!response.ok || !response.body) return { failed: "status", status: response.status };
     const declared = Number(response.headers.get("content-length") ?? "0");
-    if (declared > maxBytes) return null;
+    if (declared > maxBytes) return { failed: "too-large" };
     const reader = response.body.getReader();
     const chunks: Uint8Array[] = [];
     let size = 0;
@@ -258,16 +289,26 @@ async function fetchText(start: URL, maxBytes: number): Promise<Fetched> {
       size += value.byteLength;
       if (size > maxBytes) {
         await reader.cancel().catch(() => undefined);
-        return null;
+        return { failed: "too-large" };
       }
       chunks.push(value);
     }
     return { text: Buffer.concat(chunks).toString("utf8") };
   } catch {
-    return null;
+    return { failed: controller.signal.aborted ? "timeout" : "error" };
   } finally {
     clearTimeout(timer);
   }
+}
+
+/**
+ * 起点のオリジンの robots.txt を読む。読めないとき、または決まりがないとき (4xx) は null。file: の URL では読まない。
+ * audit_site がリンクをたどるときにも使う。
+ */
+export async function readRobots(start: URL): Promise<Robots | null> {
+  if (start.protocol !== "http:" && start.protocol !== "https:") return null;
+  const fetched = await fetchText(new URL("/robots.txt", start), MAX_ROBOTS_BYTES);
+  return "text" in fetched ? parseRobots(fetched.text) : null;
 }
 
 export interface CollectOptions {
@@ -281,13 +322,44 @@ export interface CollectOptions {
   waitMs?: number;
 }
 
+/** 渡された一覧のうち、候補に加えなかった URL と、その理由 */
+export interface Rejected {
+  url: string;
+  /**
+   * - too-long: 2048 文字を超える
+   * - invalid: URL として読めない
+   * - out-of-scope: 起点と別のオリジンか、起動時に許可していないホスト (file: では起点のフォルダーの外)
+   * - file-type: ページではないファイル (画像、PDF、XML など) の拡張子
+   * - limit: 候補の数が上限に達した
+   */
+  reason: "too-long" | "invalid" | "out-of-scope" | "file-type" | "limit";
+}
+
 export interface Collected {
   start: string;
   candidates: Candidate[];
   truncated: boolean;
-  /** リンクを集めるために開いたページの数 */
+  /** リンクを集めるために開けたページの数。開けなかったページは数えない */
   crawled: number;
+  /** 渡された一覧 (urls) のうち、候補に加えなかったもの。なければ付かない */
+  rejected?: Rejected[];
   notes: string[];
+}
+
+/** 取れなかった理由を、注記の文にする。 */
+function fetchFailure(fetched: Extract<Fetched, { failed: string }>): { ja: string; en: string } {
+  switch (fetched.failed) {
+    case "status":
+      return { ja: `HTTP ${fetched.status}`, en: `HTTP ${fetched.status}` };
+    case "too-large":
+      return { ja: "大きさの上限を超えた", en: "larger than the limit" };
+    case "timeout":
+      return { ja: `${FETCH_DEADLINE_MS / 1000} 秒で返らなかった`, en: `no answer within ${FETCH_DEADLINE_MS / 1000} seconds` };
+    case "redirects":
+      return { ja: "転送が多すぎるか、行き先がない", en: "too many redirects, or a redirect without a destination" };
+    default:
+      return { ja: "取得に失敗した", en: "the request failed" };
+  }
 }
 
 /**
@@ -314,23 +386,43 @@ async function collectWithin(options: CollectOptions): Promise<Collected> {
     return url.origin === start.origin && isHostAllowed(url);
   };
   let robots: Robots = { sitemaps: [], rules: [] };
+  /** 直前の add が候補に加えなかった理由。加えたか、すでにあったときは null */
+  let refused: Rejected["reason"] | null = null;
   const add = (href: string, source: Source, name = ""): Candidate | null => {
-    const cleaned = href.length <= MAX_URL_LENGTH ? tidyUrl(href.trim()) : null;
-    if (!cleaned) return null;
+    refused = null;
+    if (href.length > MAX_URL_LENGTH) {
+      refused = "too-long";
+      return null;
+    }
+    const cleaned = tidyUrl(href.trim());
+    if (!cleaned) {
+      refused = "invalid";
+      return null;
+    }
     const url = new URL(cleaned);
-    if (!inScope(url) || SKIP_EXTENSIONS.test(url.pathname)) return null;
+    if (!inScope(url)) {
+      refused = "out-of-scope";
+      return null;
+    }
+    if (SKIP_EXTENSIONS.test(url.pathname)) {
+      refused = "file-type";
+      return null;
+    }
     const key = urlKey(cleaned);
     const existing = found.get(key);
     if (existing) {
       if (!existing.from.includes(source)) existing.from.push(source);
+      // 同じ URL が、別のリンクの名前 (「ログアウト」など) で出てきたときも、印を付ける。最初に見たリンクがアイコンだけのこともある。
+      if (!existing.caution && CAUTION.test(cautionText(`${url.pathname}${url.search}`, name))) existing.caution = true;
       return existing;
     }
     if (found.size >= MAX_CANDIDATES) {
       truncated = true;
+      refused = "limit";
       return null;
     }
     const candidate: Candidate = { url: cleaned, from: [source] };
-    if (CAUTION.test(`${url.pathname}${url.search} ${name}`)) candidate.caution = true;
+    if (CAUTION.test(cautionText(`${url.pathname}${url.search}`, name))) candidate.caution = true;
     if (start.protocol !== "file:" && isDisallowed(robots, cleaned)) candidate.disallowed = true;
     found.set(key, candidate);
     return candidate;
@@ -339,8 +431,30 @@ async function collectWithin(options: CollectOptions): Promise<Collected> {
   const http = start.protocol !== "file:";
   if (http) {
     const fetched = await fetchText(new URL("/robots.txt", start), MAX_ROBOTS_BYTES);
-    if (fetched && "text" in fetched) robots = parseRobots(fetched.text);
-    else if (fetched) {
+    if ("text" in fetched) {
+      robots = parseRobots(fetched.text);
+      if (robots.truncated) {
+        notes.push(
+          tr(
+            `robots.txt が長いので、先頭の ${MAX_ROBOTS_LINES} 行、すべてのクローラーに向けた決まり ${MAX_RULES} 件、sitemap ${MAX_SITEMAPS} つまでを読みました。残りの決まりは disallowed の印に反映していません。`,
+            `robots.txt is long, so only its first ${MAX_ROBOTS_LINES} lines, ${MAX_RULES} rules for all crawlers and ${MAX_SITEMAPS} sitemaps were read. The rest of its rules are not reflected in the disallowed marks.`,
+          ),
+        );
+      }
+    } else if ("failed" in fetched) {
+      // 4xx は robots.txt がないことを意味し、決まりはない (RFC 9309 の 2.3.1.3)。それ以外は、読めなかったことを伝える。
+      // https://www.rfc-editor.org/rfc/rfc9309#section-2.3.1.3
+      const absent = fetched.failed === "status" && fetched.status >= 400 && fetched.status < 500;
+      if (!absent) {
+        const why = fetchFailure(fetched);
+        notes.push(
+          tr(
+            `robots.txt を読めませんでした (${why.ja})。disallowed の印は付いていません。拒まれている URL があるかもしれません。`,
+            `robots.txt could not be read (${why.en}). No URL is marked disallowed, though some may be disallowed.`,
+          ),
+        );
+      }
+    } else {
       notes.push(
         tr(
           `robots.txt は、ほかのホスト (${fetched.elsewhere}) へ転送されたので読んでいません。disallowed の印は付いていません。`,
@@ -350,7 +464,11 @@ async function collectWithin(options: CollectOptions): Promise<Collected> {
     }
   }
   add(start.href, "links");
-  for (const listed of options.urls ?? []) add(listed, "listed");
+  const rejected: Rejected[] = [];
+  for (const listed of options.urls ?? []) {
+    add(listed, "listed");
+    if (refused) rejected.push({ url: listed.length > 200 ? `${listed.slice(0, 200)}…` : listed, reason: refused });
+  }
 
   if (sources.includes("sitemap") && http) {
     const queue: string[] = [new URL("/sitemap.xml", start).href, ...robots.sitemaps];
@@ -359,6 +477,9 @@ async function collectWithin(options: CollectOptions): Promise<Collected> {
     let read = 0;
     let children = 0;
     let skippedIndexes = 0;
+    /** 読めなかった sitemap と理由。既定の場所の sitemap.xml がない (404) のは、ふつうのことなので数えない */
+    const unread: string[] = [];
+    let cutLocs = 0;
     while (queue.length > 0 && read < MAX_SITEMAPS) {
       const next = queue.shift()!;
       let target: URL;
@@ -379,13 +500,21 @@ async function collectWithin(options: CollectOptions): Promise<Collected> {
         continue;
       }
       const fetched = await fetchText(target, MAX_SITEMAP_BYTES);
-      if (fetched === null) continue;
+      if ("failed" in fetched) {
+        const usual = target.pathname === "/sitemap.xml" && !robots.sitemaps.includes(next) && fetched.failed === "status" && fetched.status === 404;
+        if (!usual) {
+          const why = fetchFailure(fetched);
+          unread.push(`${target.pathname} (${tr(why.ja, why.en)})`);
+        }
+        continue;
+      }
       if ("elsewhere" in fetched) {
         elsewhere.add(fetched.elsewhere);
         continue;
       }
       read++;
       const parsed = parseSitemap(fetched.text);
+      if (parsed.truncated) cutLocs++;
       if (parsed.index) {
         // 索引は 1 段だけ開く。索引の中の索引は読まない。
         if (children === 0) {
@@ -406,6 +535,22 @@ async function collectWithin(options: CollectOptions): Promise<Collected> {
         ),
       );
     }
+    if (unread.length > 0) {
+      notes.push(
+        tr(
+          `sitemap を ${unread.length} つ読めませんでした: ${unread.slice(0, 5).join("、")}。その中の URL は候補に入っていません。`,
+          `${unread.length} sitemap(s) could not be read: ${unread.slice(0, 5).join(", ")}. The URLs in them are not among the candidates.`,
+        ),
+      );
+    }
+    if (cutLocs > 0) {
+      notes.push(
+        tr(
+          `${cutLocs} つの sitemap で、URL を ${MAX_LOCS} 件読んだところで打ち切りました。それより後の URL は候補に入っていません。`,
+          `In ${cutLocs} sitemap(s), reading stopped after ${MAX_LOCS} URLs. Later URLs are not among the candidates.`,
+        ),
+      );
+    }
     if (skippedIndexes > 0) {
       notes.push(
         tr(
@@ -417,8 +562,10 @@ async function collectWithin(options: CollectOptions): Promise<Collected> {
     if (queue.length > 0) notes.push(tr(`sitemap は ${MAX_SITEMAPS} つまで読みました。残りは読んでいません。`, `Up to ${MAX_SITEMAPS} sitemaps were read. The rest were not.`));
   }
 
-  let crawled = 0;
-  if (sources.includes("links")) {
+    let crawled = 0;
+    /** 1 ページのリンクを 2000 件で打ち切ったページの数 */
+    let linkCutPages = 0;
+    if (sources.includes("links")) {
     // ログイン状態のままリンクをたどると、ログアウトや削除のような操作のリンクを開きかねない。
     const loggedIn = getWebSettings().storageState !== null;
     const maxDepth = loggedIn ? Math.min(depth, 1) : depth;
@@ -435,6 +582,8 @@ async function collectWithin(options: CollectOptions): Promise<Collected> {
     let unopened = 0;
     /** 時間を使い切ったため、開かなかったページの数。開いている途中で打ち切ったページも含める */
     let unopenedForTime = 0;
+    /** 時間切れ以外の理由で開けなかったページ。理由ごとに数える */
+    const failedPages = new Map<string, number>();
     for (let at = 0; at < maxDepth && level.length > 0; at++) {
       const next: string[] = [];
       for (const pageUrl of level) {
@@ -444,14 +593,18 @@ async function collectWithin(options: CollectOptions): Promise<Collected> {
         }
         const key = urlKey(pageUrl);
         if (opened.has(key)) continue;
+        // 開く候補に並べたあとで、別のリンクの名前から印が付いた URL は開かない。
+        // 最初に見たリンクがアイコンだけで、名前のあるリンクがあとから出てくることがある。
+        const queued = at > 0 ? found.get(key) : undefined;
+        if (queued && (queued.caution || queued.disallowed)) continue;
         if (outOfTime()) {
           unopenedForTime++;
           continue;
         }
         opened.add(key);
-        crawled++;
         const links = await withPage(
-          { url: pageUrl, viewport: { width: 1280, height: 720 }, ...(options.waitForSelector ? { waitForSelector: options.waitForSelector } : {}), ...(options.waitMs ? { waitMs: options.waitMs } : {}) },
+          // waitForSelector は、起点のページのためのもの。ほかのページにその要素がなければ、待つだけ待って開けなかったことになる。
+          { url: pageUrl, viewport: { width: 1280, height: 720 }, ...(at === 0 && options.waitForSelector ? { waitForSelector: options.waitForSelector } : {}), ...(options.waitMs ? { waitMs: options.waitMs } : {}) },
           (page) => page.evaluate(collectLinks),
         ).catch((error: unknown) => {
           // 起点のページを開けなかったときは、その理由を添えて止める。
@@ -460,10 +613,16 @@ async function collectWithin(options: CollectOptions): Promise<Collected> {
             throw new Error(tr(`起点のページを開けませんでした: ${pageUrl} (${reason})`, `The start page could not be opened: ${pageUrl} (${reason})`), { cause: error });
           }
           if (error instanceof CheckTimeoutError && outOfTime()) unopenedForTime++;
+          else {
+            const reason = error instanceof Error ? (error.name && error.name !== "Error" ? error.name : (error.message.split("\n")[0] ?? "").slice(0, 80)) : String(error).slice(0, 80);
+            failedPages.set(reason, (failedPages.get(reason) ?? 0) + 1);
+          }
           return null;
         });
         if (!links) continue;
-        for (const link of links) {
+        crawled++;
+        if (links.truncated) linkCutPages++;
+        for (const link of links.links) {
           const candidate = add(link.href, "links", link.name);
           // 印の付いた URL は、リンクを集めるためには開かない。
           if (candidate && !candidate.caution && !candidate.disallowed && !opened.has(urlKey(candidate.url))) next.push(candidate.url);
@@ -480,6 +639,16 @@ async function collectWithin(options: CollectOptions): Promise<Collected> {
         ),
       );
     }
+    if (failedPages.size > 0) {
+      const total = [...failedPages.values()].reduce((sum, count) => sum + count, 0);
+      const reasons = [...failedPages].slice(0, 5).map(([reason, count]) => `${reason} (${count})`).join(tr("、", ", "));
+      notes.push(
+        tr(
+          `リンクを集めるために開こうとした ${total} ページは、開けませんでした (${reasons})。その先のリンクは集めておらず、開いたページの数 (crawled) にも数えていません。`,
+          `${total} page(s) opened to collect links could not be opened (${reasons}). The links beyond them were not collected, and they are not counted in crawled.`,
+        ),
+      );
+    }
     if (unopened > 0) {
       notes.push(
         tr(
@@ -488,23 +657,101 @@ async function collectWithin(options: CollectOptions): Promise<Collected> {
         ),
       );
     }
+    if (linkCutPages > 0) {
+      notes.push(
+        tr(
+          `${linkCutPages} ページで、リンクを ${MAX_LINKS_PER_PAGE} 件集めたところで打ち切りました。それ以降のリンク (開いた shadow root の中、SVG の a、area を含む) は集めていません。`,
+          `On ${linkCutPages} page(s), link collection stopped after ${MAX_LINKS_PER_PAGE} links. Links after that point, including ones in open shadow roots, SVG a elements and area elements, were not collected.`,
+        ),
+      );
+    }
   }
 
   if (truncated) {
     notes.push(tr(`候補が上限の ${MAX_CANDIDATES} 件に達したので、そこで打ち切りました。`, `The candidates reached the limit of ${MAX_CANDIDATES}, and collection stopped there.`));
   }
-  return { start: cleanUrl(start.href) ?? start.href, candidates: [...found.values()], truncated, crawled, notes };
+  if (rejected.length > 0) {
+    const reasons: Record<Rejected["reason"], { ja: string; en: string }> = {
+      "too-long": { ja: `${MAX_URL_LENGTH} 文字を超える`, en: `longer than ${MAX_URL_LENGTH} characters` },
+      invalid: { ja: "URL として読めない", en: "not a valid URL" },
+      "out-of-scope": { ja: "起点と別のオリジンか、許可していないホスト", en: "on another origin or a host not allowed" },
+      "file-type": { ja: "ページではないファイル", en: "a file that is not a page" },
+      limit: { ja: "候補の上限に達した", en: "the candidate limit was reached" },
+    };
+    const kinds = [...new Set(rejected.map((each) => each.reason))].map((reason) => tr(reasons[reason].ja, reasons[reason].en)).join(tr("、", ", "));
+    notes.push(
+      tr(
+        `urls に渡された URL のうち ${rejected.length} 件は、候補に加えていません (${kinds})。rejected に、URL と理由を挙げています。`,
+        `${rejected.length} of the URLs passed in urls were not added to the candidates (${kinds}). rejected lists each URL with its reason.`,
+      ),
+    );
+  }
+  return { start: cleanUrl(start.href) ?? start.href, candidates: [...found.values()], truncated, crawled, ...(rejected.length > 0 ? { rejected } : {}), notes };
 }
 
-/** ブラウザ側で実行する。ページの中のリンクと、その名前を集める。 */
-function collectLinks(): { href: string; name: string }[] {
+/** 1 ページから集めるリンクの上限。超えた分は、打ち切った印と注記で伝える。 */
+const MAX_LINKS_PER_PAGE = 2000;
+
+/**
+ * ブラウザ側で実行する。ページの中のリンクと、その名前を集める。
+ * 開いた shadow root、image map の area、SVG の a (href は SVGAnimatedString の baseVal) も含める。
+ */
+function collectLinks(): { links: { href: string; name: string }[]; truncated: boolean } {
   const links: { href: string; name: string }[] = [];
-  for (const a of document.querySelectorAll<HTMLAnchorElement>("a[href]")) {
-    if (links.length >= 2000) break;
-    if (!/^(https?|file):$/.test(a.protocol) || a.hasAttribute("download")) continue;
-    // 空や空白だけの aria-label は、名前にならない (accname 1.2)。
-    const name = (a.getAttribute("aria-label")?.trim() || a.textContent || "").replace(/\s+/g, " ").trim().slice(0, 80);
-    links.push({ href: a.href, name });
-  }
-  return links;
+  let truncated = false;
+  const absolute = (raw: string): string | null => {
+    try {
+      const url = new URL(raw, document.baseURI);
+      return /^(https?|file):$/.test(url.protocol) ? url.href : null;
+    } catch {
+      return null;
+    }
+  };
+  // 名前は、aria-labelledby、aria-label、area の alt、中の文字と画像の alt、title の順に探す (accname 1.2 の主な手順)。アイコンだけのリンクも名前で見分ける。
+  const nameOf = (el: Element): string => {
+    const labelledBy = (el.getAttribute("aria-labelledby") ?? "")
+      .split(/\s+/)
+      .map((id) => (id ? (document.getElementById(id)?.textContent ?? "") : ""))
+      .join(" ")
+      .trim();
+    const inner = [el.textContent ?? "", ...Array.from(el.querySelectorAll("img[alt], [aria-label]")).map((child) => child.getAttribute("alt") ?? child.getAttribute("aria-label") ?? "")].join(" ").trim();
+    return (labelledBy || el.getAttribute("aria-label")?.trim() || el.getAttribute("alt") || inner || el.getAttribute("title") || "").replace(/\s+/g, " ").trim().slice(0, 80);
+  };
+  const push = (href: string | null, el: Element): void => {
+    // 行き先のないリンクは数えない。上限の判定より先に返すので、ちょうど上限に達した直後の
+    // 無効なリンクで、打ち切ったことにしない。
+    if (!href) return;
+    if (links.length >= 2000) {
+      truncated = true;
+      return;
+    }
+    links.push({ href, name: nameOf(el) });
+  };
+  const visit = (root: ParentNode): void => {
+    if (truncated) return;
+    for (const el of root.querySelectorAll("a[href], area[href]")) {
+      if (truncated) return;
+      if (el instanceof SVGAElement) {
+        // SVG の a の href は SVGAnimatedString。HTMLAnchorElement の href や protocol ではない。
+        push(absolute(el.href.baseVal), el);
+        continue;
+      }
+      if (el instanceof HTMLAnchorElement) {
+        if (el.hasAttribute("download") || !/^(https?|file):$/.test(el.protocol)) continue;
+        push(el.href, el);
+        continue;
+      }
+      if (el instanceof HTMLAreaElement) {
+        if (!/^(https?|file):$/.test(el.protocol)) continue;
+        push(el.href, el);
+      }
+    }
+    if (truncated) return;
+    for (const el of root.querySelectorAll("*")) {
+      if (el.shadowRoot) visit(el.shadowRoot);
+      if (truncated) return;
+    }
+  };
+  visit(document);
+  return { links, truncated };
 }

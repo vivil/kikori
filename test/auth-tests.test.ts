@@ -13,8 +13,15 @@ let base: string;
 
 before(async () => {
   server = createServer((req, res) => {
-    const name = (req.url ?? "/").split("?")[0]!.replace(/^\//, "");
-    readFile(new URL(name, fixtures))
+    const name = new URL(req.url ?? "/", "http://x").pathname.replace(/^\//, "");
+    const target = new URL(name, fixtures);
+    // フィクスチャの外は出さない。`..` を含む宛先は URL の解決で外を指すので、ここで断る。
+    if (!target.href.startsWith(fixtures.href)) {
+      res.writeHead(404);
+      res.end();
+      return;
+    }
+    readFile(target)
       .then((body) => {
         res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
         res.end(body);
@@ -24,7 +31,7 @@ before(async () => {
         res.end();
       });
   });
-  await new Promise<void>((resolve) => server.listen(0, resolve));
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   base = `http://localhost:${(server.address() as AddressInfo).port}/`;
 });
 

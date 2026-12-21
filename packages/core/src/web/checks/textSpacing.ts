@@ -63,7 +63,7 @@ export async function checkTextSpacing(options: TextSpacingOptions): Promise<Che
   const viewport = { width: options.width ?? 1280, height: options.height ?? 720 };
 
   return withPage({ ...options, check: "text_spacing", viewport, mustStay: true, holdMoves: "note" }, async (page) => {
-    const count = await page.evaluate((limit) => window.__kikori.collectText(limit), TEXT_LIMIT);
+    const { count, truncated } = await page.evaluate((limit) => ({ count: window.__kikori.collectText(limit), truncated: window.__kikori.textTruncated }), TEXT_LIMIT);
     // 前後の測定のあいだに動いたものを、文字の間隔のせいにしない。測る前に、アニメーションを止める。
     await page.evaluate(holdAnimations).catch(() => undefined);
     const before = await page.evaluate(() => window.__kikori.measureText());
@@ -184,8 +184,14 @@ export async function checkTextSpacing(options: TextSpacingOptions): Promise<Che
     });
 
     const notes: string[] = [];
-    if (count >= TEXT_LIMIT) {
-      notes.push(tr(`文字を持つ要素が多いため、先頭の ${TEXT_LIMIT} 件だけを検査しました。`, `Too many elements contain text; only the first ${TEXT_LIMIT} were checked.`));
+    // 上限を超えて残った要素は見ていないので、1.4.12 は確かめたことにしない。上限ちょうどで尽きたときは、すべてを見ている。
+    if (truncated) {
+      notes.push(
+        tr(
+          `文字を持つ要素が多いため、先頭の ${TEXT_LIMIT} 件だけを検査しました。残りの要素は見ていないので、1.4.12 は確かめたことにしていません。`,
+          `Too many elements contain text; only the first ${TEXT_LIMIT} were checked. The rest were not looked at, so 1.4.12 is not counted as checked.`,
+        ),
+      );
     }
     if ([clippedFails, clippedReviews, overlapFails, overlapReviews].some((list) => list.length > MAX_REPORTED)) {
       notes.push(
@@ -210,7 +216,7 @@ export async function checkTextSpacing(options: TextSpacingOptions): Promise<Che
       viewport,
       summary: summarize(findings),
       findings,
-      checked: ["1.4.12"],
+      checked: truncated ? [] : ["1.4.12"],
       data: { inspectedTextElements: count },
       ...(notes.length > 0 ? { notes } : {}),
     };

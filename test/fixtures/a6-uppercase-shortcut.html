@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>Uppercase shortcut</title>
+</head>
+<body>
+<h1>受信箱</h1>
+<p id="where">いまの位置: 先頭</p>
+<script>
+  // 大文字の G (Shift+G) だけで末尾へ移るショートカット。小文字の g には反応しない。
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "G") document.getElementById("where").textContent = "いまの位置: 末尾";
+  });
+</script>
+</body>
+</html>

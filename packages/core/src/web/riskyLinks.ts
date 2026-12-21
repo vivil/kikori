@@ -6,7 +6,7 @@
 
 /** 開いたり押したりすると、取り返しのつかない操作になりかねないリンクの文言。 */
 export const RISKY_LINK_NAME =
-  /log\s*-?\s*(?:out|off)|sign\s*-?\s*(?:out|off)|opt\s*-?\s*out|ログアウト|ログオフ|サインアウト|delete|remove|unsubscribe|cancel|purchase|buy|pay|order|submit|send|削除|退会|解除|解約|取り消|取消|キャンセル|配信停止|購読停止|購入|注文|支払|決済|送信|申し込|申込/i;
+  /log\s*-?\s*(?:out|off)|sign\s*-?\s*(?:out|off)|opt\s*-?\s*out|ログアウト|ログオフ|サインアウト|オプトアウト|delete|remove|unsubscribe|cancel|purchase|buy|pay|order|submit|send|削除|退会|解除|解約|取り消|取消|キャンセル|配信停止|購読停止|購入|注文|支払|決済|送信|申し込|申込/i;
 
 /** 開くと操作になりかねない URL の語。パスと問い合わせの部分に、語として現れるものを数える。 */
 export const RISKY_LINK_URL =
@@ -19,8 +19,16 @@ export const RISKY_LINK_URL =
 export function safeToOpen(url: string): boolean {
   try {
     const { pathname, search } = new URL(url);
-    return !RISKY_LINK_URL.test(decodeURIComponent(pathname + search));
+    return !RISKY_LINK_URL.test(urlWords(decodeURIComponent(pathname + search)));
   } catch {
     return false;
   }
+}
+
+/**
+ * URL の語の切れ目を、ハイフンにそろえる。キャメルケースの大文字の手前 (doLogout、deleteAccount) と、下線 (sign_out) を切れ目にする。
+ * RISKY_LINK_URL は、英字に続かない語だけを数えるので、切れ目がないと doLogout の logout に当たらない。
+ */
+export function urlWords(text: string): string {
+  return text.replace(/([a-z0-9])([A-Z])/g, "$1-$2").replace(/_/g, "-");
 }

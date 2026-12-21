@@ -1,6 +1,6 @@
 import { statSync } from "node:fs";
 import { detectLang, setLang } from "../packages/core/src/i18n.js";
-import { assertWebSettings, hostList, promotedNotices, renamedEnv, renamedNotices, traceCredentialNotices, setWebSettings, splitList, type Experimental, type WebSettings } from "../packages/core/src/web/settings.js";
+import { assertWebSettings, envFlagValue, hostList, promotedNotices, renamedEnv, renamedNotices, traceCredentialNotices, setWebSettings, splitList, unclearEnvFlags, type Experimental, type WebSettings } from "../packages/core/src/web/settings.js";
 
 export { filterStorageState, isFrameHostAllowed, isHostAllowed, LOOPBACK_HOSTS, type StorageState } from "../packages/core/src/web/settings.js";
 
@@ -19,15 +19,13 @@ export interface Settings extends WebSettings {
   autoInstall: boolean;
 }
 
-/** 有効を表す環境変数の値。1 のほか、true、yes、on も受け付ける (大文字と小文字は区別しない)。 */
-const ENV_ON = new Set(["1", "true", "yes", "on"]);
-/** 無効を表す環境変数の値。空も、指定なしとみなす。 */
-const ENV_OFF = new Set(["", "0", "false", "no", "off"]);
-
 /** 有効か無効かを指定する環境変数を読む。どちらとも読めない値は、引数を読み終えたところで止める。 */
 function envFlag(env: NodeJS.ProcessEnv, name: string): boolean {
-  return ENV_ON.has((env[name] ?? "").trim().toLowerCase());
+  return envFlagValue(env[name]) === true;
 }
+
+/** 真偽を指定する環境変数。どれも envFlagValue の読み方で読む。 */
+const FLAG_ENV = ["KIKORI_NO_FILE", "KIKORI_NO_AUTO_INSTALL", "KIKORI_STATES", "KIKORI_KEEP_RECORD_TRACE", "KIKORI_KEEP_EVIDENCE_TRACE"];
 
 function fromEnvironment(env: NodeJS.ProcessEnv, renamed: string[] = []): Settings {
   const hosts = splitList(env.KIKORI_ALLOWED_HOSTS);
@@ -38,12 +36,12 @@ function fromEnvironment(env: NodeJS.ProcessEnv, renamed: string[] = []): Settin
     // 空の値は、指定なしとみなす。空のパスは、どのディレクトリも指さない。
     fileRoot: env.KIKORI_FILE_ROOT || null,
     allowFile: !envFlag(env, "KIKORI_NO_FILE"),
-    autoInstall: env.KIKORI_NO_AUTO_INSTALL !== "1",
+    autoInstall: !envFlag(env, "KIKORI_NO_AUTO_INSTALL"),
     storageState: env.KIKORI_STORAGE_STATE || null,
     keepRecord: renamedEnv(env, "KIKORI_KEEP_RECORD", renamed) || null,
     // 値の確かめは、引数を読み終えたところで行う。
     keepRecordScope: (renamedEnv(env, "KIKORI_KEEP_RECORD_SCOPE", renamed) || "review") as "review" | "all",
-    keepRecordTrace: renamedEnv(env, "KIKORI_KEEP_RECORD_TRACE", renamed) === "1",
+    keepRecordTrace: envFlagValue(renamedEnv(env, "KIKORI_KEEP_RECORD_TRACE", renamed)) === true,
     // 名前の確かめは、起動時の設定をまとめて確かめるところで行う。
     experimental: splitList(env.KIKORI_EXPERIMENTAL) as Experimental[],
   };
@@ -171,7 +169,7 @@ export function parseArgs(argv: string[], env: NodeJS.ProcessEnv = process.env):
   const hosts: string[] = [];
   const frameHosts: string[] = [];
   const experimental: Experimental[] = [];
-  let states = env.KIKORI_STATES === "1";
+  let states = envFlag(env, "KIKORI_STATES");
   let help = false;
 
   for (let i = 0; i < argv.length; i++) {
@@ -250,10 +248,10 @@ export function parseArgs(argv: string[], env: NodeJS.ProcessEnv = process.env):
         throw new Error(say(settings.lang, `知らないオプションです: ${arg}`, `Unknown option: ${arg}`));
     }
   }
-  // file: を止める指定が、どちらとも読めない値のときは、黙って file: を許さずに起動を止める。
-  const noFile = env.KIKORI_NO_FILE;
-  if (noFile !== undefined && !ENV_ON.has(noFile.trim().toLowerCase()) && !ENV_OFF.has(noFile.trim().toLowerCase()))
-    throw new Error(say(settings.lang, `KIKORI_NO_FILE には 1 か 0 を指定してください: ${noFile}`, `KIKORI_NO_FILE takes 1 or 0: ${noFile}`));
+  // 真偽の環境変数が、どちらとも読めない値のときは、黙って既定のまま動かずに起動を止める。
+  const unclear = unclearEnvFlags(env, FLAG_ENV);
+  if (unclear.length > 0)
+    throw new Error(say(settings.lang, `次の環境変数には 1 か 0 (true か false、yes か no、on か off) を指定してください: ${unclear.join("、")}`, `These environment variables take 1 or 0 (true or false, yes or no, on or off): ${unclear.join(", ")}`));
   if (hosts.length > 0) settings.allowedHosts = hostList(hosts);
   if (frameHosts.length > 0) settings.allowedFrameHosts = frameHosts;
   if (experimental.length > 0) settings.experimental = [...new Set(experimental)];

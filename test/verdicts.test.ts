@@ -16,8 +16,15 @@ let base: string;
 
 before(async () => {
   server = createServer((req, res) => {
-    const name = (req.url ?? "/").split("?")[0]!.replace(/^\//, "");
-    readFile(new URL(name, fixtures))
+    const name = new URL(req.url ?? "/", "http://x").pathname.replace(/^\//, "");
+    const target = new URL(name, fixtures);
+    // フィクスチャの外は出さない。`..` を含む宛先は URL の解決で外を指すので、ここで断る。
+    if (!target.href.startsWith(fixtures.href)) {
+      res.writeHead(404);
+      res.end();
+      return;
+    }
+    readFile(target)
       .then((body) => {
         res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
         res.end(body);
@@ -27,7 +34,7 @@ before(async () => {
         res.end();
       });
   });
-  await new Promise<void>((resolve) => server.listen(0, resolve));
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   const { port } = server.address() as AddressInfo;
   base = `http://127.0.0.1:${port}/`;
   configure({ ...original, lang: "ja", allowedHosts: [`127.0.0.1:${port}`] });
@@ -219,8 +226,9 @@ test("axe のルールのタグがすでに指している達成基準には、m
   assert.deepEqual(read(["wcag221", "wcag224", "wcag325"]), ["2.2.1 fail axe", "2.2.4 fail axe", "3.2.5 fail axe"]);
 });
 
-test("20 時間を超える meta refresh は、2.2.1 の不適合にせず、2.2.4 と 3.2.5 に 1 件ずつ報告する", async () => {
-  assert.deepEqual(await refreshFindings("meta-refresh-over-20-hours.html"), ["2.2.4 fail", "3.2.5 fail"]);
+test("20 時間を超える meta refresh は、2.2.1 の不適合にせず、2.2.4 と 3.2.5 に 1 件ずつ要確認として報告する", async () => {
+  // 止める手段がページにあれば失敗にあたらない (3.2.5 の本文、F40 と F41)。kikori は確かめられないので、20 時間以下の場合と同じく要確認にする。
+  assert.deepEqual(await refreshFindings("meta-refresh-over-20-hours.html"), ["2.2.4 review", "3.2.5 review"]);
 });
 
 test("0 秒の meta refresh と、meta refresh のないページには、2.2.1、2.2.4、3.2.5 の指摘を出さない", async () => {

@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Flash with border and background image</title>
+<style>
+  body { margin: 0; height: 3200px; }
+  @keyframes ring { 0% { border-color: #000; } 50% { border-color: #fff; } 100% { border-color: #000; } }
+  @keyframes paint { 0% { background-image: linear-gradient(#000, #000); } 50% { background-image: linear-gradient(#fff, #fff); } 100% { background-image: linear-gradient(#000, #000); } }
+  #ring { position: absolute; top: 1600px; left: 0; width: 360px; height: 160px; border: 90px solid #000; animation: ring 200ms steps(1, end) infinite; }
+  #paint { position: absolute; top: 2400px; left: 0; width: 540px; height: 340px; animation: paint 200ms steps(1, end) infinite; }
+</style>
+</head>
+<body>
+<p>Scroll down.</p>
+<div id="ring"></div>
+<div id="paint"></div>
+</body>
+</html>

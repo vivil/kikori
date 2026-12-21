@@ -3,7 +3,7 @@ import { snap } from "../record.js";
 import type { Page } from "playwright";
 import { measureAllFlashes, SAFE_AREA_PX } from "../flashes.js";
 import { findInteractionMotion, type InteractionMotion } from "../interaction-motion.js";
-import { acceptMove, closeWebSockets, documentReplaced, freezeNetwork, holdNavigations, isNavigationError, openedWindows, withPage, type NavigationAttempt, type NavigationHold } from "../page.js";
+import { acceptMove, closeWebSockets, documentReplaced, freezeNetwork, holdNavigations, isNavigationError, openedWindows, SENSORS_KEY, withPage, type NavigationAttempt, type NavigationHold } from "../page.js";
 import { isExperimental } from "../settings.js";
 import { unexamined } from "../unexamined.js";
 import { getWebSettings } from "../settings.js";
@@ -23,7 +23,7 @@ export interface InteractionOptions {
   interactionMotion?: boolean;
 }
 
-const POINTER_EVENTS = ["dragstart", "touchmove", "gesturestart", "gesturechange", "gestureend", "mousedown", "pointerdown", "pointermove", "pointerup", "touchstart", "devicemotion", "deviceorientation"];
+const POINTER_EVENTS = ["dragstart", "touchmove", "gesturestart", "gesturechange", "gestureend", "mousedown", "pointerdown", "pointermove", "pointerup", "touchstart", "touchend", "devicemotion", "deviceorientation"];
 
 /**
  * 認知機能のテストの候補。kind は見つけた手がかりの種類を表す。
@@ -104,7 +104,11 @@ const MAX_DRAG_TARGETS = 8;
 const DRAG_PX = 40;
 /** 押したまま動かす距離。短いほうで何も動かなければ、長いほうで試し直す。 */
 const DRAG_DISTANCES = [DRAG_PX, DRAG_PX * 2];
-const PROBE_KEYS = [..."abcdefghijklmnopqrstuvwxyz0123456789", "?", "/"];
+/**
+ * 文字キーの探りで押すキー。2.1.4 の文字キーには、大文字と小文字の英字も入る。大文字は Shift と英字のキーで押す。
+ * https://www.w3.org/WAI/WCAG22/Understanding/character-key-shortcuts.html
+ */
+const PROBE_KEYS = [..."abcdefghijklmnopqrstuvwxyz0123456789", "?", "/", ..."ABCDEFGHIJKLMNOPQRSTUVWXYZ".split("").map((letter) => `Shift+Key${letter}`)];
 const MAX_HOVER_TARGETS = 40;
 /** ホバーで現れた内容のうち、載せられるか、消せるかまで試す数 */
 const MAX_HOVER_CONTENTS = 8;
@@ -436,6 +440,24 @@ export async function checkInteraction(options: InteractionOptions): Promise<Che
           details: { events: types },
         });
       }
+      // スワイプは、touchmove を使わず、触れた位置 (touchstart) と離した位置 (touchend) の差だけでも作れる。
+      // その組を受け取る要素も、ジェスチャの候補にする。Understanding 2.5.1 は、始点と終点だけで決まる操作も経路に基づく操作に含める。
+      // https://www.w3.org/WAI/WCAG22/Understanding/pointer-gestures.html
+      const touchEnds = group(["touchend"]);
+      const swipes = [...group(["touchstart"]).keys()].filter((selector) => touchEnds.has(selector) && !report251.has(selector));
+      if (swipes.length > MAX_REPORTED) cutNote("2.5.1", "touchstart と touchend を受け取る要素", "elements that listen for touchstart and touchend");
+      for (const selector of swipes.slice(0, MAX_REPORTED)) {
+        findings.push({
+          sc: SC.pointerGestures,
+          severity: "review",
+          selector,
+          message: tr(
+            "touchstart と touchend のイベントを受け取っています。触れた位置と離した位置の差でスワイプを作っている場合は、1 回のタップやボタンでも同じことができるか確認してください。",
+            "Listens for touchstart and touchend. If a swipe is made from where the touch starts and ends, check that a single tap or a button can do the same.",
+          ),
+          details: { events: ["touchstart", "touchend"] },
+        });
+      }
       // スワイプやピンチは、pointer 系のイベントでも作れる。touch-action でブラウザのスクロールや拡大を止め、
       // pointerdown と、pointermove か pointerup を受け取る要素を、ジェスチャの候補にする。
       // 近くにある前後や拡大のボタンは、代わりの手段の候補として伝える。同じ操作になるかは、押して確かめていない。
@@ -494,6 +516,24 @@ export async function checkInteraction(options: InteractionOptions): Promise<Che
       }
       draggingExamined = true;
       const report254 = group(["devicemotion", "deviceorientation"]);
+      // Generic Sensor API のセンサーは、イベントの処理ではないので、リスナーを読んでも見つからない。ページを開く前に入れた仕掛けが、作られたセンサーを記録している。
+      // 仕掛けがない (記録を読めない) ときは null。
+      const sensors = await page.evaluate((key) => {
+        const used = (window as unknown as Record<string, unknown>)[key];
+        return Array.isArray(used) ? (used as string[]) : null;
+      }, SENSORS_KEY).catch(() => null);
+      if (sensors && sensors.length > 0) {
+        findings.push({
+          sc: SC.motionActuation,
+          severity: "review",
+          selector: "html",
+          message: tr(
+            `ページが ${sensors.join("、")} のセンサーを使っています。端末を動かして操作する機能がある場合は、画面上の部品でも操作でき、動きによる起動を無効にできるか確認してください。`,
+            `The page uses the ${sensors.join(", ")} sensor. If a function is operated by moving the device, check that on-screen controls can do the same and that motion actuation can be turned off.`,
+          ),
+          details: { sensors },
+        });
+      }
       for (const [selector, types] of report254) {
         findings.push({
           sc: SC.motionActuation,
@@ -514,7 +554,15 @@ export async function checkInteraction(options: InteractionOptions): Promise<Che
           ),
         );
       } else {
-        checked.push("2.5.4");
+        if (sensors === null) {
+          needsJudgment.push("2.5.4");
+          notes.push(
+            tr(
+              "2.5.4: Generic Sensor API (Accelerometer など) を使うかを記録できなかったので、2.5.4 は確かめたことにしていません。",
+              "2.5.4: Whether the page uses the Generic Sensor API (Accelerometer and the like) could not be recorded, so 2.5.4 is not counted as checked.",
+            ),
+          );
+        } else checked.push("2.5.4");
         if (listenerReport.delegated && !listenerReport.resolved) {
           // 全種類のイベントを 1 か所で受ける作りで、個々の要素の処理も読み取れなかった。
           needsJudgment.push("2.5.1", "2.5.2");
@@ -636,7 +684,23 @@ export async function checkInteraction(options: InteractionOptions): Promise<Che
     if (hover) {
       findings.push(...hover.findings);
       // 上限で試さなかった内容や部品、shadow root の中で試さなかった部品が残るときは、確かめたことにしない。
-      if (hover.skipped === 0 && !hover.truncated && hover.inShadowRoots === 0) checked.push("1.4.13");
+      if (hover.skipped === 0 && hover.notRestored === 0 && hover.vanished === 0 && !hover.truncated && hover.inShadowRoots === 0) checked.push("1.4.13");
+      if (hover.vanished > 0) {
+        notes.push(
+          tr(
+            `ホバーで現れる内容のうち ${hover.vanished} 個は、一度現れたあと消え、ポインタを載せ直しても現れませんでした。1 回限りの通知かもしれませんが、ポインタを載せても消えないことと、消せることは確かめていません。そのため、1.4.13 は確かめたことにしていません。`,
+            `${hover.vanished} pieces of content shown on hover appeared once, then disappeared and did not appear again when the pointer was put back. They may be one-time notifications, but whether they stay while the pointer is over them and whether they can be dismissed was not checked. So 1.4.13 is not counted as checked.`,
+          ),
+        );
+      }
+      if (hover.notRestored > 0) {
+        notes.push(
+          tr(
+            `ホバーで現れる内容のうち ${hover.notRestored} 個は、キーボードのフォーカスで現れるかを試したあと、ポインタを載せ直しても現れませんでした。これらは、ポインタを載せても消えないか、消せるかを試していません。そのため、1.4.13 は確かめたことにしていません。`,
+            `${hover.notRestored} pieces of content shown on hover did not appear again when the pointer was put back after trying keyboard focus. Whether they stay while the pointer is over them and whether they can be dismissed was not tried. So 1.4.13 is not counted as checked.`,
+          ),
+        );
+      }
       if (hover.skipped > 0) {
         notes.push(
           tr(
@@ -961,7 +1025,8 @@ export async function probeCharacterKeys(page: Page, navigations: NavigationAtte
       await page.waitForTimeout(25);
       const after = `${await snapshot()}|${moves()}`;
       if (after !== before) {
-        reacted.push(key);
+        // Shift と英字のキーは、打たれる大文字で報告する。
+        reacted.push(key.replace(/^Shift\+Key/, ""));
         // 開いたダイアログなどを閉じ、次のキーを同じ条件で試す。
         await page.keyboard.press("Escape");
         await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
@@ -1084,7 +1149,7 @@ async function reachedByFocus(page: Page, index: number, contentSelector: string
   return { shown, ...inside };
 }
 
-async function probeHover(page: Page): Promise<{ findings: Finding[]; found: number; skipped: number; truncated: boolean; inShadowRoots: number }> {
+async function probeHover(page: Page): Promise<{ findings: Finding[]; found: number; skipped: number; notRestored: number; vanished: number; truncated: boolean; inShadowRoots: number }> {
   const findings: Finding[] = [];
   // 現れた内容は、セレクタで見つけ直す。shadow root の中の内容も見つけられるよう、先に置く。
   await installFinder(page);
@@ -1111,7 +1176,7 @@ async function probeHover(page: Page): Promise<{ findings: Finding[]; found: num
       ignored: new Set<Element>(),
       visibleNow(): Set<Element> {
         const set = new Set<Element>();
-        for (const el of document.body.querySelectorAll("*")) if (kikori.isVisible(el)) set.add(el);
+        for (const el of (document.body ?? document.documentElement).querySelectorAll("*")) if (kikori.isVisible(el)) set.add(el);
         return set;
       },
       /**
@@ -1304,28 +1369,37 @@ async function probeHover(page: Page): Promise<{ findings: Finding[]; found: num
   };
   /**
    * 部品にポインタを載せた直後に見えるようになった内容が、ホバーで現れたのかを確かめる。ポインタを外すと消え、外したままでは
-   * 現れず、載せ直すと現れることを、2 回確かめる。外したまま現れたり、載せ直しても現れなかったりすれば、ポインタと関係なく
-   * 見え方が変わる要素なので、false を返す。ポインタを外しても消えない内容は、ホバーで開いて残る内容かもしれないので、true を返す。
-   * true のときは、ポインタを部品に載せ、内容が見えている状態で返る。
+   * 現れず、載せ直すと現れることを、2 回確かめる。外したまま現れれば、ポインタと関係なく見え方が変わる要素なので unrelated を返す。
+   * 現れたあと消えて載せ直しても現れなければ、1 回限りの通知のようにもう試せないので、not-again を返す。
+   * ポインタを外しても消えない内容は、ホバーで開いて残る内容かもしれないので、caused を返す。
+   * caused のときは、ポインタを部品に載せ、内容が見えている状態で返る。
    */
-  const causedByHover = async (point: Point, selector: string): Promise<boolean> => {
+  // ホバーで現れたのかを確かめた結果。not-again は、現れたあと消え、ポインタを載せ直しても現れなかったもの。
+  // 1 回限りの通知のように、もう一度は試せない。ホバーと関係なく変わる内容とは分けて数える。
+  type HoverCause = "caused" | "unrelated" | "not-again";
+  const causedByHover = async (point: Point, selector: string): Promise<HoverCause> => {
     for (let round = 0; round < 2; round++) {
       await page.mouse.move(0, 0);
       if (await pollVisible(selector, false, HOVER_LEAVE_MS)) {
-        if (round > 0) return false;
+        if (round > 0) return "unrelated";
         await page.mouse.move(point.x, point.y);
-        return pollVisible(selector, true, HOVER_SHOW_MS);
+        return (await pollVisible(selector, true, HOVER_SHOW_MS)) ? "caused" : "not-again";
       }
-      if (await pollVisible(selector, true, HOVER_AWAY_MS)) return false;
+      if (await pollVisible(selector, true, HOVER_AWAY_MS)) return "unrelated";
       await page.mouse.move(point.x, point.y);
-      if (!(await pollVisible(selector, true, HOVER_SHOW_MS))) return false;
+      // 外している間に消え、外したままでは現れず、載せ直しても現れない。1 回限りの通知のように、もう試せない。
+      if (!(await pollVisible(selector, true, HOVER_SHOW_MS))) return "not-again";
     }
-    return true;
+    return "caused";
   };
 
   let found = 0;
   /** 上限を超えたので、試さなかった内容の数 */
   let skipped = 0;
+  /** キーボードで試したあと、載せ直しても戻らなかった内容の数 */
+  let notRestored = 0;
+  /** 一度現れたあと消え、載せ直しても現れなかったので、試せなかった内容の数 */
+  let vanished = 0;
   for (let i = 0; i < total.picked; i++) {
     await page.mouse.move(0, 0);
     await page.waitForTimeout(60);
@@ -1346,7 +1420,11 @@ async function probeHover(page: Page): Promise<{ findings: Finding[]; found: num
     const probe = await appeared(i);
     if (!probe) continue;
     // ホバーで現れたのかを確かめる。点滅するバッジのように、ポインタと関係なく見え方が変わる要素が、たまたま現れたのかもしれない。
-    if (!(await causedByHover(box, probe.content.selector))) {
+    const cause = await causedByHover(box, probe.content.selector);
+    if (cause !== "caused") {
+      // 外すと消えたのに載せ直しても現れない内容は、1 回限りの通知のようにもう試せない。
+      // 関係のない変化として捨てず、試せなかったものとして数える。
+      if (cause === "not-again") vanished++;
       await page.evaluate(() => {
         const store = (window as unknown as { __kikoriHover: { content: Element | null; ignored: Set<Element> } }).__kikoriHover;
         if (store.content) store.ignored.add(store.content);
@@ -1378,7 +1456,11 @@ async function probeHover(page: Page): Promise<{ findings: Finding[]; found: num
       // 確かめるためにポインタを外したので、載せ直して、もとの状態に戻す。
       await page.mouse.move(box.x, box.y);
       await page.waitForTimeout(250);
-      if (!(await stillVisible(probe.content.selector))) continue;
+      if (!(await stillVisible(probe.content.selector))) {
+        // キーボードで試したあと、ポインタを載せ直しても内容が戻らなかった。載せられるか、消せるかを試せていない。
+        notRestored++;
+        continue;
+      }
     }
 
     // ポインタを現れた内容の上へ動かしても、消えずに残るか。
@@ -1465,10 +1547,19 @@ async function probeHover(page: Page): Promise<{ findings: Finding[]; found: num
       await page.mouse.move(0, 0);
       await page.waitForTimeout(60);
       const again = await hoverTarget(i, false);
-      if (!again) continue;
+      if (!again) {
+        // 部品が見つからず、載せ直して確かめられなかった。試していないので数に入れる。
+        vanished++;
+        continue;
+      }
       await page.mouse.move(again.x, again.y);
       await page.waitForTimeout(250);
-      if (!(await stillVisible(probe.content.selector))) continue;
+      if (!(await stillVisible(probe.content.selector))) {
+        // 1 回限りの通知かもしれず、不適合にはしない。ただし、載せても消えないことと消せることは
+        // 確かめられていないので、確かめたことにしないための数に入れる。
+        vanished++;
+        continue;
+      }
       findings.push({
         sc: SC.hoverContent,
         severity: "fail",
@@ -1499,7 +1590,7 @@ async function probeHover(page: Page): Promise<{ findings: Finding[]; found: num
     }
   }
   await page.mouse.move(0, 0);
-  return { findings, found, skipped, truncated: total.all > total.picked, inShadowRoots: total.inShadowRoots };
+  return { findings, found, skipped, notRestored, vanished, truncated: total.all > total.picked, inShadowRoots: total.inShadowRoots };
 }
 
 /**
@@ -2734,7 +2825,7 @@ function collectStatic(): StaticReport {
 
   const LIVE = "[role='status'], [role='alert'], [role='log'], [aria-live]:not([aria-live='off']), output";
   const STATUS_NAME = /(^|[-_\s])(toast|snackbar|alert|error|notification|notice|status|flash)([-_\s]|$)/i;
-  const statusCandidates = Array.from(document.body.querySelectorAll("*"))
+  const statusCandidates = Array.from((document.body ?? document.documentElement).querySelectorAll("*"))
     .filter((el) => STATUS_NAME.test(`${el.id} ${typeof el.className === "string" ? el.className : ""}`))
     .filter((el) => el.closest(LIVE) === null && el.querySelector(LIVE) === null && !["INPUT", "SELECT", "TEXTAREA", "LABEL", "SCRIPT", "STYLE"].includes(el.tagName))
     .slice(0, 30)

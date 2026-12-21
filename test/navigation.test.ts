@@ -22,8 +22,15 @@ let away: string;
 
 before(async () => {
   server = createServer((req, res) => {
-    const name = (req.url ?? "/").split("?")[0]!.replace(/^\//, "");
-    readFile(new URL(name, fixtures))
+    const name = new URL(req.url ?? "/", "http://x").pathname.replace(/^\//, "");
+    const target = new URL(name, fixtures);
+    // フィクスチャの外は出さない。`..` を含む宛先は URL の解決で外を指すので、ここで断る。
+    if (!target.href.startsWith(fixtures.href)) {
+      res.writeHead(404);
+      res.end();
+      return;
+    }
+    readFile(target)
       .then((body) => {
         res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
         res.end(body);
@@ -39,8 +46,8 @@ before(async () => {
       res.end('<!doctype html><html lang="ja"><head><meta charset="utf-8"><title>別のサイト</title></head><body><main><h1>別のサイト</h1></main></body></html>');
     }, 200);
   });
-  await new Promise<void>((resolve) => server.listen(0, resolve));
-  await new Promise<void>((resolve) => elsewhere.listen(0, resolve));
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  await new Promise<void>((resolve) => elsewhere.listen(0, "127.0.0.1", resolve));
   const { port } = server.address() as AddressInfo;
   base = `http://127.0.0.1:${port}/`;
   // ホスト名が違えば、同じコンピューターでも別のオリジンになる。

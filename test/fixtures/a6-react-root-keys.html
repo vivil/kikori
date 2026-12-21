@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>Keys handled on the React root</title>
+</head>
+<body>
+<h1>一覧</h1>
+<div id="root"><div id="item" tabindex="0" role="button">項目を開く</div></div>
+<script>
+  // React の根の要素をまねる。React は、根に全種類のイベントを受ける処理 (bind した関数) を付ける。
+  const root = document.getElementById("root");
+  root.__reactContainer$test = {};
+  const dispatch = function dispatchDiscreteEvent() {}.bind(null);
+  for (const type of ["click", "keydown", "pointerdown"]) root.addEventListener(type, dispatch);
+  // ページ自身も、根で Enter を扱う。部品は、この処理でキーボードから操作できる。
+  root.addEventListener("keydown", (event) => {
+    if (event.key === "Enter" && event.target.id === "item") event.target.textContent = "開きました";
+  });
+  // 部品そのものには、React の props として pointerdown の処理だけがある。
+  const item = document.getElementById("item");
+  item.__reactProps$test = { onPointerDown: () => { item.textContent = "開きました"; } };
+</script>
+</body>
+</html>

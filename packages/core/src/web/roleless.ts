@@ -215,7 +215,7 @@ function rolelessIn({ selectors, clicks, roots }: { selectors: string[]; clicks:
     const el = find(selector);
     if (el) clickable.add(el);
   }
-  const scopes = roots ? roots.map((r) => document.querySelector(r)).filter((r): r is Element => r !== null) : null;
+  const scopes = roots ? roots.map((r) => find(r)).filter((r): r is Element => r !== null) : null;
   // 処理をまとめて親で受ける作り (イベントの委譲) もある。すぐ外側 (3 階層まで) の要素が処理を持てば、要確認として拾う。
   // ページ全体を包む要素の処理は、何にでも当てはまってしまうので数えない。
   const WRAPPERS = new Set(["BODY", "HTML", "MAIN", "HEADER", "FOOTER", "ARTICLE", "SECTION", "FORM"]);
@@ -234,8 +234,9 @@ function rolelessIn({ selectors, clicks, roots }: { selectors: string[]; clicks:
   };
   const matched = Array.from(document.querySelectorAll("[tabindex]"))
     .filter((el) => {
-      const tabindex = el.getAttribute("tabindex");
-      if (tabindex === null || Number.isNaN(Number(tabindex)) || Number(tabindex) < 0) return false;
+      // tabindex は HTML の整数の読み方で読む (空の値や数でない値は無効で、フォーカスできない)。ブラウザが読んだ値 (tabIndex) を使う。
+      // https://html.spec.whatwg.org/multipage/interaction.html#attr-tabindex
+      if (!(el instanceof HTMLElement || el instanceof SVGElement) || el.tabIndex < 0) return false;
       if (!NO_ROLE.has((el.getAttribute("role") ?? "").trim().toLowerCase())) return false;
       if (el.matches(NATIVE) || el.querySelector(NATIVE) !== null || scrolls(el)) return false;
       if (!kikori.isVisible(el) || el.closest("[inert], [aria-hidden='true']") !== null) return false;

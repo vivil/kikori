@@ -17,8 +17,15 @@ let base: string;
 
 before(async () => {
   server = createServer((req, res) => {
-    const name = (req.url ?? "/").split("?")[0]!.replace(/^\//, "");
-    readFile(new URL(name, fixtures))
+    const name = new URL(req.url ?? "/", "http://x").pathname.replace(/^\//, "");
+    const target = new URL(name, fixtures);
+    // フィクスチャの外は出さない。`..` を含む宛先は URL の解決で外を指すので、ここで断る。
+    if (!target.href.startsWith(fixtures.href)) {
+      res.writeHead(404);
+      res.end();
+      return;
+    }
+    readFile(target)
       .then((body) => {
         res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
         res.end(body);
@@ -28,7 +35,7 @@ before(async () => {
         res.end();
       });
   });
-  await new Promise<void>((resolve) => server.listen(0, resolve));
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   const { port } = server.address() as AddressInfo;
   base = `http://127.0.0.1:${port}/`;
   configure({ ...original, lang: "ja", allowedHosts: [`127.0.0.1:${port}`], experimental: [] });
@@ -123,9 +130,10 @@ test("既定の検査が見ていない範囲があるページでは、その�
 
 test("実験的な検査が調べない内容しかないページでは、補足は付かず、該当しないという推定も変わらない", async () => {
   // 欄のないフォームは form-errors が試さない。名前の違う iframe は extra-reviews が比べない。iframe の中は media が調べない。
+  // iframe の中にフォームがあるかは見ていないので、3.3.x を該当なしにはしない。
   const result = await auditPage({ url: `${base}coverage-no-gaps.html`, level: "AAA" });
   assert.deepEqual(hinted(result), ["2.3.3"]);
-  for (const id of ["3.3.1", "3.3.3", "3.3.4"]) assert.equal(row(result, id).status, "inapplicable", id);
+  for (const id of ["3.3.1", "3.3.3", "3.3.4"]) assert.equal(row(result, id).status, "not_checked", id);
   assert.equal(row(result, "4.1.2").note, undefined);
   // iframe の中に動画や音声があるかは分からないので、1.2.1 は未検査 (not_checked) のままにする。media を挙げる補足は付けない。
   assert.equal(row(result, "1.2.1").status, "not_checked");

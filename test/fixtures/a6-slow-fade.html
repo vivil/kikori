@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>Slow fade-in</title>
+<style>
+  body { background: #fff; color: #000; }
+  /* 開いた内容は 4 秒かけて現れる。現れ終わった文字は、黒地に白で、コントラストは十分にある。 */
+  @keyframes appear { from { opacity: 0.05; } to { opacity: 1; } }
+  #panel { background: #000; color: #fff; padding: 12px; width: 320px; }
+  #panel.open { animation: appear 4s linear both; }
+</style>
+</head>
+<body>
+<h1>お知らせ</h1>
+<button type="button" id="open" aria-expanded="false" aria-controls="panel">詳しく見る</button>
+<div id="panel" hidden><p>受付は 5 月末までです。窓口は平日の 9 時から 17 時まで開いています。</p></div>
+<script>
+  document.getElementById("open").addEventListener("click", (event) => {
+    event.currentTarget.setAttribute("aria-expanded", "true");
+    const panel = document.getElementById("panel");
+    panel.hidden = false;
+    panel.classList.add("open");
+  });
+</script>
+</body>
+</html>

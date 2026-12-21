@@ -78,6 +78,10 @@ export interface StateReport extends Widget {
   findings: Finding[];
   /** 現れた内容の中で押した切り替えスイッチ */
   switches?: SwitchReport[];
+  /** 現れた内容の、いちばん外側の要素の数。revealed は MAX_REVEALED 件までなので、これより少ないことがある */
+  revealedTotal?: number;
+  /** 開いた状態で調べた検査 (axe、役割のない部品、切り替えスイッチ) の補足と、失敗して調べられなかったこと */
+  checkNotes?: string[];
 }
 
 export interface SwitchReport {
@@ -102,6 +106,8 @@ export interface StatesReport {
   keyboard: boolean;
   /** 検査の全体に許した時間を使い切ったため、押さなかった部品と、その時間 (ミリ秒)。使い切らなければ付かない */
   outOfTime?: { widgets: Widget[]; deadlineMs: number };
+  /** ページを開いたときに withPage が付けた補足 (止めた読み込み、iframe、エラーの応答など)。同じものは 1 回だけ */
+  notes?: string[];
 }
 
 /**
@@ -167,6 +173,8 @@ async function probeWithin(options: StatesOptions): Promise<StatesReport> {
 
   const plan = await withPage(pageOptions, (page) => page.evaluate(planStates, { max: MAX_WIDGETS, perGroup: PER_GROUP, maxUndeclared: MAX_UNDECLARED, maxUndeclaredPress: MAX_UNDECLARED_PRESS }));
   const states: StateReport[] = [];
+  // ページを開くたびに withPage が付ける補足は、結果の notes に移す。部品ごとの結果には残さない。
+  const pageNotes = new Set<string>((plan as { notes?: string[] }).notes ?? []);
   /** 時間を使い切ったため、押さなかった部品。押している途中で打ち切った部品も含める */
   const cut: Widget[] = [];
   for (const widget of plan.widgets) {
@@ -178,8 +186,12 @@ async function probeWithin(options: StatesOptions): Promise<StatesReport> {
       (error: unknown): StateReport | null =>
         error instanceof CheckTimeoutError && outOfTime() ? null : { ...widget, outcome: "could-not-press", stateChanged: null, revealed: [], requests: [], findings: [] },
     );
-    if (state) states.push(state);
-    else cut.push(widget);
+    if (state) {
+      const carried = state as StateReport & { notes?: string[] };
+      for (const note of carried.notes ?? []) pageNotes.add(note);
+      delete carried.notes;
+      states.push(state);
+    } else cut.push(widget);
   }
   const pressed = new Set(states.filter((state) => state.kind === "undeclared" && state.outcome !== "could-not-press").map((state) => state.selector));
   const undeclared = plan.undeclared.map((button) => ({ ...button, pressed: pressed.has(button.selector) }));
@@ -190,6 +202,7 @@ async function probeWithin(options: StatesOptions): Promise<StatesReport> {
     frozen,
     keyboard,
     ...(cut.length > 0 ? { outOfTime: { widgets: cut, deadlineMs: deadlineLength() ?? DEFAULT_DEADLINE_MS } } : {}),
+    ...(pageNotes.size > 0 ? { notes: [...pageNotes] } : {}),
   };
 }
 
@@ -259,8 +272,20 @@ async function openOne(page: Page, widget: Widget, options: { frozen: boolean; k
     void popup.close().catch(() => undefined);
   });
 
-  const marked = await page.evaluate(markBefore, widget.selector);
-  if (!marked) return base;
+  const marked = await page.evaluate(markBefore, { selector: widget.selector, name: widget.name });
+  if (marked === "missing") return base;
+  if (marked === "different") {
+    // 開き直したページでは、同じセレクタが名前の違う要素を指していた。別の部品を押さないよう、押さずに記録する。
+    return {
+      ...base,
+      checkNotes: [
+        tr(
+          `「${widget.name || widget.selector}」は、ページを開き直すと、同じセレクタ (${widget.selector}) が名前の違う要素を指していたので、押していません。`,
+          `"${widget.name || widget.selector}" was not pressed, because after the page was opened again the same selector (${widget.selector}) pointed to an element with another name.`,
+        ),
+      ],
+    };
+  }
   pressedAt = true;
   const pressed = await page
     .locator(widget.selector)
@@ -270,7 +295,10 @@ async function openOne(page: Page, widget: Widget, options: { frozen: boolean; k
     .catch(() => false);
   if (!pressed) return base;
 
-  await settleAfterPress(page);
+  const settled = await settleAfterPress(page);
+  // 待っても落ち着かなかったときは、残りのアニメーションを終わりまで進める。それでも動くものが残れば、色の指摘を要確認に下げる。
+  const stillMoving = settled ? false : await finishAnimations(page);
+  if (!settled) await page.waitForTimeout(120);
   const sent = [...requests];
   if (navigated || !sameDocument(startUrl, page.url())) return { ...base, outcome: "navigated", requests: sent };
   const after = await page.evaluate(readAfter, { selector: widget.selector, maxRevealed: MAX_REVEALED }).catch(() => null);
@@ -280,16 +308,55 @@ async function openOne(page: Page, widget: Widget, options: { frozen: boolean; k
 
   await snap(page, "opened", { description: `After pressing ${widget.selector} (${widget.name})`, selector: widget.selector });
   const report: StateReport = { ...base, outcome: "opened", stateChanged: after.stateChanged, revealed: after.revealed, requests: sent };
+  // 開いた状態で調べた検査の補足と、失敗して調べられなかったこと。黙って捨てない。
+  const checkNotes: string[] = [];
+  const who = widget.name || widget.selector;
+  if (after.revealedTotal > after.revealed.length) {
+    report.revealedTotal = after.revealedTotal;
+    checkNotes.push(
+      tr(
+        `「${who}」を押して現れた内容は ${after.revealedTotal} 個あり、先頭の ${after.revealed.length} 個だけを調べました。残りには axe、役割のない部品、切り替えスイッチの確認をかけていません。`,
+        `Pressing "${who}" revealed ${after.revealedTotal} pieces of content, and only the first ${after.revealed.length} were checked. axe, the check for controls without a role and the switch check were not run on the rest.`,
+      ),
+    );
+  }
   if (after.revealed.length > 0) {
+    const failed: string[] = [];
     // 現れた内容の中だけに axe をかける。もともと見えていた部分の指摘を、重ねて出さない。
     const axe = await runAxe(page, { level: options.level, wcag: options.wcag, include: after.revealed.map((root) => root.selector) }).catch(() => null);
-    if (axe) report.findings = axe.findings;
+    if (axe) {
+      // 動いている途中の色で測った不適合は、確かとは言えない。1.4.3 と 1.4.6 と 1.4.11 の不適合を要確認にする。
+      const COLOUR = ["1.4.3", "1.4.6", "1.4.11"];
+      report.findings = stillMoving ? axe.findings.map((finding) => (COLOUR.includes(finding.sc.id) && finding.severity === "fail" ? { ...finding, severity: "review" as const } : finding)) : axe.findings;
+      if (stillMoving && axe.findings.some((finding) => COLOUR.includes(finding.sc.id) && finding.severity === "fail")) {
+        checkNotes.push(
+          tr(
+            `「${who}」を押したあと、アニメーションが終わらないまま色を測りました。色の不適合は、要確認にしています。`,
+            `After pressing "${who}", the colours were measured while animations were still running, so colour failures are reported for review.`,
+          ),
+        );
+      }
+      checkNotes.push(...axe.notes);
+    } else failed.push("axe");
     // axe の WCAG のルールは、役割のない操作部品 (失敗例 F59) を見つけない。
     const roleless = await findRolelessControls(page, after.revealed.map((root) => root.selector)).catch(() => null);
-    if (roleless) report.findings.push(...roleless.findings);
-    const switches = await pressSwitches(page, after.revealed.map((root) => root.selector)).catch(() => []);
-    if (switches.length > 0) report.switches = switches;
+    if (roleless) {
+      report.findings.push(...roleless.findings);
+      checkNotes.push(...roleless.notes);
+    } else failed.push(tr("役割のない部品の確認", "the check for controls without a role"));
+    const switches = await pressSwitches(page, after.revealed.map((root) => root.selector)).catch(() => null);
+    if (switches === null) failed.push(tr("切り替えスイッチの確認", "the switch check"));
+    else if (switches.length > 0) report.switches = switches;
+    if (failed.length > 0) {
+      checkNotes.push(
+        tr(
+          `「${who}」を押して現れた内容に、${failed.join("、")}をかける途中で失敗しました。その内容は、それらの検査では調べていません。`,
+          `Running ${failed.join(", ")} on the content revealed by "${who}" failed, so that content was not checked by them.`,
+        ),
+      );
+    }
   }
+  if (checkNotes.length > 0) report.checkNotes = checkNotes;
   if (after.dialog) {
     const dialog: DialogReport = { ...after.dialog, tabStaysInside: null, closesOnEscape: null, focusReturns: null };
     if (options.keyboard) {
@@ -354,7 +421,8 @@ async function pressSwitches(page: Page, roots: string[]): Promise<SwitchReport[
     const found: SwitchLook[] = [];
     const seen = new Set<Element>();
     for (const selector of input.roots) {
-      const root = document.querySelector(selector);
+      // 開いた内容が shadow root の中にあると、セレクタは " >> " で木をつなぐ。document.querySelector では例外になる。
+      const root = kikori.find(selector);
       if (!root) continue;
       for (const el of root.querySelectorAll(SWITCH)) {
         if (seen.has(el) || !kikori.isVisible(el)) continue;
@@ -393,7 +461,10 @@ async function pressSwitches(page: Page, roots: string[]): Promise<SwitchReport[
  * 開いたあと、表示が落ち着くのを待つ。アニメーションの途中で調べると、途中の状態への指摘が出る。
  * 終わりのあるアニメーションがなくなり、ページの大きさが続けて同じになったら、落ち着いたとみなす。
  */
-async function settleAfterPress(page: Page): Promise<void> {
+/**
+ * 押したあと、アニメーションが終わり、ページの大きさと要素の数が落ち着くまで待つ。STABLE_TIMEOUT_MS で落ち着かなければ false を返す。
+ */
+async function settleAfterPress(page: Page): Promise<boolean> {
   const deadline = Date.now() + STABLE_TIMEOUT_MS;
   let last = "";
   while (Date.now() < deadline) {
@@ -408,28 +479,93 @@ async function settleAfterPress(page: Page): Promise<void> {
         return `${running}|${root.scrollWidth}x${root.scrollHeight}|${document.querySelectorAll("*").length}`;
       })
       .catch(() => "moving");
-    if (now === last && now.startsWith("0|")) return;
+    if (now === last && now.startsWith("0|")) return true;
     last = now;
   }
+  return false;
 }
 
-/** モーダルの中で Tab を押し続け、フォーカスが中にとどまるかを見る。外へ出たら false、確かめきれなければ null。 */
+/**
+ * 待っても終わらなかった、回数の決まったアニメーションを、終わりの状態まで進める。フェードの途中の色で axe が測ると、色の不適合を誤って出す。
+ * 進めたあとも動いているものが残れば true を返す。
+ */
+async function finishAnimations(page: Page): Promise<boolean> {
+  return page
+    .evaluate(() => {
+      const finite = (): Animation[] =>
+        document.getAnimations().filter((animation) => animation.playState === "running" && animation.effect?.getComputedTiming().iterations !== Infinity);
+      for (const animation of finite()) {
+        try {
+          animation.finish();
+        } catch {
+          // 終わりのないものなどは、進められない。
+        }
+      }
+      return finite().length > 0;
+    })
+    .catch(() => true);
+}
+
+/**
+ * モーダルの中で Tab を押し続け、フォーカスが中にとどまるかを見る。外へ出たら false、確かめきれなければ null。
+ * 鍵は、shadow root と iframe の奥の activeElement。ホストや iframe 要素だけを見ると、中を移る 2 回めで
+ * 同じ要素に戻ったとみなし、そのあと外へ出るモーダルを見逃す。
+ */
 async function tabThrough(page: Page, dialog: string): Promise<boolean | null> {
   const seen = new Set<string>();
   for (let index = 0; index < MAX_TABS; index++) {
     await page.keyboard.press("Tab").catch(() => undefined);
     const where = await page
       .evaluate((selector) => {
-        const root = document.querySelector(selector);
-        const active = document.activeElement;
+        const kikori = window.__kikori;
+        const root = kikori.find(selector);
+        const up = (node: Node): Node | null => {
+          if (node instanceof Element && node.assignedSlot) return node.assignedSlot;
+          if (node instanceof Element && node.parentElement) return node.parentElement;
+          const parent = node.parentNode;
+          if (parent instanceof ShadowRoot) return parent.host;
+          if (node instanceof Document) return node.defaultView?.frameElement ?? null;
+          return null;
+        };
+        const inside = (el: Element): boolean => {
+          if (!root) return false;
+          for (let cur: Node | null = el; cur; cur = up(cur)) if (cur === root) return true;
+          return false;
+        };
+        let active: Element | null = document.activeElement;
+        const followed = new Set<Element>();
+        let blocked = false;
+        while (active && !followed.has(active)) {
+          followed.add(active);
+          if (active.shadowRoot?.activeElement) {
+            active = active.shadowRoot.activeElement;
+            continue;
+          }
+          if (active instanceof HTMLIFrameElement) {
+            try {
+              const doc = active.contentDocument;
+              const inner = doc?.activeElement ?? null;
+              if (inner && doc && inner !== doc.body && inner !== doc.documentElement) {
+                active = inner;
+                continue;
+              }
+            } catch {
+              // 別オリジンの iframe の中は見えない。ホストが繰り返したことを、閉じ込めとはしない。
+              blocked = true;
+              break;
+            }
+          }
+          break;
+        }
         if (!root) return "gone";
+        if (blocked) return "unknown";
         if (!active || active === document.body || active === document.documentElement) return "nowhere";
-        return root.contains(active) ? `in:${window.__kikori.selector(active)}` : "out";
+        return inside(active) ? `in:${kikori.selector(active)}` : "out";
       }, dialog)
       .catch(() => "gone");
     if (where === "out") return false;
-    // フォーカスがどこにもないのは、ブラウザの枠へ出たときにも起きる。どちらとも言えない。
-    if (where === "gone" || where === "nowhere") return null;
+    // フォーカスがどこにもないのは、ブラウザの枠へ出たときにも起きる。中を見られないときも、どちらとも言えない。
+    if (where === "gone" || where === "nowhere" || where === "unknown") return null;
     // 同じ要素に戻ってきたら、ひと回りした。
     if (seen.has(where)) return true;
     seen.add(where);
@@ -440,7 +576,8 @@ async function tabThrough(page: Page, dialog: string): Promise<boolean | null> {
 /** 記録から、機械的に言えることを決める。ここで足すのは要確認までで、不適合は axe が見つけたものだけ。 */
 export function judgeStates(report: StatesReport): { findings: Finding[]; notes: string[] } {
   const findings: Finding[] = [];
-  const notes: string[] = [];
+  // 開いた状態で調べた検査の補足 (axe、役割のない部品の注記、失敗、上限で調べなかった内容) を、同じ文は 1 回だけ引き継ぐ。
+  const notes: string[] = [...new Set(report.states.flatMap((state) => state.checkNotes ?? []))];
   const nameValueRole = criterion("4.1.2");
   const label = (state: Widget): string => state.name || state.selector;
 
@@ -660,17 +797,19 @@ function planStates(limits: { max: number; perGroup: number; maxUndeclared: numb
     seen.add(el);
     found.push({ el, kind });
   };
-  for (const el of document.querySelectorAll("details:not([open]) > summary")) add(el, "details");
-  for (const el of document.querySelectorAll('[role="tab"]')) if (el.getAttribute("aria-selected") !== "true") add(el, "tab");
-  for (const el of document.querySelectorAll("button[popovertarget], input[popovertarget], button[commandfor]")) {
+  // 開いた shadow root の中の部品も探す。document.querySelectorAll は shadow root をまたがない。
+  const queryAll = <T extends Element>(selector: string): T[] => kikori.queryAll<T>(selector);
+  for (const el of queryAll("details:not([open]) > summary")) add(el, "details");
+  for (const el of queryAll('[role="tab"]')) if (el.getAttribute("aria-selected") !== "true") add(el, "tab");
+  for (const el of queryAll("button[popovertarget], input[popovertarget], button[commandfor]")) {
     // commandfor は、開く指定のものだけ。閉じる指定や、独自の指定は押さない。
     const command = el.getAttribute("command");
     if (el.hasAttribute("commandfor") && !el.hasAttribute("popovertarget") && !["show-modal", "show-popover", "toggle-popover"].includes(command ?? "")) continue;
     if (el.getAttribute("popovertargetaction") === "hide") continue;
     add(el, "popover");
   }
-  for (const el of document.querySelectorAll('[aria-expanded="false"]')) add(el, "disclosure");
-  for (const el of document.querySelectorAll("[aria-haspopup]")) {
+  for (const el of queryAll('[aria-expanded="false"]')) add(el, "disclosure");
+  for (const el of queryAll("[aria-haspopup]")) {
     if (el.getAttribute("aria-haspopup") !== "false" && !el.hasAttribute("aria-expanded")) add(el, "popup");
   }
 
@@ -744,10 +883,10 @@ function planStates(limits: { max: number; perGroup: number; maxUndeclared: numb
   // ページに隠れたダイアログかメニューがあるときだけ、開閉の宣言がないボタンも押す。
   // 宣言がなくても、押すとダイアログが開くページは多く、押さないとフォーカスの移り方を確かめられない。
   const declared = new Set(seen);
-  const hiddenTarget = [...document.querySelectorAll('dialog:not([open]), [role="dialog"], [role="alertdialog"], [role="menu"]')].some((el) => !kikori.isVisible(el));
+  const hiddenTarget = queryAll('dialog:not([open]), [role="dialog"], [role="alertdialog"], [role="menu"]').some((el) => !kikori.isVisible(el));
   if (hiddenTarget) {
     let pressedUndeclared = 0;
-    for (const el of document.querySelectorAll('button, [role="button"], input[type="button"]')) {
+    for (const el of queryAll('button, [role="button"], input[type="button"]')) {
       if (pressedUndeclared >= limits.maxUndeclaredPress) break;
       if (seen.has(el)) continue;
       if (["aria-expanded", "aria-haspopup", "popovertarget", "commandfor", "aria-pressed", "aria-checked"].some((attribute) => el.hasAttribute(attribute))) continue;
@@ -775,7 +914,7 @@ function planStates(limits: { max: number; perGroup: number; maxUndeclared: numb
 
   // メニューらしい名前なのに開閉を宣言していないボタンを伝える。上で押したものも含める。
   const undeclared: Plan["undeclared"] = [];
-  for (const el of document.querySelectorAll('button, [role="button"]')) {
+  for (const el of queryAll('button, [role="button"]')) {
     if (undeclared.length >= limits.maxUndeclared) break;
     if (declared.has(el) || el.hasAttribute("aria-expanded") || el.hasAttribute("aria-haspopup") || el.hasAttribute("popovertarget") || el.hasAttribute("commandfor")) continue;
     if (!kikori.isVisible(el)) continue;
@@ -795,14 +934,53 @@ interface BeforeState {
 }
 
 /** ブラウザ側で実行する。押す前に、見えている要素と、部品の状態を覚える。 */
-function markBefore(selector: string): boolean {
+/**
+ * ブラウザ側で実行する。押す前の状態を記録する。
+ * セレクタは、計画を立てたときの別の読み込みで作ったもの。同じ位置に別の要素が来ていることがあるので、名前が計画のときと同じかを確かめる。
+ * 名前の求め方は planStates の nameOf と同じ (外の関数は呼べないので、同じものをここにも置く)。
+ */
+function markBefore(input: { selector: string; name: string }): "marked" | "missing" | "different" {
   const kikori = window.__kikori;
-  const trigger = document.querySelector(selector);
-  if (!trigger) return false;
+  const trigger = kikori.find(input.selector);
+  if (!trigger) return "missing";
+  // id の参照は、要素がある木 (文書か shadow root) の中で解決する。文書だけを探すと、
+  // shadow root の中の名前や開閉先を取りこぼす。
+  const byId = (from: Element, id: string): Element | null => {
+    if (!id) return null;
+    const root = from.getRootNode();
+    if (root instanceof ShadowRoot || root instanceof Document) {
+      try {
+        return root.querySelector(`#${CSS.escape(id)}`);
+      } catch {
+        return null;
+      }
+    }
+    return document.getElementById(id);
+  };
+  const nameOf = (el: Element): string => {
+    const labelledBy = (el.getAttribute("aria-labelledby") ?? "")
+      .split(/\s+/)
+      .map((id) => byId(el, id)?.textContent ?? "")
+      .join(" ");
+    const labels = Array.from((el as HTMLInputElement).labels ?? [])
+      .map((label) => label.innerText)
+      .join(" ");
+    const own =
+      el instanceof HTMLInputElement
+        ? ["button", "submit", "reset"].includes(el.type)
+          ? el.value || (el.type === "submit" ? "Submit" : el.type === "reset" ? "Reset" : "")
+          : el.type === "image"
+            ? el.alt || el.value
+            : ""
+        : (el as HTMLElement).innerText;
+    const text = labelledBy.trim() || el.getAttribute("aria-label")?.trim() || labels.trim() || own || el.getAttribute("title") || el.querySelector("img[alt]")?.getAttribute("alt") || "";
+    return text.replace(/\s+/g, " ").trim().slice(0, 80);
+  };
+  if (nameOf(trigger) !== input.name) return "different";
   const visible = new WeakSet<Element>();
-  for (const el of document.body.querySelectorAll("*")) if (kikori.isVisible(el)) visible.add(el);
+  for (const el of kikori.queryAll("*", document.body ?? document.documentElement)) if (kikori.isVisible(el)) visible.add(el);
   const targetId = trigger.getAttribute("popovertarget") ?? trigger.getAttribute("commandfor");
-  const target = targetId ? document.getElementById(targetId) : null;
+  const target = targetId ? byId(trigger, targetId) : null;
   const details = trigger.tagName === "SUMMARY" ? (trigger.parentElement as HTMLDetailsElement | null) : null;
   const state: BeforeState = {
     visible,
@@ -812,12 +990,14 @@ function markBefore(selector: string): boolean {
     targetOpen: target ? kikori.isVisible(target) : null,
   };
   (window as unknown as { __kikoriState: BeforeState }).__kikoriState = state;
-  return true;
+  return "marked";
 }
 
 interface AfterState {
   stateChanged: boolean | null;
   revealed: { selector: string; role: string; text: string }[];
+  /** 現れた内容の、いちばん外側の要素の数 (上限で切る前) */
+  revealedTotal: number;
   dialog: { selector: string; modal: boolean; native: boolean; focusInside: boolean } | null;
 }
 
@@ -825,7 +1005,7 @@ interface AfterState {
 function readAfter(input: { selector: string; maxRevealed: number }): AfterState | null {
   const kikori = window.__kikori;
   const before = (window as unknown as { __kikoriState?: BeforeState }).__kikoriState;
-  const trigger = document.querySelector(input.selector);
+  const trigger = kikori.find(input.selector);
   if (!before) return null;
 
   let stateChanged: boolean | null = null;
@@ -842,7 +1022,7 @@ function readAfter(input: { selector: string; maxRevealed: number }): AfterState
   // 押す前には見えておらず、いま見えている要素のうち、いちばん外側のものを集める。
   const roots: Element[] = [];
   const fresh = new Set<Element>();
-  for (const el of document.body.querySelectorAll("*")) {
+  for (const el of kikori.queryAll("*", document.body ?? document.documentElement)) {
     if (before.visible.has(el) || !kikori.isVisible(el)) continue;
     fresh.add(el);
     // 押した部品の中で入れ替わったアイコンなどは、現れた内容として数えない。
@@ -852,6 +1032,7 @@ function readAfter(input: { selector: string; maxRevealed: number }): AfterState
     if (rect.width * rect.height < 64) continue;
     roots.push(el);
   }
+  const revealedTotal = roots.length;
   const revealed = roots.slice(0, input.maxRevealed).map((el) => ({
     selector: kikori.selector(el),
     role: el.getAttribute("role") ?? el.tagName.toLowerCase(),
@@ -875,19 +1056,98 @@ function readAfter(input: { selector: string; maxRevealed: number }): AfterState
       // :modal を知らないブラウザでは、aria-modal だけで決める。
     }
     const modal = native || dialogEl.getAttribute("aria-modal") === "true";
-    const active = document.activeElement;
-    dialog = { selector: kikori.selector(dialogEl), modal, native, focusInside: active !== null && active !== document.body && dialogEl.contains(active) };
+    // フォーカスは、開いた shadow root や iframe の奥にあることがある。document.activeElement は
+    // ホストや iframe 要素を返すので、tabThrough と同じように奥までたどり、包含も木をたどって見る。
+    let active: Element | null = document.activeElement;
+    const followed = new Set<Element>();
+    while (active && !followed.has(active)) {
+      followed.add(active);
+      if (active.shadowRoot?.activeElement) {
+        active = active.shadowRoot.activeElement;
+        continue;
+      }
+      if (active instanceof HTMLIFrameElement) {
+        try {
+          const doc = active.contentDocument;
+          const inner = doc?.activeElement ?? null;
+          if (inner && doc && inner !== doc.body && inner !== doc.documentElement) {
+            active = inner;
+            continue;
+          }
+        } catch {
+          // 別オリジンの iframe の中は見えない。ホストのまま測る。
+        }
+      }
+      break;
+    }
+    const up = (node: Node): Node | null => {
+      if (node instanceof Element && node.assignedSlot) return node.assignedSlot;
+      if (node instanceof Element && node.parentElement) return node.parentElement;
+      const parent = node.parentNode;
+      if (parent instanceof ShadowRoot) return parent.host;
+      if (node instanceof Document) return node.defaultView?.frameElement ?? null;
+      return null;
+    };
+    let focusInside = false;
+    if (active && active !== document.body) {
+      for (let cur: Node | null = active; cur; cur = up(cur)) {
+        if (cur === dialogEl) {
+          focusInside = true;
+          break;
+        }
+      }
+    }
+    dialog = { selector: kikori.selector(dialogEl), modal, native, focusInside };
   }
-  return { stateChanged, revealed, dialog };
+  return { stateChanged, revealed, revealedTotal, dialog };
 }
 
 /** ブラウザ側で実行する。Escape のあとに、ダイアログが閉じたかと、フォーカスの位置を読む。 */
 function readClosed(input: { dialog: string; trigger: string }): { closed: boolean; focusOnTrigger: boolean } {
-  const dialog = document.querySelector(input.dialog);
-  const trigger = document.querySelector(input.trigger);
-  const active = document.activeElement;
+  const dialog = window.__kikori.find(input.dialog);
+  const trigger = window.__kikori.find(input.trigger);
+  // readAfter と同じように、フォーカスを shadow root と iframe の奥までたどり、包含も木をたどって見る。
+  let active: Element | null = document.activeElement;
+  const followed = new Set<Element>();
+  while (active && !followed.has(active)) {
+    followed.add(active);
+    if (active.shadowRoot?.activeElement) {
+      active = active.shadowRoot.activeElement;
+      continue;
+    }
+    if (active instanceof HTMLIFrameElement) {
+      try {
+        const doc = active.contentDocument;
+        const inner = doc?.activeElement ?? null;
+        if (inner && doc && inner !== doc.body && inner !== doc.documentElement) {
+          active = inner;
+          continue;
+        }
+      } catch {
+        // 別オリジンの iframe の中は見えない。ホストのまま測る。
+      }
+    }
+    break;
+  }
+  const up = (node: Node): Node | null => {
+    if (node instanceof Element && node.assignedSlot) return node.assignedSlot;
+    if (node instanceof Element && node.parentElement) return node.parentElement;
+    const parent = node.parentNode;
+    if (parent instanceof ShadowRoot) return parent.host;
+    if (node instanceof Document) return node.defaultView?.frameElement ?? null;
+    return null;
+  };
+  let focusOnTrigger = false;
+  if (trigger && active) {
+    for (let cur: Node | null = active; cur; cur = up(cur)) {
+      if (cur === trigger) {
+        focusOnTrigger = true;
+        break;
+      }
+    }
+  }
   return {
     closed: !dialog || !window.__kikori.isVisible(dialog),
-    focusOnTrigger: trigger !== null && active !== null && (active === trigger || trigger.contains(active)),
+    focusOnTrigger,
   };
 }

@@ -1,5 +1,5 @@
 import { detectLang, setLang, type Lang } from "../../core/src/i18n.js";
-import { assertWebSettings, hostList, promotedNotices, renamedEnv, renamedNotices, traceCredentialNotices, setWebSettings, splitList, type Experimental, type WebSettings } from "../../core/src/web/settings.js";
+import { assertWebSettings, envFlagValue, hostList, promotedNotices, renamedEnv, renamedNotices, traceCredentialNotices, setWebSettings, splitList, unclearEnvFlags, type Experimental, type WebSettings } from "../../core/src/web/settings.js";
 import { assertPackageName, assertSerial } from "./device/android.js";
 
 /**
@@ -23,7 +23,7 @@ function fromEnvironment(env: NodeJS.ProcessEnv, renamed: string[] = []): Settin
     keepRecord: renamedEnv(env, "KIKORI_KEEP_RECORD", renamed) || null,
     // 値の確かめは、引数を読み終えたところで行う。
     keepRecordScope: (renamedEnv(env, "KIKORI_KEEP_RECORD_SCOPE", renamed) || "review") as "review" | "all",
-    keepRecordTrace: renamedEnv(env, "KIKORI_KEEP_RECORD_TRACE", renamed) === "1",
+    keepRecordTrace: envFlagValue(renamedEnv(env, "KIKORI_KEEP_RECORD_TRACE", renamed)) === true,
     experimental: splitList(env.KIKORI_EXPERIMENTAL) as Experimental[],
     browser: env.KIKORI_ANDROID_BROWSER || null,
     serial: env.KIKORI_ANDROID_SERIAL || null,
@@ -143,13 +143,19 @@ export function parseArgs(argv: string[], env: NodeJS.ProcessEnv = process.env):
   const hosts: string[] = [];
   const frameHosts: string[] = [];
   const experimental: Experimental[] = [];
-  let states = env.KIKORI_STATES === "1";
+  let states = envFlagValue(env.KIKORI_STATES) === true;
+  // 真偽の環境変数が、どちらとも読めない値のときは、黙って既定のまま動かずに起動を止める (デスクトップの kikori と同じ読み方)。
+  const unclear = unclearEnvFlags(env, ["KIKORI_STATES", "KIKORI_KEEP_RECORD_TRACE", "KIKORI_KEEP_EVIDENCE_TRACE"]);
+  if (unclear.length > 0)
+    throw new Error(say(`次の環境変数には 1 か 0 (true か false、yes か no、on か off) を指定してください: ${unclear.join("、")}`, `These environment variables take 1 or 0 (true or false, yes or no, on or off): ${unclear.join(", ")}`));
   let help = false;
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i]!;
     const [name, inline] = arg.includes("=") ? (arg.split(/=(.*)/s, 2) as [string, string]) : [arg, undefined];
+    // 次の引数が -- で始まるときは、値ではなく次のオプションとみなす (デスクトップの kikori と同じ)。
+    // --allow-host --states の --states を、ホストとして取り込まないため。値が -- で始まるときは、--allow-host=値 のように = で続けて書く。
     const value = (): string => {
-      const next = inline ?? argv[++i];
+      const next = inline ?? (argv[i + 1]?.startsWith("--") ? undefined : argv[++i]);
       if (next === undefined || next === "") throw new Error(say(`${name} には値が必要です。`, `${name} requires a value.`));
       return next;
     };

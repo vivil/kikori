@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { pathToFileURL } from "node:url";
 import { createServer, type Server } from "node:http";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -272,8 +273,11 @@ test("読み込み: 画像などの読み込みも、開いてよいホストの
 
 test("読み込み: 画像の転送が許可したホストの一覧にないホストへ向かうなら、送らずに止めて、結果の補足に書く", async () => {
   configure(settings([`127.0.0.1:${port}`]));
+  pixelHits.length = 0;
   const blocked = await checkReflow({ url: `http://127.0.0.1:${port}/with-redirected-image` });
   assert.ok((blocked.notes ?? []).some((note) => note.includes(`localhost:${port}`)), JSON.stringify(blocked.notes));
+  // 補足に書くだけでなく、転送先へ実際に要求が届いていないことも確かめる。
+  assert.deepEqual(pixelHits, []);
   configure(settings([`127.0.0.1:${port}`, `localhost:${port}`]));
   assert.equal((await checkReflow({ url: `http://127.0.0.1:${port}/with-redirected-image` })).check, "reflow");
 });
@@ -309,31 +313,48 @@ test("iframe: self は同じホストだけを、ホストの指定はそのホ�
 });
 
 test("file: のページは、許可したディレクトリの外のファイルを、移動でも iframe でも読めない", async () => {
-  configure(settings(null, ["self"]));
-  const url = new URL("../../test/fixtures/good.html", import.meta.url).href;
-  const viewport = { width: 800, height: 600 };
+  // 範囲の内側と外側に、それぞれ目印の文を置いたファイルを用意する。
+  // 内側が読めることを先に確かめてから、外側が読めないことを確かめる。
+  // 内側も読めていないのに「外側が読めなかった」だけを見ると、file: が丸ごと開けていない場合と区別できない。
+  const inside = mkdtempSync(path.join(tmpdir(), "kikori-inside-"));
+  const outside = mkdtempSync(path.join(tmpdir(), "kikori-outside-"));
+  writeFileSync(path.join(inside, "page.html"), `<!doctype html><html lang="ja"><title>内側</title><body><h1>範囲の内側のページ</h1></body></html>`);
+  writeFileSync(path.join(outside, "secret.html"), `<!doctype html><html lang="ja"><title>外側</title><body><h1>範囲の外側の秘密</h1></body></html>`);
+  try {
+    configure({ ...settings(null, ["self"]), fileRoot: inside });
+    const url = pathToFileURL(path.join(inside, "page.html")).href;
+    const outsideUrl = pathToFileURL(path.join(outside, "secret.html")).href;
+    const viewport = { width: 800, height: 600 };
 
-  // 移動は止めるか、止められなければ結果を返さない。どちらでも中身は外に出ない。
-  const moved = await withPage({ url, viewport }, async (page) => {
-    await page.evaluate(() => (location.href = "file:///etc/hostname")).catch(() => undefined);
-    await page.waitForTimeout(300);
-    return { url: page.url(), text: await page.locator("body").innerText().catch(() => "") };
-  }).catch(() => ({ url: "rejected", text: "" }));
-  assert.ok(!moved.url.includes("/etc/hostname"));
-  assert.equal(moved.text.trim() === "" || moved.text.includes("問題のないページ"), true);
+    // 対照: 範囲の内側のページは、本文まで読める。
+    const control = await withPage({ url, viewport }, async (page) => page.locator("body").innerText());
+    assert.ok(control.includes("範囲の内側のページ"), "範囲の内側のページが開けていない");
 
-  const framed = await withPage({ url, viewport }, async (page) => {
-    await page.evaluate(() => {
-      const frame = document.createElement("iframe");
-      frame.id = "outside";
-      frame.src = "file:///etc/hostname";
-      document.body.append(frame);
-    });
-    await page.waitForTimeout(300);
-    const frame = await (await page.$("#outside"))!.contentFrame();
-    return { text: (await frame?.locator("body").innerText().catch(() => "")) ?? "" };
-  }).catch(() => ({ text: "" }));
-  assert.equal(framed.text.trim(), "");
+    // 移動は止めるか、止められなければ結果を返さない。どちらでも、外側の中身は外に出ない。
+    const moved = await withPage({ url, viewport }, async (page) => {
+      await page.evaluate((target) => (location.href = target), outsideUrl).catch(() => undefined);
+      await page.waitForTimeout(300);
+      return { url: page.url(), text: await page.locator("body").innerText().catch(() => "") };
+    }).catch(() => ({ url: "rejected", text: "" }));
+    assert.ok(!moved.url.includes("secret.html"), `範囲の外へ移動できた: ${moved.url}`);
+    assert.ok(!moved.text.includes("範囲の外側の秘密"), "移動で範囲の外側の中身が読めた");
+
+    const framed = await withPage({ url, viewport }, async (page) => {
+      await page.evaluate((target) => {
+        const frame = document.createElement("iframe");
+        frame.id = "outside";
+        frame.src = target;
+        document.body.append(frame);
+      }, outsideUrl);
+      await page.waitForTimeout(300);
+      const frame = await (await page.$("#outside"))!.contentFrame();
+      return { text: (await frame?.locator("body").innerText().catch(() => "")) ?? "" };
+    }).catch(() => ({ text: "" }));
+    assert.ok(!framed.text.includes("範囲の外側の秘密"), "iframe で範囲の外側の中身が読めた");
+  } finally {
+    rmSync(inside, { recursive: true, force: true });
+    rmSync(outside, { recursive: true, force: true });
+  }
 });
 
 test("ログイン済みの状態: 指定すると、ログイン後のページを開ける", async () => {
