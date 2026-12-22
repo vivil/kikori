@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Names from open shadow roots</title></head>
+<body>
+<main>
+<h1>Company</h1>
+<p><a id="from-shadow" href="about.html"><x-label data-text="About our company"></x-label></a></p>
+<!-- The slotted text is shown between the words of the shadow root. -->
+<p><a id="from-slot" href="jobs.html"><x-wrap>open positions</x-wrap></a></p>
+<!-- A child that no slot takes is not shown, so it does not name the link. -->
+<p><a id="unslotted" href="more.html"><x-label data-text="More about our awards">hidden light text</x-label></a></p>
+<p><a id="really-empty" href="empty.html" style="display:inline-block;width:40px;height:20px;background:#145"><x-label data-text=""></x-label></a></p>
+<!-- The visible label is drawn by a component inside the label element. -->
+<p><label for="mail"><x-label data-text="E-mail address"></x-label></label> <input id="mail" type="email"></p>
+<!-- A whole field lives in a shadow root, with its visible text next to it. -->
+<x-field></x-field>
+</main>
+<script>
+customElements.define("x-label", class extends HTMLElement {
+  constructor() { super(); this.attachShadow({ mode: "open" }).append(document.createTextNode(this.getAttribute("data-text") || "")); }
+});
+customElements.define("x-wrap", class extends HTMLElement {
+  constructor() { super(); this.attachShadow({ mode: "open" }).innerHTML = "<span>See our <slot></slot> now</span>"; }
+});
+customElements.define("x-field", class extends HTMLElement {
+  constructor() { super(); this.attachShadow({ mode: "open" }).innerHTML = '<div><span>Postal code</span> <input id="zip" type="text" aria-label="Postal code"></div>'; }
+});
+</script>
+</body>
+</html>

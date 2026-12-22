@@ -85,7 +85,11 @@ test("M15: aria-describedby と aria-errormessage の両方を読み、aria-erro
   // aria-describedby が空でも、aria-errormessage を読む。
   assert.equal(of("#empty-described").message, "Enter a time between 9:00 and 17:00");
   // aria-invalid のない欄の aria-errormessage は、まだ誤りを伝えていないので読まない。
-  assert.notEqual(of("#valid")?.message, "Enter your name");
+  // 欄そのものは材料に入る (入っていなければ、下の否定は何も示さない)。
+  const valid = of("#valid");
+  assert.ok(valid, "#valid が材料にない");
+  assert.doesNotMatch(valid.message, /Enter your name/);
+  assert.equal((valid.referencedMessages ?? []).some((each) => each.from === "aria-errormessage"), false);
   // 参照した要素ごとに、見えているかを返す。
   assert.deepEqual(
     of("#hidden-error").referencedMessages!.map(({ from, text, visible }) => [from, text, visible]),
@@ -191,7 +195,10 @@ test("H17: 囲みやフォームに class を付けて隠れていたエラー�
       "#whole": ["#code", "Enter the six-digit code from the letter"],
     };
     for (const [form, [field, text]] of Object.entries(expected)) {
-      const report = forms.find((each) => each.selector === form)!;
+      const report = forms.find((each) => each.selector === form);
+      assert.ok(report, form);
+      // 試した数を確かめる。試行がなければ、下のループは何も確かめずに通る。
+      assert.ok(report.attempts.length > 0, form);
       for (const attempt of report.attempts) {
         assert.equal(attempt.outcome, "handled-by-script", `${form} ${attempt.attempt}`);
         assert.equal(attempt.fields.find((each) => each.selector === field)!.linkedMessage, text, `${form} ${attempt.attempt}`);

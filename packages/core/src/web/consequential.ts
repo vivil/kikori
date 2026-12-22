@@ -43,7 +43,7 @@ export function findConsequentialActions(): ConsequentialAction[] {
     const labelledBy = collapse(
       (el.getAttribute("aria-labelledby") ?? "")
         .split(/\s+/)
-        .map((id) => (id ? (document.getElementById(id)?.textContent ?? "") : ""))
+        .map((id) => (id ? kikori.wordsOf(document.getElementById(id)) : ""))
         .join(" "),
     );
     if (labelledBy) return labelledBy;

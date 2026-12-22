@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Page that moves when resized</title>
+</head>
+<body>
+<main>
+  <h1>Moves when resized</h1>
+  <p><a href="#about">About this page</a></p>
+</main>
+<script>
+  // 画面の大きさが変わるたびに、少しずつ間をあけて 3 回、別の文書へ移ろうとする。行き先は毎回変わる。
+  let moves = 0;
+  addEventListener("resize", () => {
+    for (let i = 0; i < 3; i++) setTimeout(() => location.assign(`a8-l1-move-target-${++moves}.html`), i * 40);
+  });
+</script>
+</body>
+</html>

@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>閉じた shadow root と近くの文章</title>
+</head>
+<body>
+<header><a href="#">お店</a></header>
+<main>
+  <!-- 閉じた shadow root があっても、近くの文章は集めて nearbyText に添える。 -->
+  <div id="host"></div>
+  <script>document.getElementById('host').attachShadow({ mode: 'closed' }).innerHTML = '<p>別のお知らせ</p>';</script>
+  <p>言語を選ぶと、すぐにその言語のページへ移ります。</p>
+  <p><label for="lang">言語</label>
+    <select id="lang" onchange="location.href = 'good.html?lang=' + this.value"><option value="ja">日本語</option><option value="en">English</option></select></p>
+</main>
+</body>
+</html>

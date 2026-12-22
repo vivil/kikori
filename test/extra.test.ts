@@ -50,8 +50,8 @@ const pages: Record<string, string> = {
     <fieldset><h2 style="position: absolute; left: -9999px">お届け先</h2><label>氏名 <input name="shipping-name"></label></fieldset>
     <fieldset><h2 style="position: absolute; left: -9999px">ご請求先</h2><label>氏名 <input name="billing-name"></label></fieldset>
     <span id="hidden-part" style="display: none">検索</span><input name="q" aria-labelledby="go hidden-part"><button id="go">実行</button>`),
-  "/names": page(`<div lang="fr" id="part"><img src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" aria-labelledby="caption" width="40" height="40"><p lang="en" id="caption" hidden>Fireworks over Paris</p></div>
-    <img src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" aria-labelledby="caption2" width="40" height="40"><p lang="en" id="caption2" hidden>Fireworks again</p>`, "nl"),
+  "/names": page(`<div lang="fr" id="part"><img src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" aria-labelledby="caption" width="40" height="40"><p lang="en" id="caption" hidden>Fireworks over Paris</p></div>
+    <img src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" aria-labelledby="caption2" width="40" height="40"><p lang="en" id="caption2" hidden>Fireworks again</p>`, "nl"),
   "/video": page(`<p>動画の前に置いた説明です。</p><video controls width="200" height="100"></video><p aria-hidden="true">支援技術から隠した書き起こしです。</p><p>動画のあとに置いた説明です。</p>`),
 };
 

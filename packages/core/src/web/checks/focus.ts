@@ -1,13 +1,14 @@
 import { tr } from "../../i18n.js";
 import { saveImage } from "../record.js";
 import type { Page } from "playwright";
-import { assertSupported, closeWebSockets, documentReplaced, holdNavigations, isNavigationError, openedWindows, withPage } from "../page.js";
+import { assertSupported, closeWebSockets, documentReplaced, holdNavigations, isNavigationError, openedWindows, waitForDelayedWork, withPage } from "../page.js";
 import { changedOutsideMotion, decodePng, measureChange, type Bitmap, type ChangeMeasure } from "../pixels.js";
 import { SC, summarize, type CheckResult, type Finding, type Unexamined } from "../../types.js";
 import type { ElementInfo } from "../helpers.js";
 import { collectListeners, collectListenerTypes } from "../listeners.js";
 import { findRolelessControls } from "../roleless.js";
 import { findPointerOnlyControls } from "../pointerOnly.js";
+import { cleanUrl } from "../siteScope.js";
 import { movedOnBlur, movedOnFocus, pageAttemptedMove } from "./focusMoves.js";
 
 export interface FocusOptions {
@@ -180,13 +181,14 @@ export async function checkKeyboardFocus(options: FocusOptions): Promise<CheckRe
      */
     const cutShort = (checked: string[], gaps: Unexamined[] = []): CheckResult => {
       reportMoves();
+      const gapIds = new Set(gaps.map((gap) => gap.id));
       return {
         check: "keyboard_focus",
         url: options.url,
         viewport,
         summary: summarize(findings),
         findings,
-        checked,
+        checked: checked.filter((id) => !gapIds.has(id)),
         ...(gaps.length > 0 ? { unexamined: gaps } : {}),
         data: {
           completedCycle: false,
@@ -242,6 +244,19 @@ export async function checkKeyboardFocus(options: FocusOptions): Promise<CheckRe
       const closedHosts = new Set<number>();
       /** 閉じ込めの疑いで走査を止めたことを補足する。 */
       let stopped = false;
+      /**
+       * 検査がキーでモーダルを閉じた回数が上限に達し、閉じたところで走査を止めた。モーダルは閉じているので、裏のページの要素はまだ調べていない。
+       * 「モーダルの中を巡った」とは扱わない。一巡もしていないので、届いていない要素を補足に残す。
+       */
+      const stoppedAfterClosing = (selector: string): void => {
+        stopped = true;
+        notes.push(
+          tr(
+            `2.1.2: 検査がキーでモーダルダイアログを閉じた回数が上限 (${MAX_MODAL_CLOSES} 回) に達したため、${selector} を含むモーダルを閉じたところで Tab キーでの走査を止めました。ダイアログを閉じた後のページの要素は調べていません。`,
+            `2.1.2: The check had already closed modal dialogs with a key ${MAX_MODAL_CLOSES} times, so the walk with the Tab key ended when it closed the modal around ${selector}. The elements of the page after the dialog closed were not checked.`,
+          ),
+        );
+      };
       /** 開いているモーダルの中を巡って走査を終えた。モーダルの外に届かないのは意図された動きなので、閉じ込めとはしない。裏のページを見ていないことは、あとで補足する。 */
       let inModal = false;
       /** 検査がキーでモーダルを閉じて、ページの走査を続けた回数 */
@@ -483,7 +498,11 @@ export async function checkKeyboardFocus(options: FocusOptions): Promise<CheckRe
               // ブラウザは、最後の要素の次で一度フォーカスを文書の外へ出す (上の kind: "none")。そこを通らずに最初の要素へ戻ったのは、ページが戻したからである。
               // Tab で止まるはずの要素がまだ残っていれば、一巡ではなく、最初の要素を含む領域にフォーカスが閉じ込められている。
               const unreached = await page.evaluate(unreachedTabStops).catch(() => [] as string[]);
-              const modal = unreached.length === 0 ? null : await modalFinding(page, state.info.selector, indexes.slice(), sequence.map((s) => s.selector), canClose);
+              const modal = unreached.length === 0 ? null : await modalFinding(page, state.info.selector, indexes.slice(), sequence.map((s) => s.selector));
+              if (modal === "closed" && !canClose) {
+                stoppedAfterClosing(state.info.selector);
+                break;
+              }
               if (modal === "closed") {
                 closed = true;
               } else if (unreached.length === 0 || modal === "leaves") {
@@ -500,7 +519,11 @@ export async function checkKeyboardFocus(options: FocusOptions): Promise<CheckRe
             } else {
               const loopStart = indexes.indexOf(state.index);
               const loop = indexes.slice(loopStart);
-              const modal = await modalFinding(page, state.info.selector, loop, sequence.slice(loopStart).map((s) => s.selector), canClose);
+              const modal = await modalFinding(page, state.info.selector, loop, sequence.slice(loopStart).map((s) => s.selector));
+              if (modal === "closed" && !canClose) {
+                stoppedAfterClosing(state.info.selector);
+                break;
+              }
               if (modal === "closed") closed = true;
               else if (modal === null) findings.push(await trapFinding(page, state.info.selector, loop, sequence.slice(loopStart).map((s) => s.selector), loop.some((i) => closedHosts.has(i))));
               else if (modal !== "leaves") findings.push(modal);
@@ -564,25 +587,33 @@ export async function checkKeyboardFocus(options: FocusOptions): Promise<CheckRe
         notes.push(tr(`Tab キーを ${maxSteps} 回押してもフォーカスが一巡しなかったため、途中で打ち切りました。maxSteps を増やすと続きを検査できます。`, `Focus did not complete a cycle within ${maxSteps} Tab presses, so the check was cut short. Raise maxSteps to continue.`));
       }
       // 一巡しなかったときは、最後に調べた要素より後の要素を見ていない。達成基準の補足に残す。
+      const UNEXAMINED_BY_WALK = ["2.1.1", "2.1.2", "2.4.3", "2.4.7", "2.4.11", "2.4.12", "2.4.13", "3.2.1"] as const;
       const gaps: Unexamined[] = [];
       // 開いたままのモーダルの中だけを巡ったときは、その裏のページの要素に Tab キーで届いていない。
-      // 裏のページのフォーカス表示、隠れ、順序、キーボードでの操作、フォーカスを受けたときの状況の変化は、どれも調べていない。モーダルを閉じたあとの状態は、別に確かめる必要がある。
-      const behind = contextChanged ? null : await page.evaluate(modalBehind, indexes.slice()).catch(() => null);
+      // 裏のページのフォーカス表示、隠れ、順序、キーボードでの操作、閉じ込め、フォーカスを受けたときの状況の変化は、どれも調べていない。モーダルを閉じたあとの状態は、別に確かめる必要がある。
+      const behind = contextChanged ? null : await page.evaluate(modalBehind, { walked: indexes.slice() }).catch(() => null);
       if (behind) {
         const what = tr(
           `開いているモーダルダイアログ (${behind}) の中だけを Tab キーで巡ったため、その裏にあるページの要素は調べていません。ダイアログを閉じた状態のページを、別に確かめてください。`,
           `Tab moved only inside the open modal dialog (${behind}), so the elements of the page behind it were not checked. Check the page with the dialog closed separately.`,
         );
         notes.push(what);
-        for (const id of ["2.1.1", "2.4.3", "2.4.7", "2.4.11", "2.4.12", "2.4.13", "3.2.1"]) gaps.push({ id, feature: "keyboard_focus", what });
-      } else if (!completed && !contextChanged && !inModal && sequence.length > 0) {
-        const after = sequence.at(-1)!.selector;
+        for (const id of UNEXAMINED_BY_WALK) gaps.push({ id, feature: "keyboard_focus", what });
+      } else if (!completed && !contextChanged && !inModal && (sequence.length > 0 || exhausted || stopped)) {
+        const after = sequence.at(-1)?.selector;
         const base = exhausted
-          ? tr(
-              `Tab キーでの走査を ${maxSteps} 回で打ち切ったため、${after} より後の要素は調べていません。maxSteps を増やすと調べます。`,
-              `The walk with the Tab key stopped after ${maxSteps} presses, so elements after ${after} were not checked. Raise maxSteps to check them.`,
-            )
-          : tr(`Tab キーでの走査が途中で止まったため、${after} より後の要素は調べていません。`, `The walk with the Tab key stopped early, so elements after ${after} were not checked.`);
+          ? after
+            ? tr(
+                `Tab キーでの走査を ${maxSteps} 回で打ち切ったため、${after} より後の要素は調べていません。maxSteps を増やすと調べます。`,
+                `The walk with the Tab key stopped after ${maxSteps} presses, so elements after ${after} were not checked. Raise maxSteps to check them.`,
+              )
+            : tr(
+                `Tab キーでの走査を ${maxSteps} 回で打ち切ったため、残りの要素は調べていません。maxSteps を増やすと調べます。`,
+                `The walk with the Tab key stopped after ${maxSteps} presses, so the remaining elements were not checked. Raise maxSteps to check them.`,
+              )
+          : after
+            ? tr(`Tab キーでの走査が途中で止まったため、${after} より後の要素は調べていません。`, `The walk with the Tab key stopped early, so elements after ${after} were not checked.`)
+            : tr("Tab キーでの走査が途中で止まったため、残りの要素は調べていません。", "The walk with the Tab key stopped early, so the remaining elements were not checked.");
         // 走査を読み込んだときのフォーカスの位置から始めたときは、文書の先頭からその要素までにも、届いていない要素が残りうる。
         const what = initialFocus
           ? `${base}${tr(
@@ -590,9 +621,9 @@ export async function checkKeyboardFocus(options: FocusOptions): Promise<CheckRe
               ` The walk started from ${initialFocus}, which had focus at load, so the elements from the top of the document up to ${initialFocus} that it had not reached were not checked either.`,
             )}`
           : base;
-        // 届いていない要素は、フォーカス表示と隠れ (2.4.7、2.4.11、2.4.12、2.4.13) のほか、順序の飛び (2.4.3) と、
-        // フォーカスを受けてすぐ手放すか (2.1.1)、フォーカスを受けたときに状況が変わるか (3.2.1) も調べていない。モーダルの裏の要素と同じ達成基準を挙げる。
-        for (const id of ["2.1.1", "2.4.3", "2.4.7", "2.4.11", "2.4.12", "2.4.13", "3.2.1"]) gaps.push({ id, feature: "keyboard_focus", what });
+        // 届いていない要素は、フォーカス表示と隠れ (2.4.7、2.4.11、2.4.12、2.4.13) のほか、順序の飛び (2.4.3)、
+        // キーボードでの操作と閉じ込め (2.1.1、2.1.2)、フォーカスを受けたときに状況が変わるか (3.2.1) も調べていない。モーダルの裏の要素と同じ達成基準を挙げる。
+        for (const id of UNEXAMINED_BY_WALK) gaps.push({ id, feature: "keyboard_focus", what });
       }
       if (sequence.length === 0 && dropped.size === 0) {
         notes.push(tr("Tab キーでフォーカスできる要素が見つかりませんでした。", "No element could be focused with the Tab key."));
@@ -631,11 +662,19 @@ export async function checkKeyboardFocus(options: FocusOptions): Promise<CheckRe
       if (!completed && !inModal && sequence.length > 0 && (await hasPinnedOnTop(page).catch(() => false))) {
         notes.push(
           tr(
-            "2.4.11: Tab キーでフォーカスが一巡しなかったため、Shift+Tab で戻りながら、上に固定した要素に隠れる要素を探す検査は行っていません。",
-            "2.4.11: Focus did not complete a cycle with the Tab key, so the check that moves back with Shift+Tab to find elements hidden under elements pinned to the top was not run.",
+            "2.4.11 と 2.4.12: Tab キーでフォーカスが一巡しなかったため、Shift+Tab で戻りながら、上に固定した要素に隠れる要素を探す検査は行っていません。",
+            "2.4.11 and 2.4.12: Focus did not complete a cycle with the Tab key, so the check that moves back with Shift+Tab to find elements hidden under elements pinned to the top was not run.",
           ),
         );
       }
+      /**
+       * 戻る向きの走査を途中で終えた。上に固定した要素に隠れるかは、2.4.11 (全体が隠れる) も 2.4.12 (一部でも隠れる) も、戻る向きで調べきっていない。
+       * 要素が見つからなくても、確かめたことにしない。
+       */
+      const backwardCut = (what: string): void => {
+        notes.push(what);
+        for (const id of ["2.4.11", "2.4.12"]) if (!gaps.some((gap) => gap.id === id)) gaps.push({ id, feature: "keyboard_focus", what });
+      };
       if (completed) {
         try {
           // 前へ進んだときに報告した要素は、重ねて報告しない。上限は、戻る向きの指摘だけで、不適合と要確認を別々に数える。
@@ -646,19 +685,19 @@ export async function checkKeyboardFocus(options: FocusOptions): Promise<CheckRe
           // 上に固定した要素があって戻る向きを調べるときだけ、文書の外に出るまで Tab キーを押し進める。要素はもう調べてあるので、調べ直さない。
           const atRest = !endedOnRevisit || !(await hasPinnedOnTop(page)) || (await tabOutOfDocument(page, wrapPresses + 2));
           if (!atRest) {
-            notes.push(
+            backwardCut(
               tr(
-                "2.4.11: 一巡を終えたあと、Tab キーでフォーカスを文書の外へ出せなかったため、Shift+Tab で戻りながら、上に固定した要素に隠れる要素を探す検査は行っていません。",
-                "2.4.11: After the cycle, the Tab key did not move focus out of the document, so the check that moves back with Shift+Tab to find elements hidden under elements pinned to the top was not run.",
+                "2.4.11 と 2.4.12: 一巡を終えたあと、Tab キーでフォーカスを文書の外へ出せなかったため、Shift+Tab で戻りながら、上に固定した要素に隠れる要素を探す検査は行っていません。",
+                "2.4.11 and 2.4.12: After the cycle, the Tab key did not move focus out of the document, so the check that moves back with Shift+Tab to find elements hidden under elements pinned to the top was not run.",
               ),
             );
           }
           const backward = atRest ? await walkBackward(page, Math.min(sequence.length, MAX_BACKWARD_STEPS)) : { walked: false, hidden: [] };
           if (backward.walked && sequence.length > MAX_BACKWARD_STEPS) {
-            notes.push(
+            backwardCut(
               tr(
-                `2.4.11: Shift+Tab で戻りながら隠れを調べたのは、最後の ${MAX_BACKWARD_STEPS} 個の要素だけです。残りの ${sequence.length - MAX_BACKWARD_STEPS} 個は、戻る向きでは調べていません。`,
-                `2.4.11: Hiding while moving back with Shift+Tab was checked for the last ${MAX_BACKWARD_STEPS} elements only. The other ${sequence.length - MAX_BACKWARD_STEPS} were not checked in that direction.`,
+                `2.4.11 と 2.4.12: Shift+Tab で戻りながら隠れを調べたのは、最後の ${MAX_BACKWARD_STEPS} 個の要素だけです。残りの ${sequence.length - MAX_BACKWARD_STEPS} 個は、戻る向きでは調べていません。`,
+                `2.4.11 and 2.4.12: Hiding while moving back with Shift+Tab was checked for the last ${MAX_BACKWARD_STEPS} elements only. The other ${sequence.length - MAX_BACKWARD_STEPS} were not checked in that direction.`,
               ),
             );
           }
@@ -692,20 +731,37 @@ export async function checkKeyboardFocus(options: FocusOptions): Promise<CheckRe
           }
         } catch (error) {
           await becauseMoved(error);
-          notes.push(tr("Shift+Tab で戻る間にページが別の文書へ移ったため、戻る向きでの隠れは調べていません。", "The page moved to another document while focus was moved back with Shift+Tab, so hiding in that direction was not checked."));
+          backwardCut(tr("Shift+Tab で戻る間にページが別の文書へ移ったため、戻る向きでの隠れは調べていません。", "The page moved to another document while focus was moved back with Shift+Tab, so hiding in that direction was not checked."));
+        }
+      }
+
+      // 前へ進む Tab の直後でなく開いたウィンドウ (最後の Tab のあと、モーダルを閉じるキー、Shift+Tab で戻る走査の間など) も、黙って捨てずに報告する。
+      // どの Tab で開いたのかは確かめられないので、フォーカスの処理の中で開いた記録があっても不適合にはせず、要確認にする。
+      if (popups > handledPopups) {
+        handledPopups = popups;
+        const opened = await page.evaluate(() => (window as unknown as { __kikoriOpened?: OpenedWindow[] }).__kikoriOpened?.splice(0) ?? []).catch(() => [] as OpenedWindow[]);
+        const fallback = openedWindows(page).at(-1)?.url ?? "";
+        for (const each of opened.length > 0 ? opened : [{ type: null, target: null, url: fallback }]) {
+          const finding = popupFinding(each.url || fallback, null, each.target, presses);
+          findings.push({ ...finding, details: { ...finding.details, afterWalk: true, ...(each.type ? { event: each.type } : {}) } });
         }
       }
 
       // addEventListener やフレームワーク経由で付けたクリックの処理も、onclick 属性と同じように扱う。
       const clicks = await collectListeners(page, ["click"]).catch(() => null);
-      if (!clicks) notes.push(tr("イベントリスナーを取得できなかったため、クリックの処理は onclick 属性だけを調べました。", "Event listeners could not be read, so click handlers were checked through the onclick attribute only."));
-      else if (clicks.truncated) {
-        notes.push(
-          tr(
-            "2.1.1: ページにはクリックの処理が多く、すべては読んでいません。キーボードでフォーカスできない、クリックの処理を持つ要素を見落としているかもしれません。",
-            "2.1.1: The page has too many click handlers for all of them to be read. Elements that have a click handler but cannot be focused with the keyboard may have been missed.",
-          ),
-        );
+      /** 2.1.1 で探しきれなかった部分がある。何も見つからなくても、確かめたことにしない。 */
+      const keyboardCut = (what: string): void => {
+        if (!gaps.some((gap) => gap.id === "2.1.1")) gaps.push({ id: "2.1.1", feature: "keyboard_focus", what });
+      };
+      if (!clicks || clicks.truncated) {
+        const what = clicks
+          ? tr(
+              "2.1.1: ページにはクリックの処理が多く、すべては読んでいません。キーボードでフォーカスできない、クリックの処理を持つ要素を見落としているかもしれません。",
+              "2.1.1: The page has too many click handlers for all of them to be read. Elements that have a click handler but cannot be focused with the keyboard may have been missed.",
+            )
+          : tr("イベントリスナーを取得できなかったため、クリックの処理は onclick 属性だけを調べました。", "Event listeners could not be read, so click handlers were checked through the onclick attribute only.");
+        notes.push(what);
+        keyboardCut(what);
       }
       let report: StaticReport;
       try {
@@ -833,15 +889,20 @@ export async function checkKeyboardFocus(options: FocusOptions): Promise<CheckRe
       }
       const coverage = pointerSearchCoverage(roleless, pointerOnly);
       notes.push(...coverage.notes);
+      if (!coverage.keyboardChecked) keyboardCut(coverage.notes.at(-1) ?? "");
 
+      // 走査の終わりに近い所でフォーカスを受けた処理が、タイマーで遅らせた移動も数える。
+      await waitForDelayedWork(page);
       reportMoves();
+      const gapIds = new Set(gaps.map((gap) => gap.id));
+      const checked = ["2.1.1", "2.1.2", "2.4.3", "2.4.7", "2.4.11", "2.4.12", "2.4.13", "3.2.1"].filter((id) => !gapIds.has(id));
       return {
         check: "keyboard_focus",
         url: options.url,
         viewport,
         summary: summarize(findings),
         findings,
-        checked: [...(coverage.keyboardChecked ? ["2.1.1"] : []), "2.1.2", "2.4.3", "2.4.7", "2.4.11", "2.4.12", "2.4.13", "3.2.1"],
+        checked,
         ...(gaps.length > 0 ? { unexamined: gaps } : {}),
         data: {
           completedCycle: completed,
@@ -941,12 +1002,12 @@ const NOT_FROM_KEYS = /^(focus|blur|focusin|focusout|load|DOMContentLoaded|ready
  * 部品は押さない。押すと送信や確定が起きうるので、名前と、押しても安全なキーの結果だけで決める。
  * - モーダルの中でなければ null を返す。ふつうの閉じ込めとして調べる。
  * - 閉じられると言えるときは "leaves" を返す。指摘しない。閉じるための部品だと名前から言い切れるとき。モーダルは開いたままである。
- * - Esc などのキーでモーダルが実際に閉じたときは "closed" を返す。指摘しない。canClose が false なら "leaves" を返す。
+ * - Esc などのキーでモーダルが実際に閉じたときは "closed" を返す。指摘しない。
  * - それ以外は、要確認の指摘を返す。「閉じる手段がない」とは、機械的には言い切れない。別のキーや部品で閉じる作りを否定できないからである。
  *   名前が「OK」「完了」のように、閉じるとも進むとも取れる部品しかないときは、その部品を名指しする。
  *   キーでフォーカスが外へ出ても、モーダルが開いたままなら、閉じたとはみなさない。
  */
-async function modalFinding(page: Page, selector: string, loop: number[], selectors: string[], canClose = true): Promise<Finding | "leaves" | "closed" | null> {
+async function modalFinding(page: Page, selector: string, loop: number[], selectors: string[]): Promise<Finding | "leaves" | "closed" | null> {
   const modal = await page.evaluate(modalAround, loop).catch(() => null);
   if (!modal) return null;
   if (modal.closer?.certain) return "leaves";
@@ -957,7 +1018,7 @@ async function modalFinding(page: Page, selector: string, loop: number[], select
     const probe = await tryStandardExits(page, loop).catch(() => ({ exit: "unknown" as string | null, tried: [] as string[] }));
     if (probe.exit !== null && probe.exit !== "unknown") {
       // フォーカスが外へ出ただけでは足りない。モーダルが閉じたことまで確かめる。
-      if (await page.evaluate(modalClosed).catch(() => false)) return canClose ? "closed" : "leaves";
+      if (await page.evaluate(modalClosed).catch(() => false)) return "closed";
       leftOpenBy = probe.exit;
     }
   }
@@ -1042,8 +1103,9 @@ function modalAround(loop: number[]): { dialog: string; closer: { selector: stri
  * ブラウザ側で実行する。走査を終えたときに、開いたままのモーダルダイアログがあり、その外に Tab キーで届いていない要素が残っていれば、そのダイアログを返す。
  * showModal() で開いた dialog は、外の要素をブラウザが操作できなくする。aria-modal="true" のダイアログは、最後に調べた要素を含むものだけを見る。
  * スクリプトが Tab をその中に留めているときにあたる。
+ * フォーカスが文書の外へ出たかどうかでは決めない。ダイアログが文書の最後にあると、裏の要素に 1 つも触れないまま、外へ出る。
  */
-function modalBehind(walked: number[]): string | null {
+function modalBehind({ walked }: { walked: number[] }): string | null {
   const kikori = window.__kikori;
   const seenList = window.__kikoriFocus?.seen ?? [];
   const last = walked.length > 0 ? seenList[walked[walked.length - 1]!] : undefined;
@@ -1058,15 +1120,9 @@ function modalBehind(walked: number[]): string | null {
     }
   }
   if (!dialog || !kikori.isVisible(dialog)) return null;
-  const seen = new Set(seenList);
-  const CANDIDATES = "a[href], area[href], button, input:not([type='hidden']), select, textarea, summary, [tabindex], [contenteditable]:not([contenteditable='false']), audio[controls], video[controls]";
-  for (const el of document.querySelectorAll<HTMLElement>(CANDIDATES)) {
-    if (dialog.contains(el) || seen.has(el) || el.tabIndex < 0 || el.matches(":disabled") || el.closest("[inert]") || !kikori.isVisible(el)) continue;
-    const closed = el.closest("details:not([open])");
-    if (closed && !(el.matches("summary") && el.parentElement === closed)) continue;
-    return kikori.selector(dialog);
-  }
-  return null;
+  const box = dialog;
+  const left = kikori.tabStopsLeft([...seenList, ...(window.__kikoriDropped ?? [])]);
+  return left.some((el) => !box.contains(el)) ? kikori.selector(box) : null;
 }
 
 /** ブラウザ側で実行する。modalAround が覚えたダイアログが、閉じたか。取り除かれたか、見えなくなったか、dialog の open が外れたとき。 */
@@ -1295,29 +1351,15 @@ async function tryStandardExits(page: Page, loop: number[]): Promise<{ exit: str
 }
 
 /**
- * ブラウザ側で実行する。Tab で止まるはずなのに、まだ一度もフォーカスを受けていない要素を返す。
- * 見えていて、無効でなく、tabindex が負でない要素に限る。ラジオボタンは、同じ組のどれかに止まっていれば数えない (組で 1 か所にしか止まらない)。
+ * ブラウザ側で実行する。Tab で止まるはずなのに、まだ一度もフォーカスを受けていない要素を返す。数え方は helpers.ts の tabStopsLeft で決める。
  */
 function unreachedTabStops(): string[] {
   const kikori = window.__kikori;
   // すぐにフォーカスを手放した要素も、フォーカスは受けているので、届いた要素に数える。
-  const seen = new Set([...(window.__kikoriFocus?.seen ?? []), ...(window.__kikoriDropped ?? [])]);
-  const CANDIDATES = "a[href], area[href], button, input:not([type='hidden']), select, textarea, summary, [tabindex], [contenteditable]:not([contenteditable='false']), audio[controls], video[controls]";
-  const radioSeen = (radio: HTMLInputElement): boolean =>
-    [...seen].some((el) => el instanceof HTMLInputElement && el.type === "radio" && el.name === radio.name && el.form === radio.form);
-  const unreached: string[] = [];
-  for (const el of document.querySelectorAll<HTMLElement>(CANDIDATES)) {
-    if (seen.has(el) || el.tabIndex < 0 || el.matches(":disabled") || el.closest("[inert]") || !kikori.isVisible(el)) continue;
-    // 閉じた details の中身と、summary でない details の直下は、Tab では止まらない。
-    const closed = el.closest("details:not([open])");
-    if (closed && !(el.matches("summary") && el.parentElement === closed)) continue;
-    if (el instanceof HTMLInputElement && el.type === "radio" && el.name && radioSeen(el)) continue;
-    // フォーカスを受けた要素の中にある要素 (iframe の代わりの部品など) は、外側で止まっているので数えない。
-    if ([...seen].some((host) => host !== el && host.contains(el) && host.shadowRoot === null && host.matches("iframe, object, embed"))) continue;
-    unreached.push(kikori.selector(el));
-    if (unreached.length >= 6) break;
-  }
-  return unreached;
+  return kikori
+    .tabStopsLeft([...(window.__kikoriFocus?.seen ?? []), ...(window.__kikoriDropped ?? [])])
+    .slice(0, 6)
+    .map((el) => kikori.selector(el));
 }
 
 /** ブラウザ側で実行する。直前のキーで、フォーカスが領域の外へ出たかを返す。 */
@@ -1364,6 +1406,11 @@ declare global {
   interface Window {
     /** Tab を押してからフォーカスを受けた要素 */
     __kikoriFocusin?: Element[];
+    /**
+     * __kikoriFocusin の要素から、実際にフォーカスを受けた一番内側の要素へ。shadow root の中の要素がフォーカスを受けると、
+     * 文書で聞いた focus の target は host に付け替えられる。host にフォーカスを当て直しても、中の要素には戻らない。
+     */
+    __kikoriFocusDeep?: WeakMap<Element, Element>;
     /** フォーカスを受けてすぐ手放した要素。番号は、dropped と notRepeated の照合に使う。 */
     __kikoriDropped?: Element[];
     /** 移る先の要素がないままフォーカスを失った要素。フォーカスが文書の外へ出たときに増える。 */
@@ -1390,11 +1437,16 @@ function recordFocusin(): void {
   window.__kikoriFocusBoxes = boxes;
   const labels = new WeakMap<Element, string>();
   window.__kikoriFocusLabels = labels;
+  const deep = new WeakMap<Element, Element>();
+  window.__kikoriFocusDeep = deep;
   document.addEventListener(
     "focus",
     (event) => {
       const target = event.target as Element;
       log.push(target);
+      const inner = event.composedPath()[0];
+      if (target instanceof Element && inner instanceof Element && inner !== target) deep.set(target, inner);
+      else if (target instanceof Element) deep.delete(target);
       if (target instanceof Element) {
         // 参照先の文字を、いま読んでおく。textContent を読むだけで、配置の計算は起こさない。
         if (target.hasAttribute("aria-labelledby")) {
@@ -1743,13 +1795,19 @@ async function confirmDroppedFocus(waitMs: number): Promise<"repeated" | "stayed
     }
   }
   if (!el) return "unclear";
+  // shadow root の中の要素なら、記録は host に付け替えられている。フォーカスは、実際に受けた中の要素へ当て直す。
+  const inner = window.__kikoriFocusDeep?.get(el);
+  if (inner?.isConnected) el = inner;
   await pause();
   const now = document.activeElement;
   if (now && now !== document.body && now !== document.documentElement) return "returned";
   if (!el.isConnected || !window.__kikori.isVisible(el) || el.matches(":disabled")) return "unclear";
   (el as HTMLElement).focus();
   await pause();
-  return document.activeElement === el ? "stayed" : "repeated";
+  // 開いた shadow root の中までたどって、いまフォーカスがある一番内側の要素と比べる。
+  let active: Element | null = document.activeElement;
+  while (active?.shadowRoot?.activeElement) active = active.shadowRoot.activeElement;
+  return active === el ? "stayed" : "repeated";
 }
 
 /** ブラウザ側で実行する。いまフォーカスがある要素のセレクターを返す。開いた Shadow DOM の中まで見る。どの要素にもなければ null。 */
@@ -1821,7 +1879,13 @@ function removedFocusFinding(removed: ElementInfo, step: number): Finding {
   };
 }
 
+/**
+ * URL の変化を比べるために、画面の指定でないフラグメント (ページ内の位置) を落とす。
+ * SPA のハッシュのルート (#/ や #!) は画面の指定なので、残す。フォーカスでルートが変われば、URL の変化として数える。
+ */
 function withoutHash(url: string): string {
+  const cleaned = cleanUrl(url);
+  if (cleaned !== null) return cleaned;
   const hash = url.indexOf("#");
   return hash === -1 ? url : url.slice(0, hash);
 }
@@ -2408,7 +2472,11 @@ function inspectFocus(): FocusState {
 
   let pinned = false;
   let rotated = false;
-  for (let cur: Element | null = el; cur; cur = cur.parentElement) {
+  // 祖先は平らな木でたどる。slot に差し込まれた要素は slot へ、Shadow DOM の最上位の要素は host へ進む。
+  // host が固定 (fixed か sticky) なら、shadow root の中の要素も画面に固定される。
+  const flatParent = (node: Element): Element | null =>
+    node.assignedSlot ?? node.parentElement ?? (node.parentNode instanceof ShadowRoot ? node.parentNode.host : null);
+  for (let cur: Element | null = el; cur; cur = flatParent(cur)) {
     const cs = getComputedStyle(cur);
     if (cs.position === "fixed" || cs.position === "sticky") pinned = true;
     // 回転や傾きがあると、getBoundingClientRect は要素より大きい長方形を返す。
@@ -2434,15 +2502,10 @@ function inspectFocus(): FocusState {
    * 点の上にある文字のどれかがあれば、描いているとみなす。全体の不透明度が 0 なら、何も描かない。
    */
   /**
-   * フォーカス中の要素と、その祖先 (平らな木でたどる)。slot に差し込まれた要素は slot へ、Shadow DOM の最上位の要素は、その host へ進む。
+   * フォーカス中の要素と、その祖先 (平らな木でたどる。上の flatParent を使う)。
    * 部品が入れ子になると、document.elementFromPoint は一番外側の host を返す。祖先をすべて持っておけば、自分の祖先に当たったと分かる。
    */
-  const flatUp = (node: Element): Element | null => {
-    if (node.assignedSlot) return node.assignedSlot;
-    if (node.parentElement) return node.parentElement;
-    const parent = node.parentNode;
-    return parent instanceof ShadowRoot ? parent.host : null;
-  };
+  const flatUp = flatParent;
   const ownAncestors = new Set<Element>();
   for (let cur = flatUp(el); cur; cur = flatUp(cur)) ownAncestors.add(cur);
   /** 当たった要素が、フォーカス中の要素そのものか、その祖先か子孫か。Shadow DOM と slot の境界を越えて見る。 */
@@ -2471,18 +2534,38 @@ function inspectFocus(): FocusState {
     for (const cur of ownAncestors) if (cur.getRootNode() === root) return cur;
     return el;
   };
-  const paintsAt = (hit: Element, x: number, y: number): boolean => {
+  /**
+   * 文字の矩形は、行の高さではなく、フォントの高さで決まる。行の高さのほうが小さいと、上下の行の矩形が、はみ出した分だけ重なる。
+   * 字の形は、そこにはほとんど描かれない。隣の行が並んでいるだけの重なりを、隠れているとは数えないため、矩形を行の高さに縮めて返す。
+   */
+  const lineBand = (top: number, bottom: number, lineHeight: string): [number, number] => {
+    const over = Math.max(0, (bottom - top - (parseFloat(lineHeight) || Infinity)) / 2);
+    return [top + over, bottom - over];
+  };
+  /** フォーカス中の要素の、文字の上下に、行の高さからはみ出した部分か */
+  const outsideOwnLine = (piece: DOMRect, y: number): boolean => {
+    if (style.display !== "inline") return false;
+    const top = piece.top + parseFloat(style.paddingTop) + parseFloat(style.borderTopWidth);
+    const bottom = piece.bottom - parseFloat(style.paddingBottom) - parseFloat(style.borderBottomWidth);
+    const [from, to] = lineBand(top, bottom, style.lineHeight);
+    return (y >= top && y < from) || (y > to && y <= bottom);
+  };
+  /**
+   * 重なっている要素が、その点に何を描いているか。何も描いていなければ null。
+   * box: 背景、枠、画像、部品など。text: 文字。overhang: 文字の矩形の、行の高さからはみ出した部分だけ。
+   */
+  const paintsAt = (hit: Element, x: number, y: number): "box" | "text" | "overhang" | null => {
     const alpha = (color: string): number => (color === "transparent" ? 0 : Number(/^rgba\(.*,\s*([\d.]+)\)$/.exec(color)?.[1] ?? /\/\s*([\d.]+)\)$/.exec(color)?.[1] ?? 1));
     const range = document.createRange();
     let opacity = 1;
-    let paints = false;
+    let paints: "box" | "text" | "overhang" | null = null;
     const anchor = anchorFor(hit);
     for (let cur: Element | null = hit; cur && !cur.contains(anchor); cur = cur.parentElement) {
       const cs = getComputedStyle(cur);
       opacity *= Number(cs.opacity);
-      if (paints) continue;
-      if (cur instanceof SVGElement || cur.matches("img, picture, video, canvas, iframe, object, embed, input, select, textarea, button, meter, progress")) paints = true;
-      else if (alpha(cs.backgroundColor) > 0 || cs.backgroundImage !== "none" || cs.boxShadow !== "none" || cs.filter !== "none" || (cs.backdropFilter || "none") !== "none") paints = true;
+      if (paints === "box") continue;
+      if (cur instanceof SVGElement || cur.matches("img, picture, video, canvas, iframe, object, embed, input, select, textarea, button, meter, progress")) paints = "box";
+      else if (alpha(cs.backgroundColor) > 0 || cs.backgroundImage !== "none" || cs.boxShadow !== "none" || cs.filter !== "none" || (cs.backdropFilter || "none") !== "none") paints = "box";
       else {
         const box = cur.getBoundingClientRect();
         const sides = [
@@ -2491,38 +2574,51 @@ function inspectFocus(): FocusState {
           ["left", x - box.left],
           ["right", box.right - x],
         ] as const;
-        if (sides.some(([side, distance]) => cs.getPropertyValue(`border-${side}-style`) !== "none" && parseFloat(cs.getPropertyValue(`border-${side}-width`)) > distance && alpha(cs.getPropertyValue(`border-${side}-color`)) > 0)) paints = true;
+        if (sides.some(([side, distance]) => cs.getPropertyValue(`border-${side}-style`) !== "none" && parseFloat(cs.getPropertyValue(`border-${side}-width`)) > distance && alpha(cs.getPropertyValue(`border-${side}-color`)) > 0)) paints = "box";
         for (const pseudo of ["::before", "::after"]) {
           const content = getComputedStyle(cur, pseudo).content;
-          if (content !== "none" && content !== "normal") paints = true;
+          if (content !== "none" && content !== "normal") paints = "box";
         }
         for (const node of cur.childNodes) {
           if (node.nodeType !== Node.TEXT_NODE || (node.textContent ?? "").trim() === "") continue;
           range.selectNodeContents(node);
-          if (Array.from(range.getClientRects()).some((r) => x >= r.left && x <= r.right && y >= r.top && y <= r.bottom)) paints = true;
+          for (const r of range.getClientRects()) {
+            if (x < r.left || x > r.right || y < r.top || y > r.bottom || paints === "box") continue;
+            const [top, bottom] = lineBand(r.top, r.bottom, cs.lineHeight);
+            if (y >= top && y <= bottom) paints = "text";
+            else paints ??= "overhang";
+          }
         }
       }
     }
-    return paints && opacity > 0;
+    return opacity > 0 ? paints : null;
   };
   if (clip && !visuallyHidden) {
     let covered = 0;
     let total = 0;
-    for (const fx of [0.1, 0.5, 0.9]) {
-      for (const fy of [0.1, 0.5, 0.9]) {
-        const x = rect.left + rect.width * fx;
-        const y = rect.top + rect.height * fy;
-        total++;
-        if (x < 0 || y < 0 || x >= vw || y >= vh) {
+    // 折り返したリンクや、段組みで分かれた要素は、いくつもの矩形に分かれて描かれる。全体を囲む長方形の中には、
+    // 隣の文章やリンクが入る。囲みの中の点で見ると、隣にあるだけの要素に隠されたと取り違えるので、描かれている矩形ごとに見る。
+    const pieces = Array.from(el.getClientRects()).filter((r) => r.width > 0 && r.height > 0);
+    for (const piece of pieces.length > 1 ? pieces : [rect]) {
+      for (const fx of [0.1, 0.5, 0.9]) {
+        for (const fy of [0.1, 0.5, 0.9]) {
+          const x = piece.left + piece.width * fx;
+          const y = piece.top + piece.height * fy;
+          total++;
+          if (x < 0 || y < 0 || x >= vw || y >= vh) {
+            covered++;
+            continue;
+          }
+          const hit = deepestAt(x, y);
+          if (!hit || isOwn(hit)) continue;
+          const paints = paintsAt(hit, x, y);
+          // 行の高さが小さいために、隣の行の文字の矩形が重なっただけの点は、隠れているとは数えない。
+          if (paints === "overhang" || (paints === "text" && outsideOwnLine(piece, y))) continue;
           covered++;
-          continue;
+          obscuredBy ??= kikori.selector(hit);
+          if (!kikori.paintsOver(hit, anchorFor(hit))) obscuredSolid = false;
+          if (paints) obscuredPaints = true;
         }
-        const hit = deepestAt(x, y);
-        if (!hit || isOwn(hit)) continue;
-        covered++;
-        obscuredBy ??= kikori.selector(hit);
-        if (!kikori.paintsOver(hit, anchorFor(hit))) obscuredSolid = false;
-        if (!obscuredPaints && paintsAt(hit, x, y)) obscuredPaints = true;
       }
     }
     if (covered === total) obscured = obscuredBy ? "full" : "none";
@@ -2545,7 +2641,8 @@ function inspectFocus(): FocusState {
   let boxWidth = Math.floor(rect.width);
   let boxHeight = Math.floor(rect.height);
   const fragments = Array.from(el.getClientRects()).filter((r) => r.width > 0 && r.height > 0);
-  const wrapped = style.display === "inline" && fragments.length > 1;
+  // 段組みの段をまたいだ要素も、行をまたいだリンクと同じく、いくつかの箱に分かれる。
+  const wrapped = fragments.length > 1;
   if (wrapped) {
     // 行をまたいで折り返すリンクは、1 行に並べた形で測ってよい (minimum bounding box の定義)。
     boxWidth = fragments.reduce((sum, r) => sum + Math.floor(r.width), 0);
@@ -2585,12 +2682,21 @@ function inspectFocus(): FocusState {
     required = Math.min(required, Math.max(0, 2 * (boundary - 2 * lines.length) - 16 * lines.length));
   }
   // 枠も背景もない要素では、文字や画像の範囲だけが部品に見えることがある。その場合の面積も出しておく。
+  // 段で分かれたブロックも同じ。段ごとに中身の範囲を求め、分かれる前の 1 つの箱に戻した大きさを使う。行で折り返したリンクは、行の形そのものが文字の範囲である。
   let minimum = required;
-  if (!wrapped) {
+  if (wrapped && style.display !== "inline") {
+    // 段で分かれたブロックは、行の折り返しではないので、部品の形をどう見るかが定まらない。分かれる前の 1 つの箱に戻した大きさも、下限に入れる。
+    minimum = Math.min(minimum, band(Math.floor(Math.max(...fragments.map((r) => r.width))), Math.floor(fragments.reduce((sum, r) => sum + r.height, 0)), []));
+  }
+  if (!wrapped || style.display !== "inline") {
     const range = document.createRange();
     range.selectNodeContents(el);
-    const content = range.getBoundingClientRect();
-    if (content.width > 0 && content.height > 0) minimum = Math.min(required, band(Math.floor(content.width), Math.floor(content.height), []));
+    const contents = Array.from(range.getClientRects()).filter((r) => r.width > 0 && r.height > 0);
+    const spans = (wrapped ? fragments : [null]).flatMap((piece) => {
+      const inside = contents.filter((r) => !piece || (r.left + r.width / 2 >= piece.left && r.left + r.width / 2 <= piece.right && r.top + r.height / 2 >= piece.top && r.top + r.height / 2 <= piece.bottom));
+      return inside.length > 0 ? [{ width: Math.max(...inside.map((r) => r.right)) - Math.min(...inside.map((r) => r.left)), height: Math.max(...inside.map((r) => r.bottom)) - Math.min(...inside.map((r) => r.top)) }] : [];
+    });
+    if (spans.length > 0) minimum = Math.min(minimum, band(Math.floor(Math.max(...spans.map((each) => each.width))), Math.floor(spans.reduce((sum, each) => sum + each.height, 0)), []));
   }
   // ブラウザが自前で描くフォーム部品は、角の丸みが border-radius に現れない。最も丸い形の面積も下限に入れる。
   if (style.appearance !== "none") {

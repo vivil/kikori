@@ -124,6 +124,8 @@ export interface MediaReport {
   embeds: EmbeddedPlayer[];
   /** 上のどちらにも数えなかった iframe、object、embed の数。メディアを含むかどうかは分からない */
   otherFrames: number;
+  /** 埋め込みのプレーヤーの総数。embeds は先頭の MAX_EMBEDS 件まで。切ったときだけ付く */
+  embedsTotal?: number;
   /**
    * ページが読み込んだ、ストリーミング配信の一覧ファイル。字幕や音声解説のトラックの宣言が入っている。
    * プレーヤーによっては、ここに宣言のある字幕が、動画の要素のトラックには現れない。
@@ -163,7 +165,7 @@ export function judgeMedia(report: MediaReport): MediaVerdict {
   const { media, embeds } = report;
   const shadowNote = inShadowNote(report);
   if (media.length === 0) {
-    if (embeds.length > 0) notes.push(embedNote(embeds));
+    if (embeds.length > 0) notes.push(embedNote(embeds, report.embedsTotal));
     if (shadowNote) notes.push(shadowNote);
     return { findings, needsJudgment: [], inapplicable: [], notes };
   }
@@ -249,7 +251,7 @@ export function judgeMedia(report: MediaReport): MediaVerdict {
   if (media.some((item) => item.hasAudioTrack === null)) {
     notes.push(tr("音声トラックの有無を確かめられなかったメディアがあります。", "For some media, whether there is an audio track could not be determined."));
   }
-  if (embeds.length > 0) notes.push(embedNote(embeds));
+  if (embeds.length > 0) notes.push(embedNote(embeds, report.embedsTotal));
   if (shadowNote) notes.push(shadowNote);
   const skipped = report.skipped ?? 0;
   if (skipped > 0) {
@@ -335,13 +337,17 @@ function inShadowNote(report: MediaReport): string | null {
   return null;
 }
 
-function embedNote(embeds: EmbeddedPlayer[]): string {
+function embedNote(embeds: EmbeddedPlayer[], total = embeds.length): string {
   const names = [...new Set(embeds.map((embed) => embed.service ?? embed.tag))].join(tr("、", ", "));
+  const listed = total > embeds.length ? tr(`。名前は先頭の ${embeds.length} 件から挙げています`, `; the names come from the first ${embeds.length}`) : "";
   return tr(
-    `埋め込みのプレーヤーが ${embeds.length} 件あります (${names})。プレーヤーの中は別のサイトなので、字幕や代替の有無は確かめられません。`,
-    `There are ${embeds.length} embedded player(s) (${names}). The inside of a player is another site, so whether it has captions or alternatives cannot be checked.`,
+    `埋め込みのプレーヤーが ${total} 件あります (${names}${listed})。プレーヤーの中は別のサイトなので、字幕や代替の有無は確かめられません。`,
+    `There are ${total} embedded player(s) (${names}${listed}). The inside of a player is another site, so whether it has captions or alternatives cannot be checked.`,
   );
 }
+
+/** 結果に載せる、埋め込みのプレーヤーの数の上限。数えるのは、すべての埋め込み */
+const MAX_EMBEDS = 20;
 
 /** 1 ページで調べるメディアの数の上限 */
 const MAX_MEDIA = 10;
@@ -351,14 +357,14 @@ const MAX_MEDIA = 10;
  * only にセレクターを渡すと、その要素だけを調べる。ほかの要素は読み込まず、位置も動かさない。配信の一覧も取りにいかない。
  */
 export async function probeMedia(page: Page, only?: string[]): Promise<MediaReport> {
-  const collected = await page.evaluate(collectMedia, { limit: MAX_MEDIA, only: only ?? null });
+  const collected = await page.evaluate(collectMedia, { limit: MAX_MEDIA, only: only ?? null, maxEmbeds: MAX_EMBEDS });
   const streams = only ? [] : await streamsOf(page);
   const media = collected.media.map(({ feed, ...item }) => ({ ...item, ...liveness(feed, streams, (url) => mediaResponseEnded(page, url)) }));
-  const { skipped, inOpenShadowRoots, ...rest } = collected;
+  const { skipped, inOpenShadowRoots, embedsTotal, ...rest } = collected;
   // 閉じた shadow root の中は、ページの中からは見えない。どの要素にも付けられるので、デバッグ用プロトコルで数える。
   const inClosed = only ? 0 : await mediaInClosedShadowRoots(page);
   const inShadowRoots = inOpenShadowRoots + (inClosed ?? 0);
-  return { ...rest, media, streams, ...(skipped > 0 ? { skipped } : {}), ...(inShadowRoots > 0 ? { inShadowRoots } : {}), ...(inClosed === null ? { shadowUnknown: true } : {}) };
+  return { ...rest, media, streams, ...(embedsTotal > rest.embeds.length ? { embedsTotal } : {}), ...(skipped > 0 ? { skipped } : {}), ...(inShadowRoots > 0 ? { inShadowRoots } : {}), ...(inClosed === null ? { shadowUnknown: true } : {}) };
 }
 
 /**
@@ -473,9 +479,10 @@ export async function seekMedia(page: Page, selector: string, fraction: number):
 }
 
 /** ブラウザ側で実行する。外側の変数は参照できない。 */
-async function collectMedia({ limit, only }: { limit: number; only: string[] | null }): Promise<{
+async function collectMedia({ limit, only, maxEmbeds }: { limit: number; only: string[] | null; maxEmbeds: number }): Promise<{
   media: (Omit<MediaInfo, "live" | "liveSignal" | "lengthUnreadable"> & { feed: MediaFeed })[];
   embeds: EmbeddedPlayer[];
+  embedsTotal: number;
   otherFrames: number;
   skipped: number;
   inOpenShadowRoots: number;
@@ -498,18 +505,20 @@ async function collectMedia({ limit, only }: { limit: number; only: string[] | n
       return false;
     }
   };
+  // どれかのイベントが来るか、時間が切れたら、付けたリスナーをすべて外す。時間切れのあとまで、ページの要素にリスナーを残さない。
   const once = (target: EventTarget, names: string[], ms: number): Promise<string> =>
     new Promise((resolve) => {
-      const timer = setTimeout(() => resolve("timeout"), ms);
+      const handlers = new Map<string, () => void>();
+      const finish = (result: string): void => {
+        clearTimeout(timer);
+        for (const [name, handler] of handlers) target.removeEventListener(name, handler);
+        resolve(result);
+      };
+      const timer = setTimeout(() => finish("timeout"), ms);
       for (const name of names) {
-        target.addEventListener(
-          name,
-          () => {
-            clearTimeout(timer);
-            resolve(name);
-          },
-          { once: true },
-        );
+        const handler = (): void => finish(name);
+        handlers.set(name, handler);
+        target.addEventListener(name, handler, { once: true });
       }
     });
 
@@ -534,7 +543,7 @@ async function collectMedia({ limit, only }: { limit: number; only: string[] | n
         // id の参照は、メディアの要素と同じ木 (文書か shadow root) の中で解決する。
         const root = el.getRootNode();
         const target = root instanceof ShadowRoot || root instanceof Document ? root.getElementById(id) : document.getElementById(id);
-        if (target) add(target, target.textContent ?? "", target instanceof HTMLAnchorElement ? target.href : target instanceof SVGAElement ? URL.parse(target.href.baseVal, document.baseURI)?.href ?? null : null);
+        if (target) add(target, window.__kikori.wordsOf(target), target instanceof HTMLAnchorElement ? target.href : target instanceof SVGAElement ? URL.parse(target.href.baseVal, document.baseURI)?.href ?? null : null);
       }
     }
     for (const link of Array.from(container.querySelectorAll<HTMLAnchorElement>("a[href]"))) {
@@ -689,7 +698,8 @@ async function collectMedia({ limit, only }: { limit: number; only: string[] | n
       userCanStart: el.autoplay || (el.controls && shown),
       ...alternativesNear(el),
     };
-    if (mediaNear(el).length > 0) neighbours.set(base.selector, mediaNear(el));
+    const near = mediaNear(el);
+    if (near.length > 0) neighbours.set(base.selector, near);
     // 長さとトラックの有無を読むには、メタデータが要る。preload="none" の要素にも読み込ませる。
     if (el.readyState < 1 && !el.error) {
       if (el.preload === "none") {
@@ -799,8 +809,10 @@ async function collectMedia({ limit, only }: { limit: number; only: string[] | n
     [/(^|\.)tiktok\.com$/, "TikTok"],
   ];
   const embeds: EmbeddedPlayer[] = [];
+  let embedsTotal = 0;
   let otherFrames = 0;
-  for (const el of Array.from(document.querySelectorAll("iframe, object, embed")).slice(0, 20)) {
+  // 分類はすべての埋め込みに行い、数を正しく返す。結果に載せる埋め込みのプレーヤーだけを、先頭の maxEmbeds 件で切る。
+  for (const el of Array.from(document.querySelectorAll("iframe, object, embed"))) {
     const raw = el.getAttribute("src") ?? el.getAttribute("data") ?? "";
     let host = "";
     try {
@@ -815,6 +827,8 @@ async function collectMedia({ limit, only }: { limit: number; only: string[] | n
       otherFrames++;
       continue;
     }
+    embedsTotal++;
+    if (embeds.length >= maxEmbeds) continue;
     embeds.push({ selector: kikori.selector(el), tag: el.tagName.toLowerCase(), service, host: host || null, title: clean(el.getAttribute("title") ?? el.getAttribute("aria-label"), 80) || null });
   }
 
@@ -829,5 +843,5 @@ async function collectMedia({ limit, only }: { limit: number; only: string[] | n
     }
   };
   if (only === null) visit(document);
-  return { media, embeds, otherFrames, skipped, inOpenShadowRoots };
+  return { media, embeds, embedsTotal, otherFrames, skipped, inOpenShadowRoots };
 }

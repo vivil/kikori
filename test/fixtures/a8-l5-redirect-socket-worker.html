@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Socket and worker after a redirect</title>
+</head>
+<body>
+<main>
+<h1>Socket and worker after a redirect</h1>
+<p>After the redirect, this page opens a WebSocket and starts a worker. Both talk to another host.</p>
+</main>
+<script>
+  // 呼び出し元が、許可していないホストを __AWAY_HOST__ に書き込む。
+  try {
+    new WebSocket("ws://__AWAY_HOST__/socket");
+  } catch {}
+  try {
+    new Worker("/a8-l5-worker.js");
+  } catch {}
+</script>
+</body>
+</html>

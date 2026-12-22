@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Links</title>
+<style>
+.cv { content-visibility: auto; contain-intrinsic-size: auto 200px }
+.gap { height: 2500px }
+ul { list-style: none; margin: 0; padding: 0 }
+a { font-size: 12px; line-height: 14px; display: block }
+/* style 属性の文字を見て、リンクを広げる */
+[style*="column-count:2"] a { padding: 16px 8px; margin: 4px }
+</style></head>
+<body>
+<h1>Links</h1>
+<div class="gap"></div>
+<div class="cv" id="list" style="column-count:2"><ul><li><a href="#a">Alpha river</a></li><li><a href="#b">Beta stone</a></li><li><a href="#c">Gamma cloud</a></li><li><a href="#d">Delta paper</a></li></ul></div>
+<!-- style 属性の !important は、スタイルシートの指定より強い -->
+<div id="strong" style="content-visibility:auto !important;contain-intrinsic-size:auto 30px"><p>Some words to give this part a height.</p></div>
+<!-- 部品の名前が、フォームの同じ名前のプロパティを隠す -->
+<form class="cv" id="form" action="/p/x"><p><label>Style <select name="style"><option>Plain<option>Round</select></label></p></form>
+<section class="cv" id="last"><p>Third part</p></section>
+</body>
+</html>

@@ -39,12 +39,13 @@ const ANNOTATIONS: Record<string, typeof READS | typeof OPERATES_WITHOUT_WRITES>
   check_axe: READS,
   check_link_purpose: READS,
   check_presentation: READS,
-  check_time_limits: READS,
   check_ja_reading: READS,
   capture_screenshot: READS,
   list_site_urls: READS,
   check_interaction: OPERATES_WITHOUT_WRITES,
   check_form_errors: OPERATES_WITHOUT_WRITES,
+  // 時計を進めて、ページのタイマーの処理を動かす。その処理が通信することがあるので、ページを操作するツールとして扱う。
+  check_time_limits: OPERATES_WITHOUT_WRITES,
   check_states: OPERATES_WITHOUT_WRITES,
   check_extra_reviews: OPERATES_WITHOUT_WRITES,
   collect_evidence: OPERATES_WITHOUT_WRITES,
@@ -62,6 +63,13 @@ const MAX_SELECTOR_LENGTH = 4096;
 const MAX_TEXT_LENGTH = 20_000;
 /** 達成基準の番号と、判断材料の ID の長さの上限 */
 const MAX_ID_LENGTH = 256;
+/**
+ * 配列の入力の長さの上限。長すぎる配列で、検査の前に時間と記憶を使い切らないようにする。
+ * WCAG 2.2 の達成基準は 86 個なので、1 ページの判断と、材料を集める達成基準の番号は、重複を含めても 200 個で足りる。
+ * 判断が根拠にする材料の ID は、一覧の要素ごとに付くので、多めにとる。
+ */
+const MAX_CRITERIA = 200;
+const MAX_EVIDENCE_IDS = 1000;
 
 type Content =
   | { type: "text"; text: string }
@@ -232,8 +240,8 @@ export function registerTools(server: McpServer): void {
       .max(MAX_URL_LENGTH)
       .describe(
         tr(
-          `検査するページの URL (${platform.opensFiles ? "http / https / file" : "http / https"})。開発サーバーの http://localhost:3000/ なども指定できる。`,
-          `URL of the page to check (${platform.opensFiles ? "http, https or file" : "http or https"}). A dev server such as http://localhost:3000/ works too.`,
+          `検査するページの URL (${platform.opensFiles ? "http / https / file" : "http / https"})。開けるのは、起動時に許可したホストだけ。--allow-host を指定せずに起動したときは、localhost、*.localhost、127.0.0.1、[::1] だけを開ける (開発サーバーの http://localhost:3000/ など)。`,
+          `URL of the page to check (${platform.opensFiles ? "http, https or file" : "http or https"}). Only hosts allowed at startup can be opened. When the server was started without --allow-host, only localhost, *.localhost, 127.0.0.1 and [::1] can be opened (for example, a dev server at http://localhost:3000/).`,
         ),
       ),
     waitForSelector: z
@@ -311,8 +319,8 @@ export function registerTools(server: McpServer): void {
       .optional()
       .describe(
         tr(
-          "動画と音声の字幕、音声解説、代替を調べるか。false にすると、メディアのファイルを読みにいかない。既定値は true。実験的な機能 media を有効にして起動したときだけ働く。",
-          "Whether to look at captions, audio description and alternatives for video and audio. false keeps kikori from reading the media files. Default true. Only has an effect when the server was started with the experimental feature media.",
+          "動画と音声の字幕、音声解説、代替を調べるか。false にすると、字幕や代替を調べるためにはメディアのファイルを読みにいかない。自動で再生する動画のファイルは、音が入っているかを確かめる (1.4.2) ために、false でも読む。既定値は true。実験的な機能 media を有効にして起動したときだけ働く。",
+          "Whether to look at captions, audio description and alternatives for video and audio. false keeps kikori from reading media files to look at captions and alternatives. The file of an autoplaying video is still read to check whether it has sound (1.4.2). Default true. Only has an effect when the server was started with the experimental feature media.",
         ),
       ),
   };
@@ -332,60 +340,62 @@ export function registerTools(server: McpServer): void {
     .optional()
     .describe(
       tr(
-        "画面を撮り比べて、スクリプト、動画、GIF、canvas による動き (2.2.2) を探すか。読み込みから 5 秒待つので、false にすると 1 ページあたり約 2 秒 (check_presentation では約 7 秒) 速くなる。既定値は true。",
-        "Whether to compare screenshots to find motion made by scripts, videos, GIFs and canvas (2.2.2). It waits 5 seconds after load, so false saves about 2 seconds per page (about 7 seconds in check_presentation). Default true.",
+        "画面を撮り比べて、スクリプト、動画、GIF、canvas による動き (2.2.2) を探すか。撮り比べは読み込みから 5 秒を過ぎてから始めるので、false にすると、その待ちの分だけ check_presentation が速くなる。audit_page などでは、ほかの検査と並行して動くので、速くなる分は小さい。false のときは、2.2.2 を確かめたことにしない。既定値は true。",
+        "Whether to compare screenshots to find motion made by scripts, videos, GIFs and canvas (2.2.2). The comparison starts more than 5 seconds after load, so false makes check_presentation faster by that wait. In audit_page and the other audits it runs alongside the other checks, so less time is saved. With false, 2.2.2 is not counted as checked. Default true.",
       ),
     );
+  // 判断の各項目。audit_urls の判断も同じ項目を使うので、説明を 1 か所で持つ。
+  const judgmentFields = {
+    id: z
+      .string()
+      .max(MAX_ID_LENGTH)
+      .describe(
+        tr(
+          "達成基準の番号 (例: 2.4.4)",
+          "Success criterion number, e.g. 2.4.4",
+        ),
+      ),
+    verdict: z
+      .enum(["pass", "fail", "inapplicable", "unsure"])
+      .describe(
+        tr(
+          "pass: 満たしている / fail: 不適合 / inapplicable: 該当する内容がない / unsure: 材料だけでは決められない",
+          "pass: satisfied / fail: not satisfied / inapplicable: no relevant content / unsure: the material is not enough to decide",
+        ),
+      ),
+    reason: z
+      .string()
+      .max(MAX_TEXT_LENGTH)
+      .describe(
+        tr(
+          "判断の理由。何を見てそう判断したかを、自由に書く。",
+          "The reason for the judgment: what you looked at and why you decided so, in your own words.",
+        ),
+      ),
+    evidenceIds: z
+      .array(z.string().max(MAX_ID_LENGTH))
+      .max(MAX_EVIDENCE_IDS)
+      .optional()
+      .describe(
+        tr(
+          "根拠にした材料の ID。collect_evidence が材料の各要素に付けた evidenceId を並べる。一覧になっていない材料や、あるはずのものがないことを根拠にするときは、その item の evidenceId を使う。fail のときは必須。省いた fail と、いまのページの材料に見つからない ID を指す fail は、要確認として扱われる。",
+          "The IDs of the material the judgment relies on: the evidenceId values that collect_evidence puts on each entry of its material. When the material is not a list, or when the judgment relies on something that should be there and is not, use the evidenceId of the item itself. Required for fail. A fail without them, or one that names an ID that is not in the material of the page as it is now, is treated as a review item.",
+        ),
+      ),
+    // 廃止した形。受け取るのは、古い形で渡されたことを結果で伝えるためで、中身は使わない。
+    evidence: z
+      .unknown()
+      .optional()
+      .describe(
+        tr(
+          "廃止。使われない。根拠は evidenceIds で渡す。",
+          "Removed and not used. Name the evidence in evidenceIds.",
+        ),
+      ),
+  };
   const judgments = z
-    .array(
-      z.object({
-        id: z
-          .string()
-          .max(MAX_ID_LENGTH)
-          .describe(
-            tr(
-              "達成基準の番号 (例: 2.4.4)",
-              "Success criterion number, e.g. 2.4.4",
-            ),
-          ),
-        verdict: z
-          .enum(["pass", "fail", "inapplicable", "unsure"])
-          .describe(
-            tr(
-              "pass: 満たしている / fail: 不適合 / inapplicable: 該当する内容がない / unsure: 材料だけでは決められない",
-              "pass: satisfied / fail: not satisfied / inapplicable: no relevant content / unsure: the material is not enough to decide",
-            ),
-          ),
-        reason: z
-          .string()
-          .max(MAX_TEXT_LENGTH)
-          .describe(
-            tr(
-              "判断の理由。何を見てそう判断したかを、自由に書く。",
-              "The reason for the judgment: what you looked at and why you decided so, in your own words.",
-            ),
-          ),
-        evidenceIds: z
-          .array(z.string().max(MAX_ID_LENGTH))
-          .optional()
-          .describe(
-            tr(
-              "根拠にした材料の ID。collect_evidence が材料の各要素に付けた evidenceId を並べる。一覧になっていない材料や、あるはずのものがないことを根拠にするときは、その item の evidenceId を使う。fail のときは必須。省いた fail と、いまのページの材料に見つからない ID を指す fail は、要確認として扱われる。",
-              "The IDs of the material the judgment relies on: the evidenceId values that collect_evidence puts on each entry of its material. When the material is not a list, or when the judgment relies on something that should be there and is not, use the evidenceId of the item itself. Required for fail. A fail without them, or one that names an ID that is not in the material of the page as it is now, is treated as a review item.",
-            ),
-          ),
-        // 廃止した形。受け取るのは、古い形で渡されたことを結果で伝えるためで、中身は使わない。
-        evidence: z
-          .unknown()
-          .optional()
-          .describe(
-            tr(
-              "廃止。使われない。根拠は evidenceIds で渡す。",
-              "Removed and not used. Name the evidence in evidenceIds.",
-            ),
-          ),
-      }),
-    )
+    .array(z.object(judgmentFields))
+    .max(MAX_CRITERIA)
     .optional()
     .describe(
       tr(
@@ -399,8 +409,8 @@ export function registerTools(server: McpServer): void {
     {
       title: tr("リフローと拡大の検査 (WCAG 1.4.4 / 1.4.10)", "Reflow and resize check (WCAG 1.4.4 / 1.4.10)"),
       description: tr(
-        "ページを幅 320px (1280px を 400% に拡大した状態) で表示し、横スクロールの発生、画面の外にはみ出す要素、狭めたときに切れる文字を検出する。指摘には達成基準の番号と、対象要素の CSS セレクタが付く。severity が fail のものは機械的に確認できた不適合、review は人の判断が必要なもの。",
-        "Renders the page at 320px wide (1280px zoomed to 400%) and detects horizontal scrolling, elements that overflow the viewport and text that gets clipped when narrowed. Each finding carries the success criterion and a CSS selector for the element. Severity fail is a failure confirmed mechanically; review needs a human decision.",
+        "ページを幅 320px (1280px を 400% に拡大した状態) で表示し、横スクロールの発生、画面の外にはみ出す要素、狭めたときに切れる文字を検出する (1.4.10)。200% の拡大の代わりに幅 640px でも表示し、切れる文字、見えなくなる文字、大きくならない文字を検出する (1.4.4)。指摘には達成基準の番号と、対象要素の CSS セレクタが付く。severity が fail のものは機械的に確認できた不適合、review は人の判断が必要なもの。",
+        "Renders the page at 320px wide (1280px zoomed to 400%) and detects horizontal scrolling, elements that overflow the viewport and text that gets clipped when narrowed (1.4.10). It also renders the page at 640px wide in place of 200% zoom and detects text that is clipped, no longer shown or does not grow (1.4.4). Each finding carries the success criterion and a CSS selector for the element. Severity fail is a failure confirmed mechanically; review needs a human decision.",
       ),
       inputSchema: {
         ...common,
@@ -488,8 +498,8 @@ export function registerTools(server: McpServer): void {
     {
       title: tr("axe-core による検査", "axe-core check"),
       description: tr(
-        "axe-core のルールを実行し、代替テキスト、コントラスト、ラベル、ARIA、言語指定、見出し構造などの不備を検出する。結果は達成基準ごとに整理して返す。自動で判定できなかったものは review になる。",
-        "Runs the axe-core rules and detects problems with text alternatives, contrast, labels, ARIA, language declarations, heading structure and more. Results are organised by success criterion. Anything axe could not decide becomes review.",
+        "axe-core のルールを実行し、代替テキスト、コントラスト、ラベル、ARIA、言語指定などの不備を検出する。結果は達成基準ごとに整理して返す。自動で判定できなかったものは review になる。",
+        "Runs the axe-core rules and detects problems with text alternatives, contrast, labels, ARIA, language declarations and more. Results are organised by success criterion. Anything axe could not decide becomes review.",
       ),
       inputSchema: { ...common, level, wcag, ...viewport },
       annotations: ANNOTATIONS.check_axe,
@@ -505,8 +515,8 @@ export function registerTools(server: McpServer): void {
         "Link purpose check (WCAG 2.4.4 / 2.4.9)",
       ),
       description: tr(
-        "名前が「こちら」「ここ」「詳細」「click here」「here」「more」などの決まった文言だけのリンクを調べる。2.4.4 では、同じ文か段落、リストの項目、表のセルかその見出し、aria-describedby のどれにも目的を補う文脈がないときに不適合にする。2.4.9 では、その文言だけで不適合にする。文脈や名前を決められないときは要確認にする。文脈は無いが、直前の見出しの下にある決まった文言のリンクがそれ一つだけのときも、2.4.4 は要確認にする。見出しとあわせて目的を示す達成方法 (H80) があるため。これ以外のリンクの文言は、これまでどおり判断に回す。",
-        'Checks links whose accessible name is only a generic phrase, such as "click here", "here", "more" or "read more", including the same kind of phrase in Japanese. For 2.4.4, a link fails when nothing in the same sentence or paragraph, list item, table cell or its header, or aria-describedby gives it context. For 2.4.9, the phrase alone fails, because the link text has to describe the purpose. When the context or the name cannot be determined, the link is returned for review. A link with no such context that is the only generic link under the heading before it is also a review item for 2.4.4, because a link can be identified together with its preceding heading (technique H80). Other link text is still left to judgment.',
+        "名前が「こちら」「ここ」「詳細」「click here」「here」「more」などの決まった文言だけのリンクを調べる。2.4.4 では、同じ文か段落、リストの項目、表のセルかその見出し、aria-describedby のどれにも目的を補う文脈がないときに不適合にする。2.4.9 では、その文言だけで不適合にする。ただし、リンクの文言を変える仕組みに見える部品がページにあるときは、その部品が働くかを確かめられないので、2.4.9 は要確認にする (F84)。文脈や名前を決められないときは要確認にする。文脈は無いが、直前の見出しの下にある決まった文言のリンクがそれ一つだけのときも、2.4.4 は要確認にする。見出しとあわせて目的を示す達成方法 (H80) があるため。これ以外のリンクの文言は、これまでどおり判断に回す。",
+        'Checks links whose accessible name is only a generic phrase, such as "click here", "here", "more" or "read more", including the same kind of phrase in Japanese. For 2.4.4, a link fails when nothing in the same sentence or paragraph, list item, table cell or its header, or aria-describedby gives it context. For 2.4.9, the phrase alone fails, because the link text has to describe the purpose. When the page has a control that looks like a way to change the link text, 2.4.9 is a review item instead, because whether that control works cannot be confirmed (F84). When the context or the name cannot be determined, the link is returned for review. A link with no such context that is the only generic link under the heading before it is also a review item for 2.4.4, because a link can be identified together with its preceding heading (technique H80). Other link text is still left to judgment.',
       ),
       inputSchema: { ...common, ...viewport },
       annotations: ANNOTATIONS.check_link_purpose,
@@ -518,12 +528,12 @@ export function registerTools(server: McpServer): void {
     "check_presentation",
     {
       title: tr(
-        "ターゲットのサイズ・視覚的提示・動きの検査 (WCAG 2.5.5 / 2.5.8 / 1.4.8 / 2.2.2 / 1.4.2 / 1.3.5 / 1.3.3 / 1.3.1 / 3.3.2 / 3.1.1 / 3.1.2)",
-        "Target size, visual presentation and motion check (WCAG 2.5.5 / 2.5.8 / 1.4.8 / 2.2.2 / 1.4.2 / 1.3.5 / 1.3.3 / 1.3.1 / 3.3.2 / 3.1.1 / 3.1.2)",
+        "ターゲットのサイズ・視覚的提示・動きの検査 (WCAG 2.5.5 / 2.5.8 / 1.4.8 / 2.2.2 / 1.4.2 / 1.3.5 / 1.3.3 / 1.3.1 / 3.3.2 / 3.1.1 / 3.1.2 / 1.2.2 / 1.2.4 / 1.2.9)",
+        "Target size, visual presentation and motion check (WCAG 2.5.5 / 2.5.8 / 1.4.8 / 2.2.2 / 1.4.2 / 1.3.5 / 1.3.3 / 1.3.1 / 3.3.2 / 3.1.1 / 3.1.2 / 1.2.2 / 1.2.4 / 1.2.9)",
       ),
       description: tr(
-        "押せる範囲が 44 × 44px に届かない操作部品、24 × 24px に届かず隣との間隔も足りない操作部品、両端揃えや行の高さ・行の長さが基準を外れる文章、5 秒を超えて動き続けるアニメーションや表示 (アニメーションの宣言と、5 秒後に撮り比べた画面から見つける)、音声つきの自動再生、autocomplete のない個人情報の入力欄、type が email か url の欄で type と合わない autocomplete の値を検出する。2.5.5 と 1.4.8 はレベル AAA、2.5.8 は WCAG 2.2 のレベル AA の達成基準。見出しのように目立たせてあるのに、見出しとしてマークアップされていない文字の候補があれば、1.3.1 を判断待ちとして返す。候補は指摘にしない。値を入力する欄があれば、ラベルや説明を確かめるために 3.3.2 を判断待ちとして返す。ボタンだけのフォームは数えない。欄を示す、画面に見える手がかりがプレースホルダーだけに見える欄は、3.3.2 の要確認にする。プレースホルダーは、入力を始めると消えるため。lang 属性の言語と、文章の文字の種類も比べる。lang が en なのに文章のほとんどがかなと漢字であるような場合は、3.1.1 (部分の lang 属性なら 3.1.2) の不適合にする。ラテン文字の文章はローマ字の場合があるので、要確認にとどめる。ページの言語とは別の文字で書かれた、lang 属性のない文章は、3.1.2 の要確認にする。固有名詞や専門用語は 3.1.2 の対象から除かれているため。同じ文字で書く言語どうしの取り違えは決めず、判断に任せる。形、色、大きさ、位置、音に触れている文章は、1.3.3 の要確認にする。文章の中の名前から、ボタンや見出しの対象を特定できるときは、要確認にしない。",
-        "Detects controls whose target is smaller than 44 × 44px, controls below 24 × 24px that are also too close to a neighbour, text that is justified or whose line height or line length is out of range, animations and other content that keep moving for more than 5 seconds (found from the declared animations and by comparing screenshots taken after 5 seconds), autoplaying media with sound, personal-data fields without autocomplete, and autocomplete values that do not fit a field of type email or url. 2.5.5 and 1.4.8 are Level AAA criteria; 2.5.8 is a Level AA criterion of WCAG 2.2. When there are candidates for text styled to stand out like a heading that is not marked up as one, 1.3.1 is returned as needing judgment; the candidates are not reported as findings. When there are fields that take input, 3.3.2 is returned as needing judgment, so that their labels or instructions can be checked; a form with buttons only does not count. A field whose only visible cue seems to be its placeholder is a review item for 3.3.2, because a placeholder disappears once the user starts typing. It also compares the language a lang attribute names with the script of the text. A page with lang set to en whose text is almost all kana and kanji, for example, is a failure of 3.1.1 (of 3.1.2 for a lang attribute on a part). Text in Latin letters may be romanized, so it is a review item only. A passage in a script other than the page language's that has no lang attribute is a review item for 3.1.2, because proper names and technical terms are exempt from 3.1.2. A mix-up between languages that share a script is not decided and is left to judgment. Sentences that mention shape, color, size, position or sound are review items for 1.3.3. When a name in the sentence identifies a button or a heading, that sentence is left out of the review items.",
+        "押せる範囲が 44 × 44px に届かない操作部品、24 × 24px に届かず隣との間隔も足りない操作部品、両端揃えや行の高さ・行の長さが基準を外れる文章、5 秒を超えて動き続けるアニメーションや表示 (アニメーションの宣言と、5 秒後に撮り比べた画面から見つける)、音声つきの自動再生、autocomplete のない個人情報の入力欄、type が email か url の欄で type と合わない autocomplete の値を検出する。2.5.5 と 1.4.8 はレベル AAA、2.5.8 は WCAG 2.2 のレベル AA の達成基準。見出しのように目立たせてあるのに、見出しとしてマークアップされていない文字の候補があれば、1.3.1 を判断待ちとして返す。候補は指摘にしない。値を入力する欄があれば、ラベルや説明を確かめるために 3.3.2 を判断待ちとして返す。ボタンだけのフォームは数えない。欄を示す、画面に見える手がかりがプレースホルダーだけに見える欄は、3.3.2 の要確認にする。プレースホルダーは、入力を始めると消えるため。lang 属性の言語と、文章の文字の種類も比べる。lang が en なのに文章のほとんどがかなと漢字であるような場合は、3.1.1 (部分の lang 属性なら 3.1.2) の不適合にする。ラテン文字の文章はローマ字の場合があるので、要確認にとどめる。ページの言語とは別の文字で書かれた、lang 属性のない文章は、3.1.2 の要確認にする。固有名詞や専門用語は 3.1.2 の対象から除かれているため。同じ文字で書く言語どうしの取り違えは決めず、判断に任せる。形、色、大きさ、位置、音に触れている文章は、1.3.3 の要確認にする。文章の中の名前から、ボタンや見出しの対象を特定できるときは、要確認にしない。実験的な機能 media を有効にしたときは、空の字幕や途中で終わる字幕 (1.2.2) と、生配信らしいメディア (1.2.4、1.2.9) を要確認にし、字幕や代替を判断する達成基準を判断待ちとして返す。判断待ちとして返すものは、ほかにもある。ページの内容によっては、3.3.4、3.3.5 と、レベル AAA の 1.3.6、2.4.10、3.1.3、3.1.4、3.1.5 も判断待ちになる。",
+        "Detects controls whose target is smaller than 44 × 44px, controls below 24 × 24px that are also too close to a neighbour, text that is justified or whose line height or line length is out of range, animations and other content that keep moving for more than 5 seconds (found from the declared animations and by comparing screenshots taken after 5 seconds), autoplaying media with sound, personal-data fields without autocomplete, and autocomplete values that do not fit a field of type email or url. 2.5.5 and 1.4.8 are Level AAA criteria; 2.5.8 is a Level AA criterion of WCAG 2.2. When there are candidates for text styled to stand out like a heading that is not marked up as one, 1.3.1 is returned as needing judgment; the candidates are not reported as findings. When there are fields that take input, 3.3.2 is returned as needing judgment, so that their labels or instructions can be checked; a form with buttons only does not count. A field whose only visible cue seems to be its placeholder is a review item for 3.3.2, because a placeholder disappears once the user starts typing. It also compares the language a lang attribute names with the script of the text. A page with lang set to en whose text is almost all kana and kanji, for example, is a failure of 3.1.1 (of 3.1.2 for a lang attribute on a part). Text in Latin letters may be romanized, so it is a review item only. A passage in a script other than the page language's that has no lang attribute is a review item for 3.1.2, because proper names and technical terms are exempt from 3.1.2. A mix-up between languages that share a script is not decided and is left to judgment. Sentences that mention shape, color, size, position or sound are review items for 1.3.3. When a name in the sentence identifies a button or a heading, that sentence is left out of the review items. With the experimental feature media turned on, captions that are empty or stop early (1.2.2) and media that look like a live stream (1.2.4, 1.2.9) are review items, and the criteria for captions and alternatives are returned as needing judgment. Depending on the content of the page, 3.3.4, 3.3.5 and the Level AAA criteria 1.3.6, 2.4.10, 3.1.3, 3.1.4 and 3.1.5 can need judgment too.",
       ),
       inputSchema: { ...common, ...viewport, motion, ...media },
       annotations: ANNOTATIONS.check_presentation,
@@ -535,12 +545,12 @@ export function registerTools(server: McpServer): void {
     "check_interaction",
     {
       title: tr(
-        "操作して確かめる検査 (WCAG 1.4.13 / 2.1.4 / 3.2.2 / 2.5.1 / 2.5.2 / 2.5.4 / 2.5.7 / 3.3.8 / 1.4.11 / 2.3.1 / 2.3.3 / 4.1.3)",
-        "Interaction check (WCAG 1.4.13 / 2.1.4 / 3.2.2 / 2.5.1 / 2.5.2 / 2.5.4 / 2.5.7 / 3.3.8 / 1.4.11 / 2.3.1 / 2.3.3 / 4.1.3)",
+        "操作して確かめる検査 (WCAG 1.4.13 / 2.1.4 / 3.2.2 / 2.5.1 / 2.5.2 / 2.5.4 / 2.5.7 / 3.3.8 / 3.3.9 / 1.4.11 / 2.3.1 / 2.3.3 / 4.1.3 / 2.1.1 / 3.2.1 / 2.2.4 / 3.2.5)",
+        "Interaction check (WCAG 1.4.13 / 2.1.4 / 3.2.2 / 2.5.1 / 2.5.2 / 2.5.4 / 2.5.7 / 3.3.8 / 3.3.9 / 1.4.11 / 2.3.1 / 2.3.3 / 4.1.3 / 2.1.1 / 3.2.1 / 2.2.4 / 3.2.5)",
       ),
       description: tr(
-        "実際に操作して確かめる。要素にホバーして現れた内容が消せるか・ポインタを載せられるか、文字キーだけで動くショートカットがないか、入力欄の値を変えただけで画面が移動しないかを調べる。押したときの処理を持つ要素は、押したままポインタを動かして、ポインタに付いて動くかを確かめる。動いたものは、ドラッグで操作する要素として 2.5.7 の要確認にする。このとき、試した要素の mousedown と pointerdown の処理は動く。ボタンやリンクなどの押して実行する部品は、ドラッグを示す指定がなければ押さない。あわせて、ポインタや端末の動きを受け取るイベントリスナー、入力欄の境界のコントラスト、速い点滅、ステータスメッセージの領域、ドラッグで操作する要素、貼り付けを拒否するパスワード欄、CAPTCHA や計算の問いなどの認知機能のテストの候補を調べる。実験的な検査 interaction-motion を有効にしたときは、ページをさらに開き直してスクロールとホバーを試し、動きを減らす設定でも止まらない動き (2.3.3) を要確認として返す。ページを移動する要求と GET 以外の要求は止める。GET の要求は止めないので、GET でデータを変えるサーバーでは、データが変わることがある。",
-        "Checks by actually operating the page. Hovers elements to see whether the revealed content can be dismissed and hovered, looks for shortcuts triggered by a character key alone, and checks that changing a field's value does not move the page. Holds the pointer down on elements that listen for the down event and moves it; an element that follows the pointer is a review item for 2.5.7, as one operated by dragging. The mousedown and pointerdown handlers of the tried elements run. Controls activated by pressing, such as buttons and links, are not pressed unless their styling points to dragging. Also inspects event listeners for pointer and device motion, the contrast of field boundaries, fast flashing, status message regions, elements operated by dragging, password fields that reject paste, and candidates for a cognitive function test such as CAPTCHAs and arithmetic questions. With the experimental check interaction-motion turned on, it also reopens the page to scroll and hover, and returns motion that does not stop under the reduced motion preference (2.3.3) as review items. Navigation requests and requests other than GET are blocked. GET requests are not, so a server that changes data on GET can still be changed.",
+        "実際に操作して確かめる。要素にホバーして現れた内容が消せるか・ポインタを載せられるか、文字キーだけで動くショートカットがないか、入力欄の値を変えただけで画面が移動しないかを調べる。押したときの処理を持つ要素は、押したままポインタを動かして、ポインタに付いて動くかを確かめる。動いたものは、ドラッグで操作する要素として 2.5.7 の要確認にする。このとき、試した要素の mousedown と pointerdown の処理は動く。ボタンやリンクなどの押して実行する部品は、ドラッグを示す指定がなければ押さない。あわせて、ポインタや端末の動きを受け取るイベントリスナー、入力欄の境界のコントラスト、速い点滅、ステータスメッセージの領域、ドラッグで操作する要素、貼り付けを拒否するパスワード欄、CAPTCHA や計算の問いなどの認知機能のテストの候補 (3.3.8、3.3.9) を調べる。ホバーで現れてキーボードでは出せない内容 (2.1.1)、読み込んだだけで、またはフォーカスで開く新しいウィンドウ (3.2.1、3.2.5、2.2.4)、新しいウィンドウで開くと示していないリンク (3.2.5) も報告する。実験的な検査 interaction-motion を有効にしたときは、ページをさらに開き直してスクロールとホバーを試し、動きを減らす設定でも止まらない動き (2.3.3) を要確認として返す。ページを移動する要求と GET 以外の要求は止める。GET の要求は止めないので、GET でデータを変えるサーバーでは、データが変わることがある。",
+        "Checks by actually operating the page. Hovers elements to see whether the revealed content can be dismissed and hovered, looks for shortcuts triggered by a character key alone, and checks that changing a field's value does not move the page. Holds the pointer down on elements that listen for the down event and moves it; an element that follows the pointer is a review item for 2.5.7, as one operated by dragging. The mousedown and pointerdown handlers of the tried elements run. Controls activated by pressing, such as buttons and links, are not pressed unless their styling points to dragging. Also inspects event listeners for pointer and device motion, the contrast of field boundaries, fast flashing, status message regions, elements operated by dragging, password fields that reject paste, and candidates for a cognitive function test such as CAPTCHAs and arithmetic questions (3.3.8, 3.3.9). It also reports hover content that the keyboard cannot reveal (2.1.1), new windows opened on load or on focus (3.2.1, 3.2.5, 2.2.4), and links that open a new window without saying so (3.2.5). With the experimental check interaction-motion turned on, it also reopens the page to scroll and hover, and returns motion that does not stop under the reduced motion preference (2.3.3) as review items. Navigation requests and requests other than GET are blocked. GET requests are not, so a server that changes data on GET can still be changed.",
       ),
       inputSchema: { ...common, ...viewport },
       annotations: ANNOTATIONS.check_interaction,
@@ -552,12 +562,12 @@ export function registerTools(server: McpServer): void {
     "check_form_errors",
     {
       title: tr(
-        "フォームのエラーの検査 (WCAG 3.3.1 / 3.3.3 / 3.3.4 / 4.1.3)",
-        "Form error check (WCAG 3.3.1 / 3.3.3 / 3.3.4 / 4.1.3)",
+        "フォームのエラーの検査 (WCAG 3.3.1 / 3.3.3 / 3.3.4 / 3.3.6 / 4.1.3)",
+        "Form error check (WCAG 3.3.1 / 3.3.3 / 3.3.4 / 3.3.6 / 4.1.3)",
       ),
       description: tr(
-        "フォームを、空のままと、形式の合わない値で送信してみて、エラーの示し方を記録する。エラーの文章が現れるか、入力欄と結びついているか、支援技術に通知されるか、フォーカスがどこへ動くかを調べる。試す間は通信をすべて止めるので、送信の要求は外に出ない。入力するのはあらかじめ決めた値だけ。サーバー側で検証するフォームのエラーは確かめられない。文面が誤りと直し方を伝えているか (3.3.1、3.3.3)、誤りを防ぐ手段が要るフォームか (3.3.4) は、data.forms を見て判断する。",
-        "Submits each form empty and with wrongly formatted values, and records how errors are shown: whether error text appears, whether it is tied to its field, whether it is announced to assistive technology, and where focus moves. All requests are blocked while trying, so nothing is submitted. Only predefined values are entered. Errors from validation on the server cannot be checked. Whether the text says what is wrong and how to fix it (3.3.1, 3.3.3), and whether the form needs error prevention (3.3.4), is judged from data.forms.",
+        "先頭の 3 つまでのフォームを、空のままと、形式の合わない値で送信してみて、エラーの示し方を記録する。エラーの文章が現れるか、入力欄と結びついているか、支援技術に通知されるか、フォーカスがどこへ動くかを調べる。試す間は通信をすべて止めるので、送信の要求は外に出ない。入力するのはあらかじめ決めた値だけ。サーバー側で検証するフォームのエラーは確かめられない。文面が誤りと直し方を伝えているか (3.3.1、3.3.3)、誤りを防ぐ手段が要るフォームか (3.3.4、3.3.6) は、data.forms を見て判断する。フォームがあるページでは、3.3.6 を判断待ちとして返す。",
+        "Submits the first three forms, each empty and with wrongly formatted values, and records how errors are shown: whether error text appears, whether it is tied to its field, whether it is announced to assistive technology, and where focus moves. All requests are blocked while trying, so nothing is submitted. Only predefined values are entered. Errors from validation on the server cannot be checked. Whether the text says what is wrong and how to fix it (3.3.1, 3.3.3), and whether the form needs error prevention (3.3.4, 3.3.6), is judged from data.forms. On a page with a form, 3.3.6 is returned as needing judgment.",
       ),
       inputSchema: { ...common, ...viewport },
       annotations: ANNOTATIONS.check_form_errors,
@@ -568,10 +578,10 @@ export function registerTools(server: McpServer): void {
   register(
     "check_time_limits",
     {
-      title: tr("時間制限の検査 (WCAG 2.2.1)", "Time limit check (WCAG 2.2.1)"),
+      title: tr("時間制限の検査 (WCAG 2.2.1 / 2.2.3)", "Time limit check (WCAG 2.2.1 / 2.2.3)"),
       description: tr(
-        "ページの時計を 2 時間ぶん進めて、スクリプトによる別のページへの移動、ダイアログ、時間切れの通知を探す。見つけたものは要確認として返す。時間制限にあたるか、解除や延長の手段があるかは、data.events を見て判断する。サーバー側で切れるセッションは見つけられない。何も見つからなくても、時間制限がないことの証明にはならない。",
-        "Advances the page's clock by two hours and looks for script-driven moves to another page, dialogs and notices of expiry. What it finds is returned as review items. Whether it is a time limit, and whether it can be turned off or extended, is judged from data.events. A session that expires on the server cannot be found. Finding nothing is not proof that there is no time limit.",
+        "ページの時計を 2 時間ぶん進めて、スクリプトによる別のページへの移動、ダイアログ、時間切れの通知を探す。見つけたものは要確認として返す。時間制限にあたるか、解除や延長の手段があるかは、data.events を見て判断する。何か起きたときは、時間制限が欠かせないものか (2.2.3) も判断待ちとして返す。サーバー側で切れるセッションは見つけられない。何も見つからなくても、時間制限がないことの証明にはならない。",
+        "Advances the page's clock by two hours and looks for script-driven moves to another page, dialogs and notices of expiry. What it finds is returned as review items. Whether it is a time limit, and whether it can be turned off or extended, is judged from data.events. When something happened, whether the time limit is essential (2.2.3) is returned as needing judgment too. A session that expires on the server cannot be found. Finding nothing is not proof that there is no time limit.",
       ),
       inputSchema: { ...common, ...viewport },
       annotations: ANNOTATIONS.check_time_limits,
@@ -635,18 +645,19 @@ export function registerTools(server: McpServer): void {
     {
       title: tr("判断材料の収集", "Collect evidence for judgment"),
       description: tr(
-        `機械的には判定できず、内容を見て判断する達成基準について、判断材料を集めて返す。対応している達成基準は ${judgeable().join("、")}。それぞれに、答えるべき問い (question)、不適合とする条件 (failWhen)、材料 (evidence: 画像と代替テキストの一覧、HTML 順の文章、リンクの文言と文脈、見出しとラベルなど) が付く。ページ全体のスクリーンショットも画像として返す。audit_page の結果で needs_judgment になった達成基準について呼び出し、判断を audit_page の judgments に渡して再実行する。`,
-        `Gathers material for success criteria that cannot be decided mechanically and need a look at the content. Supported criteria: ${judgeable().join(", ")}. Each comes with the question to answer (question), the condition for failure (failWhen) and the material (evidence: images with their text alternatives, text in HTML order, link text with context, headings and labels, and so on). A full-page screenshot is returned as an image. Call it for criteria that audit_page marked needs_judgment, then run audit_page again with your decisions in judgments.`,
+        `機械的には判定できず、内容を見て判断する達成基準について、判断材料を集めて返す。対応している達成基準は ${judgeable().join("、")}。それぞれに、答えるべき問い (question)、不適合とする条件 (failWhen)、材料 (evidence: 画像と代替テキストの一覧、HTML 順の文章、リンクの文言と文脈、見出しとラベルなど) が付く。ページ全体のスクリーンショットも画像として返す。縦 6000px を超えるページは、そこまでで切る。2.4.2 では、題名を比べるために、同じオリジンのほかのページを 4 つまで開く。2.4.4 と 2.4.9 では、同じ文言で行き先の違うリンクの行き先を、同じオリジンのものだけ開いて読む。スクリプトで移動するリンクは、行き先を読むために、ページをもう 1 つ開いてリンクを押すことがある。そのときは移動を取り消し、GET 以外の要求を止める。ログイン状態を読み込んでいるときは、どのページも開かず、リンクも押さない。audit_page の結果で needs_judgment になった達成基準について呼び出し、判断を audit_page の judgments に渡して再実行する。`,
+        `Gathers material for success criteria that cannot be decided mechanically and need a look at the content. Supported criteria: ${judgeable().join(", ")}. Each comes with the question to answer (question), the condition for failure (failWhen) and the material (evidence: images with their text alternatives, text in HTML order, link text with context, headings and labels, and so on). A full-page screenshot is returned as an image, cut at 6000px tall. For 2.4.2 it opens up to 4 other pages on the same origin to compare their titles. For 2.4.4 and 2.4.9 it opens the destinations of links that share a text and go to different URLs, only on the same origin. To find where a link that navigates by script goes, it may open the page a second time and click the link there, with the move cancelled and requests other than GET blocked. With a login state loaded, it opens no other page and clicks nothing. Call it for criteria that audit_page marked needs_judgment, then run audit_page again with your decisions in judgments.`,
       ),
       inputSchema: {
         ...common,
         criteria: z
           .array(z.string().max(MAX_ID_LENGTH))
+          .max(MAX_CRITERIA)
           .optional()
           .describe(
             tr(
-              "材料を集める達成基準の番号。省くと、対応しているものすべてを集める。",
-              "Success criteria to gather material for. Omit to gather for every supported one.",
+              "材料を集める達成基準の番号。省くと、対応しているもののうち、いまの設定で集められるものすべてを集める。有効にしていない実験的な機能の達成基準と、media が false のときの動画と音声の達成基準は除く。",
+              "Success criteria to gather material for. Omit to gather for every supported one that the current settings allow: criteria of experimental features that are turned off, and the video and audio criteria when media is false, are left out.",
             ),
           ),
         screenshot: z
@@ -739,8 +750,8 @@ export function registerTools(server: McpServer): void {
         "WCAG audit across several pages",
       ),
       description: tr(
-        "複数のページを監査し、サイト全体としての達成基準ごとの状態を返す。各ページに audit_page と同じ検査を行ったうえで、ページどうしを比べて、ナビゲーションの並び順の一貫性 (3.2.3)、同じ行き先のリンク名の一貫性 (3.2.4)、タイトルの重複 (2.4.2)、ページにたどり着く手段の数 (2.4.5)、現在位置の手がかり (2.4.8)、ヘルプの位置の一貫性 (3.2.6)、同じ内容の再入力 (3.3.7) を調べる。urls を省くと、url のページにある同じサイト内のリンクを maxPages までたどる。見つけたのに検査しなかったページは、結果の crawl と notes に出す。フォームは送信しない。ページ数に比例して時間がかかる。",
-        "Audits several pages and returns the status of each success criterion for the site as a whole. Runs the same checks as audit_page on every page, then compares pages for consistent navigation order (3.2.3), consistent names for links to the same destination (3.2.4), duplicate titles (2.4.2), the number of ways to reach a page (2.4.5), cues for the current location (2.4.8), a consistent position for help (3.2.6) and fields that ask for the same information again (3.3.7). When urls is omitted, same-site links on the url page are followed up to maxPages. Pages that were found and not audited are listed in crawl and notes of the result. Forms are never submitted. Time grows with the number of pages.",
+        "複数のページを監査し、サイト全体としての達成基準ごとの状態を返す。各ページに audit_page と同じ検査を行ったうえで、ページどうしを比べて、ナビゲーションの並び順の一貫性 (3.2.3)、同じ行き先のリンク名の一貫性 (3.2.4)、タイトルの重複 (2.4.2)、ページにたどり着く手段の数 (2.4.5)、現在位置の手がかり (2.4.8)、ヘルプの位置の一貫性 (3.2.6)、同じ内容の再入力 (3.3.7) を調べる。urls を省くと、url のページにある同じサイト内のリンクを maxPages までたどる。ログイン状態を読み込んでいるときは、リンクをたどらないので、検査するページを urls で指定する。検査するページは、urls を指定したときも、起点のページを含めて maxPages まで。見つけたのに検査しなかったページは、結果の crawl と notes に出す。検査の間にページの URL が変わった検査は、どちらの画面の指摘かを決められないので、不適合を要確認に下げて、pages の urlChanges に書く。kikori からはフォームを送信しない。ページを操作する検査の間は、ページの移動と GET 以外の要求を止める。ページ数に比例して時間がかかる。",
+        "Audits several pages and returns the status of each success criterion for the site as a whole. Runs the same checks as audit_page on every page, then compares pages for consistent navigation order (3.2.3), consistent names for links to the same destination (3.2.4), duplicate titles (2.4.2), the number of ways to reach a page (2.4.5), cues for the current location (2.4.8), a consistent position for help (3.2.6) and fields that ask for the same information again (3.3.7). When urls is omitted, same-site links on the url page are followed up to maxPages. With a login state loaded, no links are followed; list the pages to audit in urls. Even with urls, at most maxPages pages are audited, counting the start page. Pages that were found and not audited are listed in crawl and notes of the result. A check during which the page URL changed has its failures lowered to review items, because it cannot be told which screen they belong to, and is listed in urlChanges in pages. kikori does not submit forms itself; while a check operates a page, page moves and requests other than GET are blocked. Time grows with the number of pages.",
       ),
       inputSchema: {
         ...common,
@@ -759,8 +770,8 @@ export function registerTools(server: McpServer): void {
           .optional()
           .describe(
             tr(
-              "検査するページの URL の一覧。指定したときはリンクをたどらず、起点のページとこの一覧だけを検査する。",
-              "URLs of the pages to audit. When given, no links are followed; only the start page and this list are audited.",
+              "検査するページの URL の一覧。指定したときはリンクをたどらず、起点のページとこの一覧だけを検査する。それでも、検査するのは起点のページを含めて maxPages まで。一覧のすべてを検査するには、maxPages を、一覧と起点のページを合わせた数にする。起点のページを一覧に入れると、1 ページとして数える。maxPages の上限は 20 なので、20 個の URL を検査するには、起点のページを一覧に含める。",
+              "URLs of the pages to audit. When given, no links are followed; only the start page and this list are audited. Still, at most maxPages pages are audited, counting the start page. To audit the whole list, set maxPages to the number of pages in the list plus the start page. The start page counts once when it is also in the list. maxPages is at most 20, so to audit 20 URLs, include the start page in the list.",
             ),
           ),
         maxPages: z
@@ -771,8 +782,8 @@ export function registerTools(server: McpServer): void {
           .optional()
           .describe(
             tr(
-              "検査するページ数の上限。既定値は 5。",
-              "Maximum number of pages to audit. Default 5.",
+              "検査するページ数の上限。起点のページを含めて数える。urls を指定したときも同じ。既定値は 5、上限は 20。",
+              "Maximum number of pages to audit, counting the start page, with or without urls. Default 5, at most 20.",
             ),
           ),
         level,
@@ -802,6 +813,7 @@ export function registerTools(server: McpServer): void {
           .describe(tr("起点のページの URL。", "URL of the start page.")),
         sources: z
           .array(z.enum(["links", "sitemap"]))
+          .max(2)
           .optional()
           .describe(
             tr(
@@ -867,15 +879,15 @@ export function registerTools(server: McpServer): void {
         judgments: z
           .array(
             z.object({
-              url: z.string().max(MAX_URL_LENGTH),
-              id: z.string().max(MAX_ID_LENGTH),
-              verdict: z.enum(["pass", "fail", "inapplicable", "unsure"]),
-              reason: z.string().max(MAX_TEXT_LENGTH),
-              evidenceIds: z.array(z.string().max(MAX_ID_LENGTH)).optional(),
-              // 廃止した形。古い形で渡されたことを結果で伝えるために受け取る。中身は使わない。
-              evidence: z.unknown().optional(),
+              url: z
+                .string()
+                .max(MAX_URL_LENGTH)
+                .describe(tr("判断が当てはまるページの URL。urls に渡した URL のどれか。", "URL of the page the judgment applies to: one of the URLs given in urls.")),
+              ...judgmentFields,
             }),
           )
+          // URL ごとに、1 ページの判断と同じ数まで。
+          .max(MAX_URLS * MAX_CRITERIA)
           .optional()
           .describe(
             tr(

@@ -7,6 +7,8 @@
 <style>.spin:hover { transition: transform 1s; transform: rotate(90deg); }</style>
 <script>
   window.socket = new WebSocket("ws://" + location.host + "/socket");
+  // つながったことを知らせる。テストは、これが届いたことを確かめてから、キーやホバーで何も届かないことを確かめる。
+  window.socket.addEventListener("open", () => window.socket.send("open"));
   const send = (what) => {
     if (window.socket.readyState === 1) window.socket.send(what);
   };

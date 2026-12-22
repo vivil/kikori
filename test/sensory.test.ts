@@ -44,12 +44,13 @@ test("1.3.3: 感覚的な特徴に触れている文章を、要確認にする"
 
 test("1.3.3: 同じ文章が名前でも対象を指しているときは、要確認にしない", async () => {
   const result = await checkPresentation({ url: fixture("sensory-named.html"), motion: false });
+  // #star-only を名前で指しているのは、iframe の title だけ。
   assert.deepEqual(of(result, "1.3.3"), []);
 
   const evidence = await collectEvidence({ url: fixture("sensory-named.html"), criteria: ["1.3.3"], screenshot: false });
   const candidates = evidence.items[0]!.evidence.candidates as { selector: string }[];
   // 判断の材料には残す。名前で特定できるかは、材料の namedTargets と見比べる。
-  assert.deepEqual(candidates.map((c) => c.selector), ["#named", "#shape", "#menu", "#star-named", "#ja-named", "#green"]);
+  assert.deepEqual(candidates.map((c) => c.selector), ["#named", "#shape", "#menu", "#star-named", "#star-only", "#ja-named", "#green"]);
   const names = evidence.items[0]!.evidence.namedTargets as { name: string }[];
   assert.ok(names.some((t) => t.name === "Howdy"));
   assert.ok(names.some((t) => t.name === "Menu"));
@@ -82,7 +83,7 @@ test("1.3.3: 英語では、確認する内容を英語で示す", async () => {
 test("1.3.3: 材料に、部品の種類ごとの数 roleCounts を入れる", async () => {
   const evidence = await collectEvidence({ url: fixture("sensory-review.html"), criteria: ["1.3.3"], screenshot: false });
   const counts = evidence.items[0]!.evidence.roleCounts as Record<string, number>;
-  assert.ok(Object.keys(counts).length > 0);
-  assert.ok(Object.values(counts).every((count) => Number.isInteger(count) && count > 0));
+  // ページにあるのは、リンク 1 つ、iframe 1 つ、ボタン 2 つ。
+  assert.deepEqual(counts, { link: 1, iframe: 1, button: 2 });
   assert.match(evidence.items[0]!.failWhen ?? "", /roleCounts/);
 });

@@ -16,7 +16,7 @@ const fixture = (name: string): string => new URL(`../../test/fixtures/${name}`,
 const has = (result: CheckResult, sc: string, severity: Severity, selector: string): boolean =>
   result.findings.some((f) => f.sc.id === sc && f.severity === severity && f.selector === selector);
 
-test("問題のないページでは指摘が出ない", async () => {
+test("問題のないページでは、リフロー、テキスト間隔、キーボードの検査で指摘が出ない", async () => {
   const url = fixture("good.html");
   for (const result of [await checkReflow({ url }), await checkTextSpacing({ url }), await checkKeyboardFocus({ url })]) {
     assert.deepEqual(result.findings, [], `${result.check} で想定外の指摘が出た`);
@@ -31,8 +31,10 @@ test("リフロー: 横スクロールを起こす要素を不適合として報
 
 test("リフロー: 表のはみ出しは要確認にとどめる", async () => {
   const result = await checkReflow({ url: fixture("reflow-bad.html") });
-  const table = result.findings.find((f) => f.selector.startsWith("#table-wrap"));
-  assert.equal(table?.severity, "review");
+  // 表に当たる指摘のすべてが要確認で、不適合が 1 つも混じらない。
+  const table = result.findings.filter((f) => f.selector.startsWith("#table-wrap"));
+  assert.ok(table.length > 0);
+  assert.deepEqual(table.map((f) => f.severity).filter((severity) => severity !== "review"), []);
 });
 
 test("リフロー: 狭めたときに切れる文字を報告する", async () => {
@@ -137,13 +139,15 @@ test("フォーカス: キーボードで届かない操作部品を報告する
 test("フォーカス: 抜け出せない箇所を報告する", async () => {
   const result = await checkKeyboardFocus({ url: fixture("trap.html") });
   const trap = result.findings.find((f) => f.sc.id === "2.1.2");
+  // 抜け出す手段が本当にないかは機械では言い切れないので、要確認にする。
+  assert.equal(trap?.severity, "review");
   assert.equal(trap?.selector, "#one");
   assert.deepEqual(trap?.details?.loop, ["#one", "#two"]);
 });
 
 test("http / https / file 以外の URL は拒否する", () => {
-  assert.throws(() => assertAllowedUrl("javascript:alert(1)"));
-  assert.throws(() => assertAllowedUrl("not a url"));
+  assert.throws(() => assertAllowedUrl("javascript:alert(1)"), /対応していない URL スキームです: javascript:/);
+  assert.throws(() => assertAllowedUrl("not a url"), /URL として解釈できません/);
   assert.equal(assertAllowedUrl("http://localhost:3000/").protocol, "http:");
 });
 

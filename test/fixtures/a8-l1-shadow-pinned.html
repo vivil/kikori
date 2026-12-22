@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Fixed bar in a shadow root</title>
+<style>
+  body { margin: 0; font: 16px/1.5 sans-serif; }
+  main { padding: 80px 16px 16px; }
+  .spacer { height: 2400px; }
+  bottom-bar { position: fixed; top: 0; left: 0; right: 0; display: block; z-index: 1; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Long page</h1>
+  <p><a href="#one">First link</a></p>
+  <div class="spacer"></div>
+  <p><a href="#two">Last link at the bottom</a></p>
+</main>
+<bottom-bar></bottom-bar>
+<script>
+  customElements.define("bottom-bar", class extends HTMLElement {
+    constructor() {
+      super();
+      this.attachShadow({ mode: "open" }).innerHTML =
+        '<style>nav{background:#fff;padding:12px 16px;border-bottom:1px solid #333}a:focus{outline:3px solid #000}</style>' +
+        '<nav aria-label="Shortcuts"><a href="#top">Back to top</a></nav>';
+    }
+  });
+</script>
+</body>
+</html>

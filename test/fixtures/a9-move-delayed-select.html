@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Country store</title>
+<style>:focus { outline: 3px solid #04c; }</style></head>
+<body>
+<main>
+<h1>Country store</h1>
+<p><label><input type="checkbox" id="dark"> Dark colors</label></p>
+<p>Choosing a country below takes you to the store of that country.</p>
+<p><label for="country">Country</label> <select id="country"><option value="">Pick</option><option value="jp">Japan</option></select></p>
+<script>
+// The move starts this many milliseconds after the value changes.
+const wait = Number(new URLSearchParams(location.search).get("wait") ?? 400);
+document.getElementById("country").addEventListener("change", () => setTimeout(() => { location.href = "other.html"; }, wait));
+</script>
+</main>
+</body>
+</html>

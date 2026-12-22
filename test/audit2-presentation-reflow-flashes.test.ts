@@ -36,11 +36,7 @@ test("1.4.10: clip や clip-path で隠した文字は、はみ出した要素�
   assert.deepEqual(severities(result, "1.4.10", "html"), ["review"]);
 });
 
-test("1.4.10: 隠していない長い語のはみ出しは、これまでどおり不適合", async () => {
-  const result = await checkReflow({ url: fixture("au-reflow-long-word.html") });
-  const word = result.findings.filter((f) => f.sc.id === "1.4.10" && f.selector === "#word" && f.details?.side !== undefined);
-  assert.deepEqual(word.map((f) => [f.severity, f.details?.side]), [["fail", "right"]]);
-});
+// 隠していない長い語のはみ出しが不適合のままであることは、audit-presentation-reflow-flashes.test.ts で確かめる。
 
 // --- 2.3.1: 宣言されたアニメーションのコマの分析 ---
 

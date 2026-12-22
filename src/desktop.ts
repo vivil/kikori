@@ -9,9 +9,34 @@ import { setPlatform, type OpenedBrowser, type Platform } from "../packages/core
 
 const HTML_EXTENSIONS = new Set([".html", ".htm", ".xhtml"]);
 
-/** file: の URL で開いてよいディレクトリ。既定では、サーバーを起動したディレクトリ。 */
+/**
+ * file: の URL で開いてよいディレクトリ。既定では、サーバーを起動したディレクトリ。
+ * 起動したあとでディレクトリが消されたときは、生の ENOENT ではなく、何が見つからないのかを伝える。
+ */
 function fileRoot(): string {
-  return realpathSync(getSettings().fileRoot ?? process.cwd());
+  const configured = getSettings().fileRoot ?? process.cwd();
+  try {
+    return realpathSync(configured);
+  } catch {
+    throw new Error(
+      tr(
+        `file: の URL で開いてよいディレクトリ (${configured}) が見つかりません。消されたか、移されたのかもしれません。--file-root で、あるディレクトリを指定してください。`,
+        `The directory that file: URLs may be opened from (${configured}) was not found. It may have been removed or moved. Specify an existing directory with --file-root.`,
+      ),
+    );
+  }
+}
+
+/**
+ * パスが、許可したディレクトリ root の外を指すか。resolveFile と fileResourceAllowed で、同じ確かめ方をする。
+ * 名前が .. で始まるファイル (..notes.html) は範囲の中にある。外を指すのは、.. そのものか、../ で始まるときだけ。
+ * ネットワーク上の共有フォルダ (\\server\share、//server/share) を指すパスは、範囲によらず外とする。開こうとするだけで、
+ * 認証情報が外へ送られることがあるため。
+ */
+function outsideRoot(root: string, candidate: string): boolean {
+  if (candidate.startsWith("\\\\") || candidate.startsWith("//")) return true;
+  const relative = path.relative(root, candidate);
+  return relative === ".." || relative.startsWith(`..${path.sep}`) || path.isAbsolute(relative);
 }
 
 /**
@@ -29,11 +54,7 @@ function resolveFile(url: URL): URL {
     throw new Error(tr("ホスト名つきの file: URL は開けません。", "file: URLs with a host name cannot be opened."));
   }
   const root = fileRoot();
-  // 名前が .. で始まるファイル (..notes.html) は範囲の中にある。外を指すのは、.. そのものか、../ で始まるときだけ。
-  const outside = (candidate: string): boolean => {
-    const relative = path.relative(root, candidate);
-    return relative === ".." || relative.startsWith(`..${path.sep}`) || path.isAbsolute(relative);
-  };
+  const outside = (candidate: string): boolean => outsideRoot(root, candidate);
   const outsideError = (): Error =>
     new Error(
       tr(
@@ -43,7 +64,7 @@ function resolveFile(url: URL): URL {
     );
   // まず文字列の上で範囲を確かめ、範囲の外のパスにはファイルシステムの問い合わせをしない。
   const lexical = path.resolve(fileURLToPath(url));
-  if (lexical.startsWith("\\\\") || lexical.startsWith("//") || outside(lexical)) throw outsideError();
+  if (outside(lexical)) throw outsideError();
   let real: string;
   try {
     real = realpathSync(lexical);
@@ -67,12 +88,10 @@ function fileResourceAllowed(url: URL): boolean {
   if (!getSettings().allowFile || (url.hostname !== "" && url.hostname !== "localhost")) return false;
   try {
     const root = fileRoot();
-    const outside = (candidate: string): boolean => {
-      const relative = path.relative(root, candidate);
-      return relative === ".." || relative.startsWith(`..${path.sep}`) || path.isAbsolute(relative);
-    };
     const lexical = path.resolve(fileURLToPath(url));
-    return !outside(lexical) && !outside(realpathSync(lexical));
+    // 範囲の外のパスには、ファイルシステムの問い合わせをしない (resolveFile と同じ順)。
+    if (outsideRoot(root, lexical)) return false;
+    return !outsideRoot(root, realpathSync(lexical));
   } catch {
     return false;
   }

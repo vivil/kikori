@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>選ぶとページを移る欄</title>
+</head>
+<body>
+<header><a href="#">お店</a><nav aria-label="メイン"><a href="#">新着</a> <a href="#">セール</a></nav></header>
+<main>
+  <!-- 知らせの文章は、欄の前の custom element の shadow root の中にある。 -->
+  <kikori-note></kikori-note>
+  <script>customElements.define("kikori-note", class extends HTMLElement { constructor() { super(); this.attachShadow({ mode: "open" }).innerHTML = "<p>言語を選ぶと、すぐにページが移ります。</p>"; } });</script>
+  <p><label for="lang">言語</label>
+    <select id="lang" onchange="location.href = 'good.html?lang=' + this.value"><option value="ja">日本語</option><option value="en">English</option></select></p>
+</main>
+</body>
+</html>

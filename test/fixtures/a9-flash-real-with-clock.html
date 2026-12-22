@@ -1,0 +1,13 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>A large fast flash with a small clock in it</title>
+<style>
+@keyframes pulse { from { opacity: 1; } 50% { opacity: 0; } to { opacity: 1; } }
+#wrap { width: 600px; height: 400px; background: #fff; animation: pulse 0.2s infinite; }
+#box { width: 600px; height: 380px; background: #000; }
+</style></head>
+<body>
+<main><h1>Alarm</h1><div id="wrap"><div id="box"></div><span id="clock">0</span></div></main>
+<script>let n = 0; setInterval(() => { document.getElementById("clock").textContent = String(++n % 10); }, 250);</script>
+</body>
+</html>

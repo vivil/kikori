@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>選ぶとページを移る欄</title>
+</head>
+<body>
+<div class="lang-box">
+  <!-- 欄の直親が body 直下でも、直親の中の欄より後の文章を知らせの候補に数える。 -->
+  <label for="lang">言語</label>
+  <select id="lang" onchange="location.href = 'good.html?lang=' + this.value"><option value="ja">日本語</option><option value="en">English</option></select>
+  <p>選ぶとすぐに移ります。</p>
+</div>
+</body>
+</html>

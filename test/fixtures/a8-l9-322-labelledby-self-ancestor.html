@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>aria-labelledby の自己・祖先参照</title>
+</head>
+<body>
+<header><a href="#">お店</a></header>
+<main>
+  <!-- aria-labelledby が欄自身や欄を含む要素を指すときは候補に入れない。 -->
+  <div id="wrap">
+    <span id="l">言語</span>
+    <select id="lang" aria-labelledby="l lang wrap" onchange="location.href = 'good.html?lang=' + this.value">
+      <option value="ja">日本語</option>
+      <option value="en">English</option>
+    </select>
+  </div>
+</main>
+</body>
+</html>

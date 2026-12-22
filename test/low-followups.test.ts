@@ -27,6 +27,9 @@ const unexaminedIds = (result: CheckResult): string[] => [...new Set((result.une
 
 let server: Server;
 let origin: string;
+/** サーバーが待ち受けを始めたら解決する。before どうしは同時に走りうるので、あとの before はこれを待つ。 */
+let markListening!: () => void;
+const listening = new Promise<void>((resolve) => (markListening = resolve));
 before(async () => {
   server = createServer(async (req, res) => {
     const url = new URL(req.url ?? "/", "http://x");
@@ -39,6 +42,7 @@ before(async () => {
   });
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  markListening();
 });
 after(() => server.close());
 
@@ -85,15 +89,26 @@ test("空や空白だけの aria-label は、リンクの名前にならない�
   }
 });
 
-let seen: Promise<{ described: string; actions: ConsequentialAction[]; sensory: SensoryReport; writing: WritingReport }> | null = null;
-const seenOnPage = (): NonNullable<typeof seen> =>
-  (seen ??= withPage({ url: `${origin}/lo6-empty-label.html`, viewport: { width: 1280, height: 720 } }, async (page) => {
-    const described = await page.evaluate(() => window.__kikori.describe(document.getElementById("describe")!).text);
-    const actions = await page.evaluate(findConsequentialActions);
-    const sensory = await page.evaluate(probeSensory);
-    const writing = await probeWriting(page);
-    return { described, actions, sensory, writing };
-  }));
+// 次の 4 つのテストは、同じページを 1 回だけ開いて調べた結果を使う。どのテストが先に走るかに頼らないよう、
+// 調べるのは before で行う。調べるのに失敗したときは、before の失敗として 1 回だけ報告される。
+let seen: { described: string; actions: ConsequentialAction[]; sensory: SensoryReport; writing: WritingReport } | null = null;
+before(
+  async () => {
+    await listening;
+    seen = await withPage({ url: `${origin}/lo6-empty-label.html`, viewport: { width: 1280, height: 720 } }, async (page) => {
+      const described = await page.evaluate(() => window.__kikori.describe(document.getElementById("describe")!).text);
+      const actions = await page.evaluate(findConsequentialActions);
+      const sensory = await page.evaluate(probeSensory);
+      const writing = await probeWriting(page);
+      return { described, actions, sensory, writing };
+    });
+  },
+  { timeout: 120_000 },
+);
+const seenOnPage = async (): Promise<NonNullable<typeof seen>> => {
+  assert.ok(seen, "lo6-empty-label.html を調べていない");
+  return seen;
+};
 
 test("空の aria-label は、要素の説明 (describe) の文字にならない", { timeout: 120_000 }, async () => {
   assert.equal((await seenOnPage()).described, "Shown text");
@@ -168,11 +183,13 @@ test("記号だけの生成コンテンツは、決まった文言のリンク�
 
 // L6-8
 test("3.2.1: Tab の走査が途中で止まったときと、モーダルの中だけを巡ったときは、3.2.1 も調べていない範囲に挙げる", { timeout: 180_000 }, async () => {
-  const cut = await checkKeyboardFocus({ url: `${origin}/lo6-focus-cutshort.html`, maxSteps: 3 });
+  const cut = await checkKeyboardFocus({ url: `${origin}/lo2-focus-cutshort.html`, maxSteps: 3 });
   assert.equal(cut.data?.completedCycle, false);
-  assert.deepEqual(unexaminedIds(cut), ["2.1.1", "2.4.11", "2.4.12", "2.4.13", "2.4.3", "2.4.7", "3.2.1"]);
+  assert.deepEqual(unexaminedIds(cut), ["2.1.1", "2.1.2", "2.4.11", "2.4.12", "2.4.13", "2.4.3", "2.4.7", "3.2.1"]);
+  assert.deepEqual(cut.checked, []);
   const modal = await checkKeyboardFocus({ url: `${origin}/lo6-focus-modal.html` });
-  assert.deepEqual(unexaminedIds(modal), ["2.1.1", "2.4.11", "2.4.12", "2.4.13", "2.4.3", "2.4.7", "3.2.1"]);
+  assert.deepEqual(unexaminedIds(modal), ["2.1.1", "2.1.2", "2.4.11", "2.4.12", "2.4.13", "2.4.3", "2.4.7", "3.2.1"]);
+  assert.deepEqual(modal.checked, []);
 });
 
 test("操作のあとの検査は、aria-label より aria-labelledby を名前にする。参照先が削除を思わせる部品は押さない", { timeout: 180_000 }, async () => {

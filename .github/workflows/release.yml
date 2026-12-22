@@ -27,6 +27,9 @@ jobs:
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The token stays out of .git/config, so the scripts this job runs cannot read it.
+          persist-credentials: false
       - name: Check that the tag matches the package version
         env:
           TAG: ${{ github.event.release.tag_name }}
@@ -43,13 +46,16 @@ jobs:
     timeout-minutes: 20
     strategy:
       matrix:
-        # The same split as ci.yml. Keep the list in step with SHARDS.
-        shard: [1, 2, 3, 4, 5, 6, 7, 8]
+        # The same split as ci.yml and release-mobile.yml. Keep the list in step with SHARDS.
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]
     env:
-      SHARDS: 8
+      SHARDS: 14
     name: test (part ${{ matrix.shard }})
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The token stays out of .git/config, so the scripts this job runs cannot read it.
+          persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 26
@@ -87,6 +93,9 @@ jobs:
       id-token: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The token stays out of .git/config, so the scripts this job runs cannot read it.
+          persist-credentials: false
       # No registry-url here: setup-node would then set NODE_AUTH_TOKEN, which takes precedence over OIDC.
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:

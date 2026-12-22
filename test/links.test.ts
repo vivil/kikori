@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import { createServer, type Server } from "node:http";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import type { AddressInfo } from "node:net";
 import { after, before, test } from "node:test";
+import { chromium } from "playwright";
 import { setLang } from "../packages/core/src/i18n.js";
 import { auditPage } from "../packages/core/src/web/checks/audit.js";
 import { checkLinkPurpose } from "../packages/core/src/web/checks/links.js";
@@ -12,7 +13,8 @@ let origin: string;
 
 const page = (body: string): string => `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Links</title>
 <style>#icon::before { content: "Report "; }</style></head><body>${body}</body></html>`;
-const gif = "data:image/gif;base64,R0lGODlhAQABAAAAACw=";
+// 1 × 1 の、読み込める GIF (naturalWidth が 1 になる)。
+const gif = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
 
 const pages: Record<string, string> = {
   "/cases": page(`
@@ -85,9 +87,45 @@ after(() => {
 
 const source = (path: string): string => readFileSync(new URL(`../../${path}`, import.meta.url), "utf8");
 
+test("テストとフィクスチャに埋め込んだ GIF は、壊れた画像ではなく、読み込める画像になっている", async () => {
+  // 画像を読めないと、ブラウザは代わりに代替テキストと壊れた画像の印を描く。画像についてのテストが、壊れた画像を試すことになる。
+  // 次のフィクスチャは、壊れた GIF のまま残している (このフィクスチャを直す指摘はまだない)。
+  const knownBroken = new Set(["md3-moving.html", "md3-site-ok.html", "rv-link-labelledby.html", "script-links/listener-different.html"]);
+  const root = new URL("../../test/", import.meta.url);
+  const found = new Map<string, string>();
+  for (const entry of readdirSync(root, { recursive: true, withFileTypes: true })) {
+    if (!entry.isFile() || !/\.(ts|html)$/.test(entry.name)) continue;
+    const file = new URL(`${entry.parentPath.slice(root.pathname.length)}/${entry.name}`.replace(/^\//, ""), root);
+    const name = file.pathname.slice(new URL("fixtures/", root).pathname.length);
+    if (knownBroken.has(name)) continue;
+    for (const [uri] of readFileSync(file, "utf8").matchAll(/data:image\/gif;base64,[A-Za-z0-9+/=]+/g)) found.set(uri, file.pathname.slice(root.pathname.length));
+  }
+  assert.ok(found.has(gif), "このファイルの GIF が見つからない");
+  const browser = await chromium.launch();
+  try {
+    const opened = await browser.newPage();
+    for (const [uri, file] of found) {
+      const width = await opened.evaluate((src) => new Promise<number>((resolve) => {
+        const image = new Image();
+        image.onload = () => resolve(image.naturalWidth);
+        image.onerror = () => resolve(0);
+        image.src = src;
+      }), uri);
+      assert.ok(width > 0, `${file}: ${uri}`);
+    }
+  } finally {
+    await browser.close();
+  }
+});
+
 test("決まった文言の一覧は、判断材料と同じ", () => {
   const pattern = /const GENERIC = (\/\^.*\$\/i);/;
-  assert.equal(pattern.exec(source("packages/core/src/web/checks/links.ts"))?.[1], pattern.exec(source("packages/core/src/web/evidence.ts"))?.[1]);
+  const links = pattern.exec(source("packages/core/src/web/checks/links.ts"))?.[1];
+  const evidence = pattern.exec(source("packages/core/src/web/evidence.ts"))?.[1];
+  // どちらかで見つからなければ、undefined どうしを比べて通ってしまう。
+  assert.ok(links, "links.ts に GENERIC が見つからない");
+  assert.ok(evidence, "evidence.ts に GENERIC が見つからない");
+  assert.equal(links, evidence);
 });
 
 test("決まった文言のリンクは、文脈が無いとき不適合にし、文脈があるときは 2.4.9 だけを不適合にする", async () => {

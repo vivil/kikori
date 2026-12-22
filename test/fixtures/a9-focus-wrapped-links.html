@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Links that wrap onto the next line</title>
+<style>
+p { width: 300px; font: 16px/1.5 sans-serif; }
+.columns { columns: 2; column-gap: 40px; width: 420px; height: 72px; }
+#cover { position: absolute; left: 0; width: 160px; height: 40px; background: #123; }
+</style></head>
+<body>
+<main>
+<h1>Trail notes</h1>
+<!-- The next link stands on the last line of the wrapped link. Nothing covers either of them. -->
+<p>Start <a id="alpha" href="a.html">alpha</a> <a id="wraps" href="b.html">a link that is long enough to wrap onto the next line of text</a> <a id="omega" href="c.html">omega</a> end.</p>
+<!-- A link that breaks between two columns. The text before it fills the rest of the box around both parts. -->
+<div class="columns"><p style="width:auto;margin:0"><em id="lead">Some words come first in this column so that</em> <a id="split" href="d.html">this one starts late and goes on at the top of the next column</a></p></div>
+<!-- A box really covers the first line of this link. -->
+<p style="position:relative">Then <a id="hidden-part" href="f.html">another long link whose first line is behind a box that covers it</a><span id="cover" style="top:0"></span></p>
+</main>
+</body>
+</html>

@@ -17,6 +17,7 @@ const fixture = (name: string): string => new URL(name, fixtures).href;
 
 let server: Server;
 let origin: string;
+let names: EvidenceResult | null = null;
 before(async () => {
   server = createServer(async (req, res) => {
     const url = new URL(req.url ?? "/", "http://x");
@@ -29,13 +30,18 @@ before(async () => {
   });
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  names = await collectEvidence({ url: `${origin}/lo3-ev-names.html`, criteria: ["1.1.1", "2.4.4", "3.1.4", "3.3.2", "3.3.5"], screenshot: false });
 });
 after(() => server.close());
 
 const evidenceOf = (result: EvidenceResult, id: string): Record<string, unknown> => result.items.find((item) => item.id === id)!.evidence;
-let names: EvidenceResult | null = null;
-const namesPage = async (): Promise<EvidenceResult> =>
-  (names ??= await collectEvidence({ url: `${origin}/lo3-ev-names.html`, criteria: ["1.1.1", "2.4.4", "3.1.4", "3.3.2", "3.3.5"], screenshot: false }));
+// いくつかのテストは、同じページから 1 回だけ集めた材料を使う。どのテストが先に走るかに頼らないよう、
+// 集めるのは before で行う。集めるのに失敗したときは、before の失敗として 1 回だけ報告される。
+// (サーバーを起動する before と分けると、同時に走って origin がまだ決まっていないことがあるので、同じ before の中で集める。)
+const namesPage = async (): Promise<EvidenceResult> => {
+  assert.ok(names, "lo3-ev-names.html から材料を集めていない");
+  return names;
+};
 
 test("L3-1: alt が空の画像ボタン (input type=image) は、装飾にならず、名前のない部品として残る", async () => {
   type Image = { selector: string; exposure: string; name: string | null; ignoredByAssistiveTech: boolean };

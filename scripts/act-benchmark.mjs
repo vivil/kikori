@@ -1,19 +1,18 @@
 // Compares axe-core on its own with kikori against the W3C ACT Rules test cases.
 //
-//   npm run benchmark:act -- [--cache <dir>] [--out <dir>] [--rule <id>] [--jobs <n>] [--verbose]
+//   npm run benchmark:act -- [--cache <dir>] [--out <dir>] [--rule <id>] [--jobs <n>] [--refresh-index] [--verbose]
 //   node scripts/act-benchmark.mjs --report-only     rewrite the Markdown page from the existing JSON
 //   --earl <file> [--earl-config default|experimental]   also write the ACT implementation report (EARL, JSON-LD), with or without --report-only
 //
 // The test cases are downloaded from www.w3.org with curl and kept in the cache directory. They are
 // served from a local HTTP server under their original paths, so the checks run against localhost.
-import { execFile } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+// The index of the test cases is kept too; --refresh-index downloads it again.
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { createRequire } from "node:module";
 import path from "node:path";
-import { promisify } from "node:util";
+import { cacheHandler, cachePath, download, existingFile, inIndexOrder, optionReader, warnIfStale } from "./lib/act-cache-server.mjs";
 
-const run = promisify(execFile);
 const require = createRequire(import.meta.url);
 const ORIGIN = "https://www.w3.org";
 const INDEX = "/WAI/content-assets/wcag-act-rules/testcases.json";
@@ -21,12 +20,7 @@ const INDEX = "/WAI/content-assets/wcag-act-rules/testcases.json";
 const args = process.argv.slice(2);
 // A value that is missing, or that is the next option, is a mistake: taking "--verbose" as the rule or the number of jobs
 // would run nothing, or run everything with a wrong setting, and then overwrite the published results.
-const option = (name, fallback) => {
-  if (!args.includes(name)) return fallback;
-  const value = args[args.indexOf(name) + 1];
-  if (value === undefined || value.startsWith("--")) throw new Error(`${name} needs a value.`);
-  return value;
-};
+const option = optionReader(args);
 const cache = path.resolve(option("--cache", ".act-cache"));
 const out = path.resolve(option("--out", "docs"));
 const onlyRule = option("--rule", null);
@@ -58,7 +52,7 @@ if (args.includes("--report-only")) {
 
 const dist = new URL("../dist/src/", import.meta.url);
 const load = (file) => import(new URL(file, dist).href);
-const { configure, getSettings } = await load("config.js");
+const { configure, parseArgs } = await load("config.js");
 const { useDesktop } = await load("desktop.js");
 const web = (file) => import(new URL(`../packages/core/src/web/${file}`, dist).href);
 const { checkAxe } = await web("checks/axe.js");
@@ -127,41 +121,25 @@ const OWN_EXPERIMENTAL = {
 };
 // Rules whose judgments were made from material that only the experimental check "media" collects.
 const JUDGED_EXPERIMENTAL = ["c3232f", "e7aa44", "eac66b", "c5a4ea", "1ec09b", "1a02b0"];
-const EXPERIMENTAL = ["media", "form-errors", "time-limits", "flashes", "extra-reviews"];
+// flashes is not listed: the flash check runs by default now, and naming it changes nothing.
+const EXPERIMENTAL = ["media", "form-errors", "time-limits", "extra-reviews"];
 
-/** Downloads a path from www.w3.org into the cache unless it is already there. */
 /** Downloads in progress, by file. Requests for the same file share one download. */
 const downloading = new Map();
 
+/**
+ * The cached file for a path, downloaded from www.w3.org first unless it is already there. A request that comes in
+ * during a download waits for the same download instead of reading a half-written file.
+ */
 async function fetchCached(urlPath) {
-  const file = path.join(cache, urlPath);
-  if (!file.startsWith(cache + path.sep)) throw new Error(`Refusing to leave the cache directory: ${urlPath}`);
-  if (existsSync(file)) return file;
-  // Download to a temporary name and rename it when it is complete. A request that comes in meanwhile waits for the same
-  // download instead of reading a half-written file, and a failed download leaves nothing in the cache to be reused.
+  const file = cachePath(cache, urlPath);
+  if (existsSync(file)) return existingFile(file, urlPath);
   if (!downloading.has(file)) {
-    downloading.set(
-      file,
-      (async () => {
-        mkdirSync(path.dirname(file), { recursive: true });
-        const partial = `${file}.part-${process.pid}-${downloading.size}`;
-        try {
-          await run("curl", ["-sS", "-f", "--retry", "2", "-o", partial, ORIGIN + urlPath]);
-          renameSync(partial, file);
-        } catch (error) {
-          rmSync(partial, { force: true });
-          throw error;
-        } finally {
-          downloading.delete(file);
-        }
-      })(),
-    );
+    downloading.set(file, download(ORIGIN, urlPath, file).finally(() => downloading.delete(file)));
   }
   await downloading.get(file);
-  return file;
+  return existingFile(file, urlPath);
 }
-
-const TYPES = { ".html": "text/html; charset=utf-8", ".xhtml": "application/xhtml+xml", ".svg": "image/svg+xml", ".xml": "application/xml", ".css": "text/css", ".js": "text/javascript", ".json": "application/json", ".png": "image/png", ".jpg": "image/jpeg", ".gif": "image/gif", ".mp4": "video/mp4", ".mp3": "audio/mpeg", ".webm": "video/webm", ".vtt": "text/vtt", ".wav": "audio/wav", ".ogg": "audio/ogg" };
 
 /** The success criteria a rule tests for conformance. Secondary requirements are left out. */
 function criteriaOf(requirements) {
@@ -173,35 +151,25 @@ function criteriaOf(requirements) {
   return [...found].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
 }
 
-const index = JSON.parse(readFileSync(await fetchCached(INDEX), "utf8"));
+// The index is kept in the cache like the test cases. W3C changes the rules and their test cases, so a cached index
+// can be out of date: --refresh-index replaces it, and an index older than 30 days is reported.
+if (args.includes("--refresh-index")) await download(ORIGIN, INDEX, cachePath(cache, INDEX));
+const indexFile = await fetchCached(INDEX);
+warnIfStale(indexFile, "--refresh-index");
+const index = JSON.parse(readFileSync(indexFile, "utf8"));
 const cases = index.testcases.filter((t) => !onlyRule || t.ruleId === onlyRule);
 if (cases.length === 0) throw new Error(onlyRule ? `No test case belongs to the rule ${onlyRule}.` : "The ACT index lists no test cases.");
 
-const server = createServer(async (req, res) => {
-  try {
-    const urlPath = decodeURIComponent(new URL(req.url, "http://localhost").pathname);
-    const file = await fetchCached(urlPath);
-    const body = readFileSync(file);
-    const headers = { "content-type": TYPES[path.extname(file).toLowerCase()] ?? "application/octet-stream", "accept-ranges": "bytes" };
-    // Large videos keep their index at the end of the file, so the browser has to be able to ask for a range.
-    const range = /bytes=(\d+)-(\d*)/.exec(req.headers.range ?? "");
-    if (range) {
-      const start = Number(range[1]);
-      const end = range[2] ? Number(range[2]) : body.length - 1;
-      res.writeHead(206, { ...headers, "content-range": `bytes ${start}-${end}/${body.length}` }).end(body.subarray(start, end + 1));
-      return;
-    }
-    res.writeHead(200, headers).end(body);
-  } catch {
-    res.writeHead(404).end();
-  }
-});
+// A missing file is 404, a download that failed for another reason 502, and a malformed request 400 (see cacheHandler).
+const server = createServer(cacheHandler({ find: fetchCached }));
 await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
 const base = `http://127.0.0.1:${server.address().port}`;
 
 // A few test cases redirect to these hosts at once. Allow them so that the destination can be checked.
 // fonts.googleapis.com and fonts.gstatic.com serve the icon font on 2ee8b8 Passed Example 6. Without it, the word "search" stays visible and label-content-name-mismatch fails a case that should pass.
-const settings = { ...getSettings(), lang: "en", allowedHosts: ["127.0.0.1", "w3.org", "www.w3.org", "github.com", "fonts.googleapis.com", "fonts.gstatic.com"], allowedFrameHosts: ["self"], storageState: null };
+// The settings start from kikori's defaults, not from the KIKORI_* variables of the shell that runs the benchmark,
+// so that a login state, a folder for records or experimental checks of the developer do not change the results.
+const settings = { ...parseArgs([], {}).settings, lang: "en", allowedHosts: ["127.0.0.1", "w3.org", "www.w3.org", "github.com", "fonts.googleapis.com", "fonts.gstatic.com"], allowedFrameHosts: ["self"], storageState: null };
 configure({ ...settings, experimental: [] });
 
 // Per test case and tool: "passed", "failed", "inapplicable" or "cantTell" as in ACT, "untested" when
@@ -600,6 +568,10 @@ async function worker() {
   }
 }
 await Promise.all(Array.from({ length: jobs }, worker));
+// The workers finish the test cases in an order that changes from run to run. Put them back in the order of the index,
+// so that two runs give the same files when the outcomes are the same.
+// A test case id can belong to more than one rule, so each rule is ordered by its own entries of the index.
+for (const rule of rules.values()) rule.cases = inIndexOrder(rule.cases, index.testcases.filter((t) => t.ruleId === rule.id));
 
 // A second pass with the experimental checks turned on. Only the rules that one of them covers can
 // come out differently, so only their test cases are run again. The settings are global, which is why
@@ -862,6 +834,35 @@ function writeEarl(data) {
   writeFileSync(path.resolve(earlFile), `${JSON.stringify(earl(data, earlConfig), null, 2)}\n`);
 }
 
+/** A count from one to ten as a word, and larger counts as digits. */
+function numberWord(count) {
+  return ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"][count] ?? String(count);
+}
+
+/**
+ * When the rules were judged and from which version's material, as act-judgments.json records it in its "about" text.
+ * The judgments are made once and kept, while the automatic columns are measured on every run, so the two versions
+ * can differ.
+ */
+function judgedWhenLine(data) {
+  const when = /judged on (\d{4}-\d{2}-\d{2}) from the material of kikori (\d+\.\d+\.\d+)/.exec(judgmentFile.about ?? "");
+  if (!when) return "- act-judgments.json does not record when the rules were judged, or from the material of which version of kikori.";
+  const [, date, version] = when;
+  return version === data.kikori
+    ? `- The rules were judged on ${date} from the material of kikori ${version}, the version measured here.`
+    : `- The rules were judged on ${date} from the material of kikori ${version}. The automatic columns were measured with kikori ${data.kikori}, whose material can differ.`;
+}
+
+/**
+ * The expected failures that kikori's automatic column calls inapplicable, read from the results. This happens when the
+ * mapped axe-core rules apply to fewer elements than the ACT rule; an empty list gives no sentence.
+ */
+function inapplicableFailuresText(data) {
+  const found = data.rules.flatMap((r) => r.cases.filter((c) => c.expected === "failed" && c.kikori === "inapplicable").map((c) => `${r.id}, ${c.title}`));
+  if (found.length === 0) return "In this run, kikori's automatic column calls none of the expected failures inapplicable.";
+  return `In this run, kikori's automatic column says inapplicable for ${found.length === 1 ? "this expected failure" : `these ${found.length} expected failures`}: ${found.map((each) => `(${each})`).join(", ")}.`;
+}
+
 /** The Markdown page that presents the results. */
 function report(data) {
   const pct = (value) => (value === null ? "n/a" : `${(value * 100).toFixed(1)}%`);
@@ -878,8 +879,9 @@ function report(data) {
   const unjudgedCases = judgedRules.reduce((sum, r) => sum + r.cases.filter((c) => !answered(r, c)).length, 0);
   const covered = (key) => data.rules.filter((r) => r[key]).length;
   // The rules about video and audio, which are judged without hearing the audio.
-  const mediaRules = { expected: 0, found: 0, flagged: 0, falseAlarm: 0, cases: 0 };
+  const mediaRules = { rules: 0, expected: 0, found: 0, flagged: 0, falseAlarm: 0, cases: 0 };
   for (const r of data.rules.filter((each) => each.judgedExperimental && !each.judged)) {
+    mediaRules.rules++;
     mediaRules.expected += r.experimentalWithJudgment.expectedFailures;
     mediaRules.found += r.experimentalWithJudgment.found;
     mediaRules.flagged += r.experimentalWithJudgment.flagged;
@@ -950,7 +952,7 @@ The rows below them use the outcome model described under [Outcomes](#outcomes).
 
 The consistency of a rule follows the code that builds the W3C implementation tables, [act-tools](https://github.com/act-rules/act-tools) (see [Understanding ACT Consistency](https://www.w3.org/WAI/standards-guidelines/act/implementations/)). A rule is inconsistent when the tool fails an expected pass or inapplicable case. It is consistent when, in addition, the tool fails every expected failure, has a result on every test case, and reports under exactly the success criteria the rule requires. It is partially consistent when the tool fails at least one expected failure, or when it flags some case for review and reports every expected inapplicable case as passed or inapplicable. Every other rule is inconsistent. A rule is untested when the tool has no result on any of its test cases. When a rule has approved test cases, only those count, as in act-tools. Each column is rated as one procedure.
 
-The first three columns are what everyone gets without \`--experimental\`, measured with the target level set to AAA. The default target is AA, so a call that keeps the default reports less: Level AAA criteria, and axe-core rules tagged for AAA only, are left out. The last two are measured with the experimental checks turned on (\`--experimental media,form-errors,time-limits,flashes,extra-reviews\`), which are off unless asked for. Of those checks only \`media\` and \`extra-reviews\` have ACT rules to be measured against; form errors, time limits and flashes have none, so these columns say nothing about them. \`extra-reviews\` only ever flags for review, which is why the automatic column with \`--experimental\` gains review flags and no reported failures.
+The first three columns are what everyone gets without \`--experimental\`, measured with the target level set to AAA. The default target is AA, so a call that keeps the default reports less: Level AAA criteria, and axe-core rules tagged for AAA only, are left out. The last two are measured with the experimental checks turned on (\`--experimental media,form-errors,time-limits,extra-reviews\`), which are off unless asked for. Of those checks only \`media\` and \`extra-reviews\` have ACT rules to be measured against; form errors and time limits have none, so these columns say nothing about them. \`extra-reviews\` only ever flags for review, which is why the automatic column with \`--experimental\` gains review flags and no reported failures.
 
 An axe-core finding counts for an ACT rule when axe-core declares that its rule implements it. Three axe-core rules test what an ACT rule tests without declaring it, and are mapped by hand: \`summary-name\` to the rule about \`summary\` names (2t702h), \`list\` to the rule about required owned elements (bc4a75), and \`identical-links-same-purpose\` to the rule about links with identical names in the same context (fd3a94). axe-core already declares \`identical-links-same-purpose\` for b20e66. Before the 2t702h and bc4a75 mappings, the four failures they report were counted as missed in every column, axe-core's included. Neither of those mappings adds a false alarm or a review flag on its rule's test cases. The fd3a94 mapping does not report failures. axe-core ships \`identical-links-same-purpose\` disabled, and its check never returns a violation: differing URLs are incomplete (needs review), and the rest pass. axe-core's default run therefore still leaves every fd3a94 case untested. The table shows 0 / 0 / 0 for that column because the rule is covered, while every outcome stays untested. kikori runs the rule when the level is AAA: the rule is tagged \`wcag2aaa\`, and a run limited to tags includes a disabled rule that carries one of those tags. The benchmark asks checkAxe for AAA, so the mapping flags fd3a94 for review in kikori's columns. On this rule's test cases it flags all 8 expected failures and reports none of them as failures. It also flags Passed Examples 2, 4, 5, 6, 7 and 9, and Inapplicable Example 6, because fd3a94 allows the same name when the context differs and the axe-core rule does not look at the context. The mapping adds no false alarm, because it never reports a failure. A false alarm is a failure on a case that should pass or be inapplicable. The rule is inconsistent, not partially consistent, because that review flag on an expected inapplicable case keeps it out of the partially-consistent label.
 
@@ -964,13 +966,12 @@ The columns of automatic checks are fully automatic and anyone can reproduce the
 ${evidenceCheckLine(data)}
 - A model's judgment is not a deterministic computation. The same model given the same material can answer differently from one run to the next, and another model or another day will give different numbers. Read the columns with a model's judgment as the result of one measurement, not as a verdict on the rules.
 - The automatic checks decide what can be decided mechanically, and anyone can reproduce those columns. What needs a judgment is left to the judgment, and "cannot judge" is a proper answer there: it stays a review item.
-- These numbers replace earlier ones that combined several runs per rule. They are not comparable with them.
 - The model gave a reason with each answer. The reasons are stored with the answers, and each false alarm is listed below with its reason.
-- All rules were judged with the current material and guidance.
+${judgedWhenLine(data)}
 - The judgments are in [act-judgments.json](act-judgments.json), and \`scripts/act-judge-sheet.mjs\` prepares the same material for another model or a person.
 - The judgment costs some precision: the judged columns have ${judgedFalseAlarms} false alarm${judgedFalseAlarms === 1 ? "" : "s"} more than the automatic ones. Treat a judged failure as a finding to confirm, not a verdict.
 - On the two rules about links with identical names, where deciding whether two destinations serve the same purpose is itself a judgment, the judgment reported ${linkRules.found} of the ${linkRules.expected} expected failures and flagged ${linkRules.flagged} for review, with ${linkRules.falseAlarm} false alarm${linkRules.falseAlarm === 1 ? "" : "s"}.
-- The six rules about captions, audio description, transcripts and alternatives for video and audio (${mediaRules.cases} test cases) count only in the last column. They were judged from material that the experimental check \`media\` collects, including a few frames of each video. The model cannot hear the audio, so it answered unsure for many cases: of the ${mediaRules.expected} expected failures of these rules it reported ${mediaRules.found} and flagged ${mediaRules.flagged} for review, with ${mediaRules.falseAlarm} false alarm${mediaRules.falseAlarm === 1 ? "" : "s"}.
+- The ${numberWord(mediaRules.rules)} rule${mediaRules.rules === 1 ? "" : "s"} about captions, audio description, transcripts and alternatives for video and audio (${mediaRules.cases} test cases) count only in the last column. They were judged from material that the experimental check \`media\` collects, including a few frames of each video. The model cannot hear the audio, so it answered unsure for many cases: of the ${mediaRules.expected} expected failures of these rules it reported ${mediaRules.found} and flagged ${mediaRules.flagged} for review, with ${mediaRules.falseAlarm} false alarm${mediaRules.falseAlarm === 1 ? "" : "s"}.
 
 ## False alarms
 
@@ -1008,8 +1009,8 @@ The benchmark can also write its results as an ACT implementation report: EARL i
 - A tool with no check for a rule gets the outcome untested on that rule's test cases. In the rows comparable with earlier results, it misses every expected failure.
 - Precision is the share of reported failures that were expected. Recall is the share of expected failures that were reported as failures.
 - The pages are served from a local HTTP server rather than over HTTPS from www.w3.org.
-- An inapplicable outcome that comes from axe-core says that the axe-core rule did not apply. An axe-core rule can apply to fewer elements than the ACT rule it is mapped to, so a page can be inapplicable for axe-core and still fail the ACT rule. In this run, for example, the mapped axe-core rules do not apply to iframes named with \`aria-label\` (4b1c6c, Failed Example 2) or to a grid built with ARIA (d0f69e, Failed Example 3), so kikori's automatic column says inapplicable for these expected failures.
-- kikori only loads resources from hosts it is allowed to open. The benchmark allows 127.0.0.1, w3.org, www.w3.org, github.com, fonts.googleapis.com and fonts.gstatic.com. fonts.googleapis.com and fonts.gstatic.com are now allowed so that icon fonts load, including the search icon on 2ee8b8 Passed Example 6: a button named "Find" draws that icon with a font from fonts.googleapis.com, and without the font the word "search" shows as text, which makes axe-core's \`label-content-name-mismatch\` fail the case. Resources from other hosts are not loaded. In this run the automatic checks have ${alarms(k.falseAlarm)}, and the automatic checks with \`--experimental\` have ${alarms(e.falseAlarm)}.
+- An inapplicable outcome that comes from axe-core says that the axe-core rule did not apply. An axe-core rule can apply to fewer elements than the ACT rule it is mapped to, so a page can be inapplicable for axe-core and still fail the ACT rule. ${inapplicableFailuresText(data)}
+- kikori only loads resources from hosts it is allowed to open. The benchmark allows 127.0.0.1, w3.org, www.w3.org, github.com, fonts.googleapis.com and fonts.gstatic.com. fonts.googleapis.com and fonts.gstatic.com are allowed so that icon fonts load, including the search icon on 2ee8b8 Passed Example 6: a button named "Find" draws that icon with a font from fonts.googleapis.com, and without the font the word "search" shows as text, which makes axe-core's \`label-content-name-mismatch\` fail the case. Resources from other hosts are not loaded. In this run the automatic checks have ${alarms(k.falseAlarm)}, and the automatic checks with \`--experimental\` have ${alarms(e.falseAlarm)}.
 - W3C builds its list of ACT implementations from the reports that tool makers publish, and does not verify them. The report states the outcomes on these test cases and nothing more.
 - These are measurements on the ACT test cases. They do not show that any page conforms to WCAG.
 - The ACT rules mostly cover what can be checked from a page's markup. Checks that kikori performs by operating the page, such as reflow, text spacing after an override, hover content or comparisons between pages, have few or no ACT rules and are barely measured here.

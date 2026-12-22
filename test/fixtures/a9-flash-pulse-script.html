@@ -1,0 +1,13 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>A slow pulse around content that a script changes</title>
+<style>
+@keyframes pulse { from { opacity: 1; } 50% { opacity: 0.97; } to { opacity: 1; } }
+#wrap { width: 600px; height: 400px; background: #fff; animation: pulse 1.9s infinite; }
+#box { width: 600px; height: 380px; background: #000; }
+</style></head>
+<body>
+<main><h1>Status</h1><div id="wrap"><div id="box"></div></div></main>
+<script>setInterval(() => { const box = document.getElementById("box"); box.style.background = box.style.background === "rgb(255, 255, 255)" ? "#000" : "#fff"; }, 300);</script>
+</body>
+</html>

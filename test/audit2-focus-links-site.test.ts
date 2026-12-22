@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
@@ -9,6 +8,7 @@ import { checkKeyboardFocus } from "../packages/core/src/web/checks/focus.js";
 import { checkLinkPurpose } from "../packages/core/src/web/checks/links.js";
 import { comparePages, takeSnapshot, type PageSnapshot } from "../packages/core/src/web/checks/site.js";
 import type { CheckResult, Finding } from "../packages/core/src/types.js";
+import { acceptWebSocket } from "./helpers/websocket.js";
 
 const fixtures = new URL("../../test/fixtures/", import.meta.url);
 const of = (result: CheckResult, sc: string, selector?: string): Finding[] => result.findings.filter((f) => f.sc.id === sc && (selector === undefined || f.selector === selector));
@@ -21,22 +21,9 @@ let origin: string;
 const socketMessages: string[] = [];
 const accepted = new Set<Duplex>();
 
-/** WebSocket の最小限の受け手。文字のメッセージを記録する。 */
+/** WebSocket の受け手。文字のメッセージを記録する。 */
 function acceptSocket(key: string, socket: Duplex): void {
-  const accept = createHash("sha1").update(`${key}258EAFA5-E914-47DA-95CA-C5AB0DC85B11`).digest("base64");
-  socket.write(`HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ${accept}\r\n\r\n`);
-  socket.on("data", (data: Buffer) => {
-    for (let at = 0; at + 6 <= data.length; ) {
-      const opcode = data[at]! & 0x0f;
-      const length = data[at + 1]! & 0x7f;
-      if (length >= 126) break;
-      const mask = data.subarray(at + 2, at + 6);
-      const payload = Buffer.from(data.subarray(at + 6, at + 6 + length).map((byte, index) => byte ^ mask[index % 4]!));
-      if (opcode === 1) socketMessages.push(payload.toString("utf8"));
-      at += 6 + length;
-    }
-  });
-  socket.on("error", () => undefined);
+  acceptWebSocket(key, socket, (text) => socketMessages.push(text));
   accepted.add(socket);
 }
 
@@ -62,13 +49,14 @@ after(async () => {
   await new Promise((resolve) => server.close(resolve));
 });
 
-const BEHIND = ["2.1.1", "2.4.11", "2.4.12", "2.4.13", "2.4.3", "2.4.7", "3.2.1"];
+const BEHIND = ["2.1.1", "2.1.2", "2.4.11", "2.4.12", "2.4.13", "2.4.3", "2.4.7", "3.2.1"];
 
 // 1: 読み込んだときから開いているモーダルの中だけを巡ったときは、裏のページを見ていないと述べる。
 test("2.4.7 ほか: showModal() で開いたままのダイアログの中を巡ったら、裏のページは見ていないと補足し、閉じ込めとはしない", async () => {
   const result = await checkKeyboardFocus({ url: `${origin}/a2-focus-dialog-behind.html` });
   assert.deepEqual(of(result, "2.1.2"), []);
   assert.deepEqual(unexaminedIds(result), BEHIND);
+  assert.deepEqual(result.checked, []);
   for (const gap of result.unexamined ?? []) assert.match(gap.what, /#notice/);
   assert.ok(result.notes?.some((note) => note.includes("#notice") && note.includes("モーダル")), JSON.stringify(result.notes));
   // 裏のボタンには届いていない。届いていないものを、表示がないとは言わない。
@@ -81,6 +69,7 @@ test("2.4.7 ほか: aria-modal のダイアログを閉じるボタンで閉じ�
   assert.deepEqual(of(result, "2.1.2"), []);
   assert.deepEqual(sequenceOf(result), ["#mail", "#save", "#close"]);
   assert.deepEqual(unexaminedIds(result), BEHIND);
+  assert.deepEqual(result.checked, []);
   assert.ok(result.notes?.some((note) => note.includes("#settings")), JSON.stringify(result.notes));
 });
 
@@ -99,7 +88,9 @@ test("WebSocket: checkKeyboardFocus は、キーを押す前に、ページの W
   socketMessages.length = 0;
   await checkKeyboardFocus({ url: `${origin}/au-net-socket-probe.html` });
   await new Promise((resolve) => setTimeout(resolve, 300));
-  assert.deepEqual(socketMessages, []);
+  // ページの WebSocket はつながっていた (つながっていなければ、下の「何も届かない」は何も確かめていない)。
+  assert.ok(socketMessages.includes("open"), JSON.stringify(socketMessages));
+  assert.deepEqual(socketMessages.filter((message) => message !== "open"), []);
 });
 
 // 3, 4: フレックスやグリッドの項目に包まれたリンクと、リンクだけが並ぶ行。

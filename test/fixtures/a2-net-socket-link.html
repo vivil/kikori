@@ -6,6 +6,8 @@
 <span role="link" tabindex="0" id="second">More</span>
 <script>
   window.socket = new WebSocket("ws://" + location.host + "/socket");
+  // つながったことを知らせる。テストは、これが届いたことを確かめてから、押しても何も届かないことを確かめる。
+  window.socket.addEventListener("open", () => window.socket.send("open"));
   for (const link of document.querySelectorAll("[role=link]")) {
     link.addEventListener("click", () => {
       try {

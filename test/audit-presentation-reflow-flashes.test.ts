@@ -54,7 +54,10 @@ test("1.4.10: role=table や role=grid の中のはみ出しは、表と同じ�
   const result = await checkReflow({ url: fixture("au-reflow-role-table.html") });
   const reflow = result.findings.filter((f) => f.sc.id === "1.4.10");
   assert.ok(!reflow.some((f) => f.severity === "fail"), JSON.stringify(reflow.map((f) => [f.severity, f.selector])));
-  assert.ok(reflow.some((f) => f.severity === "review" && f.details?.side === "right"));
+  // role=table と role=grid のどちらの中のはみ出しも、要確認として示す。
+  const reviewed = reflow.filter((f) => f.severity === "review" && f.details?.side === "right").map((f) => f.selector);
+  assert.ok(reviewed.some((selector) => selector.startsWith("#prices ")), JSON.stringify(reviewed));
+  assert.ok(reviewed.some((selector) => selector.startsWith("#sheet ")), JSON.stringify(reviewed));
 });
 
 // --- 1.4.10: 画面に固定した箱の中身 (H13) ---

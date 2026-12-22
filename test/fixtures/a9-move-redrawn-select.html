@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Region</title></head>
+<body>
+<form><label for="region">Region</label> <span id="slot"><select id="region"><option>North</option><option>South</option></select></span></form>
+<script>
+const bind = (select) => select.addEventListener("change", () => { location.href = "region.html"; });
+bind(document.getElementById("region"));
+// 初めてフォーカスを受けたときに、すべての選択肢を持つ欄に描き直す
+document.getElementById("region").addEventListener("focus", () => {
+  setTimeout(() => {
+    document.getElementById("slot").innerHTML = '<select id="region"><option>North</option><option>South</option><option>West</option></select>';
+    bind(document.getElementById("region"));
+    document.getElementById("region").focus();
+  }, 0);
+}, { once: true });
+</script>
+</body>
+</html>

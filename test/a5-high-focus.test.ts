@@ -114,7 +114,8 @@ test("H-28: Tab を押すたびにフォーカスを受けた要素が取り除�
   assert.equal(result.data?.completedCycle, false);
   assert.equal(result.findings.filter((f) => f.details?.trigger === "focus-removed").length, 1);
   // 届いていない要素があることを、達成基準ごとに残す。
-  assert.deepEqual(result.unexamined?.map((u) => u.id), ["2.1.1", "2.4.3", "2.4.7", "2.4.11", "2.4.12", "2.4.13", "3.2.1"]);
+  assert.deepEqual(result.unexamined?.map((u) => u.id), ["2.1.1", "2.1.2", "2.4.3", "2.4.7", "2.4.11", "2.4.12", "2.4.13", "3.2.1"]);
+  assert.deepEqual(result.checked, []);
   assert.ok(result.notes?.some((note) => note.includes("取り除かれた")));
 });
 

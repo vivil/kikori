@@ -28,7 +28,6 @@
     event.preventDefault();
     (event.shiftKey ? stops[stops.length - 1] : stops[0]).focus();
   });
-  const close = () => { dialog.hidden = true; document.getElementById("outside").focus(); };
   document.addEventListener("keydown", (event) => { if (event.key === "Escape") document.activeElement.blur(); });
 </script>
 </body>

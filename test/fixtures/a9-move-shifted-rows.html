@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Address</title></head>
+<body>
+<h1>Address</h1>
+<p><label for="how">Delivery</label> <select id="how"><option>To my address</option><option>Pick up</option></select></p>
+<div id="rows"></div>
+<script>
+// 受け取り方を変えると、1 行目をなくして、残りの行を描き直す。行には id がないので、別の欄が同じ場所に来る。郵便番号を変えると、次のページへ移る
+const rows = document.getElementById("rows");
+const draw = (names) => {
+  rows.innerHTML = names.map((name) => `<p><label>${name} <input data-name="${name}"></label></p>`).join("");
+  rows.querySelector('[data-name="Postcode"]').addEventListener("change", () => { location.href = "next.html"; });
+};
+draw(["Building", "State", "Postcode"]);
+document.getElementById("how").addEventListener("change", () => draw(["State", "Postcode"]));
+</script>
+</body>
+</html>

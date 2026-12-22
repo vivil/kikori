@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Dialogs one after another</title>
+</head>
+<body>
+<main>
+  <h1>Page behind the dialogs</h1>
+  <p><a id="behind-one" href="#a">First link behind</a></p>
+  <p><a id="behind-two" href="#b">Second link behind</a></p>
+</main>
+<script>
+  // モーダルダイアログ (aria-modal) を 1 つずつ 4 回開く。中では Tab キーを巡らせ、Esc キーで閉じると次のダイアログが開く。
+  const total = 4;
+  const open = (n) => {
+    const dialog = document.createElement("div");
+    dialog.id = `step-${n}`;
+    dialog.setAttribute("role", "dialog");
+    dialog.setAttribute("aria-modal", "true");
+    dialog.setAttribute("aria-label", `Step ${n}`);
+    dialog.innerHTML = `<p><label>Answer <input id="answer-${n}"></label></p><button type="button" id="ok-${n}">OK</button>`;
+    document.body.prepend(dialog);
+    const first = dialog.querySelector("input");
+    const last = dialog.querySelector("button");
+    dialog.addEventListener("keydown", (event) => {
+      if (event.key === "Escape") {
+        dialog.remove();
+        if (n < total) open(n + 1);
+      } else if (event.key === "Tab" && !event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
+      } else if (event.key === "Tab" && event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus();
+      }
+    });
+  };
+  open(1);
+</script>
+</body>
+</html>

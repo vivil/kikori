@@ -55,7 +55,10 @@ test("history.pushState で URL だけが変わる操作は、ページの移動
 test("新しいウィンドウで開くと示していない target=_blank のリンクだけを、3.2.5 の要確認にする", async () => {
   const result = await checkInteraction({ url: `${base}new-window-links.html` });
   const flagged = result.findings.filter((f) => f.sc.id === "3.2.5").map((f) => `${f.severity}:${f.selector}`);
-  assert.deepEqual(flagged, ["review:#unwarned"]);
+  // #opener はスクリプトで窓を開くボタン。この検査は押さないので、判定しない (要確認がないことを正しいとはしない)。
+  assert.deepEqual(flagged.filter((each) => !each.endsWith(":#opener")), ["review:#unwarned"]);
+  // 押さないので、#opener を不適合にしてはいけない。
+  assert.ok(!flagged.includes("fail:#opener"), JSON.stringify(flagged));
 });
 
 test("新しいウィンドウを開かないページでは、3.2.5 の指摘を出さない", async () => {
@@ -66,9 +69,17 @@ test("新しいウィンドウを開かないページでは、3.2.5 の指摘�
 test("フォーカスでページが移動しても、操作の検査は続き、3.2.1 の不適合として報告する", async () => {
   const result = await checkInteraction({ url: `${base}focus-navigates.html` });
   assert.ok(result.findings.some((f) => f.sc.id === "3.2.1" && f.severity === "fail" && f.selector === "#q"));
-  // 移動したあとも、残りの入力欄 (select) を試している。
-  assert.ok(result.checked.includes("3.2.2"));
+  // 移動したあとも、残りの検査を続けている。フォーカスで移動した欄 (#q) は値を変えて試せていないので、3.2.2 は確かめたことにしない。
+  assert.ok(!result.checked.includes("3.2.2"));
+  assert.ok(result.notes?.some((note) => note.includes("3.2.2") && note.includes("フォーカス")));
   assert.ok(result.checked.includes("1.4.13"));
+});
+
+test("フォーカスでページが移動した欄のあとも、残りの欄の値を変えて試す", async () => {
+  const result = await checkInteraction({ url: `${base}focus-navigates-then-select.html` });
+  assert.ok(result.findings.some((f) => f.sc.id === "3.2.1" && f.severity === "fail" && f.selector === "#q"));
+  // #q より後の #area まで試したので、#area の 3.2.2 の指摘がある。
+  assert.ok(result.findings.some((f) => f.sc.id === "3.2.2" && f.selector === "#area"), JSON.stringify(result.findings.map((f) => `${f.sc.id}:${f.selector}`)));
 });
 
 test("フォーカスでページが移動するページでも、audit_page は全基準の結果を返す", async () => {
@@ -86,7 +97,8 @@ test("file: のページでフォーカスによる移動が起きても、元�
   const file = new URL("focus-navigates.html", fixtures).href;
   const result = await checkInteraction({ url: file });
   assert.ok(result.findings.some((f) => f.sc.id === "3.2.1" && f.severity === "fail" && f.selector === "#q"));
-  assert.ok(result.checked.includes("3.2.2"));
+  // フォーカスで移動した欄は値を変えて試せていないので、3.2.2 は確かめたことにしない。
+  assert.ok(!result.checked.includes("3.2.2"));
 });
 
 test("axe のルールが対象外なだけでは、達成基準を「該当なし」にしない", async () => {
@@ -97,12 +109,19 @@ test("axe のルールが対象外なだけでは、達成基準を「該当な�
 });
 
 test("ルールの対象と達成基準の対象が同じ場合だけ、axe の対象外を達成基準の対象外として使う", async () => {
-  const { checkAxe } = await import("../packages/core/src/web/checks/axe.js");
   const result = await checkAxe({ url: `${base}contrast-high.html`, level: "AAA" });
   assert.deepEqual(
     result.inapplicable?.filter((id) => !["2.4.2", "3.1.1"].includes(id)),
     [],
   );
+  // 反対側: 2.4.2 と 3.1.1 のルールが対象外なら、その達成基準は対象外になる。ほかのルール (meta-refresh) の対象外は使わない。
+  // HTML の文書では document-title と html-has-lang が対象外になることがないので、結果を作って確かめる。
+  const rule = (id: string, tag: string) => ({ id, help: "help", helpUrl: "https://example.com/", tags: ["wcag2a", tag], nodes: [] });
+  const inapplicable = [rule("document-title", "wcag242"), rule("html-has-lang", "wcag311"), rule("meta-refresh", "wcag221")];
+  const run = readAxeResults({ violations: [], incomplete: [], passes: [], inapplicable }, "AAA", "2.2");
+  assert.deepEqual(run.inapplicable, ["2.4.2", "3.1.1"]);
+  // HTML でない文書 (SVG など) では、ルールの対象がなくても達成基準を対象外にしない。
+  assert.deepEqual(readAxeResults({ violations: [], incomplete: [], passes: [], inapplicable }, "AAA", "2.2", false).inapplicable, []);
 });
 
 test("1.4.3 の不適合は、1.4.6 にも不適合として載り、根拠に 1.4.3 を示す", async () => {

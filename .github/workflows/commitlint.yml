@@ -23,6 +23,8 @@ jobs:
         with:
           # The whole history is needed to list the commits of the pull request.
           fetch-depth: 0
+          # The token stays out of .git/config, so the scripts this job runs cannot read it.
+          persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 26

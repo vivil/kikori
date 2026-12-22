@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Sections drawn when they come into view</title>
+<style>
+.gap { height: 4000px; }
+.lazy { content-visibility: auto; contain-intrinsic-size: auto 100px; }
+.lazy .spacer { height: 350px; }
+.tiny { display: inline-block; width: 20px; height: 20px; padding: 0; border: 0; background: #145; }
+.big { width: 60px; height: 60px; }
+</style></head>
+<body>
+<main>
+<h1>Gallery</h1>
+<div class="gap"></div>
+<section class="lazy" style="color: black"><div class="spacer"></div><button id="small-1" class="tiny" type="button" aria-label="Save"></button><button id="small-2" class="tiny" type="button" aria-label="Share"></button></section>
+<!-- With the made-up height of 100px, these two would lie on top of each other. -->
+<section class="lazy" id="first"><div class="spacer"></div><button id="big-1" class="big" type="button">One</button></section>
+<section class="lazy" id="second"><button id="big-2" class="big" type="button">Two</button><div class="spacer"></div></section>
+</main>
+</body>
+</html>

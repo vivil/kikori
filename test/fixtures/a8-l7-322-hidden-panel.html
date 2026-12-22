@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>選ぶとページを移る欄</title>
+</head>
+<body>
+<header><a href="#">お店</a><nav aria-label="メイン"><a href="#">新着</a> <a href="#">セール</a></nav></header>
+<main>
+  <!-- 欄は、閉じたタブパネル (hidden) の中にある。位置を確かめられないので、知らせがないとは言えない。 -->
+  <div hidden><label for="lang">言語</label>
+    <select id="lang" onchange="location.href = 'good.html?lang=' + this.value"><option value="ja">日本語</option><option value="en">English</option></select></div>
+</main>
+</body>
+</html>

@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>States</title></head>
+<body>
+<main>
+<h1>Controls</h1>
+<form action="a8-l2-landing.html">
+<button type="bogus" aria-expanded="false" aria-controls="p1" onclick="event.preventDefault(); document.getElementById('p1').hidden = false; this.setAttribute('aria-expanded', 'true')">Open the form panel</button>
+<div id="p1" hidden><p>Form panel</p></div>
+</form>
+<a href="javascript:void(0)" aria-expanded="false" aria-controls="p2" onclick="document.getElementById('p2').hidden = false; this.setAttribute('aria-expanded', 'true'); return false">More details</a>
+<div id="p2" hidden><p>Details panel</p></div>
+<button type="button">Close menu</button>
+<button type="button" id="toggle">Open/close menu</button>
+<button type="button" id="menu">Menu</button>
+</main>
+</body>
+</html>

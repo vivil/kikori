@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>role="img" の aria-labelledby</title>
+</head>
+<body>
+<header><a href="#">お店</a></header>
+<main>
+  <!-- role="img" の aria-labelledby が指す文字も画像の名前として見る。 -->
+  <p><span role="img" aria-labelledby="hint" style="display:inline-block;width:24px;height:24px;background:#ccc"></span></p>
+  <p><label for="lang">言語</label>
+    <select id="lang" onchange="location.href = 'good.html?lang=' + this.value"><option value="ja">日本語</option><option value="en">English</option></select></p>
+</main>
+<footer><span id="hint" hidden>選ぶとすぐに移ります</span></footer>
+</body>
+</html>

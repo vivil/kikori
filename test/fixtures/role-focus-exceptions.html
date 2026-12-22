@@ -48,5 +48,33 @@
 
 <!-- 単独で置かれていて、フォーカスできない。 -->
 <p><span id="lone-button" role="button">送信する</span></p>
+<script>
+  // 正しい作りの集まりには、APG のとおりのキー操作を付ける。
+  // aria-activedescendant の入れ物: 矢印キーで示す項目を移し、スペースキーでチェックを切り替える。
+  for (const [id, items] of [["group", ["item-mail", "item-phone"]], ["toolbar", ["tool-bold", "tool-italic"]]]) {
+    const owner = document.getElementById(id);
+    owner.addEventListener("keydown", (event) => {
+      const at = items.indexOf(owner.getAttribute("aria-activedescendant"));
+      if (event.key === "ArrowDown" || event.key === "ArrowRight") owner.setAttribute("aria-activedescendant", items[(at + 1) % items.length]);
+      else if (event.key === "ArrowUp" || event.key === "ArrowLeft") owner.setAttribute("aria-activedescendant", items[(at + items.length - 1) % items.length]);
+      else if (event.key === " " && owner.getAttribute("role") === "group") {
+        const item = document.getElementById(items[at]);
+        item.setAttribute("aria-checked", String(item.getAttribute("aria-checked") !== "true"));
+      } else return;
+      event.preventDefault();
+    });
+  }
+  // tabindex を移す集まり: 矢印キーで、Tab で届く項目を移す。tabindex のない #rove-c には移れない (悪い例のまま)。
+  const rove = ["rove-a", "rove-b"].map((id) => document.getElementById(id));
+  document.getElementById("rove").addEventListener("keydown", (event) => {
+    if (event.key !== "ArrowRight" && event.key !== "ArrowLeft") return;
+    const at = rove.indexOf(document.activeElement);
+    if (at < 0) return;
+    const next = rove[(at + (event.key === "ArrowRight" ? 1 : rove.length - 1)) % rove.length];
+    for (const item of rove) item.tabIndex = item === next ? 0 : -1;
+    next.focus();
+    event.preventDefault();
+  });
+</script>
 </body>
 </html>

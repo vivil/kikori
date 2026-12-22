@@ -218,6 +218,8 @@ function collectWriting(): WritingReport {
     for (let steps = 0; steps < 60 && text.length < CONTEXT; steps++) {
       const next = forward ? near.nextNode() : near.previousNode();
       if (!next) break;
+      // スクリプトの中身と、複数行の入力欄に入っている値は、文章ではない。
+      if (SKIP_TEXT.includes(next.parentElement?.tagName ?? "")) continue;
       text = forward ? text + (next.textContent ?? "") : (next.textContent ?? "") + text;
     }
     return text;
@@ -241,7 +243,10 @@ function collectWriting(): WritingReport {
       if (!el.matches(HEADING) || !shown(el)) continue;
       if (sections.length > MAX_SECTIONS) overflow = true;
       else {
-        sections.push({ heading: { level: el.getAttribute("aria-level") ?? (/^H[1-6]$/.test(el.tagName) ? el.tagName.slice(1) : "2"), text: clip((el as HTMLElement).innerText, 80), selector: kikori.selector(el) }, runs: [] });
+        // 水準は、正の整数の aria-level、なければ h1 から h6 の数字、どちらもなければ 2 (WAI-ARIA 1.2 の heading)。
+        const ariaLevel = el.getAttribute("aria-level") ?? "";
+        const level = /^\s*[1-9]\d*\s*$/.test(ariaLevel) ? String(Number(ariaLevel)) : /^H[1-6]$/.test(el.tagName) ? el.tagName.slice(1) : "2";
+        sections.push({ heading: { level, text: clip((el as HTMLElement).innerText, 80), selector: kikori.selector(el) }, runs: [] });
       }
       continue;
     }
@@ -329,7 +334,7 @@ function collectWriting(): WritingReport {
   const definitionOf = (dt: HTMLElement): string => {
     let next = dt.nextElementSibling;
     while (next && next.tagName === "DT") next = next.nextElementSibling;
-    return next?.tagName === "DD" ? clip(next.textContent, 120) : "";
+    return next?.tagName === "DD" ? clip(kikori.wordsOf(next), 120) : "";
   };
   const wordIn = (text: string, word: string): boolean => normalize(text).text.split(/[^A-Za-z0-9.&]+/).includes(word);
 
@@ -385,8 +390,8 @@ function collectWriting(): WritingReport {
       inlineDefinitions: Array.from((document.body ?? document.documentElement).querySelectorAll<HTMLElement>("dfn"))
         .filter((el) => shown(el))
         .slice(0, 20)
-        .map((el) => ({ term: clip(el.getAttribute("title") ?? el.innerText, 60), context: clip(nearestBlock(el.parentElement ?? el).textContent, 200) })),
-      definitionLists: dts.slice(0, 30).map((dt) => ({ term: clip(dt.textContent, 60), definition: definitionOf(dt) })),
+        .map((el) => ({ term: clip(el.getAttribute("title") ?? el.innerText, 60), context: clip(kikori.wordsOf(nearestBlock(el.parentElement ?? el)), 200) })),
+      definitionLists: dts.slice(0, 30).map((dt) => ({ term: clip(kikori.wordsOf(dt), 60), definition: definitionOf(dt) })),
       // 文章の中から、同じページの定義へ張ったリンク。
       inPageLinks: links
         .filter((a) => (a.getAttribute("href") ?? "").startsWith("#") && a.getAttribute("href") !== "#" && !a.closest(NOT_PROSE))
@@ -399,7 +404,7 @@ function collectWriting(): WritingReport {
           } catch {
             target = null;
           }
-          const described = target?.tagName === "DT" ? `${collapse(target.textContent)}: ${definitionOf(target as HTMLElement)}` : target?.textContent;
+          const described = target?.tagName === "DT" ? `${collapse(kikori.wordsOf(target))}: ${definitionOf(target as HTMLElement)}` : kikori.wordsOf(target);
           return { text: clip(a.innerText, 60), href, target: clip(described, 120) };
         }),
       glossaryLinks: named(GLOSSARY, 10),

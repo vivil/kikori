@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
@@ -8,6 +7,7 @@ import { after, before, test } from "node:test";
 import { checkExtraReviews } from "../packages/core/src/web/checks/extraReviews.js";
 import { checkInteraction } from "../packages/core/src/web/checks/interaction.js";
 import type { CheckResult, Finding } from "../packages/core/src/types.js";
+import { acceptWebSocket } from "./helpers/websocket.js";
 
 const fixtures = new URL("../../test/fixtures/", import.meta.url);
 const of = (result: CheckResult, sc: string, selector?: string): Finding[] => result.findings.filter((f) => f.sc.id === sc && (selector === undefined || f.selector === selector));
@@ -20,23 +20,21 @@ const socketMessages: string[] = [];
 /** 受け入れた WebSocket。終わりに閉じる。 */
 const accepted = new Set<Duplex>();
 
-/** WebSocket の最小限の受け手。文字のメッセージを記録する。 */
+/** 受け入れた WebSocket の数。ページの WebSocket がつながったことを確かめる。 */
+let upgrades = 0;
+
+/** WebSocket の受け手。文字のメッセージを記録する。 */
 function acceptSocket(key: string, socket: Duplex): void {
-  const accept = createHash("sha1").update(`${key}258EAFA5-E914-47DA-95CA-C5AB0DC85B11`).digest("base64");
-  socket.write(`HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ${accept}\r\n\r\n`);
-  socket.on("data", (data: Buffer) => {
-    for (let at = 0; at + 6 <= data.length; ) {
-      const opcode = data[at]! & 0x0f;
-      const length = data[at + 1]! & 0x7f;
-      if (length >= 126) break;
-      const mask = data.subarray(at + 2, at + 6);
-      const payload = Buffer.from(data.subarray(at + 6, at + 6 + length).map((byte, index) => byte ^ mask[index % 4]!));
-      if (opcode === 1) socketMessages.push(payload.toString("utf8"));
-      at += 6 + length;
-    }
-  });
-  socket.on("error", () => undefined);
+  upgrades++;
+  acceptWebSocket(key, socket, (text) => socketMessages.push(text));
   accepted.add(socket);
+}
+
+/** ページの WebSocket がつながったうえで、ページから何も届かなかったことを確かめる。 */
+function nothingSentOverConnectedSocket(): void {
+  // つながっていなければ、「何も届かない」は何も確かめていない。
+  assert.ok(upgrades > 0, "ページの WebSocket がつながっていない");
+  assert.deepEqual(socketMessages, []);
 }
 
 before(async () => {
@@ -65,32 +63,35 @@ after(async () => {
 // 1: WebSocket は、ページを操作する直前に閉じる。読むだけの調べものの間は開いたままにする。
 test("WebSocket: check_interaction は、切断の知らせを 4.1.3 の候補に数えず、操作の前には閉じている", async () => {
   socketMessages.length = 0;
+  upgrades = 0;
   const result = await checkInteraction({ url: `${base}/md4-socket-notice.html` });
   // 切断で現れた知らせは、読むだけの調べものの間にはまだない。
   assert.deepEqual(of(result, "4.1.3").map((f) => f.selector), []);
   // 貼り付けの処理、キー、ホバーは、どれもサーバーへ届かない。
-  assert.deepEqual(socketMessages, []);
+  nothingSentOverConnectedSocket();
   // 閉じたことで現れた知らせを、キーへの反応と取り違えない。
   assert.deepEqual(of(result, "2.1.4"), []);
 });
 
 test("WebSocket: extra_reviews は、切断のあとの秒読みを 2.2.2 の要確認にせず、記号のキーの前には閉じている", async () => {
   socketMessages.length = 0;
+  upgrades = 0;
   const result = await checkExtraReviews({ url: `${base}/md4-socket-countdown.html` });
   assert.deepEqual(of(result, "2.2.2"), []);
   // 閉じたあとで書き換わり続けるので、記号のキーは試さず、そのことを補足に書く。
   assert.deepEqual(of(result, "2.1.4"), []);
   assert.match(notes(result), /WebSocket を閉じたあと/);
-  assert.deepEqual(socketMessages, []);
+  nothingSentOverConnectedSocket();
 });
 
 test("WebSocket: extra_reviews は、閉じたあと落ち着いたページでは記号のキーを試し、閉じたことによる変化をキーのせいにしない", async () => {
   socketMessages.length = 0;
+  upgrades = 0;
   const result = await checkExtraReviews({ url: `${base}/md4-socket-quiet.html` });
   assert.deepEqual(of(result, "2.2.2"), []);
   assert.deepEqual(of(result, "2.1.4"), []);
   assert.doesNotMatch(notes(result), /記号のキー/);
-  assert.deepEqual(socketMessages, []);
+  nothingSentOverConnectedSocket();
 });
 
 // 3: 新しいウィンドウは、フォーカスの処理の中で開いたときだけ、3.2.1 の不適合にする。

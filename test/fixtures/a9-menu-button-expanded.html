@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Menu buttons</title></head>
+<body>
+<main>
+<h1>Actions</h1>
+<!-- aria-expanded is there only while the menu is open, as the APG menu button pattern allows. -->
+<button id="apg" type="button" aria-haspopup="true">Actions</button>
+<ul id="apg-menu" role="menu" aria-label="Actions" hidden><li role="menuitem" tabindex="-1">Copy the selected row</li><li role="menuitem" tabindex="-1">Move the selected row</li></ul>
+<button id="silent" type="button" aria-haspopup="true">More</button>
+<ul id="silent-menu" role="menu" aria-label="More" hidden><li role="menuitem" tabindex="-1">Print this page</li><li role="menuitem" tabindex="-1">Export this page</li></ul>
+<!-- Says "false" while the menu is open. -->
+<button id="wrong" type="button" aria-haspopup="true">View</button>
+<ul id="wrong-menu" role="menu" aria-label="View" hidden><li role="menuitem" tabindex="-1">Show as a list</li><li role="menuitem" tabindex="-1">Show as a grid</li></ul>
+</main>
+<script>
+for (const id of ["apg", "silent", "wrong"]) {
+  const button = document.getElementById(id), menu = document.getElementById(id + "-menu");
+  const set = (open) => {
+    menu.hidden = !open;
+    if (id === "apg") { if (open) button.setAttribute("aria-expanded", "true"); else button.removeAttribute("aria-expanded"); }
+    if (id === "wrong") button.setAttribute("aria-expanded", "false");
+  };
+  button.addEventListener("click", () => set(menu.hidden));
+  document.addEventListener("keydown", (event) => { if (event.key === "Escape") set(false); });
+}
+</script>
+</body>
+</html>

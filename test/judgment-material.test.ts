@@ -11,7 +11,7 @@ let server: Server;
 let origin: string;
 
 const page = (body: string, title = "材料"): string => `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>${title}</title></head><body>${body}</body></html>`;
-const gif = "data:image/gif;base64,R0lGODlhAQABAAAAACw=";
+const gif = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
 const img = (attributes: string): string => `<img src="${gif}" width="40" height="40" ${attributes}>`;
 const svg = (attributes = ""): string => `<svg width="40" height="40" ${attributes}><circle cx="20" cy="20" r="18"></circle></svg>`;
 /** ナビゲーションとパンくずだけが違う、同じ内容のページ */
@@ -73,10 +73,10 @@ const pages: Record<string, string> = {
     ${img('id="bare-button" role="button" tabindex="0"')}
     <p>${img('id="alone" alt="A chart"')}</p>`),
   "/headings": page(`
-    <h1 id="pictured">${img('alt="Opening hours"')}</h1><p>We are open Monday through Friday from 10 to 16.</p>
+    <h1 id="pictured">${img('alt="Opening hours"')}</h1><p>We are open Monday through Friday from 10 to 16. <a id="after-pictured" href="#y">more</a></p>
     <h2 id="no-alt">${img("")}</h2><p>Text after the heading without alt.</p>
     <h2 id="empty-alt">${img('alt=""')}</h2><p>Text after the heading with empty alt.</p>
-    <h2 id="mixed">${img('alt="New"')} Prices<br>for 2026</h2><p>Text after the mixed heading.</p>
+    <h2 id="mixed">${img('alt="New"')} Prices<br>for 2026</h2><p>Text after the mixed heading. <a id="after-mixed" href="#z">more</a></p>
     <h2 id="decorated">${img('alt=""')} Staff</h2><p>Text after the decorated heading.</p>
     <h2 id="aria" aria-label="Opening hours">${img("")}</h2><p>Text after the labelled heading.</p>
     <div id="role" role="heading" aria-level="2">${svg('aria-label="Where to find us"')}</div><p>Text after the role heading.</p>
@@ -262,9 +262,13 @@ test("判断材料: 見出しとラベルの文字に、中の画像の代替テ
   assert.deepEqual([labels["#w"]?.label, labels["#w"]?.imagesWithoutTextAlternative], ["", 1]);
   assert.deepEqual([labels["#t"]?.label, "imagesInside" in labels["#t"]!], ["Your name", false]);
 
-  // リンクの前の見出しも、同じ文字で伝える。
-  const link = (result.items.find((each) => each.id === "2.4.4")!.evidence.links as { selector: string; headingBefore: string | null }[]).find((each) => each.selector === "#after");
-  assert.equal(link?.headingBefore, "");
+  // リンクの前の見出しも、同じ文字で伝える。画像の代替テキストだけの見出しと、画像と文字が混じる見出しで確かめる。
+  const links = result.items.find((each) => each.id === "2.4.4")!.evidence.links as { selector: string; headingBefore: string | null }[];
+  const headingBefore = (selector: string): string | null | undefined => links.find((each) => each.selector === selector)?.headingBefore;
+  assert.equal(headingBefore("#after-pictured"), "Opening hours");
+  assert.equal(headingBefore("#after-mixed"), "New Prices for 2026");
+  // 支援技術から隠された画像だけの見出しは、空の文字になる。
+  assert.equal(headingBefore("#after"), "");
 
   // 画像のない見出しとラベルだけのページでは、材料の形は変わらない。
   const plain = await collectEvidence({ url: `${origin}/plain-headings`, criteria: ["2.4.6"], screenshot: false });

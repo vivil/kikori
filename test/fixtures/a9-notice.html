@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Shop</title>
+<style>
+  label { font-weight: 600; }
+  .before::before { content: "Note: " "choosing a country reloads this page."; }
+  .marker { list-style: "Choosing a country reloads this page. " inside; }
+  .tip { display: none; }
+  .field:focus-within .tip { display: inline; }
+  .drawn { width: 460px; height: 24px; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='460' height='24'%3E%3Ctext y='17' font-size='14'%3EChoosing a country reloads this page%3C/text%3E%3C/svg%3E"); }
+  .reversed { display: flex; flex-direction: column-reverse; }
+</style>
+</head>
+<body>
+<header><a href="#main">Skip to main content</a> <a href="home.html">Summit Supply</a> <nav aria-label="Main"><a href="boots.html">Boots for men and women</a></nav></header>
+<main id="main"></main>
+<footer><p>&copy; 2026 Summit Supply. All rights reserved.</p></footer>
+<script>
+// Each case is a page that differs only in how it tells users that choosing a country reloads it. The case is chosen with ?case=.
+const N = "Choosing a country reloads this page.";
+const select = (attributes = "", options = '<option>United Kingdom</option><option>Ireland</option>') => `<select id="lang" ${attributes}>${options}</select>`;
+const field = (label = "Shop in", attributes = "", options) => `<form><label for="lang">${label}</label> ${select(attributes, options)}</form>`;
+const image = (attributes) => `<img ${attributes} src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" width="16" height="16">`;
+const product = "<h1>Trailhead 2 hiking boot</h1><p>Price: $159.00</p>";
+const cases = {
+  // The label says it, in several scripts and without punctuation.
+  russian: field("Выбор страны сразу перезагружает страницу") + product,
+  arabic: field("اختيار البلد يعيد تحميل الصفحة فورا") + product,
+  hindi: field("देश चुनते ही पेज फिर से लोड होगा") + product,
+  thai: field("เลือกประเทศแล้วหน้าจะโหลดใหม่ทันที") + product,
+  greek: `<form>${select('aria-label="Η επιλογή χώρας ανανεώνει αμέσως τη σελίδα"')}</form>` + product,
+  "short-chinese": field("选后跳转") + product,
+  "short-dash": field("Country – reloads") + product,
+  // Images, components and tooltips inside the label.
+  "label-image": field(`Shop in ${image(`alt="${N}"`)}`) + product,
+  "label-svg": field(`Shop in <svg role="img" aria-label="${N}" width="16" height="16"><circle r="8" cx="8" cy="8"/></svg>`) + product,
+  "label-title": `<form><label for="lang" title="${N}">Shop in</label> ${select()}</form>` + product,
+  "image-labelledby": `<span id="tip" hidden>${N}</span><form><label for="lang">Shop in</label> ${image('aria-labelledby="tip" alt=""')} ${select()}</form>` + product,
+  // The text comes after the field.
+  "next-paragraph": field() + `<p>${N}</p>` + product,
+  "after-hidden-field": `<div><label for="lang">Shop in</label> ${select()}<input type="text" style="display: none"><p>${N}</p></div>` + product,
+  "after-other-field": `<div><div><label for="lang">Shop in</label> ${select()}</div><div><label for="q">Search</label><input id="q" type="search"></div><p>${N}</p></div>` + product,
+  "after-heading": field() + `<h1>Shop in your country</h1><p>${N}</p>`,
+  footnote: field("Shop in *") + product + `<p>* ${N}</p>`,
+  "after-heading-german": field("Land") + `<section lang="de"><h1>Einkaufen in Ihrem Land</h1><p>Bei Auswahl eines Landes wird diese Seite neu geladen.</p></section>`,
+  "seen-first": `<div class="reversed"><div>${field()}</div><section><h2>Country</h2><p>Pick one and you leave this page.</p></section></div>` + product,
+  // Other places where the text can be written.
+  "group-name": `<div role="group" aria-label="${N}"><label for="lang">Shop in</label> ${select()}</div>` + product,
+  "form-description": `<form aria-describedby="tip"><label for="lang">Shop in</label> ${select()}</form><p id="tip" hidden>${N}</p>` + product,
+  "info-icon": `<form><label for="lang">Shop in</label> ${select()} <span tabindex="0" role="img" aria-label="Note" title="${N}">&#9432;</span></form>` + product,
+  "group-of-options": field("Shop in", "", '<option>United Kingdom</option><optgroup label="Choosing one reloads this page"><option>Ireland</option></optgroup>') + product,
+  "first-option-with-value": field("Shop in", "", '<option value="0">Choose a country (page reloads)</option><option value="ie">Ireland</option>') + product,
+  "option-names-page": field("Language", "", "<option>Show the English page</option><option>Show the Japanese page</option>") + product,
+  "read-only-field": `<form><input readonly aria-label="Note" value="${N}"> <label for="lang">Shop in</label> ${select()}</form>` + product,
+  link: `<a href="help.html">Choosing a country reloads this page</a>` + field() + product,
+  "help-button": `<form><label for="lang">Shop in</label> ${select()} <button type="button" aria-label="${N}">i</button></form>` + product,
+  generated: '<p class="before"></p>' + field() + product,
+  marker: '<ul><li class="marker"></li></ul>' + field() + product,
+  // The text appears with focus or a press.
+  "focus-tooltip": `<form class="field"><label for="lang">Shop in</label> ${select()} <span class="tip">${N}</span></form>` + product,
+  popover: `<form><label for="lang">Shop in</label> ${select()} <button type="button" popovertarget="more" aria-label="Help">i</button></form><div id="more" popover>${N}</div>` + product,
+  // kikori cannot read text that is drawn.
+  "drawn-text": '<div class="drawn"></div>' + field() + product,
+  canvas: '<canvas width="460" height="24"></canvas>' + field() + product,
+
+  // Nothing on the page can be a notice.
+  none: field() + product,
+  "short-russian-name": field("Выбор языка") + product,
+  "short-thai-name": field("ภาษา") + product,
+  "other-field-label": field() + '<p><label for="q">Search</label> <input id="q" type="search"></p>' + product,
+  "long-options": field("Shop in", "", "<option>United States of America</option><option>Democratic Republic of the Congo</option>") + product,
+  buttons: `<form><label for="lang">Shop in</label> ${select()} <button type="button">Add to basket</button></form>` + product,
+  icon: `<form>${image('alt=""')} <label for="lang">Shop in</label> ${select()}</form>` + product,
+};
+document.getElementById("main").innerHTML = cases[new URLSearchParams(location.search).get("case")];
+document.getElementById("lang").addEventListener("change", () => { location.href = "other-country.html"; });
+</script>
+</body>
+</html>

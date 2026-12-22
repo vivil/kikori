@@ -45,6 +45,12 @@ export interface FlashMeasure {
    * 細かい部分の明暗が平均されて精度が下がるので、不適合とは言い切らず、要確認にとどめる。
    */
   reducedBy?: number;
+  /**
+   * アニメーションを同じ位置に止めて撮り直しても、見た目が変わっていた。スクリプトによる書き換えや動画など、宣言されたアニメーションのほかの変化が混ざっている。
+   * 刻んで撮る間は、アニメーションの 1 周期よりずっと長い時間がかかるので、混ざった変化を 1 周期ぶんの回数に数えると、実際より速い明滅に見える。
+   * そこで、撮り直して変わらなかった画素だけで測り直し、それでも不適合にあたるときだけ不適合とする。それ以外は、要確認にとどめる。
+   */
+  mixedChanges?: true;
 }
 
 /** 1 周期を刻む間隔 (ミリ秒) と、刻む数の下限と上限。長い周期の中で何度も明滅するものも数えられるよう、周期に応じて細かく刻む。 */
@@ -206,6 +212,27 @@ export function shrinkFrame(frame: Bitmap, factor: number): Bitmap {
     }
   }
   return { width, height, data };
+}
+
+/** 同じ位置を撮り直したときに、変わったとみなす画素の差 (RGB の差の合計)。同じ見た目でも、描き直すたびに端の画素がわずかに揺れることがある。 */
+const CHANGED_PIXEL = 24;
+
+/** 2 枚の画像で色の違う画素に、印を付ける。大きさが違えば、すべての画素に付ける。 */
+export function markChanged(mask: Uint8Array, first: Bitmap, second: Bitmap): void {
+  if (first.width !== second.width || first.height !== second.height) {
+    mask.fill(1);
+    return;
+  }
+  for (let i = 0; i < mask.length; i++) {
+    const at = i * 4;
+    const diff = Math.abs(first.data[at]! - second.data[at]!) + Math.abs(first.data[at + 1]! - second.data[at + 1]!) + Math.abs(first.data[at + 2]! - second.data[at + 2]!);
+    if (diff > CHANGED_PIXEL) mask[i] = 1;
+  }
+}
+
+/** 印の付いた画素を、黒で塗りつぶす。すべてのコマで塗りつぶせば、その画素は変わらないので、明滅に数えない。 */
+function blank(frame: Bitmap, mask: Uint8Array): void {
+  for (let i = 0; i < mask.length; i++) if (mask[i] === 1) frame.data.fill(0, i * 4, i * 4 + 3);
 }
 
 /**
@@ -387,12 +414,14 @@ export interface AllFlashes {
  * 速い明滅を、2 つの方法で測る。宣言されたアニメーションを先に測り、そのあとで、描かれたコマを受け取って測る。
  * 先に測って不適合か要確認になった要素のアニメーションは、コマを受け取る間は止めておく。同じ明滅を 2 回指摘しないため。
  * 閾値を下回ると測ったものは止めない。測り方の及ばない明滅 (要素の枠の外に描くものなど) を、コマの方法で見直せるようにする。
+ * ほかの変化が混ざって要確認になったものも止めない。コマの方法で同じ要素の明滅を測れたら、その結果のほうを使う。
  */
 export async function measureAllFlashes(page: Page): Promise<AllFlashes> {
   try {
     const declared = await measureDeclared(page, true).catch(() => null);
     const sampled = await sampleFlashes(page).catch(() => null);
-    return { declared: declared?.results ?? [], sampled, skipped: declared?.skipped ?? [], declaredFailed: declared === null };
+    const remeasured = (each: FlashMeasure): boolean => each.verdict === "review" && each.mixedChanges === true && sampled !== null && sampled.verdict !== "below" && sampled.selector === each.selector;
+    return { declared: (declared?.results ?? []).filter((each) => !remeasured(each)), sampled, skipped: declared?.skipped ?? [], declaredFailed: declared === null };
   } finally {
     await page.evaluate(resumeFlashes, []).catch(() => undefined);
   }
@@ -425,29 +454,49 @@ async function measureDeclared(page: Page, holdReported: boolean): Promise<{ res
         continue;
       }
       const steps = Math.min(MAX_STEPS, Math.max(MIN_STEPS, Math.ceil(target.cycleMs / STEP_MS)));
+      const shoot = async (step: number): Promise<Bitmap> => {
+        await page.evaluate(stepFlash, { index, fraction: step / steps, cycleMs: target.localCycleMs });
+        return decodePng(await page.screenshot({ type: "png", clip: rect, caret: "hide" }));
+      };
       const frames: Bitmap[] = [];
       // 画素の多いコマは、撮るたびに縮めて持つ。倍率は最初のコマの大きさで決める。
       let reduction = 1;
       for (let step = 0; step < steps; step++) {
-        await page.evaluate(stepFlash, { index, fraction: step / steps, cycleMs: target.localCycleMs });
-        const shot = decodePng(await page.screenshot({ type: "png", clip: rect, caret: "hide" }));
+        const shot = await shoot(step);
         if (step === 0) reduction = frameReduction(shot.width, shot.height);
         frames.push(shrinkFrame(shot, reduction));
       }
       // 端末では、画像が CSS px より細かい画素で撮られる。面積は CSS px で数える。縮めたコマでは、縮めた分だけ倍率が下がる。
-      const measured = analyseFrames(frames, target.cycleMs, frames[0]!.width / rect.width, target.cycles ?? Infinity);
+      const analyse = (): ReturnType<typeof analyseFrames> => analyseFrames(frames, target.cycleMs, frames[0]!.width / rect.width, target.cycles ?? Infinity);
+      let measured = analyse();
       // 縮めて測ったものは、精度が下がるので、不適合とは言い切らない。
       // 表示領域の全体を撮ったものは、ほかの要素の変化 (スクリプトによる書き換えなど) も写りうるので、不適合とは言い切らない。
       const lowered = reduction > 1 || target.wide;
+      // 不適合にあたるときは、同じ位置をもう 1 周期ぶん撮り直し、アニメーションのほかに変わったところがないかを確かめる。
+      let mixedChanges = false;
+      if (measured.verdict === "fail" && !lowered) {
+        const unsteady = new Uint8Array(frames[0]!.width * frames[0]!.height);
+        for (let step = 0; step < steps; step++) markChanged(unsteady, frames[step]!, await shoot(step));
+        if (unsteady.includes(1)) {
+          mixedChanges = true;
+          for (const frame of frames) blank(frame, unsteady);
+          const steady = analyse();
+          // 変わらなかった画素だけで不適合にあたるなら、その値を示す。あたらないときは、混ざったままの値を要確認として示す。
+          if (steady.verdict === "fail") measured = steady;
+          else measured = { ...measured, verdict: "review" };
+        }
+      }
       const result: FlashMeasure = {
         ...base,
         ...measured,
         verdict: lowered && measured.verdict === "fail" ? "review" : measured.verdict,
+        ...(mixedChanges ? { mixedChanges: true as const } : {}),
         ...(target.wide ? { wholeViewport: true } : {}),
         ...(reduction > 1 ? { reducedBy: reduction } : {}),
       };
       results.push({ ...result, order: target.order });
-      if (result.verdict === "fail" || result.verdict === "review") held.push(index);
+      // ほかの変化が混ざって確かめられなかったものは、止めない。実際の時間で描かれたコマを測れば、確かめられることがある。
+      if (result.verdict === "fail" || (result.verdict === "review" && !mixedChanges)) held.push(index);
     }
   } finally {
     await page.evaluate(resumeFlashes, holdReported ? held : []).catch(() => undefined);

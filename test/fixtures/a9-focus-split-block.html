@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Headlines in two columns</title>
+<style>
+body { margin: 20px; font: 16px/1.5 Arial, sans-serif; }
+.columns { columns: 2; column-gap: 20px; width: 640px; height: 300px; column-fill: auto; margin: 40px; }
+.columns a { display: block; color: #003; margin-bottom: 12px; }
+#split { margin-top: 252px; }
+a:focus-visible { outline: none; box-shadow: 0 0 0 4px #000; }
+#thin:focus-visible { box-shadow: none; border-left: 2px solid #000; }
+</style></head>
+<body>
+<main>
+<h1>News</h1>
+<!-- The first headline is a block that breaks between the columns. The indicator goes around both parts. -->
+<div class="columns"><a id="split" href="a.html">A long headline that takes several lines in the column and so is broken over two columns by the browser when it does not fit at the end</a><a id="whole" href="b.html">Second headline</a><a id="thin" href="c.html">Third headline</a></div>
+</main>
+</body>
+</html>

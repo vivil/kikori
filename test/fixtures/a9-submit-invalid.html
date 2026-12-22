@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Settings</title></head>
+<body>
+<!-- opt のフォーカスで始めた送信は、空の必須項目に止められて始まらない。ページのタイマーが、そのあとで読み込み直す -->
+<form id="f">
+<p><label for="req">Name of the group</label> <input id="req" name="req" required></p>
+<p><label for="opt">Note</label> <input id="opt" name="opt"></p>
+<p><button type="submit">Save</button></p>
+</form>
+<script>
+let asked = false;
+document.getElementById("opt").addEventListener("focus", () => {
+  asked = true;
+  document.getElementById("f").requestSubmit();
+});
+setInterval(() => { if (asked) location.reload(); asked = false; }, 70);
+</script>
+</body>
+</html>

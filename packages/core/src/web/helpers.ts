@@ -58,6 +58,30 @@ export interface KikoriHelpers {
    * 欄そのものが見えなくても、結び付いたラベルが見えていれば含める (見た目を作り変えたチェックボックスなど)。
    */
   inputFields(): Element[];
+  /**
+   * 描かれる木 (flat tree) での子。開いた shadow root のある要素は shadow root の中を、shadow root の中の slot は割り当てられた要素を返す。
+   * slot に入らない light DOM の子は描かれないので、含まれない。
+   */
+  flatChildren(node: Node): Node[];
+  /** root の中のテキストノードを、描かれる木の順に返す。 */
+  textNodes(root: Node): Text[];
+  /** テキストノードを持つ要素。shadow root の直下の文字は、ホストを返す。 */
+  textOwner(node: Node): Element | null;
+  /**
+   * 秘密の値を入力する欄か。パスワード、使い捨てのコード、カード番号などの欄にあたる。
+   * 値を表示する切り替えで type="text" になった欄も、autocomplete で見分ける。この値は、結果にも材料にも載せない。
+   */
+  holdsSecret(el: Element): boolean;
+  /** 要素の中の文字。スクリプトと、入力欄の中身 (入力済みの値や選択肢) は、ラベルでも説明でもなく、秘密の値も入りうるので除く。 */
+  wordsOf(el: Element | null | undefined): string;
+  /** 入力欄を見分ける手がかり (種類、id、name、ラベル、placeholder、ラジオボタンの値)。描き直された欄が、前と同じ欄かを比べるために使う。手がかりがなければ空。 */
+  fieldKey(el: Element): string;
+  /**
+   * Tab で止まるはずなのに、reached (Tab で届いた要素) に含まれない要素。見えていて、無効でなく、tabindex が負でない要素に限る。
+   * - ラジオボタンは、同じ組のどれかに届いていれば数えない (組で 1 か所にしか止まらない)。
+   * - 閉じた details の中身、編集できる領域の中のリンク、届いた iframe や object の中の要素、届いた要素を含む要素は、Tab では止まらないか、別の所で止まっているので数えない。
+   */
+  tabStopsLeft(reached: Element[]): Element[];
 }
 
 declare global {
@@ -174,6 +198,57 @@ export function installHelpers(): void {
       for (const el of scopes[i]!.querySelectorAll("*")) if (el.shadowRoot) scopes.push(el.shadowRoot);
     }
     return scopes;
+  };
+
+  const flatChildren = (node: Node): Node[] => {
+    if (node instanceof Element && node.shadowRoot) return Array.from(node.shadowRoot.childNodes);
+    if (node instanceof HTMLSlotElement && node.getRootNode() instanceof ShadowRoot) {
+      const assigned = node.assignedNodes();
+      if (assigned.length > 0) return assigned;
+    }
+    return Array.from(node.childNodes);
+  };
+  const textNodes = (root: Node): Text[] => {
+    const found: Text[] = [];
+    const rest: Node[] = [root];
+    for (let node = rest.pop(); node; node = rest.pop()) {
+      if (node instanceof Text) found.push(node);
+      else {
+        const children = flatChildren(node);
+        for (let i = children.length - 1; i >= 0; i--) rest.push(children[i]!);
+      }
+    }
+    return found;
+  };
+  const textOwner = (node: Node): Element | null => node.parentElement ?? (node.parentNode instanceof ShadowRoot ? node.parentNode.host : null);
+
+  const holdsSecret = (el: Element): boolean => {
+    if (!(el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement || el instanceof HTMLSelectElement)) return false;
+    if (el.type === "password") return true;
+    const tokens = (el.getAttribute("autocomplete") ?? "").toLowerCase().split(/\s+/);
+    return tokens.some((token) => ["current-password", "new-password", "one-time-code", "cc-number", "cc-csc", "cc-exp", "cc-exp-month", "cc-exp-year"].includes(token));
+  };
+
+  const tabStopsLeft = (reached: Element[]): Element[] => {
+    const seen = new Set(reached);
+    const CANDIDATES = "a[href], area[href], button, input:not([type='hidden']), select, textarea, summary, [tabindex], [contenteditable]:not([contenteditable='false']), audio[controls], video[controls]";
+    const radioSeen = (radio: HTMLInputElement): boolean =>
+      reached.some((el) => el instanceof HTMLInputElement && el.type === "radio" && el.name === radio.name && el.form === radio.form);
+    const frames = reached.filter((el) => el.shadowRoot === null && el.matches("iframe, object, embed"));
+    // 届いた要素を含む要素 (今のタブへフォーカスを渡す tablist など) は、受けたフォーカスを中へ渡していて、そこでは止まらない。
+    const around = new Set<Element>();
+    for (const el of reached) for (let cur = textOwner(el); cur && !around.has(cur); cur = textOwner(cur)) around.add(cur);
+    return Array.from(document.querySelectorAll<HTMLElement>(CANDIDATES)).filter((el) => {
+      if (seen.has(el) || around.has(el) || el.tabIndex < 0 || el.matches(":disabled") || el.closest("[inert]") || !isVisible(el)) return false;
+      // 編集できる領域の中のリンクは、ブラウザがフォーカスを当てない。
+      if (el.matches("a[href], area[href]") && (el.parentElement as HTMLElement | null)?.isContentEditable) return false;
+      // 閉じた details の中身と、summary でない details の直下は、Tab では止まらない。
+      const closed = el.closest("details:not([open])");
+      if (closed && !(el.matches("summary") && el.parentElement === closed)) return false;
+      if (el instanceof HTMLInputElement && el.type === "radio" && el.name && radioSeen(el)) return false;
+      // フォーカスを受けた要素の中にある要素 (iframe の代わりの部品など) は、外側で止まっているので数えない。
+      return !frames.some((host) => host !== el && host.contains(el));
+    });
   };
 
   const queryAll = <T extends Element>(selector: string, root: ParentNode = document): T[] => {
@@ -295,6 +370,8 @@ export function installHelpers(): void {
     style.filter !== "none" ||
     (style.backdropFilter ?? "none") !== "none" ||
     /paint|layout|strict|content/.test(style.contain) ||
+    // content-visibility の auto と hidden は、layout containment もかける。計算値の contain には現れない。
+    /^(auto|hidden)$/.test(style.contentVisibility ?? "") ||
     /transform|perspective|filter/.test(style.willChange);
 
   /**
@@ -324,8 +401,14 @@ export function installHelpers(): void {
       position = style.position;
       if (style.display === "inline") continue;
       const box = cur.getBoundingClientRect();
-      // 視覚的に隠すための 1px の箱 (sr-only など) は対象外にする。
-      if (box.width <= 1 || box.height <= 1) return false;
+      // 視覚的に隠すための 1px の箱 (sr-only など) は対象外にする。そうした箱は、自分で中身を切り取る (overflow か clip か clip-path)。
+      // 切り取らない 1px 以下の箱 (高さ 0 の囲みなど) は、中身がはみ出して見えているので、止まらずに外側の祖先を見る。
+      if ((box.width <= 1 || box.height <= 1) && (isClipping(style.overflowX) || isClipping(style.overflowY) || style.clipPath !== "none" || (style.clip !== "" && style.clip !== "auto"))) return false;
+      if (box.width <= 1 || box.height <= 1) {
+        if (isScrolling(style.overflowX)) checkX = false;
+        if (isScrolling(style.overflowY)) checkY = false;
+        continue;
+      }
       if (checkX) {
         if (isClipping(style.overflowX) && (rect.right > box.right + 1 || rect.left < box.left - 1)) return true;
         if (isScrolling(style.overflowX)) checkX = false;
@@ -410,6 +493,31 @@ export function installHelpers(): void {
     },
     queryAll,
     find,
+    flatChildren,
+    textNodes,
+    textOwner,
+    holdsSecret,
+    wordsOf(el) {
+      const FIELD_TEXT = "script, style, noscript, template, select, textarea";
+      if (!el || el.matches(FIELD_TEXT)) return "";
+      const skipped = Array.from(el.querySelectorAll(FIELD_TEXT));
+      if (skipped.length === 0) return el.textContent ?? "";
+      // 要素を複製して読むと、複製した画像や部品が動き出すことがあるので、文字のノードをたどる。
+      const texts = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+      const parts: string[] = [];
+      for (let node = texts.nextNode(); node; node = texts.nextNode()) if (!skipped.some((each) => each.contains(node))) parts.push(node.textContent ?? "");
+      return parts.join("");
+    },
+    fieldKey(el) {
+      const read = (name: string): string => Element.prototype.getAttribute.call(el, name) ?? "";
+      const input = el as HTMLInputElement;
+      const named = read("aria-labelledby").split(/\s+/).map((id) => (id ? window.__kikori.byId(el, id) : null));
+      const texts = [...(input.labels ?? []), ...named].map((label) => window.__kikori.wordsOf(label).replace(/\s+/g, " ").trim());
+      const clues = [read("id"), read("name"), read("aria-label"), read("placeholder"), ...texts];
+      if (clues.every((clue) => clue === "")) return "";
+      return JSON.stringify([el.localName, el.localName === "input" ? input.type : "", input.type === "radio" ? read("value") : "", ...clues]);
+    },
+    tabStopsLeft,
     inputFields() {
       const ROLES = ["textbox", "searchbox", "combobox", "listbox", "spinbutton", "slider", "checkbox", "radio", "switch"];
       const query = ["input", "select", "textarea", "[contenteditable]", ...ROLES.map((role) => `[role="${role}"]`)].join(", ");

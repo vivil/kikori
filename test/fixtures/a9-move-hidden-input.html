@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Enter code</title>
+<style>.wrap { position: relative; width: 240px } #shown { font: 24px monospace; width: 220px } #real { position: absolute; left: 0; top: 0; opacity: 0; width: 220px }</style></head>
+<body>
+<!-- 見えている欄がフォーカスを受けると、透明な本物の欄へ移す -->
+<div class="wrap"><input id="shown" aria-label="Code" inputmode="numeric" maxlength="6"><input id="real" inputmode="numeric" maxlength="6" tabindex="-1" aria-hidden="true"></div>
+<script>
+const shown = document.getElementById("shown");
+const real = document.getElementById("real");
+shown.addEventListener("focus", () => real.focus());
+real.addEventListener("input", () => { shown.value = real.value; if (real.value.length === 6) location.href = "verified.html"; });
+</script>
+</body>
+</html>

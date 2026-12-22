@@ -1,11 +1,12 @@
-import type { Page } from "playwright";
+import type { Page, Request } from "playwright";
 import { snap } from "./record.js";
 import { criterion, type Level, type WcagVersion } from "../criteria.js";
 import { tr } from "../i18n.js";
 import { SC, type Finding } from "../types.js";
 import { runAxe } from "./checks/axe.js";
 import { findRolelessControls } from "./roleless.js";
-import { CheckTimeoutError, closeWebSockets, DEFAULT_DEADLINE_MS, deadlineLength, freezeNetwork, getPlatform, outOfTime, withDeadline, withPage, type PageOptions } from "./page.js";
+import { RISKY_ACTION_NAME, STATE_TOGGLE_NAME } from "./riskyLinks.js";
+import { CheckTimeoutError, closeWebSockets, DEFAULT_DEADLINE_MS, deadlineLength, freezeNetwork, getPlatform, lengthOf, outOfTime, withDeadline, withPage, type PageOptions } from "./page.js";
 import { getWebSettings } from "./settings.js";
 
 /**
@@ -171,7 +172,7 @@ async function probeWithin(options: StatesOptions): Promise<StatesReport> {
   // キーボードの検査ができないブラウザでは、Tab と Escape を試さない。
   const keyboard = !getPlatform().unsupported.has("check_keyboard_focus");
 
-  const plan = await withPage(pageOptions, (page) => page.evaluate(planStates, { max: MAX_WIDGETS, perGroup: PER_GROUP, maxUndeclared: MAX_UNDECLARED, maxUndeclaredPress: MAX_UNDECLARED_PRESS }));
+  const plan = await withPage(pageOptions, (page) => page.evaluate(planStates, { max: MAX_WIDGETS, perGroup: PER_GROUP, maxUndeclared: MAX_UNDECLARED, maxUndeclaredPress: MAX_UNDECLARED_PRESS, risky: RISKY_ACTION_NAME.source, toggle: STATE_TOGGLE_NAME.source }));
   const states: StateReport[] = [];
   // ページを開くたびに withPage が付ける補足は、結果の notes に移す。部品ごとの結果には残さない。
   const pageNotes = new Set<string>((plan as { notes?: string[] }).notes ?? []);
@@ -225,6 +226,8 @@ async function openOne(page: Page, widget: Widget, options: { frozen: boolean; k
   let navigated = false;
   let pressedAt = false;
   const requests = new Set<string>();
+  /** 一覧に入れた要求と、その宛先。止めた要求を一覧から除くために使う。 */
+  const listed = new Map<Request, string>();
   // 要求は、ページごとではなく、ブラウザの文脈ごとに確かめる。新しく開いたウィンドウの読み込みも、同じ決まりで止まる。
   await page.context().route("**/*", (route) => {
     const request = route.request();
@@ -252,15 +255,29 @@ async function openOne(page: Page, widget: Widget, options: { frozen: boolean; k
     // GET 以外の要求を止めて、サーバー側のデータを変えない。
     if (request.method() !== "GET" && request.method() !== "HEAD") return route.abort("blockedbyclient");
     // 押したあとに出た要求の宛先は、あとで確かめられるように残す。通信をすべて止めているときは、外に出ないので残さない。
-    if (pressedAt && !options.frozen && requests.size < MAX_REQUESTS) {
+    if (pressedAt && !options.frozen) {
       try {
         const target = new URL(request.url());
-        if (/^https?:$/.test(target.protocol)) requests.add(target.origin + target.pathname);
+        if (/^https?:$/.test(target.protocol)) {
+          const key = target.origin + target.pathname;
+          if (requests.has(key) || requests.size < MAX_REQUESTS) {
+            requests.add(key);
+            listed.set(request, key);
+          }
+        }
       } catch {
         // URL として読めない宛先は、残さない。
       }
     }
     return route.fallback();
+  });
+  // ほかの決まり (許していないホストなど) で kikori が止めた要求は、ブラウザの外に出ていないので、一覧から除く。
+  // 応答が来なかった要求や、遅い要求は、サーバーに着いたかもしれないので残す。
+  page.on("requestfailed", (request) => {
+    const key = listed.get(request);
+    if (key === undefined || !/ERR_BLOCKED_BY_CLIENT/i.test(request.failure()?.errorText ?? "")) return;
+    listed.delete(request);
+    if (![...listed.values()].includes(key)) requests.delete(key);
   });
   if (options.frozen) await freezeNetwork(page);
   // ログイン状態がなくても、開いている WebSocket は、押した操作をサーバーへ伝えうる。GET 以外の要求と同じく、押す前に閉じる。
@@ -346,9 +363,21 @@ async function openOne(page: Page, widget: Widget, options: { frozen: boolean; k
       report.findings.push(...roleless.findings);
       checkNotes.push(...roleless.notes);
     } else failed.push(tr("役割のない部品の確認", "the check for controls without a role"));
-    const switches = await pressSwitches(page, after.revealed.map((root) => root.selector)).catch(() => null);
-    if (switches === null) failed.push(tr("切り替えスイッチの確認", "the switch check"));
-    else if (switches.length > 0) report.switches = switches;
+    const pressedSwitches = await pressSwitches(page, after.revealed.map((root) => root.selector)).catch(() => null);
+    if (pressedSwitches === null) failed.push(tr("切り替えスイッチの確認", "the switch check"));
+    else {
+      if (pressedSwitches.reports.length > 0) report.switches = pressedSwitches.reports;
+      if (pressedSwitches.notPressed.length > 0) {
+        const shownNames = pressedSwitches.notPressed.slice(0, 5).map((name) => tr(`「${name}」`, `"${name}"`));
+        const names = shownNames.join(tr("、", ", ")) + (pressedSwitches.notPressed.length > shownNames.length ? tr(" ほか", " and others") : "");
+        checkNotes.push(
+          tr(
+            `「${who}」を押して現れた内容の切り替えスイッチのうち、${pressedSwitches.notPressed.length} 個 (${names}) は、押すとデータや保存された設定が変わったり、取り消せないことが起きたりしそうな名前なので、押していません。オンとオフが支援技術に伝わるかは確かめていません。`,
+            `Of the switches in the content revealed by "${who}", ${pressedSwitches.notPressed.length} (${names}) were not pressed, because their names suggest that pressing them may change data or a saved setting, or cannot be undone. Whether they tell assistive technology that they are on or off was not checked.`,
+          ),
+        );
+      }
+    }
     if (failed.length > 0) {
       checkNotes.push(
         tr(
@@ -378,8 +407,12 @@ async function openOne(page: Page, widget: Widget, options: { frozen: boolean; k
   return report;
 }
 
-/** 押すと取り消せないことが起きそうな、切り替えスイッチの名前。 */
-const RISKY_SWITCH = /削除|購入|注文|決済|支払|送信|公開|退会|解約|\b(delete|remove|buy|purchase|order|pay|payment|submit|send|publish|unsubscribe|cancel)\b/i;
+/**
+ * 押さない切り替えスイッチの名前。取り消せないことが起きそうな名前 (開閉の部品と同じ語) と、フォロー、いいね、購読のように、
+ * 押すとサーバー側の状態を変えるトグルの名前。見た目と状態の食い違いを調べるためだけに、利用者のデータを変えない。
+ */
+// スイッチの「公開」は、ページや投稿を公開する切り替えなので、語の一部でも押さない (これまでどおり)。
+const RISKY_SWITCH = new RegExp(`${RISKY_ACTION_NAME.source}|${STATE_TOGGLE_NAME.source}|公開`, "i");
 
 interface SwitchLook {
   selector: string;
@@ -393,7 +426,7 @@ interface SwitchLook {
  * 開いた内容の中の切り替えスイッチを、上限の数まで 1 つずつ押す。
  * 見た目 (class、style 属性、文字) が変わったのに、aria-checked や aria-pressed が変わらないものを見つけるための記録を返す。
  */
-async function pressSwitches(page: Page, roots: string[]): Promise<SwitchReport[]> {
+async function pressSwitches(page: Page, roots: string[]): Promise<{ reports: SwitchReport[]; notPressed: string[] }> {
   const read = (input: { roots: string[]; only: string | null }): SwitchLook[] => {
     const kikori = window.__kikori;
     const SWITCH = '[role="switch"], [role="checkbox"]:not(input), [role="menuitemcheckbox"], button[aria-pressed], [role="button"][aria-pressed]';
@@ -451,7 +484,10 @@ async function pressSwitches(page: Page, roots: string[]): Promise<SwitchReport[
     }
     return found;
   };
-  const candidates = (await page.evaluate(read, { roots, only: null })).filter((one) => !RISKY_SWITCH.test(one.name)).slice(0, MAX_SWITCHES);
+  const all = await page.evaluate(read, { roots, only: null });
+  // 押さなかったスイッチの名前。黙って除かず、補足に書く。
+  const notPressed = all.filter((one) => RISKY_SWITCH.test(one.name)).map((one) => one.name || one.selector);
+  const candidates = all.filter((one) => !RISKY_SWITCH.test(one.name)).slice(0, MAX_SWITCHES);
   const reports: SwitchReport[] = [];
   for (const before of candidates) {
     const pressed = await page
@@ -466,7 +502,7 @@ async function pressSwitches(page: Page, roots: string[]): Promise<SwitchReport[
     if (!again) continue;
     reports.push({ selector: before.selector, name: before.name, attribute: before.attribute, before: before.value, after: again.value, lookChanged: again.look !== before.look });
   }
-  return reports;
+  return { reports, notPressed };
 }
 
 /**
@@ -652,6 +688,21 @@ export function judgeStates(report: StatesReport): { findings: Finding[]; notes:
         details: { ...context, revealed: state.revealed.map((root) => root.selector) },
       });
     }
+    // aria-haspopup だけで aria-expanded のない部品は、押したあとも、開いているかどうかを伝える状態を持たない。
+    // 内容が現れたのに状態を読めなかったときは、伝わっているかを要確認にする (WAI-ARIA 1.2 の aria-expanded、APG の menu button)。
+    // ダイアログを開く部品は除く。フォーカスがダイアログへ移るので、APG のダイアログの例も aria-expanded を使わない。
+    if (state.kind === "popup" && state.stateChanged === null && state.revealed.length > 0 && !state.dialog) {
+      findings.push({
+        sc: nameValueRole,
+        severity: "review",
+        selector: state.selector,
+        message: tr(
+          `「${label(state)}」を押すと内容が現れましたが、この部品には aria-haspopup だけがあり、aria-expanded がありません。開いているかどうかが、支援技術に伝わっているか確認してください。`,
+          `Pressing "${label(state)}" revealed content, but the control has only aria-haspopup and no aria-expanded. Check that assistive technology is told whether it is open.`,
+        ),
+        details: { ...context, revealed: state.revealed.map((root) => root.selector) },
+      });
+    }
     if (state.stateChanged === true && state.revealed.length === 0) {
       const attribute = state.kind === "tab" ? "aria-selected" : state.kind === "details" ? "open" : "aria-expanded";
       findings.push({
@@ -720,24 +771,24 @@ export function judgeStates(report: StatesReport): { findings: Finding[]; notes:
 
   const cutSelectors = new Set((report.outOfTime?.widgets ?? []).map((widget) => widget.selector));
   for (const button of report.undeclared) {
+    // 押したときは、押した結果に合わせて書く。押していないときは、押さなかったことだけを書く (理由は、宣言がないこと、上限、名前などさまざま)。
+    const pressedState = report.states.find((state) => state.kind === "undeclared" && state.selector === button.selector);
+    const name = button.name || button.selector;
+    const lead = tr(`「${name}」は、名前か id、class からメニューなどを開く部品に見えますが、aria-expanded も aria-haspopup もありません。`, `"${name}" looks by its name, id or class like it opens a menu or the like, but has neither aria-expanded nor aria-haspopup.`);
+    const rest = cutSelectors.has(button.selector)
+      ? tr("時間の上限に達したため押しておらず、中身は確かめていません。", " The time limit was reached before it was pressed, so what it opens was not checked.")
+      : button.pressed && pressedState?.outcome === "opened"
+        ? tr("押すと内容が現れました。開いているかどうかが、支援技術に伝わっているか確認してください。", " Pressing it revealed content. Check that assistive technology is told whether it is open.")
+        : button.pressed && pressedState?.outcome === "no-change"
+          ? tr("押しても、内容は現れませんでした。何かを開く部品なら、開いているかどうかが支援技術に伝わっているか確認してください。", " Pressing it revealed nothing. If it does open something, check that assistive technology is told whether it is open.")
+          : button.pressed
+            ? tr("押しましたが、何が開くかは確かめられませんでした。何かを開く部品なら、開いているかどうかが支援技術に伝わっているか確認してください。", " It was pressed, but what it opens could not be checked. If it does open something, check that assistive technology is told whether it is open.")
+            : tr("このボタンは押しておらず、中身は確かめていません。何かを開く部品なら、開いているかどうかが支援技術に伝わっているか確認してください。", " This button was not pressed, so what it opens was not checked. If it does open something, check that assistive technology is told whether it is open.");
     findings.push({
       sc: nameValueRole,
       severity: "review",
       selector: button.selector,
-      message: cutSelectors.has(button.selector)
-        ? tr(
-            `「${button.name || button.selector}」は、メニューなどを開く部品に見えますが、aria-expanded も aria-haspopup もありません。時間の上限に達したため押しておらず、中身は確かめていません。`,
-            `"${button.name || button.selector}" looks like it opens a menu or the like, but has neither aria-expanded nor aria-haspopup. The time limit was reached before it was pressed, so what it opens was not checked.`,
-          )
-        : button.pressed
-        ? tr(
-            `「${button.name || button.selector}」は、メニューなどを開く部品に見えますが、aria-expanded も aria-haspopup もありません。開いているかどうかが、支援技術に伝わっているか確認してください。`,
-            `"${button.name || button.selector}" looks like it opens a menu or the like, but has neither aria-expanded nor aria-haspopup. Check that assistive technology is told whether it is open.`,
-          )
-        : tr(
-            `「${button.name || button.selector}」は、メニューなどを開く部品に見えますが、aria-expanded も aria-haspopup もありません。開閉の宣言がないので、押しておらず、中身は確かめていません。`,
-            `"${button.name || button.selector}" looks like it opens a menu or the like, but has neither aria-expanded nor aria-haspopup. Since it does not declare that it opens something, it was not pressed and what it opens was not checked.`,
-          ),
+      message: lead + rest,
       details: { undeclared: true, pressed: button.pressed === true },
     });
   }
@@ -763,12 +814,12 @@ export function judgeStates(report: StatesReport): { findings: Finding[]; notes:
     );
   }
   if (report.outOfTime) {
-    const minutes = Math.max(1, Math.round(report.outOfTime.deadlineMs / 60_000));
+    const limit = lengthOf(report.outOfTime.deadlineMs);
     const names = report.outOfTime.widgets.slice(0, 5).map(label);
     notes.push(
       tr(
-        `検査の全体に許した時間 (${minutes} 分) を使い切ったため、${report.outOfTime.widgets.length} 個の部品は押していません (${names.join("、")}${report.outOfTime.widgets.length > names.length ? " ほか" : ""})。その中身は調べていません。`,
-        `The time allowed for the whole check (${minutes} min) ran out, so ${report.outOfTime.widgets.length} control(s) were not pressed (${names.join(", ")}${report.outOfTime.widgets.length > names.length ? " and others" : ""}). What they open was not checked.`,
+        `検査の全体に許した時間 (${limit.ja}) を使い切ったため、${report.outOfTime.widgets.length} 個の部品は押していません (${names.join("、")}${report.outOfTime.widgets.length > names.length ? " ほか" : ""})。その中身は調べていません。`,
+        `The time allowed for the whole check (${limit.en}) ran out, so ${report.outOfTime.widgets.length} control(s) were not pressed (${names.join(", ")}${report.outOfTime.widgets.length > names.length ? " and others" : ""}). What they open was not checked.`,
       ),
     );
   }
@@ -804,15 +855,19 @@ export function judgeStates(report: StatesReport): { findings: Finding[]; notes:
 }
 
 /** ブラウザ側で実行する。外側の変数は参照できない。押す部品を選ぶ。 */
-function planStates(limits: { max: number; perGroup: number; maxUndeclared: number; maxUndeclaredPress: number }): Plan {
+function planStates(limits: { max: number; perGroup: number; maxUndeclared: number; maxUndeclaredPress: number; risky: string; toggle: string }): Plan {
   const kikori = window.__kikori;
   // 押すと取り消せないことが起きそうな名前。宣言があっても押さない。
   // 「登録」「保存」は、それをする部品の言い方だけを拾う。「登録情報」「並び順」のような、開いて確かめたい部品を巻き込まない。
-  const RISKY =
-    /削除|消去|購入|注文|決済|支払|送信|投稿|申し?込|確定|ログアウト|サインアウト|退会|解約|(新規|会員|無料|本|仮)登録|登録(する|します|はこちら)|^登録$|保存(する|します)|を保存$|^保存$|\b(delete|remove|erase|buy|purchase|checkout|order|pay|payment|submit|send|post|sign ?up|register|save|confirm|log ?out|sign ?out|unsubscribe|cancel)\b/i;
+  // 語の一覧は riskyLinks.ts の RISKY_ACTION_NAME と、STATE_TOGGLE_NAME。ブラウザ側では外の変数を使えないので、文字列で受け取る。
+  const RISKY = new RegExp(limits.risky, "i");
   // 開閉ではなく、状態を変えるためのトグルを思わせる名前。
-  const TOGGLE = /お気に入り|いいね|フォロー|ブックマーク|購読|ミュート|like\b|favou?rite|follow|bookmark|subscribe|mute|star\b|pin\b/i;
+  const TOGGLE = new RegExp(limits.toggle, "i");
   const MENU = /メニュー|ナビゲーション|ナビ|menu|navigation|hamburger|drawer/i;
+  // 閉じるためのボタン (「Close menu」「メニューを閉じる」) は、何かを開く部品ではない。
+  const CLOSE = /閉じる|とじる|\b(close|dismiss)\b/i;
+  // 「メニューを開く/閉じる」「Open/close menu」のように、開くことも名前にあるものは、開閉の部品として扱う。
+  const OPEN = /開く|ひらく|\b(open|show|expand)\b/i;
   const skipped: Plan["skipped"] = { "risky-name": 0, toggle: 0, link: 0, submit: 0, "not-a-button": 0, disabled: 0, hidden: 0, "same-group": 0, "over-limit": 0 };
 
   // id の参照は、markBefore と同じく、要素がある木 (文書か shadow root) の中で解決する (aria-labelledby の id は、要素と同じ木の中で探す)。
@@ -883,15 +938,17 @@ function planStates(limits: { max: number; perGroup: number; maxUndeclared: numb
     const role = el.getAttribute("role") ?? "";
     const tag = el.tagName;
     if (tag === "A" && el.hasAttribute("href")) {
-      // ページの中の位置を指すだけのリンクは、ページを移動しない。
-      const href = el.getAttribute("href") ?? "";
-      if (!href.startsWith("#")) return "link";
+      // ページの中の位置を指すだけのリンクと、javascript: のリンクは、それだけではページを移動しない。
+      // javascript: のリンクがスクリプトで移動しようとしたときは、ほかの部品と同じく止めて、移動しようとしたものとして記録する。
+      const href = (el.getAttribute("href") ?? "").trim();
+      if (!href.startsWith("#") && !/^javascript:/i.test(href)) return "link";
     } else if (role === "link") {
       return "link";
     }
-    const type = (el.getAttribute("type") ?? "").toLowerCase();
+    // 種類は、属性ではなく type のプロパティで読む。button の不正な type や、type のない button は、送信ボタンになる (HTML の button 要素)。
+    const type = tag === "BUTTON" || tag === "INPUT" ? (el as HTMLButtonElement | HTMLInputElement).type : (el.getAttribute("type") ?? "").toLowerCase();
     // 送信先のフォームは、form 属性で外から結び付けることもできる。祖先ではなく、要素が属するフォームを見る。
-    if ((tag === "BUTTON" || tag === "INPUT") && (el as HTMLButtonElement).form && (type === "submit" || type === "image" || (tag === "BUTTON" && type === ""))) return "submit";
+    if ((tag === "BUTTON" || tag === "INPUT") && (el as HTMLButtonElement).form && (type === "submit" || type === "image")) return "submit";
     const pressable =
       tag === "BUTTON" ||
       tag === "SUMMARY" ||
@@ -983,7 +1040,7 @@ function planStates(limits: { max: number; perGroup: number; maxUndeclared: numb
     if (declared.has(el) || el.hasAttribute("aria-expanded") || el.hasAttribute("aria-haspopup") || el.hasAttribute("popovertarget") || el.hasAttribute("commandfor")) continue;
     if (!kikori.isVisible(el)) continue;
     const name = nameOf(el);
-    if (!MENU.test(`${name} ${el.id} ${typeof el.className === "string" ? el.className : ""}`)) continue;
+    if (!MENU.test(`${name} ${el.id} ${typeof el.className === "string" ? el.className : ""}`) || (CLOSE.test(name) && !OPEN.test(name))) continue;
     undeclared.push({ selector: kikori.selector(el), name });
   }
   return { widgets, skipped, undeclared };
@@ -1105,7 +1162,11 @@ function readAfter(input: { selector: string; maxRevealed: number }): AfterState
     const details = trigger.tagName === "SUMMARY" ? (trigger.parentElement as HTMLDetailsElement | null) : null;
     if (before.detailsOpen !== null && details) stateChanged = details.open !== before.detailsOpen;
     else if (before.expanded !== null) stateChanged = trigger.getAttribute("aria-expanded") !== before.expanded;
+    // タブを選んだことは aria-selected で伝える。aria-expanded だけを付けるタブは、選んだことが伝わらない。
     else if (trigger.getAttribute("role") === "tab") stateChanged = trigger.getAttribute("aria-selected") !== before.selected;
+    // 閉じている間は aria-expanded を付けず、開いたときに "true" を付ける作りがある (APG の menu button)。
+    // 開いたあとに "false" を付けたなら、開いたことが伝わっていない。
+    else if (trigger.hasAttribute("aria-expanded")) stateChanged = trigger.getAttribute("aria-expanded") === "true";
     else if (before.targetOpen !== null && target) stateChanged = kikori.isVisible(target) !== before.targetOpen;
   }
 

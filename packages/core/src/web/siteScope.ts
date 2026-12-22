@@ -1,5 +1,5 @@
 import { tr } from "../i18n.js";
-import { assertAllowedUrl, CheckTimeoutError, ErrorPageError, DEFAULT_DEADLINE_MS, deadlineLength, outOfTime, withDeadline, withPage } from "./page.js";
+import { assertAllowedUrl, CheckTimeoutError, ErrorPageError, DEFAULT_DEADLINE_MS, deadlineLength, lengthOf, outOfTime, withDeadline, withPage } from "./page.js";
 import { urlWords } from "./riskyLinks.js";
 import { getWebSettings, isHostAllowed } from "./settings.js";
 
@@ -153,27 +153,47 @@ export function groupCandidates(candidates: Candidate[]): CandidateGroup[] {
   return [...groups.values()];
 }
 
+/** XML の定義済みの実体と、数値の文字参照 (&#38; や &#x26;) を戻す。文字として正しくない番号の参照は、そのまま残す。 */
 const decodeEntities = (text: string): string =>
-  text.replace(/&(amp|lt|gt|quot|apos);/g, (_, name: string) => ({ amp: "&", lt: "<", gt: ">", quot: '"', apos: "'" })[name] ?? "");
+  text.replace(/&(?:(amp|lt|gt|quot|apos)|#(\d{1,7})|#x([0-9a-f]{1,6}));/gi, (whole, name: string | undefined, decimal: string | undefined, hex: string | undefined) => {
+    if (name) return ({ amp: "&", lt: "<", gt: ">", quot: '"', apos: "'" } as Record<string, string>)[name] ?? whole;
+    const code = decimal !== undefined ? Number(decimal) : Number.parseInt(hex!, 16);
+    // サロゲートと、Unicode の範囲の外は、文字にならない。
+    if (code === 0 || code > 0x10ffff || (code >= 0xd800 && code <= 0xdfff)) return whole;
+    return String.fromCodePoint(code);
+  });
 
 /**
  * sitemap から、loc の中身を取り出す。XML の解釈器は使わない。実体を展開しないので、外部実体は働かない。
  * 文字を先頭から 1 回たどるだけで、取り出す数と長さに上限がある。
+ * 名前空間の接頭辞が付いた要素 (<sm:loc>) と、閉じ括弧の前の空白 (<loc >) も読む。
  */
 export function parseSitemap(text: string): { index: boolean; locs: string[]; truncated?: true } {
-  const index = text.includes("<sitemapindex");
+  const index = /<(?:[A-Za-z_][\w.-]*:)?sitemapindex[\s>/]/.test(text);
   const locs: string[] = [];
-  let at = 0;
+  const opening = /<((?:[A-Za-z_][\w.-]*:)?)loc\s*>/g;
+  // 画像、動画、ニュースの拡張 (<image:loc> など) の loc は、ページの URL ではない。
+  // それらの名前空間に結び付けた接頭辞の loc は読まない。ほかの接頭辞の loc は、これまでどおり読む。
+  const extensionPrefixes = new Set<string>();
+  for (const declared of text.slice(0, 8192).matchAll(/xmlns:([A-Za-z_][\w.-]*)\s*=\s*["']([^"']*)["']/g)) {
+    if (/sitemap-(?:image|video|news)|xhtml/i.test(declared[2]!)) extensionPrefixes.add(`${declared[1]}:`);
+  }
+  // 宣言を読めなくても、よく使われる接頭辞は拡張とみなす。
+  for (const known of ["image:", "video:", "news:", "xhtml:"]) extensionPrefixes.add(known);
   for (;;) {
-    const open = text.indexOf("<loc>", at);
-    if (open < 0) break;
-    // 上限を超えた loc があれば、打ち切った印を立てる。上限ちょうどで尽きたときは立てない。
+    const open = opening.exec(text);
+    if (!open) break;
+    const start = open.index + open[0].length;
+    const closing = new RegExp(`</${open[1]!.replace(/[.]/g, "\\.")}loc\\s*>`, "g");
+    closing.lastIndex = start;
+    const close = closing.exec(text);
+    if (!close) break;
+    opening.lastIndex = close.index + close[0].length;
+    if (close.index - start > MAX_URL_LENGTH) continue;
+    if (extensionPrefixes.has(open[1]!)) continue;
+    // 上限を超えるページの loc があれば、打ち切った印を立てる。上限ちょうどで尽きたときや、読まない loc だけが残るときは立てない。
     if (locs.length >= MAX_LOCS) return { index, locs, truncated: true };
-    const close = text.indexOf("</loc>", open + 5);
-    if (close < 0) break;
-    at = close + 6;
-    if (close - open - 5 > MAX_URL_LENGTH) continue;
-    let value = text.slice(open + 5, close).trim();
+    let value = text.slice(start, close.index).trim();
     if (value.startsWith("<![CDATA[") && value.endsWith("]]>")) value = value.slice(9, -3).trim();
     else value = decodeEntities(value);
     if (value !== "") locs.push(value);
@@ -217,12 +237,30 @@ export function parseRobots(text: string): Robots {
       lastWasAgent = true;
       continue;
     } else if ((field === "disallow" || field === "allow") && applies && value !== "" && value.length <= MAX_URL_LENGTH) {
-      if (rules.length < MAX_RULES) rules.push({ allow: field === "allow", path: value });
+      if (rules.length < MAX_RULES) rules.push({ allow: field === "allow", path: encodedPath(value) });
       else truncated = true;
     }
     lastWasAgent = false;
   }
   return { sitemaps, rules, ...(truncated ? { truncated: true as const } : {}) };
+}
+
+/**
+ * 決まりのパスと URL のパスを、同じ形にそろえる。RFC 9309 (2.2.2) は、比べる前に、ASCII でない文字を UTF-8 の % の並びにすることを求める。
+ * URL のパスは、ブラウザと同じく % の並びになっている。robots.txt には「/ログアウト」のように、そのまま書かれていることがある。
+ * % の並びの 16 進の大文字と小文字も、大文字にそろえる。
+ */
+function encodedPath(path: string): string {
+  return path
+    .replace(/[^\u0000-\u007f]+/gu, (chars) => {
+      try {
+        return encodeURIComponent(chars);
+      } catch {
+        // 対になっていないサロゲートは、% の並びにできない。そのまま残す。
+        return chars;
+      }
+    })
+    .replace(/%[0-9a-f]{2}/gi, (escape) => escape.toUpperCase());
 }
 
 /** 決まりの書き方 (* と末尾の $) に、パスが当てはまるか。先頭から順に探すだけなので、長い入力でも遅くならない。 */
@@ -248,7 +286,7 @@ function matchesRule(rule: string, path: string): boolean {
 /** robots.txt が、この URL を拒んでいるか。いちばん長く当てはまる決まりに従う。 */
 export function isDisallowed(robots: Robots, href: string): boolean {
   const url = new URL(href);
-  const path = url.pathname + url.search;
+  const path = encodedPath(url.pathname + url.search);
   let best: { allow: boolean; path: string } | null = null;
   for (const rule of robots.rules) {
     if (!matchesRule(rule.path, path)) continue;
@@ -474,7 +512,21 @@ async function collectWithin(options: CollectOptions): Promise<Collected> {
     if (read.robots) robots = read.robots;
     if (read.problem) notes.push(robotsNote(read.problem));
   }
-  add(start.href, "links");
+  const startCandidate = add(start.href, "links");
+  // 起点のページは、利用者が開くよう求めたページなので、印が付いていても開く (開かないかは利用者が決める)。開いたことを黙らない。
+  if (sources.includes("links") && (startCandidate?.caution || startCandidate?.disallowed)) {
+    const marks = [startCandidate.caution ? "caution" : null, startCandidate.disallowed ? "disallowed" : null].filter(Boolean).join(tr("、", ", "));
+    notes.push(
+      tr(
+        depth > 0
+          ? `起点のページには ${marks} の印が付いています。起点として渡されたページなので、開いてリンクを集めました。ほかの印の付いたページは開いていません。`
+          : `起点のページには ${marks} の印が付いています。リンクをたどる深さが 0 なので、どのページも開いていません。`,
+        depth > 0
+          ? `The start page is marked ${marks}. It was given as the start page, so it was opened to collect links. No other marked page was opened.`
+          : `The start page is marked ${marks}. The link depth is 0, so no page was opened.`,
+      ),
+    );
+  }
   const rejected: Rejected[] = [];
   for (const listed of options.urls ?? []) {
     add(listed, "listed");
@@ -593,26 +645,29 @@ async function collectWithin(options: CollectOptions): Promise<Collected> {
     const opened = new Set<string>();
     /** 開こうとしたページの数。開けなかったページも数える。開くページの数の上限 (MAX_CRAWLED) は、これで決める */
     let attempts = 0;
-    let unopened = 0;
-    /** 時間を使い切ったため、開かなかったページの数。開いている途中で打ち切ったページも含める */
-    let unopenedForTime = 0;
+    /**
+     * 上限のため開かなかったページ。同じ URL は複数のページからリンクされて何度も候補に並ぶので、URL ごとに 1 つと数える。
+     */
+    const unopened = new Set<string>();
+    /** 時間を使い切ったため、開かなかったページ。開いている途中で打ち切ったページも含める。URL ごとに 1 つと数える */
+    const unopenedForTime = new Set<string>();
     /** 時間切れ以外の理由で開けなかったページ。理由ごとに数える */
     const failedPages = new Map<string, number>();
     for (let at = 0; at < maxDepth && level.length > 0; at++) {
       const next: string[] = [];
       for (const pageUrl of level) {
-        if (attempts >= MAX_CRAWLED) {
-          unopened++;
-          continue;
-        }
         const key = urlKey(pageUrl);
         if (opened.has(key)) continue;
         // 開く候補に並べたあとで、別のリンクの名前から印が付いた URL は開かない。
         // 最初に見たリンクがアイコンだけで、名前のあるリンクがあとから出てくることがある。
         const queued = at > 0 ? found.get(key) : undefined;
         if (queued && (queued.caution || queued.disallowed)) continue;
+        if (attempts >= MAX_CRAWLED) {
+          unopened.add(key);
+          continue;
+        }
         if (outOfTime()) {
-          unopenedForTime++;
+          unopenedForTime.add(key);
           continue;
         }
         opened.add(key);
@@ -627,7 +682,7 @@ async function collectWithin(options: CollectOptions): Promise<Collected> {
             const reason = error instanceof Error ? (error.message.split("\n")[0] ?? "") : String(error);
             throw new Error(tr(`起点のページを開けませんでした: ${pageUrl} (${reason})`, `The start page could not be opened: ${pageUrl} (${reason})`), { cause: error });
           }
-          if (error instanceof CheckTimeoutError && outOfTime()) unopenedForTime++;
+          if (error instanceof CheckTimeoutError && outOfTime()) unopenedForTime.add(key);
           else {
             const reason = failureReason(error);
             failedPages.set(reason, (failedPages.get(reason) ?? 0) + 1);
@@ -645,12 +700,12 @@ async function collectWithin(options: CollectOptions): Promise<Collected> {
       }
       level = next;
     }
-    if (unopenedForTime > 0) {
-      const minutes = Math.max(1, Math.round((deadlineLength() ?? DEFAULT_DEADLINE_MS) / 60_000));
+    if (unopenedForTime.size > 0) {
+      const limit = lengthOf(deadlineLength() ?? DEFAULT_DEADLINE_MS);
       notes.push(
         tr(
-          `リンクを集めるのに許した時間 (${minutes} 分) を使い切ったため、${unopenedForTime} ページは開いておらず、その先のリンクは集めていません。`,
-          `The time allowed for collecting links (${minutes} min) ran out, so ${unopenedForTime} page(s) were not opened, and the links beyond them were not collected.`,
+          `リンクを集めるのに許した時間 (${limit.ja}) を使い切ったため、${unopenedForTime.size} ページは開いておらず、その先のリンクは集めていません。`,
+          `The time allowed for collecting links (${limit.en}) ran out, so ${unopenedForTime.size} page(s) were not opened, and the links beyond them were not collected.`,
         ),
       );
     }
@@ -664,11 +719,11 @@ async function collectWithin(options: CollectOptions): Promise<Collected> {
         ),
       );
     }
-    if (unopened > 0) {
+    if (unopened.size > 0) {
       notes.push(
         tr(
-          `リンクを集めるために開くのは ${MAX_CRAWLED} ページまでです (開けなかったページも数えます)。${unopened} ページは開いておらず、その先のリンクは集めていません。`,
-          `At most ${MAX_CRAWLED} pages are opened to collect links, counting pages that could not be opened. ${unopened} page(s) were not opened, and the links beyond them were not collected.`,
+          `リンクを集めるために開くのは ${MAX_CRAWLED} ページまでです (開けなかったページも数えます)。${unopened.size} ページは開いておらず、その先のリンクは集めていません。`,
+          `At most ${MAX_CRAWLED} pages are opened to collect links, counting pages that could not be opened. ${unopened.size} page(s) were not opened, and the links beyond them were not collected.`,
         ),
       );
     }

@@ -197,13 +197,16 @@ test("閃光: スクリプトで色が変わっても、閾値を下回るもの
   assert.equal(result.notes?.some((note) => note.includes("コマを受け取れなかった")) ?? false, false);
   // 宣言されたアニメーションは、1 周期ぶん刻んで測った結果だけを伝える。コマからも測って、2 回指摘しない。
   const declared = (await checkInteraction({ url: fixture("flash-bad.html") })).findings.filter((f) => f.sc.id === "2.3.1");
+  // 空なら下の every は何も示さないので、宣言された明滅を見つけたことを先に確かめる。
+  assert.ok(declared.length > 0);
   assert.ok(declared.every((f) => f.details?.method === undefined));
 });
 
 test("閃光: 大きな文字のスライドが横に流れるだけのページは、指摘しない", async () => {
   // 明るいスライドと暗いスライドが、1 秒ごとに 0.6 秒かけて入れ替わる。動きであって、閃光ではない。
   const result = await checkInteraction({ url: fixture("flash-carousel-ok.html") });
-  assert.deepEqual(result.findings.filter((f) => f.sc.id === "2.3.1" && f.details?.method === "frames"), []);
+  // コマから測った指摘だけでなく、宣言されたアニメーション (#track の transition) からの指摘も出さない。
+  assert.deepEqual(result.findings.filter((f) => f.sc.id === "2.3.1"), []);
 });
 
 test("時間制限: 機械的に言うのは要確認までで、何も起きなくても調べたとは言わない", () => {

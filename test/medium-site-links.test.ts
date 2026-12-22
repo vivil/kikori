@@ -54,7 +54,8 @@ test("audit_site: 1 ページの検査が失敗しても、ほかのページの
   const ok = pagesOf(result).find((page) => page.url.endsWith("/md3-site-ok.html"));
   assert.ok(flaky, "検査できなかったページも pages に残る");
   assert.equal(flaky.audited, false);
-  assert.match(flaky.error ?? "", /500/);
+  // 数字だけでは、URL のポートの番号にも当たるので、文言ごと確かめる。
+  assert.match(flaky.error ?? "", /HTTP 500/);
   assert.deepEqual(flaky.findings, []);
   assert.ok(ok?.audited);
   assert.ok(ok.findings.some((f) => f.sc.id === "1.1.1" && f.severity === "fail" && f.selector === "#no-alt"));

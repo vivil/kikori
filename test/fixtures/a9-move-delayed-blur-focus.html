@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Two fields</title>
+<style>:focus { outline: 3px solid #04c; }</style></head>
+<body>
+<main>
+<h1>Two fields</h1>
+<p><label>One <input id="one"></label></p>
+<p><label>Two <input id="two"></label></p>
+<script>
+// The first field moves the page half a second after it gets or loses focus. The second one does nothing.
+const type = new URLSearchParams(location.search).get("on") ?? "blur";
+document.getElementById("one").addEventListener(type, () => setTimeout(() => { location.href = "saved.html"; }, 500), { once: true });
+</script>
+</main>
+</body>
+</html>

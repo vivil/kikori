@@ -7,12 +7,12 @@
 <form id="f">
 <label for="only">Search</label> <input id="only" type="text">
 <input type="submit" value="Go"> <input type="button" value="Clear"> <input type="reset" value="Reset">
-<input type="image" alt="Search" width="20" height="20" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=">
+<input type="image" alt="Search" width="20" height="20" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7">
 </form>
 </main>
 <script>
   const root = document.getElementById("root");
-  const gif = "data:image/gif;base64,R0lGODlhAQABAAAAACw=";
+  const gif = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
   let html = "";
   for (let i = 1; i <= 45; i++) html += `<img alt="Picture ${i}" width="20" height="20" src="${gif}">`;
   for (let i = 1; i <= 85; i++) html += `<p><a href="#item-${i}">Item ${i}</a></p>`;

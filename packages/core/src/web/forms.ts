@@ -2,7 +2,7 @@ import type { Page } from "playwright";
 import { criterion } from "../criteria.js";
 import { tr } from "../i18n.js";
 import type { Finding } from "../types.js";
-import { DEFAULT_DEADLINE_MS, deadlineLength, freezeNetwork, isMainFrameRequest, outOfTime, withDeadline, withPage, type PageOptions } from "./page.js";
+import { DEFAULT_DEADLINE_MS, deadlineLength, freezeNetwork, isMainFrameRequest, lengthOf, outOfTime, withDeadline, withPage, type PageOptions } from "./page.js";
 
 /**
  * フォームを誤った内容のまま送信してみて、エラーの示し方を記録する。
@@ -72,6 +72,8 @@ export interface FormReport {
   /** 確認、見直し、取り消しの手段らしいもの */
   safeguards: string[];
   attempts: FormAttempt[];
+  /** 欄が多くて、形式の合わない値を入れたのが先頭の一部だけだったときの、欄の総数。切っていなければ付かない */
+  fieldsTotal?: number;
 }
 
 export interface FormsReport {
@@ -117,7 +119,12 @@ interface FormPlan {
   purposes: string[];
   safeguards: string[];
   fields: { selector: string; type: string; hasPattern: boolean; outOfRange: string | null; fillable: boolean }[];
+  /** フォームの欄の総数。fields は先頭の MAX_FIELDS 個まで */
+  fieldsTotal: number;
 }
+
+/** 1 つのフォームで、試行のために読み、値を入れる欄の数の上限 */
+const MAX_FIELDS = 30;
 
 /**
  * フォームごとに、空のままと、形式の合わない値での送信を試す。フォームのないページでは、空の結果を返す。
@@ -144,7 +151,7 @@ async function probeWithin(options: Omit<PageOptions, "viewport"> & { viewport?:
     return null;
   };
   const first = await withPage({ ...options, check: "form_errors", viewport }, async (page) => {
-    const found = await page.evaluate(planForms, MAX_FORMS);
+    const found = await page.evaluate(planForms, { limit: MAX_FORMS, maxFields: MAX_FIELDS });
     const attempts: FormAttempt[] = [];
     // 1 つめのフォームの 1 回めの試行は、開いたこのページで行う。失敗しても、検査の全体は止めずに記録する。
     const plan = found.plans[0];
@@ -162,7 +169,15 @@ async function probeWithin(options: Omit<PageOptions, "viewport"> & { viewport?:
     delete carried.notes;
     return attempt;
   };
-  const forms: FormReport[] = first.plans.map(({ selector, name, submitLabel, purposes, safeguards }) => ({ selector, name, submitLabel, purposes, safeguards, attempts: [] }));
+  const forms: FormReport[] = first.plans.map(({ selector, name, submitLabel, purposes, safeguards, fields, fieldsTotal }) => ({
+    selector,
+    name,
+    submitLabel,
+    purposes,
+    safeguards,
+    attempts: [],
+    ...(fieldsTotal > fields.length ? { fieldsTotal } : {}),
+  }));
   if (first.attempts[0]) forms[0]!.attempts.push(first.attempts[0]);
   // 残りの試行は、そのたびにページを開き直す。1 回めの送信で、ページの状態が変わっているため。
   for (const [index, plan] of first.plans.entries()) {
@@ -281,6 +296,15 @@ export function judgeForms(report: FormsReport): FormsVerdict {
   const checked = new Set<string>();
   const needs = new Set<string>();
   const custom = report.skippedCustom ?? 0;
+  for (const form of report.forms) {
+    if (form.fieldsTotal === undefined) continue;
+    notes.push(
+      tr(
+        `${form.selector} には ${form.fieldsTotal} 個の欄があり、形式の合わない値を入れて送る試行で値を入れたのは、先頭の ${MAX_FIELDS} 個だけです。残りの欄で誤りがどう示されるかは確かめていません。`,
+        `${form.selector} has ${form.fieldsTotal} fields. The attempt with values in the wrong format filled only the first ${MAX_FIELDS}. How errors are shown for the other fields was not checked.`,
+      ),
+    );
+  }
   if (report.skipped - custom > 0) {
     notes.push(tr(`送信ボタンが見つからないなどの理由で、${report.skipped - custom} 件のフォームは試していません。`, `${report.skipped - custom} form(s) were not tried, for example because no submit button was found.`));
   }
@@ -302,12 +326,12 @@ export function judgeForms(report: FormsReport): FormsVerdict {
     );
   }
   if (report.outOfTime) {
-    const minutes = Math.max(1, Math.round(report.outOfTime.deadlineMs / 60_000));
+    const limit = lengthOf(report.outOfTime.deadlineMs);
     const forms = [...new Set(report.outOfTime.attempts.map((cut) => cut.form))];
     notes.push(
       tr(
-        `検査の全体に許した時間 (${minutes} 分) を使い切ったため、${report.outOfTime.attempts.length} 回の送信は試していません (${forms.join("、")})。そのときのエラーの示し方は確かめていません。`,
-        `The time allowed for the whole check (${minutes} min) ran out, so ${report.outOfTime.attempts.length} submission(s) were not tried (${forms.join(", ")}). How errors are shown in those cases was not checked.`,
+        `検査の全体に許した時間 (${limit.ja}) を使い切ったため、${report.outOfTime.attempts.length} 回の送信は試していません (${forms.join("、")})。そのときのエラーの示し方は確かめていません。`,
+        `The time allowed for the whole check (${limit.en}) ran out, so ${report.outOfTime.attempts.length} submission(s) were not tried (${forms.join(", ")}). How errors are shown in those cases was not checked.`,
       ),
     );
   }
@@ -425,12 +449,14 @@ export function judgeForms(report: FormsReport): FormsVerdict {
   }
   // 時間を使い切って試さなかった送信があるときは、調べた範囲に問題がなかったとは言えない。調べた達成基準として挙げない。
   // 終えられなかった試行があれば、そのときのエラーの示し方 (3.3.1) と、読み上げられるか (4.1.3) は確かめていない。
-  if (failed.length > 0 || unpressed.length > 0) for (const id of ["3.3.1", "4.1.3"]) checked.delete(id);
+  // 欄が多くて、先頭の欄にだけ値を入れたフォームも、残りの欄のエラーの示し方は確かめていない。
+  const fieldsCut = report.forms.some((form) => form.fieldsTotal !== undefined);
+  if (failed.length > 0 || unpressed.length > 0 || fieldsCut) for (const id of ["3.3.1", "4.1.3"]) checked.delete(id);
   return { findings, checked: report.outOfTime ? [] : [...checked].sort(), needsJudgment: [...needs].sort(), notes };
 }
 
 /** ブラウザ側で実行する。試すフォームと、その欄を決める。 */
-function planForms(limit: number): { plans: FormPlan[]; skipped: number; skippedCustom: number } {
+function planForms({ limit, maxFields }: { limit: number; maxFields: number }): { plans: FormPlan[]; skipped: number; skippedCustom: number } {
   const kikori = window.__kikori;
   const clean = (value: string | null | undefined, max = 80): string => (value ?? "").replace(/\s+/g, " ").trim().slice(0, max);
   const FIELD = 'input:not([type="hidden"]):not([type="submit"]):not([type="button"]):not([type="reset"]):not([type="image"]), select, textarea';
@@ -485,26 +511,27 @@ function planForms(limit: number): { plans: FormPlan[]; skipped: number; skipped
       continue;
     }
     const heading = form.querySelector("legend, h1, h2, h3, h4, h5, h6");
-    const labelled = (form.getAttribute("aria-labelledby") ?? "").split(/\s+/).map((id) => window.__kikori.byId(form, id)?.textContent ?? "").join(" ");
+    const labelled = (form.getAttribute("aria-labelledby") ?? "").split(/\s+/).map((id) => kikori.wordsOf(kikori.byId(form, id))).join(" ");
     plans.push({
       selector: kikori.selector(form),
       // 名前の計算 (accname 1.2) の順に、aria-labelledby の参照先の文字を先に使い、なければ aria-label を使う。
       // 参照先がどれもないときと、空や空白だけの aria-label は、名前にならない。
-      name: clean(labelled.trim() || form.getAttribute("aria-label")?.trim() || heading?.textContent || form.getAttribute("name") || ""),
+      name: clean(labelled.trim() || form.getAttribute("aria-label")?.trim() || kikori.wordsOf(heading) || form.getAttribute("name") || ""),
       // shadow root の中のボタンの文字は、slot でホストから差し込まれることが多い。ボタン自身に文字がなければ、ホストの文字を使う。
       submitLabel: clean(
         submit instanceof HTMLInputElement
           ? submit.value || submit.alt
-          : submit.textContent?.trim() || submit.getAttribute("aria-label") || (submit.getRootNode() instanceof ShadowRoot ? (submit.getRootNode() as ShadowRoot).host.textContent : ""),
+          : kikori.wordsOf(submit).trim() || submit.getAttribute("aria-label") || (submit.getRootNode() instanceof ShadowRoot ? kikori.wordsOf((submit.getRootNode() as ShadowRoot).host) : ""),
       ),
       submitSelector: kikori.selector(submit),
       submitInShadow: submit.getRootNode() instanceof ShadowRoot,
       purposes: [...new Set(fields.map((el) => el.getAttribute("autocomplete") ?? "").filter((value) => value && value !== "off" && value !== "on"))].slice(0, 12),
       safeguards: Array.from(new Set([...form.querySelectorAll<HTMLElement>('input[type="checkbox"], button, a[href], [role="button"]'), ...owned<HTMLElement>('input[type="checkbox"], button')]))
-        .map((el) => clean(el instanceof HTMLInputElement ? (el.labels?.[0]?.textContent ?? el.getAttribute("aria-label")) : el.textContent || el.getAttribute("aria-label")))
+        .map((el) => clean(el instanceof HTMLInputElement ? (kikori.wordsOf(el.labels?.[0]) || el.getAttribute("aria-label")) : kikori.wordsOf(el) || el.getAttribute("aria-label")))
         .filter((text) => SAFEGUARD.test(text))
         .slice(0, 5),
-      fields: fields.slice(0, 30).map((el) => {
+      fieldsTotal: fields.length,
+      fields: fields.slice(0, maxFields).map((el) => {
         const type = el instanceof HTMLInputElement ? el.type : el.tagName.toLowerCase();
         // 数を入れる欄には、範囲の外の数を入れる。範囲は、max と min の属性から決める。属性がなければ、大きな数を入れる。
         // 範囲が文章でしか書かれていない欄は、その範囲を読み取らない。
@@ -566,7 +593,7 @@ function watchForm(selector: string): void {
       .filter(Boolean)
       .map((id) => window.__kikori.byId(el, id))
       .filter((target): target is HTMLElement => target !== null && kikori.isVisible(target))
-      .map((target) => target.textContent ?? "")
+      .map((target) => kikori.wordsOf(target))
       .join(" ")
       .replace(/\s+/g, " ")
       .trim();
@@ -704,14 +731,14 @@ function readForm({ selector, submitter }: { selector: string; submitter: string
     const linked = linkedIds(el)
       .map((id) => window.__kikori.byId(el, id))
       .filter((target): target is HTMLElement => target !== null && kikori.isVisible(target))
-      .map((target) => target.textContent ?? "")
+      .map((target) => kikori.wordsOf(target))
       .join(" ");
     const linkedNow = clean(linked);
     // フォーカスが移っただけで変わる見た目を、誤りの表示と取り違えない。
     const focused = el === active;
     return {
       selector: kikori.selector(el),
-      label: clean(input.labels?.[0]?.textContent || el.getAttribute("aria-label")?.trim() || el.getAttribute("placeholder") || el.getAttribute("name"), 80),
+      label: clean(kikori.wordsOf(input.labels?.[0]) || el.getAttribute("aria-label")?.trim() || el.getAttribute("placeholder") || el.getAttribute("name"), 80),
       type: el instanceof HTMLInputElement ? el.type : el.tagName.toLowerCase(),
       required: input.required === true || el.getAttribute("aria-required") === "true",
       // checkValidity() は invalid を送るので、validity を読む。

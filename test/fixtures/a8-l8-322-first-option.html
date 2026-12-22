@@ -1,0 +1,14 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>選ぶとページを移る欄</title>
+</head>
+<body>
+<header><a href="#">お店</a><nav aria-label="メイン"><a href="#">新着</a> <a href="#">セール</a></nav></header>
+<main>
+  <!-- 値が空の最初の選択肢に知らせを書いている。知らせの候補に数える。 -->
+  <p><label for="lang">言語</label> <select id="lang"  onchange="location.href = 'good.html?lang=' + this.value"><option value="">選ぶとすぐに移ります</option><option value="ja">日本語</option><option value="en">English</option></select></p>
+</main>
+</body>
+</html>

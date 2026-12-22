@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Sign-in code</title>
+<style>:focus { outline: 3px solid #04c; }</style></head>
+<body>
+<main>
+<h1>Sign-in code</h1>
+<p><label>First part <input id="part-1" autocomplete="one-time-code" inputmode="numeric"></label> <label>Second part <input id="part-2" inputmode="numeric"></label></p>
+<script>
+const first = document.getElementById("part-1"), second = document.getElementById("part-2");
+// After two digits, typing goes on in the second field. That field submits the code by itself.
+first.addEventListener("input", () => { if (first.value.length === 2) second.focus(); });
+second.addEventListener("input", () => { if (first.value.length === 2 && second.value.length === 2) location.href = "signed-in.html"; });
+</script>
+</main>
+</body>
+</html>

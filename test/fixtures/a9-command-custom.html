@@ -1,0 +1,14 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Shop</title></head>
+<body>
+<h1>Shop</h1>
+<button id="open" type="button" commandfor="panel" command="--toggle-menu">Menu</button>
+<button id="shut" type="button" commandfor="panel" command="hide-popover">Hide</button>
+<div id="panel" hidden><a href="#deals">Deals</a></div>
+<script>
+const panel = document.getElementById("panel");
+panel.addEventListener("command", () => { panel.hidden = !panel.hidden; });
+</script>
+</body>
+</html>

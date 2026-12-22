@@ -1,0 +1,14 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>A select that moves the page</title>
+</head>
+<body>
+<header><a href="#">Shop</a></header>
+<main>
+  <!-- The field's own label carries a short warning of three words. It counts as a candidate notice. -->
+  <p><label for="lang">Country reloads page</label> <select id="lang" onchange="location.href = 'good.html?lang=' + this.value"><option value="ja">Japan</option><option value="en">England</option></select></p>
+</main>
+</body>
+</html>

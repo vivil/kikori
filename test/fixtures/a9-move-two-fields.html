@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Shop</title>
+<style>:focus { outline: 3px solid #04c; }</style></head>
+<body>
+<main>
+<h1>Shop</h1>
+<p><label><input type="checkbox" id="one"> One</label></p>
+<p><label>Two <input id="two"></label></p>
+<script>
+document.getElementById("one").addEventListener("change", () => setTimeout(() => { location.href = "one.html"; }, 800), { once: true });
+document.getElementById("two").addEventListener("input", () => { location.href = "two.html"; });
+</script>
+</main>
+</body>
+</html>

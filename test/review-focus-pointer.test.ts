@@ -81,8 +81,9 @@ test("F54 と F59: 要確認が上限を埋めても、不適合は報告から�
   const roleless = f59(result);
   assert.deepEqual(roleless.filter((f) => f.severity === "fail").map((f) => f.selector), ["#fake-1", "#fake-2", "#fake-3"]);
   assert.equal(roleless.filter((f) => f.severity === "review").length, 20);
-  assert.ok(result.notes?.some((note) => note.includes("F54") && note.includes("25")), String(result.notes));
-  assert.ok(result.notes?.some((note) => note.includes("F59") && note.includes("25")), String(result.notes));
+  // 「25」を含むだけでは、ほかの数にも当たるので、補足の文言ごと確かめる。
+  assert.ok(result.notes?.some((note) => /^2\.1\.1 \(F54\): .*要確認は 25 件あり、文書の順に最初の 20 件だけ/.test(note)), String(result.notes));
+  assert.ok(result.notes?.some((note) => /^4\.1\.2 \(F59\): .*要確認は 25 件あり、文書の順に最初の 20 件だけ/.test(note)), String(result.notes));
 });
 
 test("3.2.1: タイトルの変化の要確認が上限を埋めても、フォーカスの移動の不適合は落とさず、切った数を補足する", async () => {
@@ -90,10 +91,10 @@ test("3.2.1: タイトルの変化の要確認が上限を埋めても、フォ�
   const jumps = of(result, "3.2.1");
   assert.ok(jumps.some((f) => f.severity === "fail" && f.selector === "#jumper" && f.details?.trigger === "focus-jump"), JSON.stringify(jumps.map((f) => [f.severity, f.selector])));
   assert.equal(jumps.filter((f) => f.details?.trigger === "focus-title").length, 20);
-  assert.ok(result.notes?.some((note) => note.includes("3.2.1") && note.includes("23")), String(result.notes));
+  assert.ok(result.notes?.some((note) => /^3\.2\.1: Tab で進んだときのタイトルの変化は 23 件あり、最初の 20 件だけ/.test(note)), String(result.notes));
   // tabindex が 1 以上の要素も、切った数を補足する。
   assert.equal(of(result, "2.4.3").filter((f) => f.message.includes("tabindex")).length, 20);
-  assert.ok(result.notes?.some((note) => note.includes("2.4.3") && note.includes("tabindex") && note.includes("23")), String(result.notes));
+  assert.ok(result.notes?.some((note) => /^2\.4\.3: tabindex に 1 以上の値を持つ要素は 23 件あり、最初の 20 件だけ/.test(note)), String(result.notes));
 });
 
 test("3.2.1: タイマーで開いたウィンドウは、フォーカスのせいにせず要確認にし、開いたウィンドウの URL を示す", async () => {

@@ -119,7 +119,8 @@ test("実験的な検査が調べない内容しかないページでは、補�
   // iframe の中に動画や音声があるかは分からないので、1.2.1 は未検査 (not_checked) のままにする。media を挙げる補足は付けない。
   assert.equal(row(result, "1.2.1").status, "not_checked");
   assert.equal(row(result, "1.2.1").note, undefined);
-  assert.ok(result.results.every((r) => (r.unexamined ?? []).every((u) => u.feature === "interaction-motion")));
+  // 1.4.8 の、どの検査も見ない条件 (色の選択、段落の間隔、200% の拡大) の補足は、実験的な検査によらず付く。
+  assert.ok(result.results.every((r) => (r.unexamined ?? []).every((u) => u.feature === "interaction-motion" || (u.feature === "presentation" && u.id === "1.4.8"))));
 
   // form-errors を有効にしても、3.3.1 の状態は同じになる。
   const tried = await withExperimental(["form-errors"], () => auditPage({ url: `${base}coverage-no-gaps.html`, level: "AAA" }));
@@ -138,8 +139,8 @@ test("実験的な検査を有効にすると、その検査を挙げる補足�
   const all = EXPERIMENTAL.filter((name) => name !== "site-scope");
   const result = await withExperimental([...all], () => auditPage({ url: `${base}coverage-gaps.html`, level: "AAA" }));
   assert.deepEqual(hinted(result), []);
-  // 残るのは、どの実験的な検査も見ない、iframe の中の自動再生 (1.4.2) の補足だけである。
-  assert.ok(result.results.every((r) => (r.unexamined ?? []).every((u) => u.feature === "presentation" && u.id === "1.4.2")), JSON.stringify(result.results.map((r) => r.unexamined ?? [])));
+  // 残るのは、どの実験的な検査も見ない、iframe の中の自動再生 (1.4.2) と、1.4.8 の色の選択などの補足だけである。
+  assert.ok(result.results.every((r) => (r.unexamined ?? []).every((u) => u.feature === "presentation" && (u.id === "1.4.2" || u.id === "1.4.8"))), JSON.stringify(result.results.map((r) => r.unexamined ?? [])));
 
   // 1 つだけ有効にしたときは、その検査の補足だけが消える。
   const flashes = await withExperimental(["flashes"], () => auditPage({ url: `${base}flash-script-ok.html`, level: "AAA" }));

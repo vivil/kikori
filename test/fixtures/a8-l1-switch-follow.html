@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Switches in a panel</title>
+<style>.on { background: #036; color: #fff; }</style>
+</head>
+<body>
+<main>
+  <h1>Settings</h1>
+  <button type="button" id="open" aria-expanded="false" aria-controls="panel">Show settings</button>
+  <div id="panel" hidden>
+    <!-- どちらのスイッチも、押すと見た目だけが変わり、aria-checked は変わらない。Follow はサーバー側の状態を変える名前。 -->
+    <p><span role="switch" tabindex="0" aria-checked="false" id="dark">Dark mode</span></p>
+    <p><span role="switch" tabindex="0" aria-checked="false" id="follow">Follow</span></p>
+  </div>
+</main>
+<script>
+  const open = document.getElementById("open");
+  open.addEventListener("click", () => {
+    const panel = document.getElementById("panel");
+    panel.hidden = !panel.hidden;
+    open.setAttribute("aria-expanded", String(!panel.hidden));
+  });
+  for (const id of ["dark", "follow"]) document.getElementById(id).addEventListener("click", (event) => event.currentTarget.classList.toggle("on"));
+</script>
+</body>
+</html>

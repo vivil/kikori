@@ -1,16 +1,17 @@
 import { tr } from "../../i18n.js";
+import { collectNotices, type FieldNotice } from "../notice.js";
 import { snap } from "../record.js";
 import type { Page } from "playwright";
 import { measureAllFlashes, SAFE_AREA_PX } from "../flashes.js";
 import { findInteractionMotion, type InteractionMotion } from "../interaction-motion.js";
-import { acceptMove, closeWebSockets, documentReplaced, freezeNetwork, holdNavigations, isNavigationError, openedWindows, SENSORS_KEY, withPage, type NavigationAttempt, type NavigationHold } from "../page.js";
+import { acceptMove, closeWebSockets, documentReplaced, freezeNetwork, holdNavigations, isNavigationError, openedWindows, SENSORS_KEY, waitForDelayedWork, withPage, type NavigationAttempt, type NavigationHold } from "../page.js";
 import { isExperimental } from "../settings.js";
 import { unexamined } from "../unexamined.js";
 import { getWebSettings } from "../settings.js";
 import { SC, summarize, type CheckResult, type Finding, type Unexamined } from "../../types.js";
 import type { ElementInfo } from "../helpers.js";
 import { collectListeners } from "../listeners.js";
-import { movedOnBlur, pageAttemptedMove } from "./focusMoves.js";
+import { attemptedMove, movedOnBlur, pageAttemptedMove } from "./focusMoves.js";
 import { decodePng } from "../pixels.js";
 
 export interface InteractionOptions {
@@ -85,6 +86,8 @@ interface DragTarget {
   events: string[];
   /** 押したまま動かしたときに、ポインタに付いて動いた要素。試していないときは null。 */
   moved: string | null;
+  /** document か window が dragstart を受け取っている。どの要素をドラッグするのかは分からない。 */
+  wholeDocument?: true;
 }
 
 /**
@@ -120,6 +123,8 @@ const HOVER_PATHS = ["edge", "horizontal", "vertical", "jump"] as const;
 /** 経路をたどるとき、1 回のポインタの移動で進む距離 (px)。これより広いすき間は、途中で必ず踏む。 */
 const HOVER_STEP_PX = 4;
 const MAX_INPUT_TARGETS = 10;
+/** 入力欄を 1 つずつ試す間に、タイマーで遅らせた仕事を待つ時間の合計の上限 (ミリ秒)。使い切ったら、残りの欄は試さない。 */
+const DELAYED_WORK_BUDGET_MS = 20_000;
 /** ジェスチャの候補として調べる、pointerdown を受け取る要素の数 */
 const MAX_GESTURE_CANDIDATES = 40;
 /** 新しいウィンドウで開くかを調べるリンクの数 */
@@ -258,7 +263,7 @@ export async function checkInteraction(options: InteractionOptions): Promise<Che
         selector: control.selector,
         message: certain
           ? `${measured}${tr("欄は空です。同じ行にも、そのすぐ上と下にも、3:1 以上の差がある表示がありません。ラベルにあたるものが見えず、境界だけが欄の位置を示しているので、枠線や背景の色を濃くしてください。", " The field is empty, and nothing in the same row or just above or below it differs by 3:1 or more. No label is visible there and the boundary alone shows where the field is, so darken the border or the background.")}`
-          : `${measured}${control.doubts.map(boundaryDoubt).join(tr("", " "))}${tr("境界のほかに欄を見分ける手がかりがなければ、枠線や背景の色を濃くしてください。", " If nothing but the boundary identifies the field, darken the border or the background.")}`,
+          : `${measured}${control.doubts.map(boundaryDoubt).join("")}${tr("境界のほかに欄を見分ける手がかりがなければ、枠線や背景の色を濃くしてください。", " If nothing but the boundary identifies the field, darken the border or the background.")}`,
         details: { ratio: Number(control.ratio.toFixed(2)), boundary: control.boundary, background: control.background, ...(certain ? {} : { doubts: control.doubts }) },
       });
     }
@@ -277,6 +282,7 @@ export async function checkInteraction(options: InteractionOptions): Promise<Che
         saturatedRed: flash.saturatedRed,
         ...(flash.reducedBy !== undefined ? { reducedBy: flash.reducedBy } : {}),
         ...(flash.wholeViewport ? { wholeViewport: true } : {}),
+        ...(flash.mixedChanges ? { mixedChanges: true } : {}),
       };
       findings.push({
         sc: SC.threeFlashes,
@@ -293,6 +299,12 @@ export async function checkInteraction(options: InteractionOptions): Promise<Che
                 tr(
                   `1 秒に ${flash.flashesPerSecond} 回の明滅が、${flash.areaPx} 平方ピクセルの範囲で起きています。要素が大きいので、画面のコマを縦横とも ${flash.reducedBy} 倍に縮めて測りました。縮めると細かい部分の明暗が平均されて精度が下がるため、不適合としては報告していません。面積と明るさの差を確認してください。`,
                   `An area of ${flash.areaPx} square pixels flashes ${flash.flashesPerSecond} times a second. The element is large, so its frames were measured reduced ${flash.reducedBy} times in each direction. Reducing averages out the light and dark of small details and lowers the precision, so this is not reported as a failure. Check the area and the difference in brightness.`,
+                )
+              : flash.verdict === "review" && flash.mixedChanges
+              ? // 刻んで撮る間に、アニメーションのほかの変化が混ざった。その回数は実際の時間での回数ではないので、数は示さず、不適合とも言い切らない。
+                tr(
+                  `色や透明度が ${Math.round(flash.cycleMs)} ミリ秒の周期で繰り返し変わります。測っている間に、スクリプトによる書き換えなど、アニメーションのほかの変化も起きていたため、明滅の回数を確かめられませんでした。1 秒に 3 回を超える閃光にあたらないか確認してください。`,
+                  `Color or opacity changes repeatedly every ${Math.round(flash.cycleMs)} ms. Something other than the animation, such as a script, also changed the area while it was measured, so the number of flashes could not be confirmed. Check that it does not flash more than three times a second.`,
                 )
               : flash.verdict === "review" && flash.wholeViewport
               ? // 影や outline、擬似要素のように要素の枠の外に描く明滅は、表示領域の全体を撮って測る。ほかの部分の変化も写りうるので、不適合とは言い切らない。
@@ -512,10 +524,13 @@ export async function checkInteraction(options: InteractionOptions): Promise<Che
           details: { events: types },
         });
       }
-      const draggable = new Map([...group(["dragstart"])]);
+      // document と window の dragstart は、どの要素のドラッグかを決めない。セレクタにならないので、文書全体の要確認にまとめる。
+      const draggable = new Map([...group(["dragstart"])].filter(([selector]) => selector !== "document" && selector !== "window"));
+      const wholeDocument = direct.some((l) => l.type === "dragstart" && (l.selector === "document" || l.selector === "window"));
       for (const selector of report.draggable) if (!draggable.has(selector)) draggable.set(selector, ["draggable"]);
       // 報告の上限は、押したまま動かして見つけた要素と合わせて、あとで切る。
       for (const [selector, types] of draggable) dragTargets.push({ selector, events: types, moved: null });
+      if (wholeDocument) dragTargets.push({ selector: "html", events: ["dragstart"], moved: null, wholeDocument: true });
       // 押したときの処理を持つ要素は、あとで実際に押したまま動かして、ポインタに付いて動くかを確かめる。
       for (const [selector, types] of group(["mousedown", "pointerdown"])) {
         if (selector !== "document" && selector !== "window" && !draggable.has(selector)) dragCandidates.set(selector, types);
@@ -725,7 +740,7 @@ export async function checkInteraction(options: InteractionOptions): Promise<Che
       // role で作った部品は値を変えて試していないので、該当しないとは言わず、確かめていないままにする。
       if (report.customControls === 0 && report.shadowControls === 0 && !formsUnseen) inapplicable.push("3.2.2");
     } else {
-      const probed = await tryOut("入力欄", "form fields", () => probeInputs(page, hold, () => popups));
+      const probed = await tryOut("入力欄", "form fields", () => probeInputs(page, hold, () => popups, closedRoots !== false));
       if (probed) {
         findings.push(...probed.findings);
         notes.push(...probed.notes);
@@ -1007,7 +1022,7 @@ const KEY_EVENTS = new Set(["keydown", "keypress", "keyup", "input"]);
 export async function probeCharacterKeys(page: Page, navigations: NavigationAttempt[], keys: readonly string[] = PROBE_KEYS, watch?: { dom: boolean; shiftAlone?: boolean }): Promise<string[]> {
   // キーの処理の中で始まった移動だけを、キーへの反応に数える。タイマーで始まった移動が、押した直後にたまたま重なることがあるため。
   // 要求の段階で止めた移動は、何の処理が始めたのかが分からないので、これまでどおり数える。
-  const moves = (): number => navigations.filter((each) => each.held === "request" || (each.trigger !== null && KEY_EVENTS.has(each.trigger))).length;
+  const byKey = (each: NavigationAttempt): boolean => each.held === "request" || (each.trigger !== null && KEY_EVENTS.has(each.trigger));
   // タイマーなどで勝手に書き換わるページでは、DOM の変化をキーの影響と区別できない。
   const idle = await page.evaluate(async () => {
     (document.activeElement as HTMLElement | null)?.blur();
@@ -1041,8 +1056,22 @@ export async function probeCharacterKeys(page: Page, navigations: NavigationAtte
     });
 
   const reacted: string[] = [];
+  // 試したキーと、報告に使う名前。Shift と英字のキーは、打たれる大文字で報告する。
+  const label = (key: string): string => key.replace(/^Shift\+Key/, "");
+  const started = navigations.length;
   try {
-    let before = `${await snapshot()}|${moves()}`;
+    let before = await snapshot();
+    let from = navigations.length;
+    /** 画面が変わったか、このキーを受けた処理が移動を始めたか。前に押したキーの処理が遅らせた移動は、このキーに数えない。 */
+    const changed = async (name: string): Promise<boolean> =>
+      (await snapshot()) !== before || navigations.slice(from).some((each) => byKey(each) && (each.key === null || each.key === name));
+    const settle = async (): Promise<void> => {
+      // 開いたダイアログなどを閉じ、次のキーを同じ条件で試す。
+      await page.keyboard.press("Escape");
+      await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+      await page.waitForTimeout(25);
+      before = await snapshot();
+    };
     /** Shift だけを押して確かめたか */
     let shiftTried = false;
     for (const key of keys) {
@@ -1050,31 +1079,30 @@ export async function probeCharacterKeys(page: Page, navigations: NavigationAtte
         // Shift+英字は、先に Shift だけの keydown を送る。Shift だけに反応するページ (キーの案内を出すなど) では、
         // どの大文字でも画面が変わり、26 個のショートカットに見えてしまう。先に Shift だけを押し、反応するなら大文字は試さない。
         shiftTried = true;
+        from = navigations.length;
         await page.keyboard.press("Shift");
         await page.waitForTimeout(25);
-        const afterShift = `${await snapshot()}|${moves()}`;
-        if (afterShift !== before) {
+        if (await changed("Shift")) {
           if (watch) watch.shiftAlone = true;
-          await page.keyboard.press("Escape");
-          await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
-          await page.waitForTimeout(25);
-          before = `${await snapshot()}|${moves()}`;
+          await settle();
         }
       }
       if (key.startsWith("Shift+") && watch?.shiftAlone) continue;
+      from = navigations.length;
       await page.keyboard.press(key);
       await page.waitForTimeout(25);
-      const after = `${await snapshot()}|${moves()}`;
-      if (after !== before) {
-        // Shift と英字のキーは、打たれる大文字で報告する。
-        reacted.push(key.replace(/^Shift\+Key/, ""));
-        // 開いたダイアログなどを閉じ、次のキーを同じ条件で試す。
-        await page.keyboard.press("Escape");
-        await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
-        await page.waitForTimeout(25);
-        before = `${await snapshot()}|${moves()}`;
+      if (await changed(label(key))) {
+        reacted.push(label(key));
+        await settle();
       }
     }
+    // 処理がタイマーで遅らせた移動は、次のキーを押したあとで始まる。最後のキーのあとも待ち、移動を始めたキーを、押したキーの名前で数える。
+    await waitForDelayedWork(page);
+    const names = keys.map(label);
+    for (const each of navigations.slice(started)) {
+      if (byKey(each) && each.key !== null && names.includes(each.key) && !reacted.includes(each.key)) reacted.push(each.key);
+    }
+    reacted.sort((a, b) => names.indexOf(a) - names.indexOf(b));
   } finally {
     // 試し終えたら、DOM の変化を数える仕掛けを外す。残すと、このあとの検査の間も、ページの変化を数え続ける。
     // ページが移ったあとは、外す相手がないので、失敗しても構わない。
@@ -1882,6 +1910,18 @@ async function draggingFindings(page: Page, targets: DragTarget[]): Promise<Find
     .catch((): DragAlternative[][] => targets.map(() => []));
   return targets.map((target, index): Finding => {
     const types = target.events;
+    if (target.wholeDocument) {
+      return {
+        sc: SC.dragging,
+        severity: "review",
+        selector: target.selector,
+        message: tr(
+          "文書全体 (document か window) が dragstart のイベントを受け取っています。どの要素をドラッグで操作するのかは、分かりませんでした。ドラッグで操作する機能があれば、ドラッグせずに、1 回のクリックやタップでも同じ操作ができるか確認してください。ドラッグが不可欠な操作は、例外です。",
+          "The whole document (document or window) listens for dragstart. Which elements are operated by dragging could not be found. If a function is operated by dragging, check that the same thing can be done without dragging, with a single click or tap. Dragging that is essential is an exception.",
+        ),
+        details: { events: types, wholeDocument: true },
+      };
+    }
     const found: DragAlternative[] = alternatives[index] ?? [];
     const names = found.map((a) => a.selector);
     const what =
@@ -1972,8 +2012,10 @@ interface InputTarget {
   mark: string;
   /** 文字の欄に入れる値 */
   value: string;
-  /** aria-describedby などで欄に結び付いた説明 */
-  described: string;
+  /** 欄を見分ける手がかり (種類、id、name、ラベル)。描き直された欄や、開き直したページの欄が、同じ欄かを確かめる。 */
+  key: string;
+  /** 値を変えると何が起きるかを事前に知らせる文章の候補 (達成方法 G13) */
+  notice: FieldNotice;
 }
 
 /** 値を変える前と後で比べる、ページの様子 */
@@ -2117,24 +2159,17 @@ function restoreFieldStates(): boolean {
   return changed.length > 0;
 }
 
-async function probeInputs(page: Page, hold: NavigationHold, popupCount: () => number): Promise<{ findings: Finding[]; notes: string[]; complete: boolean }> {
+/**
+ * closedShadow: 閉じた shadow root の中に、たどれない文章があるかもしれない。知らせの候補が 1 つもないときに、不適合ではなく要確認にする。
+ */
+async function probeInputs(page: Page, hold: NavigationHold, popupCount: () => number, closedShadow: boolean): Promise<{ findings: Finding[]; notes: string[]; complete: boolean }> {
   const navigations: NavigationAttempt[] = hold.attempts;
   const findings: Finding[] = [];
   const notes: string[] = [];
-  const mark = (): Promise<{ targets: InputTarget[]; cut: number; untried: number }> =>
+  type Marked = Omit<InputTarget, "notice">;
+  const mark = (): Promise<{ marked: Marked[]; cut: number; untried: number }> =>
     page.evaluate((max) => {
       const kikori = window.__kikori;
-      const clean = (text: string | null | undefined): string => (text ?? "").replace(/\s+/g, " ").trim();
-      /** aria-describedby と aria-description で欄に結び付いた説明。ラジオボタンなどは、まとめる fieldset や radiogroup の説明も含める。 */
-      const described = (el: Element): string => {
-        const owners = [el, el.closest("fieldset, [role='radiogroup'], [role='group']")].filter((each): each is Element => each !== null);
-        const texts: string[] = [];
-        for (const owner of owners) {
-          for (const id of (owner.getAttribute("aria-describedby") ?? "").split(/\s+/).filter(Boolean)) texts.push(clean(document.getElementById(id)?.textContent));
-          texts.push(clean(owner.getAttribute("aria-description")));
-        }
-        return texts.filter(Boolean).join(" ");
-      };
       /**
        * 文字の欄に入れる値。欄の種類、inputmode、autocomplete、maxlength、pattern から、欄が受け付けそうな値を決める。
        * 受け付ける値でなければ、値が決まったときに動く処理 (最後の桁で送信するなど) が動かない。
@@ -2155,16 +2190,16 @@ async function probeInputs(page: Page, hold: NavigationHold, popupCount: () => n
       };
       /** 上限を超えたので、試さない欄の数 */
       let cut = 0;
-      const pick = (selector: string, kind: string): InputTarget[] => {
+      const pick = (selector: string, kind: string): Marked[] => {
         const usable = Array.from(document.querySelectorAll<HTMLInputElement>(selector)).filter((el) => !el.disabled && (kikori.isVisible(el) || (el.labels?.length ?? 0) > 0));
         cut += Math.max(0, usable.length - max);
         return usable.slice(0, max).map((el, i) => {
           const mark = `${kind}-${i}`;
           el.setAttribute("data-kikori-probe", mark);
-          return { kind, info: kikori.describe(el), mark, value: kind === "text" ? fit(el) : "", described: described(el) };
+          return { kind, info: kikori.describe(el), mark, value: kind === "text" ? fit(el) : "", key: kikori.fieldKey(el) };
         });
       };
-      const targets = [
+      const marked = [
         ...pick("select", "select"),
         ...pick("input[type='checkbox'], input[type='radio']", "toggle"),
         ...pick("input:not([type]), input[type='text'], input[type='search'], input[type='email'], input[type='tel'], input[type='url'], input[type='number'], input[type='password'], textarea", "text"),
@@ -2178,9 +2213,17 @@ async function probeInputs(page: Page, hold: NavigationHold, popupCount: () => n
       const untried = Array.from(document.querySelectorAll(CUSTOM)).filter(
         (el) => !el.matches("input, select, textarea, [aria-disabled='true']") && el.parentElement?.closest("[contenteditable='true'], [contenteditable='']") == null && kikori.isVisible(el),
       ).length;
-      return { targets, cut, untried };
+      return { marked, cut, untried };
     }, MAX_INPUT_TARGETS);
-  const { targets, cut, untried } = await mark();
+  const notices = (marks: string[]): Promise<FieldNotice[]> => page.evaluate(collectNotices, { marks, closedShadow });
+  const { marked, cut, untried } = await mark();
+  const found = await notices(marked.map((each) => each.mark));
+  const targets = marked.map((each, i): InputTarget => ({ ...each, notice: found[i]! }));
+  /** 知らせの候補がまだない欄だけ、いまのページで集め直す。フォーカスを受けてから現れる説明があるため。 */
+  const noNotice = (notice: FieldNotice): boolean => !notice.described && notice.nearby === "" && !notice.unread;
+  const lookAgain = async (target: InputTarget): Promise<void> => {
+    if (noNotice(target.notice)) target.notice = (await notices([target.mark]))[0]!;
+  };
   // 新しいウィンドウを開いたときに処理していたイベントを記録する。欄の処理の中で開いたのかを見分けるため。
   await page.evaluate(watchWindowOpen);
   /** 上限で試さなかった欄や、値を変えて試さない部品が残るときは、確かめたことにしない。 */
@@ -2205,13 +2248,33 @@ async function probeInputs(page: Page, hold: NavigationHold, popupCount: () => n
   let documents = 0;
   page.on("domcontentloaded", () => documents++);
   /**
+   * 印の付いた要素がない欄を、同じ場所から探して印を付け直す。欄を描き直すページと、開き直したページで使う。
+   * 別の欄が同じ場所に来ていることもあるので、手がかりが同じ欄にだけ付ける。印の付いた要素がある欄の印を返す。
+   * 手がかりのない欄と、同じ手がかりの欄がほかにもあるときは、どれがもとの欄か分からないので付けない。
+   */
+  const remark = (wanted: InputTarget[]): Promise<string[]> =>
+    page.evaluate(
+      (list) =>
+        list
+          .filter(({ mark, selector, key }) => {
+            if (document.querySelector(`[data-kikori-probe="${mark}"]`)) return true;
+            const again = document.querySelector(selector);
+            if (!again?.matches("input, select, textarea") || again.hasAttribute("data-kikori-probe") || window.__kikori.fieldKey(again) !== key) return false;
+            if (key === "" || Array.from(document.querySelectorAll("input, select, textarea")).some((el) => el !== again && window.__kikori.fieldKey(el) === key)) return false;
+            again.setAttribute("data-kikori-probe", mark);
+            return true;
+          })
+          .map((each) => each.mark),
+      wanted.map(({ mark, key, info }) => ({ mark, key, selector: info.selector })),
+    );
+  /**
    * ページが別の文書へ移っていたら、元のページを開き直して印を付け直す。止められなかった移動で使う。
    * 開き直せなかったときは false を返す。
    */
   const recover = async (): Promise<boolean> => {
     if (!(await hold.reopen())) return false;
     try {
-      await mark();
+      await remark(targets);
       await page.evaluate(watchWindowOpen);
       // 開き直したページが読み込みの間にウィンドウを開くと、その知らせは遅れて届く。次の欄の結果に混ざらないよう待つ。
       await page.waitForTimeout(300);
@@ -2226,7 +2289,37 @@ async function probeInputs(page: Page, hold: NavigationHold, popupCount: () => n
     opened: popupCount() > popupBefore,
     left: documents > documentsBefore,
   });
-  for (const target of targets) {
+  /** フォーカスを移しただけで状況が変わり、値を変えずに終えた欄の数 */
+  let focusStopped = 0;
+  /** 欄の処理がタイマーで遅らせた仕事を待った時間の合計 */
+  let waited = 0;
+  const settle = async (): Promise<void> => {
+    const began = Date.now();
+    await waitForDelayedWork(page);
+    waited += Date.now() - began;
+  };
+  /** ほかの欄を試したときや、フォーカスを受けたときになくなり、試せなかった欄の数 */
+  let gone = 0;
+  for (const [index, target] of targets.entries()) {
+    // 入力のたびに 1 秒後の自動保存を予約するフォームでは、欄の数だけ待つことになる。
+    // 待たずに続けると、遅れて起きたことが次の欄のせいに見えるので、上限を過ぎたら残りは試さない。
+    if (waited >= DELAYED_WORK_BUDGET_MS) {
+      const rest = targets.length - index;
+      complete = false;
+      notes.push(
+        tr(
+          `入力欄の処理がタイマーで遅らせた仕事を待つ時間が、合わせて ${DELAYED_WORK_BUDGET_MS / 1000} 秒を超えたので、残りの ${rest} 個の入力欄は、値を変えて試していません。そのため、3.2.2 は確かめたことにしていません。`,
+          `Waiting for work that the handlers of the fields delayed with timers took more than ${DELAYED_WORK_BUDGET_MS / 1000} seconds in all, so the value of the other ${rest} field(s) was not changed and tried. So 3.2.2 is not counted as checked.`,
+        ),
+      );
+      break;
+    }
+    // 前の欄を試したときになくなった欄は、試せない。ページを開き直すと、ほかの検査が見るページの様子も変わるので、開き直さない。
+    if ((await remark([target]).catch(() => [target.mark])).length === 0) {
+      complete = false;
+      gone++;
+      continue;
+    }
     // 欄の状態を覚えておき、試したあとで元に戻す。前の欄に入れた値が、次の欄を試すときに残らないようにする。
     await page.evaluate(saveFieldStates).catch(() => undefined);
     await page.evaluate(takeOpenedWindows).catch(() => []);
@@ -2234,7 +2327,7 @@ async function probeInputs(page: Page, hold: NavigationHold, popupCount: () => n
     const popupBefore = popupCount();
     const documentsBefore = documents;
     const urlBefore = page.url();
-    const scene = await sceneOf(page, target.mark).catch(() => null);
+    let scene = await sceneOf(page, target.mark).catch(() => null);
     let destroyed = false;
     let acted = false;
     let focusMoved = { navigated: false, opened: false, left: false };
@@ -2244,8 +2337,44 @@ async function probeInputs(page: Page, hold: NavigationHold, popupCount: () => n
     let openedOnFocus: OpenedWindow[] = [];
     const any = (change: { navigated: boolean; opened: boolean; left: boolean }): boolean => change.navigated || change.opened || change.left;
     try {
+      // 文字の欄は、フォーカスを移してから打つ。ほかの欄も、知らせの候補がまだなければ、フォーカスを受けて現れる説明がないかを先に見る。
+      const focusFirst = target.kind === "text" || noNotice(target.notice);
+      if (focusFirst) {
+        acted = await page.evaluate((mark) => {
+          const el = document.querySelector<HTMLElement>(`[data-kikori-probe="${mark}"]`);
+          el?.focus();
+          return el !== null;
+        }, target.mark);
+        // フォーカスを移しただけで状況が変わるなら、値を変える前に分かる。
+        await settle();
+        await page.waitForTimeout(150);
+        focusMoved = moved(navBefore, popupBefore, documentsBefore);
+        urlOnFocus = page.url();
+        openedOnFocus = await page.evaluate(takeOpenedWindows).catch(() => []);
+        if (!any(focusMoved)) {
+          // フォーカスを受けた処理が、欄を描き直すか、別の欄に差し替えることがある。文字の欄は、フォーカスのある欄があれば、そこへ打って試せる。
+          const found = (await remark([target])).length > 0;
+          const replaced = (): boolean => {
+            const active = document.activeElement;
+            if (!active?.matches("input:not([data-kikori-probe]), textarea:not([data-kikori-probe])")) return false;
+            (window as unknown as { __kikoriStandIn?: Element }).__kikoriStandIn = active;
+            return true;
+          };
+          if (!found && !(target.kind === "text" && (await page.evaluate(replaced)))) {
+            complete = false;
+            gone++;
+            continue;
+          }
+          await lookAgain(target);
+          // フォーカスを移しただけで題名などが変わるページがある。値を変えた結果と混ざらないよう、ここからの変化を見る。
+          scene = await sceneOf(page, target.mark).catch(() => null);
+        }
+      }
+      if (any(focusMoved) || (focusFirst && !acted)) {
+        // 値は変えない。フォーカスで状況が変わったあとでは、値を変えた結果と区別できない。欄がなくなっていれば、打つ先もない。
+      } else if (target.kind === "text") await page.keyboard.type(target.value);
       // Playwright の操作は、始まったページ移動の完了を待つ。移動は止めているので、待たずに済むようページ内で値を変える。
-      acted = await page.evaluate(
+      else acted = await page.evaluate(
         ({ mark, kind }) => {
           const el = document.querySelector<HTMLInputElement | HTMLSelectElement>(`[data-kikori-probe="${mark}"]`);
           if (!el) return false;
@@ -2287,28 +2416,21 @@ async function probeInputs(page: Page, hold: NavigationHold, popupCount: () => n
             Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(input, next);
             input.dispatchEvent(new Event("input", { bubbles: true }));
             input.dispatchEvent(new Event("change", { bubbles: true }));
-          } else {
-            el.focus();
           }
           return true;
         },
         { mark: target.mark, kind: target.kind },
       );
-      if (acted && target.kind === "text") {
-        // フォーカスを移しただけで状況が変わるなら、値を変える前に分かる。
-        await page.waitForTimeout(150);
-        focusMoved = moved(navBefore, popupBefore, documentsBefore);
-        urlOnFocus = page.url();
-        openedOnFocus = await page.evaluate(takeOpenedWindows).catch(() => []);
-        if (!any(focusMoved)) {
-          await page.keyboard.type(target.value);
-          // 多くの入力欄は、フォーカスが外れた時点で change イベントを出す。
-          // 入力の処理がフォーカスを別の要素へ移していたら、その移動を残すため、外さない。
-          await page.evaluate((mark) => {
-            const active = document.activeElement as HTMLElement | null;
-            if (active?.getAttribute("data-kikori-probe") === mark) active.blur();
-          }, target.mark);
-        }
+      if (focusFirst && !any(focusMoved)) {
+        // 多くの入力欄は、フォーカスが外れた時点で change イベントを出す。
+        // 入力の処理がフォーカスを別の要素へ移していたら、その移動を残すため、外さない。
+        await page.evaluate((mark) => {
+          const active = document.activeElement as HTMLElement | null;
+          const holder = window as unknown as { __kikoriStandIn?: Element };
+          const standIn = holder.__kikoriStandIn;
+          delete holder.__kikoriStandIn;
+          if (active && (active.getAttribute("data-kikori-probe") === mark || active === standIn)) active.blur();
+        }, target.mark);
       }
     } catch (error) {
       if (!isNavigationError(error)) throw error;
@@ -2316,64 +2438,47 @@ async function probeInputs(page: Page, hold: NavigationHold, popupCount: () => n
       acted = true;
     }
     if (!acted) continue;
+    // 処理が 1 秒以内のタイマーで遅らせた移動も、この欄の結果として読む。待たずに進むと、次に試す欄のせいに見える。
+    await settle();
     await page.waitForTimeout(150).catch(() => undefined);
+    // フォーカスを移しただけで状況が変わった欄は、値を変えていない。3.2.2 は、この欄では試していない。
+    if (any(focusMoved)) {
+      complete = false;
+      focusStopped++;
+    }
 
     const after = moved(navBefore, popupBefore, documentsBefore);
     const left = after.left || destroyed;
     // 移動の原因は、移動を始めた処理が受けていたイベントで決める。時間が近いだけでは、たまたま重なったタイマーの移動と区別できない。
+    // イベントを受けたのがこの欄だったものだけを、この欄の指摘にする。
     const attempts = navigations.slice(navBefore);
-    const onFocus = attempts.find((each) => each.trigger === "focus");
-    const onBlur = attempts.find((each) => each.trigger === "blur");
-    const onValue = attempts.find((each) => each.trigger !== null && VALUE_EVENTS.has(each.trigger));
+    const own = attempts.filter((each) => each.mark === target.mark);
+    const onFocus = own.find((each) => each.trigger === "focus");
+    const onBlur = own.find((each) => each.trigger === "blur");
+    const byValue = (each: NavigationAttempt): boolean => each.trigger !== null && VALUE_EVENTS.has(each.trigger);
+    // 桁ごとに分けた欄のように、入力の途中で次の欄へフォーカスを移す作りでは、残りの文字は次の欄に入る。そこで始まった移動は、入った先の欄の指摘にする。
+    // 透明な別の欄に入力させる作りや、打つたびに欄を描き直す作りでは、イベントを受けた欄に印がない。本物の入力を受けた欄なら、いま打っている文字が入った欄なので、試している欄の指摘にする。
+    const onValue =
+      own.find(byValue) ??
+      attempts.find((each) => byValue(each) && targets.some((other) => other.mark === each.mark)) ??
+      attempts.find((each) => target.kind === "text" && byValue(each) && each.mark === null && each.typed);
+    const changed = (onValue && targets.find((other) => other.mark === onValue.mark)) ?? target;
     // 新しいウィンドウの原因も、開いたときに処理していたイベントで決める。開いた時刻が操作に近いだけでは、タイマーで開いたものと区別できない。
     const openedLater = after.opened && !focusMoved.opened ? await page.evaluate(takeOpenedWindows).catch(() => []) : [];
     const ownWindow = (opened: OpenedWindow[], types: Set<string>): boolean => opened.some((each) => each.mark === target.mark && each.type !== null && types.has(each.type));
     const windowOnFocus = focusMoved.opened && ownWindow(openedOnFocus, FOCUS_EVENTS);
     if (windowOnFocus || onFocus) {
       const movedTo = onFocus?.url ?? page.url();
-      findings.push({
-        sc: SC.onFocus,
-        severity: "fail",
-        selector: target.info.selector,
-        message: tr(
-          `入力欄にフォーカスを移しただけで、${windowOnFocus ? "新しいウィンドウが開きました" : `ページが ${movedTo} へ移動しようとしました`}。フォーカスだけでは状況を変えず、利用者の操作を待ってください。`,
-          `Merely moving focus to the field ${windowOnFocus ? "opened a new window" : `tried to move the page to ${movedTo}`}. Focus alone must not change the context; wait for the user to act.`,
-        ),
-        details: { text: target.info.text, trigger: "focus" },
-      });
+      findings.push(movedOnFieldFocus(target.info, windowOnFocus ? null : attemptedMove(movedTo, urlBefore)));
     }
     // フォーカスを外した処理が始めた移動。値を変えた処理 (change) が始めた移動とは、別に分かる。
     if (onBlur) findings.push(...movedOnBlur(target.info, onBlur.url, urlBefore));
     const openedOnValue = after.opened && !focusMoved.opened && ownWindow(openedLater, VALUE_EVENTS);
-    if (onValue || openedOnValue) {
-      const whatJa = openedOnValue ? "新しいウィンドウが開きました" : `ページが ${onValue!.url} へ移動しようとしました`;
-      const whatEn = openedOnValue ? "opened a new window" : `tried to move the page to ${onValue!.url}`;
-      // 欄に説明が結び付いていれば、変化を事前に知らせているかもしれない (達成方法 G13)。説明の中身は機械では確かめられないので、要確認にする。
-      findings.push(
-        target.described
-          ? {
-              sc: SC.onInput,
-              severity: "review",
-              selector: target.info.selector,
-              message: tr(
-                `値を変えただけで、${whatJa}。この欄には「${target.described}」という説明が結び付いています。この説明が、値を変えると何が起きるかを事前に知らせていれば、適合します。知らせていなければ、送信ボタンを押したときに実行してください。`,
-                `Merely changing the value ${whatEn}. The field has this description tied to it: "${target.described}". If it tells users beforehand what changing the value does, this conforms. If not, run this when a submit button is pressed.`,
-              ),
-              details: { text: target.info.text, description: target.described, ...(onValue ? { movedTo: onValue } : {}) },
-            }
-          : // 事前の知らせは、欄に結び付いていなくてもよい。欄の前に置いた文章でも、G13 と 3.2.2 の解説は認めている。
-            // 結び付いた説明が見つからなくても、近くの文章で知らせているかは機械では確かめられないので、要確認にする。
-            {
-              sc: SC.onInput,
-              severity: "review",
-              selector: target.info.selector,
-              message: tr(
-                `値を変えただけで、${whatJa}。この欄に結び付いた説明 (aria-describedby など) には、変化を事前に知らせる文章が見つかりませんでした。欄の前の文章などで、値を変えると何が起きるかを事前に知らせていれば、適合します (達成方法 G13)。欄の近くの文章を確認してください。知らせていなければ、送信ボタンを押したときに実行するか、変化が起きることを事前に知らせてください。`,
-                `Merely changing the value ${whatEn}. kikori found no advance notice tied to the field (such as aria-describedby). If text before the field, or elsewhere near it, tells users beforehand what changing the value does, this conforms (technique G13). Check the text near the field. If there is no such notice, run this when a submit button is pressed, or tell users beforehand that the change will happen.`,
-              ),
-              details: { text: target.info.text, ...(onValue ? { movedTo: onValue } : {}) },
-            },
-      );
+    // 前の欄に打った文字が入った先の欄として、すでに報告していれば、同じ欄をもう一度は挙げない。
+    const repeated = findings.some((each) => each.sc.id === SC.onInput.id && each.selector === changed.info.selector && each.details?.["trigger"] !== "unknown");
+    if ((onValue || openedOnValue) && !repeated) {
+      if (changed !== target) await lookAgain(changed).catch(() => undefined);
+      findings.push(movedOnValue(changed, openedOnValue ? null : onValue!, urlBefore));
     }
     const explained = windowOnFocus || onFocus !== undefined || onBlur !== undefined || onValue !== undefined || openedOnValue;
     if (!explained && (attempts.length > 0 || left || after.opened)) {
@@ -2392,8 +2497,6 @@ async function probeInputs(page: Page, hold: NavigationHold, popupCount: () => n
         ),
         details: { text: target.info.text, trigger: "unknown", ...(last || left ? { movedTo: last?.url ?? page.url() } : { opened: true }) },
       });
-      // フォーカスの段階で止まったので、値は変えていない。
-      if (duringFocus) complete = false;
     } else if (!explained && urlOnFocus.split("#")[0] !== urlBefore.split("#")[0]) {
       // 文書は替わらずに、URL だけが変わった (history.pushState など)。値は、まだ変えていなかった。
       findings.push({
@@ -2427,10 +2530,10 @@ async function probeInputs(page: Page, hold: NavigationHold, popupCount: () => n
           severity: "review",
           selector: target.info.selector,
           message: tr(
-            `値を変えたあと、ページは移動しないまま、${change.ja}。画面の内容が入れ替わったなら、状況の変化にあたります。送信ボタンを押したときに実行するか、変化が起きることを事前に知らせてください。${target.described ? `この欄には「${target.described}」という説明が結び付いています。` : ""}`,
-            `After the value was changed, the page stayed at the same address, but ${change.en}. If the content of the page was replaced, that is a change of context. Run this when a submit button is pressed, or tell users beforehand that the change will happen.${target.described ? ` The field has this description tied to it: "${target.described}".` : ""}`,
+            `値を変えたあと、ページは移動しないまま、${change.ja}。画面の内容が入れ替わったなら、状況の変化にあたります。送信ボタンを押したときに実行するか、変化が起きることを事前に知らせてください。${target.notice.described ? `この欄には「${target.notice.described}」という説明が結び付いています。` : ""}`,
+            `After the value was changed, the page stayed at the same address, but ${change.en}. If the content of the page was replaced, that is a change of context. Run this when a submit button is pressed, or tell users beforehand that the change will happen.${target.notice.described ? ` The field has this description tied to it: "${target.notice.described}".` : ""}`,
           ),
-          details: { text: target.info.text, ...change.details, ...(target.described ? { description: target.described } : {}) },
+          details: { text: target.info.text, ...change.details, ...(target.notice.described ? { description: target.notice.described } : {}) },
         });
       }
     }
@@ -2439,6 +2542,7 @@ async function probeInputs(page: Page, hold: NavigationHold, popupCount: () => n
     if (!left && !replaced) {
       const documentsBeforeRestore = documents;
       if (await page.evaluate(restoreFieldStates).catch(() => false)) {
+        await settle();
         await page.waitForTimeout(150).catch(() => undefined);
         restoredAway = documents > documentsBeforeRestore || (await documentReplaced(page).catch(() => true));
       }
@@ -2457,7 +2561,112 @@ async function probeInputs(page: Page, hold: NavigationHold, popupCount: () => n
       }
     }
   }
+  if (focusStopped > 0) {
+    notes.push(
+      tr(
+        `${focusStopped} 個の入力欄は、フォーカスを移した直後に、ページの移動か新しいウィンドウが起きたので、値を変えて試していません。そのため、3.2.2 は確かめたことにしていません。`,
+        `Right after focus moved to ${focusStopped} field(s), the page moved or a new window opened, so their value was not changed and tried. So 3.2.2 is not counted as checked.`,
+      ),
+    );
+  }
+  if (gone > 0) {
+    notes.push(
+      tr(
+        `${gone} 個の入力欄は、ほかの欄を試したあとか、フォーカスを受けたあとに、ページから見つからなくなったので、値を変えて試していません。そのため、3.2.2 は確かめたことにしていません。`,
+        `${gone} field(s) could no longer be found on the page after another field was tried or after they received focus, so their value was not changed and tried. So 3.2.2 is not counted as checked.`,
+      ),
+    );
+  }
   return { findings, notes, complete };
+}
+
+/** 入力欄にフォーカスを移しただけで状況が変わったことの指摘。move は、始まった移動を書いた文。null なら、新しいウィンドウが開いた。 */
+function movedOnFieldFocus(info: ElementInfo, move: string | null): Finding {
+  return {
+    sc: SC.onFocus,
+    severity: "fail",
+    selector: info.selector,
+    message: tr(
+      `入力欄にフォーカスを移しただけで、${move ?? "新しいウィンドウが開きました"}。フォーカスだけでは状況を変えず、利用者の操作を待ってください。`,
+      `Merely moving focus to the field ${move ?? "opened a new window"}. Focus alone must not change the context; wait for the user to act.`,
+    ),
+    details: { text: info.text, trigger: "focus" },
+  };
+}
+
+/**
+ * 欄の値を変えただけで状況が変わったことの指摘。move は、始まった移動。null なら、新しいウィンドウが開いた。
+ */
+function movedOnValue(changed: InputTarget, move: NavigationAttempt | null, urlBefore: string): Finding {
+  const movedTo = move ? { movedTo: { url: move.url, method: move.method, trigger: move.trigger, target: move.target, held: move.held } } : {};
+  // 行き先の分からない履歴の移動 (history.back()) と、読み込み直しも、URL のように書かない。
+  // attemptedMove は、いまの言語の文を返す。tr はその言語の側だけを使うので、両方に同じものを入れてよい。
+  const whatJa = move ? attemptedMove(move.url, urlBefore) : "新しいウィンドウが開きました";
+  const whatEn = move ? attemptedMove(move.url, urlBefore) : "opened a new window";
+  const notice = changed.notice;
+  // 欄に説明が結び付いていれば、変化を事前に知らせているかもしれない (達成方法 G13)。説明の中身は機械では確かめられないので、要確認にする。
+  return (
+      notice.described
+        ? {
+            sc: SC.onInput,
+            severity: "review",
+            selector: changed.info.selector,
+            message: tr(
+              `値を変えただけで、${whatJa}。この欄には「${notice.described}」という説明が結び付いています。この説明が、値を変えると何が起きるかを事前に知らせていれば、適合します。知らせていなければ、送信ボタンを押したときに実行してください。`,
+              `Merely changing the value ${whatEn}. The field has this description tied to it: "${notice.described}". If it tells users beforehand what changing the value does, this conforms. If not, run this when a submit button is pressed.`,
+            ),
+            details: { text: changed.info.text, description: notice.described, ...movedTo },
+          }
+        : notice.nearby === null
+          ? // 欄が見えない (閉じたパネルの中など) ので、知らせの候補がないとは言えない。
+            {
+              sc: SC.onInput,
+              severity: "review",
+              selector: changed.info.selector,
+              message: tr(
+                `値を変えただけで、${whatJa}。この欄に結び付いた説明 (aria-describedby など) には、変化を事前に知らせる文章が見つかりませんでした。欄が見えないため、ほかに知らせがないかは確かめていません。欄の近くで、値を変えると何が起きるかを事前に知らせているか確認してください (達成方法 G13)。知らせていなければ、送信ボタンを押したときに実行するか、変化が起きることを事前に知らせてください。`,
+                `Merely changing the value ${whatEn}. kikori found no advance notice tied to the field (such as aria-describedby). The field is not visible, so whether any other notice exists was not checked. Check whether text near the field tells users beforehand what changing the value does (technique G13). If there is no such notice, run this when a submit button is pressed, or tell users beforehand that the change will happen.`,
+              ),
+              details: { text: changed.info.text, ...movedTo },
+            }
+        : notice.nearby !== ""
+          ? // 事前の知らせは、欄に結び付いていなくてもよい。欄の前に置いた文章でも、G13 と 3.2.2 の解説は認めている。
+            // 近くの文章が知らせになっているかは機械では確かめられないので、要確認にする。その文章を添える。
+            {
+              sc: SC.onInput,
+              severity: "review",
+              selector: changed.info.selector,
+              message: tr(
+                `値を変えただけで、${whatJa}。この欄に結び付いた説明 (aria-describedby など) には、変化を事前に知らせる文章が見つかりませんでした。欄の前の文章などで、値を変えると何が起きるかを事前に知らせていれば、適合します (達成方法 G13)。欄の近くの文章 (nearbyText) を確認してください。知らせていなければ、送信ボタンを押したときに実行するか、変化が起きることを事前に知らせてください。`,
+                `Merely changing the value ${whatEn}. kikori found no advance notice tied to the field (such as aria-describedby). If text before the field, or elsewhere near it, tells users beforehand what changing the value does, this conforms (technique G13). Check the text near the field (nearbyText). If there is no such notice, run this when a submit button is pressed, or tell users beforehand that the change will happen.`,
+              ),
+              details: { text: changed.info.text, nearbyText: notice.nearby, ...movedTo },
+            }
+        : notice.unread
+          ? // 候補は 1 つもないが、画像、読み取り専用の欄、見えている iframe、閉じた shadow root の中の文章は読まない。読んでいないことを書く。
+            {
+              sc: SC.onInput,
+              severity: "review",
+              selector: changed.info.selector,
+              message: tr(
+                `値を変えただけで、${whatJa}。この欄に結び付いた説明 (aria-describedby など) にも、欄の近くにも、変化を事前に知らせる文章は見つかりませんでした。ただし、近くの画像、読み取り専用の欄、見えている iframe、閉じた shadow root の中の文章は読んでいないため、ほかに知らせがないかは確かめていません。欄の近くで、値を変えると何が起きるかを事前に知らせているか確認してください (達成方法 G13)。知らせていなければ、送信ボタンを押したときに実行するか、変化が起きることを事前に知らせてください。`,
+                `Merely changing the value ${whatEn}. kikori found no advance notice tied to the field (such as aria-describedby) or near it. However, text in nearby images and read-only fields, visible iframes or closed shadow roots was not read, so whether any other notice exists was not checked. Check whether text near the field tells users beforehand what changing the value does (technique G13). If there is no such notice, run this when a submit button is pressed, or tell users beforehand that the change will happen.`,
+              ),
+              details: { text: changed.info.text, ...movedTo },
+            }
+          : // 知らせになりうる文章が見つからない。何を数えるかは、notice.ts の collectNotices にある。
+            // 知らせの置き方 (ツールチップ、欄の下の補足、選択肢の文言など) は決まっておらず、集め漏らすことがあるので、不適合とは言い切らない。
+            {
+              sc: SC.onInput,
+              severity: "review",
+              selector: changed.info.selector,
+              message: tr(
+                `値を変えただけで、${whatJa}。欄の前にも近くにも、変化を事前に知らせていそうな文章は見つかりませんでした (欄の短いラベル、リンクやボタンの短い名前、ふつうの選択肢は数えていません)。ほかの場所にも知らせがないかを確かめてください (達成方法 G13)。なければ、送信ボタンを押したときに実行するか、変化が起きることを事前に知らせてください。`,
+                `Merely changing the value ${whatEn}. kikori found no text before or near the field that could tell users about the change beforehand (the field's own short label, short names of links and buttons, and ordinary options are not counted). Check whether the page gives such a notice anywhere else (technique G13). If there is none, run this when a submit button is pressed, or tell users beforehand that the change will happen.`,
+              ),
+              details: { text: changed.info.text, noticeCandidates: 0, ...movedTo },
+            }
+  );
 }
 
 function boundaryDoubt(doubt: BoundaryDoubt): string {

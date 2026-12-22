@@ -17,12 +17,15 @@ const original = getSettings();
 let server: Server;
 /** 別のオリジンのサーバー。応答を遅らせて、検査の途中で移動が確定するようにする。 */
 let elsewhere: Server;
+/** elsewhere に届いた要求のパス */
+const reachedElsewhere: string[] = [];
 let base: string;
 let away: string;
 
 before(async () => {
   ({ server } = await startFixtureServer(fixtures));
-  elsewhere = createServer((_req, res) => {
+  elsewhere = createServer((req, res) => {
+    reachedElsewhere.push(req.url ?? "");
     setTimeout(() => {
       res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
       res.end('<!doctype html><html lang="ja"><head><meta charset="utf-8"><title>別のサイト</title></head><body><main><h1>別のサイト</h1></main></body></html>');
@@ -66,6 +69,23 @@ test("行き先が、開いてよいホストに含まれないオリジンで�
     const result = await checkKeyboardFocus({ url: replaceElsewhere() });
     assert.deepEqual(found(result, "3.2.1", "fail"), ["#q"]);
     assert.deepEqual(sequence(result), ["#top-link", "#q", "#area", "#send"]);
+  } finally {
+    configure(settings);
+  }
+});
+
+test("ページが別のホストから読み込むものは、許可していれば届き、許可していなければ 1 つも届かない", async () => {
+  const settings = getSettings();
+  const url = `${base}a9-loads-elsewhere.html?to=${encodeURIComponent(away)}`;
+  try {
+    // 届く場合も確かめる。届かないことだけを見ると、ページがそもそも要求を送っていなくても通ってしまう。
+    reachedElsewhere.length = 0;
+    await checkKeyboardFocus({ url });
+    assert.ok(reachedElsewhere.includes("/image.png") && reachedElsewhere.includes("/data.json"), JSON.stringify(reachedElsewhere));
+    configure({ ...settings, allowedHosts: [new URL(base).host] });
+    reachedElsewhere.length = 0;
+    await checkKeyboardFocus({ url });
+    assert.deepEqual(reachedElsewhere, []);
   } finally {
     configure(settings);
   }
@@ -122,7 +142,9 @@ test("フォーカスで読み込み直すページでも、audit_page は結果
   const result = await auditPage({ url: `${base}focus-reloads.html`, level: "AA" });
   assert.equal(status(result, "3.2.1"), "fail");
   assert.equal(status(result, "1.4.3"), "no_issue_found");
-  assert.ok(check(result, "interaction").checked.includes("3.2.2"));
+  // フォーカスで読み込み直した欄 (#q) は、値を変えて試せていないので、3.2.2 は確かめたことにしない。
+  assert.ok(!check(result, "interaction").checked.includes("3.2.2"));
+  assert.ok(check(result, "interaction").notes?.some((note) => note.includes("3.2.2") && note.includes("フォーカス")));
 });
 
 test("押したときだけ移動するページでは、フォーカスによる移動を報告しない", async () => {
@@ -239,12 +261,12 @@ test("ページを操作しない検査も、タイマーで始まる移動を�
 
 test("読み込んだあとに 1 回だけ移り直すページでも、audit_page は検査を落とさない", async () => {
   // 移り直すのが、見張りを置く前でも後でも、同じ結果になる。
-  for (const after of [0, 10, 50, 300]) {
-    const result = await auditPage({ url: `${base}redirects-once.html?after=${after}`, level: "AA" });
-    assert.equal(status(result, "1.4.3"), "fail", `after=${after}`);
-    assert.equal(status(result, "1.4.10"), "no_issue_found", `after=${after}`);
-    assert.equal(result.notes, undefined, `after=${after}`);
-    for (const each of result.results) assert.notDeepEqual(each.checked, [], `${each.check} after=${after}`);
+  for (const delay of [0, 10, 50, 300]) {
+    const result = await auditPage({ url: `${base}redirects-once.html?after=${delay}`, level: "AA" });
+    assert.equal(status(result, "1.4.3"), "fail", `after=${delay}`);
+    assert.equal(status(result, "1.4.10"), "no_issue_found", `after=${delay}`);
+    assert.equal(result.notes, undefined, `after=${delay}`);
+    for (const each of result.results) assert.notDeepEqual(each.checked, [], `${each.check} after=${delay}`);
   }
 });
 

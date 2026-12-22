@@ -8,7 +8,17 @@
 <header><label><input id="long-links" type="checkbox"> リンクの文言を詳しく表示する</label></header>
 <main>
 <h1>お知らせ</h1>
-<p>年次報告書を公開しました。<a id="short" href="#report">詳細</a></p>
+<p>年次報告書を公開しました。<a id="short" href="#report" data-full="年次報告書を読む">詳細</a></p>
 </main>
+<script>
+  // チェックボックスを入れると、決まった文言のリンクを、行き先の分かる文言に置き換える (G189、SCR30)。
+  document.getElementById("long-links").addEventListener("change", (event) => {
+    const full = event.currentTarget.checked;
+    for (const link of document.querySelectorAll("a[data-full]")) {
+      if (!link.dataset.short) link.dataset.short = link.textContent;
+      link.textContent = full ? link.dataset.full : link.dataset.short;
+    }
+  });
+</script>
 </body>
 </html>

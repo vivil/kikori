@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Window opened while moving back</title>
+<style>
+  body { margin: 0; font: 16px/1.5 sans-serif; }
+  header { position: fixed; top: 0; left: 0; right: 0; height: 48px; background: #fff; border-bottom: 1px solid #333; }
+  main { padding: 64px 16px 16px; }
+</style>
+</head>
+<body>
+<header><a href="#top">Site name</a></header>
+<main>
+  <h1>Moving back with Shift+Tab</h1>
+  <p><a id="first" href="#one">First link</a></p>
+  <p><a id="late" href="#two">Second link</a></p>
+</main>
+<script>
+  // Shift+Tab でフォーカスを受けたときだけ、新しいウィンドウを開く。前へ進む Tab では開かない。
+  let shift = false;
+  document.addEventListener("keydown", (event) => { shift = event.key === "Tab" && event.shiftKey; }, true);
+  document.getElementById("late").addEventListener("focus", () => {
+    if (shift) window.open("about:blank#opened-on-shift-tab");
+  });
+</script>
+</body>
+</html>

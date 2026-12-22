@@ -58,6 +58,8 @@ test("3.2.2: 欄に結び付いた説明がなくても、値を変えると移�
 
 test("1.4.13: 同時に現れた別の要素ではなく、部品のそばに現れた内容へポインタを動かす", async () => {
   const result = await checkInteraction({ url: fixture("rv-int-hover-nearest.html") });
+  // ホバーで現れた内容を見つけている。見つけていなければ、下の「指摘がない」は何も確かめていない。
+  assert.equal(result.data?.hoverContentFound, 1);
   assert.deepEqual(of(result, "1.4.13").map((f) => `${f.severity} ${f.details?.content}`), []);
   assert.ok(result.checked.includes("1.4.13"));
 });
@@ -170,5 +172,5 @@ test("extra-reviews: 上限で切った指摘には、切ったことを補足�
   assert.equal(of(result, "4.1.2").length, 5);
   assert.match(notes, /中身の違う iframe の組が 6 組あり、先頭の 5 組/);
   assert.equal(of(result, "2.2.2").length, 5);
-  assert.match(notes, /書き換わり続ける.*先頭の 5 か所/);
+  assert.match(notes, /書き換わった文字.*先頭の 5 か所/);
 });

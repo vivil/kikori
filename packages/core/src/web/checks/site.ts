@@ -1,6 +1,6 @@
 import { tr } from "../../i18n.js";
 import { auditPageLoweringUrlChanges, countInVersion, holdVerdict, limitToLevel, summarizeCriteria, type CriterionRow, type CriterionStatus, type IncompleteCheck, type Judgment, type Verdict } from "./audit.js";
-import { assertAllowedUrl, assertSupported, CheckTimeoutError, DEFAULT_DEADLINE_MS, deadlineLength, outOfTime, TimeBudgetError, withDeadline, withPage } from "../page.js";
+import { assertAllowedUrl, assertSupported, CheckTimeoutError, DEFAULT_DEADLINE_MS, deadlineLength, lengthOf, outOfTime, TimeBudgetError, withDeadline, withPage } from "../page.js";
 import { setStage, step } from "../progress.js";
 import { getWebSettings } from "../settings.js";
 import type { Level, WcagVersion } from "../../criteria.js";
@@ -197,7 +197,7 @@ export async function auditSite(options: SiteOptions): Promise<SiteResult> {
 }
 
 async function auditSiteWithin(options: SiteOptions): Promise<SiteResult> {
-  const limit = Math.max(1, Math.round((deadlineLength() ?? SITE_DEADLINE_MS) / 60_000));
+  const limit = lengthOf(deadlineLength() ?? SITE_DEADLINE_MS);
   const level = options.level ?? "AA";
   const version = options.wcag ?? "2.2";
   const maxPages = Math.min(options.maxPages ?? 5, MAX_PAGES);
@@ -278,8 +278,8 @@ async function auditSiteWithin(options: SiteOptions): Promise<SiteResult> {
   if (unopenedForTime.length > 0) {
     notes.push(
       tr(
-        `呼び出しの時間の上限 (${limit} 分) を使い切ったため、${unopenedForTime.length} ページは開いておらず、検査していません: ${unopenedForTime.join("、")}`,
-        `The time limit of the call (${limit} min) ran out, so ${unopenedForTime.length} page(s) were not opened or audited: ${unopenedForTime.join(", ")}`,
+        `呼び出しの時間の上限 (${limit.ja}) を使い切ったため、${unopenedForTime.length} ページは開いておらず、検査していません: ${unopenedForTime.join("、")}`,
+        `The time limit of the call (${limit.en}) ran out, so ${unopenedForTime.length} page(s) were not opened or audited: ${unopenedForTime.join(", ")}`,
       ),
     );
   }
@@ -310,7 +310,7 @@ async function auditSiteWithin(options: SiteOptions): Promise<SiteResult> {
   const perPage: (CheckResult[] | { error: string; outOfTime?: true })[] = [];
   const incompleteOf: (IncompleteCheck[] | undefined)[] = [];
   const timeUp = (): { error: string; outOfTime: true } => ({
-    error: tr(`呼び出しの時間の上限 (${limit} 分) を使い切ったため、検査していません。`, `Not audited, because the time limit of the call (${limit} min) ran out.`),
+    error: tr(`呼び出しの時間の上限 (${limit.ja}) を使い切ったため、検査していません。`, `Not audited, because the time limit of the call (${limit.en}) ran out.`),
     outOfTime: true,
   });
   for (const [index, snapshot] of snapshots.entries()) {
@@ -342,8 +342,8 @@ async function auditSiteWithin(options: SiteOptions): Promise<SiteResult> {
   if (cutForTime.length > 0) {
     notes.push(
       tr(
-        `呼び出しの時間の上限 (${limit} 分) を使い切ったため、${cutForTime.length} ページは検査していません。失敗したのではありません。このページの指摘は結果に含まれていません: ${cutForTime.map((snapshot) => snapshot.url).join("、")}`,
-        `The time limit of the call (${limit} min) ran out, so ${cutForTime.length} page(s) were not audited. They did not fail. Their findings are not in the result: ${cutForTime.map((snapshot) => snapshot.url).join(", ")}`,
+        `呼び出しの時間の上限 (${limit.ja}) を使い切ったため、${cutForTime.length} ページは検査していません。失敗したのではありません。このページの指摘は結果に含まれていません: ${cutForTime.map((snapshot) => snapshot.url).join("、")}`,
+        `The time limit of the call (${limit.en}) ran out, so ${cutForTime.length} page(s) were not audited. They did not fail. Their findings are not in the result: ${cutForTime.map((snapshot) => snapshot.url).join(", ")}`,
       ),
     );
   }
@@ -580,16 +580,63 @@ function collectSnapshot(): Omit<PageSnapshot, "url" | "actionLinks"> & { intern
     return { key: label || `nav ${index + 1}`, named: label !== "", pagination, selector: kikori.selector(nav), links: linksIn(nav) };
   });
 
+  // header と footer は、main と区分 (article、aside、nav、section と、その役割を持つ要素) の外のものだけが、ページのバナーとフッターになる (HTML-AAM)。
+  // 記事ごとの header や footer のリンクは、ページごとに違うので、繰り返し現れるリンクに数えない。
+  const SECTIONED = "article, aside, main, nav, section, [role='article'], [role='complementary'], [role='main'], [role='navigation'], [role='region']";
+  const BANNER = "header:not([role]), [role='banner']";
+  const CONTENTINFO = "footer:not([role]), [role='contentinfo']";
+  const ARTICLE = "article, aside, [role='article'], [role='complementary']";
+  // ページの全体を main や section で包む作りでは、その中の header と footer が、ページのバナーとフッターの役目をする。
+  // 区分の外にバナーかフッターがなければ、ページの見える文章の初めか終わりを含む header と footer を、それとみなす。記事や補足の中のものは、包まれていてもみなさない。
+  const plain = (node: Text): Element | null => {
+    const owner = kikori.textOwner(node);
+    if (node.data.trim() === "" || !owner || owner.closest("script, style, noscript, template") || !kikori.isVisible(owner)) return null;
+    // 本文へ移るリンクと、画面に固定した部品 (同意の確認、チャット) は、ページの初めと終わりを決めるのに使わない。
+    if (owner.closest("a[href^='#']")) return null;
+    // 固定したものでも、header と footer なら使う。画面の上に固定したヘッダーは、ページのバナーである。
+    if (owner.closest(`${BANNER}, ${CONTENTINFO}`)) return owner;
+    for (let cur: Element | null = owner; cur; cur = cur.parentElement) if (getComputedStyle(cur).position === "fixed") return null;
+    return owner;
+  };
+  const outside = (el: Element): boolean => el.hasAttribute("role") || !el.parentElement?.closest(SECTIONED);
+  const wrapped = (texts: Text[], selector: string): Element | null => {
+    if (Array.from(document.querySelectorAll(selector)).some((el) => outside(el) && kikori.isVisible(el))) return null;
+    for (const node of texts) {
+      const owner = plain(node);
+      if (!owner) continue;
+      const region = owner.closest(selector);
+      return region && !region.closest(ARTICLE) ? region : null;
+    }
+    return null;
+  };
+  const texts = kikori.textNodes(document.body ?? document.documentElement);
+  const outer = [wrapped(texts, BANNER), wrapped(texts.slice().reverse(), CONTENTINFO)];
+  const pageRegion = (el: Element): boolean => outside(el) || outer.includes(el);
+  /** a を含む、ページのバナーかフッター。なければ null。 */
+  const pageRegionOf = (a: Element, selector: string): Element | null => {
+    for (let cur = a.closest(selector); cur; cur = cur.parentElement?.closest(selector) ?? null) if (pageRegion(cur)) return cur;
+    return null;
+  };
   // ヘッダーの中のナビゲーションのように、領域が入れ子になっていても、同じリンクは 1 回だけ数える。文書の順に並べる。
-  const regionLinks = new Set(Array.from(document.querySelectorAll("nav, [role='navigation'], header, footer, [role='banner'], [role='contentinfo']")).flatMap((region) => Array.from(region.querySelectorAll("a[href]"))));
+  const regionLinks = new Set(
+    Array.from(document.querySelectorAll(`nav, [role='navigation'], ${BANNER}, ${CONTENTINFO}`))
+      .filter((region) => region.matches("nav, [role='navigation']") || pageRegion(region))
+      .flatMap((region) => Array.from(region.querySelectorAll("a[href]"))),
+  );
   // 領域は、名前のあるナビゲーションを先に見る。ヘッダーの中のパンくずのように、ヘッダーの中でも別の部品として扱うためである。
   const navKey = new Map(navElements.map((nav, index) => [nav, navs[index]!] as const));
+  // ナビゲーションのリンクは、区分の中の header か footer にあっても、その header か footer のものとする。上の推測は、ページの初めと終わりの文章で変わる。
+  // 推測で領域の名前を決めると、同じヘッダーのリンクが、ページによって「header」と「nav」に分かれ、動いたように見える (3.2.6)。記事や補足の中のものは除く。
+  const within = (a: Element, selector: string): boolean => {
+    const box = a.closest(selector);
+    return pageRegionOf(a, selector) !== null || (box !== null && !box.closest(ARTICLE));
+  };
   const regionOf = (a: Element): string => {
     const nav = a.closest("nav, [role='navigation']");
     const info = nav ? navKey.get(nav) : undefined;
     if (info?.named) return `nav:${info.key}`;
-    if (a.closest("header, [role='banner']")) return "header";
-    if (a.closest("footer, [role='contentinfo']")) return "footer";
+    if (within(a, BANNER)) return "header";
+    if (within(a, CONTENTINFO)) return "footer";
     return "nav";
   };
   // 電話とメールのリンクも、繰り返し現れるリンクに含める。人への連絡先として、3.2.6 のヘルプにあたるためである。
@@ -625,13 +672,18 @@ function collectSnapshot(): Omit<PageSnapshot, "url" | "actionLinks"> & { intern
   // 英語は語として見る。helpers、helpful、supporters のように、語の一部に含まれるだけのものは数えない。
   // 語の区切りは英字以外とする。\b では、contact_us の「_」が語の一部になり、区切りにならないため。
   // 日本語は「お」のない「問合せ先」なども数える。ヘルパーやサポーターは、ヘルプやサポートとは別の語なので当たらない。
-  // 語は、リンクの名前と、行き先の URL のパスとクエリで見る。ホスト名では見ない。support.example.com のようなホストでは、どのリンクも当たってしまうため。
+  // 語は、リンクの名前と、行き先の URL のパスの最後の部分とクエリで見る。ホスト名では見ない。support.example.com のようなホストでは、どのリンクも当たってしまうため。
   // 電話とメールのリンク (tel:、mailto:) は、Understanding 3.2.6 が挙げる人への連絡先 (電話番号、メールアドレス) なので、語によらずヘルプに数える。
   const HELP = /ヘルプ|問い?合わ?せ|サポート|よくある(ご)?質問|(^|[^a-z])(help(\s?desk|\s?cent(er|re))?|support|contact(\s?us)?|faqs?)(?![a-z])/i;
   const isHelp = (link: LinkInfo): boolean => {
     const url = new URL(link.href);
     if (url.protocol === "tel:" || url.protocol === "mailto:") return true;
-    let path = `${url.pathname}${url.search}`;
+    // パスは、最後の部分だけを見る。index.html のような既定の名前や、form.html のような入力ページの名前なら、その 1 つ前を見る。/support/downloads/drivers のように、
+    // ヘルプの区画の下にあるだけのページ (ドライバーの一覧など) は、ヘルプへの案内ではない。
+    const segments = url.pathname.split("/").filter(Boolean);
+    let last = segments.at(-1) ?? "";
+    if (/^(index|default|form|input|entry)(\.[a-z0-9]+)?$/i.test(last)) last = segments.at(-2) ?? "";
+    let path = `${last} ${url.search}`;
     try {
       path = decodeURIComponent(path);
     } catch {
@@ -912,6 +964,14 @@ export function comparePages(pages: PageSnapshot[]): CheckResult {
       details: { href, names: list },
     });
   }
+  if (inconsistent > MAX_REPORTED) {
+    notes.push(
+      tr(
+        `3.2.4: 同じ行き先に違う名前が付いたリンクは ${inconsistent} 件あり、最初の ${MAX_REPORTED} 件だけを報告しています。`,
+        `3.2.4: There are ${inconsistent} destinations whose links have different names; only the first ${MAX_REPORTED} are reported.`,
+      ),
+    );
+  }
 
   // 2.4.2: 違うページに同じタイトルが付いていないか。
   checked.push("2.4.2");
@@ -1105,6 +1165,14 @@ export function comparePages(pages: PageSnapshot[]): CheckResult {
         ),
         details: { page: page.url, field: name, term },
       });
+    }
+    if (repeated > MAX_REPORTED) {
+      notes.push(
+        tr(
+          `3.3.7: 複数のページにある入力欄と、検索した語が入っていない検索の欄は合わせて ${repeated} 件あり、最初の ${MAX_REPORTED} 件だけを報告しています。`,
+          `3.3.7: There are ${repeated} fields that appear on several pages or search fields left without the search term; only the first ${MAX_REPORTED} are reported.`,
+        ),
+      );
     }
   }
 

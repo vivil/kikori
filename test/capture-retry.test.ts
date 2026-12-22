@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { retryFailedCaptures } from "../packages/core/src/web/page.js";
+import { retryFailedCaptures, withPage } from "../packages/core/src/web/page.js";
 
 // ブラウザは、ページの描画が切り替わる瞬間に重なると、画面を撮れないことがある。1 回の失敗で検査の全体を失敗させない。
 
@@ -29,6 +29,17 @@ test("画面の撮影: ブラウザが撮れなかったときは、少し待っ
   assert.equal((await once.page.screenshot()).toString(), "image");
   assert.equal(once.calls(), 2);
   assert.equal(once.waits.length, 1);
+  // 待たずに撮り直すと、同じ描画の切り替わりに重なりやすい。少しでも待つ。
+  assert.ok(once.waits[0]! > 0, `wait: ${once.waits[0]}`);
+});
+
+test("画面の撮影: 検査で開くページには、撮り直す仕組みが組み込まれている", async () => {
+  const fixture = new URL("../../test/fixtures/good.html", import.meta.url).href;
+  const wrapped = await withPage({ url: fixture, viewport: { width: 800, height: 600 } }, async (page) => {
+    // retryFailedCaptures は、ページの screenshot を、そのページだけの関数で置き換える。
+    return Object.hasOwn(page, "screenshot") && page.screenshot !== Object.getPrototypeOf(page).screenshot;
+  });
+  assert.equal(wrapped, true);
 });
 
 test("画面の撮影: 撮り直しても失敗したとき、ほかの理由で失敗したときは、エラーのままにする", async () => {

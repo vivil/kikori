@@ -27,6 +27,8 @@ interface Overflowing extends ElementInfo {
   mixed: boolean;
   /** はみ出した部分を、contain: paint の祖先が切り取っているか。切り取られた部分は見えず、ページも広げない。 */
   paintClipped: boolean;
+  /** はみ出した部分に、スクロールで届かないか。右から左に書くページで、右端より右にはみ出したもの。 */
+  unreachable?: true;
   /** 端を越えるのが、文字、操作部品、意味のある画像か。そうでない箱は、不適合とは言い切らない。 */
   substantive: boolean;
 }
@@ -166,7 +168,7 @@ export async function checkReflow(options: ReflowOptions): Promise<CheckResult> 
           details: { ...details, mixed: true },
         } satisfies Finding;
       }
-      if (el.fixed || !pageScrolls) {
+      if (el.fixed || el.unreachable || !pageScrolls) {
         const clipped =
           report.clippedBy !== null && !el.fixed
             ? tr(`${report.clippedBy} 要素の overflow が、はみ出した部分を隠しているので、ページはスクロールしません。`, ` The overflow of the ${report.clippedBy} element hides what overflows, so the page does not scroll.`)
@@ -257,7 +259,7 @@ export async function checkReflow(options: ReflowOptions): Promise<CheckResult> 
       // 見える要素がはみ出していないのにページが広がるのは、見えない要素 (画面の外に置いた、隠したメニューなど) のためと考えられる。
       // 横にスクロールした先に読む内容がなければ、利用者は 2 方向にスクロールしなくてよいので、不適合とは言い切れない。
       const hidden =
-        report.overflowing.length === 0
+        report.overflowing.every((el) => el.unreachable)
           ? tr(
               "画面に見える要素で、はみ出しているものは見つかりませんでした。見えない要素 (画面の外に置いて隠したメニューなど) がページの幅を広げていると考えられます。スクロールした先に読む内容がないか確認してください。",
               " No visible element overflows the edge, so something not visible, such as a hidden menu placed off screen, likely widens the page. Check that nothing to read lies beyond the edge.",
@@ -583,7 +585,9 @@ function findLostText(indexes: number[]): LostText {
     .filter((el) => kikori.isVisible(el))
     .map((el) => (el.getAttribute("aria-label")?.trim() || el.textContent || "").replace(/\s+/g, " ").trim())
     .filter((name) => name.length > 0)
-    .slice(0, 6);
+    .slice(0, 6)
+    // 指摘の文に入るので、ページの文字をそのまま長く流さない。開く部品の名前 (toggles) と同じく 60 字で切る。
+    .map((name) => (name.length > 60 ? `${name.slice(0, 60)}…` : name));
   return {
     count: kept.length,
     texts: kept.slice(0, 6).map((el) => ({ selector: kikori.describe(el).selector, text: (el.textContent ?? "").replace(/\s+/g, " ").trim().slice(0, 80) })),
@@ -610,7 +614,6 @@ function collectOverflow(): OverflowReport {
   // ページの書字の向きは、body の指定で決まる (CSS Writing Modes の principal writing mode)。
   const isVertical = (el: Element): boolean => /^(vertical|sideways)/.test(getComputedStyle(el).writingMode);
   const vertical = isVertical(body);
-  const rtl = !vertical && getComputedStyle(body).direction === "rtl";
   /** 調べる向きの overflow。横書きでは横 (overflow-x)、縦書きでは縦 (overflow-y)。 */
   const overflowOf = (el: Element): string => {
     const style = getComputedStyle(el);
@@ -651,6 +654,8 @@ function collectOverflow(): OverflowReport {
   // 殻が 1 つだけのときだけ、ページのスクロール元にする。複数あるときは、どれか決めずに領域の要確認のままにする。
   const pageShell = !bodyIsPage && shells.length === 1 ? shells[0]! : null;
   const pageScroller: Element | null = bodyIsPage ? body : pageShell;
+  // 横へどちらに動くかは、実際にスクロールする入れ物の向きで決まる。本文が右から左でも、左から右の殻の中では、右へはみ出した部分に届く。
+  const rtl = !vertical && getComputedStyle(pageScroller ?? body).direction === "rtl";
   const clippedBy = pageScroller ? null : hides(overflowOf(html)) ? "html" : hides(overflowOf(body)) ? "body" : null;
 
   /**
@@ -661,7 +666,8 @@ function collectOverflow(): OverflowReport {
    */
   const paintContained = (el: Element): boolean => {
     const style = getComputedStyle(el);
-    if (!/\b(paint|strict|content)\b/.test(style.contain)) return false;
+    // content-visibility の auto と hidden も、paint containment をかける。計算値の contain には現れない。
+    if (!/\b(paint|strict|content)\b/.test(style.contain) && !/^(auto|hidden)$/.test(style.contentVisibility ?? "")) return false;
     return !/^(inline|contents|none|ruby|ruby-base|ruby-text|ruby-base-container|ruby-text-container)$|^table-(row|row-group|header-group|footer-group|column|column-group)$/.test(style.display);
   };
   /**
@@ -688,20 +694,23 @@ function collectOverflow(): OverflowReport {
     return paint ? "paint" : null;
   };
   /** ビューポートの外へはみ出した向きと量。はみ出していなければ null。 */
-  const overflowOfRect = (rect: DOMRect): { side: Side; px: number } | null => {
+  const overflowOfRect = (rect: DOMRect): { side: Side; px: number; unreachable?: true } | null => {
     if (vertical) return rect.bottom > viewportHeight + 1 && rect.top < viewportHeight ? { side: "bottom", px: rect.bottom - viewportHeight } : null;
-    if (rect.right > viewportWidth + 1 && rect.left < viewportWidth) return { side: "right", px: rect.right - viewportWidth };
     // 右から左に書くページは、左へスクロールする。左から右に書くページでは、左端より左にはみ出した部分にスクロールで届かないので、これまでどおり数えない。
     if (rtl && rect.left < -1 && rect.right > 0) return { side: "left", px: -rect.left };
+    // 右から左に書くページで右端より右にはみ出した部分には、スクロールで届かない。ページを横へスクロールさせはしないが、
+    // その部分は見えないので、「画面の外に出た部分が見えない」要確認として残す。何も言わずに確かめたことにはしない。
+    if (rect.right > viewportWidth + 1 && rect.left < viewportWidth) return { side: "right", px: rect.right - viewportWidth, ...(rtl ? { unreachable: true as const } : {}) };
     return null;
   };
 
   /**
    * 要素の直接の文字を囲む矩形。箱が画面に収まっていても、折り返せない長い語は、箱の外へはみ出してページを広げる。
-   * 要素自身の overflow か contain: paint がはみ出しを切るか、スクロールさせるなら、文字はページを広げないので null を返す。
+   * 要素自身の overflow がはみ出しを切るか、スクロールさせるなら、文字はページを広げないので null を返す。
+   * 要素自身の contain: paint が切るときは、祖先が切るときと同じく要確認にするので、矩形を返す。
    */
   const ownTextRect = (el: Element): DOMRect | null => {
-    if (overflowOf(el) !== "visible" || paintContained(el)) return null;
+    if (overflowOf(el) !== "visible") return null;
     let left = Infinity;
     let top = Infinity;
     let right = -Infinity;
@@ -774,7 +783,7 @@ function collectOverflow(): OverflowReport {
 
   /** はみ出した要素と、はみ出しを測った矩形 (箱か、直接の文字) */
   const candidates = new Map<Element, DOMRect>();
-  /** はみ出した部分を、contain: paint の祖先が切り取っている要素 */
+  /** はみ出した部分を、contain: paint の祖先か、その要素自身が切り取っている要素 */
   const paintClipped = new Set<Element>();
   const scrollRegions: ScrollRegion[] = [];
   // 開いた shadow root の中も見る。閉じた shadow root は host の外から中の要素を特定できない。
@@ -801,7 +810,7 @@ function collectOverflow(): OverflowReport {
     const contained = containedByAncestor(el);
     if (contained === "overflow") continue;
     candidates.set(el, rect);
-    if (contained === "paint") paintClipped.add(el);
+    if (contained === "paint" || (rect === text && paintContained(el))) paintClipped.add(el);
     }
   }
 
@@ -839,8 +848,13 @@ function collectOverflow(): OverflowReport {
   /** はみ出した子があっても残す親。自身が端を越える中身を持ち、はみ出した子孫のどれも中身を持たない。 */
   const keptParent = (el: Element): boolean => substantiveAt(el) && !Array.from(el.children).some((child) => candidates.has(child) && subtreeSubstantive(child));
   const overflowing: Overflowing[] = [];
+  /** 子のはみ出しが、親のはみ出しの原因になりうるか。スクロールで届かない側へ出た子は、届く側への親のはみ出しの原因ではない。 */
+  const mayExplain = (child: Element, el: Element): boolean => {
+    const rect = candidates.get(child);
+    return rect !== undefined && !(overflowOfRect(rect)?.unreachable && !overflowOfRect(candidates.get(el)!)?.unreachable);
+  };
   for (const [el, rect] of candidates) {
-    const parentOfCandidate = Array.from(el.children).some((child) => candidates.has(child));
+    const parentOfCandidate = Array.from(el.children).some((child) => mayExplain(child, el));
     if (parentOfCandidate && !keptParent(el)) continue;
     // 残した親の中の、中身のないはみ出しは、親のはみ出しとして示したので、別には挙げない。
     let explained = false;
@@ -857,6 +871,7 @@ function collectOverflow(): OverflowReport {
       ...kikori.describe(el),
       overflowPx: Math.round(over.px),
       side: over.side,
+      ...(over.unreachable ? { unreachable: true as const } : {}),
       twoDimensional: el.closest(TWO_DIMENSIONAL) !== null,
       // 固定した箱の中身も、固定した箱と同じく、ページを広げない。sticky の箱は、もとの位置でページの幅に数えられるので、含めない。
       fixed: insideFixed(el),

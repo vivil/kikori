@@ -9,7 +9,6 @@ import { collectEvidence } from "../packages/core/src/web/evidence.js";
 import { assertAllowedUrl, getPlatform } from "../packages/core/src/web/page.js";
 import { getWebSettings, setWebSettings } from "../packages/core/src/web/settings.js";
 import { configure, getSettings, parseArgs } from "../src/config.js";
-import { parseArgs as parseMobileArgs } from "../packages/mobile/src/config.js";
 
 const fixture = (name: string): string => new URL(`../../test/fixtures/${name}`, import.meta.url).href;
 
@@ -17,7 +16,7 @@ const original = getWebSettings();
 before(() => setWebSettings({ ...original, experimental: ["ja-reading"] }));
 after(() => setWebSettings(original));
 
-test("起動時の引数: 値を取らないオプションに =値 を付けると、黙って受け付けずに止める", () => {
+test("起動時の引数: 値を取らないオプションに =値 を付けると、黙って受け付けずに止める", async () => {
   // --no-file=false で file: の URL が無効になるような、意図と逆の設定を防ぐ。
   for (const flag of ["--no-file", "--no-auto-install", "--states", "--keep-record-trace", "--keep-evidence-trace", "--help", "-h"]) {
     assert.throws(() => parseArgs([`${flag}=false`], { KIKORI_LANG: "en" }), new RegExp(`${flag} does not take a value`), flag);
@@ -27,6 +26,11 @@ test("起動時の引数: 値を取らないオプションに =値 を付ける
   assert.equal(parseArgs(["--no-file"], {}).settings.allowFile, false);
   assert.equal(parseArgs(["--file-root=/srv/site"], {}).settings.fileRoot, "/srv/site");
 
+  // mobile の設定のモジュールは、読み込んだときに、プロセス全体の Web の設定を mobile のものに置き換える。
+  // ほかのテストが mobile の設定で動かないよう、このテストの中でだけ読み込み、Web の設定を元に戻す。
+  const web = getWebSettings();
+  const { parseArgs: parseMobileArgs } = await import("../packages/mobile/src/config.js");
+  setWebSettings(web);
   const browser = ["--browser", "com.android.chrome"];
   for (const flag of ["--states", "--keep-record-trace", "--keep-evidence-trace", "--help", "-h"]) {
     assert.throws(() => parseMobileArgs([...browser, `${flag}=1`], { KIKORI_LANG: "en" }), new RegExp(`${flag} does not take a value`), flag);
@@ -64,11 +68,13 @@ test("3.1.4: 日本語の文章の中の略語を、大文字だけの文と取�
   // 全角の ＷＣＡＧ は、半角の WCAG と同じ略語として数える。
   assert.equal(candidates.find((c) => c.text === "WCAG")?.occurrences, 2);
   // 大文字だけで書いた英語の文の語は、略語にしない。同じ段落の、ふつうの文の略語は拾う。
-  for (const text of ["PLEASE", "READ", "TERMS", "NASA", "THIS", "NOW"]) assert.ok(!texts.includes(text), text);
+  for (const text of ["PLEASE", "READ", "TERMS", "SUPPORT", "THIS", "NOW"]) assert.ok(!texts.includes(text), text);
 });
 
 test("file: の範囲: 名前が .. で始まるファイルも、範囲の中なら開ける", () => {
   const saved = getSettings();
+  // configure は Web の設定も saved で置き換え、before で入れた ja-reading を落とす。Web の設定も覚えて、戻す。
+  const savedWeb = getWebSettings();
   const dir = mkdtempSync(path.join(tmpdir(), "kikori-dots-"));
   const root = path.join(dir, "root");
   try {
@@ -86,6 +92,9 @@ test("file: の範囲: 名前が .. で始まるファイルも、範囲の中�
     assert.equal(getPlatform().fileResourceAllowed(pathToFileURL(path.join(dir, "outside.html"))), false);
   } finally {
     configure(saved);
+    setWebSettings(savedWeb);
     rmSync(dir, { recursive: true, force: true });
   }
+  // このテストのあとに読み上げのテストが来ても、試験的な設定は before のまま。
+  assert.deepEqual(getWebSettings().experimental, ["ja-reading"]);
 });

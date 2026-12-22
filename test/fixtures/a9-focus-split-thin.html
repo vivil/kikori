@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>A link over three columns</title>
+<style>
+body { margin: 20px; font: 16px/1.5 "Liberation Sans", sans-serif; }
+.columns { columns: 3; column-gap: 24px; width: 900px; }
+.columns a { display: block; padding: 6px; background: #eef; color: #003; }
+.one { width: 280px; }
+a:focus-visible { outline: 1px solid #000; }
+</style></head>
+<body>
+<main>
+<h1>News</h1>
+<!-- 3 段に分かれたリンク。1px の線は、どの段の箱の周りでも細すぎる -->
+<div class="columns"><a id="split" href="a.html">Roads and streets of the old town, pavements, signs and lights, bridges and tunnels, parks and squares, schools and libraries, markets and stations, all in one long report that the browser breaks over three columns</a></div>
+</main>
+</body>
+</html>

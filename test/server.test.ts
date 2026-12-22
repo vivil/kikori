@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { Client } from "@modelcontextprotocol/client";
 import { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
@@ -11,6 +12,9 @@ test("MCP クライアントからツールの一覧を取得し、検査を呼�
   const client = new Client({ name: "test", version: "0.0.0" });
   await client.connect(new StdioClientTransport({ command: process.execPath, args: [entry], env: process.env as Record<string, string> }));
   try {
+    // 名乗る名前と版は、package.json と同じ。
+    const pkg = JSON.parse(readFileSync(new URL("../../package.json", import.meta.url), "utf8")) as { version: string };
+    assert.deepEqual(client.getServerVersion(), { name: "kikori", version: pkg.version });
     const { tools } = await client.listTools();
     assert.deepEqual(tools.map((t) => t.name).sort(), [
       "audit_page",
@@ -34,6 +38,8 @@ test("MCP クライアントからツールの一覧を取得し、検査を呼�
 
     const rejected = await client.callTool({ name: "check_reflow", arguments: { url: "javascript:alert(1)" } });
     assert.equal(rejected.isError, true);
+    // 断った理由が、URL のスキームであること。ツールの中の別の誤りでは通さない。
+    assert.match((rejected.content as { text: string }[])[0]!.text, /(対応していない URL スキームです|Unsupported URL scheme): javascript:/);
 
     const audit = await client.callTool({ name: "audit_page", arguments: { url: fixture("good.html") } });
     const auditParsed = JSON.parse((audit.content as { text: string }[])[0]!.text);

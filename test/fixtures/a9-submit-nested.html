@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>List</title></head>
+<body>
+<!-- submit の処理の中でもう一度送ろうとする。中の呼び出しは何も始めず、外の送信が進む -->
+<form id="f" action="next.html">
+<p><label for="pick">Order</label> <select id="pick" name="p"><option>Newest</option><option>Oldest</option></select></p>
+</form>
+<script>
+const form = document.getElementById("f");
+form.addEventListener("submit", () => form.requestSubmit());
+document.getElementById("pick").addEventListener("change", () => form.requestSubmit());
+</script>
+</body>
+</html>

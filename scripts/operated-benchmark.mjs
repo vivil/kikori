@@ -15,12 +15,23 @@ import { fileURLToPath } from "node:url";
 
 const require = createRequire(import.meta.url);
 const args = process.argv.slice(2);
-const option = (name, fallback) => (args.includes(name) ? args[args.indexOf(name) + 1] : fallback);
+// A value that is missing, or that is the next option, is a mistake: a trailing "--out" or "--out --verbose" would write
+// the results somewhere else than asked. This script stays self-contained (a test copies it alone), so the reader is
+// written out here rather than shared with act-benchmark.mjs.
+const option = (name, fallback) => {
+  if (!args.includes(name)) return fallback;
+  const value = args[args.indexOf(name) + 1];
+  if (value === undefined || value.startsWith("--")) throw new Error(`${name} needs a value.`);
+  return value;
+};
 const out = path.resolve(option("--out", "docs"));
-// Made before the measurement, so that a missing folder does not lose a finished run.
-mkdirSync(out, { recursive: true });
 const only = option("--case", null);
 const jobs = Number(option("--jobs", "3"));
+if (!Number.isInteger(jobs) || jobs < 1 || jobs > 32) throw new Error(`--jobs must be a whole number from 1 to 32, not ${option("--jobs", "3")}.`);
+// A run of some cases is partial. Writing it to docs/ would replace the published results with it.
+if (only !== null && !args.includes("--out")) throw new Error("--case runs some cases only. Give --out <dir> as well, so that the results in docs/ are not overwritten by a partial run.");
+// Made before the measurement, so that a missing folder does not lose a finished run.
+mkdirSync(out, { recursive: true });
 const verbose = args.includes("--verbose");
 // The pathname of a URL keeps spaces and Japanese characters percent-encoded, and starts with a slash
 // on Windows, so it cannot be used as a file path. fileURLToPath turns the URL into a real path.
@@ -55,7 +66,7 @@ for (const entry of cases) {
 
 const dist = new URL("../dist/src/", import.meta.url);
 const load = (file) => import(new URL(file, dist).href);
-const { configure, getSettings } = await load("config.js");
+const { configure, parseArgs } = await load("config.js");
 const { useDesktop } = await load("desktop.js");
 const { packageVersion } = await load("install.js");
 const { auditPage } = await import(new URL("../packages/core/src/web/checks/audit.js", dist).href);
@@ -85,9 +96,14 @@ const server = createServer((request, response) => {
 await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
 const base = `http://127.0.0.1:${server.address().port}`;
 
-const settings = { ...getSettings(), lang: "en", allowedHosts: ["127.0.0.1"], allowedFrameHosts: ["self"] };
-// site-scope adds tools, not a check.
-const experimentalChecks = EXPERIMENTAL.filter((name) => name !== "site-scope");
+// The settings start from kikori's defaults, not from the KIKORI_* variables of the shell that runs the benchmark,
+// so that a login state, a folder for records or experimental checks of the developer do not change the results.
+const settings = { ...parseArgs([], {}).settings, lang: "en", allowedHosts: ["127.0.0.1"], allowedFrameHosts: ["self"] };
+// The experimental checks of the second kikori column. site-scope adds tools, not a check. flashes is no longer
+// experimental: the flash check runs by default and naming it changes nothing. states is no longer experimental
+// either: it runs when kikori is started with --states. The column turns it on as well, and the report says so.
+const experimentalChecks = EXPERIMENTAL.filter((name) => !["site-scope", "flashes", "states"].includes(name));
+const optionalChecks = ["states"];
 
 /** axe-core as shipped, with its default rules. A rule counts for a criterion when its tags name it. */
 const browser = await chromium.launch();
@@ -158,7 +174,8 @@ async function pool(items, worker) {
 }
 
 const started = new Date();
-const rows = cases.map((entry) => ({ ...entry, url: `${base}/${entry.file}` }));
+// Each segment of the file's path is encoded, so that a "#", "?" or "%" in a name stays part of the path.
+const rows = cases.map((entry) => ({ ...entry, url: `${base}/${entry.file.split("/").map(encodeURIComponent).join("/")}` }));
 
 const axeResults = await pool(rows, (entry) => axeAlone(entry.url, entry.criterion));
 await browser.close();
@@ -170,7 +187,7 @@ const defaultResults = await pool(rows, async (entry, index) => {
   if (verbose) console.error(`default ${index + 1}/${rows.length} ${entry.id} ${entry.expected} -> ${result.outcome}`);
   return result;
 });
-configure({ ...settings, experimental: experimentalChecks });
+configure({ ...settings, experimental: [...experimentalChecks, ...optionalChecks] });
 const experimentalResults = await pool(rows, async (entry, index) => {
   const result = await kikori(entry.url, entry);
   if (verbose) console.error(`experimental ${index + 1}/${rows.length} ${entry.id} ${entry.expected} -> ${result.outcome}`);
@@ -183,6 +200,8 @@ const data = {
   kikori: packageVersion(),
   axeCore: axe.version,
   experimental: experimentalChecks,
+  // Checks that are not experimental but run only when asked, turned on for the experimental column too.
+  optional: optionalChecks,
   // Kept so that --report-only describes the run as it was measured.
   jobs,
   cases: rows.map(({ url: _url, ...entry }, index) => ({ ...entry, axe: axeResults[index], kikori: defaultResults[index], experimental: experimentalResults[index] })),
@@ -195,12 +214,20 @@ writeFileSync(path.join(out, "operated-results.md"), report(data));
 console.log(JSON.stringify(data.totals, null, 2));
 process.exit(0);
 
-/** Counts per tool. On a page expected to fail: reported, flagged for review, asked for a judgment, not checked, or missed. */
+/**
+ * The time line of the report. A result written before the number of pages audited at the same time was recorded
+ * does not have it, and the line says so instead of giving the default of this script.
+ */
 function timingLine(timing, concurrent) {
   const part = (name, t) => (t ? `${name}: median ${t.median} s, longest ${t.max} s` : `${name}: not recorded`);
-  return `Time for one \`audit_page\` call, in seconds (${part("kikori", timing?.kikori)}; ${part("kikori + experimental checks", timing?.experimental)}). ${concurrent} pages were audited at the same time, so a page audited alone takes less.`;
+  const together =
+    typeof concurrent === "number"
+      ? `${concurrent} page${concurrent === 1 ? " was" : "s were"} audited at the same time, so a page audited alone can take less.`
+      : "How many pages were audited at the same time was not recorded.";
+  return `Time for one \`audit_page\` call, in seconds (${part("kikori", timing?.kikori)}; ${part("kikori + experimental checks", timing?.experimental)}). ${together}`;
 }
 
+/** Counts per tool. On a page expected to fail: reported, flagged for review, asked for a judgment, not checked, or missed. */
 function totals(list) {
   const count = (tool, subset) => {
     const failing = subset.filter((entry) => entry.expected === "fail");
@@ -241,6 +268,19 @@ function timing(list) {
     return { pages: seconds.length, median, max: seconds[seconds.length - 1] };
   };
   return { kikori: of("kikori"), experimental: of("experimental") };
+}
+
+/** Which checks the column "kikori + experimental checks" turned on, as the results record them. */
+function experimentalLine(data) {
+  const listed = data.experimental ?? [];
+  // Results written before states and flashes stopped being experimental list them with the experimental checks.
+  const checks = listed.filter((name) => !["site-scope", "flashes", "states"].includes(name));
+  const states = listed.includes("states") || (data.optional ?? []).includes("states");
+  if (checks.length === 0 && !states) return 'Which checks the column "kikori + experimental checks" turned on was not recorded.';
+  const names = checks.map((name) => `\`${name}\``);
+  const joined = names.length <= 1 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
+  const statesText = states ? `${checks.length > 0 ? ", and" : ""} the check \`states\`, which is not experimental but runs only when kikori is started with \`--states\`` : "";
+  return `The column "kikori + experimental checks" turns on ${checks.length > 0 ? `the experimental checks ${joined}` : ""}${statesText}. The flash check (2.3.1) runs in both kikori columns, because it runs by default.`;
 }
 
 function report(data) {
@@ -284,22 +324,24 @@ The ACT Rules test cases can mostly be answered by reading a page's markup. Thes
 
 The pages were written for this benchmark, from the text of WCAG 2.2. They were written by AI agents that were not shown kikori's code, and the expected outcomes were fixed before kikori was run on them. They are still pages made by the same project as the tool, so this is weaker evidence than the ACT Rules, which a W3C group maintains. The pages are in [benchmarks/operated/cases](../benchmarks/operated/cases), and every result is listed below.
 
-kikori runs axe-core as part of its own audit. The axe-core column therefore shows what the same audit finds without the checks that operate the page, and the difference between the columns is what operating the page adds. The pages were chosen because they cannot be judged without operating them, so axe-core finding almost nothing here says nothing about how axe-core does on other pages.
+The axe-core column is axe-core as shipped, run on its own with its default rules; a rule counts for a criterion when its tags name it. kikori runs axe-core as part of its own audit too, but with the rules tagged for the target level and a few experimental rules turned on, so the column is close to the axe-core part of kikori's audit without being the same. Most of the difference between the columns is what operating the page adds. The pages were chosen because they cannot be judged without operating them, so axe-core finding almost nothing here says nothing about how axe-core does on other pages.
 
 ## Totals
 
 ${fail} pages are expected to fail their criterion and ${pass} are expected to pass it. ${disputed.length} more pages, listed under [Disputed pages](#disputed-pages), are left out of the counts because reviewers can disagree on their expected outcome. The percentages are of the ${fail} pages expected to fail, except for false alarms.
 
-| | Reported as failing | Reported or flagged | Asks for a judgment | Not checked | Missed | False alarms (of ${pass}) | Not checked or "does not apply" on pages expected to pass |
-|---|---|---|---|---|---|---|---|
+| | Reported as failing | Reported or flagged | Asks for a judgment | Not checked | Missed | False alarms (of ${pass}) | Not checked or "does not apply" on pages expected to pass | Errors (of ${fail + pass}) |
+|---|---|---|---|---|---|---|---|---|
 ${TOOLS.map(([tool, name]) => {
   const t = all[tool];
-  return `| ${name} | ${t.reported} (${percent(t.reported, fail)}) | ${surfaced(t)} (${percent(surfaced(t), fail)}) | ${t.judgment} (${percent(t.judgment, fail)}) | ${t.notChecked} (${percent(t.notChecked, fail)}) | ${t.missed} (${percent(t.missed, fail)}) | ${t.falseAlarms} | ${t.notCheckedOnPass + t.inapplicableOnPass} |`;
+  return `| ${name} | ${t.reported} (${percent(t.reported, fail)}) | ${surfaced(t)} (${percent(surfaced(t), fail)}) | ${t.judgment} (${percent(t.judgment, fail)}) | ${t.notChecked} (${percent(t.notChecked, fail)}) | ${t.missed} (${percent(t.missed, fail)}) | ${t.falseAlarms} | ${(t.notCheckedOnPass ?? 0) + (t.inapplicableOnPass ?? 0)} | ${t.errors ?? 0} |`;
 }).join("\n")}
 
-${timingLine(data.timing, data.jobs ?? jobs)}
+${experimentalLine(data)}
 
-"Flagged" means the tool pointed at the place and left the decision to a person. "Asks for a judgment" means kikori found no failure by itself and returned the criterion as \`needs_judgment\`, which hands the page to a model or a person without pointing at a place. "Not checked" means kikori returned the criterion as \`not_checked\`: it did not look, so it claims nothing. None of the three counts as right or wrong. A criterion returned as \`inapplicable\` on a page expected to fail is counted as missed, and on a page expected to pass it is not counted as right. The model's judgment was not measured here.
+${timingLine(data.timing, data.jobs)}
+
+"Flagged" means the tool pointed at the place and left the decision to a person. "Asks for a judgment" means kikori found no failure by itself and returned the criterion as \`needs_judgment\`, which hands the page to a model or a person without pointing at a place. "Not checked" means kikori returned the criterion as \`not_checked\`: it did not look, so it claims nothing. None of the three counts as right or wrong. "Errors" are pages the tool could not audit; they are counted in no other column. A criterion returned as \`inapplicable\` on a page expected to fail is counted as missed, and on a page expected to pass it is not counted as right. The model's judgment was not measured here.
 
 ## By success criterion
 
@@ -317,7 +359,7 @@ ${criteria
 
 ## Missed pages and false alarms
 
-The ${wrong.length} counted pages where kikori, with or without the experimental checks, missed a failure or reported one that is not there.
+The ${wrong.length} counted pages where kikori, with or without the experimental checks, missed a failure, reported one that is not there, or could not audit the page (error).
 
 ${pageHead}
 ${wrong.map(row).join("\n")}
@@ -332,7 +374,7 @@ ${disputed.map((entry) => `| [${entry.id}](../benchmarks/operated/${entry.file})
 
 ## Every page
 
-In the order of the success criteria. Only "missed" and "false alarm" are in bold.
+In the order of the success criteria. Only "missed", "false alarm" and "error" are in bold.
 
 ${pageHead}
 ${[...data.cases]

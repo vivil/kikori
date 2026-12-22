@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Notes</title></head>
+<body>
+<!-- フォーカスを受けた欄が、別の id の欄に入れ替わり、そこへフォーカスを移す -->
+<p><label for="first">First</label> <input id="first"></p>
+<p><label for="second">Second</label> <input id="second"></p>
+<script>
+const first = document.getElementById("first");
+first.addEventListener("focus", () => {
+  const next = document.createElement("input");
+  next.id = "first-editing";
+  next.setAttribute("aria-label", "First");
+  next.addEventListener("change", () => { location.href = "next.html"; });
+  first.replaceWith(next);
+  next.focus();
+}, { once: true });
+</script>
+</body>
+</html>

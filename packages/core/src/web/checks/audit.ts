@@ -7,6 +7,7 @@ import {
   deadlineLength,
   getPlatform,
   isErrorPageNote,
+  lengthOf,
   NotHtmlPageError,
   outOfTime,
   PageMovedError,
@@ -322,16 +323,6 @@ function failedInPage(error: unknown): boolean {
   return /^(page|frame|locator|elementHandle|jsHandle)\.(evaluate|evaluateHandle|\$eval|\$\$eval|evaluateAll)\b/.test(first) && !/Target (page, context or browser )?(has been )?closed|Execution context was destroyed|net::/.test(first);
 }
 
-/** 時間の長さを、分か秒で書く。 */
-function lengthOf(ms: number): { ja: string; en: string } {
-  if (ms >= 60_000) {
-    const minutes = Math.round(ms / 60_000);
-    return { ja: `${minutes} 分`, en: `${minutes} min` };
-  }
-  const seconds = Math.max(1, Math.round(ms / 1000));
-  return { ja: `${seconds} 秒`, en: `${seconds} s` };
-}
-
 /**
  * 終えられなかった検査があるときは、すべての達成基準で不適合が見つからなかったとは言わない。
  * その検査が調べる達成基準を、ほかの検査が調べて問題なしとしていても、その検査が見る範囲は確かめていないため。
@@ -638,6 +629,24 @@ async function runChecks(
     checkPresentation(options),
   );
   presentation.catch(() => undefined);
+  try {
+    return await runRest(options, level, version, incomplete, presentation);
+  } catch (error) {
+    // ほかの検査が監査の全体を止める失敗を投げたときも、presentation を裏で動かしたままにしない。
+    // 終わるのを待ってから投げ直す。呼び出しが返ったあとに、ページを開いたまま動き続けないようにする。
+    await presentation.catch(() => undefined);
+    throw error;
+  }
+}
+
+/** presentation のほかの検査を順に実行し、presentation の結果と合わせて返す。 */
+async function runRest(
+  options: AuditOptions,
+  level: Level,
+  version: WcagVersion,
+  incomplete: IncompleteCheck[],
+  presentation: Promise<CheckResult>,
+): Promise<CheckResult[]> {
   const axe = await unlessMoved("axe", options, incomplete, () =>
     checkAxe({ ...options, level, wcag: version }),
   );

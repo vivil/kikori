@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Back on focus</title>
+</head>
+<body>
+<main>
+  <h1>Goes back when focused</h1>
+  <p><a id="back" href="#back-target">Back</a></p>
+  <p id="back-target">Target.</p>
+</main>
+<script>
+  // フォーカスを受けただけで、履歴を戻る。開いたばかりのページなので、戻る先の履歴は見えない。
+  document.getElementById("back").addEventListener("focus", () => history.back());
+</script>
+</body>
+</html>

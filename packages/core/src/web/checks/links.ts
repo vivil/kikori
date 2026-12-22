@@ -89,7 +89,12 @@ export async function checkLinkPurpose(options: LinkPurposeOptions): Promise<Che
     const reported = new Set([...failing.slice(0, MAX_REPORTED), ...reviewOnly.slice(0, MAX_REPORTED)]);
     for (const each of judged) if (reported.has(each)) findings.push(...each.findings);
     if (report.truncated) {
-      notes.push(tr(`リンクが多いため、先頭の ${MAX_LINKS} 件だけを調べました。`, `Too many links; only the first ${MAX_LINKS} were looked at.`));
+      notes.push(
+        tr(
+          `リンクが多いため、先頭の ${MAX_LINKS} 件だけを調べました。残りのリンクは見ていないので、2.4.4 と 2.4.9 は確かめたことにしていません。`,
+          `Too many links; only the first ${MAX_LINKS} were looked at. The other links were not looked at, so 2.4.4 and 2.4.9 are not counted as checked.`,
+        ),
+      );
     }
     for (const [kind, count] of [
       [tr("不適合を含むもの", "include a failure"), failing.length],
@@ -111,7 +116,8 @@ export async function checkLinkPurpose(options: LinkPurposeOptions): Promise<Che
       summary: summarize(findings),
       findings,
       // 決まった文言以外のリンクは、ここでは決めない。該当しないとはしない。
-      checked: ["2.4.4", "2.4.9"],
+      // 上限で打ち切ったときは、見ていないリンクが残るので、確かめたことにしない。
+      checked: report.truncated ? [] : ["2.4.4", "2.4.9"],
       data: { applicable: report.applicable, examined: report.examined, generic: report.links.length },
       ...(notes.length > 0 ? { notes } : {}),
     };

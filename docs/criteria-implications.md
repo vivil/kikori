@@ -100,9 +100,8 @@ A check that is turned off looks at nothing, so the default result must not read
 | Check that is off | Criteria | Noted when the page has |
 |---|---|---|
 | `media` | 1.2.1, 1.2.2, 1.2.3, 1.2.4, 1.2.5, 1.2.8, 1.2.9 | A `video` or `audio` element. The inside of an `iframe` is not noted, because `media` does not look there either |
-| `form-errors` | 3.3.1, 3.3.3, 3.3.4, 4.1.3 | A `form` element with a visible, enabled field and a visible submit button, which is what `form-errors` submits |
-| `time-limits` | 2.2.1 | A script |
-| `flashes` | 2.3.1 | A script. With `flashes` on, the criterion is still not reported as checked when the drawn frames could not be received |
+| `form-errors` | 3.3.1, 3.3.3, 3.3.4, 3.3.6, 4.1.3 | A `form` element with a visible, enabled field and a visible submit button, which is what `form-errors` submits |
+| `time-limits` | 2.2.1, 2.2.3 | A script |
 | `extra-reviews` | 2.2.2, 2.1.4 | A script |
 | `extra-reviews` | 4.1.2 | Two or more iframes with the same accessible name |
 | `extra-reviews` | 2.1.1 | An iframe with a negative `tabindex` |
@@ -113,4 +112,4 @@ A check that is turned off looks at nothing, so the default result must not read
 
 With `media` turned on, a call that passes `media: false` gets a note on the same criteria that names the argument instead of the switch.
 
-The note leaves the status as it is, except for 2.3.1. By default that criterion is checked only for animations declared with CSS or the Web Animations API, while the criterion covers anything on the page that flashes. On a page with scripts where the drawn frames were not measured (`flashes` is off, or the frames could not be received), 2.3.1 is therefore not reported as checked, and stays `not_checked` when nothing else was found. For the other criteria the default check does look at the same kind of content, only less of it (frames compared over a shorter time for 2.2.2, fewer keys for 2.1.4), so `no_issue_found` stays and the note says what is left.
+The note leaves the status as it is. 2.3.1 is not in the table: the check that was once the experimental `flashes` now runs by default, and naming `flashes` changes nothing. It measures animations declared with CSS or the Web Animations API and, on a page with scripts, the frames the browser draws, while the criterion covers anything on the page that flashes. When those frames could not be received, 2.3.1 is therefore not reported as checked, and stays `not_checked` when nothing else was found. For the other criteria the default check does look at the same kind of content, only less of it (frames compared over a shorter time for 2.2.2, fewer keys for 2.1.4), so `no_issue_found` stays and the note says what is left.

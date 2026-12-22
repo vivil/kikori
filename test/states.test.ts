@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -34,7 +34,8 @@ test("操作のあと: 開閉を宣言している部品だけを押し、現れ
   const menu = stateOf(data, "#menu-button");
   assert.equal(menu.outcome, "opened");
   assert.equal(menu.stateChanged, true);
-  assert.ok(menu.revealed.some((root) => root.selector.includes("#menu")));
+  // 「#menu」の部分一致では、押した #menu-button にも当たる。現れた内容そのものを指すことを確かめる。
+  assert.ok(menu.revealed.some((root) => root.selector === "#menu"), JSON.stringify(menu.revealed.map((root) => root.selector)));
   const contrast = result.findings.find((finding) => finding.sc.id === "1.4.3");
   assert.ok(contrast, "現れた内容のコントラストが調べられていない");
   assert.equal(contrast.severity, "fail");
@@ -224,7 +225,8 @@ test("操作のあと: 押しても、GET 以外の要求は外に出ない", as
     assert.ok(!seen.includes("GET /popup"), "新しいウィンドウの読み込みが外に出た");
 
     // ログイン状態を読み込んでいるときは、押したあとの要求を、GET も含めてすべて止める。
-    const statePath = join(mkdtempSync(join(tmpdir(), "kikori-states-")), "state.json");
+    const stateDir = mkdtempSync(join(tmpdir(), "kikori-states-"));
+    const statePath = join(stateDir, "state.json");
     writeFileSync(statePath, JSON.stringify({ cookies: [], origins: [] }));
     setWebSettings({ ...original, experimental: ["states"], storageState: statePath });
     seen.length = 0;
@@ -236,6 +238,7 @@ test("操作のあと: 押しても、GET 以外の要求は外に出ない", as
       assert.match((frozen.notes ?? []).join("\n"), /通信をすべて止めました/);
     } finally {
       setWebSettings({ ...original, experimental: ["states"] });
+      rmSync(stateDir, { recursive: true, force: true });
     }
   } finally {
     await new Promise((resolve) => server.close(resolve));

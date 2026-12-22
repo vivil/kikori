@@ -100,8 +100,8 @@ export async function checkExtraReviews(options: ExtraReviewsOptions): Promise<C
     if (watched.total > MAX_REPORTED) {
       notes.push(
         tr(
-          `読み込みから 5 秒を過ぎても書き換わり続ける文字が ${watched.total} か所あり、先頭の ${MAX_REPORTED} か所だけを報告しています。`,
-          `Text is still being rewritten more than 5 seconds after load in ${watched.total} places; only the first ${MAX_REPORTED} are reported.`,
+          `読み込みから 5 秒を過ぎてから書き換わった文字が ${watched.total} か所あり、先頭の ${MAX_REPORTED} か所だけを報告しています。`,
+          `Text was rewritten more than 5 seconds after load in ${watched.total} places; only the first ${MAX_REPORTED} are reported.`,
         ),
       );
     }
@@ -110,21 +110,30 @@ export async function checkExtraReviews(options: ExtraReviewsOptions): Promise<C
         sc: SC.pauseStopHide,
         severity: "review",
         selector: changed.selector,
-        message: tr(
-          `読み込みから 5 秒を過ぎても、この部分の文字が書き換わり続けています (${WATCH_FOR_MS / 1000} 秒の間に ${changed.changes} 回)。ほかの内容と並んで表示される場合は、一時停止、停止、非表示のいずれかの手段があるか確認してください。`,
-          `The text of this part is still being rewritten more than 5 seconds after load (${changed.changes} time(s) in ${WATCH_FOR_MS / 1000} seconds). If it is shown alongside other content, check that it can be paused, stopped or hidden.`,
-        ),
+        // 見ている間に 1 回だけ変わったものは、遅れて読み込んだ内容かもしれない。書き換わり続けているとは言わない。
+        message:
+          changed.changes > 1
+            ? tr(
+                `読み込みから 5 秒を過ぎても、この部分の文字が書き換わり続けています (${WATCH_FOR_MS / 1000} 秒の間に ${changed.changes} 回)。ほかの内容と並んで表示される場合は、一時停止、停止、非表示のいずれかの手段があるか確認してください。`,
+                `The text of this part is still being rewritten more than 5 seconds after load (${changed.changes} times in ${WATCH_FOR_MS / 1000} seconds). If it is shown alongside other content, check that it can be paused, stopped or hidden.`,
+              )
+            : tr(
+                `読み込みから 5 秒を過ぎてから、この部分の文字が書き換わりました (${WATCH_FOR_MS / 1000} 秒の間に 1 回)。遅れて読み込んだ内容が 1 回だけ入ったのか、自動で更新し続けているのかは、分かりません。自動で更新し続け、ほかの内容と並んで表示される場合は、一時停止、停止、非表示、更新の頻度を変えるいずれかの手段があるか確認してください。`,
+                `The text of this part was rewritten more than 5 seconds after load (once in ${WATCH_FOR_MS / 1000} seconds). Whether content that loaded late came in once, or the part keeps updating, is not known. If it keeps updating and is shown alongside other content, check that it can be paused, stopped, hidden, or set to update less often.`,
+              ),
         details: { detectedBy: "text-changes", changes: changed.changes, text: changed.text },
       });
     }
 
     // 記号のキー。ひとりでに書き換わるページでは、変化がキーのせいかどうかを見分けられないので、試さない。
     let reacted: string[] = [];
+    /** 実際に押した記号のキーの数。試さなかったときは 0 */
+    let symbolKeysTried = 0;
     if (watched.mutations > 0) {
       notes.push(
         tr(
-          "ページがひとりでに書き換わり続けているので、記号のキーのショートカットは調べていません。キーによる変化と見分けられないためです。",
-          "The page keeps rewriting itself, so shortcuts on symbol keys were not looked at: a change caused by a key could not be told apart.",
+          "見ている間に、ページがひとりでに書き換わったので、記号のキーのショートカットは調べていません。キーによる変化と見分けられないためです。",
+          "The page rewrote itself while it was watched, so shortcuts on symbol keys were not looked at: a change caused by a key could not be told apart.",
         ),
       );
     } else {
@@ -140,6 +149,7 @@ export async function checkExtraReviews(options: ExtraReviewsOptions): Promise<C
         );
       } else {
         reacted = await probeCharacterKeys(page, navigations, SYMBOL_KEYS);
+        symbolKeysTried = SYMBOL_KEYS.length;
       }
     }
     if (reacted.length > 0) {
@@ -163,7 +173,7 @@ export async function checkExtraReviews(options: ExtraReviewsOptions): Promise<C
       findings,
       // 見ているのは一部の形だけ。指摘がなくても、その達成基準を調べたとは言わない。
       checked: [],
-      data: { frames: frames.length, symbolKeysTried: SYMBOL_KEYS.length },
+      data: { frames: frames.length, symbolKeysTried },
       ...(notes.length > 0 ? { notes } : {}),
     };
   });

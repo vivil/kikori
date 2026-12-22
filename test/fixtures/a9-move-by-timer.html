@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Board</title></head>
+<body>
+<h1>Board</h1>
+<!-- 欄は何もしない。欄に文字が入ったあとの、ページのタイマーの最初の回で、スクリプトがボタンを押して次の画面へ移ろうとする -->
+<p><button id="next" type="button">Next board</button></p>
+<p><label for="note">Note</label> <input id="note"></p>
+<script>
+const next = document.getElementById("next");
+next.addEventListener("click", () => { location.href = "next.html"; });
+setInterval(() => { if (document.getElementById("note").value !== "") next.click(); }, 50);
+</script>
+</body>
+</html>

@@ -172,7 +172,8 @@ test("2.1.1: slot で差し込まれた部品は、Shadow DOM の中の、Tab �
   const result = await checkKeyboardFocus({ url: fixture("role-focus-more.html") });
   const slotted = of(result, "2.1.1", "#slotted");
   assert.deepEqual(slotted.map(({ severity, doubt }) => [severity, doubt]), [["review", "focusable-ancestor"]]);
-  assert.ok(slotted[0]?.details?.ancestor);
+  // 祖先として数えたのは、Shadow DOM の中の、Tab で届く入れ物 (#shadow-card) で、ほかの要素ではない。
+  assert.match(String(slotted[0]?.details?.ancestor), /#shadow-card$/);
 });
 
 test("2.1.1: tabindex は、HTML の整数の読み取りのとおりに扱う", async () => {

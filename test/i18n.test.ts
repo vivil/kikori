@@ -3,6 +3,7 @@ import { after, test } from "node:test";
 import { auditPage } from "../packages/core/src/web/checks/audit.js";
 import { configure, getSettings, usage } from "../src/config.js";
 import { collectEvidence } from "../packages/core/src/web/evidence.js";
+import { Client, InMemoryTransport } from "@modelcontextprotocol/client";
 import { createServer } from "../src/server.js";
 
 const fixture = (name: string): string => new URL(`../../test/fixtures/${name}`, import.meta.url).href;
@@ -13,7 +14,7 @@ after(() => configure(original));
 
 /** フィクスチャの本文から引いた文字列を除いて、こちらが作った文面だけを取り出す。 */
 function ownText(value: unknown): string {
-  return JSON.stringify(value, (key, v: unknown) => (["text", "overlapsWithText", "selector", "html", "title", "url", "loop", "sequence", "evidence"].includes(key) ? undefined : v));
+  return JSON.stringify(value, (key, v: unknown) => (["text", "nearbyText", "overlapsWithText", "selector", "html", "title", "url", "loop", "sequence", "evidence"].includes(key) ? undefined : v));
 }
 
 test("英語: 監査の結果に日本語が混ざらず、達成基準の名前も英語になる", async () => {
@@ -33,8 +34,18 @@ test("英語: 判断材料の問い、ツールの説明、使い方が英語に
   assert.ok(!JAPANESE.test(evidence.instructions));
   for (const item of evidence.items) assert.ok(!JAPANESE.test(`${item.name} ${item.question} ${item.failWhen}`), item.id);
 
-  const tools = (createServer() as unknown as { _registeredTools: Record<string, { title?: string; description?: string }> })._registeredTools;
-  for (const [name, tool] of Object.entries(tools)) assert.ok(!JAPANESE.test(`${tool.title} ${tool.description}`), name);
+  // ツールの説明は、クライアントが一覧で受け取るものを見る (SDK の内部の項目には頼らない)。
+  const server = createServer();
+  const client = new Client({ name: "test", version: "0.0.0" });
+  const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();
+  await Promise.all([server.connect(serverSide), client.connect(clientSide)]);
+  try {
+    const { tools } = await client.listTools();
+    assert.ok(tools.length > 0);
+    for (const tool of tools) assert.ok(!JAPANESE.test(`${tool.title} ${tool.description} ${JSON.stringify(tool.inputSchema)}`), tool.name);
+  } finally {
+    await client.close();
+  }
   assert.ok(!JAPANESE.test(usage("en")));
 });
 
