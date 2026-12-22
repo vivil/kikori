@@ -47,9 +47,9 @@ jobs:
     strategy:
       matrix:
         # The same split as ci.yml and release-mobile.yml. Keep the list in step with SHARDS.
-        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]
     env:
-      SHARDS: 10
+      SHARDS: 14
     name: test (part ${{ matrix.shard }})
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
