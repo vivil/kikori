@@ -1,31 +1,34 @@
 {
-  "generated": "2026-12-15",
-  "kikori": "0.12.0",
+  "generated": "2026-12-22",
+  "kikori": "0.13.0",
   "axeCore": "4.14.1",
   "pages": 174,
-  "expectedFail": 79,
+  "expectedFail": 81,
   "expectedPass": 90,
-  "disputed": 5,
+  "disputed": 3,
   "columns": {
     "axe": {
       "reported": 0,
       "flagged": 2,
       "judgment": 0,
-      "missed": 77,
+      "notChecked": 0,
+      "missed": 79,
       "falseAlarms": 0
     },
     "kikori": {
-      "reported": 27,
-      "flagged": 30,
+      "reported": 24,
+      "flagged": 34,
       "judgment": 6,
-      "missed": 16,
+      "notChecked": 13,
+      "missed": 4,
       "falseAlarms": 0
     },
     "experimental": {
-      "reported": 28,
-      "flagged": 43,
-      "judgment": 6,
-      "missed": 2,
+      "reported": 25,
+      "flagged": 47,
+      "judgment": 7,
+      "notChecked": 2,
+      "missed": 0,
       "falseAlarms": 0
     }
   },
@@ -40,6 +43,7 @@
           "reported": 0,
           "flagged": 0,
           "judgment": 0,
+          "notChecked": 0,
           "missed": 2,
           "falseAlarms": 0
         },
@@ -47,6 +51,7 @@
           "reported": 0,
           "flagged": 0,
           "judgment": 2,
+          "notChecked": 0,
           "missed": 0,
           "falseAlarms": 0
         },
@@ -54,6 +59,7 @@
           "reported": 0,
           "flagged": 1,
           "judgment": 1,
+          "notChecked": 0,
           "missed": 0,
           "falseAlarms": 0
         }
@@ -69,6 +75,7 @@
           "reported": 0,
           "flagged": 2,
           "judgment": 0,
+          "notChecked": 0,
           "missed": 1,
           "falseAlarms": 0
         },
@@ -76,14 +83,16 @@
           "reported": 2,
           "flagged": 0,
           "judgment": 0,
-          "missed": 1,
+          "notChecked": 1,
+          "missed": 0,
           "falseAlarms": 0
         },
         "experimental": {
           "reported": 2,
           "flagged": 0,
           "judgment": 0,
-          "missed": 1,
+          "notChecked": 1,
+          "missed": 0,
           "falseAlarms": 0
         }
       }
@@ -98,6 +107,7 @@
           "reported": 0,
           "flagged": 0,
           "judgment": 0,
+          "notChecked": 0,
           "missed": 2,
           "falseAlarms": 0
         },
@@ -105,6 +115,7 @@
           "reported": 1,
           "flagged": 1,
           "judgment": 0,
+          "notChecked": 0,
           "missed": 0,
           "falseAlarms": 0
         },
@@ -112,6 +123,7 @@
           "reported": 1,
           "flagged": 1,
           "judgment": 0,
+          "notChecked": 0,
           "missed": 0,
           "falseAlarms": 0
         }
@@ -127,20 +139,23 @@
           "reported": 0,
           "flagged": 0,
           "judgment": 0,
+          "notChecked": 0,
           "missed": 3,
           "falseAlarms": 0
         },
         "kikori": {
-          "reported": 2,
-          "flagged": 1,
+          "reported": 1,
+          "flagged": 2,
           "judgment": 0,
+          "notChecked": 0,
           "missed": 0,
           "falseAlarms": 0
         },
         "experimental": {
-          "reported": 2,
-          "flagged": 1,
+          "reported": 1,
+          "flagged": 2,
           "judgment": 0,
+          "notChecked": 0,
           "missed": 0,
           "falseAlarms": 0
         }
@@ -156,6 +171,7 @@
           "reported": 0,
           "flagged": 0,
           "judgment": 0,
+          "notChecked": 0,
           "missed": 2,
           "falseAlarms": 0
         },
@@ -163,6 +179,7 @@
           "reported": 2,
           "flagged": 0,
           "judgment": 0,
+          "notChecked": 0,
           "missed": 0,
           "falseAlarms": 0
         },
@@ -170,6 +187,7 @@
           "reported": 2,
           "flagged": 0,
           "judgment": 0,
+          "notChecked": 0,
           "missed": 0,
           "falseAlarms": 0
         }
@@ -185,6 +203,7 @@
           "reported": 0,
           "flagged": 0,
           "judgment": 0,
+          "notChecked": 0,
           "missed": 3,
           "falseAlarms": 0
         },
@@ -192,6 +211,7 @@
           "reported": 2,
           "flagged": 1,
           "judgment": 0,
+          "notChecked": 0,
           "missed": 0,
           "falseAlarms": 0
         },
@@ -199,6 +219,7 @@
           "reported": 2,
           "flagged": 1,
           "judgment": 0,
+          "notChecked": 0,
           "missed": 0,
           "falseAlarms": 0
         }
@@ -214,6 +235,7 @@
           "reported": 0,
           "flagged": 0,
           "judgment": 0,
+          "notChecked": 0,
           "missed": 3,
           "falseAlarms": 0
         },
@@ -221,6 +243,7 @@
           "reported": 2,
           "flagged": 1,
           "judgment": 0,
+          "notChecked": 0,
           "missed": 0,
           "falseAlarms": 0
         },
@@ -228,6 +251,7 @@
           "reported": 2,
           "flagged": 1,
           "judgment": 0,
+          "notChecked": 0,
           "missed": 0,
           "falseAlarms": 0
         }
@@ -243,6 +267,7 @@
           "reported": 0,
           "flagged": 0,
           "judgment": 0,
+          "notChecked": 0,
           "missed": 3,
           "falseAlarms": 0
         },
@@ -250,6 +275,7 @@
           "reported": 0,
           "flagged": 3,
           "judgment": 0,
+          "notChecked": 0,
           "missed": 0,
           "falseAlarms": 0
         },
@@ -257,6 +283,7 @@
           "reported": 0,
           "flagged": 3,
           "judgment": 0,
+          "notChecked": 0,
           "missed": 0,
           "falseAlarms": 0
         }
@@ -272,6 +299,7 @@
           "reported": 0,
           "flagged": 0,
           "judgment": 0,
+          "notChecked": 0,
           "missed": 3,
           "falseAlarms": 0
         },
@@ -279,6 +307,7 @@
           "reported": 0,
           "flagged": 3,
           "judgment": 0,
+          "notChecked": 0,
           "missed": 0,
           "falseAlarms": 0
         },
@@ -286,6 +315,7 @@
           "reported": 0,
           "flagged": 3,
           "judgment": 0,
+          "notChecked": 0,
           "missed": 0,
           "falseAlarms": 0
         }
@@ -301,6 +331,7 @@
           "reported": 0,
           "flagged": 0,
           "judgment": 0,
+          "notChecked": 0,
           "missed": 3,
           "falseAlarms": 0
         },
@@ -308,13 +339,15 @@
           "reported": 0,
           "flagged": 0,
           "judgment": 0,
-          "missed": 3,
+          "notChecked": 3,
+          "missed": 0,
           "falseAlarms": 0
         },
         "experimental": {
           "reported": 0,
           "flagged": 3,
           "judgment": 0,
+          "notChecked": 0,
           "missed": 0,
           "falseAlarms": 0
         }
@@ -330,6 +363,7 @@
           "reported": 0,
           "flagged": 0,
           "judgment": 0,
+          "notChecked": 0,
           "missed": 3,
           "falseAlarms": 0
         },
@@ -337,6 +371,7 @@
           "reported": 0,
           "flagged": 3,
           "judgment": 0,
+          "notChecked": 0,
           "missed": 0,
           "falseAlarms": 0
         },
@@ -344,6 +379,7 @@
           "reported": 0,
           "flagged": 3,
           "judgment": 0,
+          "notChecked": 0,
           "missed": 0,
           "falseAlarms": 0
         }
@@ -359,6 +395,7 @@
           "reported": 0,
           "flagged": 0,
           "judgment": 0,
+          "notChecked": 0,
           "missed": 3,
           "falseAlarms": 0
         },
@@ -366,6 +403,7 @@
           "reported": 3,
           "flagged": 0,
           "judgment": 0,
+          "notChecked": 0,
           "missed": 0,
           "falseAlarms": 0
         },
@@ -373,6 +411,7 @@
           "reported": 3,
           "flagged": 0,
           "judgment": 0,
+          "notChecked": 0,
           "missed": 0,
           "falseAlarms": 0
         }
@@ -388,6 +427,7 @@
           "reported": 0,
           "flagged": 0,
           "judgment": 0,
+          "notChecked": 0,
           "missed": 3,
           "falseAlarms": 0
         },
@@ -395,14 +435,16 @@
           "reported": 0,
           "flagged": 0,
           "judgment": 0,
-          "missed": 3,
+          "notChecked": 3,
+          "missed": 0,
           "falseAlarms": 0
         },
         "experimental": {
           "reported": 0,
           "flagged": 2,
           "judgment": 0,
-          "missed": 1,
+          "notChecked": 1,
+          "missed": 0,
           "falseAlarms": 0
         }
       }
@@ -417,6 +459,7 @@
           "reported": 0,
           "flagged": 0,
           "judgment": 0,
+          "notChecked": 0,
           "missed": 3,
           "falseAlarms": 0
         },
@@ -424,6 +467,7 @@
           "reported": 0,
           "flagged": 2,
           "judgment": 0,
+          "notChecked": 0,
           "missed": 1,
           "falseAlarms": 0
         },
@@ -431,6 +475,7 @@
           "reported": 0,
           "flagged": 3,
           "judgment": 0,
+          "notChecked": 0,
           "missed": 0,
           "falseAlarms": 0
         }
@@ -446,6 +491,7 @@
           "reported": 0,
           "flagged": 0,
           "judgment": 0,
+          "notChecked": 0,
           "missed": 3,
           "falseAlarms": 0
         },
@@ -453,6 +499,7 @@
           "reported": 3,
           "flagged": 0,
           "judgment": 0,
+          "notChecked": 0,
           "missed": 0,
           "falseAlarms": 0
         },
@@ -460,6 +507,7 @@
           "reported": 3,
           "flagged": 0,
           "judgment": 0,
+          "notChecked": 0,
           "missed": 0,
           "falseAlarms": 0
         }
@@ -475,6 +523,7 @@
           "reported": 0,
           "flagged": 0,
           "judgment": 0,
+          "notChecked": 0,
           "missed": 3,
           "falseAlarms": 0
         },
@@ -482,6 +531,7 @@
           "reported": 3,
           "flagged": 0,
           "judgment": 0,
+          "notChecked": 0,
           "missed": 0,
           "falseAlarms": 0
         },
@@ -489,6 +539,7 @@
           "reported": 3,
           "flagged": 0,
           "judgment": 0,
+          "notChecked": 0,
           "missed": 0,
           "falseAlarms": 0
         }
@@ -504,6 +555,7 @@
           "reported": 0,
           "flagged": 0,
           "judgment": 0,
+          "notChecked": 0,
           "missed": 3,
           "falseAlarms": 0
         },
@@ -511,6 +563,7 @@
           "reported": 0,
           "flagged": 3,
           "judgment": 0,
+          "notChecked": 0,
           "missed": 0,
           "falseAlarms": 0
         },
@@ -518,6 +571,7 @@
           "reported": 0,
           "flagged": 3,
           "judgment": 0,
+          "notChecked": 0,
           "missed": 0,
           "falseAlarms": 0
         }
@@ -533,6 +587,7 @@
           "reported": 0,
           "flagged": 0,
           "judgment": 0,
+          "notChecked": 0,
           "missed": 3,
           "falseAlarms": 0
         },
@@ -540,6 +595,7 @@
           "reported": 0,
           "flagged": 3,
           "judgment": 0,
+          "notChecked": 0,
           "missed": 0,
           "falseAlarms": 0
         },
@@ -547,6 +603,7 @@
           "reported": 0,
           "flagged": 3,
           "judgment": 0,
+          "notChecked": 0,
           "missed": 0,
           "falseAlarms": 0
         }
@@ -562,6 +619,7 @@
           "reported": 0,
           "flagged": 0,
           "judgment": 0,
+          "notChecked": 0,
           "missed": 3,
           "falseAlarms": 0
         },
@@ -569,6 +627,7 @@
           "reported": 0,
           "flagged": 3,
           "judgment": 0,
+          "notChecked": 0,
           "missed": 0,
           "falseAlarms": 0
         },
@@ -576,6 +635,7 @@
           "reported": 0,
           "flagged": 3,
           "judgment": 0,
+          "notChecked": 0,
           "missed": 0,
           "falseAlarms": 0
         }
@@ -591,6 +651,7 @@
           "reported": 0,
           "flagged": 0,
           "judgment": 0,
+          "notChecked": 0,
           "missed": 3,
           "falseAlarms": 0
         },
@@ -598,6 +659,7 @@
           "reported": 3,
           "flagged": 0,
           "judgment": 0,
+          "notChecked": 0,
           "missed": 0,
           "falseAlarms": 0
         },
@@ -605,6 +667,7 @@
           "reported": 3,
           "flagged": 0,
           "judgment": 0,
+          "notChecked": 0,
           "missed": 0,
           "falseAlarms": 0
         }
@@ -620,6 +683,7 @@
           "reported": 0,
           "flagged": 0,
           "judgment": 0,
+          "notChecked": 0,
           "missed": 3,
           "falseAlarms": 0
         },
@@ -627,6 +691,7 @@
           "reported": 2,
           "flagged": 1,
           "judgment": 0,
+          "notChecked": 0,
           "missed": 0,
           "falseAlarms": 0
         },
@@ -634,6 +699,7 @@
           "reported": 2,
           "flagged": 1,
           "judgment": 0,
+          "notChecked": 0,
           "missed": 0,
           "falseAlarms": 0
         }
@@ -649,20 +715,23 @@
           "reported": 0,
           "flagged": 0,
           "judgment": 0,
+          "notChecked": 0,
           "missed": 3,
           "falseAlarms": 0
         },
         "kikori": {
-          "reported": 1,
-          "flagged": 2,
+          "reported": 0,
+          "flagged": 3,
           "judgment": 0,
+          "notChecked": 0,
           "missed": 0,
           "falseAlarms": 0
         },
         "experimental": {
-          "reported": 1,
-          "flagged": 2,
+          "reported": 0,
+          "flagged": 3,
           "judgment": 0,
+          "notChecked": 0,
           "missed": 0,
           "falseAlarms": 0
         }
@@ -678,6 +747,7 @@
           "reported": 0,
           "flagged": 0,
           "judgment": 0,
+          "notChecked": 0,
           "missed": 3,
           "falseAlarms": 0
         },
@@ -685,13 +755,15 @@
           "reported": 0,
           "flagged": 0,
           "judgment": 0,
-          "missed": 3,
+          "notChecked": 3,
+          "missed": 0,
           "falseAlarms": 0
         },
         "experimental": {
           "reported": 0,
           "flagged": 3,
           "judgment": 0,
+          "notChecked": 0,
           "missed": 0,
           "falseAlarms": 0
         }
@@ -700,27 +772,30 @@
     {
       "id": "3.3.3",
       "level": "AA",
-      "fail": 2,
+      "fail": 3,
       "pass": 3,
       "columns": {
         "axe": {
           "reported": 0,
           "flagged": 0,
           "judgment": 0,
-          "missed": 2,
+          "notChecked": 0,
+          "missed": 3,
           "falseAlarms": 0
         },
         "kikori": {
           "reported": 0,
           "flagged": 0,
           "judgment": 0,
-          "missed": 2,
+          "notChecked": 3,
+          "missed": 0,
           "falseAlarms": 0
         },
         "experimental": {
           "reported": 0,
           "flagged": 0,
-          "judgment": 2,
+          "judgment": 3,
+          "notChecked": 0,
           "missed": 0,
           "falseAlarms": 0
         }
@@ -736,6 +811,7 @@
           "reported": 0,
           "flagged": 0,
           "judgment": 0,
+          "notChecked": 0,
           "missed": 3,
           "falseAlarms": 0
         },
@@ -743,6 +819,7 @@
           "reported": 0,
           "flagged": 0,
           "judgment": 3,
+          "notChecked": 0,
           "missed": 0,
           "falseAlarms": 0
         },
@@ -750,6 +827,7 @@
           "reported": 0,
           "flagged": 0,
           "judgment": 3,
+          "notChecked": 0,
           "missed": 0,
           "falseAlarms": 0
         }
@@ -758,27 +836,30 @@
     {
       "id": "3.3.8",
       "level": "AA",
-      "fail": 2,
+      "fail": 3,
       "pass": 3,
       "columns": {
         "axe": {
           "reported": 0,
           "flagged": 0,
           "judgment": 0,
-          "missed": 2,
+          "notChecked": 0,
+          "missed": 3,
           "falseAlarms": 0
         },
         "kikori": {
-          "reported": 1,
-          "flagged": 1,
+          "reported": 0,
+          "flagged": 3,
           "judgment": 0,
+          "notChecked": 0,
           "missed": 0,
           "falseAlarms": 0
         },
         "experimental": {
-          "reported": 1,
-          "flagged": 1,
+          "reported": 0,
+          "flagged": 3,
           "judgment": 0,
+          "notChecked": 0,
           "missed": 0,
           "falseAlarms": 0
         }
@@ -794,6 +875,7 @@
           "reported": 0,
           "flagged": 0,
           "judgment": 0,
+          "notChecked": 0,
           "missed": 3,
           "falseAlarms": 0
         },
@@ -801,6 +883,7 @@
           "reported": 0,
           "flagged": 0,
           "judgment": 0,
+          "notChecked": 0,
           "missed": 3,
           "falseAlarms": 0
         },
@@ -808,6 +891,7 @@
           "reported": 1,
           "flagged": 2,
           "judgment": 0,
+          "notChecked": 0,
           "missed": 0,
           "falseAlarms": 0
         }
@@ -823,6 +907,7 @@
           "reported": 0,
           "flagged": 0,
           "judgment": 0,
+          "notChecked": 0,
           "missed": 3,
           "falseAlarms": 0
         },
@@ -830,6 +915,7 @@
           "reported": 0,
           "flagged": 2,
           "judgment": 1,
+          "notChecked": 0,
           "missed": 0,
           "falseAlarms": 0
         },
@@ -837,6 +923,7 @@
           "reported": 0,
           "flagged": 3,
           "judgment": 0,
+          "notChecked": 0,
           "missed": 0,
           "falseAlarms": 0
         }
@@ -938,8 +1025,8 @@
       "disputed": null,
       "outcomes": {
         "axe": "none",
-        "kikori": "fail",
-        "experimental": "fail"
+        "kikori": "review",
+        "experimental": "review"
       }
     },
     {
@@ -1008,8 +1095,8 @@
       "disputed": null,
       "outcomes": {
         "axe": "none",
-        "kikori": "none",
-        "experimental": "none"
+        "kikori": "review",
+        "experimental": "review"
       }
     },
     {
@@ -1100,7 +1187,7 @@
       "id": "1.4.13-fail-tooltip-not-dismissible",
       "criterion": "1.4.13",
       "expected": "fail",
-      "title": "Tooltip covering the next field cannot be dismissed with Escape",
+      "title": "Tooltip covering form fields cannot be dismissed with Escape",
       "file": "cases/1-4-13/fail-tooltip-not-dismissible.html",
       "basis": "Success criterion text 'Dismissible: A mechanism is available to dismiss the additional content without moving pointer hover or keyboard focus, unless the additional content communicates an input error or does not obscure or replace other content'",
       "disputed": null,
@@ -1228,7 +1315,7 @@
       "expected": "pass",
       "title": "Custom div buttons with tabindex and Enter/Space handling",
       "file": "cases/2-1-1/pass-custom-button-with-keys.html",
-      "basis": "SCR35 (making actions keyboard accessible by using the onclick event of anchors and buttons) / ARIA button pattern; success criterion text 'operable through a keyboard interface'",
+      "basis": "SCR29 (adding keyboard-accessible actions to static HTML elements); SCR20 (using both keyboard and other device-specific functions); ARIA button pattern; success criterion text 'operable through a keyboard interface'",
       "disputed": null,
       "outcomes": {
         "axe": "none",
@@ -1648,7 +1735,7 @@
       "expected": "pass",
       "title": "Buttons with a box-shadow focus ring instead of an outline",
       "file": "cases/2-4-7/pass-box-shadow-focus-ring.html",
-      "basis": "C40 (creating a two-color focus indicator); G149 (using user interface components that are highlighted by the user agent when they receive focus)",
+      "basis": "C40 (creating a two-color focus indicator); G195 (using an author-supplied, visible focus indicator)",
       "disputed": null,
       "outcomes": {
         "axe": "none",
@@ -1660,7 +1747,7 @@
       "id": "2.4.7-pass-links-background-change-on-focus",
       "criterion": "2.4.7",
       "expected": "pass",
-      "title": "Links that invert colours on focus instead of showing an outline",
+      "title": "Article links that invert colours on focus instead of showing an outline",
       "file": "cases/2-4-7/pass-links-background-change-on-focus.html",
       "basis": "G195 (using an author-supplied, visible focus indicator)",
       "disputed": null,
@@ -1760,7 +1847,7 @@
       "expected": "pass",
       "title": "Booking summary that sticks within its own grid column",
       "file": "cases/2-4-11/pass-sticky-summary-in-own-column.html",
-      "basis": "Success criterion text 'the component is not entirely hidden due to author-created content'; C43-style layout where persistent content does not overlap focusable content",
+      "basis": "Success criterion text 'the component is not entirely hidden due to author-created content'; a layout in which persistent content never overlaps focusable content (no specific technique)",
       "disputed": null,
       "outcomes": {
         "axe": "none",
@@ -2198,8 +2285,8 @@
       "disputed": null,
       "outcomes": {
         "axe": "none",
-        "kikori": "fail",
-        "experimental": "fail"
+        "kikori": "review",
+        "experimental": "review"
       }
     },
     {
@@ -2292,8 +2379,8 @@
       "expected": "fail",
       "title": "Sign-in step asking for the 2nd, 5th and 7th characters of a memorable word",
       "file": "cases/3-3-8/fail-memorable-word-characters.html",
-      "basis": "Success criterion text 'A cognitive function test (such as remembering a password or solving a puzzle) is not required for any step in an authentication process' (definition of cognitive function test: 'memorization ... manipulation ... transcription')",
-      "disputed": "Asking for some characters of a memorable word is judged a cognitive function test here. The Understanding document does not name this pattern.",
+      "basis": "F109 (preventing password or code re-entry in the same format; the string can be 'any string of characters the user has to remember or record to authenticate', and the failure applies 'irrespective of whether users are required to enter all characters in the string, or just a subset'); Understanding 3.3.8, Figure 4: 'A passnumber entry form, asking users to enter specific digits (the first, third, and fifth digit) of their passnumber'",
+      "disputed": null,
       "outcomes": {
         "axe": "none",
         "kikori": "review",
@@ -2306,12 +2393,12 @@
       "expected": "fail",
       "title": "Sign-in form that blocks pasting into the password field",
       "file": "cases/3-3-8/fail-password-paste-blocked.html",
-      "basis": "Success criterion text 'A cognitive function test (such as remembering a password or solving a puzzle) is not required for any step in an authentication process unless that step provides ... Mechanism: A mechanism is available to assist the user in completing the cognitive function test'",
+      "basis": "Success criterion text 'A cognitive function test (such as remembering a password or solving a puzzle) is not required for any step in an authentication process unless that step provides ... Mechanism: A mechanism is available to assist the user in completing the cognitive function test'; Understanding 3.3.8: '... or users are prevented from copy and paste operations (as they may rely on standalone/external third party password managers), then the page would fail this criterion unless an alternative is provided'",
       "disputed": null,
       "outcomes": {
         "axe": "none",
-        "kikori": "fail",
-        "experimental": "fail"
+        "kikori": "review",
+        "experimental": "review"
       }
     },
     {
@@ -2324,8 +2411,8 @@
       "disputed": null,
       "outcomes": {
         "axe": "none",
-        "kikori": "none",
-        "experimental": "none"
+        "kikori": "not_checked",
+        "experimental": "not_checked"
       }
     },
     {
@@ -2352,8 +2439,8 @@
       "disputed": null,
       "outcomes": {
         "axe": "none",
-        "kikori": "none",
-        "experimental": "none"
+        "kikori": "not_checked",
+        "experimental": "not_checked"
       }
     },
     {
@@ -2366,7 +2453,7 @@
       "disputed": null,
       "outcomes": {
         "axe": "none",
-        "kikori": "none",
+        "kikori": "not_checked",
         "experimental": "review"
       }
     },
@@ -2380,7 +2467,7 @@
       "disputed": null,
       "outcomes": {
         "axe": "none",
-        "kikori": "none",
+        "kikori": "not_checked",
         "experimental": "review"
       }
     },
@@ -2394,7 +2481,7 @@
       "disputed": null,
       "outcomes": {
         "axe": "none",
-        "kikori": "none",
+        "kikori": "not_checked",
         "experimental": "review"
       }
     },
@@ -2408,7 +2495,7 @@
       "disputed": null,
       "outcomes": {
         "axe": "none",
-        "kikori": "none",
+        "kikori": "not_checked",
         "experimental": "judgment"
       }
     },
@@ -2418,11 +2505,11 @@
       "expected": "pass",
       "title": "Error summary at the top lists each field and its error as links",
       "file": "cases/3-3-1/pass-error-summary-with-links-to-fields.html",
-      "basis": "G139 (mechanism to jump to errors) with G83/G85 text descriptions; 3.3.1 'identified and described in text'",
+      "basis": "G139 (mechanism to jump to errors) with G83/G85 text descriptions; 3.3.1: 'the item that is in error is identified and the error is described to the user in text'",
       "disputed": null,
       "outcomes": {
         "axe": "none",
-        "kikori": "none",
+        "kikori": "not_checked",
         "experimental": "review"
       }
     },
@@ -2432,11 +2519,11 @@
       "expected": "pass",
       "title": "Each invalid field gets a text error linked with aria-describedby",
       "file": "cases/3-3-1/pass-text-errors-tied-with-aria-describedby.html",
-      "basis": "ARIA21 (aria-invalid) with SCR32 (adding error text via the DOM); 3.3.1 'identified and described in text'",
+      "basis": "ARIA21 (aria-invalid) with SCR32 (adding error text via the DOM); 3.3.1: 'the item that is in error is identified and the error is described to the user in text'",
       "disputed": null,
       "outcomes": {
         "axe": "none",
-        "kikori": "none",
+        "kikori": "not_checked",
         "experimental": "judgment"
       }
     },
@@ -2446,11 +2533,11 @@
       "expected": "fail",
       "title": "Malformed email address rejected with 'not valid' only",
       "file": "cases/3-3-3/fail-email-format-error-without-suggestion.html",
-      "basis": "3.3.3: 'suggestions for correction are known, then suggestions are provided to the user'",
-      "disputed": "Whether 'Email address is not valid.' already tells the user what to fix is a matter of reading. The two other 3.3.3 failures, which withhold a known range, are clearer.",
+      "basis": "3.3.3: 'suggestions for correction are known, then the suggestions are provided to the user'; Understanding 3.3.1, Intent: '\"Email is not valid\" would pass 3.3.1, but \"Please provide a valid email address in the format name@domain.com\" also conveys how it can be fixed and passes both'",
+      "disputed": null,
       "outcomes": {
         "axe": "none",
-        "kikori": "none",
+        "kikori": "not_checked",
         "experimental": "judgment"
       }
     },
@@ -2460,11 +2547,11 @@
       "expected": "fail",
       "title": "Out-of-range quantity rejected without saying the allowed range",
       "file": "cases/3-3-3/fail-quantity-range-not-suggested.html",
-      "basis": "3.3.3: 'suggestions for correction are known, then suggestions are provided to the user'",
+      "basis": "3.3.3: 'suggestions for correction are known, then the suggestions are provided to the user'",
       "disputed": null,
       "outcomes": {
         "axe": "none",
-        "kikori": "none",
+        "kikori": "not_checked",
         "experimental": "judgment"
       }
     },
@@ -2474,11 +2561,11 @@
       "expected": "fail",
       "title": "Time outside collection hours rejected without saying which hours are available",
       "file": "cases/3-3-3/fail-unavailable-time-without-alternatives.html",
-      "basis": "3.3.3: 'suggestions for correction are known, then suggestions are provided to the user'",
+      "basis": "3.3.3: 'suggestions for correction are known, then the suggestions are provided to the user'",
       "disputed": null,
       "outcomes": {
         "axe": "none",
-        "kikori": "none",
+        "kikori": "not_checked",
         "experimental": "judgment"
       }
     },
@@ -2492,7 +2579,7 @@
       "disputed": null,
       "outcomes": {
         "axe": "none",
-        "kikori": "none",
+        "kikori": "not_checked",
         "experimental": "judgment"
       }
     },
@@ -2506,7 +2593,7 @@
       "disputed": null,
       "outcomes": {
         "axe": "none",
-        "kikori": "none",
+        "kikori": "not_checked",
         "experimental": "judgment"
       }
     },
@@ -2520,7 +2607,7 @@
       "disputed": null,
       "outcomes": {
         "axe": "none",
-        "kikori": "none",
+        "kikori": "not_checked",
         "experimental": "judgment"
       }
     },
@@ -2576,7 +2663,7 @@
       "disputed": null,
       "outcomes": {
         "axe": "none",
-        "kikori": "none",
+        "kikori": "not_checked",
         "experimental": "judgment"
       }
     },
@@ -2675,7 +2762,7 @@
       "outcomes": {
         "axe": "none",
         "kikori": "judgment",
-        "experimental": "review"
+        "experimental": "judgment"
       }
     },
     {
@@ -2716,7 +2803,7 @@
       "disputed": null,
       "outcomes": {
         "axe": "none",
-        "kikori": "none",
+        "kikori": "not_checked",
         "experimental": "review"
       }
     },
@@ -2730,7 +2817,7 @@
       "disputed": null,
       "outcomes": {
         "axe": "none",
-        "kikori": "none",
+        "kikori": "not_checked",
         "experimental": "review"
       }
     },
@@ -2744,7 +2831,7 @@
       "disputed": null,
       "outcomes": {
         "axe": "none",
-        "kikori": "none",
+        "kikori": "not_checked",
         "experimental": "review"
       }
     },
@@ -2758,8 +2845,8 @@
       "disputed": null,
       "outcomes": {
         "axe": "none",
-        "kikori": "none",
-        "experimental": "none"
+        "kikori": "not_checked",
+        "experimental": "not_checked"
       }
     },
     {
@@ -2772,7 +2859,7 @@
       "disputed": null,
       "outcomes": {
         "axe": "none",
-        "kikori": "none",
+        "kikori": "not_checked",
         "experimental": "review"
       }
     },
@@ -2786,8 +2873,8 @@
       "disputed": null,
       "outcomes": {
         "axe": "none",
-        "kikori": "none",
-        "experimental": "none"
+        "kikori": "not_checked",
+        "experimental": "not_checked"
       }
     },
     {
@@ -2800,8 +2887,8 @@
       "disputed": null,
       "outcomes": {
         "axe": "none",
-        "kikori": "none",
-        "experimental": "none"
+        "kikori": "not_checked",
+        "experimental": "not_checked"
       }
     },
     {
@@ -2898,7 +2985,7 @@
       "disputed": null,
       "outcomes": {
         "axe": "none",
-        "kikori": "none",
+        "kikori": "not_checked",
         "experimental": "review"
       }
     },
@@ -2912,8 +2999,8 @@
       "disputed": null,
       "outcomes": {
         "axe": "none",
-        "kikori": "none",
-        "experimental": "none"
+        "kikori": "not_checked",
+        "experimental": "not_checked"
       }
     },
     {
@@ -2926,7 +3013,7 @@
       "disputed": null,
       "outcomes": {
         "axe": "none",
-        "kikori": "none",
+        "kikori": "not_checked",
         "experimental": "review"
       }
     },
@@ -2940,8 +3027,8 @@
       "disputed": null,
       "outcomes": {
         "axe": "none",
-        "kikori": "none",
-        "experimental": "none"
+        "kikori": "not_checked",
+        "experimental": "not_checked"
       }
     },
     {
@@ -2950,12 +3037,12 @@
       "expected": "pass",
       "title": "Cards fade their colours on hover; nothing moves and no reduced-motion rule exists",
       "file": "cases/2-3-3/pass-hover-colour-fade-is-not-motion.html",
-      "basis": "2.3.3 definition of motion animation: 'addition of steps between conditions to create the illusion of movement' - colour, blur and opacity changes are excluded",
+      "basis": "2.3.3 definition of motion animation: 'addition of steps between conditions to create the illusion of movement or to give a sense of a smooth transition', and the text that follows it: 'Motion animation does not include changes of color, blurring, or opacity which do not change the perceived size, shape, or position of the element.'",
       "disputed": null,
       "outcomes": {
         "axe": "none",
-        "kikori": "none",
-        "experimental": "none"
+        "kikori": "not_checked",
+        "experimental": "not_checked"
       }
     },
     {
@@ -2968,8 +3055,8 @@
       "disputed": null,
       "outcomes": {
         "axe": "none",
-        "kikori": "none",
-        "experimental": "none"
+        "kikori": "not_checked",
+        "experimental": "not_checked"
       }
     },
     {
@@ -2982,7 +3069,7 @@
       "disputed": null,
       "outcomes": {
         "axe": "none",
-        "kikori": "none",
+        "kikori": "not_checked",
         "experimental": "review"
       }
     },
@@ -3010,8 +3097,8 @@
       "disputed": null,
       "outcomes": {
         "axe": "none",
-        "kikori": "none",
-        "experimental": "none"
+        "kikori": "not_checked",
+        "experimental": "not_checked"
       }
     },
     {
@@ -3038,8 +3125,8 @@
       "disputed": null,
       "outcomes": {
         "axe": "none",
-        "kikori": "none",
-        "experimental": "none"
+        "kikori": "not_checked",
+        "experimental": "not_checked"
       }
     },
     {
@@ -3094,8 +3181,8 @@
       "disputed": null,
       "outcomes": {
         "axe": "none",
-        "kikori": "none",
-        "experimental": "none"
+        "kikori": "not_checked",
+        "experimental": "not_checked"
       }
     },
     {

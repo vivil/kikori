@@ -1,7 +1,7 @@
 {
-  "generated": "2026-12-16",
-  "kikori": "0.12.0",
-  "coreVersion": "1.15.0",
+  "generated": "2026-12-22",
+  "kikori": "0.13.0",
+  "coreVersion": "1.16.0",
   "urls": {
     "before": "https://www.w3.org/WAI/demos/bad/before/home.html",
     "after": "https://www.w3.org/WAI/demos/bad/after/home.html"
@@ -9,39 +9,39 @@
   "en": {
     "target": "WCAG 2.2 Level AA",
     "seconds": {
-      "before": 40.2,
-      "after": 36.9
+      "before": 42.7,
+      "after": 38.9
     },
     "explanation": {
-      "before": "Failures were found in 12 success criteria. The page does not conform to WCAG 2.2 Level AA.",
+      "before": "Failures were found in 10 success criteria. The page does not conform to WCAG 2.2 Level AA.",
       "after": "Failures were found in 2 success criteria. The page does not conform to WCAG 2.2 Level AA."
     },
     "counts": {
       "before": {
-        "fail": 12,
-        "review": 2,
+        "fail": 10,
+        "review": 4,
         "needs_judgment": 9,
-        "no_issue_found": 15,
+        "no_issue_found": 14,
         "inapplicable": 5,
-        "not_checked": 12
+        "not_checked": 13
       },
       "after": {
         "fail": 2,
         "review": 3,
         "needs_judgment": 11,
-        "no_issue_found": 22,
+        "no_issue_found": 21,
         "inapplicable": 5,
-        "not_checked": 12
+        "not_checked": 13
       }
     },
     "findings": {
       "before": {
-        "fail": 79,
-        "review": 21
+        "fail": 75,
+        "review": 26
       },
       "after": {
-        "fail": 23,
-        "review": 15
+        "fail": 13,
+        "review": 25
       }
     },
     "failed": [
@@ -57,20 +57,6 @@
         "example": {
           "selector": "img[src$=\"border_left_top.gif\"]",
           "message": "Images must have alternative text"
-        }
-      },
-      {
-        "id": "1.3.1",
-        "name": "Info and Relationships",
-        "level": "A",
-        "count": 1,
-        "checkedBy": [
-          "axe"
-        ],
-        "after": "no_issue_found",
-        "example": {
-          "selector": ".headline",
-          "message": "Styled <p> elements must not be used as headings"
         }
       },
       {
@@ -91,14 +77,14 @@
         "id": "1.4.10",
         "name": "Reflow",
         "level": "AA",
-        "count": 3,
+        "count": 1,
         "checkedBy": [
           "reflow"
         ],
         "after": "fail",
         "example": {
-          "selector": "#mnav > ul > li:nth-of-type(2) > div",
-          "message": "Overflows the right edge by 261px at 320px wide and makes the page scroll horizontally."
+          "selector": "#mnav > ul > li:nth-of-type(2) > div > ul > li:nth-of-type(2) > a:nth-of-type(1)",
+          "message": "Overflows the right edge by 22px at 320px wide and makes the page scroll horizontally."
         }
       },
       {
@@ -188,20 +174,6 @@
         }
       },
       {
-        "id": "3.2.2",
-        "name": "On Input",
-        "level": "A",
-        "count": 1,
-        "checkedBy": [
-          "interaction"
-        ],
-        "after": "no_issue_found",
-        "example": {
-          "selector": "#page > table > tbody > tr > td > table > tbody > tr:nth-of-type(2) > td:nth-of-type(2) > table:nth-of-type(1) > tbody > tr:nth-of-type(1) > td:nth-of-type(5) > select",
-          "message": "Merely changing the value tried to move the page to https://www.w3.org/WAI/demos/bad/offsite.html. Run this when a submit button is pressed, or tell users beforehand that the change will happen."
-        }
-      },
-      {
         "id": "4.1.2",
         "name": "Name, Role, Value",
         "level": "A",
@@ -221,7 +193,7 @@
         "id": "1.4.10",
         "name": "Reflow",
         "level": "AA",
-        "count": 17,
+        "count": 7,
         "since": "2.1"
       },
       {
@@ -237,8 +209,8 @@
       "name": "Reflow",
       "level": "AA",
       "status": "fail",
-      "fail": 3,
-      "review": 17,
+      "fail": 1,
+      "review": 20,
       "checkedBy": [
         "reflow"
       ]
@@ -251,11 +223,12 @@
         "since": "2.1"
       },
       "severity": "fail",
-      "selector": "#mnav > ul > li:nth-of-type(2) > div",
-      "message": "Overflows the right edge by 261px at 320px wide and makes the page scroll horizontally.",
+      "selector": "#mnav > ul > li:nth-of-type(2) > div > ul > li:nth-of-type(2) > a:nth-of-type(1)",
+      "message": "Overflows the right edge by 22px at 320px wide and makes the page scroll horizontally.",
       "details": {
-        "overflowPx": 261,
-        "text": "Inaccessible: Inaccessible Home Page Inaccessible Home Page Report Accessible: A",
+        "overflowPx": 22,
+        "side": "right",
+        "text": "Accessible Home Page",
         "viewportWidth": 320
       }
     },
@@ -302,39 +275,39 @@
   "ja": {
     "target": "WCAG 2.2 レベル AA",
     "seconds": {
-      "before": 40.2,
-      "after": 35.2
+      "before": 42.6,
+      "after": 39.1
     },
     "explanation": {
-      "before": "12 件の達成基準で不適合が見つかりました。WCAG 2.2 レベル AA には適合していません。",
+      "before": "10 件の達成基準で不適合が見つかりました。WCAG 2.2 レベル AA には適合していません。",
       "after": "2 件の達成基準で不適合が見つかりました。WCAG 2.2 レベル AA には適合していません。"
     },
     "counts": {
       "before": {
-        "fail": 12,
-        "review": 2,
+        "fail": 10,
+        "review": 4,
         "needs_judgment": 9,
-        "no_issue_found": 15,
+        "no_issue_found": 14,
         "inapplicable": 5,
-        "not_checked": 12
+        "not_checked": 13
       },
       "after": {
         "fail": 2,
         "review": 3,
         "needs_judgment": 11,
-        "no_issue_found": 22,
+        "no_issue_found": 21,
         "inapplicable": 5,
-        "not_checked": 12
+        "not_checked": 13
       }
     },
     "findings": {
       "before": {
-        "fail": 79,
-        "review": 21
+        "fail": 75,
+        "review": 26
       },
       "after": {
-        "fail": 23,
-        "review": 15
+        "fail": 13,
+        "review": 25
       }
     },
     "failed": [
@@ -350,20 +323,6 @@
         "example": {
           "selector": "img[src$=\"border_left_top.gif\"]",
           "message": "画像には代替テキストがなければなりません"
-        }
-      },
-      {
-        "id": "1.3.1",
-        "name": "情報及び関係性",
-        "level": "A",
-        "count": 1,
-        "checkedBy": [
-          "axe"
-        ],
-        "after": "no_issue_found",
-        "example": {
-          "selector": ".headline",
-          "message": "スタイル付けした<p>要素を見出しとして使用してはなりません"
         }
       },
       {
@@ -384,14 +343,14 @@
         "id": "1.4.10",
         "name": "リフロー",
         "level": "AA",
-        "count": 3,
+        "count": 1,
         "checkedBy": [
           "reflow"
         ],
         "after": "fail",
         "example": {
-          "selector": "#mnav > ul > li:nth-of-type(2) > div",
-          "message": "幅 320px で右に 261px はみ出し、ページに横スクロールが発生しています。"
+          "selector": "#mnav > ul > li:nth-of-type(2) > div > ul > li:nth-of-type(2) > a:nth-of-type(1)",
+          "message": "幅 320px で右に 22px はみ出し、ページに横スクロールが発生しています。"
         }
       },
       {
@@ -481,20 +440,6 @@
         }
       },
       {
-        "id": "3.2.2",
-        "name": "入力時",
-        "level": "A",
-        "count": 1,
-        "checkedBy": [
-          "interaction"
-        ],
-        "after": "no_issue_found",
-        "example": {
-          "selector": "#page > table > tbody > tr > td > table > tbody > tr:nth-of-type(2) > td:nth-of-type(2) > table:nth-of-type(1) > tbody > tr:nth-of-type(1) > td:nth-of-type(5) > select",
-          "message": "値を変えただけで、ページが https://www.w3.org/WAI/demos/bad/offsite.html へ移動しようとしました。送信ボタンを押したときに実行するか、変化が起きることを事前に知らせてください。"
-        }
-      },
-      {
         "id": "4.1.2",
         "name": "名前 (name)・役割 (role)・値 (value)",
         "level": "A",
@@ -514,7 +459,7 @@
         "id": "1.4.10",
         "name": "リフロー",
         "level": "AA",
-        "count": 17,
+        "count": 7,
         "since": "2.1"
       },
       {
@@ -530,8 +475,8 @@
       "name": "リフロー",
       "level": "AA",
       "status": "fail",
-      "fail": 3,
-      "review": 17,
+      "fail": 1,
+      "review": 20,
       "checkedBy": [
         "reflow"
       ]
@@ -544,11 +489,12 @@
         "since": "2.1"
       },
       "severity": "fail",
-      "selector": "#mnav > ul > li:nth-of-type(2) > div",
-      "message": "幅 320px で右に 261px はみ出し、ページに横スクロールが発生しています。",
+      "selector": "#mnav > ul > li:nth-of-type(2) > div > ul > li:nth-of-type(2) > a:nth-of-type(1)",
+      "message": "幅 320px で右に 22px はみ出し、ページに横スクロールが発生しています。",
       "details": {
-        "overflowPx": 261,
-        "text": "Inaccessible: Inaccessible Home Page Inaccessible Home Page Report Accessible: A",
+        "overflowPx": 22,
+        "side": "right",
+        "text": "Accessible Home Page",
         "viewportWidth": 320
       }
     },
