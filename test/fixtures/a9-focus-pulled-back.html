@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Shop</title>
+<style>a:focus { outline: none } .modal { position: fixed; left: 300px; top: 200px; width: 400px; background: #fff; padding: 20px; border: 1px solid #000 }</style></head>
+<body>
+<nav><a href="a.html">Boots</a> <a href="b.html">Jackets</a> <a href="c.html">Tents</a></nav>
+<main><h1>Shop</h1><p><a href="d.html">All products</a></p></main>
+<!-- 外の要素が受けたフォーカスを、いつも中へ戻すダイアログ。最後のボタンからの Tab は、文書の外へ出る -->
+<div class="modal" id="m" role="dialog" aria-modal="true" aria-label="Newsletter" tabindex="-1"><button id="no">No thanks</button> <button id="yes">Sign up</button></div>
+<script>
+const modal = document.getElementById("m");
+document.getElementById("no").focus();
+document.addEventListener("focusin", (event) => { if (!modal.contains(event.target)) document.getElementById("no").focus(); });
+for (const button of modal.querySelectorAll("button")) button.addEventListener("click", () => modal.remove());
+</script>
+</body>
+</html>

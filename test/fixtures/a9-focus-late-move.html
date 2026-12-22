@@ -1,0 +1,11 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Links</title></head>
+<body>
+<p><a href="a.html">First</a> <a id="second" href="b.html">Second</a> <a href="c.html">Third</a></p>
+<script>
+// 走査が終わったあとで、移動が始まる
+document.getElementById("second").addEventListener("focus", () => { setTimeout(() => { location.href = "late.html"; }, 700); });
+</script>
+</body>
+</html>

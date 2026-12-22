@@ -28,8 +28,11 @@ export const RISKY_ACTION_NAME = new RegExp(
   "i",
 );
 
-/** 開閉ではなく、押すとサーバー側の状態を変えるトグルを思わせる名前 (フォロー、いいね、購読など)。 */
-export const STATE_TOGGLE_NAME = /お気に入り|いいね|フォロー|ブックマーク|購読|ミュート|\b(?:like|favou?rite|follow|bookmark|subscribe|mute|star|pin)\b/i;
+/**
+ * 開閉ではなく、押すとサーバー側の状態を変えるトグルを思わせる名前 (フォロー、いいね、購読など)。
+ * 取り消す言い方 (Unfollow) と、押したあとの言い方 (Following、Subscribed) も数える。済んだ言い方は、名前の終わりにあるときだけ数える。Followers や Pinned posts のような、一覧を開く名前は数えない。
+ */
+export const STATE_TOGGLE_NAME = /お気に入り|いいね|フォロー|ブックマーク|購読|ミュート|\b(?:un)?(?:like|favou?rite|follow|bookmark|subscribe|mute|star|pin)\b|\b(?:liked|favou?rited|follow(?:ed|ing)|bookmarked|subscribed|muted|starred|pinned)\s*$/i;
 
 /**
  * 開いたり押したりすると、取り返しのつかない操作になりかねないリンクの文言。

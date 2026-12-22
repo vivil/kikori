@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Tabs, an editor and a cookie box</title>
+<style>#consent { border: 1px solid #333; padding: 1rem; } :focus-visible { outline: 3px solid #04c; }</style></head>
+<body>
+<main>
+<h1>Tents</h1>
+<!-- 受けたフォーカスを、今のタブへ渡す入れ物 -->
+<div id="tabs" role="tablist" aria-label="Product" tabindex="0"><button id="tab1" role="tab" aria-selected="true">Description</button></div>
+<!-- 編集できる領域の中のリンクには、Tab で止まらない -->
+<div id="editor" role="textbox" aria-multiline="true" aria-label="Review" contenteditable="true"><p>See the <a href="guide.html">style guide</a> first.</p></div>
+</main>
+<!-- モーダルと書いてあるが、Tab を留めない -->
+<div id="consent" role="dialog" aria-modal="true" aria-label="Cookies"><p>We use cookies.</p><button id="accept">Accept</button></div>
+<script>
+const tabs = document.getElementById("tabs");
+tabs.addEventListener("focus", () => document.getElementById("tab1").focus());
+tabs.addEventListener("keydown", (event) => { if (event.key === "Tab" && event.shiftKey) tabs.tabIndex = -1; });
+tabs.addEventListener("focusout", () => { tabs.tabIndex = 0; });
+</script>
+</body>
+</html>

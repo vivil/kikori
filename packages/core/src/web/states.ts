@@ -1162,7 +1162,11 @@ function readAfter(input: { selector: string; maxRevealed: number }): AfterState
     const details = trigger.tagName === "SUMMARY" ? (trigger.parentElement as HTMLDetailsElement | null) : null;
     if (before.detailsOpen !== null && details) stateChanged = details.open !== before.detailsOpen;
     else if (before.expanded !== null) stateChanged = trigger.getAttribute("aria-expanded") !== before.expanded;
+    // タブを選んだことは aria-selected で伝える。aria-expanded だけを付けるタブは、選んだことが伝わらない。
     else if (trigger.getAttribute("role") === "tab") stateChanged = trigger.getAttribute("aria-selected") !== before.selected;
+    // 閉じている間は aria-expanded を付けず、開いたときに "true" を付ける作りがある (APG の menu button)。
+    // 開いたあとに "false" を付けたなら、開いたことが伝わっていない。
+    else if (trigger.hasAttribute("aria-expanded")) stateChanged = trigger.getAttribute("aria-expanded") === "true";
     else if (before.targetOpen !== null && target) stateChanged = kikori.isVisible(target) !== before.targetOpen;
   }
 

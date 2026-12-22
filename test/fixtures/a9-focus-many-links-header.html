@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Glossary</title>
+<style>
+  html { scroll-padding-top: 60px; }
+  body { margin: 0; }
+  header { position: fixed; inset: 0 0 auto; height: 50px; background: #fff; border-bottom: 1px solid #444; }
+  main { padding: 60px 16px 16px; }
+  li { padding-block: 8px; }
+  a:focus { outline: 3px solid #004a99; }
+</style>
+</head>
+<body>
+<header><p>Glossary</p></header>
+<main>
+<h1>Glossary</h1>
+<ul id="terms"></ul>
+</main>
+<script>
+// More links than kikori walks back through with Shift+Tab. None of them is hidden under the header.
+document.getElementById("terms").innerHTML = Array.from({ length: 65 }, (_, i) => `<li><a href="term-${i + 1}.html">Term ${i + 1}</a></li>`).join("");
+</script>
+</body>
+</html>

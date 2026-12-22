@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Radio buttons and a cookie box</title>
+<style>#consent { border: 1px solid #333; padding: 1rem; } :focus-visible { outline: 3px solid #04c; }</style></head>
+<body>
+<main>
+<h1>Delivery</h1>
+<fieldset><legend>When</legend>
+<label><input id="r1" type="radio" name="when" value="am"> Morning</label>
+<label><input id="r2" type="radio" name="when" value="pm"> Afternoon</label>
+<label><input id="r3" type="radio" name="when" value="ev"> Evening</label>
+</fieldset>
+<p><a id="terms" href="terms.html">Delivery terms</a></p>
+</main>
+<!-- Says that it is modal, but does not keep Tab inside. -->
+<div id="consent" role="dialog" aria-modal="true" aria-label="Cookies"><p>We use cookies.</p><button id="accept">Accept</button></div>
+</body>
+</html>

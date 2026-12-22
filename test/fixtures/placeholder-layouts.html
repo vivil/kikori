@@ -12,6 +12,7 @@
   .contact td, .order td, .order th { padding: 8px; }
   .order th, .order td { width: 200px; text-align: left; }
   .part { width: 60px; }
+  .tall td { height: 100px; }
   dt { float: left; width: 400px; }
   dd { margin-left: 420px; }
   .row { display: flex; align-items: center; }
@@ -37,6 +38,15 @@
   <table class="order">
     <tr><th>Adults</th><th>Children</th><th>Seniors</th></tr>
     <tr><td><input id="g-1" type="number" name="q1" placeholder="0"></td><td><input id="g-2" type="number" name="q2" placeholder="0"></td><td><input id="g-3" type="number" name="q3" placeholder="0"></td></tr>
+  </table>
+</div>
+<!-- One column header over several rows of fields. The other cells hold no text, and the last rows are far below the header. -->
+<div class="case">
+  <table class="order">
+    <tr><td></td><th>Tickets</th></tr>
+    <tr class="tall"><td><img src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" alt="" width="50" height="20"></td><td><input id="c-1" type="number" name="c1" placeholder="0"></td></tr>
+    <tr class="tall"><td><img src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" alt="" width="50" height="20"></td><td><input id="c-2" type="number" name="c2" placeholder="0"></td></tr>
+    <tr class="tall"><td><img src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" alt="" width="50" height="20"></td><td><input id="c-3" type="number" name="c3" placeholder="0"></td></tr>
   </table>
 </div>
 <!-- A definition list, with the term far to the left of the field. -->

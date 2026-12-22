@@ -139,9 +139,11 @@ test("L-link_purpose: 500 件で打ち切ったら、2.4.4 と 2.4.9 を確か�
   assert.ok(result.notes?.some((note) => note.includes("2.4.4")), JSON.stringify(result.notes));
 });
 
-test("L-RTL: 右から左に書くページで右へはみ出した部分は、スクロールさせるとは言わない", async () => {
+test("L-RTL: 右から左に書くページで右へはみ出した部分は、スクロールさせるとは言わず、見えない部分として要確認にする", async () => {
   const right = await checkReflow({ url: fixture("a8-l2-rtl-right.html") });
-  assert.ok(!right.findings.some((f) => f.sc.id === "1.4.10" && f.selector.includes("#off")), JSON.stringify(right.findings.map((f) => [f.selector, f.details])));
+  const off = right.findings.filter((f) => f.sc.id === "1.4.10");
+  assert.deepEqual(off.map((f) => [f.selector, f.severity]), [["#off", "review"]]);
+  assert.match(off[0]!.message, /画面の外に出た部分が見えません/);
   const left = await checkReflow({ url: fixture("a8-l2-rtl-left.html") });
   assert.ok(left.findings.some((f) => f.sc.id === "1.4.10" && f.selector.includes("#wide")), JSON.stringify(left.findings.map((f) => [f.selector, f.details])));
   const ltr = await checkReflow({ url: fixture("a8-l2-ltr-right.html") });

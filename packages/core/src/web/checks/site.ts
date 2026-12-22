@@ -585,7 +585,32 @@ function collectSnapshot(): Omit<PageSnapshot, "url" | "actionLinks"> & { intern
   const SECTIONED = "article, aside, main, nav, section, [role='article'], [role='complementary'], [role='main'], [role='navigation'], [role='region']";
   const BANNER = "header:not([role]), [role='banner']";
   const CONTENTINFO = "footer:not([role]), [role='contentinfo']";
-  const pageRegion = (el: Element): boolean => el.hasAttribute("role") || !el.parentElement?.closest(SECTIONED);
+  // ページの全体を main や section で包む作りでは、その中の header と footer が、ページのバナーとフッターの役目をする。
+  // 区分の外にバナーかフッターがなければ、ページの見える文章の初めか終わりを含む header と footer を、それとみなす。記事や補足の中のものは、包まれていてもみなさない。
+  const plain = (node: Text): Element | null => {
+    const owner = kikori.textOwner(node);
+    if (node.data.trim() === "" || !owner || owner.closest("script, style, noscript, template") || !kikori.isVisible(owner)) return null;
+    // 本文へ移るリンクと、画面に固定した部品 (同意の確認、チャット) は、ページの初めと終わりを決めるのに使わない。
+    if (owner.closest("a[href^='#']")) return null;
+    // 固定したものでも、header と footer なら使う。画面の上に固定したヘッダーは、ページのバナーである。
+    if (owner.closest(`${BANNER}, ${CONTENTINFO}`)) return owner;
+    for (let cur: Element | null = owner; cur; cur = cur.parentElement) if (getComputedStyle(cur).position === "fixed") return null;
+    return owner;
+  };
+  const outside = (el: Element): boolean => el.hasAttribute("role") || !el.parentElement?.closest(SECTIONED);
+  const wrapped = (texts: Text[], selector: string): Element | null => {
+    if (Array.from(document.querySelectorAll(selector)).some((el) => outside(el) && kikori.isVisible(el))) return null;
+    for (const node of texts) {
+      const owner = plain(node);
+      if (!owner) continue;
+      const region = owner.closest(selector);
+      return region && !region.closest("article, aside, [role='article'], [role='complementary']") ? region : null;
+    }
+    return null;
+  };
+  const texts = kikori.textNodes(document.body ?? document.documentElement);
+  const outer = [wrapped(texts, BANNER), wrapped(texts.slice().reverse(), CONTENTINFO)];
+  const pageRegion = (el: Element): boolean => outside(el) || outer.includes(el);
   /** a を含む、ページのバナーかフッター。なければ null。 */
   const pageRegionOf = (a: Element, selector: string): Element | null => {
     for (let cur = a.closest(selector); cur; cur = cur.parentElement?.closest(selector) ?? null) if (pageRegion(cur)) return cur;
@@ -646,11 +671,11 @@ function collectSnapshot(): Omit<PageSnapshot, "url" | "actionLinks"> & { intern
   const isHelp = (link: LinkInfo): boolean => {
     const url = new URL(link.href);
     if (url.protocol === "tel:" || url.protocol === "mailto:") return true;
-    // パスは、最後の部分 (index.html のような既定の名前なら、その 1 つ前) だけを見る。/support/downloads/drivers のように、
+    // パスは、最後の部分だけを見る。index.html のような既定の名前や、form.html のような入力ページの名前なら、その 1 つ前を見る。/support/downloads/drivers のように、
     // ヘルプの区画の下にあるだけのページ (ドライバーの一覧など) は、ヘルプへの案内ではない。
     const segments = url.pathname.split("/").filter(Boolean);
     let last = segments.at(-1) ?? "";
-    if (/^(index|default)(\.[a-z0-9]+)?$/i.test(last)) last = segments.at(-2) ?? "";
+    if (/^(index|default|form|input|entry)(\.[a-z0-9]+)?$/i.test(last)) last = segments.at(-2) ?? "";
     let path = `${last} ${url.search}`;
     try {
       path = decodeURIComponent(path);

@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Boot details</title>
+<style>.pane { display: none; border: 1px solid; padding: 10px; width: 300px } .pane.active { display: block }</style></head>
+<body>
+<h1>Boot details</h1>
+<!-- 選んだタブに aria-expanded を付け、aria-selected は付けない -->
+<ul role="tablist"><li role="presentation"><a href="#home" id="home-tab" aria-controls="home" role="tab">Description</a></li>
+<li role="presentation"><a href="#care" id="care-tab" aria-controls="care" role="tab">Care</a></li></ul>
+<div role="tabpanel" class="pane active" id="home">Leather boots for long walks</div><div role="tabpanel" class="pane" id="care">Wash by hand in cold water</div>
+<script>
+const tabs = [...document.querySelectorAll('[role="tab"]')];
+for (const tab of tabs) tab.addEventListener("click", (event) => {
+  event.preventDefault();
+  for (const other of tabs) {
+    other.setAttribute("aria-expanded", String(other === tab));
+    document.querySelector(other.getAttribute("href")).classList.toggle("active", other === tab);
+  }
+});
+</script>
+</body>
+</html>

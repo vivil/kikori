@@ -84,6 +84,11 @@ interface StaticReport {
   hasJapanese: boolean;
   /** 個人の情報を集めていそうなのに、autocomplete の指定がない入力欄 */
   missingAutocomplete: (ElementInfo & { hint: string })[];
+  /**
+   * 利用者の情報を入力する欄に見えて、autocomplete のない欄のうち、読み込んだときに見えていなかったものの数。
+   * 閉じたダイアログ、アコーディオン、あとの段階にある欄がこれにあたる。
+   */
+  hiddenPurposeFields: number;
   /** autocomplete の値が、type の表す目的と合わない入力欄 (type が email か url の欄) */
   mismatchedAutocomplete: (ElementInfo & { type: string; autocomplete: string })[];
   /** 欄を示す、画面に見える手がかりが、プレースホルダーだけの入力欄 */
@@ -375,7 +380,14 @@ export async function checkPresentation(options: PresentationOptions): Promise<C
     const notes: string[] = [];
     // 自動で再生するメディアの長さは、読み込みが進むまで分からない。読み込み中のものがあれば、少しだけ待つ。
     await page.evaluate(waitForAutoplayMedia, MEDIA_WAIT_MS).catch(() => undefined);
-    const report = await page.evaluate(collectStatic, MIN_TARGET);
+    // 画面の外の content-visibility: auto の区分は、中身の配置が仮の高さに押し込められている。測る間だけ描かせて、着いたときの配置で測る。
+    // この書き換えは kikori のものなので、要素の切り替わりには記録しない。
+    await pauseSwitches(page, true);
+    await page.evaluate(renderSkippedContent).catch(() => undefined);
+    const report = await page.evaluate(collectStatic, MIN_TARGET).finally(async () => {
+      await page.evaluate(restoreSkippedContent).catch(() => undefined);
+      await pauseSwitches(page, false);
+    });
     // 3.3.4: 入力欄がなくても、保存したデータの削除や、支払いや注文を確定する操作は対象になる。
     const consequential = await page.evaluate(findConsequentialActions).catch(() => [] as ConsequentialAction[]);
     // 1.3.1: 見出しのように目立たせてあるのに、見出しとしてマークアップされていない文字の候補。
@@ -722,6 +734,18 @@ export async function checkPresentation(options: PresentationOptions): Promise<C
             },
           ]
         : []),
+      ...(report.hiddenPurposeFields > 0
+        ? [
+            {
+              id: "1.3.5",
+              feature: "presentation",
+              what: tr(
+                `利用者自身の情報を入力する欄に見えて autocomplete 属性のない欄が、ほかに ${report.hiddenPurposeFields} 個あります。読み込んだときに見えていなかったので、指摘にはしていません。閉じたダイアログや、あとの段階で現れる欄なら、表示した状態で確かめてください。`,
+                `${report.hiddenPurposeFields} more fields look like fields for the user's own information and have no autocomplete attribute. They were not visible at load, so they are not reported. If they appear later, in a dialog or a further step, check them once they are shown.`,
+              ),
+            },
+          ]
+        : []),
       ...(report.hasSubmittableForms
         ? unexamined("form-errors", ["3.3.1", "3.3.3", "3.3.4", "3.3.6", "4.1.3"], "フォームを送信したときのエラーの示し方は、調べていません。", "How errors are shown when a form is submitted was not looked at.")
         : []),
@@ -748,7 +772,7 @@ export async function checkPresentation(options: PresentationOptions): Promise<C
       summary: summarize(findings),
       findings,
       // 画面を撮り比べなかったとき (motion: false) は、宣言のない動きを見ていないので、2.2.2 を確かめたことにしない。
-      checked: ["1.4.8", ...(heldWhileWatching || options.motion === false ? [] : ["2.2.2"]), "2.5.5", "2.5.8", ...(report.hasTopLevelMedia ? ["1.4.2"] : []), ...(report.hasVisibleNativeFields ? ["1.3.5"] : [])],
+      checked: ["1.4.8", ...(heldWhileWatching || options.motion === false ? [] : ["2.2.2"]), "2.5.5", "2.5.8", ...(report.hasTopLevelMedia ? ["1.4.2"] : []), ...(report.hasVisibleNativeFields && report.hiddenPurposeFields === 0 ? ["1.3.5"] : [])],
       // 音声や映像を埋め込む要素、入力欄がなければ、それぞれに関する達成基準は該当しないと推定する。
       // 1.4.2 は除く。スクリプトは、要素を置かずに音を鳴らせる (new Audio() や Web Audio API)。
       inapplicable: [
@@ -848,6 +872,82 @@ function targetException(sc: Finding["sc"], target: SmallTarget, need: number): 
  * unknown は、疑似要素の位置か大きさを読めなかったか。
  */
 type PseudoHit = { rect: DOMRect; sure: boolean; unknown: boolean };
+
+/** renderSkippedContent が変えたもの。元に戻すときに使う。 */
+interface RenderedContent {
+  /** 目印の属性を付けた要素 */
+  marked: Element[];
+  /** スタイルシートを足した文書と shadow root */
+  roots: (Document | ShadowRoot)[];
+  sheet: CSSStyleSheet;
+  /** style 属性を書き換えた要素、もとの属性の文字 (属性がなければ null)、もとの指定 */
+  inline: { el: Element; before: string | null; style: CSSStyleDeclaration; own: [name: string, value: string, priority: string][] }[];
+}
+
+/**
+ * ブラウザ側で実行する。content-visibility: auto の要素の中身を描かせる。restoreSkippedContent で元に戻す。
+ *
+ * 画面から離れた content-visibility: auto の要素は、中身を描かず、contain-intrinsic-size の仮の大きさになる。中の要素の位置は本来の配置のままなので、
+ * 仮の箱の外へはみ出し、切り取られて押せないものや、次の区分の部品に重なるものに見える。利用者がそこへ着いたときには描かれるので、その配置で測る。
+ * content-visibility: hidden は、着いても描かれないので変えない。
+ *
+ * style 属性は、なるべく書き換えない。ブラウザが属性の文字を書き直すので、[style*="..."] のようにその文字を選ぶスタイルが外れ、ページの見た目が変わる。
+ */
+export function renderSkippedContent(): void {
+  const MARK = "data-kikori-render";
+  const sheet = new CSSStyleSheet();
+  const changed: RenderedContent = { marked: [], roots: [], sheet, inline: [] };
+  // 途中で失敗しても戻せるように、変える前に置いておく。
+  (window as unknown as { __kikoriRendered?: RenderedContent }).__kikoriRendered = changed;
+  // フォームに style や setAttribute という名前の欄があると、同じ名前のメソッドが隠れる。プロトタイプから呼ぶ。
+  const set = (el: Element, name: string, value: string): void => Element.prototype.setAttribute.call(el, name, value);
+  const skipped = window.__kikori.queryAll("*").filter((el) => getComputedStyle(el).contentVisibility === "auto");
+  /** 描いている間の contain ごとの、目印の番号 */
+  const kinds: string[] = [];
+  for (const el of skipped) {
+    // 描いている間の content-visibility: auto は、layout、style、paint の containment をかける。中身をその箱で切り取る働きは残す。
+    const own = getComputedStyle(el).contain;
+    const contain = new Set([...(own === "none" ? [] : own.split(/\s+/)), "layout", "style", "paint"]);
+    if (contain.delete("strict")) contain.add("size");
+    contain.delete("content");
+    const value = [...contain].join(" ");
+    if (!kinds.includes(value)) kinds.push(value);
+    set(el, MARK, String(kinds.indexOf(value)));
+    changed.marked.push(el);
+    const root = el.getRootNode();
+    if ((root instanceof Document || root instanceof ShadowRoot) && !changed.roots.includes(root)) changed.roots.push(root);
+  }
+  // 層の中の !important は、層の外の !important より優先される。ページのスタイルの詳細度に負けない。
+  sheet.replaceSync(`@layer kikori-render { ${kinds.map((value, i) => `[${MARK}="${i}"] { content-visibility: visible !important; contain: ${value} !important }`).join(" ")} }`);
+  for (const root of changed.roots) root.adoptedStyleSheets = [...root.adoptedStyleSheets, sheet];
+  // style 属性の !important には、スタイルシートでは勝てない。その要素だけは属性を書き換え、もとの文字をそのまま戻す。
+  for (const el of skipped) {
+    if (getComputedStyle(el).contentVisibility !== "auto") continue;
+    // 属性の文字を書き換える方法は、インラインのスタイルを禁じる Content-Security-Policy に止められるので、スタイルの指定から変える。
+    const proto = el instanceof SVGElement ? SVGElement.prototype : HTMLElement.prototype;
+    const style = Object.getOwnPropertyDescriptor(proto, "style")?.get?.call(el) as CSSStyleDeclaration;
+    const names = ["content-visibility", "contain"];
+    changed.inline.push({ el, before: Element.prototype.getAttribute.call(el, "style"), style, own: names.map((name) => [name, style.getPropertyValue(name), style.getPropertyPriority(name)]) });
+    style.setProperty("content-visibility", "visible", "important");
+    style.setProperty("contain", kinds[Number(Element.prototype.getAttribute.call(el, MARK))] ?? "none", "important");
+  }
+}
+
+/** ブラウザ側で実行する。renderSkippedContent が変えた指定を、元に戻す。 */
+export function restoreSkippedContent(): void {
+  const holder = window as unknown as { __kikoriRendered?: RenderedContent };
+  const changed = holder.__kikoriRendered;
+  if (!changed) return;
+  for (const { el, before, style, own } of changed.inline) {
+    for (const [name, value, priority] of own) style.setProperty(name, value, priority);
+    // ブラウザが書き直した属性の文字も、もとに戻す。同じなら触らない。禁じられたページで書き直すと、スクリプトが付けた指定が外れるため。
+    if (before === null) Element.prototype.removeAttribute.call(el, "style");
+    else if (Element.prototype.getAttribute.call(el, "style") !== before) Element.prototype.setAttribute.call(el, "style", before);
+  }
+  for (const root of changed.roots) root.adoptedStyleSheets = root.adoptedStyleSheets.filter((sheet) => sheet !== changed.sheet);
+  for (const el of changed.marked) Element.prototype.removeAttribute.call(el, "data-kikori-render");
+  delete holder.__kikoriRendered;
+}
 
 /** ブラウザ側で実行する。外側の変数は参照できない。 */
 function collectStatic(minTarget: number): StaticReport {
@@ -1678,31 +1778,38 @@ function collectStatic(minTarget: number): StaticReport {
   const hasFrame = anyIn("iframe, frame");
 
   // 語の一部に当たりやすい短い手がかりだけを絞る。tel は語として見る (hotel には当てない)。card は discard と cardinal に、
-  // name は filename、hostname のような、人の名前ではない語に当てない (fileName、file_name のように区切っても当てない)。useremail、creditcard、fname のような続け書きは数える。
+  // name は filename、hostname のような、人の名前ではない語に当てない (fileName、file_name のように区切っても当てない)。useremail、creditcard、fname、usertel のような続け書きは数える。
+  // name に当てない語のうち、re と file は、forename と profile name を外さないように見る。cc は、accNum には当てない。
   const PURPOSES: [RegExp, string][] = [
-    [/e-?mail|メール/i, "email"],
-    [/(^|[^a-z])tel([^a-z]|$)|phone|電話/i, "tel"],
+    [/e-?mail|(?<![a-z])e[\s_]mail|メール/i, "email"],
+    [/(^|[^a-z])tel([^a-z]|no|num|nr|efo|$)|(user|home|mobile|work|office|contact|customer|member)tel([^a-z]|$)|phone|電話/i, "tel"],
     [/zip|postal|郵便/i, "postal-code"],
     [/addr|住所/i, "street-address"],
     [/birth|bday|生年月日|誕生/i, "bday"],
-    [/user-?name|login|ユーザー名/i, "username"],
-    [/passw|パスワード/i, "current-password / new-password"],
-    [/(?<!dis)card(?!inal)|cc-?num|カード番号/i, "cc-number"],
-    [/(?<!(?:file|host|path|domain|class|tag|type|key|font|re)[\s_-]?)name|氏名|名前/i, "name"],
+    [/user[\s_-]?name|login|ユーザー名/i, "username"],
+    [/passw|pass[\s_-]word|パスワード/i, "current-password / new-password"],
+    [/(?<!dis)card(?!inal)|(?<!a)cc[\s_-]?num|カード番号/i, "cc-number"],
+    [/(?<!(?:(?<!pro)file|host|path|domain|class|tag|type|key|font|(?<![a-z])re)[\s_-]?)name|氏名|名前/i, "name"],
   ];
-  /** camelCase の境目に空白を入れる。userTel を user Tel として、語の区切りで見るため。 */
+  /** camelCase の境目に空白を入れる。userTel を user Tel として、語の区切りで見るため。eMail のように、境目で切ると語が分かれるものもあるので、元の綴りも並べて見る。 */
   const words = (value: string): string => value.replace(/([a-z])([A-Z])/g, "$1 $2");
   const fields = Array.from(document.querySelectorAll<HTMLInputElement>("input, select, textarea")).filter(
     (el) => !["hidden", "submit", "button", "reset", "image", "file", "checkbox", "radio", "range", "color", "search"].includes(el.type),
   );
   const missingAutocomplete: (ElementInfo & { hint: string })[] = [];
+  let hiddenPurposeFields = 0;
   for (const field of fields) {
-    // 見えない欄は、利用者が入力しない。type="hidden" と同じく、autocomplete を求めない。
-    if (field.getAttribute("autocomplete")?.trim() || field.disabled || !kikori.isVisible(field)) continue;
+    if (field.getAttribute("autocomplete")?.trim() || field.disabled) continue;
     const label = field.labels?.[0]?.innerText ?? field.getAttribute("aria-label") ?? "";
-    const clue = words([field.type, field.name, field.id, field.getAttribute("placeholder") ?? "", label].join(" "));
+    // 「Type name」のように、入力を促す言葉で始まる文は、その言葉を除いて見る。typeName (種類の名前) と取り違えないため。
+    const shown = [field.getAttribute("placeholder") ?? "", label].map((text) => text.trim().replace(/^type\s+/i, ""));
+    const written = [field.type, field.name, field.id, ...shown].join(" ");
+    const clue = `${written} ${words(written)}`;
     const purpose = PURPOSES.find(([pattern]) => pattern.test(clue));
-    if (purpose) missingAutocomplete.push({ ...kikori.describe(field), text: label.trim().slice(0, 80), hint: purpose[1] });
+    // 見えない欄は、指摘にはしない。迷惑送信よけの欄のように、利用者が入力しないものがあるため。
+    // 開いてから現れる欄かもしれないので、数だけ覚えておき、1.3.5 を確かめたことにはしない。
+    if (purpose && !kikori.isVisible(field)) hiddenPurposeFields++;
+    else if (purpose) missingAutocomplete.push({ ...kikori.describe(field), text: label.trim().slice(0, 80), hint: purpose[1] });
   }
   // autocomplete の値と、その値を使える欄の種類の組 (HTML 5.2 の表の Control group の列)。ここにない値は、すべて Text の組に入る。
   const GROUP_OF_TOKEN: Record<string, string> = {
@@ -1954,7 +2061,7 @@ function collectStatic(minTarget: number): StaticReport {
   const hasMediaElements = anyIn("video, audio");
   const hasJapanese = Array.from(document.querySelectorAll<HTMLElement>("[lang]")).some((el) => /^ja\b/i.test(el.lang) && (el.innerText ?? "").trim() !== "");
 
-  return { smallTargets, crowdedTargets, textBlocks, autoplay, hasMedia, hasTopLevelMedia, hasFrame, hasFormControls, hasNativeFields, hasVisibleNativeFields, hasInputFields, hasSubmittableForms, hasMediaElements, hasScripts: pageHasScripts, hasJapanese, missingAutocomplete, mismatchedAutocomplete, placeholderOnly, placeholderUnexamined };
+  return { smallTargets, crowdedTargets, textBlocks, autoplay, hasMedia, hasTopLevelMedia, hasFrame, hasFormControls, hasNativeFields, hasVisibleNativeFields, hasInputFields, hasSubmittableForms, hasMediaElements, hasScripts: pageHasScripts, hasJapanese, missingAutocomplete, hiddenPurposeFields, mismatchedAutocomplete, placeholderOnly, placeholderUnexamined };
 }
 
 /**
