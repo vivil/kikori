@@ -127,7 +127,7 @@ export interface Content {
       axeNote: string;
       caption: string;
       tools: Record<"axe" | "kikori" | "experimental", string>;
-      columns: { reported: string; surfaced: string; judgment: string; missed: string; falseAlarms: string };
+      columns: { reported: string; surfaced: string; judgment: string; notChecked: string; missed: string; falseAlarms: string };
       /** A count with its share, the share already formatted. */
       count: (count: number, share: string) => string;
       base: (fail: number, pass: number) => string;
@@ -141,7 +141,7 @@ export interface Content {
         summary: (id: string, name: string, count: number, issues: number) => string;
         columns: [string, string, string, string, string];
         expected: Record<"fail" | "pass", string>;
-        outcomes: Record<"fail" | "review" | "judgment" | "none" | "error", string>;
+        outcomes: Record<"fail" | "review" | "judgment" | "not_checked" | "none" | "error", string>;
         verdicts: Record<"missed" | "falseAlarm", string>;
         disputed: string;
         manifests: { default: string; experimental: string };
@@ -194,11 +194,11 @@ const EXPECTED = act.expectedFailures;
 const pct = (value: number) => value.toFixed(1);
 // The day the model made its judgments, and how many of the rules need one. kikori's result file holds neither,
 // and `act.generated` is the day the automatic checks were run. Set both when the judgments are made again.
-const JUDGED = "2026-12-15";
+const JUDGED = "2026-12-22";
 const JUDGED_RULES = 20;
 // The kikori version whose material the model judged. Set it by hand when the rules are judged again, not from act.json,
 // so that a new release does not claim material it was not judged from.
-const MATERIAL_CHECKED = "0.12.0";
+const MATERIAL_CHECKED = "0.13.0";
 const SAME_PRECISION = pct(A.withJudgment.precision) === pct(A.experimentalWithJudgment.precision);
 const JUDGED_ALARMS = A.withJudgment.falseAlarms;
 // What the judgment cost in false alarms and precision. The home page and the page about axe-core both say it.
@@ -511,15 +511,15 @@ const en: Content = {
       ["check_keyboard_focus", "2.1.1, 2.1.2, 2.4.3, 2.4.7, 2.4.11, 2.4.12, 2.4.13, 3.2.1, 4.1.2", "Focus order, focus indicators, focus hidden under a fixed header (also when moving back with Shift+Tab), keyboard traps, and focusable elements that have a click or key handler but no role"],
       ["check_link_purpose", "2.4.4, 2.4.9", "Links whose text is only a generic phrase, such as \"click here\" or \"more\", and so does not say where they lead"],
       ["check_presentation", "1.3.1, 1.3.3, 1.3.5, 1.4.2, 1.4.8, 2.2.2, 2.5.5, 2.5.8, 3.1.1, 3.1.2, 3.3.2", "Target size, text layout, moving content, autoplaying sound, missing or mismatched autocomplete, instructions that rely on position or colour, text styled like a heading that is not marked up as one, fields whose only visible cue is a placeholder, and lang attributes that do not fit the script of the text"],
-      ["check_interaction", "1.4.11, 1.4.13, 2.1.4, 2.3.1, 2.5.1, 2.5.2, 2.5.4, 2.5.7, 3.2.2, 3.3.8, 3.3.9, 4.1.3", "Hover content, key shortcuts, pointer and motion input, dragging, input changes, contrast of field boundaries, flashes, authentication and status messages"],
+      ["check_interaction", "1.4.11, 1.4.13, 2.1.1, 2.1.4, 2.2.4, 2.3.1, 2.5.1, 2.5.2, 2.5.4, 2.5.7, 3.2.1, 3.2.2, 3.2.5, 3.3.8, 3.3.9, 4.1.3", "Hover content, key shortcuts, pointer and motion input, dragging, input changes, contrast of field boundaries, flashes, new windows, authentication and status messages"],
       ["collect_evidence", "Criteria that need judgment", "The question, the failure condition, the evidence and a screenshot"],
       ["capture_screenshot", "None", "A closer look at the page or one element"],
     ],
   },
   start: {
     heading: "Add it to your agent",
-    lead: "You need Node.js 22 or later. The browser is downloaded on first use.",
-    requires: "You need Node.js 22 or later. The browser is downloaded on first use.",
+    lead: "You need Node.js: 22.24.0 or later on the 22 line, 24.24.0 or later on the 24 line, or 26.15.1 or later. The browser is downloaded on first use.",
+    requires: "You need Node.js: 22.24.0 or later on the 22 line, 24.24.0 or later on the 24 line, or 26.15.1 or later. The browser is downloaded on first use.",
     tabs: [
       { id: "claude-code", label: "Claude Code", body: "Register the server, then ask the agent to audit a page on your dev server.", code: "claude mcp add kikori -- npx -y kikori", language: "sh" },
       {
@@ -636,7 +636,7 @@ const en: Content = {
         needs_judgment: "The content has to be looked at. collect_evidence gathers the material for the agent.",
         no_issue_found: "Nothing was found within what automation covers. Not a guarantee.",
         inapplicable: "The page has nothing the criterion applies to.",
-        not_checked: "Not checked in this run. Some of these can be checked with an experimental check or with audit_site; the rest need a person.",
+        not_checked: "Not checked in this run, or only in part. Some of these can be checked with an experimental check or with audit_site; the rest need a person.",
       },
       findings: (fail, review) => `${fail} failures and ${review} review items in all.`,
       verdict: "What kikori says about the result",
@@ -663,7 +663,7 @@ const en: Content = {
     },
     caution: {
       heading: "What the result does not say",
-      body: (open, manual) => `A result with no failures is not proof of conformance. On the fixed page, ${open} criteria are still waiting for a review or a judgment, and ${manual} were not checked in this run. Some of those can be checked with an experimental check or with audit_site, which compares pages; the rest need a person.`,
+      body: (open, manual) => `A result with no failures is not proof of conformance. On the fixed page, ${open} criteria are still waiting for a review or a judgment, and ${manual} were not checked in this run, or only in part. Some of those can be checked with an experimental check or with audit_site, which compares pages; the rest need a person.`,
     },
     next: { results: "See the measurements", start: "Add kikori to your agent" },
   },
@@ -718,7 +718,7 @@ const en: Content = {
       notes: [
         "The columns of automatic checks can be reproduced by anyone with npm run benchmark:act.",
         "The columns with a model's judgment come from Claude, which judged each rule once with the expected outcomes hidden. Another model, or the same model on another day, gives different numbers. Read them as one measurement.",
-        `The model judged every rule that needs its judgment (${JUDGED_RULES} of the ${act.rules}) once, on ${JUDGED}, with the expected outcomes hidden, and its reasons are recorded. The material was the one kikori ${MATERIAL_CHECKED} gives for each rule, with the screenshot that collect_evidence takes of each page. A failing answer names the material it relies on by ID, and the benchmark hands it to kikori as a caller would; an answer whose IDs kikori does not find in the page's material would count as flagged for review, and this time kikori found them all. The automatic checks were run with kikori ${act.kikori} on ${act.generated}.`,
+        `The model judged every rule that needs its judgment (${JUDGED_RULES} of the ${act.rules}) once, on ${JUDGED}, with the expected outcomes hidden, and its reasons are recorded. The material was the one kikori ${MATERIAL_CHECKED} gives for each rule, with the screenshot that collect_evidence takes of each page. A failing answer names the material it relies on by ID, and the benchmark hands it to kikori as a caller would; an answer with an ID that kikori does not find in the page's material counts as flagged for review. Of the 65 failing answers, kikori found the material of 63. The other two also named the frames captured from a video, which kikori did not find again when it ran the audit, so they count as flagged. The automatic checks were run with kikori ${act.kikori} on ${act.generated}.`,
         "The experimental checks are off by default.",
         "The outcomes of the default automatic checks are published as an ACT implementation report at https://kikori.dev/act-implementation-report.json. The results with a model's judgment or with the experimental checks are not part of that report.",
       ],
@@ -764,17 +764,18 @@ const en: Content = {
         "kikori runs axe-core as part of its own audit. So the axe-core column shows what the same audit finds without the checks that operate the page, and the difference between the columns is what operating the page adds. These pages were chosen because they cannot be judged without operating them, so axe-core finding almost nothing here says nothing about how axe-core does on other pages.",
       caption: "Results on our own test pages that have to be operated",
       tools: { axe: "axe-core alone", kikori: "kikori", experimental: "kikori + experimental checks" },
-      columns: { reported: "Reported as failing", surfaced: "Reported or flagged", judgment: "Asks for a judgment", missed: "Missed", falseAlarms: "False alarms" },
+      columns: { reported: "Reported as failing", surfaced: "Reported or flagged", judgment: "Asks for a judgment", notChecked: "Not checked", missed: "Missed", falseAlarms: "False alarms" },
       count: (count, share) => `${count} (${share}%)`,
       base: (fail, pass) => `Shares are of the ${fail} pages expected to fail, except false alarms, which are of the ${pass} pages expected to pass.`,
       notes: (disputed) => [
         "The pages were written for this measurement from the text of WCAG 2.2, by AI agents that were not shown kikori's code. The expected outcomes were fixed before kikori was run on them. They are still made by the same project as kikori, so this is weaker evidence than the ACT Rules, which a W3C group maintains.",
         `${disputed} pages whose expected outcome reviewers can disagree on are listed with the reason, but left out of the counts.`,
         "Flagged means the tool pointed at the place and left the decision to a person. Asking for a judgment means kikori returned the criterion as needs_judgment. The model's judgment was not measured here.",
+        "Not checked means kikori returned the criterion as not_checked: it did not look, or could not look at all of the page, and says so. These pages count as neither found nor missed. Up to the measurement of kikori 0.12.0, this page counted them as missed, so the two numbers of missed pages cannot be compared.",
       ],
       byCriterion: {
         heading: "By success criterion",
-        lead: "Pages expected to fail that each tool reported or flagged. Missed pages and false alarms are those of kikori with the experimental checks, in bold where there are any.",
+        lead: "Pages expected to fail that each tool reported or flagged. Missed pages and false alarms are those of kikori with the experimental checks, in bold where there are any. A page that is neither found nor missed is one where kikori asked for a judgment or did not check the criterion.",
         caption: "Results by success criterion",
         criterion: "Success criterion",
         level: "Level",
@@ -800,7 +801,7 @@ const en: Content = {
         summary: (id, name, count, issues) => `${id} ${name}: ${count} pages${issues ? `, ${issues} missed or reported wrongly` : ""}`,
         columns: ["Page", "Expected", "axe-core alone", "kikori", "kikori + experimental checks"],
         expected: { fail: "Fails", pass: "Passes" },
-        outcomes: { fail: "Reported", review: "Flagged", judgment: "Asks for a judgment", none: "Nothing", error: "Error" },
+        outcomes: { fail: "Reported", review: "Flagged", judgment: "Asks for a judgment", not_checked: "Not checked", none: "Nothing", error: "Error" },
         verdicts: { missed: "missed", falseAlarm: "false alarm" },
         disputed: "disputed, not counted",
         manifests: { default: "Pages for the default checks", experimental: "Pages for the experimental checks" },
@@ -847,9 +848,11 @@ const en: Content = {
       seconds: (value) => `${value} s`,
       notes: [
         "Input tokens count everything the model read over the session. Each turn reads the conversation so far again, so most of them are read from the cache, which is billed at a lower rate.",
-        "In these sessions, about 39,000 of the input tokens in each turn were Claude Code's own instructions and tools, as set up on the machine that measured. They are there before kikori is involved, and differ from one setup to another.",
+        "In these sessions, about 48,000 of the input tokens in each turn were Claude Code's own instructions and tools, as set up on the machine that measured. They are there before kikori is involved, and differ from one setup to another.",
         "What audit_page and collect_evidence return for these pages is larger than Claude Code reads in one piece. Claude Code saves it to a file, and the agent reads the parts it needs. The agent was allowed to read files and run commands for that.",
-        "An agent does not work the same way twice, so the numbers move from run to run, most of all in the whole audit, where the agent decides how to read the evidence.",
+        // Written for the measurement with kikori 0.13.0. Read it again whenever the token table is measured again.
+        "The model decides how far to go. claude-sonnet-5-6 went on to collect evidence, and mostly to judge some criteria, even when it was asked only for the automatic checks and a report, and the rows for that task include this work. The model of the earlier measurements, claude-sonnet-5-5, stopped at the report: in three sessions run for comparison, with kikori 0.13.0, it used 253,000 to 357,000 input tokens.",
+        "An agent does not work the same way twice, so the numbers move from run to run.",
         "The cost is what Claude Code reported at the model's list price.",
       ],
       measured: (kikori, claudeCode, model, date, current) => `Measured with kikori ${kikori}, Claude Code ${claudeCode} and the model ${model} on ${date}.${kikori === current ? "" : ` Not measured again for kikori ${current}.`} The pages are the two home pages of the W3C Before and After Demonstration.`,
@@ -1101,7 +1104,7 @@ const ja: Content = {
       ["check_keyboard_focus", "2.1.1、2.1.2、2.4.3、2.4.7、2.4.11、2.4.12、2.4.13、3.2.1、4.1.2", "フォーカスの順序と表示、固定ヘッダーなどに隠れるフォーカス (Shift+Tab で戻るときも含む)、キーボードトラップ、クリックやキー操作の処理があるのに役割のない、フォーカスできる要素を調べます"],
       ["check_link_purpose", "2.4.4、2.4.9", "「こちら」「詳細」のように、決まった文言だけで行き先が分からないリンクを調べます"],
       ["check_presentation", "1.3.1、1.3.3、1.3.5、1.4.2、1.4.8、2.2.2、2.5.5、2.5.8、3.1.1、3.1.2、3.3.2", "ターゲットの大きさ、文章の組み方、動き続ける表示、自動再生される音声、autocomplete がない、または type と合わない入力欄、位置や色だけに頼った説明、見出しのように見えるのに見出しになっていない文字、見える手がかりがプレースホルダーだけの入力欄、lang 属性と文章の文字の食い違いを調べます"],
-      ["check_interaction", "1.4.11、1.4.13、2.1.4、2.3.1、2.5.1、2.5.2、2.5.4、2.5.7、3.2.2、3.3.8、3.3.9、4.1.3", "ホバーで現れる表示、文字キーのショートカット、ポインタによる操作、ドラッグ、端末を動かして行う操作、入力したときに起きる変化、入力欄の境界のコントラスト、閃光、認証、ステータスメッセージを調べます"],
+      ["check_interaction", "1.4.11、1.4.13、2.1.1、2.1.4、2.2.4、2.3.1、2.5.1、2.5.2、2.5.4、2.5.7、3.2.1、3.2.2、3.2.5、3.3.8、3.3.9、4.1.3", "ホバーで現れる表示、文字キーのショートカット、ポインタによる操作、ドラッグ、端末を動かして行う操作、入力したときに起きる変化、入力欄の境界のコントラスト、閃光、新しいウィンドウ、認証、ステータスメッセージを調べます"],
       ["collect_evidence", "人やエージェントの判断が必要な達成基準", "エージェントが答える問い、不適合とみなす条件、ページから集めた判断材料、スクリーンショットを返します"],
       ["capture_screenshot", "対象なし", "ページや要素を拡大して撮影します"],
     ],
@@ -1109,9 +1112,9 @@ const ja: Content = {
   start: {
     heading: "kikori を MCP クライアントに追加する",
     tabsLabel: "追加の手順",
-    lead: `${WHAT_JA}Claude Code などの MCP クライアントに kikori を追加すると、コーディングエージェントが kikori を使えるようになります。kikori を動かすには、Node.js 22 以降が必要です。検査に使うブラウザは、初回の実行時に自動でダウンロードされます。`,
+    lead: `${WHAT_JA}Claude Code などの MCP クライアントに kikori を追加すると、コーディングエージェントが kikori を使えるようになります。kikori を動かすには、Node.js が必要です。22 系なら 22.24.0 以上、24 系なら 24.24.0 以上、26 系以降なら 26.15.1 以上を使ってください。検査に使うブラウザは、初回の実行時に自動でダウンロードされます。`,
     next: "追加の手順は、Claude Code と、ほかの MCP クライアントとで違います。kikori を追加したら、開発サーバーで動いているページの URL をコーディングエージェントに伝えて、検証を頼みます。",
-    requires: "kikori を動かすには、Node.js 22 以降が必要です。検査に使うブラウザは、初回の実行時に自動でダウンロードされます。",
+    requires: "kikori を動かすには、Node.js が必要です。22 系なら 22.24.0 以上、24 系なら 24.24.0 以上、26 系以降なら 26.15.1 以上を使ってください。検査に使うブラウザは、初回の実行時に自動でダウンロードされます。",
     tabs: [
       { id: "claude-code", label: "Claude Code", body: "Claude Code では、次のコマンドで kikori を追加します。", code: "claude mcp add kikori -- npx -y kikori", language: "sh" },
       {
@@ -1239,7 +1242,7 @@ const ja: Content = {
         needs_judgment: "エージェントが、ページの内容を見て判断する必要があります。判断材料は、kikori の collect_evidence ツールが集めます。",
         no_issue_found: "自動検査の範囲では、問題が見つかりませんでした。適合を約束するものではありません。",
         inapplicable: "達成基準の対象になるものが、ページにありません。",
-        not_checked: "今回の設定では調べていません。実験的な検査や audit_site で調べられるものと、人が確かめる必要があるものがあります。",
+        not_checked: "今回の設定では調べていないか、ページの一部しか調べられませんでした。実験的な検査や audit_site で調べられるものと、人が確かめる必要があるものがあります。",
       },
       verdictLead: "kikori は、結果を短い文にまとめた説明も返します。次に、2 つのページについて、kikori が返した説明と、指摘の件数を載せています。",
       findings: (fail, review) => `指摘は、不適合が ${fail} 件、要確認が ${review} 件です。`,
@@ -1267,7 +1270,7 @@ const ja: Content = {
     },
     caution: {
       heading: "検証の結果から言えないこと",
-      body: (open, manual) => `kikori の検証で不適合が 1 件も見つからなくても、そのページが WCAG に適合していることの証明にはなりません。自動検査だけでは判定できない達成基準が残るからです。今回の修正済みの版では、状態が review か needs_judgment の達成基準が、合わせて ${open} 個あります。この ${open} 個は、人の確認かエージェントの判断がまだ済んでいません。さらに、状態が not_checked の ${manual} 個の達成基準は、今回の設定では調べていません。この中には、実験的な検査を有効にするか、複数のページを比べる audit_site を使えば調べられるものがあります。残りは、人が確かめる必要があります。`,
+      body: (open, manual) => `kikori の検証で不適合が 1 件も見つからなくても、そのページが WCAG に適合していることの証明にはなりません。自動検査だけでは判定できない達成基準が残るからです。今回の修正済みの版では、状態が review か needs_judgment の達成基準が、合わせて ${open} 個あります。この ${open} 個は、人の確認かエージェントの判断がまだ済んでいません。さらに、状態が not_checked の ${manual} 個の達成基準は、今回の設定では調べていないか、ページの一部しか調べられませんでした。この中には、実験的な検査を有効にするか、複数のページを比べる audit_site を使えば調べられるものがあります。残りは、人が確かめる必要があります。`,
     },
     next: { results: "計測の結果を見る", start: "kikori を MCP クライアントに追加する" },
   },
@@ -1322,7 +1325,7 @@ const ja: Content = {
       notes: [
         `「自動検査」は、kikori がモデルを使わずに行う検査です。この計測の自動検査は、kikori ${act.kikori} で ${act.generated} に実行しました。「kikori の自動検査のみ」と「kikori + 実験的な検査」の列は、npm run benchmark:act でだれでも再現できます。`,
         "「モデルの判断」は、kikori の自動検査だけでは判定できないルールを、AI のモデルに判断させることです。モデルは、kikori がページから集めた判断材料をもとに判断します。この計測では、モデルに Claude を使いました。Claude には正解を見せず、ルールごとに 1 回だけ判断させました。モデルや判断させた日が違えば、数値も変わります。1 回の計測の結果として読んでください。",
-        `モデルの判断が要るルールは、${act.rules} 個のうち ${JUDGED_RULES} 個です。この ${JUDGED_RULES} 個は、すべて ${JUDGED} に判断させ、モデルが挙げた理由も記録しました。判断材料は、kikori ${MATERIAL_CHECKED} がルールごとに集めたものと、collect_evidence が撮ったページのスクリーンショットです。不適合という答えは、根拠にした材料を ID で示します。計測では、その答えを、呼び出し側と同じ形で kikori に渡しています。ID がページの材料に見つからない答えは要確認として数えますが、今回は、すべての ID が見つかりました。`,
+        `モデルの判断が要るルールは、${act.rules} 個のうち ${JUDGED_RULES} 個です。この ${JUDGED_RULES} 個は、すべて ${JUDGED} に判断させ、モデルが挙げた理由も記録しました。判断材料は、kikori ${MATERIAL_CHECKED} がルールごとに集めたものと、collect_evidence が撮ったページのスクリーンショットです。不適合という答えは、根拠にした材料を ID で示します。計測では、その答えを、呼び出し側と同じ形で kikori に渡しています。ID がページの材料に見つからない答えは、要確認として数えます。不適合という答え 65 件のうち、63 件は材料が見つかりました。残りの 2 件は、動画から取り出したコマも根拠に挙げていました。kikori は、検証のときにこのコマの材料を見つけられなかったため、2 件とも要確認として数えています。`,
         "「実験的な検査」は、既定では無効になっている検査です。",
         ACT_REPORT_JA,
       ],
@@ -1368,17 +1371,18 @@ const ja: Content = {
         "kikori は、検査の中で axe-core を動かしています。そのため、axe-core 単体の列は、同じ検査からページを操作する検査を除いたときに見つかるものです。列の差が、ページを操作することで増えた分です。ここに集めたのは操作しないと判断できないページなので、axe-core 単体がほとんど見つけないのは当然です。ほかのページでの axe-core の性能を示すものではありません。",
       caption: "操作が必要な自作テストページでの結果",
       tools: { axe: "axe-core 単体", kikori: "kikori", experimental: "kikori + 実験的な検査" },
-      columns: { reported: "不適合と報告", surfaced: "報告または要確認", judgment: "判断待ち", missed: "見逃し", falseAlarms: "誤検出" },
+      columns: { reported: "不適合と報告", surfaced: "報告または要確認", judgment: "判断待ち", notChecked: "調べていない", missed: "見逃し", falseAlarms: "誤検出" },
       count: (count, share) => `${count} 件 (${share}%)`,
       base: (fail, pass) => `割合は、不適合の見込みの ${fail} ページに対するものです。誤検出だけは、適合の見込みの ${pass} ページに対する割合です。`,
       notes: (disputed) => [
         "テストページは、この計測のために、WCAG 2.2 の文面をもとに作りました。ページを書いたのは AI のエージェントで、そのエージェントには kikori のコードを見せていません。正解は、kikori で測る前に決めています。ただし、kikori と同じプロジェクトが作ったページなので、W3C のグループが管理する ACT Rules ほど中立ではありません。",
         `正解について見方が分かれる ${disputed} 件は、理由とともに載せていますが、件数には含めていません。`,
         "「要確認」は、ツールが箇所を示し、判断を人に任せたものです。「判断待ち」は、kikori が needs_judgment として返したものです。ここでは、モデルの判断は測っていません。",
+        "「調べていない」は、kikori が not_checked として返したものです。その達成基準を調べなかったか、ページの一部しか調べられなかったことを、kikori が結果で知らせています。見つけた数にも、見逃しの数にも入れていません。kikori 0.12.0 の計測までは、このページで見逃しに数えていました。そのため、見逃しの数は、以前の数とは比べられません。",
       ],
       byCriterion: {
         heading: "達成基準ごとの結果",
-        lead: "不適合の見込みのページのうち、それぞれのツールが不適合と報告したか、要確認として指摘した数です。見逃しと誤検出は kikori + 実験的な検査の数で、1 件以上あるときは太字にしています。",
+        lead: "不適合の見込みのページのうち、それぞれのツールが不適合と報告したか、要確認として指摘した数です。見逃しと誤検出は kikori + 実験的な検査の数で、1 件以上あるときは太字にしています。見つけた数にも見逃しにも入らないページは、kikori が判断待ちか、調べていないとして返したものです。",
         caption: "達成基準ごとの結果",
         criterion: "達成基準",
         level: "レベル",
@@ -1404,7 +1408,7 @@ const ja: Content = {
         summary: (id, name, count, issues) => `${id} ${name}: ${count} ページ${issues ? `、見逃しか誤検出 ${issues} 件` : ""}`,
         columns: ["ページ", "正解", "axe-core 単体", "kikori", "kikori + 実験的な検査"],
         expected: { fail: "不適合", pass: "適合" },
-        outcomes: { fail: "不適合", review: "要確認", judgment: "判断待ち", none: "指摘なし", error: "エラー" },
+        outcomes: { fail: "不適合", review: "要確認", judgment: "判断待ち", not_checked: "調べていない", none: "指摘なし", error: "エラー" },
         verdicts: { missed: "見逃し", falseAlarm: "誤検出" },
         disputed: "見方が分かれるため集計外",
         manifests: { default: "既定の検査のためのページ", experimental: "実験的な検査のためのページ" },
@@ -1455,9 +1459,11 @@ const ja: Content = {
       seconds: (value) => `${value} 秒`,
       notes: [
         "入力トークンは、セッションの間にモデルが読んだ量の合計です。モデルは、やり取りのたびに、それまでの会話を読み直します。そのため、入力トークンの大半はキャッシュからの読み込みで、その分は低い料金で計算されます。",
-        "今回の計測では、やり取り 1 回あたりの入力トークンのうち約 39,000 が、Claude Code 自身が持つ指示とツールの定義でした。約 39,000 という量は、計測した機械の設定で決まるもので、kikori を使わなくてもかかります。設定が違えば、量も変わります。",
+        "今回の計測では、やり取り 1 回あたりの入力トークンのうち約 48,000 が、Claude Code 自身が持つ指示とツールの定義でした。約 48,000 という量は、計測した機械の設定で決まるもので、kikori を使わなくてもかかります。設定が違えば、量も変わります。",
         "計測に使ったページでは、audit_page と collect_evidence が返す結果が、Claude Code が一度に読める大きさを超えます。その場合、Claude Code は結果をファイルに保存し、必要な部分だけを読みます。これができるように、ファイルの読み取りとコマンドの実行を許可して測りました。",
-        "エージェントの進め方は毎回同じではないので、数値は回によって変わります。エージェントの判断まで含めた検証では、判断材料の読み方をエージェントが決めるので、特に幅が出ます。",
+        // kikori 0.13.0 の計測に合わせて書いた文。トークンの表を測り直したら、読み直す。
+        "どこまで進めるかは、モデルが決めます。claude-sonnet-5-6 は、自動検査の結果を報告するよう頼んだだけでも、判断材料を集め、多くの回では一部の達成基準の判断まで進めました。「自動検査をして、報告する」の行の数値には、その分も含まれます。以前の計測で使った claude-sonnet-5-5 は、報告で止まりました。比較のために、kikori 0.13.0 と claude-sonnet-5-5 の組み合わせでも 3 回実行しました。このときの入力トークンは、253,000 から 357,000 でした。",
+        "エージェントの進め方は毎回同じではないので、数値は回によって変わります。",
         "費用は、Claude Code が表示した、モデルの定価での金額です。",
       ],
       measured: (kikori, claudeCode, model, date) => `kikori ${kikori}、Claude Code ${claudeCode}、モデル ${model} で、${date} に計測しました。`,

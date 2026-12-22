@@ -239,6 +239,7 @@ if (operated) {
     reported: entry.reported,
     flagged: entry.flagged,
     judgment: entry.judgment,
+    notChecked: entry.notChecked,
     missed: entry.missed,
     falseAlarms: entry.falseAlarms,
   });

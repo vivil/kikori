@@ -45,8 +45,10 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
 <main>
 <h1>Shop this week's offers</h1>
 <p>Fresh from the mill this week. Free delivery on orders over &pound;30.</p>
-<p><strong>Basket:</strong> <span id="count">0</span> items</p>
-<div id="msg" class="notice" role="status"></div>
+<div role="status">
+<p><strong>Basket:</strong> <span id="count">0</span> <span id="unit">items</span></p>
+<p id="msg" class="notice"></p>
+</div>
 <ul class="cards">
   <li><h2>Extra virgin olive oil, 500 ml</h2><p>&pound;9.50</p><button type="button" data-item="Extra virgin olive oil">Add olive oil to basket</button></li>
   <li><h2>Sourdough loaf</h2><p>&pound;4.20</p><button type="button" data-item="Sourdough loaf">Add sourdough loaf to basket</button></li>
@@ -62,6 +64,7 @@ document.querySelector('.cards').addEventListener('click', function (e) {
   if (!item) return;
   n += 1;
   document.getElementById('count').textContent = n;
+  document.getElementById('unit').textContent = n === 1 ? 'item' : 'items';
   document.getElementById('msg').textContent = item + ' added to your basket. You now have ' + n + (n === 1 ? ' item.' : ' items.');
 });
 })();

@@ -9,9 +9,12 @@ import tokens from "./data/tokens.json";
 const COLUMNS = ["axe", "kikori", "withJudgment", "experimental", "experimentalWithJudgment"] as const;
 const TOOLS = ["axe", "kikori", "experimental"] as const;
 type Tool = (typeof TOOLS)[number];
-type Outcome = "fail" | "review" | "judgment" | "none" | "error";
+type Outcome = "fail" | "review" | "judgment" | "not_checked" | "none" | "error";
 type Case = (typeof operated.cases)[number];
-/** A wrong outcome: nothing (or an error) where a failure is expected, a reported failure where none is. */
+/**
+ * A wrong outcome: nothing (or an error) where a failure is expected, a reported failure where none is.
+ * A criterion that kikori says it did not check is neither: it claims nothing about the page.
+ */
 const wrongOf = (expected: string, outcome: Outcome): "missed" | "falseAlarm" | null =>
   expected === "fail" ? (outcome === "none" || outcome === "error" ? "missed" : null) : outcome === "fail" ? "falseAlarm" : null;
 const outcomeOf = (each: Case, tool: Tool) => each.outcomes[tool] as Outcome;
@@ -47,7 +50,7 @@ interface Spread {
   max: number;
 }
 
-const OPERATED_COLUMNS = ["reported", "surfaced", "judgment", "missed", "falseAlarms"] as const;
+const OPERATED_COLUMNS = ["reported", "surfaced", "judgment", "notChecked", "missed", "falseAlarms"] as const;
 const issueCases = operated.cases.filter(isIssue);
 const disputedCases = operated.cases.filter((each) => each.disputed);
 /** An ACT column as a bar: reported or flagged, and the part reported. */
@@ -368,7 +371,7 @@ export function Results({ t }: { t: Content }) {
             <p className="lead">{o.lead(operated.pages, operated.expectedFail, operated.expectedPass)}</p>
             <p className="prose">{o.axeNote}</p>
             <div className="scroll" role="region" aria-labelledby="operated-caption" tabIndex={0}>
-              <Table role="table" caption={<span id="operated-caption">{o.caption}</span>} className="numbers numbers--stack">
+              <Table role="table" caption={<span id="operated-caption">{o.caption}</span>} className="numbers numbers--stack-wide">
                 <thead role="rowgroup">
                   <tr role="row">
                     <td role="cell" />
@@ -386,6 +389,7 @@ export function Results({ t }: { t: Content }) {
                       reported: [c.reported, operated.expectedFail],
                       surfaced: [c.reported + c.flagged, operated.expectedFail],
                       judgment: [c.judgment, operated.expectedFail],
+                      notChecked: [c.notChecked, operated.expectedFail],
                       missed: [c.missed, operated.expectedFail],
                       falseAlarms: [c.falseAlarms, operated.expectedPass],
                     } as const;
@@ -605,8 +609,16 @@ export function Results({ t }: { t: Content }) {
                 </thead>
                 <tbody role="rowgroup">
                   {tokens.cases.map((each) => {
-                    const range = (spread: Spread, show: (value: number) => string) =>
-                      show(spread.min) === show(spread.max) ? show(spread.median) : r.tokens.range(show(spread.median), show(spread.min), show(spread.max));
+                    // The range in parentheses stays on one line, so that a number is not cut off from the other end of its range.
+                    const range = (spread: Spread, show: (value: number) => string) => {
+                      if (show(spread.min) === show(spread.max)) return show(spread.median);
+                      const [median, ...rest] = r.tokens.range(show(spread.median), show(spread.min), show(spread.max)).split(" (");
+                      return (
+                        <span>
+                          {median} <span className="nowrap">({rest.join(" (")}</span>
+                        </span>
+                      );
+                    };
                     return (
                       <tr key={`${each.page}-${each.task}`} role="row">
                         <th scope="row" role="rowheader">

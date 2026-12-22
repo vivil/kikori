@@ -61,7 +61,7 @@ input[type=text],input[type=email],input[type=password],input[type=tel],input[ty
 <footer class="site-footer"><p>&copy; 2026 Summit Supply. All rights reserved.</p></footer>
 <script>
 var S = {gb:['United Kingdom','&pound;','129.00'],ie:['Ireland','&euro;','149.00'],us:['United States','$','159.00'],au:['Australia','A$','239.00']};
-var m = /[?&]store=([a-z]+)/.exec(location.search), cur = (m && S[m[1]]) ? m[1] : 'gb';
+var m = /[?&]store=([a-z]+)/.exec(location.search), cur = (m && Object.prototype.hasOwnProperty.call(S, m[1])) ? m[1] : 'gb';
 document.getElementById('store').value = cur;
 var tmp = document.createElement('span');
 tmp.innerHTML = S[cur][1];

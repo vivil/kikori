@@ -2317,6 +2317,16 @@ h3 + .lily-code-block :is(pre, code) {
     display: none;
   }
 
+  /* A range that does not fit beside its label goes on the next line, so neither is broken in two. */
+  .numbers--tokens td {
+    flex-wrap: wrap;
+    row-gap: 0;
+  }
+
+  .numbers--tokens td > span {
+    margin-inline-start: auto;
+  }
+
   .numbers--stack-wide caption {
     display: block;
     width: auto;
