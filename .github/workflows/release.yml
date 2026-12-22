@@ -43,7 +43,8 @@ jobs:
   test:
     needs: check-tag
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    # Mostly for the downloads: on a slow day, the fonts and Chromium alone took 15 minutes in one part.
+    timeout-minutes: 40
     strategy:
       matrix:
         # The same split as ci.yml and release-mobile.yml. Keep the list in step with SHARDS.
@@ -118,7 +119,8 @@ jobs:
     needs: publish
     if: ${{ !cancelled() && (needs.publish.result == 'success' || github.event_name == 'workflow_dispatch') }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    # Waiting for npm can take 20 minutes of it.
+    timeout-minutes: 40
     permissions:
       contents: read
       # The registry accepts this repository's OIDC token for the io.github.vivil namespace. No token is stored.
@@ -191,6 +193,27 @@ jobs:
             "$archive"
           tar xzf "$archive" mcp-publisher
           rm -f "$archive" "$archive.sigstore.json"
+      # The registry looks the version up on npm, and npm can take minutes to show it after npm publish:
+      # 4 minutes for 0.13.0. Wait before the login, because the token from the login does not last long.
+      - name: Wait until npm shows the version
+        if: steps.lookup.outputs.present == 'false'
+        run: |
+          package="$(jq -r 'first(.packages[] | select(.registryType == "npm")) | "\(.identifier)/\(.version)"' server.json)"
+          # At most 40 times, 30 seconds apart, about 20 minutes in all.
+          attempts=40
+          for attempt in $(seq 1 "$attempts"); do
+            code="$(curl --silent --show-error --output /dev/null --write-out '%{http_code}' --max-time 20 "https://registry.npmjs.org/$package" || true)"
+            if [ "$code" = "200" ]; then
+              echo "npm shows $package."
+              exit 0
+            fi
+            echo "npm answered $code for $package (attempt $attempt of $attempts)."
+            if [ "$attempt" -lt "$attempts" ]; then
+              sleep 30
+            fi
+          done
+          echo "::error::npm does not show $package yet. Run this job again later; it does not publish to npm."
+          exit 1
       # If the registry does not accept this repository for the namespace, the job fails here.
       # There is no fallback to an interactive login.
       - name: Log in to the MCP Registry
@@ -201,8 +224,8 @@ jobs:
         env:
           ENTRY_URL: ${{ steps.server.outputs.url }}
         run: |
-          # The registry checks the package on npm. Right after npm publish it may not see the new version yet,
-          # so a failure is tried again: at most 8 times, 30 seconds apart, about 4 minutes in all.
+          # The registry may still not see the version that the step above saw, so a failure is tried again:
+          # at most 8 times, 30 seconds apart, about 4 minutes in all.
           attempts=8
           for attempt in $(seq 1 "$attempts"); do
             if ./mcp-publisher publish server.json; then

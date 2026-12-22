@@ -32,7 +32,8 @@ concurrency:
 jobs:
   test:
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    # Mostly for the downloads: on a slow day, the fonts and Chromium alone took 15 minutes in one part.
+    timeout-minutes: 40
     strategy:
       fail-fast: false
       matrix:
@@ -41,7 +42,7 @@ jobs:
         # The test files run one at a time, because several of them measure timing in a real browser.
         # Splitting them over jobs keeps that, and shortens the wait. Node.js deals the files out,
         # so a new test file needs no change here. Keep the list in step with SHARDS, and the same in
-        # release.yml and release-mobile.yml. With 10 parts, one did not finish in its 20 minutes.
+        # release.yml and release-mobile.yml. With 10 parts, one took more than 20 minutes.
         shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]
     env:
       SHARDS: 14
