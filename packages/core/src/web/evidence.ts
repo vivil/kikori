@@ -783,7 +783,7 @@ export async function collectEvidence(options: EvidenceOptions): Promise<Evidenc
               return ca[i]!.compareDocumentPosition(cb[i]!) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1;
             })
             .filter((el) => window.__kikori.isVisible(el))
-            .map((el) => ({ selector: window.__kikori.selector(el), name: (el.getAttribute("aria-label")?.trim() || el.textContent?.trim() || (el as HTMLInputElement).value || el.getAttribute("title") || "").replace(/\s+/g, " ").trim().slice(0, 60) }));
+            .map((el) => ({ selector: window.__kikori.selector(el), name: (el.getAttribute("aria-label")?.trim() || window.__kikori.wordsOf(el).trim() || (el as HTMLInputElement).value || el.getAttribute("title") || "").replace(/\s+/g, " ").trim().slice(0, 60) }));
           const ordered = [...all.filter((control) => AUDIO.test(control.name)), ...all.filter((control) => !AUDIO.test(control.name))];
           return { controls: ordered.slice(0, max), total: all.length };
         }, MAX_AUDIO_CONTROLS)

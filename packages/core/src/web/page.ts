@@ -794,23 +794,30 @@ function holdInPage({ binding, token }: { binding: string; token: string }): voi
       const submitter = args[0] instanceof Element ? args[0] : null;
       const to = ((submitter && attribute(submitter, "formtarget")) || attribute(this, "target") || "").toLowerCase();
       const here = to === "" || to === "_self" || to === window.name.toLowerCase() || (window.top === window && (to === "_top" || to === "_parent"));
+      const before = state.deferred;
       state.deferred =
         from && here
           ? { ...from, path: pathOf(attribute(this, "action") ?? ""), calledAt: performance.now() }
           : null;
       const mine = state.deferred;
-      // requestSubmit は、戻る前に submit イベントを配る。ページが取り消した送信も、このページを移動させない。
-      // ただし、取り消した処理が submit() で送り直していれば、その送信の記録は残す。
+      // requestSubmit は、戻る前に submit イベントを配る。ページが取り消した送信も、入力の検証に止められてイベントを配らなかった送信も、このページを移動させない。
+      // ただし、取り消した処理が submit() で送り直していれば、その送信の記録は残す。submit() はイベントを配らないので、配ったかどうかでは決めない。
+      // submit イベントは shadow root の外へ出ないので、フォーム自身でも受ける。
       let sent: Event | null = null;
       const watch = (event: Event): void => {
         if (event.target === this) sent = event;
       };
-      window.addEventListener("submit", watch, true);
+      const places = [window, this];
+      for (const place of places) EventTarget.prototype.addEventListener.call(place, "submit", watch, true);
       try {
         return original.apply(this, args);
       } finally {
-        window.removeEventListener("submit", watch, true);
-        if ((sent as Event | null)?.defaultPrevented && state.deferred === mine) state.deferred = null;
+        for (const place of places) EventTarget.prototype.removeEventListener.call(place, "submit", watch, true);
+        // イベントを配らなかった呼び出しは、なかったことにする。submit の処理の中の requestSubmit も配らず、外側の送信はそのまま進む。
+        if (state.deferred === mine) {
+          if ((sent as Event | null)?.defaultPrevented) state.deferred = null;
+          else if (sent === null && name === "requestSubmit") state.deferred = before;
+        }
       }
     };
   }

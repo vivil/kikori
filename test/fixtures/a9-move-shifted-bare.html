@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Address</title></head>
+<body>
+<!-- 選ぶと、欄の並びが 1 つ減る。欄には id も name もラベルもない -->
+<p><label for="how">Delivery</label> <select id="how"><option>To my address</option><option>Pick up</option></select></p>
+<div id="rows"></div>
+<script>
+const rows = document.getElementById("rows");
+const draw = (names) => {
+  rows.innerHTML = names.map((name) => `<p>${name} <input></p>`).join("");
+  rows.lastElementChild.querySelector("input").addEventListener("change", () => { location.href = "next.html"; });
+};
+draw(["Building", "State", "Postcode"]);
+document.getElementById("how").addEventListener("change", () => draw(["State", "Postcode"]));
+</script>
+</body>
+</html>

@@ -225,7 +225,6 @@ export async function checkKeyboardFocus(options: FocusOptions): Promise<CheckRe
       const focusTypes = await collectListenerTypes(page).catch(() => null);
       const reactsToFocus = !focusTypes || focusTypes.delegated || focusTypes.types.some((type) => FOCUS_EVENTS.test(type));
       let completed = false;
-      /** 最後の要素を過ぎて、文書の外へ出たか。要素に戻って一巡したときは立てない。 */
       let backwardJumps = 0;
       let contextChanged = false;
       let popups = 0;

@@ -918,14 +918,15 @@ export function renderSkippedContent(): void {
     if ((root instanceof Document || root instanceof ShadowRoot) && !changed.roots.includes(root)) changed.roots.push(root);
   }
   // 層の中の !important は、層の外の !important より優先される。ページのスタイルの詳細度に負けない。
+  // ページが先に宣言した層の !important には負ける。その区分は描かれないまま残り、切り取られたターゲットは要確認になる (doubt: "clipped")。
   sheet.replaceSync(`@layer kikori-render { ${kinds.map((value, i) => `[${MARK}="${i}"] { content-visibility: visible !important; contain: ${value} !important }`).join(" ")} }`);
   for (const root of changed.roots) root.adoptedStyleSheets = [...root.adoptedStyleSheets, sheet];
-  // style 属性の !important には、スタイルシートでは勝てない。その要素だけは属性を書き換え、もとの文字をそのまま戻す。
+  // style 属性の !important には、スタイルシートでは勝てない。属性がそう指定している要素だけは属性を書き換え、もとの文字をそのまま戻す。
   for (const el of skipped) {
-    if (getComputedStyle(el).contentVisibility !== "auto") continue;
     // 属性の文字を書き換える方法は、インラインのスタイルを禁じる Content-Security-Policy に止められるので、スタイルの指定から変える。
     const proto = el instanceof SVGElement ? SVGElement.prototype : HTMLElement.prototype;
     const style = Object.getOwnPropertyDescriptor(proto, "style")?.get?.call(el) as CSSStyleDeclaration;
+    if (style.getPropertyPriority("content-visibility") !== "important") continue;
     const names = ["content-visibility", "contain"];
     changed.inline.push({ el, before: Element.prototype.getAttribute.call(el, "style"), style, own: names.map((name) => [name, style.getPropertyValue(name), style.getPropertyPriority(name)]) });
     style.setProperty("content-visibility", "visible", "important");
@@ -1803,9 +1804,9 @@ function collectStatic(minTarget: number): StaticReport {
     const label = field.labels?.[0]?.innerText ?? field.getAttribute("aria-label") ?? "";
     // 「Type name」のように、入力を促す言葉で始まる文は、その言葉を除いて見る。typeName (種類の名前) と取り違えないため。
     const shown = [field.getAttribute("placeholder") ?? "", label].map((text) => text.trim().replace(/^type\s+/i, ""));
-    const written = [field.type, field.name, field.id, ...shown].join(" ");
-    const clue = `${written} ${words(written)}`;
-    const purpose = PURPOSES.find(([pattern]) => pattern.test(clue));
+    // 属性ごとに当てる。つなげて当てると、id="type" と placeholder="Name" が「type Name」に見え、名前の欄を見落とす。
+    const clues = [field.type, field.name, field.id, ...shown].flatMap((text) => [text, words(text)]);
+    const purpose = PURPOSES.find(([pattern]) => clues.some((clue) => pattern.test(clue)));
     // 見えない欄は、指摘にはしない。迷惑送信よけの欄のように、利用者が入力しないものがあるため。
     // 開いてから現れる欄かもしれないので、数だけ覚えておき、1.3.5 を確かめたことにはしない。
     if (purpose && !kikori.isVisible(field)) hiddenPurposeFields++;

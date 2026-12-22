@@ -2250,6 +2250,7 @@ async function probeInputs(page: Page, hold: NavigationHold, popupCount: () => n
   /**
    * 印の付いた要素がない欄を、同じ場所から探して印を付け直す。欄を描き直すページと、開き直したページで使う。
    * 別の欄が同じ場所に来ていることもあるので、手がかりが同じ欄にだけ付ける。印の付いた要素がある欄の印を返す。
+   * 手がかりのない欄と、同じ手がかりの欄がほかにもあるときは、どれがもとの欄か分からないので付けない。
    */
   const remark = (wanted: InputTarget[]): Promise<string[]> =>
     page.evaluate(
@@ -2259,6 +2260,7 @@ async function probeInputs(page: Page, hold: NavigationHold, popupCount: () => n
             if (document.querySelector(`[data-kikori-probe="${mark}"]`)) return true;
             const again = document.querySelector(selector);
             if (!again?.matches("input, select, textarea") || again.hasAttribute("data-kikori-probe") || window.__kikori.fieldKey(again) !== key) return false;
+            if (key === "" || Array.from(document.querySelectorAll("input, select, textarea")).some((el) => el !== again && window.__kikori.fieldKey(el) === key)) return false;
             again.setAttribute("data-kikori-probe", mark);
             return true;
           })
@@ -2352,7 +2354,13 @@ async function probeInputs(page: Page, hold: NavigationHold, popupCount: () => n
         if (!any(focusMoved)) {
           // フォーカスを受けた処理が、欄を描き直すか、別の欄に差し替えることがある。文字の欄は、フォーカスのある欄があれば、そこへ打って試せる。
           const found = (await remark([target])).length > 0;
-          if (!found && !(target.kind === "text" && (await page.evaluate(() => document.activeElement?.matches("input:not([data-kikori-probe]), textarea:not([data-kikori-probe])") === true)))) {
+          const replaced = (): boolean => {
+            const active = document.activeElement;
+            if (!active?.matches("input:not([data-kikori-probe]), textarea:not([data-kikori-probe])")) return false;
+            (window as unknown as { __kikoriStandIn?: Element }).__kikoriStandIn = active;
+            return true;
+          };
+          if (!found && !(target.kind === "text" && (await page.evaluate(replaced)))) {
             complete = false;
             gone++;
             continue;
@@ -2418,7 +2426,10 @@ async function probeInputs(page: Page, hold: NavigationHold, popupCount: () => n
         // 入力の処理がフォーカスを別の要素へ移していたら、その移動を残すため、外さない。
         await page.evaluate((mark) => {
           const active = document.activeElement as HTMLElement | null;
-          if (active?.getAttribute("data-kikori-probe") === mark) active.blur();
+          const holder = window as unknown as { __kikoriStandIn?: Element };
+          const standIn = holder.__kikoriStandIn;
+          delete holder.__kikoriStandIn;
+          if (active && (active.getAttribute("data-kikori-probe") === mark || active === standIn)) active.blur();
         }, target.mark);
       }
     } catch (error) {

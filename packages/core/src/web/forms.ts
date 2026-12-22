@@ -516,18 +516,18 @@ function planForms({ limit, maxFields }: { limit: number; maxFields: number }): 
       selector: kikori.selector(form),
       // 名前の計算 (accname 1.2) の順に、aria-labelledby の参照先の文字を先に使い、なければ aria-label を使う。
       // 参照先がどれもないときと、空や空白だけの aria-label は、名前にならない。
-      name: clean(labelled.trim() || form.getAttribute("aria-label")?.trim() || heading?.textContent || form.getAttribute("name") || ""),
+      name: clean(labelled.trim() || form.getAttribute("aria-label")?.trim() || kikori.wordsOf(heading) || form.getAttribute("name") || ""),
       // shadow root の中のボタンの文字は、slot でホストから差し込まれることが多い。ボタン自身に文字がなければ、ホストの文字を使う。
       submitLabel: clean(
         submit instanceof HTMLInputElement
           ? submit.value || submit.alt
-          : submit.textContent?.trim() || submit.getAttribute("aria-label") || (submit.getRootNode() instanceof ShadowRoot ? (submit.getRootNode() as ShadowRoot).host.textContent : ""),
+          : kikori.wordsOf(submit).trim() || submit.getAttribute("aria-label") || (submit.getRootNode() instanceof ShadowRoot ? kikori.wordsOf((submit.getRootNode() as ShadowRoot).host) : ""),
       ),
       submitSelector: kikori.selector(submit),
       submitInShadow: submit.getRootNode() instanceof ShadowRoot,
       purposes: [...new Set(fields.map((el) => el.getAttribute("autocomplete") ?? "").filter((value) => value && value !== "off" && value !== "on"))].slice(0, 12),
       safeguards: Array.from(new Set([...form.querySelectorAll<HTMLElement>('input[type="checkbox"], button, a[href], [role="button"]'), ...owned<HTMLElement>('input[type="checkbox"], button')]))
-        .map((el) => clean(el instanceof HTMLInputElement ? (kikori.wordsOf(el.labels?.[0]) || el.getAttribute("aria-label")) : el.textContent || el.getAttribute("aria-label")))
+        .map((el) => clean(el instanceof HTMLInputElement ? (kikori.wordsOf(el.labels?.[0]) || el.getAttribute("aria-label")) : kikori.wordsOf(el) || el.getAttribute("aria-label")))
         .filter((text) => SAFEGUARD.test(text))
         .slice(0, 5),
       fieldsTotal: fields.length,

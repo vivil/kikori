@@ -585,6 +585,7 @@ function collectSnapshot(): Omit<PageSnapshot, "url" | "actionLinks"> & { intern
   const SECTIONED = "article, aside, main, nav, section, [role='article'], [role='complementary'], [role='main'], [role='navigation'], [role='region']";
   const BANNER = "header:not([role]), [role='banner']";
   const CONTENTINFO = "footer:not([role]), [role='contentinfo']";
+  const ARTICLE = "article, aside, [role='article'], [role='complementary']";
   // ページの全体を main や section で包む作りでは、その中の header と footer が、ページのバナーとフッターの役目をする。
   // 区分の外にバナーかフッターがなければ、ページの見える文章の初めか終わりを含む header と footer を、それとみなす。記事や補足の中のものは、包まれていてもみなさない。
   const plain = (node: Text): Element | null => {
@@ -604,7 +605,7 @@ function collectSnapshot(): Omit<PageSnapshot, "url" | "actionLinks"> & { intern
       const owner = plain(node);
       if (!owner) continue;
       const region = owner.closest(selector);
-      return region && !region.closest("article, aside, [role='article'], [role='complementary']") ? region : null;
+      return region && !region.closest(ARTICLE) ? region : null;
     }
     return null;
   };
@@ -624,12 +625,18 @@ function collectSnapshot(): Omit<PageSnapshot, "url" | "actionLinks"> & { intern
   );
   // 領域は、名前のあるナビゲーションを先に見る。ヘッダーの中のパンくずのように、ヘッダーの中でも別の部品として扱うためである。
   const navKey = new Map(navElements.map((nav, index) => [nav, navs[index]!] as const));
+  // ナビゲーションのリンクは、区分の中の header か footer にあっても、その header か footer のものとする。上の推測は、ページの初めと終わりの文章で変わる。
+  // 推測で領域の名前を決めると、同じヘッダーのリンクが、ページによって「header」と「nav」に分かれ、動いたように見える (3.2.6)。記事や補足の中のものは除く。
+  const within = (a: Element, selector: string): boolean => {
+    const box = a.closest(selector);
+    return pageRegionOf(a, selector) !== null || (box !== null && !box.closest(ARTICLE));
+  };
   const regionOf = (a: Element): string => {
     const nav = a.closest("nav, [role='navigation']");
     const info = nav ? navKey.get(nav) : undefined;
     if (info?.named) return `nav:${info.key}`;
-    if (pageRegionOf(a, BANNER)) return "header";
-    if (pageRegionOf(a, CONTENTINFO)) return "footer";
+    if (within(a, BANNER)) return "header";
+    if (within(a, CONTENTINFO)) return "footer";
     return "nav";
   };
   // 電話とメールのリンクも、繰り返し現れるリンクに含める。人への連絡先として、3.2.6 のヘルプにあたるためである。

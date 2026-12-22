@@ -1,0 +1,14 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>List</title></head>
+<body>
+<!-- shadow root の中のフォームを送る。submit イベントは、shadow root の外へ出ない -->
+<div id="host"></div>
+<p><label for="pick">Order</label> <select id="pick"><option>Newest</option><option>Oldest</option></select></p>
+<script>
+const root = document.getElementById("host").attachShadow({ mode: "open" });
+root.innerHTML = '<form action="next.html"><input type="hidden" name="q" value="1"></form>';
+document.getElementById("pick").addEventListener("change", () => root.querySelector("form").requestSubmit());
+</script>
+</body>
+</html>

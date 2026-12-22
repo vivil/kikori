@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Lists</title>
+<style>
+/* ページが先に宣言した層の !important には、あとから足すスタイルシートでは勝てない */
+@layer base {
+  .cv { content-visibility: auto !important; contain-intrinsic-size: auto 200px }
+  .short { contain-intrinsic-size: auto 60px }
+}
+.gap { height: 2500px }
+[style="column-count:2"] a, .short a { padding: 16px 8px; display: block; min-width: 60px }
+</style></head>
+<body>
+<div class="gap"></div>
+<div class="cv" id="list" style="column-count:2"><a href="#a">Alpha</a><a href="#b">Beta</a></div>
+<!-- 仮の高さ 60px からはみ出すリンクがある -->
+<div class="cv short" id="tall"><a href="#c">Gamma</a><a href="#d">Delta</a><a href="#e">Epsilon</a></div>
+</body>
+</html>

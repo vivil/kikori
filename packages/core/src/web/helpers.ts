@@ -74,7 +74,7 @@ export interface KikoriHelpers {
   holdsSecret(el: Element): boolean;
   /** 要素の中の文字。スクリプトと、入力欄の中身 (入力済みの値や選択肢) は、ラベルでも説明でもなく、秘密の値も入りうるので除く。 */
   wordsOf(el: Element | null | undefined): string;
-  /** 入力欄を見分ける手がかり (種類、id、name、ラベル)。描き直された欄が、前と同じ欄かを比べるために使う。 */
+  /** 入力欄を見分ける手がかり (種類、id、name、ラベル、placeholder、ラジオボタンの値)。描き直された欄が、前と同じ欄かを比べるために使う。手がかりがなければ空。 */
   fieldKey(el: Element): string;
   /**
    * Tab で止まるはずなのに、reached (Tab で届いた要素) に含まれない要素。見えていて、無効でなく、tabindex が負でない要素に限る。
@@ -510,8 +510,12 @@ export function installHelpers(): void {
     },
     fieldKey(el) {
       const read = (name: string): string => Element.prototype.getAttribute.call(el, name) ?? "";
-      const labels = Array.from((el as HTMLInputElement).labels ?? [], (label) => (label.textContent ?? "").replace(/\s+/g, " ").trim());
-      return JSON.stringify([el.localName, el.localName === "input" ? (el as HTMLInputElement).type : "", read("id"), read("name"), read("aria-label"), ...labels]);
+      const input = el as HTMLInputElement;
+      const named = read("aria-labelledby").split(/\s+/).map((id) => (id ? window.__kikori.byId(el, id) : null));
+      const texts = [...(input.labels ?? []), ...named].map((label) => window.__kikori.wordsOf(label).replace(/\s+/g, " ").trim());
+      const clues = [read("id"), read("name"), read("aria-label"), read("placeholder"), ...texts];
+      if (clues.every((clue) => clue === "")) return "";
+      return JSON.stringify([el.localName, el.localName === "input" ? input.type : "", input.type === "radio" ? read("value") : "", ...clues]);
     },
     tabStopsLeft,
     inputFields() {
