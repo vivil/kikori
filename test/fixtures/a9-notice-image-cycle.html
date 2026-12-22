@@ -1,0 +1,14 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Search</title></head>
+<body>
+<!-- 名前の参照が互いを指す画像。無限にたどらない -->
+<p><img id="a" aria-labelledby="b" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" width="20" height="20">
+<img id="b" aria-labelledby="a" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" width="20" height="20"></p>
+<p><span id="w1"><svg role="img" aria-labelledby="w2" width="20" height="20"></svg></span> <span id="w2"><svg role="img" aria-labelledby="w1" width="20" height="20"></svg></span></p>
+<p><label for="q">Order <img aria-labelledby="hint" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" width="20" height="20"></label>
+<select id="q"><option>Newest</option><option>Oldest</option></select></p>
+<p id="hint" hidden>Choosing an order opens a new page</p>
+<script>document.getElementById("q").addEventListener("change", () => { location.href = "next.html"; });</script>
+</body>
+</html>

@@ -221,3 +221,9 @@ test("1.3.5: 目的の手がかりを、属性をまたいでつなげて読ま�
   const result = await checkPresentation({ url: fixture("a9-purpose-next-attribute.html"), motion: false });
   assert.deepEqual(of(result, "1.3.5"), ["1.3.5 review #type", "1.3.5 review #file", "1.3.5 review #key"]);
 });
+
+test("3.2.2: 名前の参照が互いを指す画像があっても止まらず、画像の名前にある知らせは引用する", async () => {
+  const result = await checkInteraction({ url: fixture("a9-notice-image-cycle.html") });
+  assert.deepEqual(causes(result), [["#q", "change"]]);
+  assert.match(String(result.findings.find((f) => f.sc.id === "3.2.2")?.details?.["nearbyText"]), /Choosing an order opens a new page/);
+});

@@ -75,14 +75,17 @@ export function collectNotices({ marks, closedShadow }: { marks: string[]; close
       .filter(Boolean)
       .map((id) => kikori.byId(el, id))
       .filter((each): each is Element => each !== null);
-  /** 要素の中の文字。隠れている文字、画像の代替テキスト、スタイルシートの文字、開いた shadow root の中も含める。except の中と、選択肢は含めない。 */
-  const textIn = (root: Element, except: Element | null = null): string => {
+  /**
+   * 要素の中の文字。隠れている文字、画像の代替テキスト、スタイルシートの文字、開いた shadow root の中も含める。except の中と、選択肢は含めない。
+   * 画像の aria-labelledby は、follow のときだけたどる。参照先の中でもたどると、互いを指す画像で終わらなくなる (accname 1.2 も、1 段だけたどる)。
+   */
+  const textIn = (root: Element, except: Element | null = null, follow = true): string => {
     const parts: string[] = [];
     const visit = (node: Node): void => {
       if (node === except) return;
       if (node instanceof Text) parts.push(node.data);
       if (!(node instanceof Element) || node.matches(SKIP)) return;
-      if (node.matches(IMAGE)) parts.push(...namesOf(node));
+      if (node.matches(IMAGE)) parts.push(...namesOf(node, follow));
       parts.push(generated(node, "::before"));
       if (!node.matches("svg")) for (const child of kikori.flatChildren(node)) visit(child);
       parts.push(generated(node, "::after"));
@@ -91,10 +94,10 @@ export function collectNotices({ marks, closedShadow }: { marks: string[]; close
     return clean(parts.filter(Boolean).join(" "));
   };
   /** 画像に付いた文字 */
-  const namesOf = (image: Element): string[] => {
+  const namesOf = (image: Element, follow = true): string[] => {
     const inside = image.matches("svg") ? Array.from(image.querySelectorAll("title, desc, text"), (each) => clean(each.textContent)) : [];
-    const refs = referenced(image, "aria-labelledby").filter((each) => !chain(each).has(image) && !chain(image).has(each));
-    return [clean(image.getAttribute("alt")), clean(image.getAttribute("aria-label")), clean(refs.map((each) => textIn(each)).join(" ")), ...inside].filter(Boolean);
+    const refs = !follow ? [] : referenced(image, "aria-labelledby").filter((each) => !chain(each).has(image) && !chain(image).has(each));
+    return [clean(image.getAttribute("alt")), clean(image.getAttribute("aria-label")), clean(refs.map((each) => textIn(each, null, false)).join(" ")), ...inside].filter(Boolean);
   };
 
   // ---- 文書を 1 回だけたどって、文字を並べる ----
