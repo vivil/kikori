@@ -1,17 +1,19 @@
 {
-  "generated": "2026-12-15",
-  "kikori": "0.12.0",
+  "generated": "2026-12-22",
+  "kikori": "0.13.0",
   "axeCore": "4.14.1",
   "experimental": [
     "media",
     "form-errors",
     "time-limits",
-    "flashes",
     "interaction-motion",
     "ja-reading",
-    "states",
     "extra-reviews"
   ],
+  "optional": [
+    "states"
+  ],
+  "jobs": 3,
   "cases": [
     {
       "id": "1.4.4-fail-clipped-recipe-cards",
@@ -22,7 +24,7 @@
       "title": "Recipe cards with fixed pixel height clip text when zoomed",
       "basis": "F69",
       "why": "On wide screens the recipe cards have a fixed height of 168px with overflow hidden. At 200% zoom (or with text enlarged to 200%) the cards are narrower relative to the text, the description wraps onto more lines and its last lines are cut off.",
-      "how_to_observe": "On a 1280 px wide window, zoom to 200% (equivalent to a 640 CSS px viewport) or double the text size, and check whether the end of each card's description is still visible.",
+      "how_to_observe": "On a 1280 px wide window, zoom to 200% (equivalent to a 640 CSS px viewport) or double the text size, and check whether the end of each card's description is still visible. The fixed height applies only while the viewport is at least 600 CSS px wide, so zooming a window narrower than 1200 px to 200% gives a one-column layout that does not clip.",
       "set": "default",
       "axe": {
         "outcome": "none",
@@ -35,7 +37,7 @@
           "axe",
           "reflow"
         ],
-        "seconds": 13.5,
+        "seconds": 16.4,
         "finding": {
           "severity": "review",
           "selector": "#main > ul > li:nth-of-type(1) > p",
@@ -49,7 +51,7 @@
           "axe",
           "reflow"
         ],
-        "seconds": 25.4,
+        "seconds": 30.2,
         "finding": {
           "severity": "review",
           "selector": "#main > ul > li:nth-of-type(1) > p",
@@ -65,7 +67,7 @@
       "expected": "fail",
       "title": "Article text sized only in viewport units",
       "basis": "F94",
-      "why": "Every font size on the page is set in vw units only. When the page is zoomed the viewport width in CSS pixels shrinks by the same factor, so the text stays the same physical size and cannot be enlarged to 200%.",
+      "why": "Every font size in the header and article is set in vw units only (only the footer uses rem). When the page is zoomed the viewport width in CSS pixels shrinks by the same factor, so the text stays the same physical size and cannot be enlarged to 200%.",
       "how_to_observe": "Zoom the browser to 200% (or emulate it with a viewport half as wide and a device scale factor of 2) and compare the rendered size of the paragraph text with the size at 100%; it does not grow.",
       "set": "default",
       "axe": {
@@ -79,7 +81,7 @@
           "axe",
           "reflow"
         ],
-        "seconds": 10.8,
+        "seconds": 13.6,
         "finding": {
           "severity": "fail",
           "selector": "body > header > a",
@@ -93,7 +95,7 @@
           "axe",
           "reflow"
         ],
-        "seconds": 22.8,
+        "seconds": 27.5,
         "finding": {
           "severity": "fail",
           "selector": "body > header > a",
@@ -126,7 +128,7 @@
           "axe",
           "reflow"
         ],
-        "seconds": 10.1,
+        "seconds": 12.9,
         "finding": {
           "severity": "fail",
           "selector": "meta[name=\"viewport\"]",
@@ -140,7 +142,7 @@
           "axe",
           "reflow"
         ],
-        "seconds": 22.3,
+        "seconds": 27,
         "finding": {
           "severity": "fail",
           "selector": "meta[name=\"viewport\"]",
@@ -170,7 +172,7 @@
           "axe",
           "reflow"
         ],
-        "seconds": 13.8
+        "seconds": 16.9
       },
       "experimental": {
         "status": "no_issue_found",
@@ -179,7 +181,7 @@
           "axe",
           "reflow"
         ],
-        "seconds": 25
+        "seconds": 29.9
       }
     },
     {
@@ -204,7 +206,7 @@
           "axe",
           "reflow"
         ],
-        "seconds": 10.6
+        "seconds": 13.2
       },
       "experimental": {
         "status": "no_issue_found",
@@ -213,7 +215,7 @@
           "axe",
           "reflow"
         ],
-        "seconds": 22.1
+        "seconds": 26.7
       }
     },
     {
@@ -238,7 +240,7 @@
           "axe",
           "reflow"
         ],
-        "seconds": 14.3
+        "seconds": 17.8
       },
       "experimental": {
         "status": "no_issue_found",
@@ -247,7 +249,7 @@
           "axe",
           "reflow"
         ],
-        "seconds": 26.5
+        "seconds": 32
       }
     },
     {
@@ -258,7 +260,7 @@
       "expected": "fail",
       "title": "Fixed-width layout cut off by overflow-x: hidden",
       "basis": "Success criterion text 'without loss of information or functionality'",
-      "why": "The layout keeps a 960 px fixed width but the page hides horizontal overflow, so at 320 CSS px the right part of the description and the whole buy box, including the Add to basket button, are cut off and cannot be reached by scrolling.",
+      "why": "The layout keeps a 960 px fixed width but the page hides horizontal overflow, so at 320 CSS px the right part of the description and the whole buy box, including the Add to basket button, are cut off. Pointer and touch users cannot scroll them into view (only moving keyboard focus to a hidden control scrolls the clipped overflow), and the description text stays cut at the right edge.",
       "how_to_observe": "Set the viewport to 320 CSS px wide and look for text cut off at the right edge and for the size selector and Add to basket button, which are not visible.",
       "set": "default",
       "axe": {
@@ -266,29 +268,29 @@
         "rules": []
       },
       "kikori": {
-        "status": "fail",
-        "outcome": "fail",
+        "status": "review",
+        "outcome": "review",
         "checkedBy": [
           "reflow"
         ],
-        "seconds": 12,
+        "seconds": 15.4,
         "finding": {
-          "severity": "fail",
+          "severity": "review",
           "selector": "#main > h1",
-          "message": "Overflows the right edge by 624px at 320px wide and makes the page scroll horizontally."
+          "message": "Overflows the right edge by 624px at 320px wide, and the part outside the viewport cannot be seen. The overflow of the html element hides what overflows, so the page does not scroll. Check that no content is lost."
         }
       },
       "experimental": {
-        "status": "fail",
-        "outcome": "fail",
+        "status": "review",
+        "outcome": "review",
         "checkedBy": [
           "reflow"
         ],
-        "seconds": 23.4,
+        "seconds": 28.2,
         "finding": {
-          "severity": "fail",
+          "severity": "review",
           "selector": "#main > h1",
-          "message": "Overflows the right edge by 624px at 320px wide and makes the page scroll horizontally."
+          "message": "Overflows the right edge by 624px at 320px wide, and the part outside the viewport cannot be seen. The overflow of the html element hides what overflows, so the page does not scroll. Check that no content is lost."
         }
       }
     },
@@ -313,7 +315,7 @@
         "checkedBy": [
           "reflow"
         ],
-        "seconds": 12.7,
+        "seconds": 15,
         "finding": {
           "severity": "review",
           "selector": "#main > div > section > div > h2",
@@ -326,7 +328,7 @@
         "checkedBy": [
           "reflow"
         ],
-        "seconds": 23.3,
+        "seconds": 28.2,
         "finding": {
           "severity": "review",
           "selector": "#main > div > section > div > h2",
@@ -355,7 +357,7 @@
         "checkedBy": [
           "reflow"
         ],
-        "seconds": 12,
+        "seconds": 14.1,
         "finding": {
           "severity": "fail",
           "selector": "#main > h1",
@@ -368,7 +370,7 @@
         "checkedBy": [
           "reflow"
         ],
-        "seconds": 23.3,
+        "seconds": 28,
         "finding": {
           "severity": "fail",
           "selector": "#main > h1",
@@ -397,7 +399,7 @@
         "checkedBy": [
           "reflow"
         ],
-        "seconds": 10.9
+        "seconds": 14.1
       },
       "experimental": {
         "status": "no_issue_found",
@@ -405,7 +407,7 @@
         "checkedBy": [
           "reflow"
         ],
-        "seconds": 22.6
+        "seconds": 27.2
       }
     },
     {
@@ -429,7 +431,7 @@
         "checkedBy": [
           "reflow"
         ],
-        "seconds": 12.2
+        "seconds": 15
       },
       "experimental": {
         "status": "no_issue_found",
@@ -437,7 +439,7 @@
         "checkedBy": [
           "reflow"
         ],
-        "seconds": 22.5
+        "seconds": 27.1
       }
     },
     {
@@ -456,20 +458,30 @@
         "rules": []
       },
       "kikori": {
-        "status": "no_issue_found",
-        "outcome": "none",
+        "status": "review",
+        "outcome": "review",
         "checkedBy": [
           "reflow"
         ],
-        "seconds": 12.7
+        "seconds": 14.1,
+        "finding": {
+          "severity": "review",
+          "selector": "#menu-btn",
+          "message": "Of the text no longer shown at 320px wide, 6 pieces were taken to be behind controls that open them (Menu) and were not counted as lost. kikori did not press those controls. Check that pressing them reveals the content so that it can be read."
+        }
       },
       "experimental": {
-        "status": "no_issue_found",
-        "outcome": "none",
+        "status": "review",
+        "outcome": "review",
         "checkedBy": [
           "reflow"
         ],
-        "seconds": 23.5
+        "seconds": 28.6,
+        "finding": {
+          "severity": "review",
+          "selector": "#menu-btn",
+          "message": "Of the text no longer shown at 320px wide, 6 pieces were taken to be behind controls that open them (Menu) and were not counted as lost. kikori did not press those controls. Check that pressing them reveals the content so that it can be read."
+        }
       }
     },
     {
@@ -480,7 +492,7 @@
       "expected": "fail",
       "title": "Book descriptions clipped by a fixed-height box",
       "basis": "F104",
-      "why": "Each book description sits in a box exactly two lines high (height 2.5em at line-height 1.25) with overflow hidden. With line-height 1.5 and wider letter and word spacing the text needs more room and its second line is cut off.",
+      "why": "Each book description sits in a box exactly three lines high (height 3.75em at line-height 1.25) with overflow hidden. With line-height 1.5 and wider letter and word spacing the text needs more room (three taller lines, or four in the first card) and its last line is cut off.",
       "how_to_observe": "Apply a user style that sets line-height 1.5, paragraph spacing (margin after p) 2em, letter-spacing 0.12em and word-spacing 0.16em to all elements (for example the W3C text spacing bookmarklet) and look for descriptions whose last line is cut off or missing.",
       "set": "default",
       "axe": {
@@ -493,7 +505,7 @@
         "checkedBy": [
           "text_spacing"
         ],
-        "seconds": 14.9,
+        "seconds": 16.3,
         "finding": {
           "severity": "fail",
           "selector": "#main > ul > li:nth-of-type(1) > p:nth-of-type(1)",
@@ -506,7 +518,7 @@
         "checkedBy": [
           "text_spacing"
         ],
-        "seconds": 25.5,
+        "seconds": 30.2,
         "finding": {
           "severity": "fail",
           "selector": "#main > ul > li:nth-of-type(1) > p:nth-of-type(1)",
@@ -535,7 +547,7 @@
         "checkedBy": [
           "text_spacing"
         ],
-        "seconds": 11,
+        "seconds": 13.9,
         "finding": {
           "severity": "fail",
           "selector": "#main > ul > li:nth-of-type(1) > p:nth-of-type(2)",
@@ -548,7 +560,7 @@
         "checkedBy": [
           "text_spacing"
         ],
-        "seconds": 23.9,
+        "seconds": 28.7,
         "finding": {
           "severity": "fail",
           "selector": "#main > ul > li:nth-of-type(1) > p:nth-of-type(2)",
@@ -578,7 +590,7 @@
         "checkedBy": [
           "text_spacing"
         ],
-        "seconds": 11.2,
+        "seconds": 14.3,
         "finding": {
           "severity": "fail",
           "selector": "#t2",
@@ -591,7 +603,7 @@
         "checkedBy": [
           "text_spacing"
         ],
-        "seconds": 25.3,
+        "seconds": 30,
         "finding": {
           "severity": "fail",
           "selector": "#t2",
@@ -620,7 +632,7 @@
         "checkedBy": [
           "text_spacing"
         ],
-        "seconds": 12.7
+        "seconds": 15.7
       },
       "experimental": {
         "status": "no_issue_found",
@@ -628,7 +640,7 @@
         "checkedBy": [
           "text_spacing"
         ],
-        "seconds": 25.4
+        "seconds": 30.3
       }
     },
     {
@@ -652,7 +664,7 @@
         "checkedBy": [
           "text_spacing"
         ],
-        "seconds": 10.7
+        "seconds": 15.3
       },
       "experimental": {
         "status": "no_issue_found",
@@ -660,7 +672,7 @@
         "checkedBy": [
           "text_spacing"
         ],
-        "seconds": 23.4
+        "seconds": 29.6
       }
     },
     {
@@ -684,7 +696,7 @@
         "checkedBy": [
           "text_spacing"
         ],
-        "seconds": 9.1
+        "seconds": 12.2
       },
       "experimental": {
         "status": "no_issue_found",
@@ -692,7 +704,7 @@
         "checkedBy": [
           "text_spacing"
         ],
-        "seconds": 21.7
+        "seconds": 26.3
       }
     },
     {
@@ -701,10 +713,10 @@
       "criterion": "1.4.13",
       "level": "AA",
       "expected": "fail",
-      "title": "Tooltip covering the next field cannot be dismissed with Escape",
+      "title": "Tooltip covering form fields cannot be dismissed with Escape",
       "basis": "Success criterion text 'Dismissible: A mechanism is available to dismiss the additional content without moving pointer hover or keyboard focus, unless the additional content communicates an input error or does not obscure or replace other content'",
-      "why": "The tooltip overlays the label and input of the following field, and it can only be closed by moving the pointer away or moving focus; pressing Escape does nothing.",
-      "how_to_observe": "Hover the pointer over a '?' button next to a field (and separately Tab to it) so its tooltip appears, then press Escape without moving the pointer or focus; the tooltip stays and keeps covering the next field.",
+      "why": "The tooltip covers most of the field's own input, the label of the following field and the top of its input, and it can only be closed by moving the pointer away or moving focus; pressing Escape does nothing.",
+      "how_to_observe": "Hover the pointer over a '?' button next to a field (and separately Tab to it) so its tooltip appears, then press Escape without moving the pointer or focus; the tooltip stays and keeps covering the fields.",
       "set": "default",
       "axe": {
         "outcome": "none",
@@ -716,7 +728,7 @@
         "checkedBy": [
           "interaction"
         ],
-        "seconds": 24.7,
+        "seconds": 31.2,
         "finding": {
           "severity": "review",
           "selector": "#calc > div:nth-of-type(1) > div > span > button",
@@ -729,7 +741,7 @@
         "checkedBy": [
           "interaction"
         ],
-        "seconds": 38.6,
+        "seconds": 47.8,
         "finding": {
           "severity": "review",
           "selector": "#calc > div:nth-of-type(1) > div > span > button",
@@ -758,7 +770,7 @@
         "checkedBy": [
           "interaction"
         ],
-        "seconds": 14.6,
+        "seconds": 27.9,
         "finding": {
           "severity": "fail",
           "selector": "#calc > div:nth-of-type(1) > div > span > button",
@@ -771,7 +783,7 @@
         "checkedBy": [
           "interaction"
         ],
-        "seconds": 28.3,
+        "seconds": 43.3,
         "finding": {
           "severity": "fail",
           "selector": "#calc > div:nth-of-type(1) > div > span > button",
@@ -800,11 +812,11 @@
         "checkedBy": [
           "interaction"
         ],
-        "seconds": 18.3,
+        "seconds": 27.3,
         "finding": {
           "severity": "fail",
           "selector": "#calc > div:nth-of-type(1) > div > span > button",
-          "message": "Content shown on hover (#tip-amt) disappears after about 1.0 seconds while the pointer is still over it. Keep it visible until the pointer leaves or the user dismisses it."
+          "message": "Content shown on hover (#tip-amt) disappears after about 1.5 seconds while the pointer is still over it. Keep it visible until the pointer leaves or the user dismisses it."
         }
       },
       "experimental": {
@@ -813,11 +825,11 @@
         "checkedBy": [
           "interaction"
         ],
-        "seconds": 32.4,
+        "seconds": 43,
         "finding": {
           "severity": "fail",
           "selector": "#calc > div:nth-of-type(1) > div > span > button",
-          "message": "Content shown on hover (#tip-amt) disappears after about 1.0 seconds while the pointer is still over it. Keep it visible until the pointer leaves or the user dismisses it."
+          "message": "Content shown on hover (#tip-amt) disappears after about 1.5 seconds while the pointer is still over it. Keep it visible until the pointer leaves or the user dismisses it."
         }
       }
     },
@@ -842,7 +854,7 @@
         "checkedBy": [
           "interaction"
         ],
-        "seconds": 21.1
+        "seconds": 28.1
       },
       "experimental": {
         "status": "no_issue_found",
@@ -850,7 +862,7 @@
         "checkedBy": [
           "interaction"
         ],
-        "seconds": 35.2
+        "seconds": 44.1
       }
     },
     {
@@ -874,7 +886,7 @@
         "checkedBy": [
           "interaction"
         ],
-        "seconds": 9.3
+        "seconds": 12.9
       },
       "experimental": {
         "status": "no_issue_found",
@@ -882,7 +894,7 @@
         "checkedBy": [
           "interaction"
         ],
-        "seconds": 22.2
+        "seconds": 27.3
       }
     },
     {
@@ -906,7 +918,7 @@
         "checkedBy": [
           "interaction"
         ],
-        "seconds": 23.9
+        "seconds": 31.3
       },
       "experimental": {
         "status": "no_issue_found",
@@ -914,7 +926,7 @@
         "checkedBy": [
           "interaction"
         ],
-        "seconds": 38.2
+        "seconds": 47.5
       }
     },
     {
@@ -938,7 +950,7 @@
         "checkedBy": [
           "keyboard_focus"
         ],
-        "seconds": 10.4,
+        "seconds": 13.4,
         "finding": {
           "severity": "fail",
           "selector": "#main > ul > li:nth-of-type(1) > div",
@@ -951,7 +963,7 @@
         "checkedBy": [
           "keyboard_focus"
         ],
-        "seconds": 23.3,
+        "seconds": 28.4,
         "finding": {
           "severity": "fail",
           "selector": "#main > ul > li:nth-of-type(1) > div",
@@ -981,7 +993,7 @@
           "keyboard_focus",
           "interaction"
         ],
-        "seconds": 22,
+        "seconds": 28.7,
         "finding": {
           "severity": "review",
           "selector": "body > header > nav > ul > li:nth-of-type(1) > a",
@@ -995,7 +1007,7 @@
           "keyboard_focus",
           "interaction"
         ],
-        "seconds": 34.8,
+        "seconds": 43.5,
         "finding": {
           "severity": "review",
           "selector": "body > header > nav > ul > li:nth-of-type(1) > a",
@@ -1024,7 +1036,7 @@
         "checkedBy": [
           "keyboard_focus"
         ],
-        "seconds": 11.1,
+        "seconds": 14.2,
         "finding": {
           "severity": "fail",
           "selector": "#main > ul > li:nth-of-type(1) > button",
@@ -1037,7 +1049,7 @@
         "checkedBy": [
           "keyboard_focus"
         ],
-        "seconds": 23.5,
+        "seconds": 28.7,
         "finding": {
           "severity": "fail",
           "selector": "#main > ul > li:nth-of-type(1) > button",
@@ -1052,7 +1064,7 @@
       "level": "A",
       "expected": "pass",
       "title": "Custom div buttons with tabindex and Enter/Space handling",
-      "basis": "SCR35 (making actions keyboard accessible by using the onclick event of anchors and buttons) / ARIA button pattern; success criterion text 'operable through a keyboard interface'",
+      "basis": "SCR29 (adding keyboard-accessible actions to static HTML elements); SCR20 (using both keyboard and other device-specific functions); ARIA button pattern; success criterion text 'operable through a keyboard interface'",
       "why": "The Add to basket controls are div elements, but each has role=button, tabindex=0 and handlers for Enter and Space, so they work from the keyboard exactly as with a mouse.",
       "how_to_observe": "Tab to an Add to basket control and press Enter or Space; the basket count increases.",
       "set": "default",
@@ -1066,7 +1078,7 @@
         "checkedBy": [
           "keyboard_focus"
         ],
-        "seconds": 11
+        "seconds": 14
       },
       "experimental": {
         "status": "no_issue_found",
@@ -1074,7 +1086,7 @@
         "checkedBy": [
           "keyboard_focus"
         ],
-        "seconds": 23.7
+        "seconds": 28.6
       }
     },
     {
@@ -1098,7 +1110,7 @@
         "checkedBy": [
           "keyboard_focus"
         ],
-        "seconds": 12.4
+        "seconds": 15.5
       },
       "experimental": {
         "status": "no_issue_found",
@@ -1106,7 +1118,7 @@
         "checkedBy": [
           "keyboard_focus"
         ],
-        "seconds": 25
+        "seconds": 30.3
       }
     },
     {
@@ -1130,7 +1142,7 @@
         "checkedBy": [
           "keyboard_focus"
         ],
-        "seconds": 22.8
+        "seconds": 29.6
       },
       "experimental": {
         "status": "no_issue_found",
@@ -1138,7 +1150,7 @@
         "checkedBy": [
           "keyboard_focus"
         ],
-        "seconds": 35.3
+        "seconds": 43.8
       }
     },
     {
@@ -1162,7 +1174,7 @@
         "checkedBy": [
           "keyboard_focus"
         ],
-        "seconds": 15.9,
+        "seconds": 19.5,
         "finding": {
           "severity": "review",
           "selector": "#chatmsg",
@@ -1175,7 +1187,7 @@
         "checkedBy": [
           "keyboard_focus"
         ],
-        "seconds": 29.2,
+        "seconds": 34.4,
         "finding": {
           "severity": "review",
           "selector": "#chatmsg",
@@ -1204,7 +1216,7 @@
         "checkedBy": [
           "keyboard_focus"
         ],
-        "seconds": 13.1,
+        "seconds": 16.7,
         "finding": {
           "severity": "review",
           "selector": "#code",
@@ -1217,7 +1229,7 @@
         "checkedBy": [
           "keyboard_focus"
         ],
-        "seconds": 25.6,
+        "seconds": 31.2,
         "finding": {
           "severity": "review",
           "selector": "#code",
@@ -1246,7 +1258,7 @@
         "checkedBy": [
           "keyboard_focus"
         ],
-        "seconds": 14.9,
+        "seconds": 18.2,
         "finding": {
           "severity": "review",
           "selector": "#plans > button:nth-of-type(1)",
@@ -1259,7 +1271,7 @@
         "checkedBy": [
           "keyboard_focus"
         ],
-        "seconds": 27.4,
+        "seconds": 32.5,
         "finding": {
           "severity": "review",
           "selector": "#plans > button:nth-of-type(1)",
@@ -1288,7 +1300,7 @@
         "checkedBy": [
           "keyboard_focus"
         ],
-        "seconds": 11.7,
+        "seconds": 15.7,
         "finding": {
           "severity": "review",
           "selector": "#code",
@@ -1301,7 +1313,7 @@
         "checkedBy": [
           "keyboard_focus"
         ],
-        "seconds": 24.5,
+        "seconds": 29.9,
         "finding": {
           "severity": "review",
           "selector": "#code",
@@ -1330,7 +1342,7 @@
         "checkedBy": [
           "keyboard_focus"
         ],
-        "seconds": 10.7
+        "seconds": 14
       },
       "experimental": {
         "status": "no_issue_found",
@@ -1338,7 +1350,7 @@
         "checkedBy": [
           "keyboard_focus"
         ],
-        "seconds": 24.1
+        "seconds": 29.3
       }
     },
     {
@@ -1362,7 +1374,7 @@
         "checkedBy": [
           "keyboard_focus"
         ],
-        "seconds": 12.3
+        "seconds": 16
       },
       "experimental": {
         "status": "no_issue_found",
@@ -1370,7 +1382,7 @@
         "checkedBy": [
           "keyboard_focus"
         ],
-        "seconds": 25
+        "seconds": 30.3
       }
     },
     {
@@ -1394,7 +1406,7 @@
         "checkedBy": [
           "interaction"
         ],
-        "seconds": 14.4,
+        "seconds": 19.1,
         "finding": {
           "severity": "review",
           "selector": "html",
@@ -1407,7 +1419,7 @@
         "checkedBy": [
           "interaction"
         ],
-        "seconds": 28,
+        "seconds": 33.9,
         "finding": {
           "severity": "review",
           "selector": "html",
@@ -1436,7 +1448,7 @@
         "checkedBy": [
           "interaction"
         ],
-        "seconds": 12.6,
+        "seconds": 16.8,
         "finding": {
           "severity": "review",
           "selector": "html",
@@ -1450,7 +1462,7 @@
           "interaction",
           "extra_reviews"
         ],
-        "seconds": 26.2,
+        "seconds": 31.4,
         "finding": {
           "severity": "review",
           "selector": "html",
@@ -1479,11 +1491,11 @@
         "checkedBy": [
           "interaction"
         ],
-        "seconds": 9.7,
+        "seconds": 13.5,
         "finding": {
           "severity": "review",
           "selector": "html",
-          "message": "Pressing a character key alone (?) changed the page. If there are single-character shortcuts, a way to turn them off or remap them to include a modifier key is required."
+          "message": "Pressing a character key alone (? C N) changed the page. If there are single-character shortcuts, a way to turn them off or remap them to include a modifier key is required."
         }
       },
       "experimental": {
@@ -1492,11 +1504,11 @@
         "checkedBy": [
           "interaction"
         ],
-        "seconds": 23.2,
+        "seconds": 28.5,
         "finding": {
           "severity": "review",
           "selector": "html",
-          "message": "Pressing a character key alone (?) changed the page. If there are single-character shortcuts, a way to turn them off or remap them to include a modifier key is required."
+          "message": "Pressing a character key alone (? C N) changed the page. If there are single-character shortcuts, a way to turn them off or remap them to include a modifier key is required."
         }
       }
     },
@@ -1521,7 +1533,7 @@
         "checkedBy": [
           "interaction"
         ],
-        "seconds": 15.3,
+        "seconds": 19.5,
         "finding": {
           "severity": "review",
           "selector": "html",
@@ -1534,7 +1546,7 @@
         "checkedBy": [
           "interaction"
         ],
-        "seconds": 29.4,
+        "seconds": 35.4,
         "finding": {
           "severity": "review",
           "selector": "html",
@@ -1563,7 +1575,7 @@
         "checkedBy": [
           "interaction"
         ],
-        "seconds": 10.5
+        "seconds": 13.8
       },
       "experimental": {
         "status": "no_issue_found",
@@ -1571,7 +1583,7 @@
         "checkedBy": [
           "interaction"
         ],
-        "seconds": 23.2
+        "seconds": 28.4
       }
     },
     {
@@ -1595,7 +1607,7 @@
         "checkedBy": [
           "interaction"
         ],
-        "seconds": 11.8
+        "seconds": 15.5
       },
       "experimental": {
         "status": "no_issue_found",
@@ -1603,7 +1615,7 @@
         "checkedBy": [
           "interaction"
         ],
-        "seconds": 26
+        "seconds": 31.6
       }
     },
     {
@@ -1627,7 +1639,7 @@
         "checkedBy": [
           "presentation"
         ],
-        "seconds": 16.4,
+        "seconds": 15.6,
         "finding": {
           "severity": "review",
           "selector": "#slides",
@@ -1640,7 +1652,7 @@
         "checkedBy": [
           "presentation"
         ],
-        "seconds": 29.7,
+        "seconds": 35.6,
         "finding": {
           "severity": "review",
           "selector": "#slides",
@@ -1669,7 +1681,7 @@
         "checkedBy": [
           "presentation"
         ],
-        "seconds": 9,
+        "seconds": 12.1,
         "finding": {
           "severity": "review",
           "selector": "#tb > tr:nth-of-type(1) > td:nth-of-type(1)",
@@ -1683,7 +1695,7 @@
           "presentation",
           "extra_reviews"
         ],
-        "seconds": 20.7,
+        "seconds": 23.7,
         "finding": {
           "severity": "review",
           "selector": "#tb > tr:nth-of-type(1) > td:nth-of-type(1)",
@@ -1712,7 +1724,7 @@
         "checkedBy": [
           "presentation"
         ],
-        "seconds": 8.9,
+        "seconds": 12,
         "finding": {
           "severity": "review",
           "selector": "#main > div > p",
@@ -1725,7 +1737,7 @@
         "checkedBy": [
           "presentation"
         ],
-        "seconds": 21.8,
+        "seconds": 27.1,
         "finding": {
           "severity": "review",
           "selector": "#main > div > p",
@@ -1754,7 +1766,7 @@
         "checkedBy": [
           "presentation"
         ],
-        "seconds": 10.1
+        "seconds": 17
       },
       "experimental": {
         "status": "no_issue_found",
@@ -1762,7 +1774,7 @@
         "checkedBy": [
           "presentation"
         ],
-        "seconds": 23.1
+        "seconds": 31.6
       }
     },
     {
@@ -1786,7 +1798,7 @@
         "checkedBy": [
           "presentation"
         ],
-        "seconds": 17.4,
+        "seconds": 16.7,
         "finding": {
           "severity": "review",
           "selector": "#slides",
@@ -1799,7 +1811,7 @@
         "checkedBy": [
           "presentation"
         ],
-        "seconds": 30,
+        "seconds": 35.2,
         "finding": {
           "severity": "review",
           "selector": "#slides",
@@ -1828,7 +1840,7 @@
         "checkedBy": [
           "presentation"
         ],
-        "seconds": 10.3,
+        "seconds": 13,
         "finding": {
           "severity": "review",
           "selector": "#tb > tr:nth-of-type(2) > td:nth-of-type(1)",
@@ -1842,7 +1854,7 @@
           "presentation",
           "extra_reviews"
         ],
-        "seconds": 21.3,
+        "seconds": 24.4,
         "finding": {
           "severity": "review",
           "selector": "#tb > tr:nth-of-type(2) > td:nth-of-type(1)",
@@ -1874,7 +1886,7 @@
         "checkedBy": [
           "keyboard_focus"
         ],
-        "seconds": 12.7,
+        "seconds": 17.7,
         "finding": {
           "severity": "review",
           "selector": "#exp",
@@ -1887,7 +1899,7 @@
         "checkedBy": [
           "keyboard_focus"
         ],
-        "seconds": 28.1,
+        "seconds": 33.9,
         "finding": {
           "severity": "review",
           "selector": "#exp",
@@ -1916,7 +1928,7 @@
         "checkedBy": [
           "keyboard_focus"
         ],
-        "seconds": 12.3
+        "seconds": 15.9
       },
       "experimental": {
         "status": "review",
@@ -1925,7 +1937,7 @@
           "keyboard_focus",
           "states"
         ],
-        "seconds": 26.5,
+        "seconds": 31.1,
         "finding": {
           "severity": "review",
           "selector": "#dlg",
@@ -1954,7 +1966,7 @@
         "checkedBy": [
           "keyboard_focus"
         ],
-        "seconds": 14.1,
+        "seconds": 18.8,
         "finding": {
           "severity": "review",
           "selector": "#email",
@@ -1967,7 +1979,7 @@
         "checkedBy": [
           "keyboard_focus"
         ],
-        "seconds": 29.3,
+        "seconds": 35.1,
         "finding": {
           "severity": "review",
           "selector": "#email",
@@ -1996,7 +2008,7 @@
         "checkedBy": [
           "keyboard_focus"
         ],
-        "seconds": 12.5
+        "seconds": 15.4
       },
       "experimental": {
         "status": "no_issue_found",
@@ -2004,7 +2016,7 @@
         "checkedBy": [
           "keyboard_focus"
         ],
-        "seconds": 26.1
+        "seconds": 31.2
       }
     },
     {
@@ -2028,7 +2040,7 @@
         "checkedBy": [
           "keyboard_focus"
         ],
-        "seconds": 11.9
+        "seconds": 14.7
       },
       "experimental": {
         "status": "no_issue_found",
@@ -2036,7 +2048,7 @@
         "checkedBy": [
           "keyboard_focus"
         ],
-        "seconds": 25.9
+        "seconds": 30.7
       }
     },
     {
@@ -2060,7 +2072,7 @@
         "checkedBy": [
           "keyboard_focus"
         ],
-        "seconds": 12.3,
+        "seconds": 16.6,
         "finding": {
           "severity": "review",
           "selector": "#main > div > aside > p:nth-of-type(1) > a",
@@ -2073,7 +2085,7 @@
         "checkedBy": [
           "keyboard_focus"
         ],
-        "seconds": 27.4,
+        "seconds": 32.8,
         "finding": {
           "severity": "review",
           "selector": "#main > div > aside > p:nth-of-type(1) > a",
@@ -2102,7 +2114,7 @@
         "checkedBy": [
           "keyboard_focus"
         ],
-        "seconds": 12.4,
+        "seconds": 16.2,
         "finding": {
           "severity": "fail",
           "selector": "#main > ul > li:nth-of-type(1) > span:nth-of-type(2)",
@@ -2115,7 +2127,7 @@
         "checkedBy": [
           "keyboard_focus"
         ],
-        "seconds": 25.3,
+        "seconds": 30.8,
         "finding": {
           "severity": "fail",
           "selector": "#main > ul > li:nth-of-type(1) > span:nth-of-type(2)",
@@ -2144,7 +2156,7 @@
         "checkedBy": [
           "keyboard_focus"
         ],
-        "seconds": 13.4,
+        "seconds": 18,
         "finding": {
           "severity": "fail",
           "selector": "#main > ul > li:nth-of-type(1) > div:nth-of-type(2) > button:nth-of-type(1)",
@@ -2157,7 +2169,7 @@
         "checkedBy": [
           "keyboard_focus"
         ],
-        "seconds": 26.2,
+        "seconds": 32.4,
         "finding": {
           "severity": "fail",
           "selector": "#main > ul > li:nth-of-type(1) > div:nth-of-type(2) > button:nth-of-type(1)",
@@ -2186,7 +2198,7 @@
         "checkedBy": [
           "keyboard_focus"
         ],
-        "seconds": 15.9,
+        "seconds": 21.6,
         "finding": {
           "severity": "fail",
           "selector": "body > header > a",
@@ -2199,7 +2211,7 @@
         "checkedBy": [
           "keyboard_focus"
         ],
-        "seconds": 28.4,
+        "seconds": 35.8,
         "finding": {
           "severity": "fail",
           "selector": "body > header > a",
@@ -2214,7 +2226,7 @@
       "level": "AA",
       "expected": "pass",
       "title": "Buttons with a box-shadow focus ring instead of an outline",
-      "basis": "C40 (creating a two-color focus indicator); G149 (using user interface components that are highlighted by the user agent when they receive focus)",
+      "basis": "C40 (creating a two-color focus indicator); G195 (using an author-supplied, visible focus indicator)",
       "why": "The buttons remove the default outline but draw a clear two-colour ring with box-shadow whenever they have keyboard focus.",
       "how_to_observe": "Tab through the quantity, Remove and checkout buttons; each shows a thick dark ring when focused.",
       "set": "default",
@@ -2228,7 +2240,7 @@
         "checkedBy": [
           "keyboard_focus"
         ],
-        "seconds": 12.6
+        "seconds": 15.8
       },
       "experimental": {
         "status": "no_issue_found",
@@ -2236,7 +2248,7 @@
         "checkedBy": [
           "keyboard_focus"
         ],
-        "seconds": 25.4
+        "seconds": 30.4
       }
     },
     {
@@ -2245,9 +2257,9 @@
       "criterion": "2.4.7",
       "level": "AA",
       "expected": "pass",
-      "title": "Links that invert colours on focus instead of showing an outline",
+      "title": "Article links that invert colours on focus instead of showing an outline",
       "basis": "G195 (using an author-supplied, visible focus indicator)",
-      "why": "Links have no outline, but on keyboard focus their background becomes dark blue with white text (white with dark text in the header) and the underline disappears, a strong visible change.",
+      "why": "Links in the article have no outline, but on keyboard focus their background becomes dark blue with white text and the underline disappears, a strong visible change. Header links keep their white outline and also turn white with dark text.",
       "how_to_observe": "Tab through the article links; each focused link is shown with inverted colours.",
       "set": "default",
       "axe": {
@@ -2260,7 +2272,7 @@
         "checkedBy": [
           "keyboard_focus"
         ],
-        "seconds": 14.3
+        "seconds": 17.5
       },
       "experimental": {
         "status": "no_issue_found",
@@ -2268,7 +2280,7 @@
         "checkedBy": [
           "keyboard_focus"
         ],
-        "seconds": 26.6
+        "seconds": 32.2
       }
     },
     {
@@ -2292,7 +2304,7 @@
         "checkedBy": [
           "keyboard_focus"
         ],
-        "seconds": 11.2
+        "seconds": 13.9
       },
       "experimental": {
         "status": "no_issue_found",
@@ -2300,7 +2312,7 @@
         "checkedBy": [
           "keyboard_focus"
         ],
-        "seconds": 23.8
+        "seconds": 28.9
       }
     },
     {
@@ -2324,7 +2336,7 @@
         "checkedBy": [
           "keyboard_focus"
         ],
-        "seconds": 23.3,
+        "seconds": 26.3,
         "finding": {
           "severity": "fail",
           "selector": "#main > ul > li:nth-of-type(8) > button",
@@ -2337,7 +2349,7 @@
         "checkedBy": [
           "keyboard_focus"
         ],
-        "seconds": 36.1,
+        "seconds": 40.9,
         "finding": {
           "severity": "fail",
           "selector": "#main > ul > li:nth-of-type(8) > button",
@@ -2353,7 +2365,7 @@
       "expected": "fail",
       "title": "Fixed booking summary panel covers the Extras checkboxes",
       "basis": "Success criterion text 'When a user interface component receives keyboard focus, the component is not entirely hidden due to author-created content'",
-      "why": "On wide screens the Booking summary panel is fixed to the bottom right corner, over the column of Extras checkboxes. The browser scrolls a newly focused checkbox to the middle of the viewport, which is still under the panel, so focused checkboxes are entirely hidden.",
+      "why": "On wide screens the Booking summary panel is fixed to the bottom right corner, over the column of Extras checkboxes. At 1280 x 800 the checkboxes are already inside the viewport, so the browser does not scroll when they receive focus, and those in the lower part of the column are entirely hidden behind the panel.",
       "how_to_observe": "At 1280 x 800, Tab into the Extras list and continue through it; most of the checkboxes receive focus while completely behind the Booking summary panel.",
       "set": "default",
       "axe": {
@@ -2366,7 +2378,7 @@
         "checkedBy": [
           "keyboard_focus"
         ],
-        "seconds": 12.3,
+        "seconds": 17.1,
         "finding": {
           "severity": "fail",
           "selector": "#main > div > section:nth-of-type(2) > ul > li:nth-of-type(1) > label > input",
@@ -2379,7 +2391,7 @@
         "checkedBy": [
           "keyboard_focus"
         ],
-        "seconds": 25.7,
+        "seconds": 31.8,
         "finding": {
           "severity": "fail",
           "selector": "#main > div > section:nth-of-type(2) > ul > li:nth-of-type(1) > label > input",
@@ -2395,7 +2407,7 @@
       "expected": "fail",
       "title": "Tall fixed header hides items when moving focus backwards",
       "basis": "Success criterion text 'When a user interface component receives keyboard focus, the component is not entirely hidden due to author-created content'",
-      "why": "The header is fixed to the top of the viewport and about 150px tall. When focus moves backwards up the list, the browser only scrolls each Add button to the top edge of the viewport (or not at all if it is already in view), which is behind the header, so the focused button is entirely hidden.",
+      "why": "The header is fixed to the top of the viewport and 144px (9rem) tall. When focus moves backwards up the list, the browser only scrolls each Add button to the top edge of the viewport (or not at all if it is already in view), which is behind the header, so the focused button is entirely hidden.",
       "how_to_observe": "At 1280 x 800, Tab to the end of the page (or scroll to the bottom), then press Shift+Tab repeatedly; Add buttons receive focus while completely covered by the header.",
       "set": "default",
       "axe": {
@@ -2408,7 +2420,7 @@
         "checkedBy": [
           "keyboard_focus"
         ],
-        "seconds": 24.5,
+        "seconds": 27.6,
         "finding": {
           "severity": "fail",
           "selector": "#main > ul > li:nth-of-type(16) > button",
@@ -2421,7 +2433,7 @@
         "checkedBy": [
           "keyboard_focus"
         ],
-        "seconds": 38.1,
+        "seconds": 42.4,
         "finding": {
           "severity": "fail",
           "selector": "#main > ul > li:nth-of-type(16) > button",
@@ -2450,7 +2462,7 @@
         "checkedBy": [
           "keyboard_focus"
         ],
-        "seconds": 22.6
+        "seconds": 26.5
       },
       "experimental": {
         "status": "no_issue_found",
@@ -2458,7 +2470,7 @@
         "checkedBy": [
           "keyboard_focus"
         ],
-        "seconds": 35.6
+        "seconds": 41.1
       }
     },
     {
@@ -2482,7 +2494,7 @@
         "checkedBy": [
           "keyboard_focus"
         ],
-        "seconds": 16.1
+        "seconds": 19.9
       },
       "experimental": {
         "status": "no_issue_found",
@@ -2490,7 +2502,7 @@
         "checkedBy": [
           "keyboard_focus"
         ],
-        "seconds": 29.2
+        "seconds": 35.1
       }
     },
     {
@@ -2500,7 +2512,7 @@
       "level": "AA",
       "expected": "pass",
       "title": "Booking summary that sticks within its own grid column",
-      "basis": "Success criterion text 'the component is not entirely hidden due to author-created content'; C43-style layout where persistent content does not overlap focusable content",
+      "basis": "Success criterion text 'the component is not entirely hidden due to author-created content'; a layout in which persistent content never overlaps focusable content (no specific technique)",
       "why": "The Booking summary stays in view while scrolling, but it is position:sticky inside its own grid column rather than fixed over the page, so it never overlaps the Extras checkboxes or any other focusable element.",
       "how_to_observe": "At 1280 x 800, Tab through the Extras checkboxes and the rest of the page; every focused control is fully visible and the summary sits beside them.",
       "set": "default",
@@ -2514,7 +2526,7 @@
         "checkedBy": [
           "keyboard_focus"
         ],
-        "seconds": 12
+        "seconds": 16.8
       },
       "experimental": {
         "status": "no_issue_found",
@@ -2522,7 +2534,7 @@
         "checkedBy": [
           "keyboard_focus"
         ],
-        "seconds": 25
+        "seconds": 32.1
       }
     },
     {
@@ -2546,7 +2558,7 @@
         "checkedBy": [
           "interaction"
         ],
-        "seconds": 11.3,
+        "seconds": 13.8,
         "finding": {
           "severity": "review",
           "selector": "#plan",
@@ -2559,7 +2571,7 @@
         "checkedBy": [
           "interaction"
         ],
-        "seconds": 24,
+        "seconds": 29.3,
         "finding": {
           "severity": "review",
           "selector": "#plan",
@@ -2588,7 +2600,7 @@
         "checkedBy": [
           "interaction"
         ],
-        "seconds": 10.6,
+        "seconds": 13.5,
         "finding": {
           "severity": "review",
           "selector": "#frame",
@@ -2601,7 +2613,7 @@
         "checkedBy": [
           "interaction"
         ],
-        "seconds": 23.7,
+        "seconds": 28.5,
         "finding": {
           "severity": "review",
           "selector": "#frame",
@@ -2618,7 +2630,7 @@
       "title": "Notifications archived only by swiping left",
       "basis": "Success criterion text 'can be operated with a single pointer without a path-based gesture'",
       "why": "Each notification can be archived by swiping it to the left along a roughly horizontal path (a path-based gesture; the notification does not follow the pointer). Keyboard users can press Delete, but for pointer users there is no Archive button, menu or other single-tap control.",
-      "how_to_observe": "Using only a mouse or touch, look for a way to archive a notification without swiping; there is none. A quick horizontal swipe of more than 80px to the left archives it (a swipe that strays vertically is ignored).",
+      "how_to_observe": "Using only a mouse or touch, look for a way to archive a notification without swiping; there is none. A horizontal swipe of more than 80px to the left archives it (a swipe that strays vertically is ignored).",
       "set": "default",
       "axe": {
         "outcome": "none",
@@ -2630,7 +2642,7 @@
         "checkedBy": [
           "interaction"
         ],
-        "seconds": 15.8,
+        "seconds": 18.4,
         "finding": {
           "severity": "review",
           "selector": "#notes > li:nth-of-type(1) > article",
@@ -2643,7 +2655,7 @@
         "checkedBy": [
           "interaction"
         ],
-        "seconds": 28.9,
+        "seconds": 33.8,
         "finding": {
           "severity": "review",
           "selector": "#notes > li:nth-of-type(1) > article",
@@ -2672,7 +2684,7 @@
         "checkedBy": [
           "interaction"
         ],
-        "seconds": 12.9,
+        "seconds": 15.3,
         "finding": {
           "severity": "review",
           "selector": "#plan",
@@ -2685,7 +2697,7 @@
         "checkedBy": [
           "interaction"
         ],
-        "seconds": 25.9,
+        "seconds": 30.8,
         "finding": {
           "severity": "review",
           "selector": "#plan",
@@ -2714,7 +2726,7 @@
         "checkedBy": [
           "interaction"
         ],
-        "seconds": 11.5,
+        "seconds": 14.4,
         "finding": {
           "severity": "review",
           "selector": "#frame",
@@ -2727,7 +2739,7 @@
         "checkedBy": [
           "interaction"
         ],
-        "seconds": 25.1,
+        "seconds": 29.8,
         "finding": {
           "severity": "review",
           "selector": "#frame",
@@ -2756,7 +2768,7 @@
         "checkedBy": [
           "interaction"
         ],
-        "seconds": 17.9,
+        "seconds": 20.9,
         "finding": {
           "severity": "review",
           "selector": "#notes > li:nth-of-type(1) > article",
@@ -2769,7 +2781,7 @@
         "checkedBy": [
           "interaction"
         ],
-        "seconds": 31.4,
+        "seconds": 35.9,
         "finding": {
           "severity": "review",
           "selector": "#notes > li:nth-of-type(1) > article",
@@ -2798,7 +2810,7 @@
         "checkedBy": [
           "interaction"
         ],
-        "seconds": 11.7,
+        "seconds": 14.6,
         "finding": {
           "severity": "review",
           "selector": "#tb > tr:nth-of-type(1) > td:nth-of-type(3) > button",
@@ -2811,7 +2823,7 @@
         "checkedBy": [
           "interaction"
         ],
-        "seconds": 24.8,
+        "seconds": 29.6,
         "finding": {
           "severity": "review",
           "selector": "#tb > tr:nth-of-type(1) > td:nth-of-type(3) > button",
@@ -2840,7 +2852,7 @@
         "checkedBy": [
           "interaction"
         ],
-        "seconds": 9.9,
+        "seconds": 12.6,
         "finding": {
           "severity": "review",
           "selector": "#place",
@@ -2853,7 +2865,7 @@
         "checkedBy": [
           "interaction"
         ],
-        "seconds": 22.7,
+        "seconds": 27.9,
         "finding": {
           "severity": "review",
           "selector": "#place",
@@ -2882,7 +2894,7 @@
         "checkedBy": [
           "interaction"
         ],
-        "seconds": 9.8,
+        "seconds": 12.7,
         "finding": {
           "severity": "review",
           "selector": "#send",
@@ -2895,7 +2907,7 @@
         "checkedBy": [
           "interaction"
         ],
-        "seconds": 23,
+        "seconds": 28.1,
         "finding": {
           "severity": "review",
           "selector": "#send",
@@ -2924,7 +2936,7 @@
         "checkedBy": [
           "interaction"
         ],
-        "seconds": 10.3,
+        "seconds": 13.7,
         "finding": {
           "severity": "review",
           "selector": "#peek",
@@ -2937,7 +2949,7 @@
         "checkedBy": [
           "interaction"
         ],
-        "seconds": 25,
+        "seconds": 30.4,
         "finding": {
           "severity": "review",
           "selector": "#peek",
@@ -2966,7 +2978,7 @@
         "checkedBy": [
           "interaction"
         ],
-        "seconds": 13.9,
+        "seconds": 16.5,
         "finding": {
           "severity": "review",
           "selector": "#main > div > button:nth-of-type(1)",
@@ -2979,7 +2991,7 @@
         "checkedBy": [
           "interaction"
         ],
-        "seconds": 26.9,
+        "seconds": 31.9,
         "finding": {
           "severity": "review",
           "selector": "#main > div > button:nth-of-type(1)",
@@ -3008,7 +3020,7 @@
         "checkedBy": [
           "interaction"
         ],
-        "seconds": 11.7,
+        "seconds": 14.5,
         "finding": {
           "severity": "review",
           "selector": "#tb > tr:nth-of-type(1) > td:nth-of-type(3) > button",
@@ -3021,7 +3033,7 @@
         "checkedBy": [
           "interaction"
         ],
-        "seconds": 24.7,
+        "seconds": 29.4,
         "finding": {
           "severity": "review",
           "selector": "#tb > tr:nth-of-type(1) > td:nth-of-type(3) > button",
@@ -3050,7 +3062,7 @@
         "checkedBy": [
           "interaction"
         ],
-        "seconds": 14.7,
+        "seconds": 17.6,
         "finding": {
           "severity": "review",
           "selector": "#c0",
@@ -3063,7 +3075,7 @@
         "checkedBy": [
           "interaction"
         ],
-        "seconds": 27.9,
+        "seconds": 32.9,
         "finding": {
           "severity": "review",
           "selector": "#c0",
@@ -3092,7 +3104,7 @@
         "checkedBy": [
           "interaction"
         ],
-        "seconds": 19.1,
+        "seconds": 21.9,
         "finding": {
           "severity": "review",
           "selector": "#pl > li:nth-of-type(1) > span:nth-of-type(1)",
@@ -3105,7 +3117,7 @@
         "checkedBy": [
           "interaction"
         ],
-        "seconds": 32.6,
+        "seconds": 37.2,
         "finding": {
           "severity": "review",
           "selector": "#pl > li:nth-of-type(1) > span:nth-of-type(1)",
@@ -3134,7 +3146,7 @@
         "checkedBy": [
           "interaction"
         ],
-        "seconds": 9.7,
+        "seconds": 12.6,
         "finding": {
           "severity": "review",
           "selector": "#thumb",
@@ -3147,7 +3159,7 @@
         "checkedBy": [
           "interaction"
         ],
-        "seconds": 23,
+        "seconds": 27.9,
         "finding": {
           "severity": "review",
           "selector": "#thumb",
@@ -3176,7 +3188,7 @@
         "checkedBy": [
           "interaction"
         ],
-        "seconds": 16.2
+        "seconds": 19.8
       },
       "experimental": {
         "status": "no_issue_found",
@@ -3184,7 +3196,7 @@
         "checkedBy": [
           "interaction"
         ],
-        "seconds": 29.5
+        "seconds": 35.4
       }
     },
     {
@@ -3208,7 +3220,7 @@
         "checkedBy": [
           "interaction"
         ],
-        "seconds": 25.5,
+        "seconds": 28.4,
         "finding": {
           "severity": "review",
           "selector": "#pl > li:nth-of-type(1) > span:nth-of-type(1)",
@@ -3221,7 +3233,7 @@
         "checkedBy": [
           "interaction"
         ],
-        "seconds": 38.9,
+        "seconds": 44.5,
         "finding": {
           "severity": "review",
           "selector": "#pl > li:nth-of-type(1) > span:nth-of-type(1)",
@@ -3250,7 +3262,7 @@
         "checkedBy": [
           "interaction"
         ],
-        "seconds": 10.8,
+        "seconds": 13.7,
         "finding": {
           "severity": "review",
           "selector": "#thumb",
@@ -3263,7 +3275,7 @@
         "checkedBy": [
           "interaction"
         ],
-        "seconds": 23.9,
+        "seconds": 29.1,
         "finding": {
           "severity": "review",
           "selector": "#thumb",
@@ -3293,7 +3305,7 @@
           "axe",
           "presentation"
         ],
-        "seconds": 17.1,
+        "seconds": 20.1,
         "finding": {
           "severity": "fail",
           "selector": "a[aria-label=\"Page 1\"]",
@@ -3307,7 +3319,7 @@
           "axe",
           "presentation"
         ],
-        "seconds": 30,
+        "seconds": 35.7,
         "finding": {
           "severity": "fail",
           "selector": "a[aria-label=\"Page 1\"]",
@@ -3337,7 +3349,7 @@
           "axe",
           "presentation"
         ],
-        "seconds": 10.4,
+        "seconds": 14.3,
         "finding": {
           "severity": "fail",
           "selector": "#s1",
@@ -3351,7 +3363,7 @@
           "axe",
           "presentation"
         ],
-        "seconds": 24.5,
+        "seconds": 30.5,
         "finding": {
           "severity": "fail",
           "selector": "#s1",
@@ -3381,7 +3393,7 @@
           "axe",
           "presentation"
         ],
-        "seconds": 13.7,
+        "seconds": 16.8,
         "finding": {
           "severity": "fail",
           "selector": "button[aria-label=\"Bold\"]",
@@ -3395,7 +3407,7 @@
           "axe",
           "presentation"
         ],
-        "seconds": 26.9,
+        "seconds": 32.3,
         "finding": {
           "severity": "fail",
           "selector": "button[aria-label=\"Bold\"]",
@@ -3425,7 +3437,7 @@
           "axe",
           "presentation"
         ],
-        "seconds": 13.6
+        "seconds": 16.3
       },
       "experimental": {
         "status": "no_issue_found",
@@ -3434,7 +3446,7 @@
           "axe",
           "presentation"
         ],
-        "seconds": 26.5
+        "seconds": 31.9
       }
     },
     {
@@ -3459,7 +3471,7 @@
           "axe",
           "presentation"
         ],
-        "seconds": 10.8
+        "seconds": 14.3
       },
       "experimental": {
         "status": "no_issue_found",
@@ -3468,7 +3480,7 @@
           "axe",
           "presentation"
         ],
-        "seconds": 25
+        "seconds": 30.7
       }
     },
     {
@@ -3493,7 +3505,7 @@
           "axe",
           "presentation"
         ],
-        "seconds": 13.8
+        "seconds": 16.6
       },
       "experimental": {
         "status": "no_issue_found",
@@ -3502,7 +3514,7 @@
           "axe",
           "presentation"
         ],
-        "seconds": 26.7
+        "seconds": 32.2
       }
     },
     {
@@ -3526,7 +3538,7 @@
         "checkedBy": [
           "keyboard_focus"
         ],
-        "seconds": 11.8,
+        "seconds": 15,
         "finding": {
           "severity": "fail",
           "selector": "#which",
@@ -3539,7 +3551,7 @@
         "checkedBy": [
           "keyboard_focus"
         ],
-        "seconds": 25.5,
+        "seconds": 31.1,
         "finding": {
           "severity": "fail",
           "selector": "#which",
@@ -3568,7 +3580,7 @@
         "checkedBy": [
           "keyboard_focus"
         ],
-        "seconds": 11.8,
+        "seconds": 14.5,
         "finding": {
           "severity": "fail",
           "selector": "#ec",
@@ -3581,7 +3593,7 @@
         "checkedBy": [
           "keyboard_focus"
         ],
-        "seconds": 28.4,
+        "seconds": 33.1,
         "finding": {
           "severity": "fail",
           "selector": "#ec",
@@ -3598,7 +3610,7 @@
       "title": "Report section links that navigate when they receive focus",
       "basis": "Success criterion text 'When any user interface component receives focus, it does not initiate a change of context'",
       "why": "Focusing one of the section links (Finances, People, Outlook) acts like following it: the displayed section, URL fragment and document title change and focus is moved to the new section's heading, so keyboard users cannot move along the links without being taken away.",
-      "how_to_observe": "Tab to Summary, then press Tab once more; instead of focus moving to Finances, the Finances section opens and focus lands on its heading.",
+      "how_to_observe": "Tab to Summary, then press Tab once more; as soon as focus reaches Finances, the Finances section opens and focus is moved to its heading.",
       "set": "default",
       "axe": {
         "outcome": "none",
@@ -3610,7 +3622,7 @@
         "checkedBy": [
           "keyboard_focus"
         ],
-        "seconds": 11.7,
+        "seconds": 14.3,
         "finding": {
           "severity": "review",
           "selector": "#main > nav > ul > li:nth-of-type(2) > a",
@@ -3623,7 +3635,7 @@
         "checkedBy": [
           "keyboard_focus"
         ],
-        "seconds": 24.6,
+        "seconds": 29.8,
         "finding": {
           "severity": "review",
           "selector": "#main > nav > ul > li:nth-of-type(2) > a",
@@ -3652,7 +3664,7 @@
         "checkedBy": [
           "keyboard_focus"
         ],
-        "seconds": 10.8
+        "seconds": 14.3
       },
       "experimental": {
         "status": "no_issue_found",
@@ -3660,7 +3672,7 @@
         "checkedBy": [
           "keyboard_focus"
         ],
-        "seconds": 24.5
+        "seconds": 30.8
       }
     },
     {
@@ -3684,7 +3696,7 @@
         "checkedBy": [
           "keyboard_focus"
         ],
-        "seconds": 11.7
+        "seconds": 15.4
       },
       "experimental": {
         "status": "no_issue_found",
@@ -3692,7 +3704,7 @@
         "checkedBy": [
           "keyboard_focus"
         ],
-        "seconds": 26.5
+        "seconds": 32.6
       }
     },
     {
@@ -3716,7 +3728,7 @@
         "checkedBy": [
           "keyboard_focus"
         ],
-        "seconds": 12
+        "seconds": 14.9
       },
       "experimental": {
         "status": "no_issue_found",
@@ -3724,7 +3736,7 @@
         "checkedBy": [
           "keyboard_focus"
         ],
-        "seconds": 26.2
+        "seconds": 31.7
       }
     },
     {
@@ -3736,36 +3748,36 @@
       "title": "Country selector that reloads the page as soon as it changes",
       "basis": "Success criterion text 'Changing the setting of any user interface component does not automatically cause a change of context unless the user has been advised of the behavior before using the component'",
       "why": "Changing the Shop in select immediately loads a new page (the URL changes and the page reloads with the new country), with no button and no prior warning. A keyboard user pressing the down arrow to look through the options is taken to a new page at the first change.",
-      "how_to_observe": "Focus the Shop in select and press the down arrow once (without opening the list); the page reloads for Ireland.",
+      "how_to_observe": "Focus the Shop in select and press the down arrow once (without opening the list; this is Windows and Linux behaviour, while on macOS the arrow opens the list, so choose Ireland there); the page reloads for Ireland.",
       "set": "default",
       "axe": {
         "outcome": "none",
         "rules": []
       },
       "kikori": {
-        "status": "fail",
-        "outcome": "fail",
+        "status": "review",
+        "outcome": "review",
         "checkedBy": [
           "interaction"
         ],
-        "seconds": 9.5,
+        "seconds": 12.7,
         "finding": {
-          "severity": "fail",
+          "severity": "review",
           "selector": "#store",
-          "message": "Merely changing the value tried to move the page to http://127.0.0.1:33939/cases/3-2-2/fail-country-select-reloads-page.html?store=ie. Run this when a submit button is pressed, or tell users beforehand that the change will happen."
+          "message": "Merely changing the value tried to move the page to http://127.0.0.1:39915/cases/3-2-2/fail-country-select-reloads-page.html?store=ie. kikori found no text before or near the field that could tell users about the change beforehand (the field's own short label, short names of links and buttons, and ordinary options are not counted). Check whether the page gives such a notice anywhere else (technique G13). If there is none, run this when a submit button is pressed, or tell users beforehand that the change will happen."
         }
       },
       "experimental": {
-        "status": "fail",
-        "outcome": "fail",
+        "status": "review",
+        "outcome": "review",
         "checkedBy": [
           "interaction"
         ],
-        "seconds": 22.5,
+        "seconds": 28,
         "finding": {
-          "severity": "fail",
+          "severity": "review",
           "selector": "#store",
-          "message": "Merely changing the value tried to move the page to http://127.0.0.1:33939/cases/3-2-2/fail-country-select-reloads-page.html?store=ie. Run this when a submit button is pressed, or tell users beforehand that the change will happen."
+          "message": "Merely changing the value tried to move the page to http://127.0.0.1:39915/cases/3-2-2/fail-country-select-reloads-page.html?store=ie. kikori found no text before or near the field that could tell users about the change beforehand (the field's own short label, short names of links and buttons, and ordinary options are not counted). Check whether the page gives such a notice anywhere else (technique G13). If there is none, run this when a submit button is pressed, or tell users beforehand that the change will happen."
         }
       }
     },
@@ -3778,7 +3790,7 @@
       "title": "Delivery option radios that jump to the payment step",
       "basis": "Success criterion text 'Changing the setting of any user interface component does not automatically cause a change of context unless the user has been advised of the behavior before using the component'",
       "why": "Selecting any delivery method immediately replaces the delivery step with the payment step and moves focus to its heading. Arrow-key users cannot compare the options, and nothing warns that choosing one moves on.",
-      "how_to_observe": "Tab into the Delivery method group (or click an option); as soon as an option is selected the page moves on to Checkout: payment.",
+      "how_to_observe": "Tab into the Delivery method group and press an arrow key or Space (or click an option); as soon as an option is selected the page moves on to Checkout: payment.",
       "set": "default",
       "axe": {
         "outcome": "none",
@@ -3790,7 +3802,7 @@
         "checkedBy": [
           "interaction"
         ],
-        "seconds": 11.3,
+        "seconds": 14.4,
         "finding": {
           "severity": "review",
           "selector": "#f > fieldset > label:nth-of-type(1) > input",
@@ -3803,7 +3815,7 @@
         "checkedBy": [
           "interaction"
         ],
-        "seconds": 24.9,
+        "seconds": 30,
         "finding": {
           "severity": "review",
           "selector": "#f > fieldset > label:nth-of-type(1) > input",
@@ -3832,7 +3844,7 @@
         "checkedBy": [
           "interaction"
         ],
-        "seconds": 11,
+        "seconds": 14,
         "finding": {
           "severity": "review",
           "selector": "#cv",
@@ -3845,7 +3857,7 @@
         "checkedBy": [
           "interaction"
         ],
-        "seconds": 27.5,
+        "seconds": 32.8,
         "finding": {
           "severity": "review",
           "selector": "#cv",
@@ -3874,11 +3886,11 @@
         "checkedBy": [
           "interaction"
         ],
-        "seconds": 10.1,
+        "seconds": 13,
         "finding": {
           "severity": "review",
           "selector": "#store",
-          "message": "Merely changing the value tried to move the page to http://127.0.0.1:33939/cases/3-2-2/pass-country-select-advised-beforehand.html?store=ie. The field has this description tied to it: \"Choosing a different country reloads this page with that country's prices and delivery options.\". If it tells users beforehand what changing the value does, this conforms. If not, run this when a submit button is pressed."
+          "message": "Merely changing the value tried to move the page to http://127.0.0.1:39915/cases/3-2-2/pass-country-select-advised-beforehand.html?store=ie. The field has this description tied to it: \"Choosing a different country reloads this page with that country's prices and delivery options.\". If it tells users beforehand what changing the value does, this conforms. If not, run this when a submit button is pressed."
         }
       },
       "experimental": {
@@ -3887,11 +3899,11 @@
         "checkedBy": [
           "interaction"
         ],
-        "seconds": 22.9,
+        "seconds": 28.1,
         "finding": {
           "severity": "review",
           "selector": "#store",
-          "message": "Merely changing the value tried to move the page to http://127.0.0.1:33939/cases/3-2-2/pass-country-select-advised-beforehand.html?store=ie. The field has this description tied to it: \"Choosing a different country reloads this page with that country's prices and delivery options.\". If it tells users beforehand what changing the value does, this conforms. If not, run this when a submit button is pressed."
+          "message": "Merely changing the value tried to move the page to http://127.0.0.1:39915/cases/3-2-2/pass-country-select-advised-beforehand.html?store=ie. The field has this description tied to it: \"Choosing a different country reloads this page with that country's prices and delivery options.\". If it tells users beforehand what changing the value does, this conforms. If not, run this when a submit button is pressed."
         }
       }
     },
@@ -3916,7 +3928,7 @@
         "checkedBy": [
           "interaction"
         ],
-        "seconds": 10
+        "seconds": 13.5
       },
       "experimental": {
         "status": "no_issue_found",
@@ -3924,7 +3936,7 @@
         "checkedBy": [
           "interaction"
         ],
-        "seconds": 24
+        "seconds": 29.3
       }
     },
     {
@@ -3948,7 +3960,7 @@
         "checkedBy": [
           "interaction"
         ],
-        "seconds": 8.9
+        "seconds": 12
       },
       "experimental": {
         "status": "no_issue_found",
@@ -3956,7 +3968,7 @@
         "checkedBy": [
           "interaction"
         ],
-        "seconds": 22.1
+        "seconds": 27.3
       }
     },
     {
@@ -3980,7 +3992,7 @@
         "checkedBy": [
           "interaction"
         ],
-        "seconds": 10.8,
+        "seconds": 14.5,
         "finding": {
           "severity": "review",
           "selector": "#sum",
@@ -3993,7 +4005,7 @@
         "checkedBy": [
           "interaction"
         ],
-        "seconds": 25.5,
+        "seconds": 31.5,
         "finding": {
           "severity": "review",
           "selector": "#sum",
@@ -4008,10 +4020,9 @@
       "level": "AA",
       "expected": "fail",
       "title": "Sign-in step asking for the 2nd, 5th and 7th characters of a memorable word",
-      "basis": "Success criterion text 'A cognitive function test (such as remembering a password or solving a puzzle) is not required for any step in an authentication process' (definition of cognitive function test: 'memorization ... manipulation ... transcription')",
+      "basis": "F109 (preventing password or code re-entry in the same format; the string can be 'any string of characters the user has to remember or record to authenticate', and the failure applies 'irrespective of whether users are required to enter all characters in the string, or just a subset'); Understanding 3.3.8, Figure 4: 'A passnumber entry form, asking users to enter specific digits (the first, third, and fifth digit) of their passnumber'",
       "why": "Besides the password, the user must recall a memorable word and work out which characters are in positions 2, 5 and 7. Password managers cannot fill individual characters, so no mechanism assists with this step, and no alternative method is offered.",
       "how_to_observe": "Look at the sign-in form: it asks for specific characters of a memorable word in separate one-character fields, and there is no other way to sign in.",
-      "disputed": "Asking for some characters of a memorable word is judged a cognitive function test here. The Understanding document does not name this pattern.",
       "set": "default",
       "axe": {
         "outcome": "none",
@@ -4023,7 +4034,7 @@
         "checkedBy": [
           "interaction"
         ],
-        "seconds": 10.8,
+        "seconds": 15.8,
         "finding": {
           "severity": "review",
           "selector": "#c2",
@@ -4036,7 +4047,7 @@
         "checkedBy": [
           "interaction"
         ],
-        "seconds": 25.5,
+        "seconds": 32.7,
         "finding": {
           "severity": "review",
           "selector": "#c2",
@@ -4051,8 +4062,8 @@
       "level": "AA",
       "expected": "fail",
       "title": "Sign-in form that blocks pasting into the password field",
-      "basis": "Success criterion text 'A cognitive function test (such as remembering a password or solving a puzzle) is not required for any step in an authentication process unless that step provides ... Mechanism: A mechanism is available to assist the user in completing the cognitive function test'",
-      "why": "The password field cancels paste and drop events and sets autocomplete=off, so a user cannot paste a password from a password manager or notes and must recall and type it; no other sign-in method is offered.",
+      "basis": "Success criterion text 'A cognitive function test (such as remembering a password or solving a puzzle) is not required for any step in an authentication process unless that step provides ... Mechanism: A mechanism is available to assist the user in completing the cognitive function test'; Understanding 3.3.8: '... or users are prevented from copy and paste operations (as they may rely on standalone/external third party password managers), then the page would fail this criterion unless an alternative is provided'",
+      "why": "The password field cancels paste and drop events, so a password copied from a standalone password manager or from notes cannot be pasted and has to be typed; no other sign-in method is offered.",
       "how_to_observe": "Copy any text, focus the Password field and paste (Ctrl+V or the context menu); nothing is inserted and a message asks you to type it.",
       "set": "default",
       "axe": {
@@ -4060,29 +4071,29 @@
         "rules": []
       },
       "kikori": {
-        "status": "fail",
-        "outcome": "fail",
+        "status": "review",
+        "outcome": "review",
         "checkedBy": [
           "interaction"
         ],
-        "seconds": 10.8,
+        "seconds": 14.3,
         "finding": {
-          "severity": "fail",
+          "severity": "review",
           "selector": "#pw",
-          "message": "The password field rejects paste. Without paste or a password manager, users have to memorise or transcribe the password. Allow pasting."
+          "message": "A paste handler on the password field cancels the browser's paste. Some handlers then tidy the value and insert it themselves, and then pasting still works. Check that a pasted value is entered, and that a password manager can fill the field. If neither works, users have to memorise or transcribe the password, and this fails. The field also has autocomplete=\"off\"; set current-password or new-password."
         }
       },
       "experimental": {
-        "status": "fail",
-        "outcome": "fail",
+        "status": "review",
+        "outcome": "review",
         "checkedBy": [
           "interaction"
         ],
-        "seconds": 25.8,
+        "seconds": 31.6,
         "finding": {
-          "severity": "fail",
+          "severity": "review",
           "selector": "#pw",
-          "message": "The password field rejects paste. Without paste or a password manager, users have to memorise or transcribe the password. Allow pasting."
+          "message": "A paste handler on the password field cancels the browser's paste. Some handlers then tidy the value and insert it themselves, and then pasting still works. Check that a pasted value is entered, and that a password manager can fill the field. If neither works, users have to memorise or transcribe the password, and this fails. The field also has autocomplete=\"off\"; set current-password or new-password."
         }
       }
     },
@@ -4103,15 +4114,15 @@
       },
       "kikori": {
         "status": "not_checked",
-        "outcome": "none",
+        "outcome": "not_checked",
         "checkedBy": [],
-        "seconds": 10.4
+        "seconds": 13.1
       },
       "experimental": {
         "status": "not_checked",
-        "outcome": "none",
+        "outcome": "not_checked",
         "checkedBy": [],
-        "seconds": 25.2
+        "seconds": 30.3
       }
     },
     {
@@ -4135,7 +4146,7 @@
         "checkedBy": [
           "interaction"
         ],
-        "seconds": 10.9
+        "seconds": 14.2
       },
       "experimental": {
         "status": "no_issue_found",
@@ -4143,7 +4154,7 @@
         "checkedBy": [
           "interaction"
         ],
-        "seconds": 25.5
+        "seconds": 31
       }
     },
     {
@@ -4154,7 +4165,7 @@
       "expected": "pass",
       "title": "Six-box one-time code entry that accepts paste and autofill",
       "basis": "Success criterion 'Mechanism' option; Understanding 3.3.8 (a code sent to the user's device meets the criterion when the user can copy and paste it or the device can fill it in)",
-      "why": "The code is split into six boxes, which looks like a transcription test, but pasting the whole code into any box fills all of them, and the first box has autocomplete=one-time-code so the device can fill it in.",
+      "why": "The code is split into six boxes, which looks like a transcription test, but pasting the whole code into the first box fills all six, and the first box has autocomplete=one-time-code so the device can fill it in.",
       "how_to_observe": "Copy '483920', focus the first box and paste; all six boxes fill and focus moves to the last one.",
       "set": "default",
       "axe": {
@@ -4163,15 +4174,15 @@
       },
       "kikori": {
         "status": "not_checked",
-        "outcome": "none",
+        "outcome": "not_checked",
         "checkedBy": [],
-        "seconds": 12.5
+        "seconds": 16.3
       },
       "experimental": {
         "status": "not_checked",
-        "outcome": "none",
+        "outcome": "not_checked",
         "checkedBy": [],
-        "seconds": 27.3
+        "seconds": 33.2
       }
     },
     {
@@ -4194,9 +4205,9 @@
       },
       "kikori": {
         "status": "not_checked",
-        "outcome": "none",
+        "outcome": "not_checked",
         "checkedBy": [],
-        "seconds": 9
+        "seconds": 12.3
       },
       "experimental": {
         "status": "review",
@@ -4204,7 +4215,7 @@
         "checkedBy": [
           "form_errors"
         ],
-        "seconds": 23.9,
+        "seconds": 28.8,
         "finding": {
           "severity": "review",
           "selector": "#email",
@@ -4232,9 +4243,9 @@
       },
       "kikori": {
         "status": "not_checked",
-        "outcome": "none",
+        "outcome": "not_checked",
         "checkedBy": [],
-        "seconds": 9.2
+        "seconds": 12
       },
       "experimental": {
         "status": "review",
@@ -4242,7 +4253,7 @@
         "checkedBy": [
           "form_errors"
         ],
-        "seconds": 23.8,
+        "seconds": 29.1,
         "finding": {
           "severity": "review",
           "selector": "#name",
@@ -4267,9 +4278,9 @@
       },
       "kikori": {
         "status": "not_checked",
-        "outcome": "none",
+        "outcome": "not_checked",
         "checkedBy": [],
-        "seconds": 9.3
+        "seconds": 12.4
       },
       "experimental": {
         "status": "review",
@@ -4277,7 +4288,7 @@
         "checkedBy": [
           "form_errors"
         ],
-        "seconds": 24,
+        "seconds": 29,
         "finding": {
           "severity": "review",
           "selector": "#email",
@@ -4302,9 +4313,9 @@
       },
       "kikori": {
         "status": "not_checked",
-        "outcome": "none",
+        "outcome": "not_checked",
         "checkedBy": [],
-        "seconds": 9.3
+        "seconds": 12.2
       },
       "experimental": {
         "status": "needs_judgment",
@@ -4312,7 +4323,7 @@
         "checkedBy": [
           "form_errors"
         ],
-        "seconds": 23.9
+        "seconds": 28.8
       }
     },
     {
@@ -4322,8 +4333,8 @@
       "level": "A",
       "expected": "pass",
       "title": "Error summary at the top lists each field and its error as links",
-      "basis": "G139 (mechanism to jump to errors) with G83/G85 text descriptions; 3.3.1 'identified and described in text'",
-      "why": "After submit, a focused summary headed 'There is a problem' lists every error as a link naming the field and what is wrong; the same text is repeated under each field.",
+      "basis": "G139 (mechanism to jump to errors) with G83/G85 text descriptions; 3.3.1: 'the item that is in error is identified and the error is described to the user in text'",
+      "why": "After submit, a focused summary headed 'There is a problem' lists every error as a link naming the field and what is wrong; each message is also shown under its field, prefixed with 'Error:'.",
       "how_to_observe": "Submit the form empty; a summary appears above the form and receives focus.",
       "set": "experimental",
       "axe": {
@@ -4332,9 +4343,9 @@
       },
       "kikori": {
         "status": "not_checked",
-        "outcome": "none",
+        "outcome": "not_checked",
         "checkedBy": [],
-        "seconds": 9.1
+        "seconds": 12.3
       },
       "experimental": {
         "status": "review",
@@ -4342,7 +4353,7 @@
         "checkedBy": [
           "form_errors"
         ],
-        "seconds": 23.6,
+        "seconds": 29.7,
         "finding": {
           "severity": "review",
           "selector": "#guests",
@@ -4357,7 +4368,7 @@
       "level": "A",
       "expected": "pass",
       "title": "Each invalid field gets a text error linked with aria-describedby",
-      "basis": "ARIA21 (aria-invalid) with SCR32 (adding error text via the DOM); 3.3.1 'identified and described in text'",
+      "basis": "ARIA21 (aria-invalid) with SCR32 (adding error text via the DOM); 3.3.1: 'the item that is in error is identified and the error is described to the user in text'",
       "why": "After submit, each invalid field shows a text message directly below it, is marked aria-invalid, references the message with aria-describedby, and focus moves to the first invalid field. Fields also turn red, but colour is not the only cue.",
       "how_to_observe": "Submit the form empty and read the messages under each field.",
       "set": "experimental",
@@ -4367,9 +4378,9 @@
       },
       "kikori": {
         "status": "not_checked",
-        "outcome": "none",
+        "outcome": "not_checked",
         "checkedBy": [],
-        "seconds": 9.5
+        "seconds": 12.2
       },
       "experimental": {
         "status": "needs_judgment",
@@ -4377,7 +4388,7 @@
         "checkedBy": [
           "form_errors"
         ],
-        "seconds": 23.7
+        "seconds": 29.3
       }
     },
     {
@@ -4387,10 +4398,9 @@
       "level": "AA",
       "expected": "fail",
       "title": "Malformed email address rejected with 'not valid' only",
-      "basis": "3.3.3: 'suggestions for correction are known, then suggestions are provided to the user'",
-      "why": "The script knows exactly what is wrong (no @, or no domain) yet the error only says 'Email address is not valid.'; no example or expected format is given anywhere on the page.",
+      "basis": "3.3.3: 'suggestions for correction are known, then the suggestions are provided to the user'; Understanding 3.3.1, Intent: '\"Email is not valid\" would pass 3.3.1, but \"Please provide a valid email address in the format name@domain.com\" also conveys how it can be fixed and passes both'",
+      "why": "The script knows exactly what is wrong (no @, or no domain) yet the error only says 'Error: Email address is not valid.'; no example or expected format is given anywhere on the page.",
       "how_to_observe": "Enter a name, type 'sam.example.com' as the email address, submit, and read the error.",
-      "disputed": "Whether 'Email address is not valid.' already tells the user what to fix is a matter of reading. The two other 3.3.3 failures, which withhold a known range, are clearer.",
       "set": "experimental",
       "axe": {
         "outcome": "none",
@@ -4398,15 +4408,15 @@
       },
       "kikori": {
         "status": "not_checked",
-        "outcome": "none",
+        "outcome": "not_checked",
         "checkedBy": [],
-        "seconds": 8.5
+        "seconds": 11.1
       },
       "experimental": {
         "status": "needs_judgment",
         "outcome": "judgment",
         "checkedBy": [],
-        "seconds": 21.7
+        "seconds": 27.2
       }
     },
     {
@@ -4416,8 +4426,8 @@
       "level": "AA",
       "expected": "fail",
       "title": "Out-of-range quantity rejected without saying the allowed range",
-      "basis": "3.3.3: 'suggestions for correction are known, then suggestions are provided to the user'",
-      "why": "The script accepts 1 to 10 tickets, so the valid range is known, but entering 25 only produces 'The number of tickets is not valid.' with no indication of what would be accepted.",
+      "basis": "3.3.3: 'suggestions for correction are known, then the suggestions are provided to the user'",
+      "why": "The script accepts 1 to 10 tickets, so the valid range is known, but entering 25 only produces 'Error: The number of tickets is not valid.' with no indication of what would be accepted.",
       "how_to_observe": "Type 25 in Number of tickets, submit, and read the error message.",
       "set": "experimental",
       "axe": {
@@ -4426,15 +4436,15 @@
       },
       "kikori": {
         "status": "not_checked",
-        "outcome": "none",
+        "outcome": "not_checked",
         "checkedBy": [],
-        "seconds": 8.4
+        "seconds": 11.1
       },
       "experimental": {
         "status": "needs_judgment",
         "outcome": "judgment",
         "checkedBy": [],
-        "seconds": 22.7
+        "seconds": 28.1
       }
     },
     {
@@ -4444,8 +4454,8 @@
       "level": "AA",
       "expected": "fail",
       "title": "Time outside collection hours rejected without saying which hours are available",
-      "basis": "3.3.3: 'suggestions for correction are known, then suggestions are provided to the user'",
-      "why": "Collections run 08:00 to 18:00 and the script checks against that range, but a time such as 21:00 only gets 'This collection time is not available.'; the available hours are not offered.",
+      "basis": "3.3.3: 'suggestions for correction are known, then the suggestions are provided to the user'",
+      "why": "Collections run 08:00 to 18:00 and the script checks against that range, but a time such as 21:00 only gets 'Error: This collection time is not available.'; the available hours are not offered.",
       "how_to_observe": "Type 21:00 in Collection time and move to the next field; read the error under the field.",
       "set": "experimental",
       "axe": {
@@ -4454,15 +4464,15 @@
       },
       "kikori": {
         "status": "not_checked",
-        "outcome": "none",
+        "outcome": "not_checked",
         "checkedBy": [],
-        "seconds": 9.6
+        "seconds": 12.2
       },
       "experimental": {
         "status": "needs_judgment",
         "outcome": "judgment",
         "checkedBy": [],
-        "seconds": 22.7
+        "seconds": 28.4
       }
     },
     {
@@ -4482,15 +4492,15 @@
       },
       "kikori": {
         "status": "not_checked",
-        "outcome": "none",
+        "outcome": "not_checked",
         "checkedBy": [],
-        "seconds": 9.4
+        "seconds": 12.1
       },
       "experimental": {
         "status": "needs_judgment",
         "outcome": "judgment",
         "checkedBy": [],
-        "seconds": 23.4
+        "seconds": 28.9
       }
     },
     {
@@ -4501,7 +4511,7 @@
       "expected": "pass",
       "title": "Out-of-range quantity error states the allowed range",
       "basis": "G85 (text description when input falls outside the required format or values)",
-      "why": "Entering 25 produces 'Enter a number of tickets from 1 to 10.', which tells the user how to correct the value.",
+      "why": "Entering 25 produces 'Error: Enter a number of tickets from 1 to 10. You can buy up to 10 tickets in one order.', which tells the user how to correct the value.",
       "how_to_observe": "Type 25 in Number of tickets, submit, and read the error message.",
       "set": "experimental",
       "axe": {
@@ -4510,15 +4520,15 @@
       },
       "kikori": {
         "status": "not_checked",
-        "outcome": "none",
+        "outcome": "not_checked",
         "checkedBy": [],
-        "seconds": 8.2
+        "seconds": 11.1
       },
       "experimental": {
         "status": "needs_judgment",
         "outcome": "judgment",
         "checkedBy": [],
-        "seconds": 22.4
+        "seconds": 28.1
       }
     },
     {
@@ -4538,15 +4548,15 @@
       },
       "kikori": {
         "status": "not_checked",
-        "outcome": "none",
+        "outcome": "not_checked",
         "checkedBy": [],
-        "seconds": 8.5
+        "seconds": 11.7
       },
       "experimental": {
         "status": "needs_judgment",
         "outcome": "judgment",
         "checkedBy": [],
-        "seconds": 23.1
+        "seconds": 28.8
       }
     },
     {
@@ -4568,13 +4578,13 @@
         "status": "needs_judgment",
         "outcome": "judgment",
         "checkedBy": [],
-        "seconds": 9.2
+        "seconds": 11.9
       },
       "experimental": {
         "status": "needs_judgment",
         "outcome": "judgment",
         "checkedBy": [],
-        "seconds": 23.2
+        "seconds": 29
       }
     },
     {
@@ -4596,13 +4606,13 @@
         "status": "needs_judgment",
         "outcome": "judgment",
         "checkedBy": [],
-        "seconds": 8.6
+        "seconds": 10.8
       },
       "experimental": {
         "status": "needs_judgment",
         "outcome": "judgment",
         "checkedBy": [],
-        "seconds": 21.1
+        "seconds": 26.4
       }
     },
     {
@@ -4624,13 +4634,13 @@
         "status": "needs_judgment",
         "outcome": "judgment",
         "checkedBy": [],
-        "seconds": 9.6
+        "seconds": 13
       },
       "experimental": {
         "status": "needs_judgment",
         "outcome": "judgment",
         "checkedBy": [],
-        "seconds": 22.7
+        "seconds": 29.3
       }
     },
     {
@@ -4641,7 +4651,7 @@
       "expected": "pass",
       "title": "Bank payment has a review step with Change and Confirm before it is sent",
       "basis": "G98 (ability to review and correct answers before submitting); 3.3.4 'Confirmed'",
-      "why": "Submitting the form validates the amount and then shows a 'Check your payment' step listing all details with 'Change details' and 'Confirm and send' buttons; nothing is sent until the user confirms.",
+      "why": "Submitting the form validates the amount and then shows a 'Check your payment' step listing all details with 'Change details' and 'Confirm and send payment' buttons; nothing is sent until the user confirms.",
       "how_to_observe": "Enter an amount, press Continue, and see the review step before the payment is sent.",
       "set": "experimental",
       "axe": {
@@ -4650,15 +4660,15 @@
       },
       "kikori": {
         "status": "not_checked",
-        "outcome": "none",
+        "outcome": "not_checked",
         "checkedBy": [],
-        "seconds": 9.4
+        "seconds": 12
       },
       "experimental": {
         "status": "needs_judgment",
         "outcome": "judgment",
         "checkedBy": [],
-        "seconds": 23.1
+        "seconds": 28.9
       }
     },
     {
@@ -4680,13 +4690,13 @@
         "status": "needs_judgment",
         "outcome": "judgment",
         "checkedBy": [],
-        "seconds": 8.8
+        "seconds": 10.8
       },
       "experimental": {
         "status": "needs_judgment",
         "outcome": "judgment",
         "checkedBy": [],
-        "seconds": 21.2
+        "seconds": 26.1
       }
     },
     {
@@ -4708,13 +4718,13 @@
         "status": "needs_judgment",
         "outcome": "judgment",
         "checkedBy": [],
-        "seconds": 9.7
+        "seconds": 13
       },
       "experimental": {
         "status": "needs_judgment",
         "outcome": "judgment",
         "checkedBy": [],
-        "seconds": 22.9
+        "seconds": 29.2
       }
     },
     {
@@ -4738,7 +4748,7 @@
         "checkedBy": [
           "interaction"
         ],
-        "seconds": 8.7,
+        "seconds": 11,
         "finding": {
           "severity": "review",
           "selector": "#msg",
@@ -4751,7 +4761,7 @@
         "checkedBy": [
           "interaction"
         ],
-        "seconds": 21.5,
+        "seconds": 26,
         "finding": {
           "severity": "review",
           "selector": "#msg",
@@ -4780,7 +4790,7 @@
         "checkedBy": [
           "interaction"
         ],
-        "seconds": 7.4,
+        "seconds": 9.8,
         "finding": {
           "severity": "review",
           "selector": "#msg",
@@ -4793,7 +4803,7 @@
         "checkedBy": [
           "interaction"
         ],
-        "seconds": 20.5,
+        "seconds": 25.1,
         "finding": {
           "severity": "review",
           "selector": "#msg",
@@ -4820,7 +4830,7 @@
         "status": "needs_judgment",
         "outcome": "judgment",
         "checkedBy": [],
-        "seconds": 8
+        "seconds": 10.8
       },
       "experimental": {
         "status": "review",
@@ -4828,7 +4838,7 @@
         "checkedBy": [
           "form_errors"
         ],
-        "seconds": 21.4,
+        "seconds": 26.4,
         "finding": {
           "severity": "review",
           "selector": "#count",
@@ -4844,8 +4854,8 @@
       "expected": "pass",
       "title": "'Added to basket' message is written into an existing role=status region",
       "basis": "ARIA22 (using role=status to present status messages)",
-      "why": "The confirmation is written into a role=status container that is in the page from load, so it can be announced without moving focus.",
-      "how_to_observe": "Press 'Add olive oil to basket' and inspect the element the confirmation text appears in.",
+      "why": "The 'Basket: N items' counter and the confirmation are both inside one role=status container that is rendered from page load, so both updates can be announced without moving focus. Only the empty confirmation paragraph inside it is hidden until text is written into it.",
+      "how_to_observe": "Before pressing anything, check that the role=status container is in the accessibility tree (it holds the basket counter). Press 'Add olive oil to basket' and confirm that the counter and the confirmation both change inside that container.",
       "set": "experimental",
       "axe": {
         "outcome": "none",
@@ -4855,13 +4865,13 @@
         "status": "needs_judgment",
         "outcome": "judgment",
         "checkedBy": [],
-        "seconds": 8.7
+        "seconds": 11.1
       },
       "experimental": {
         "status": "needs_judgment",
         "outcome": "judgment",
         "checkedBy": [],
-        "seconds": 21.3
+        "seconds": 26.3
       }
     },
     {
@@ -4883,20 +4893,15 @@
         "status": "needs_judgment",
         "outcome": "judgment",
         "checkedBy": [],
-        "seconds": 7.9
+        "seconds": 10.8
       },
       "experimental": {
-        "status": "review",
-        "outcome": "review",
+        "status": "needs_judgment",
+        "outcome": "judgment",
         "checkedBy": [
           "form_errors"
         ],
-        "seconds": 21.4,
-        "finding": {
-          "severity": "review",
-          "selector": "#out",
-          "message": "The errors that appeared when submitted empty are not in a role=\"alert\" or aria-live region, and focus does not move. Users of assistive technology may not learn that an error occurred."
-        }
+        "seconds": 26.9
       }
     },
     {
@@ -4918,13 +4923,13 @@
         "status": "needs_judgment",
         "outcome": "judgment",
         "checkedBy": [],
-        "seconds": 8.6
+        "seconds": 11.9
       },
       "experimental": {
         "status": "needs_judgment",
         "outcome": "judgment",
         "checkedBy": [],
-        "seconds": 23.4
+        "seconds": 28.7
       }
     },
     {
@@ -4946,7 +4951,7 @@
         "status": "needs_judgment",
         "outcome": "judgment",
         "checkedBy": [],
-        "seconds": 7.9
+        "seconds": 10.7
       },
       "experimental": {
         "status": "needs_judgment",
@@ -4954,7 +4959,7 @@
         "checkedBy": [
           "form_errors"
         ],
-        "seconds": 21.2
+        "seconds": 26.3
       }
     },
     {
@@ -4974,9 +4979,9 @@
       },
       "kikori": {
         "status": "not_checked",
-        "outcome": "none",
+        "outcome": "not_checked",
         "checkedBy": [],
-        "seconds": 8.4
+        "seconds": 11.2
       },
       "experimental": {
         "status": "review",
@@ -4984,7 +4989,7 @@
         "checkedBy": [
           "time_limits"
         ],
-        "seconds": 21.7,
+        "seconds": 24.9,
         "finding": {
           "severity": "review",
           "selector": "#warn",
@@ -5009,9 +5014,9 @@
       },
       "kikori": {
         "status": "not_checked",
-        "outcome": "none",
+        "outcome": "not_checked",
         "checkedBy": [],
-        "seconds": 7.4
+        "seconds": 10.1
       },
       "experimental": {
         "status": "review",
@@ -5019,11 +5024,11 @@
         "checkedBy": [
           "time_limits"
         ],
-        "seconds": 20.2,
+        "seconds": 25.1,
         "finding": {
           "severity": "review",
           "selector": "html",
-          "message": "Within 10 seconds of loading, a script moves the page to http://127.0.0.1:33939/cases/2-2-1/fail-script-redirect-after-10-seconds.html?page=new. If this is a time limit, a way to turn it off, adjust it or extend it is required."
+          "message": "Within 10 seconds of loading, a script moves the page to http://127.0.0.1:39915/cases/2-2-1/fail-script-redirect-after-10-seconds.html?page=new. If this is a time limit, a way to turn it off, adjust it or extend it is required."
         }
       }
     },
@@ -5044,9 +5049,9 @@
       },
       "kikori": {
         "status": "not_checked",
-        "outcome": "none",
+        "outcome": "not_checked",
         "checkedBy": [],
-        "seconds": 9.5
+        "seconds": 13.1
       },
       "experimental": {
         "status": "review",
@@ -5054,7 +5059,7 @@
         "checkedBy": [
           "time_limits"
         ],
-        "seconds": 23.1,
+        "seconds": 28.8,
         "finding": {
           "severity": "review",
           "selector": "#out",
@@ -5070,7 +5075,7 @@
       "expected": "pass",
       "title": "Live auction lot closes after a 20 second countdown (real-time exception)",
       "basis": "2.2.1 'Real-time Exception': 'The time limit is a required part of a real-time event (for example, an auction), and no alternative to the time limit is possible'",
-      "why": "Bidding on the lot closes when a 20 second countdown ends and the bid form is disabled. The limit cannot be extended or turned off, but it is part of a live auction shared by all bidders, which the criterion exempts.",
+      "why": "Bidding on the lot closes when a 20 second countdown ends and the bid form is disabled. The limit cannot be extended or turned off, but it is part of a live auction shared by all bidders, which the criterion exempts. The page simulates that shared close: the countdown is run in the page and restarts on each load.",
       "how_to_observe": "Load the page and watch the countdown reach zero; the bid form is disabled and the page says bidding has closed.",
       "set": "experimental",
       "axe": {
@@ -5079,15 +5084,15 @@
       },
       "kikori": {
         "status": "not_checked",
-        "outcome": "none",
+        "outcome": "not_checked",
         "checkedBy": [],
-        "seconds": 8.5
+        "seconds": 10.6
       },
       "experimental": {
         "status": "not_checked",
-        "outcome": "none",
+        "outcome": "not_checked",
         "checkedBy": [],
-        "seconds": 21.1
+        "seconds": 24.4
       }
     },
     {
@@ -5107,9 +5112,9 @@
       },
       "kikori": {
         "status": "not_checked",
-        "outcome": "none",
+        "outcome": "not_checked",
         "checkedBy": [],
-        "seconds": 9.7
+        "seconds": 12.8
       },
       "experimental": {
         "status": "review",
@@ -5117,7 +5122,7 @@
         "checkedBy": [
           "time_limits"
         ],
-        "seconds": 23.2,
+        "seconds": 28.8,
         "finding": {
           "severity": "review",
           "selector": "#warn",
@@ -5142,15 +5147,15 @@
       },
       "kikori": {
         "status": "not_checked",
-        "outcome": "none",
+        "outcome": "not_checked",
         "checkedBy": [],
-        "seconds": 9.6
+        "seconds": 12.8
       },
       "experimental": {
         "status": "not_checked",
-        "outcome": "none",
+        "outcome": "not_checked",
         "checkedBy": [],
-        "seconds": 22.8
+        "seconds": 28.8
       }
     },
     {
@@ -5170,15 +5175,15 @@
       },
       "kikori": {
         "status": "not_checked",
-        "outcome": "none",
+        "outcome": "not_checked",
         "checkedBy": [],
-        "seconds": 8.5
+        "seconds": 11.7
       },
       "experimental": {
         "status": "not_checked",
-        "outcome": "none",
+        "outcome": "not_checked",
         "checkedBy": [],
-        "seconds": 21.1
+        "seconds": 26.8
       }
     },
     {
@@ -5189,7 +5194,7 @@
       "expected": "fail",
       "title": "Canvas redraws a full-width lightning strobe about six times a second",
       "basis": "2.3.1: content that 'flashes more than three times in any one second period' above the general flash threshold",
-      "why": "A canvas spanning the content width (704x400 bitmap) is refilled alternately with white and near-black every 80 ms (about 6 flashes per second). The flashing is drawn by script on a canvas, covers a large area and has a near-maximal luminance change.",
+      "why": "A canvas spanning the content width (704x400 bitmap) is refilled alternately with white and near-black every 80 ms (about 6 flashes per second). The flashing is drawn by script on a canvas, covers a large area and has a near-maximal luminance change. The Pause animation button does not help: 2.3.1 has no pause option, and the flashing starts on load.",
       "how_to_observe": "Load the page and record the canvas for one second.",
       "set": "experimental",
       "axe": {
@@ -5202,7 +5207,7 @@
         "checkedBy": [
           "interaction"
         ],
-        "seconds": 8.8,
+        "seconds": 11.8,
         "finding": {
           "severity": "fail",
           "selector": "#fx",
@@ -5215,7 +5220,7 @@
         "checkedBy": [
           "interaction"
         ],
-        "seconds": 52.2,
+        "seconds": 57.7,
         "finding": {
           "severity": "fail",
           "selector": "#fx",
@@ -5231,7 +5236,7 @@
       "expected": "fail",
       "title": "Large banner flashes black/white five times a second by CSS animation",
       "basis": "2.3.1: content that 'flashes more than three times in any one second period' above the general flash threshold (G19 is the technique it violates)",
-      "why": "A banner filling the content width and 400px high alternates between pure black and pure white every 0.1s (5 flashes per second) with a stepped CSS animation; the area is far larger than 25% of a 10 degree visual field and the luminance change is the maximum possible.",
+      "why": "A banner filling the content width and 400px high alternates between pure black and pure white every 0.1s (5 flashes per second) with a stepped CSS animation; the area is far larger than 25% of a 10 degree visual field and the luminance change is the maximum possible. The Pause animation button does not help: 2.3.1 has no pause option, and the flashing starts on load.",
       "how_to_observe": "Load the page and record the banner under the heading for one second: it switches between black and white ten times.",
       "set": "experimental",
       "axe": {
@@ -5244,11 +5249,11 @@
         "checkedBy": [
           "interaction"
         ],
-        "seconds": 8.9,
+        "seconds": 13.9,
         "finding": {
           "severity": "fail",
           "selector": "#fx",
-          "message": "An area of 268800 square pixels flashes 5 times a second. That is more than three times a second, over an area well above the threshold (21824 square pixels). Reduce it to three flashes or fewer, or make the area smaller."
+          "message": "An area of 87296 square pixels flashes 5 times a second. That is more than three times a second, over an area well above the threshold (21824 square pixels). Reduce it to three flashes or fewer, or make the area smaller."
         }
       },
       "experimental": {
@@ -5257,11 +5262,11 @@
         "checkedBy": [
           "interaction"
         ],
-        "seconds": 21.4,
+        "seconds": 28.1,
         "finding": {
           "severity": "fail",
           "selector": "#fx",
-          "message": "An area of 268800 square pixels flashes 5 times a second. That is more than three times a second, over an area well above the threshold (21824 square pixels). Reduce it to three flashes or fewer, or make the area smaller."
+          "message": "An area of 87296 square pixels flashes 5 times a second. That is more than three times a second, over an area well above the threshold (21824 square pixels). Reduce it to three flashes or fewer, or make the area smaller."
         }
       }
     },
@@ -5273,7 +5278,7 @@
       "expected": "fail",
       "title": "Script switches a large panel between yellow and navy every 100 ms",
       "basis": "2.3.1: content that 'flashes more than three times in any one second period' above the general flash threshold",
-      "why": "A setInterval rewrites the background of a 360px high full-width panel every 100 ms, alternating bright yellow (#ffff00) and dark navy (#000080): 5 flashes per second, a relative luminance change of about 0.9, over a large area.",
+      "why": "A setInterval rewrites the background of a 360px high full-width panel every 100 ms, alternating bright yellow (#ffff00) and dark navy (#000080): 5 flashes per second, a relative luminance change of about 0.9, over a large area. The Pause animation button does not help: 2.3.1 has no pause option, and the flashing starts on load.",
       "how_to_observe": "Load the page and record the panel under the heading for one second.",
       "set": "experimental",
       "axe": {
@@ -5286,11 +5291,11 @@
         "checkedBy": [
           "interaction"
         ],
-        "seconds": 8.5,
+        "seconds": 11,
         "finding": {
           "severity": "fail",
           "selector": "#fx",
-          "message": "The frames drawn on screen show an area of 87040 square pixels flashing 5 times within one second. That is more than three times a second, over an area well above the threshold (21824 square pixels). Reduce it to three flashes or fewer, or make the area smaller."
+          "message": "The frames drawn on screen show an area of 87040 square pixels flashing 4 times within one second. That is more than three times a second, over an area well above the threshold (21824 square pixels). Reduce it to three flashes or fewer, or make the area smaller."
         }
       },
       "experimental": {
@@ -5299,7 +5304,7 @@
         "checkedBy": [
           "interaction"
         ],
-        "seconds": 24.3,
+        "seconds": 27.2,
         "finding": {
           "severity": "fail",
           "selector": "#fx",
@@ -5326,13 +5331,13 @@
         "status": "needs_judgment",
         "outcome": "judgment",
         "checkedBy": [],
-        "seconds": 8.6
+        "seconds": 11
       },
       "experimental": {
         "status": "needs_judgment",
         "outcome": "judgment",
         "checkedBy": [],
-        "seconds": 51.8
+        "seconds": 58.3
       }
     },
     {
@@ -5356,7 +5361,7 @@
         "checkedBy": [
           "interaction"
         ],
-        "seconds": 9.1
+        "seconds": 13.1
       },
       "experimental": {
         "status": "no_issue_found",
@@ -5364,7 +5369,7 @@
         "checkedBy": [
           "interaction"
         ],
-        "seconds": 21.6
+        "seconds": 28.2
       }
     },
     {
@@ -5388,7 +5393,7 @@
         "checkedBy": [
           "interaction"
         ],
-        "seconds": 8.4
+        "seconds": 12.8
       },
       "experimental": {
         "status": "no_issue_found",
@@ -5396,7 +5401,7 @@
         "checkedBy": [
           "interaction"
         ],
-        "seconds": 20.9
+        "seconds": 26.2
       }
     },
     {
@@ -5416,9 +5421,9 @@
       },
       "kikori": {
         "status": "not_checked",
-        "outcome": "none",
+        "outcome": "not_checked",
         "checkedBy": [],
-        "seconds": 8.8
+        "seconds": 11.2
       },
       "experimental": {
         "status": "review",
@@ -5426,7 +5431,7 @@
         "checkedBy": [
           "interaction"
         ],
-        "seconds": 25.6,
+        "seconds": 30.5,
         "finding": {
           "severity": "review",
           "selector": "body > main > ul > li:nth-of-type(1) > a",
@@ -5451,15 +5456,15 @@
       },
       "kikori": {
         "status": "not_checked",
-        "outcome": "none",
+        "outcome": "not_checked",
         "checkedBy": [],
-        "seconds": 7.2
+        "seconds": 10.1
       },
       "experimental": {
         "status": "not_checked",
-        "outcome": "none",
+        "outcome": "not_checked",
         "checkedBy": [],
-        "seconds": 20.6
+        "seconds": 25.3
       }
     },
     {
@@ -5471,7 +5476,7 @@
       "title": "Sections fly in from the side as they scroll into view, with no way to disable it",
       "basis": "2.3.3: 'Motion animation triggered by interaction can be disabled' (C39 prefers-reduced-motion is the technique not applied)",
       "why": "An IntersectionObserver adds a class as each section scrolls into view, which slides it 140px sideways and 60px up into place with an overshoot over 0.9s. Nothing checks prefers-reduced-motion and the page offers no switch.",
-      "how_to_observe": "Emulate prefers-reduced-motion: reduce and scroll down: each section still slides in from the left.",
+      "how_to_observe": "Emulate prefers-reduced-motion: reduce and scroll down past the first screen: each section further down still slides in from the left as it comes into view. (At 1280 x 800 the first two sections are already in view and slide in on load, which is not an interaction.)",
       "set": "experimental",
       "axe": {
         "outcome": "none",
@@ -5479,9 +5484,9 @@
       },
       "kikori": {
         "status": "not_checked",
-        "outcome": "none",
+        "outcome": "not_checked",
         "checkedBy": [],
-        "seconds": 7
+        "seconds": 13.3
       },
       "experimental": {
         "status": "review",
@@ -5489,7 +5494,7 @@
         "checkedBy": [
           "interaction"
         ],
-        "seconds": 26.7,
+        "seconds": 34.8,
         "finding": {
           "severity": "review",
           "selector": "body > main > div:nth-of-type(2)",
@@ -5514,15 +5519,15 @@
       },
       "kikori": {
         "status": "not_checked",
-        "outcome": "none",
+        "outcome": "not_checked",
         "checkedBy": [],
-        "seconds": 8.7
+        "seconds": 11.4
       },
       "experimental": {
         "status": "not_checked",
-        "outcome": "none",
+        "outcome": "not_checked",
         "checkedBy": [],
-        "seconds": 25.2
+        "seconds": 30
       }
     },
     {
@@ -5532,7 +5537,7 @@
       "level": "AAA",
       "expected": "pass",
       "title": "Cards fade their colours on hover; nothing moves and no reduced-motion rule exists",
-      "basis": "2.3.3 definition of motion animation: 'addition of steps between conditions to create the illusion of movement' - colour, blur and opacity changes are excluded",
+      "basis": "2.3.3 definition of motion animation: 'addition of steps between conditions to create the illusion of movement or to give a sense of a smooth transition', and the text that follows it: 'Motion animation does not include changes of color, blurring, or opacity which do not change the perceived size, shape, or position of the element.'",
       "why": "Hovering or focusing a card cross-fades its background, text and border colours over 0.4s. No property that moves or resizes anything is animated, so there is no motion animation to disable even though the page has no prefers-reduced-motion rule.",
       "how_to_observe": "Emulate prefers-reduced-motion: reduce and hover a card: colours fade but the card's position and size do not change.",
       "set": "experimental",
@@ -5542,15 +5547,15 @@
       },
       "kikori": {
         "status": "not_checked",
-        "outcome": "none",
+        "outcome": "not_checked",
         "checkedBy": [],
-        "seconds": 8.7
+        "seconds": 11.3
       },
       "experimental": {
         "status": "not_checked",
-        "outcome": "none",
+        "outcome": "not_checked",
         "checkedBy": [],
-        "seconds": 23
+        "seconds": 27.5
       }
     },
     {
@@ -5570,15 +5575,15 @@
       },
       "kikori": {
         "status": "not_checked",
-        "outcome": "none",
+        "outcome": "not_checked",
         "checkedBy": [],
-        "seconds": 7
+        "seconds": 9.5
       },
       "experimental": {
         "status": "not_checked",
-        "outcome": "none",
+        "outcome": "not_checked",
         "checkedBy": [],
-        "seconds": 20.9
+        "seconds": 26.2
       }
     },
     {
@@ -5598,9 +5603,9 @@
       },
       "kikori": {
         "status": "not_checked",
-        "outcome": "none",
+        "outcome": "not_checked",
         "checkedBy": [],
-        "seconds": 7.1
+        "seconds": 14.1
       },
       "experimental": {
         "status": "review",
@@ -5608,7 +5613,7 @@
         "checkedBy": [
           "interaction"
         ],
-        "seconds": 27.1,
+        "seconds": 35.7,
         "finding": {
           "severity": "review",
           "selector": "body > main > div:nth-of-type(2)",
@@ -5640,7 +5645,7 @@
           "axe",
           "presentation"
         ],
-        "seconds": 6.8,
+        "seconds": 9.6,
         "finding": {
           "severity": "fail",
           "selector": "body > main > audio",
@@ -5654,7 +5659,7 @@
           "axe",
           "presentation"
         ],
-        "seconds": 19.5,
+        "seconds": 24.5,
         "finding": {
           "severity": "fail",
           "selector": "body > main > audio",
@@ -5679,15 +5684,15 @@
       },
       "kikori": {
         "status": "not_checked",
-        "outcome": "none",
+        "outcome": "not_checked",
         "checkedBy": [],
-        "seconds": 7
+        "seconds": 9.9
       },
       "experimental": {
         "status": "not_checked",
-        "outcome": "none",
+        "outcome": "not_checked",
         "checkedBy": [],
-        "seconds": 20.1
+        "seconds": 24.7
       }
     },
     {
@@ -5714,7 +5719,7 @@
           "axe",
           "presentation"
         ],
-        "seconds": 6.8,
+        "seconds": 9.7,
         "finding": {
           "severity": "fail",
           "selector": "body > main > audio",
@@ -5728,7 +5733,7 @@
           "axe",
           "presentation"
         ],
-        "seconds": 20,
+        "seconds": 24.4,
         "finding": {
           "severity": "fail",
           "selector": "body > main > audio",
@@ -5753,15 +5758,15 @@
       },
       "kikori": {
         "status": "not_checked",
-        "outcome": "none",
+        "outcome": "not_checked",
         "checkedBy": [],
-        "seconds": 8
+        "seconds": 10.7
       },
       "experimental": {
         "status": "not_checked",
-        "outcome": "none",
+        "outcome": "not_checked",
         "checkedBy": [],
-        "seconds": 20.7
+        "seconds": 25.4
       }
     },
     {
@@ -5786,7 +5791,7 @@
           "axe",
           "presentation"
         ],
-        "seconds": 7
+        "seconds": 9.8
       },
       "experimental": {
         "status": "no_issue_found",
@@ -5795,7 +5800,7 @@
           "axe",
           "presentation"
         ],
-        "seconds": 20.1
+        "seconds": 24.8
       }
     },
     {
@@ -5820,7 +5825,7 @@
           "axe",
           "presentation"
         ],
-        "seconds": 6.8
+        "seconds": 9.4
       },
       "experimental": {
         "status": "no_issue_found",
@@ -5829,7 +5834,7 @@
           "axe",
           "presentation"
         ],
-        "seconds": 20
+        "seconds": 24.3
       }
     },
     {
@@ -5853,7 +5858,7 @@
         "checkedBy": [
           "presentation"
         ],
-        "seconds": 8.6
+        "seconds": 10.4
       },
       "experimental": {
         "status": "no_issue_found",
@@ -5861,7 +5866,7 @@
         "checkedBy": [
           "presentation"
         ],
-        "seconds": 20.8
+        "seconds": 25.3
       }
     },
     {
@@ -5881,15 +5886,15 @@
       },
       "kikori": {
         "status": "not_checked",
-        "outcome": "none",
+        "outcome": "not_checked",
         "checkedBy": [],
-        "seconds": 7.5
+        "seconds": 10.1
       },
       "experimental": {
         "status": "not_checked",
-        "outcome": "none",
+        "outcome": "not_checked",
         "checkedBy": [],
-        "seconds": 20.7
+        "seconds": 25.1
       }
     },
     {
@@ -5913,7 +5918,7 @@
         "checkedBy": [
           "axe"
         ],
-        "seconds": 7.7
+        "seconds": 10.6
       },
       "experimental": {
         "status": "fail",
@@ -5922,7 +5927,7 @@
           "axe",
           "states"
         ],
-        "seconds": 21.5,
+        "seconds": 26.2,
         "finding": {
           "severity": "fail",
           "selector": "#close",
@@ -5951,7 +5956,7 @@
         "checkedBy": [
           "axe"
         ],
-        "seconds": 7.3
+        "seconds": 10
       },
       "experimental": {
         "status": "review",
@@ -5960,7 +5965,7 @@
           "axe",
           "states"
         ],
-        "seconds": 20.5,
+        "seconds": 25.7,
         "finding": {
           "severity": "review",
           "selector": "#menu > div:nth-of-type(1)",
@@ -5989,7 +5994,7 @@
         "checkedBy": [
           "axe"
         ],
-        "seconds": 7.3
+        "seconds": 9.9
       },
       "experimental": {
         "status": "review",
@@ -5998,7 +6003,7 @@
           "axe",
           "states"
         ],
-        "seconds": 21.4,
+        "seconds": 26.2,
         "finding": {
           "severity": "review",
           "selector": "#panel > div:nth-of-type(1) > button",
@@ -6027,7 +6032,7 @@
         "checkedBy": [
           "axe"
         ],
-        "seconds": 7.4
+        "seconds": 10.7
       },
       "experimental": {
         "status": "no_issue_found",
@@ -6035,7 +6040,7 @@
         "checkedBy": [
           "axe"
         ],
-        "seconds": 21.6
+        "seconds": 25.9
       }
     },
     {
@@ -6059,7 +6064,7 @@
         "checkedBy": [
           "axe"
         ],
-        "seconds": 7.3
+        "seconds": 10.1
       },
       "experimental": {
         "status": "no_issue_found",
@@ -6067,7 +6072,7 @@
         "checkedBy": [
           "axe"
         ],
-        "seconds": 20.7
+        "seconds": 25.4
       }
     },
     {
@@ -6091,7 +6096,7 @@
         "checkedBy": [
           "axe"
         ],
-        "seconds": 7.2
+        "seconds": 10.1
       },
       "experimental": {
         "status": "no_issue_found",
@@ -6099,7 +6104,7 @@
         "checkedBy": [
           "axe"
         ],
-        "seconds": 21.6
+        "seconds": 26.1
       }
     },
     {
@@ -6121,13 +6126,13 @@
         "status": "needs_judgment",
         "outcome": "judgment",
         "checkedBy": [],
-        "seconds": 7
+        "seconds": 10
       },
       "experimental": {
         "status": "needs_judgment",
         "outcome": "judgment",
         "checkedBy": [],
-        "seconds": 20.2
+        "seconds": 24.7
       }
     },
     {
@@ -6149,7 +6154,7 @@
         "status": "needs_judgment",
         "outcome": "judgment",
         "checkedBy": [],
-        "seconds": 6.8
+        "seconds": 9.6
       },
       "experimental": {
         "status": "review",
@@ -6157,7 +6162,7 @@
         "checkedBy": [
           "ja_reading"
         ],
-        "seconds": 20,
+        "seconds": 24.5,
         "finding": {
           "severity": "review",
           "selector": "body > main > h2:nth-of-type(1)",
@@ -6174,7 +6179,7 @@
       "title": "Vertical heading faked by putting a line break after every character",
       "basis": "1.3.2 'a correct reading sequence can be programmatically determined'; same defect as F32 with line breaks in place of spaces",
       "why": "The side heading 「利用案内」 is made to run vertically by writing 利<br>用<br>案<br>内, one character per line. Each line break splits the word, so the heading is exposed as four separate one-character lines instead of the word.",
-      "how_to_observe": "Read the text content / accessible name of the dark side heading: the characters are separated by line breaks.",
+      "how_to_observe": "Check the accessible name (Chromium exposes it as '利 用 案 内') or the innerText of the dark side heading: the characters are separated. The DOM textContent stays '利用案内', because <br> adds no text.",
       "disputed": "WCAG's failure F32 is about white space inside a word. Splitting a word with line breaks is the same defect only by analogy, and the characters stay in the right order, so reviewers can disagree.",
       "set": "experimental",
       "axe": {
@@ -6185,7 +6190,7 @@
         "status": "needs_judgment",
         "outcome": "judgment",
         "checkedBy": [],
-        "seconds": 6.9
+        "seconds": 9.7
       },
       "experimental": {
         "status": "review",
@@ -6193,7 +6198,7 @@
         "checkedBy": [
           "ja_reading"
         ],
-        "seconds": 19.9,
+        "seconds": 24.6,
         "finding": {
           "severity": "review",
           "selector": "body > main > div > h2",
@@ -6220,13 +6225,13 @@
         "status": "needs_judgment",
         "outcome": "judgment",
         "checkedBy": [],
-        "seconds": 7
+        "seconds": 10.2
       },
       "experimental": {
         "status": "needs_judgment",
         "outcome": "judgment",
         "checkedBy": [],
-        "seconds": 20
+        "seconds": 24.7
       }
     },
     {
@@ -6248,13 +6253,13 @@
         "status": "needs_judgment",
         "outcome": "judgment",
         "checkedBy": [],
-        "seconds": 7.1
+        "seconds": 9.8
       },
       "experimental": {
         "status": "needs_judgment",
         "outcome": "judgment",
         "checkedBy": [],
-        "seconds": 20
+        "seconds": 24.7
       }
     },
     {
@@ -6276,13 +6281,13 @@
         "status": "needs_judgment",
         "outcome": "judgment",
         "checkedBy": [],
-        "seconds": 6.8
+        "seconds": 9.5
       },
       "experimental": {
         "status": "needs_judgment",
         "outcome": "judgment",
         "checkedBy": [],
-        "seconds": 20
+        "seconds": 24.6
       }
     },
     {
@@ -6304,55 +6309,64 @@
         "status": "needs_judgment",
         "outcome": "judgment",
         "checkedBy": [],
-        "seconds": 6.9
+        "seconds": 9.5
       },
       "experimental": {
         "status": "needs_judgment",
         "outcome": "judgment",
         "checkedBy": [],
-        "seconds": 19.9
+        "seconds": 24.6
       }
     }
   ],
   "totals": {
     "all": {
       "axe": {
-        "expectedFail": 79,
+        "expectedFail": 81,
         "reported": 0,
         "flagged": 2,
         "judgment": 0,
-        "missed": 77,
+        "missed": 79,
+        "notChecked": 0,
         "expectedPass": 90,
         "falseAlarms": 0,
         "flaggedOnPass": 0,
         "judgmentOnPass": 0,
         "quiet": 90,
+        "notCheckedOnPass": 0,
+        "inapplicableOnPass": 0,
         "errors": 0
       },
       "kikori": {
-        "expectedFail": 79,
-        "reported": 27,
-        "flagged": 30,
+        "expectedFail": 81,
+        "reported": 24,
+        "flagged": 34,
         "judgment": 6,
-        "missed": 16,
+        "missed": 4,
+        "notChecked": 13,
         "expectedPass": 90,
         "falseAlarms": 0,
-        "flaggedOnPass": 14,
+        "flaggedOnPass": 15,
         "judgmentOnPass": 11,
-        "quiet": 65,
+        "quiet": 45,
+        "notCheckedOnPass": 19,
+        "inapplicableOnPass": 0,
         "errors": 0
       },
       "experimental": {
-        "expectedFail": 79,
-        "reported": 28,
-        "flagged": 43,
-        "judgment": 6,
-        "missed": 2,
+        "expectedFail": 81,
+        "reported": 25,
+        "flagged": 47,
+        "judgment": 7,
+        "missed": 0,
+        "notChecked": 2,
         "expectedPass": 90,
         "falseAlarms": 0,
         "flaggedOnPass": 18,
-        "judgmentOnPass": 16,
-        "quiet": 56,
+        "judgmentOnPass": 17,
+        "quiet": 45,
+        "notCheckedOnPass": 10,
+        "inapplicableOnPass": 0,
         "errors": 0
       }
     },
@@ -6364,11 +6378,14 @@
           "flagged": 0,
           "judgment": 0,
           "missed": 2,
+          "notChecked": 0,
           "expectedPass": 3,
           "falseAlarms": 0,
           "flaggedOnPass": 0,
           "judgmentOnPass": 0,
           "quiet": 3,
+          "notCheckedOnPass": 0,
+          "inapplicableOnPass": 0,
           "errors": 0
         },
         "kikori": {
@@ -6377,11 +6394,14 @@
           "flagged": 1,
           "judgment": 0,
           "missed": 0,
+          "notChecked": 0,
           "expectedPass": 3,
           "falseAlarms": 0,
           "flaggedOnPass": 0,
           "judgmentOnPass": 0,
           "quiet": 3,
+          "notCheckedOnPass": 0,
+          "inapplicableOnPass": 0,
           "errors": 0
         },
         "experimental": {
@@ -6390,11 +6410,14 @@
           "flagged": 1,
           "judgment": 0,
           "missed": 0,
+          "notChecked": 0,
           "expectedPass": 3,
           "falseAlarms": 0,
           "flaggedOnPass": 0,
           "judgmentOnPass": 0,
           "quiet": 3,
+          "notCheckedOnPass": 0,
+          "inapplicableOnPass": 0,
           "errors": 0
         }
       },
@@ -6405,37 +6428,46 @@
           "flagged": 0,
           "judgment": 0,
           "missed": 3,
+          "notChecked": 0,
           "expectedPass": 3,
           "falseAlarms": 0,
           "flaggedOnPass": 0,
           "judgmentOnPass": 0,
           "quiet": 3,
+          "notCheckedOnPass": 0,
+          "inapplicableOnPass": 0,
           "errors": 0
         },
         "kikori": {
           "expectedFail": 3,
-          "reported": 2,
-          "flagged": 1,
+          "reported": 1,
+          "flagged": 2,
           "judgment": 0,
           "missed": 0,
+          "notChecked": 0,
           "expectedPass": 3,
           "falseAlarms": 0,
-          "flaggedOnPass": 0,
+          "flaggedOnPass": 1,
           "judgmentOnPass": 0,
-          "quiet": 3,
+          "quiet": 2,
+          "notCheckedOnPass": 0,
+          "inapplicableOnPass": 0,
           "errors": 0
         },
         "experimental": {
           "expectedFail": 3,
-          "reported": 2,
-          "flagged": 1,
+          "reported": 1,
+          "flagged": 2,
           "judgment": 0,
           "missed": 0,
+          "notChecked": 0,
           "expectedPass": 3,
           "falseAlarms": 0,
-          "flaggedOnPass": 0,
+          "flaggedOnPass": 1,
           "judgmentOnPass": 0,
-          "quiet": 3,
+          "quiet": 2,
+          "notCheckedOnPass": 0,
+          "inapplicableOnPass": 0,
           "errors": 0
         }
       },
@@ -6446,11 +6478,14 @@
           "flagged": 0,
           "judgment": 0,
           "missed": 2,
+          "notChecked": 0,
           "expectedPass": 3,
           "falseAlarms": 0,
           "flaggedOnPass": 0,
           "judgmentOnPass": 0,
           "quiet": 3,
+          "notCheckedOnPass": 0,
+          "inapplicableOnPass": 0,
           "errors": 0
         },
         "kikori": {
@@ -6459,11 +6494,14 @@
           "flagged": 0,
           "judgment": 0,
           "missed": 0,
+          "notChecked": 0,
           "expectedPass": 3,
           "falseAlarms": 0,
           "flaggedOnPass": 0,
           "judgmentOnPass": 0,
           "quiet": 3,
+          "notCheckedOnPass": 0,
+          "inapplicableOnPass": 0,
           "errors": 0
         },
         "experimental": {
@@ -6472,11 +6510,14 @@
           "flagged": 0,
           "judgment": 0,
           "missed": 0,
+          "notChecked": 0,
           "expectedPass": 3,
           "falseAlarms": 0,
           "flaggedOnPass": 0,
           "judgmentOnPass": 0,
           "quiet": 3,
+          "notCheckedOnPass": 0,
+          "inapplicableOnPass": 0,
           "errors": 0
         }
       },
@@ -6487,11 +6528,14 @@
           "flagged": 0,
           "judgment": 0,
           "missed": 3,
+          "notChecked": 0,
           "expectedPass": 3,
           "falseAlarms": 0,
           "flaggedOnPass": 0,
           "judgmentOnPass": 0,
           "quiet": 3,
+          "notCheckedOnPass": 0,
+          "inapplicableOnPass": 0,
           "errors": 0
         },
         "kikori": {
@@ -6500,11 +6544,14 @@
           "flagged": 1,
           "judgment": 0,
           "missed": 0,
+          "notChecked": 0,
           "expectedPass": 3,
           "falseAlarms": 0,
           "flaggedOnPass": 0,
           "judgmentOnPass": 0,
           "quiet": 3,
+          "notCheckedOnPass": 0,
+          "inapplicableOnPass": 0,
           "errors": 0
         },
         "experimental": {
@@ -6513,11 +6560,14 @@
           "flagged": 1,
           "judgment": 0,
           "missed": 0,
+          "notChecked": 0,
           "expectedPass": 3,
           "falseAlarms": 0,
           "flaggedOnPass": 0,
           "judgmentOnPass": 0,
           "quiet": 3,
+          "notCheckedOnPass": 0,
+          "inapplicableOnPass": 0,
           "errors": 0
         }
       },
@@ -6528,11 +6578,14 @@
           "flagged": 0,
           "judgment": 0,
           "missed": 3,
+          "notChecked": 0,
           "expectedPass": 3,
           "falseAlarms": 0,
           "flaggedOnPass": 0,
           "judgmentOnPass": 0,
           "quiet": 3,
+          "notCheckedOnPass": 0,
+          "inapplicableOnPass": 0,
           "errors": 0
         },
         "kikori": {
@@ -6541,11 +6594,14 @@
           "flagged": 1,
           "judgment": 0,
           "missed": 0,
+          "notChecked": 0,
           "expectedPass": 3,
           "falseAlarms": 0,
           "flaggedOnPass": 0,
           "judgmentOnPass": 0,
           "quiet": 3,
+          "notCheckedOnPass": 0,
+          "inapplicableOnPass": 0,
           "errors": 0
         },
         "experimental": {
@@ -6554,11 +6610,14 @@
           "flagged": 1,
           "judgment": 0,
           "missed": 0,
+          "notChecked": 0,
           "expectedPass": 3,
           "falseAlarms": 0,
           "flaggedOnPass": 0,
           "judgmentOnPass": 0,
           "quiet": 3,
+          "notCheckedOnPass": 0,
+          "inapplicableOnPass": 0,
           "errors": 0
         }
       },
@@ -6569,11 +6628,14 @@
           "flagged": 0,
           "judgment": 0,
           "missed": 3,
+          "notChecked": 0,
           "expectedPass": 3,
           "falseAlarms": 0,
           "flaggedOnPass": 0,
           "judgmentOnPass": 0,
           "quiet": 3,
+          "notCheckedOnPass": 0,
+          "inapplicableOnPass": 0,
           "errors": 0
         },
         "kikori": {
@@ -6582,11 +6644,14 @@
           "flagged": 3,
           "judgment": 0,
           "missed": 0,
+          "notChecked": 0,
           "expectedPass": 3,
           "falseAlarms": 0,
           "flaggedOnPass": 1,
           "judgmentOnPass": 0,
           "quiet": 2,
+          "notCheckedOnPass": 0,
+          "inapplicableOnPass": 0,
           "errors": 0
         },
         "experimental": {
@@ -6595,11 +6660,14 @@
           "flagged": 3,
           "judgment": 0,
           "missed": 0,
+          "notChecked": 0,
           "expectedPass": 3,
           "falseAlarms": 0,
           "flaggedOnPass": 1,
           "judgmentOnPass": 0,
           "quiet": 2,
+          "notCheckedOnPass": 0,
+          "inapplicableOnPass": 0,
           "errors": 0
         }
       },
@@ -6610,11 +6678,14 @@
           "flagged": 0,
           "judgment": 0,
           "missed": 3,
+          "notChecked": 0,
           "expectedPass": 3,
           "falseAlarms": 0,
           "flaggedOnPass": 0,
           "judgmentOnPass": 0,
           "quiet": 3,
+          "notCheckedOnPass": 0,
+          "inapplicableOnPass": 0,
           "errors": 0
         },
         "kikori": {
@@ -6623,11 +6694,14 @@
           "flagged": 3,
           "judgment": 0,
           "missed": 0,
+          "notChecked": 0,
           "expectedPass": 3,
           "falseAlarms": 0,
           "flaggedOnPass": 1,
           "judgmentOnPass": 0,
           "quiet": 2,
+          "notCheckedOnPass": 0,
+          "inapplicableOnPass": 0,
           "errors": 0
         },
         "experimental": {
@@ -6636,11 +6710,14 @@
           "flagged": 3,
           "judgment": 0,
           "missed": 0,
+          "notChecked": 0,
           "expectedPass": 3,
           "falseAlarms": 0,
           "flaggedOnPass": 1,
           "judgmentOnPass": 0,
           "quiet": 2,
+          "notCheckedOnPass": 0,
+          "inapplicableOnPass": 0,
           "errors": 0
         }
       },
@@ -6651,11 +6728,14 @@
           "flagged": 0,
           "judgment": 0,
           "missed": 3,
+          "notChecked": 0,
           "expectedPass": 3,
           "falseAlarms": 0,
           "flaggedOnPass": 0,
           "judgmentOnPass": 0,
           "quiet": 3,
+          "notCheckedOnPass": 0,
+          "inapplicableOnPass": 0,
           "errors": 0
         },
         "kikori": {
@@ -6664,11 +6744,14 @@
           "flagged": 3,
           "judgment": 0,
           "missed": 0,
+          "notChecked": 0,
           "expectedPass": 3,
           "falseAlarms": 0,
           "flaggedOnPass": 2,
           "judgmentOnPass": 0,
           "quiet": 1,
+          "notCheckedOnPass": 0,
+          "inapplicableOnPass": 0,
           "errors": 0
         },
         "experimental": {
@@ -6677,11 +6760,14 @@
           "flagged": 3,
           "judgment": 0,
           "missed": 0,
+          "notChecked": 0,
           "expectedPass": 3,
           "falseAlarms": 0,
           "flaggedOnPass": 2,
           "judgmentOnPass": 0,
           "quiet": 1,
+          "notCheckedOnPass": 0,
+          "inapplicableOnPass": 0,
           "errors": 0
         }
       },
@@ -6692,11 +6778,14 @@
           "flagged": 0,
           "judgment": 0,
           "missed": 3,
+          "notChecked": 0,
           "expectedPass": 3,
           "falseAlarms": 0,
           "flaggedOnPass": 0,
           "judgmentOnPass": 0,
           "quiet": 3,
+          "notCheckedOnPass": 0,
+          "inapplicableOnPass": 0,
           "errors": 0
         },
         "kikori": {
@@ -6705,11 +6794,14 @@
           "flagged": 2,
           "judgment": 0,
           "missed": 1,
+          "notChecked": 0,
           "expectedPass": 3,
           "falseAlarms": 0,
           "flaggedOnPass": 1,
           "judgmentOnPass": 0,
           "quiet": 2,
+          "notCheckedOnPass": 0,
+          "inapplicableOnPass": 0,
           "errors": 0
         },
         "experimental": {
@@ -6718,11 +6810,14 @@
           "flagged": 3,
           "judgment": 0,
           "missed": 0,
+          "notChecked": 0,
           "expectedPass": 3,
           "falseAlarms": 0,
           "flaggedOnPass": 1,
           "judgmentOnPass": 0,
           "quiet": 2,
+          "notCheckedOnPass": 0,
+          "inapplicableOnPass": 0,
           "errors": 0
         }
       },
@@ -6733,11 +6828,14 @@
           "flagged": 0,
           "judgment": 0,
           "missed": 3,
+          "notChecked": 0,
           "expectedPass": 3,
           "falseAlarms": 0,
           "flaggedOnPass": 0,
           "judgmentOnPass": 0,
           "quiet": 3,
+          "notCheckedOnPass": 0,
+          "inapplicableOnPass": 0,
           "errors": 0
         },
         "kikori": {
@@ -6746,11 +6844,14 @@
           "flagged": 0,
           "judgment": 0,
           "missed": 0,
+          "notChecked": 0,
           "expectedPass": 3,
           "falseAlarms": 0,
           "flaggedOnPass": 0,
           "judgmentOnPass": 0,
           "quiet": 3,
+          "notCheckedOnPass": 0,
+          "inapplicableOnPass": 0,
           "errors": 0
         },
         "experimental": {
@@ -6759,11 +6860,14 @@
           "flagged": 0,
           "judgment": 0,
           "missed": 0,
+          "notChecked": 0,
           "expectedPass": 3,
           "falseAlarms": 0,
           "flaggedOnPass": 0,
           "judgmentOnPass": 0,
           "quiet": 3,
+          "notCheckedOnPass": 0,
+          "inapplicableOnPass": 0,
           "errors": 0
         }
       },
@@ -6774,11 +6878,14 @@
           "flagged": 0,
           "judgment": 0,
           "missed": 3,
+          "notChecked": 0,
           "expectedPass": 3,
           "falseAlarms": 0,
           "flaggedOnPass": 0,
           "judgmentOnPass": 0,
           "quiet": 3,
+          "notCheckedOnPass": 0,
+          "inapplicableOnPass": 0,
           "errors": 0
         },
         "kikori": {
@@ -6787,11 +6894,14 @@
           "flagged": 0,
           "judgment": 0,
           "missed": 0,
+          "notChecked": 0,
           "expectedPass": 3,
           "falseAlarms": 0,
           "flaggedOnPass": 0,
           "judgmentOnPass": 0,
           "quiet": 3,
+          "notCheckedOnPass": 0,
+          "inapplicableOnPass": 0,
           "errors": 0
         },
         "experimental": {
@@ -6800,11 +6910,14 @@
           "flagged": 0,
           "judgment": 0,
           "missed": 0,
+          "notChecked": 0,
           "expectedPass": 3,
           "falseAlarms": 0,
           "flaggedOnPass": 0,
           "judgmentOnPass": 0,
           "quiet": 3,
+          "notCheckedOnPass": 0,
+          "inapplicableOnPass": 0,
           "errors": 0
         }
       },
@@ -6815,11 +6928,14 @@
           "flagged": 0,
           "judgment": 0,
           "missed": 3,
+          "notChecked": 0,
           "expectedPass": 3,
           "falseAlarms": 0,
           "flaggedOnPass": 0,
           "judgmentOnPass": 0,
           "quiet": 3,
+          "notCheckedOnPass": 0,
+          "inapplicableOnPass": 0,
           "errors": 0
         },
         "kikori": {
@@ -6828,11 +6944,14 @@
           "flagged": 3,
           "judgment": 0,
           "missed": 0,
+          "notChecked": 0,
           "expectedPass": 3,
           "falseAlarms": 0,
           "flaggedOnPass": 3,
           "judgmentOnPass": 0,
           "quiet": 0,
+          "notCheckedOnPass": 0,
+          "inapplicableOnPass": 0,
           "errors": 0
         },
         "experimental": {
@@ -6841,11 +6960,14 @@
           "flagged": 3,
           "judgment": 0,
           "missed": 0,
+          "notChecked": 0,
           "expectedPass": 3,
           "falseAlarms": 0,
           "flaggedOnPass": 3,
           "judgmentOnPass": 0,
           "quiet": 0,
+          "notCheckedOnPass": 0,
+          "inapplicableOnPass": 0,
           "errors": 0
         }
       },
@@ -6856,11 +6978,14 @@
           "flagged": 0,
           "judgment": 0,
           "missed": 3,
+          "notChecked": 0,
           "expectedPass": 3,
           "falseAlarms": 0,
           "flaggedOnPass": 0,
           "judgmentOnPass": 0,
           "quiet": 3,
+          "notCheckedOnPass": 0,
+          "inapplicableOnPass": 0,
           "errors": 0
         },
         "kikori": {
@@ -6869,11 +6994,14 @@
           "flagged": 3,
           "judgment": 0,
           "missed": 0,
+          "notChecked": 0,
           "expectedPass": 3,
           "falseAlarms": 0,
           "flaggedOnPass": 3,
           "judgmentOnPass": 0,
           "quiet": 0,
+          "notCheckedOnPass": 0,
+          "inapplicableOnPass": 0,
           "errors": 0
         },
         "experimental": {
@@ -6882,11 +7010,14 @@
           "flagged": 3,
           "judgment": 0,
           "missed": 0,
+          "notChecked": 0,
           "expectedPass": 3,
           "falseAlarms": 0,
           "flaggedOnPass": 3,
           "judgmentOnPass": 0,
           "quiet": 0,
+          "notCheckedOnPass": 0,
+          "inapplicableOnPass": 0,
           "errors": 0
         }
       },
@@ -6897,11 +7028,14 @@
           "flagged": 0,
           "judgment": 0,
           "missed": 3,
+          "notChecked": 0,
           "expectedPass": 3,
           "falseAlarms": 0,
           "flaggedOnPass": 0,
           "judgmentOnPass": 0,
           "quiet": 3,
+          "notCheckedOnPass": 0,
+          "inapplicableOnPass": 0,
           "errors": 0
         },
         "kikori": {
@@ -6910,11 +7044,14 @@
           "flagged": 3,
           "judgment": 0,
           "missed": 0,
+          "notChecked": 0,
           "expectedPass": 3,
           "falseAlarms": 0,
           "flaggedOnPass": 2,
           "judgmentOnPass": 0,
           "quiet": 1,
+          "notCheckedOnPass": 0,
+          "inapplicableOnPass": 0,
           "errors": 0
         },
         "experimental": {
@@ -6923,11 +7060,14 @@
           "flagged": 3,
           "judgment": 0,
           "missed": 0,
+          "notChecked": 0,
           "expectedPass": 3,
           "falseAlarms": 0,
           "flaggedOnPass": 2,
           "judgmentOnPass": 0,
           "quiet": 1,
+          "notCheckedOnPass": 0,
+          "inapplicableOnPass": 0,
           "errors": 0
         }
       },
@@ -6938,11 +7078,14 @@
           "flagged": 0,
           "judgment": 0,
           "missed": 3,
+          "notChecked": 0,
           "expectedPass": 3,
           "falseAlarms": 0,
           "flaggedOnPass": 0,
           "judgmentOnPass": 0,
           "quiet": 3,
+          "notCheckedOnPass": 0,
+          "inapplicableOnPass": 0,
           "errors": 0
         },
         "kikori": {
@@ -6951,11 +7094,14 @@
           "flagged": 0,
           "judgment": 0,
           "missed": 0,
+          "notChecked": 0,
           "expectedPass": 3,
           "falseAlarms": 0,
           "flaggedOnPass": 0,
           "judgmentOnPass": 0,
           "quiet": 3,
+          "notCheckedOnPass": 0,
+          "inapplicableOnPass": 0,
           "errors": 0
         },
         "experimental": {
@@ -6964,11 +7110,14 @@
           "flagged": 0,
           "judgment": 0,
           "missed": 0,
+          "notChecked": 0,
           "expectedPass": 3,
           "falseAlarms": 0,
           "flaggedOnPass": 0,
           "judgmentOnPass": 0,
           "quiet": 3,
+          "notCheckedOnPass": 0,
+          "inapplicableOnPass": 0,
           "errors": 0
         }
       },
@@ -6979,11 +7128,14 @@
           "flagged": 0,
           "judgment": 0,
           "missed": 3,
+          "notChecked": 0,
           "expectedPass": 3,
           "falseAlarms": 0,
           "flaggedOnPass": 0,
           "judgmentOnPass": 0,
           "quiet": 3,
+          "notCheckedOnPass": 0,
+          "inapplicableOnPass": 0,
           "errors": 0
         },
         "kikori": {
@@ -6992,11 +7144,14 @@
           "flagged": 1,
           "judgment": 0,
           "missed": 0,
+          "notChecked": 0,
           "expectedPass": 3,
           "falseAlarms": 0,
           "flaggedOnPass": 0,
           "judgmentOnPass": 0,
           "quiet": 3,
+          "notCheckedOnPass": 0,
+          "inapplicableOnPass": 0,
           "errors": 0
         },
         "experimental": {
@@ -7005,11 +7160,14 @@
           "flagged": 1,
           "judgment": 0,
           "missed": 0,
+          "notChecked": 0,
           "expectedPass": 3,
           "falseAlarms": 0,
           "flaggedOnPass": 0,
           "judgmentOnPass": 0,
           "quiet": 3,
+          "notCheckedOnPass": 0,
+          "inapplicableOnPass": 0,
           "errors": 0
         }
       },
@@ -7020,78 +7178,96 @@
           "flagged": 0,
           "judgment": 0,
           "missed": 3,
+          "notChecked": 0,
           "expectedPass": 3,
           "falseAlarms": 0,
           "flaggedOnPass": 0,
           "judgmentOnPass": 0,
           "quiet": 3,
+          "notCheckedOnPass": 0,
+          "inapplicableOnPass": 0,
           "errors": 0
         },
         "kikori": {
           "expectedFail": 3,
-          "reported": 1,
-          "flagged": 2,
+          "reported": 0,
+          "flagged": 3,
           "judgment": 0,
           "missed": 0,
+          "notChecked": 0,
           "expectedPass": 3,
           "falseAlarms": 0,
           "flaggedOnPass": 1,
           "judgmentOnPass": 0,
           "quiet": 2,
+          "notCheckedOnPass": 0,
+          "inapplicableOnPass": 0,
           "errors": 0
         },
         "experimental": {
           "expectedFail": 3,
-          "reported": 1,
-          "flagged": 2,
+          "reported": 0,
+          "flagged": 3,
           "judgment": 0,
           "missed": 0,
+          "notChecked": 0,
           "expectedPass": 3,
           "falseAlarms": 0,
           "flaggedOnPass": 1,
           "judgmentOnPass": 0,
           "quiet": 2,
+          "notCheckedOnPass": 0,
+          "inapplicableOnPass": 0,
           "errors": 0
         }
       },
       "3.3.8": {
         "axe": {
-          "expectedFail": 2,
+          "expectedFail": 3,
           "reported": 0,
           "flagged": 0,
           "judgment": 0,
-          "missed": 2,
+          "missed": 3,
+          "notChecked": 0,
           "expectedPass": 3,
           "falseAlarms": 0,
           "flaggedOnPass": 0,
           "judgmentOnPass": 0,
           "quiet": 3,
+          "notCheckedOnPass": 0,
+          "inapplicableOnPass": 0,
           "errors": 0
         },
         "kikori": {
-          "expectedFail": 2,
-          "reported": 1,
-          "flagged": 1,
+          "expectedFail": 3,
+          "reported": 0,
+          "flagged": 3,
           "judgment": 0,
           "missed": 0,
+          "notChecked": 0,
           "expectedPass": 3,
           "falseAlarms": 0,
           "flaggedOnPass": 0,
           "judgmentOnPass": 0,
-          "quiet": 3,
+          "quiet": 1,
+          "notCheckedOnPass": 2,
+          "inapplicableOnPass": 0,
           "errors": 0
         },
         "experimental": {
-          "expectedFail": 2,
-          "reported": 1,
-          "flagged": 1,
+          "expectedFail": 3,
+          "reported": 0,
+          "flagged": 3,
           "judgment": 0,
           "missed": 0,
+          "notChecked": 0,
           "expectedPass": 3,
           "falseAlarms": 0,
           "flaggedOnPass": 0,
           "judgmentOnPass": 0,
-          "quiet": 3,
+          "quiet": 1,
+          "notCheckedOnPass": 2,
+          "inapplicableOnPass": 0,
           "errors": 0
         }
       },
@@ -7102,11 +7278,14 @@
           "flagged": 0,
           "judgment": 0,
           "missed": 3,
+          "notChecked": 0,
           "expectedPass": 3,
           "falseAlarms": 0,
           "flaggedOnPass": 0,
           "judgmentOnPass": 0,
           "quiet": 3,
+          "notCheckedOnPass": 0,
+          "inapplicableOnPass": 0,
           "errors": 0
         },
         "kikori": {
@@ -7114,12 +7293,15 @@
           "reported": 0,
           "flagged": 0,
           "judgment": 0,
-          "missed": 3,
+          "missed": 0,
+          "notChecked": 3,
           "expectedPass": 3,
           "falseAlarms": 0,
           "flaggedOnPass": 0,
           "judgmentOnPass": 0,
-          "quiet": 3,
+          "quiet": 0,
+          "notCheckedOnPass": 3,
+          "inapplicableOnPass": 0,
           "errors": 0
         },
         "experimental": {
@@ -7128,52 +7310,64 @@
           "flagged": 3,
           "judgment": 0,
           "missed": 0,
+          "notChecked": 0,
           "expectedPass": 3,
           "falseAlarms": 0,
           "flaggedOnPass": 1,
           "judgmentOnPass": 2,
           "quiet": 0,
+          "notCheckedOnPass": 0,
+          "inapplicableOnPass": 0,
           "errors": 0
         }
       },
       "3.3.3": {
         "axe": {
-          "expectedFail": 2,
+          "expectedFail": 3,
           "reported": 0,
           "flagged": 0,
           "judgment": 0,
-          "missed": 2,
+          "missed": 3,
+          "notChecked": 0,
           "expectedPass": 3,
           "falseAlarms": 0,
           "flaggedOnPass": 0,
           "judgmentOnPass": 0,
           "quiet": 3,
+          "notCheckedOnPass": 0,
+          "inapplicableOnPass": 0,
           "errors": 0
         },
         "kikori": {
-          "expectedFail": 2,
+          "expectedFail": 3,
           "reported": 0,
           "flagged": 0,
           "judgment": 0,
-          "missed": 2,
+          "missed": 0,
+          "notChecked": 3,
           "expectedPass": 3,
           "falseAlarms": 0,
           "flaggedOnPass": 0,
           "judgmentOnPass": 0,
-          "quiet": 3,
+          "quiet": 0,
+          "notCheckedOnPass": 3,
+          "inapplicableOnPass": 0,
           "errors": 0
         },
         "experimental": {
-          "expectedFail": 2,
+          "expectedFail": 3,
           "reported": 0,
           "flagged": 0,
-          "judgment": 2,
+          "judgment": 3,
           "missed": 0,
+          "notChecked": 0,
           "expectedPass": 3,
           "falseAlarms": 0,
           "flaggedOnPass": 0,
           "judgmentOnPass": 3,
           "quiet": 0,
+          "notCheckedOnPass": 0,
+          "inapplicableOnPass": 0,
           "errors": 0
         }
       },
@@ -7184,11 +7378,14 @@
           "flagged": 0,
           "judgment": 0,
           "missed": 3,
+          "notChecked": 0,
           "expectedPass": 3,
           "falseAlarms": 0,
           "flaggedOnPass": 0,
           "judgmentOnPass": 0,
           "quiet": 3,
+          "notCheckedOnPass": 0,
+          "inapplicableOnPass": 0,
           "errors": 0
         },
         "kikori": {
@@ -7197,11 +7394,14 @@
           "flagged": 0,
           "judgment": 3,
           "missed": 0,
+          "notChecked": 0,
           "expectedPass": 3,
           "falseAlarms": 0,
           "flaggedOnPass": 0,
           "judgmentOnPass": 2,
-          "quiet": 1,
+          "quiet": 0,
+          "notCheckedOnPass": 1,
+          "inapplicableOnPass": 0,
           "errors": 0
         },
         "experimental": {
@@ -7210,11 +7410,14 @@
           "flagged": 0,
           "judgment": 3,
           "missed": 0,
+          "notChecked": 0,
           "expectedPass": 3,
           "falseAlarms": 0,
           "flaggedOnPass": 0,
           "judgmentOnPass": 3,
           "quiet": 0,
+          "notCheckedOnPass": 0,
+          "inapplicableOnPass": 0,
           "errors": 0
         }
       },
@@ -7225,11 +7428,14 @@
           "flagged": 0,
           "judgment": 0,
           "missed": 3,
+          "notChecked": 0,
           "expectedPass": 4,
           "falseAlarms": 0,
           "flaggedOnPass": 0,
           "judgmentOnPass": 0,
           "quiet": 4,
+          "notCheckedOnPass": 0,
+          "inapplicableOnPass": 0,
           "errors": 0
         },
         "kikori": {
@@ -7238,11 +7444,14 @@
           "flagged": 2,
           "judgment": 1,
           "missed": 0,
+          "notChecked": 0,
           "expectedPass": 4,
           "falseAlarms": 0,
           "flaggedOnPass": 0,
           "judgmentOnPass": 4,
           "quiet": 0,
+          "notCheckedOnPass": 0,
+          "inapplicableOnPass": 0,
           "errors": 0
         },
         "experimental": {
@@ -7251,11 +7460,14 @@
           "flagged": 3,
           "judgment": 0,
           "missed": 0,
+          "notChecked": 0,
           "expectedPass": 4,
           "falseAlarms": 0,
-          "flaggedOnPass": 1,
-          "judgmentOnPass": 3,
+          "flaggedOnPass": 0,
+          "judgmentOnPass": 4,
           "quiet": 0,
+          "notCheckedOnPass": 0,
+          "inapplicableOnPass": 0,
           "errors": 0
         }
       },
@@ -7266,11 +7478,14 @@
           "flagged": 0,
           "judgment": 0,
           "missed": 3,
+          "notChecked": 0,
           "expectedPass": 4,
           "falseAlarms": 0,
           "flaggedOnPass": 0,
           "judgmentOnPass": 0,
           "quiet": 4,
+          "notCheckedOnPass": 0,
+          "inapplicableOnPass": 0,
           "errors": 0
         },
         "kikori": {
@@ -7278,12 +7493,15 @@
           "reported": 0,
           "flagged": 0,
           "judgment": 0,
-          "missed": 3,
+          "missed": 0,
+          "notChecked": 3,
           "expectedPass": 4,
           "falseAlarms": 0,
           "flaggedOnPass": 0,
           "judgmentOnPass": 0,
-          "quiet": 4,
+          "quiet": 0,
+          "notCheckedOnPass": 4,
+          "inapplicableOnPass": 0,
           "errors": 0
         },
         "experimental": {
@@ -7292,11 +7510,14 @@
           "flagged": 3,
           "judgment": 0,
           "missed": 0,
+          "notChecked": 0,
           "expectedPass": 4,
           "falseAlarms": 0,
           "flaggedOnPass": 1,
           "judgmentOnPass": 0,
-          "quiet": 3,
+          "quiet": 0,
+          "notCheckedOnPass": 3,
+          "inapplicableOnPass": 0,
           "errors": 0
         }
       },
@@ -7307,11 +7528,14 @@
           "flagged": 0,
           "judgment": 0,
           "missed": 3,
+          "notChecked": 0,
           "expectedPass": 3,
           "falseAlarms": 0,
           "flaggedOnPass": 0,
           "judgmentOnPass": 0,
           "quiet": 3,
+          "notCheckedOnPass": 0,
+          "inapplicableOnPass": 0,
           "errors": 0
         },
         "kikori": {
@@ -7320,11 +7544,14 @@
           "flagged": 0,
           "judgment": 0,
           "missed": 0,
+          "notChecked": 0,
           "expectedPass": 3,
           "falseAlarms": 0,
           "flaggedOnPass": 0,
           "judgmentOnPass": 1,
           "quiet": 2,
+          "notCheckedOnPass": 0,
+          "inapplicableOnPass": 0,
           "errors": 0
         },
         "experimental": {
@@ -7333,11 +7560,14 @@
           "flagged": 0,
           "judgment": 0,
           "missed": 0,
+          "notChecked": 0,
           "expectedPass": 3,
           "falseAlarms": 0,
           "flaggedOnPass": 0,
           "judgmentOnPass": 1,
           "quiet": 2,
+          "notCheckedOnPass": 0,
+          "inapplicableOnPass": 0,
           "errors": 0
         }
       },
@@ -7348,11 +7578,14 @@
           "flagged": 0,
           "judgment": 0,
           "missed": 3,
+          "notChecked": 0,
           "expectedPass": 4,
           "falseAlarms": 0,
           "flaggedOnPass": 0,
           "judgmentOnPass": 0,
           "quiet": 4,
+          "notCheckedOnPass": 0,
+          "inapplicableOnPass": 0,
           "errors": 0
         },
         "kikori": {
@@ -7360,12 +7593,15 @@
           "reported": 0,
           "flagged": 0,
           "judgment": 0,
-          "missed": 3,
+          "missed": 0,
+          "notChecked": 3,
           "expectedPass": 4,
           "falseAlarms": 0,
           "flaggedOnPass": 0,
           "judgmentOnPass": 0,
-          "quiet": 4,
+          "quiet": 0,
+          "notCheckedOnPass": 4,
+          "inapplicableOnPass": 0,
           "errors": 0
         },
         "experimental": {
@@ -7373,12 +7609,15 @@
           "reported": 0,
           "flagged": 2,
           "judgment": 0,
-          "missed": 1,
+          "missed": 0,
+          "notChecked": 1,
           "expectedPass": 4,
           "falseAlarms": 0,
           "flaggedOnPass": 1,
           "judgmentOnPass": 0,
-          "quiet": 3,
+          "quiet": 0,
+          "notCheckedOnPass": 3,
+          "inapplicableOnPass": 0,
           "errors": 0
         }
       },
@@ -7389,11 +7628,14 @@
           "flagged": 2,
           "judgment": 0,
           "missed": 1,
+          "notChecked": 0,
           "expectedPass": 5,
           "falseAlarms": 0,
           "flaggedOnPass": 0,
           "judgmentOnPass": 0,
           "quiet": 5,
+          "notCheckedOnPass": 0,
+          "inapplicableOnPass": 0,
           "errors": 0
         },
         "kikori": {
@@ -7401,12 +7643,15 @@
           "reported": 2,
           "flagged": 0,
           "judgment": 0,
-          "missed": 1,
+          "missed": 0,
+          "notChecked": 1,
           "expectedPass": 5,
           "falseAlarms": 0,
           "flaggedOnPass": 0,
           "judgmentOnPass": 0,
-          "quiet": 5,
+          "quiet": 3,
+          "notCheckedOnPass": 2,
+          "inapplicableOnPass": 0,
           "errors": 0
         },
         "experimental": {
@@ -7414,12 +7659,15 @@
           "reported": 2,
           "flagged": 0,
           "judgment": 0,
-          "missed": 1,
+          "missed": 0,
+          "notChecked": 1,
           "expectedPass": 5,
           "falseAlarms": 0,
           "flaggedOnPass": 0,
           "judgmentOnPass": 0,
-          "quiet": 5,
+          "quiet": 3,
+          "notCheckedOnPass": 2,
+          "inapplicableOnPass": 0,
           "errors": 0
         }
       },
@@ -7430,11 +7678,14 @@
           "flagged": 0,
           "judgment": 0,
           "missed": 3,
+          "notChecked": 0,
           "expectedPass": 3,
           "falseAlarms": 0,
           "flaggedOnPass": 0,
           "judgmentOnPass": 0,
           "quiet": 3,
+          "notCheckedOnPass": 0,
+          "inapplicableOnPass": 0,
           "errors": 0
         },
         "kikori": {
@@ -7443,11 +7694,14 @@
           "flagged": 0,
           "judgment": 0,
           "missed": 3,
+          "notChecked": 0,
           "expectedPass": 3,
           "falseAlarms": 0,
           "flaggedOnPass": 0,
           "judgmentOnPass": 0,
           "quiet": 3,
+          "notCheckedOnPass": 0,
+          "inapplicableOnPass": 0,
           "errors": 0
         },
         "experimental": {
@@ -7456,11 +7710,14 @@
           "flagged": 2,
           "judgment": 0,
           "missed": 0,
+          "notChecked": 0,
           "expectedPass": 3,
           "falseAlarms": 0,
           "flaggedOnPass": 0,
           "judgmentOnPass": 0,
           "quiet": 3,
+          "notCheckedOnPass": 0,
+          "inapplicableOnPass": 0,
           "errors": 0
         }
       },
@@ -7471,11 +7728,14 @@
           "flagged": 0,
           "judgment": 0,
           "missed": 2,
+          "notChecked": 0,
           "expectedPass": 4,
           "falseAlarms": 0,
           "flaggedOnPass": 0,
           "judgmentOnPass": 0,
           "quiet": 4,
+          "notCheckedOnPass": 0,
+          "inapplicableOnPass": 0,
           "errors": 0
         },
         "kikori": {
@@ -7484,11 +7744,14 @@
           "flagged": 0,
           "judgment": 2,
           "missed": 0,
+          "notChecked": 0,
           "expectedPass": 4,
           "falseAlarms": 0,
           "flaggedOnPass": 0,
           "judgmentOnPass": 4,
           "quiet": 0,
+          "notCheckedOnPass": 0,
+          "inapplicableOnPass": 0,
           "errors": 0
         },
         "experimental": {
@@ -7497,11 +7760,14 @@
           "flagged": 1,
           "judgment": 1,
           "missed": 0,
+          "notChecked": 0,
           "expectedPass": 4,
           "falseAlarms": 0,
           "flaggedOnPass": 0,
           "judgmentOnPass": 4,
           "quiet": 0,
+          "notCheckedOnPass": 0,
+          "inapplicableOnPass": 0,
           "errors": 0
         }
       }
@@ -7510,13 +7776,13 @@
   "timing": {
     "kikori": {
       "pages": 174,
-      "median": 10.6,
-      "max": 25.5
+      "median": 13.9,
+      "max": 31.3
     },
     "experimental": {
       "pages": 174,
-      "median": 23.9,
-      "max": 52.2
+      "median": 29.3,
+      "max": 58.3
     }
   }
 }
