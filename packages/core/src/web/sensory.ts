@@ -79,7 +79,7 @@ export function probeSensory(): SensoryReport {
   const targetName = (el: HTMLElement): string => {
     const labelledBy = (el.getAttribute("aria-labelledby") ?? "")
       .split(/\s+/)
-      .map((id) => (id ? (kikori.byId(el, id)?.textContent ?? "") : ""))
+      .map((id) => (id ? kikori.wordsOf(kikori.byId(el, id)) : ""))
       .join(" ")
       .trim();
     const own = el.matches(ROLE_ONLY) ? "" : (el instanceof HTMLInputElement ? el.value : (el.innerText ?? el.textContent ?? "").trim() || el.querySelector("img[alt]")?.getAttribute("alt") || "");

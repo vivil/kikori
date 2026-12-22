@@ -58,8 +58,9 @@ function collectPurpose(validRoles: string[]): PurposeReport {
   const root = document.body ?? document.documentElement;
   const SKIP_TEXT = ["SCRIPT", "STYLE", "NOSCRIPT", "TEMPLATE", "OPTION", "TEXTAREA"];
   const collapse = (value: string | null | undefined): string => (value ?? "").replace(/\s+/g, " ").trim();
+  const wordsOf = kikori.wordsOf;
   const labelOf = (el: Element): string =>
-    collapse((el.getAttribute("aria-labelledby") ?? "").split(/\s+/).map((id) => (id ? kikori.byId(el, id)?.textContent ?? "" : "")).join(" ")) || collapse(el.getAttribute("aria-label"));
+    collapse((el.getAttribute("aria-labelledby") ?? "").split(/\s+/).map((id) => (id ? wordsOf(kikori.byId(el, id)) : "")).join(" ")) || collapse(el.getAttribute("aria-label"));
 
   // ランドマーク。role 属性があればそれを使い、なければ要素から決める。
   const ROLES = ["banner", "complementary", "contentinfo", "form", "main", "navigation", "region", "search"];
@@ -149,7 +150,7 @@ function collectPurpose(validRoles: string[]): PurposeReport {
       const copy = control.cloneNode(true) as Element;
       for (const hidden of copy.querySelectorAll("svg, img, [role='img'], [aria-hidden='true']")) hidden.remove();
       for (const icon of copy.querySelectorAll("i, span")) if (ligature(icon)) icon.remove();
-      controlText = labelOf(control) || collapse(copy.textContent) || collapse(control.getAttribute("title"));
+      controlText = labelOf(control) || collapse(wordsOf(copy)) || collapse(control.getAttribute("title"));
     }
     // 部品の外のアイコンでは、そばの文字を返す。文字のある祖先を、3 つ上まで探す。
     let nearbyText = "";
@@ -157,8 +158,8 @@ function collectPurpose(validRoles: string[]): PurposeReport {
     for (let depth = 0; holder && holder !== root && depth < 3 && !nearbyText; depth++, holder = holder.parentElement) {
       if (collapse(holder.textContent).length > 2000) break;
       const copy = holder.cloneNode(true) as Element;
-      for (const hidden of copy.querySelectorAll("svg, img, [role='img'], [aria-hidden='true'], script, style")) hidden.remove();
-      nearbyText = collapse(copy.textContent).slice(0, 80);
+      for (const hidden of copy.querySelectorAll("svg, img, [role='img'], [aria-hidden='true']")) hidden.remove();
+      nearbyText = collapse(wordsOf(copy)).slice(0, 80);
     }
     return {
       selector: kikori.selector(el),
@@ -178,7 +179,7 @@ function collectPurpose(validRoles: string[]): PurposeReport {
     return {
       selector: kikori.selector(el),
       kind: el instanceof HTMLInputElement ? `input[type=${field.type}]` : native ? el.tagName.toLowerCase() : el.getAttribute("role") ? `role=${el.getAttribute("role")}` : "contenteditable",
-      name: labelOf(el) || collapse(native ? Array.from(field.labels ?? []).map((label) => label.textContent ?? "").join(" ") : "") || collapse(el.getAttribute("title")) || collapse(el.getAttribute("placeholder")),
+      name: labelOf(el) || collapse(native ? Array.from(field.labels ?? []).map((label) => wordsOf(label)).join(" ") : "") || collapse(el.getAttribute("title")) || collapse(el.getAttribute("placeholder")),
       autocomplete: el.getAttribute("autocomplete"),
     };
   });

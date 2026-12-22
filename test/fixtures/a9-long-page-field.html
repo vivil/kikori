@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>A field at the end of a long page</title></head>
+<body>
+<main>
+<h1>All stations</h1>
+<ul id="list"></ul>
+</main>
+<footer>
+<form><span>Newsletter e-mail</span> <input id="news" type="email" aria-label="Newsletter e-mail"> <button>Subscribe</button></form>
+</footer>
+<script>
+const list = document.getElementById("list");
+for (let i = 1; i <= 3200; i++) list.append(Object.assign(document.createElement("li"), { textContent: "Station " + i }));
+</script>
+</body>
+</html>

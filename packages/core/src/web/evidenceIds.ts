@@ -17,6 +17,8 @@ const short = (value: unknown): string | undefined => (typeof value === "string"
 
 /**
  * 1 つの達成基準の材料に ID を付ける。材料の直下にある、オブジェクトの一覧 (images、links、candidates など) の各要素に evidenceId を足す。
+ * 同じ一覧を、いくつかの達成基準が分け合っていることがある (1.1.1 と 1.4.5 の images など)。一覧に書き込むと、後の達成基準の ID が前の材料に出るので、
+ * 一覧は写しを作って置き換える。evidence は、達成基準ごとに別のオブジェクトを渡すこと。
  * 付けた ID と、それが指す箇所の一覧を返す。先頭は、材料の全体を指す ID。
  */
 export function assignEvidenceIds(criterion: string, evidence: Record<string, unknown>): EvidenceRef[] {
@@ -24,8 +26,8 @@ export function assignEvidenceIds(criterion: string, evidence: Record<string, un
   const used = new Set<string>();
   for (const [list, value] of Object.entries(evidence)) {
     if (!Array.isArray(value)) continue;
-    value.forEach((entry, index) => {
-      if (!isRecord(entry)) return;
+    evidence[list] = value.map((entry: unknown) => {
+      if (!isRecord(entry)) return entry;
       const { evidenceId: _old, ...content } = entry;
       const selector = short(content.selector);
       const text = short(content.text) ?? short(content.name) ?? short(content.alt) ?? short(content.title);
@@ -35,8 +37,8 @@ export function assignEvidenceIds(criterion: string, evidence: Record<string, un
       let id = `${criterion}:${hash}`;
       for (let n = 2; used.has(id); n++) id = `${criterion}:${hash}-${n}`;
       used.add(id);
-      value[index] = { evidenceId: id, ...content };
       refs.push({ evidenceId: id, criterion, list, ...(selector !== undefined ? { selector } : {}), ...(text !== undefined ? { text } : {}) });
+      return { evidenceId: id, ...content };
     });
   }
   return refs;

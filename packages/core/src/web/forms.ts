@@ -511,7 +511,7 @@ function planForms({ limit, maxFields }: { limit: number; maxFields: number }): 
       continue;
     }
     const heading = form.querySelector("legend, h1, h2, h3, h4, h5, h6");
-    const labelled = (form.getAttribute("aria-labelledby") ?? "").split(/\s+/).map((id) => window.__kikori.byId(form, id)?.textContent ?? "").join(" ");
+    const labelled = (form.getAttribute("aria-labelledby") ?? "").split(/\s+/).map((id) => kikori.wordsOf(kikori.byId(form, id))).join(" ");
     plans.push({
       selector: kikori.selector(form),
       // 名前の計算 (accname 1.2) の順に、aria-labelledby の参照先の文字を先に使い、なければ aria-label を使う。
@@ -527,7 +527,7 @@ function planForms({ limit, maxFields }: { limit: number; maxFields: number }): 
       submitInShadow: submit.getRootNode() instanceof ShadowRoot,
       purposes: [...new Set(fields.map((el) => el.getAttribute("autocomplete") ?? "").filter((value) => value && value !== "off" && value !== "on"))].slice(0, 12),
       safeguards: Array.from(new Set([...form.querySelectorAll<HTMLElement>('input[type="checkbox"], button, a[href], [role="button"]'), ...owned<HTMLElement>('input[type="checkbox"], button')]))
-        .map((el) => clean(el instanceof HTMLInputElement ? (el.labels?.[0]?.textContent ?? el.getAttribute("aria-label")) : el.textContent || el.getAttribute("aria-label")))
+        .map((el) => clean(el instanceof HTMLInputElement ? (kikori.wordsOf(el.labels?.[0]) || el.getAttribute("aria-label")) : el.textContent || el.getAttribute("aria-label")))
         .filter((text) => SAFEGUARD.test(text))
         .slice(0, 5),
       fieldsTotal: fields.length,
@@ -593,7 +593,7 @@ function watchForm(selector: string): void {
       .filter(Boolean)
       .map((id) => window.__kikori.byId(el, id))
       .filter((target): target is HTMLElement => target !== null && kikori.isVisible(target))
-      .map((target) => target.textContent ?? "")
+      .map((target) => kikori.wordsOf(target))
       .join(" ")
       .replace(/\s+/g, " ")
       .trim();
@@ -731,14 +731,14 @@ function readForm({ selector, submitter }: { selector: string; submitter: string
     const linked = linkedIds(el)
       .map((id) => window.__kikori.byId(el, id))
       .filter((target): target is HTMLElement => target !== null && kikori.isVisible(target))
-      .map((target) => target.textContent ?? "")
+      .map((target) => kikori.wordsOf(target))
       .join(" ");
     const linkedNow = clean(linked);
     // フォーカスが移っただけで変わる見た目を、誤りの表示と取り違えない。
     const focused = el === active;
     return {
       selector: kikori.selector(el),
-      label: clean(input.labels?.[0]?.textContent || el.getAttribute("aria-label")?.trim() || el.getAttribute("placeholder") || el.getAttribute("name"), 80),
+      label: clean(kikori.wordsOf(input.labels?.[0]) || el.getAttribute("aria-label")?.trim() || el.getAttribute("placeholder") || el.getAttribute("name"), 80),
       type: el instanceof HTMLInputElement ? el.type : el.tagName.toLowerCase(),
       required: input.required === true || el.getAttribute("aria-required") === "true",
       // checkValidity() は invalid を送るので、validity を読む。

@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Requests</title></head>
+<body>
+<main>
+<h1>Requests</h1>
+<!-- 引用する文章の中に、複数行の入力欄がある。PRIVATE で始まる文字は、どれも欄に入っている値かスクリプトの中身。
+     aria-labelledby と aria-describedby で参照された文章では、普通の欄の値は名前や説明に入るので、使い捨てのコードの欄にしてある -->
+<p><input aria-label="Name" aria-describedby="hint"></p>
+<div id="hint" lang="nl" hidden>Vul uw naam in. <script type="application/json">"PRIVATE-1"</script><textarea autocomplete="one-time-code">PRIVATE-2</textarea></div>
+<dl>
+  <dt>Memo for the XYZ desk</dt>
+  <dd>Up to 200 letters. <textarea aria-label="Memo">PRIVATE-3</textarea></dd>
+</dl>
+<p><dfn>Token</dfn> is the word you were given. <textarea aria-label="Token">PRIVATE-4</textarea></p>
+<ul>
+  <li>Reports <span><textarea aria-label="Reports">PRIVATE-5</textarea></span>
+    <ul><li><a href="here.html">Here</a></li></ul>
+  </li>
+</ul>
+<fieldset>
+  <legend>Way to answer <textarea aria-label="Way">PRIVATE-6</textarea></legend>
+  <label><input type="radio" name="way"> Phone</label>
+</fieldset>
+<table>
+  <tr><th id="files">Files <textarea aria-label="Filter">PRIVATE-7</textarea></th><th>Size</th></tr>
+  <tr><td><a href="a.html">Open</a></td><td headers="files"><a href="b.html">Open</a></td></tr>
+</table>
+<p>Read about <a href="#terms">the terms</a> first.</p>
+<div id="terms">Terms of the desk. <textarea aria-label="Terms">PRIVATE-8</textarea></div>
+<video controls aria-describedby="about"></video>
+<div id="about">A film about the desk. <textarea aria-label="About">PRIVATE-9</textarea></div>
+<form action="sent.html" aria-labelledby="send">
+  <p id="send">Send a request <textarea autocomplete="one-time-code">PRIVATE-10</textarea></p>
+  <label>Comment <textarea name="comment" required>PRIVATE-11</textarea></label>
+  <label>E-mail <input type="email" name="email" required></label>
+  <button>Send</button>
+</form>
+</main>
+</body>
+</html>
