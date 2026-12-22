@@ -17,7 +17,7 @@ const original = getSettings();
 let server: Server;
 /** 別のオリジンのサーバー。応答を遅らせて、検査の途中で移動が確定するようにする。 */
 let elsewhere: Server;
-/** elsewhere に届いた要求のパス。許可していないときに、何も届かないことを確かめる。 */
+/** elsewhere に届いた要求のパス */
 const reachedElsewhere: string[] = [];
 let base: string;
 let away: string;
@@ -66,11 +66,25 @@ test("行き先が、開いてよいホストに含まれないオリジンで�
   const settings = getSettings();
   configure({ ...settings, allowedHosts: [new URL(base).host] });
   try {
-    reachedElsewhere.length = 0;
     const result = await checkKeyboardFocus({ url: replaceElsewhere() });
     assert.deepEqual(found(result, "3.2.1", "fail"), ["#q"]);
     assert.deepEqual(sequence(result), ["#top-link", "#q", "#area", "#send"]);
-    // 許可していないホストには、要求が 1 つも届かない。
+  } finally {
+    configure(settings);
+  }
+});
+
+test("ページが別のホストから読み込むものは、許可していれば届き、許可していなければ 1 つも届かない", async () => {
+  const settings = getSettings();
+  const url = `${base}a9-loads-elsewhere.html?to=${encodeURIComponent(away)}`;
+  try {
+    // 届く場合も確かめる。届かないことだけを見ると、ページがそもそも要求を送っていなくても通ってしまう。
+    reachedElsewhere.length = 0;
+    await checkKeyboardFocus({ url });
+    assert.ok(reachedElsewhere.includes("/image.png") && reachedElsewhere.includes("/data.json"), JSON.stringify(reachedElsewhere));
+    configure({ ...settings, allowedHosts: [new URL(base).host] });
+    reachedElsewhere.length = 0;
+    await checkKeyboardFocus({ url });
     assert.deepEqual(reachedElsewhere, []);
   } finally {
     configure(settings);

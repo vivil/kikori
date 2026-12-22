@@ -526,6 +526,19 @@ export const isNavigationError = (error: unknown): boolean =>
   error instanceof Error && NAVIGATION_ERRORS.test(error.message);
 
 /**
+ * 操作への反応を読む前に、イベントの処理が 1 秒以内のタイマーで遅らせた仕事が動き終えるのを待つ。
+ * 待たずに次の操作へ進むと、遅れて始まった移動が、次に試すもののせいに見える。待つのは、残っているときだけ。
+ */
+export async function waitForDelayedWork(page: Page, limitMs = 1500): Promise<void> {
+  const until = Date.now() + limitMs;
+  for (let left = limitMs; left > 0; left = until - Date.now()) {
+    const rest = await page.evaluate(() => window.__kikoriDelayedMs?.() ?? 0).catch(() => 0);
+    if (rest <= 0) return;
+    await page.waitForTimeout(Math.min(rest + 20, left)).catch(() => undefined);
+  }
+}
+
+/**
  * いまの文書が、検査の準備をした文書と別のものに替わっているか。
  * 準備のときに登録した共通の関数は、文書が替わると消える。移動の途中で問い合わせられないときも、替わったとみなす。
  */
@@ -585,6 +598,12 @@ export interface NavigationAttempt {
   trigger: string | null;
   /** trigger のイベントを受けた要素 */
   target: ElementInfo | null;
+  /** trigger のイベントを受けた要素に、検査が付けた印 (data-kikori-probe)。どの欄を試した結果かを見分けるために使う。結果には出さない。 */
+  mark: string | null;
+  /** trigger がキーのイベントのときの、押したキー。結果には出さない。 */
+  key: string | null;
+  /** trigger が、キーボードなどの操作で入力欄に届いたイベントか。ページのスクリプトが作ったイベントと、入力欄でない要素が受けたイベントは false。結果には出さない。 */
+  typed: boolean;
   /**
    * page: ページの中で取り消した。request: 読み込みの要求に、中身のない応答を返した。
    * none: 取り消せない移動で、ページは移ってしまう。
@@ -605,6 +624,8 @@ export interface NavigationHold {
 declare global {
   interface Window {
     __kikoriHolding?: boolean;
+    /** イベントの処理が 1 秒以内のタイマーで遅らせた仕事のうち、まだ動いていないものが、すべて動き終えるまでの時間 (ミリ秒)。なければ 0 */
+    __kikoriDelayedMs?: () => number;
   }
 }
 
@@ -632,13 +653,14 @@ function holdInPage({ binding, token }: { binding: string; token: string }): voi
   const globals = window as unknown as Record<string, ((attempt: HeldInPage & { token: string }) => Promise<void>) | undefined>;
   const report = globals[binding];
   delete globals[binding];
-  type Cause = { type: string; target: EventTarget | null };
+  /** at は、イベントが起きた時刻 (performance.now)。 */
+  type Cause = { type: string; target: EventTarget | null; at: number; key: string | null; trusted: boolean };
   /** 処理が遅らせた移動を、元のイベントに結び付けてよい長さ。これより後の移動は、時間制限のように別の原因と区別できない。 */
   const DELAY_MS = 1000;
   const dispatching: (Cause & { event: Event })[] = [];
   const state: {
     inherited: Cause | null;
-    deferred: (Cause & { path: string; at: number }) | null;
+    deferred: (Cause & { path: string; calledAt: number }) | null;
   } = { inherited: null, deferred: null };
   const TYPES = [
     "focus",
@@ -664,7 +686,7 @@ function holdInPage({ binding, token }: { binding: string; token: string }): voi
   ];
   // 関数の名前は、検査が自分で置いた処理を見分ける目印になる (OWN_LISTENER)。
   function kikoriHoldWatch(event: Event): void {
-    dispatching.push({ type: event.type, target: event.target, event });
+    dispatching.push({ type: event.type, target: event.target, at: performance.now(), key: event instanceof KeyboardEvent ? event.key : null, trusted: event.isTrusted, event });
   }
   for (const type of TYPES)
     window.addEventListener(type, kikoriHoldWatch, true);
@@ -678,6 +700,21 @@ function holdInPage({ binding, token }: { binding: string; token: string }): voi
     return state.inherited ?? live[0] ?? null;
   };
   // イベントの処理がタイマーで少しだけ遅らせた移動は、そのイベントが原因。
+  // 遅らせた仕事がまだ残っているかを、検査が待つために、動く予定の時刻を覚えておく。
+  const pending = new Map<number, number>();
+  window.__kikoriDelayedMs = () => {
+    const now = performance.now();
+    // ページが clearTimeout を先に取り出して持っていると、取り消したことが分からず、記録が残る。予定の時刻を過ぎたものは、待たない。
+    for (const [id, due] of pending) if (due < now - 100) pending.delete(id);
+    return pending.size === 0 ? 0 : Math.max(1, Math.ceil(Math.max(...pending.values()) - now));
+  };
+  for (const name of ["clearTimeout", "clearInterval"] as const) {
+    const clear = window[name] as (id?: number) => void;
+    window[name] = function (id?: number): void {
+      if (id !== undefined) pending.delete(Number(id));
+      clear.call(window, id);
+    } as typeof window.clearTimeout;
+  }
   const timeout = window.setTimeout as unknown as (
     this: Window,
     ...args: unknown[]
@@ -689,9 +726,13 @@ function holdInPage({ binding, token }: { binding: string; token: string }): voi
     ...rest: unknown[]
   ): number {
     const from = cause();
-    if (!from || typeof handler !== "function" || (delay ?? 0) > DELAY_MS)
+    const wait = Math.max(0, Number(delay) || 0);
+    // タイマーの中からさらにタイマーで遅らせたものは、合わせた長さで比べる。1 秒以内のタイマーをつないだだけの時間制限を、元のイベントのせいにしないため。
+    const delayed = from && state.inherited ? performance.now() + wait - from.at : wait;
+    if (!from || typeof handler !== "function" || delayed > DELAY_MS)
       return timeout.call(window, handler, delay, ...rest);
     const wrapped = function (this: unknown, ...args: unknown[]): unknown {
+      pending.delete(id);
       const outer = state.inherited;
       state.inherited = from;
       try {
@@ -700,7 +741,9 @@ function holdInPage({ binding, token }: { binding: string; token: string }): voi
         state.inherited = outer;
       }
     };
-    return timeout.call(window, wrapped, delay, ...rest);
+    const id = timeout.call(window, wrapped, delay, ...rest);
+    pending.set(id, performance.now() + wait);
+    return id;
   } as typeof window.setTimeout;
   const pathOf = (url: string): string => {
     try {
@@ -728,6 +771,9 @@ function holdInPage({ binding, token }: { binding: string; token: string }): voi
       method,
       trigger: el ? type : null,
       target: el ? window.__kikori.describe(el) : null,
+      mark: el?.getAttribute("data-kikori-probe") ?? null,
+      key: from?.key ?? null,
+      typed: from?.trusted === true && el !== null && Element.prototype.matches.call(el, "input, select, textarea"),
       held,
       token,
     });
@@ -743,16 +789,29 @@ function holdInPage({ binding, token }: { binding: string; token: string }): voi
       ...args: unknown[]
     ): void {
       const from = cause();
-      state.deferred = from
-        ? {
-            ...from,
-            path: pathOf(
-              Element.prototype.getAttribute.call(this, "action") ?? "",
-            ),
-            at: performance.now(),
-          }
-        : null;
-      return original.apply(this, args);
+      const attribute = (el: Element, at: string): string | null => Element.prototype.getAttribute.call(el, at);
+      // 別のウィンドウや iframe へ送る送信は、このページを移動させない。このあとの移動を、この送信のせいにしない。
+      const submitter = args[0] instanceof Element ? args[0] : null;
+      const to = ((submitter && attribute(submitter, "formtarget")) || attribute(this, "target") || "").toLowerCase();
+      const here = to === "" || to === "_self" || to === window.name.toLowerCase() || (window.top === window && (to === "_top" || to === "_parent"));
+      state.deferred =
+        from && here
+          ? { ...from, path: pathOf(attribute(this, "action") ?? ""), calledAt: performance.now() }
+          : null;
+      const mine = state.deferred;
+      // requestSubmit は、戻る前に submit イベントを配る。ページが取り消した送信も、このページを移動させない。
+      // ただし、取り消した処理が submit() で送り直していれば、その送信の記録は残す。
+      let sent: Event | null = null;
+      const watch = (event: Event): void => {
+        if (event.target === this) sent = event;
+      };
+      window.addEventListener("submit", watch, true);
+      try {
+        return original.apply(this, args);
+      } finally {
+        window.removeEventListener("submit", watch, true);
+        if ((sent as Event | null)?.defaultPrevented && state.deferred === mine) state.deferred = null;
+      }
     };
   }
   // 履歴を戻る移動は、取り消せない。別の文書へ戻る呼び出しは、実行しないで、移動として知らせる。
@@ -815,7 +874,7 @@ function holdInPage({ binding, token }: { binding: string; token: string }): voi
     if (
       !from &&
       waiting &&
-      performance.now() - waiting.at <= DELAY_MS &&
+      performance.now() - waiting.calledAt <= DELAY_MS &&
       event.navigationType !== "traverse" &&
       (event.formData !== null ||
         pathOf(event.destination.url) === waiting.path)
@@ -981,6 +1040,9 @@ export async function holdNavigations(
       method: attempt.method === "POST" ? "POST" : "GET",
       trigger: typeof attempt.trigger === "string" ? attempt.trigger : null,
       target: attempt.target ?? null,
+      mark: typeof attempt.mark === "string" ? attempt.mark : null,
+      key: typeof attempt.key === "string" ? attempt.key : null,
+      typed: attempt.typed === true,
       held: attempt.held === false ? "none" : "page",
     });
   });
@@ -1000,6 +1062,9 @@ export async function holdNavigations(
         method: request.method(),
         trigger: null,
         target: null,
+        mark: null,
+        key: null,
+        typed: false,
         held: "request",
       });
       // 要求を捨てると、ブラウザのエラーの画面に置き換わる。

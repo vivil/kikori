@@ -1,0 +1,14 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Store finder</title></head>
+<body>
+<form id="finder" action="stores.html" method="get"><label for="region">Region</label>
+<select id="region" name="region"><option value="n">North</option><option value="s">South</option></select></form>
+<script>
+const finder = document.getElementById("finder");
+// 送信を取り消して中身を確かめ、よければ submit() で送る
+finder.addEventListener("submit", (event) => { event.preventDefault(); if (finder.region.value) finder.submit(); });
+document.getElementById("region").addEventListener("change", () => finder.requestSubmit());
+</script>
+</body>
+</html>

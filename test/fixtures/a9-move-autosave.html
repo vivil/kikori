@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Profile</title></head>
+<body>
+<h1>Profile</h1>
+<form id="profile"></form>
+<script>
+// 入力のたびに、1 秒後の自動保存を予約し直すフォーム。最後の欄の 1 つ前だけは、値を変えると 0.9 秒後に次のページへ移る
+const form = document.getElementById("profile");
+const kinds = [...Array(8).fill("text"), ...Array(8).fill("date"), ...Array(8).fill("checkbox")];
+kinds.forEach((type, i) => {
+  const row = document.createElement("p");
+  row.innerHTML = `<label>Item ${i + 1} <input id="f${i + 1}" type="${type}"></label>`;
+  form.append(row);
+});
+let timer;
+form.addEventListener("input", () => { clearTimeout(timer); timer = setTimeout(() => { document.body.dataset.saved = "yes"; }, 990); });
+document.getElementById("f23").addEventListener("change", () => setTimeout(() => { location.href = "next.html"; }, 900));
+</script>
+</body>
+</html>

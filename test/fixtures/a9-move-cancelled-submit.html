@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Settings</title>
+<style>:focus { outline: 3px solid #04c; }</style></head>
+<body>
+<main>
+<h1>Settings</h1>
+<form id="settings"><label><input type="checkbox" id="one"> One</label></form>
+<script>
+const form = document.getElementById("settings");
+// Saves in the background. The submit is cancelled, so it does not move the page.
+form.addEventListener("submit", (event) => event.preventDefault());
+document.getElementById("one").addEventListener("change", () => form.requestSubmit());
+// The page reloads itself. The interval is short so that a reload always falls right after the change.
+setTimeout(() => setInterval(() => location.reload(), 70), 2500);
+</script>
+</main>
+</body>
+</html>

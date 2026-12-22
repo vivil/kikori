@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Loads an image from another site</title></head>
+<body>
+<main>
+<h1>Photo of the day</h1>
+<p><a id="top-link" href="#photo">Go to the photo</a></p>
+<div id="photo"></div>
+</main>
+<script>
+// The address of the other site comes in the query, because its port changes on every run.
+const to = new URLSearchParams(location.search).get("to");
+const img = document.createElement("img");
+img.alt = "";
+img.src = to + "image.png";
+document.getElementById("photo").append(img);
+fetch(to + "data.json", { mode: "no-cors" }).catch(() => {});
+</script>
+</body>
+</html>

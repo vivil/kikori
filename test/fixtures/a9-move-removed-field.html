@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Delivery</title></head>
+<body>
+<p id="how-row"><label for="how">Method</label> <select id="how"><option>Delivery</option><option>Pick up at a store</option></select></p>
+<!-- 受け取り方を変えると、日付の欄はなくなる。日付を選ぶと、次のページへ移る -->
+<p id="day-row"><label for="day">Day</label> <input id="day" type="date"></p>
+<script>
+document.getElementById("how").addEventListener("change", () => document.getElementById("day-row")?.remove());
+document.getElementById("day").addEventListener("change", () => { location.href = "next.html"; });
+// ?on=focus では、フォーカスを受けた欄が、自分をなくす
+if (location.search === "?on=focus") document.getElementById("how").addEventListener("focus", () => document.getElementById("how-row").remove());
+</script>
+</body>
+</html>

@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Session</title>
+<style>:focus { outline: 3px solid #04c; }</style></head>
+<body>
+<main>
+<h1>Session</h1>
+<p><a id="link-1" href="#s1">Section 1</a> <a id="link-2" href="#s2">Section 2</a> <a id="link-3" href="#s3">Section 3</a> <a id="link-4" href="#s4">Section 4</a> <a id="link-5" href="#s5">Section 5</a> <a id="link-6" href="#s6">Section 6</a> <a id="link-7" href="#s7">Section 7</a> <a id="link-8" href="#s8">Section 8</a> <a id="link-9" href="#s9">Section 9</a> <a id="link-10" href="#s10">Section 10</a> <a id="link-11" href="#s11">Section 11</a> <a id="link-12" href="#s12">Section 12</a> <a id="link-13" href="#s13">Section 13</a> <a id="link-14" href="#s14">Section 14</a> <a id="link-15" href="#s15">Section 15</a> <a id="link-16" href="#s16">Section 16</a> <a id="link-17" href="#s17">Section 17</a> <a id="link-18" href="#s18">Section 18</a> <a id="link-19" href="#s19">Section 19</a> <a id="link-20" href="#s20">Section 20</a> <a id="link-21" href="#s21">Section 21</a> <a id="link-22" href="#s22">Section 22</a> <a id="link-23" href="#s23">Section 23</a> <a id="link-24" href="#s24">Section 24</a> <a id="link-25" href="#s25">Section 25</a> <a id="link-26" href="#s26">Section 26</a> <a id="link-27" href="#s27">Section 27</a> <a id="link-28" href="#s28">Section 28</a> <a id="link-29" href="#s29">Section 29</a> <a id="link-30" href="#s30">Section 30</a> <a id="link-31" href="#s31">Section 31</a> <a id="link-32" href="#s32">Section 32</a> <a id="link-33" href="#s33">Section 33</a> <a id="link-34" href="#s34">Section 34</a> <a id="link-35" href="#s35">Section 35</a> <a id="link-36" href="#s36">Section 36</a> <a id="link-37" href="#s37">Section 37</a> <a id="link-38" href="#s38">Section 38</a> <a id="link-39" href="#s39">Section 39</a> <a id="link-40" href="#s40">Section 40</a> <a id="link-41" href="#s41">Section 41</a> <a id="link-42" href="#s42">Section 42</a> <a id="link-43" href="#s43">Section 43</a> <a id="link-44" href="#s44">Section 44</a> <a id="link-45" href="#s45">Section 45</a></p>
+<script>
+// A time limit built from timers of one second or less. The first focus starts it, but it is not an effect of moving focus.
+let left = 4;
+const tick = () => { if (--left === 0) location.href = "timeout.html"; else setTimeout(tick, 1000); };
+document.addEventListener("focusin", tick, { once: true });
+</script>
+</main>
+</body>
+</html>
