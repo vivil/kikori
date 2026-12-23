@@ -1,6 +1,7 @@
 import type { CDPSession, Page } from "playwright";
 import { tr } from "../i18n.js";
 import { criterion } from "../criteria.js";
+import { failure } from "../findings.js";
 import type { Finding } from "../types.js";
 import type { ElementInfo } from "./helpers.js";
 import { rereadWithClosedRoots } from "./closedRoots.js";
@@ -189,16 +190,15 @@ function plain(info: ElementInfo, handledBy: string | null, keyOnly: boolean): F
           details: { text: info.text, tag: info.tag, technique: "F59", keyOnly: true },
         }
       : handledBy === null
-      ? {
+      ? failure({ basis: "read", confirmed: { noOuterHandler: handledBy === null, hasClickHandler: !keyOnly } }, {
           sc: criterion("4.1.2"),
-          severity: "fail" as const,
           selector: info.selector,
           message: tr(
             `tabindex でフォーカスできるようにし、クリックかキー操作の処理を付けていますが、役割 (role) がありません。スクリーンリーダーは、これを操作できる部品として伝えられません。button などのネイティブの要素を使うか、合う role を付けてください (WCAG の失敗例 F59)。`,
             `This element is made focusable with tabindex and has a click or key handler, but it has no role. Screen readers cannot tell users that it is a control. Use a native element such as button, or add a role that fits (WCAG failure F59).`,
           ),
           details: { text: info.text, tag: info.tag, technique: "F59" },
-        }
+        })
       : {
           sc: criterion("4.1.2"),
           severity: "review" as const,

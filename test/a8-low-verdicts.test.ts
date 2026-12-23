@@ -21,6 +21,7 @@ import { collectEvidence } from "../packages/core/src/web/evidence.js";
 import { getWebSettings, setWebSettings } from "../packages/core/src/web/settings.js";
 import { judgeStates, type StateReport, type StatesReport } from "../packages/core/src/web/states.js";
 import { sharedTitles } from "../packages/core/src/web/titles.js";
+import { failure } from "../packages/core/src/findings.js";
 
 // 監査の Low のうち、判定のずれ (要確認の質、ことば、数え方) の回帰テスト。
 
@@ -334,7 +335,7 @@ test("L-audit_urls: byCriterion は、ページどうしを比べた指摘も cr
     viewport: { width: 1280, height: 720 },
     summary: { fail: 1, review: 1 },
     findings: [
-      { sc: criterion("3.2.6"), severity: "fail", selector: "a", message: "m" },
+      failure({ basis: "read", confirmed: { given: true } }, { sc: criterion("3.2.6"), selector: "a", message: "m" }),
       { sc: criterion("2.4.2"), severity: "review", selector: "title", message: "m" },
     ],
     checked: [],

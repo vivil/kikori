@@ -1,6 +1,7 @@
 import type { Page } from "playwright";
 import { criterion } from "../criteria.js";
 import { lang, tr } from "../i18n.js";
+import { failOrReview } from "../findings.js";
 import type { Finding } from "../types.js";
 
 /**
@@ -274,12 +275,12 @@ export function judgeLanguage(report: LanguageReport): LanguageVerdict {
         `The lang attribute of the html element is "${report.pageLang}", but ${pageMismatch.percent}% of the letters in the page's text are ${names}.`,
       );
       const certainAdvice = tr("lang 属性が示す言語は、この文字では書きません。lang 属性の値を、ページで主に使っている言語に直してください。ページの主な言語が lang 属性のとおりであれば、別の言語で書かれた部分に、その言語の lang 属性を付けてください。", " The language that lang names is not written in these scripts. Change lang to the language the page mainly uses. If the page's main language is the one lang names, put a lang attribute for the other language on the parts written in it.");
-      findings.push({
+      const { severity, percent, scripts } = pageMismatch;
+      findings.push(failOrReview({ basis: "read", confirmed: { percent, wroteInOtherScript: severity === "fail", readAll: !unseen } }, (proven) => ({
         sc: criterion("3.1.1"),
-        severity: pageMismatch.severity,
         selector: "html",
         message:
-          pageMismatch.severity === "fail"
+          proven
             ? found + certainAdvice
             : unseen
               ? found +
@@ -293,8 +294,8 @@ export function judgeLanguage(report: LanguageReport): LanguageVerdict {
                 "別の言語の文章であれば、lang 属性の値を、ページで主に使っている言語に直してください。lang 属性が示す言語をローマ字で書いた文章であれば、失敗にあたりません。どちらにあたるかを確かめてください。",
                 " If the text is in another language, change lang to the language the page mainly uses. It is not a failure if the text is in the language that lang names, written in Latin letters (romanized). Check which applies.",
               ),
-        details: { lang: report.pageLang, percent: pageMismatch.percent, scripts: pageMismatch.scripts, ...(unseen ? { doubt: "closed-shadow-root" } : {}) },
-      });
+        details: { lang: report.pageLang, percent, scripts, ...(unseen ? { doubt: "closed-shadow-root" } : {}) },
+      })));
     }
   }
 
@@ -320,12 +321,11 @@ export function judgeLanguage(report: LanguageReport): LanguageVerdict {
       `この部分の lang 属性は「${part.lang}」ですが、文章の文字の ${found.percent}% は${names}です。`,
       `The lang attribute of this part is "${part.lang}", but ${found.percent}% of the letters in its text are ${names}.`,
     );
-    mismatched.push({
+    mismatched.push(failOrReview({ basis: "read", confirmed: { percent: found.percent, wroteInOtherScript: found.severity === "fail" } }, (proven) => ({
       sc: criterion("3.1.2"),
-      severity: found.severity,
       selector,
       message:
-        found.severity === "fail"
+        proven
           ? what + tr("lang 属性が示す言語は、この文字では書きません。lang 属性の値を、この部分の文章の言語に直してください。", " The language that lang names is not written in these scripts. Change lang to the language of this part's text.")
           : what +
             tr(
@@ -333,7 +333,7 @@ export function judgeLanguage(report: LanguageReport): LanguageVerdict {
               " If the text is in another language, change lang to the language of this part's text. It is not a failure if the text is in the language that lang names, written in Latin letters (romanized). Check which applies.",
             ),
       details: { lang: part.lang, percent: found.percent, scripts: found.scripts, text: excerpt(part.texts.join(" ")) },
-    });
+    })));
   }
   // 不適合を先に並べて、上限で切る。
   mismatched.sort((a, b) => Number(b.severity === "fail") - Number(a.severity === "fail"));

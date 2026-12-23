@@ -135,10 +135,10 @@ export type UrlOutcome =
   | "could_not_open"
   | "not_audited";
 
-export interface UrlFinding extends Finding {
+export type UrlFinding = Finding & {
   /** 指摘が見つかった状態。initial は、ページを開いたままの状態。部品を押して現れた内容なら、その部品 */
   state: "initial" | { trigger: string; name: string; kind: string };
-}
+};
 
 export interface UrlResult {
   requestedUrl: string;

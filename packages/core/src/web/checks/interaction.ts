@@ -8,6 +8,7 @@ import { acceptMove, closeWebSockets, documentReplaced, freezeNetwork, holdNavig
 import { isExperimental } from "../settings.js";
 import { unexamined } from "../unexamined.js";
 import { getWebSettings } from "../settings.js";
+import { failOrReview, failure } from "../../findings.js";
 import { SC, summarize, type CheckResult, type Finding, type Unexamined } from "../../types.js";
 import type { ElementInfo } from "../helpers.js";
 import { collectListeners } from "../listeners.js";
@@ -256,16 +257,14 @@ export async function checkInteraction(options: InteractionOptions): Promise<Che
     const reportedBoundaries = new Set([...boundaryFails.slice(0, MAX_REPORTED), ...boundaryReviews.slice(0, MAX_REPORTED)]);
     for (const control of report.lowContrastControls.filter((each) => reportedBoundaries.has(each))) {
       const measured = tr(`入力欄の境界 (${control.boundary}) と周りの背景 (${control.background}) のコントラスト比が ${control.ratio.toFixed(2)}:1 で、3:1 に届きません。`, `The contrast between the field boundary (${control.boundary}) and the surrounding background (${control.background}) is ${control.ratio.toFixed(2)}:1, below 3:1.`);
-      const certain = control.doubts.length === 0;
-      findings.push({
+      findings.push(failOrReview({ basis: "measured", confirmed: { noDoubt: control.doubts.length === 0 } }, (certain) => ({
         sc: SC.nonTextContrast,
-        severity: certain ? "fail" : "review",
         selector: control.selector,
         message: certain
           ? `${measured}${tr("欄は空です。同じ行にも、そのすぐ上と下にも、3:1 以上の差がある表示がありません。ラベルにあたるものが見えず、境界だけが欄の位置を示しているので、枠線や背景の色を濃くしてください。", " The field is empty, and nothing in the same row or just above or below it differs by 3:1 or more. No label is visible there and the boundary alone shows where the field is, so darken the border or the background.")}`
           : `${measured}${control.doubts.map(boundaryDoubt).join("")}${tr("境界のほかに欄を見分ける手がかりがなければ、枠線や背景の色を濃くしてください。", " If nothing but the boundary identifies the field, darken the border or the background.")}`,
         details: { ratio: Number(control.ratio.toFixed(2)), boundary: control.boundary, background: control.background, ...(certain ? {} : { doubts: control.doubts }) },
-      });
+      })));
     }
     checked.push("1.4.11");
     // アイコンや図のコントラストは、画面を見て判断する必要がある。
@@ -284,12 +283,11 @@ export async function checkInteraction(options: InteractionOptions): Promise<Che
         ...(flash.wholeViewport ? { wholeViewport: true } : {}),
         ...(flash.mixedChanges ? { mixedChanges: true } : {}),
       };
-      findings.push({
+      findings.push(failOrReview({ basis: "measured", confirmed: { overThreshold: flash.verdict === "fail" } }, (proven) => ({
         sc: SC.threeFlashes,
-        severity: flash.verdict === "fail" ? "fail" : "review",
         selector: flash.selector,
         message:
-          flash.verdict === "fail"
+          proven
             ? tr(
                 `1 秒に ${flash.flashesPerSecond} 回の明滅が、${flash.areaPx} 平方ピクセルの範囲で起きています。1 秒に 3 回を超え、面積も閾値 (${SAFE_AREA_PX} 平方ピクセル) を大きく超えています。回数を 3 回以下にするか、範囲を小さくしてください。`,
                 `An area of ${flash.areaPx} square pixels flashes ${flash.flashesPerSecond} times a second. That is more than three times a second, over an area well above the threshold (${SAFE_AREA_PX} square pixels). Reduce it to three flashes or fewer, or make the area smaller.`,
@@ -322,7 +320,7 @@ export async function checkInteraction(options: InteractionOptions): Promise<Che
                   `Color or opacity changes repeatedly every ${Math.round(flash.cycleMs)} ms, but it could not be measured (${flash.reason}). Check that it does not flash more than three times a second.`,
                 ),
         details: measured,
-      });
+      })));
     }
     // 測る数の上限で測らなかった明滅は、閃光にあたるかが分からないので、要確認にする。
     const skippedFlashes = measuredFlashes?.skipped ?? [];
@@ -357,10 +355,8 @@ export async function checkInteraction(options: InteractionOptions): Promise<Che
       );
     }
     if (sampledFlash && sampledFlash.verdict !== "below") {
-      const failed = sampledFlash.verdict === "fail";
-      findings.push({
+      findings.push(failOrReview({ basis: "measured", confirmed: { overThreshold: sampledFlash.verdict === "fail" } }, (failed) => ({
         sc: SC.threeFlashes,
-        severity: failed ? "fail" : "review",
         selector: sampledFlash.selector ?? "html",
         message: failed
           ? tr(
@@ -372,7 +368,7 @@ export async function checkInteraction(options: InteractionOptions): Promise<Che
               `The frames drawn on screen show an area of ${sampledFlash.areaPx} square pixels flashing ${sampledFlash.flashesPerSecond} times within one second. This is near the threshold, so check the area and the difference in brightness.`,
             ),
         details: { method: "frames", flashesPerSecond: sampledFlash.flashesPerSecond, areaPx: sampledFlash.areaPx, safeAreaPx: SAFE_AREA_PX, luminanceSwing: sampledFlash.luminanceSwing, saturatedRed: sampledFlash.saturatedRed, region: sampledFlash.region, frames: sampledFlash.frames },
-      });
+      })));
     }
     if (sampledFlash === null) {
       notes.push(tr("画面に描かれたコマを受け取れなかったため、スクリプトによる明滅は測っていません。", "The frames drawn on screen could not be received, so flashing made by scripts was not measured."));
@@ -1578,9 +1574,8 @@ async function probeHover(page: Page): Promise<{ findings: Finding[]; found: num
       const gapPx = Math.round(gap);
       const reason = jumpHeld ? (gapPx >= 1 ? "gap" : "jump-only") : unsure;
       const sel = probe.content.selector;
-      findings.push({
+      findings.push(failOrReview({ basis: "operated", confirmed: { triedPaths: tried, noOtherReason: reason === null } }, () => ({
         sc: SC.hoverContent,
-        severity: reason === null ? "fail" : "review",
         selector: probe.trigger.selector,
         message:
           reason === null
@@ -1605,7 +1600,7 @@ async function probeHover(page: Page): Promise<{ findings: Finding[]; found: num
                     `Content shown on hover (${sel}) disappeared when the pointer moved toward it. It did not appear again when the pointer returned to the control, so no other path was tried. Check that the content stays visible while the pointer moves onto it.`,
                   ),
         details: { content: sel, text: probe.content.text, ...(reason === null ? {} : { reason }), ...(reason === "gap" ? { gapPx } : {}) },
-      });
+      })));
       continue;
     }
     // ポインタを内容の上に置いたまま待っても、表示が続くか。時間がたつと消える内容は、ポインタを外すまで残る、という条件に合わない。
@@ -1623,22 +1618,22 @@ async function probeHover(page: Page): Promise<{ findings: Finding[]; found: num
       }
       await page.mouse.move(again.x, again.y);
       await page.waitForTimeout(250);
-      if (!(await stillVisible(probe.content.selector))) {
+      const shownAgain = await stillVisible(probe.content.selector);
+      if (!shownAgain) {
         // 1 回限りの通知かもしれず、不適合にはしない。ただし、載せても消えないことと消せることは
         // 確かめられていないので、確かめたことにしないための数に入れる。
         vanished++;
         continue;
       }
-      findings.push({
+      findings.push(failure({ basis: "operated", confirmed: { vanishedAfterMs: vanishedAfter, shownAgainOnHover: shownAgain } }, {
         sc: SC.hoverContent,
-        severity: "fail",
         selector: probe.trigger.selector,
         message: tr(
           `ホバーで現れる内容 (${probe.content.selector}) が、ポインタを載せたままでも約 ${(vanishedAfter / 1000).toFixed(1)} 秒で消えます。ポインタを外すか、利用者が閉じるまで、表示が続くようにしてください。`,
           `Content shown on hover (${probe.content.selector}) disappears after about ${(vanishedAfter / 1000).toFixed(1)} seconds while the pointer is still over it. Keep it visible until the pointer leaves or the user dismisses it.`,
         ),
         details: { content: probe.content.selector, text: probe.content.text, vanishedAfterMs: vanishedAfter },
-      });
+      }));
       continue;
     }
     // Esc キーで、ポインタを動かさずに消せるか。来た経路を逆にたどって部品へ戻してから試す。
@@ -1960,26 +1955,24 @@ export function newWindowFindings(openedOnLoad: { url: string }[], links: (Eleme
     const opened = openedOnLoad.map((w) => w.url);
     // ページを読み込んですぐに新しいウィンドウを開くことは、3.2.1 と 3.2.5 の失敗例 F52 にあたる。
     // 利用者が求めていないウィンドウを開くことは、3.2.5 の失敗例 F22 にもあたる。
-    findings.push({
+    findings.push(failure({ basis: "operated", confirmed: { openedWithoutAction: opened } }, {
       sc: SC.onFocus,
-      severity: "fail",
       selector: "html",
       message: tr(
         `ページを読み込んですぐに、新しいウィンドウが ${opened.length} 個開きました (${opened.slice(0, 3).join("、")})。読み込んだだけで状況を変えず、利用者の操作を待ってください。`,
         `As soon as the page loaded, ${opened.length} new window(s) opened (${opened.slice(0, 3).join(", ")}). Do not change the context on load; wait for the user to act.`,
       ),
       details: { opened },
-    });
-    findings.push({
+    }));
+    findings.push(failure({ basis: "operated", confirmed: { openedWithoutAction: opened } }, {
       sc: SC.changeOnRequest,
-      severity: "fail",
       selector: "html",
       message: tr(
         `ページを読み込んだだけで、利用者の操作なしに新しいウィンドウが ${opened.length} 個開きました (${opened.slice(0, 3).join("、")})。ウィンドウは、利用者が求めたときだけ開いてください。`,
         `Loading the page opened ${opened.length} new window(s) without any user action (${opened.slice(0, 3).join(", ")}). Open new windows only when the user asks for them.`,
       ),
       details: { opened },
-    });
+    }));
     findings.push({
       sc: SC.interruptions,
       severity: "review",
@@ -2582,16 +2575,15 @@ async function probeInputs(page: Page, hold: NavigationHold, popupCount: () => n
 
 /** 入力欄にフォーカスを移しただけで状況が変わったことの指摘。move は、始まった移動を書いた文。null なら、新しいウィンドウが開いた。 */
 function movedOnFieldFocus(info: ElementInfo, move: string | null): Finding {
-  return {
+  return failure({ basis: "operated", confirmed: { changeInFocusHandler: move ?? "new window" } }, {
     sc: SC.onFocus,
-    severity: "fail",
     selector: info.selector,
     message: tr(
       `入力欄にフォーカスを移しただけで、${move ?? "新しいウィンドウが開きました"}。フォーカスだけでは状況を変えず、利用者の操作を待ってください。`,
       `Merely moving focus to the field ${move ?? "opened a new window"}. Focus alone must not change the context; wait for the user to act.`,
     ),
     details: { text: info.text, trigger: "focus" },
-  };
+  });
 }
 
 /**

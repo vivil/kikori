@@ -14,6 +14,7 @@ import {
   watchingUrlChanges,
   withDeadline,
 } from "../page.js";
+import { lowerToReview } from "../../findings.js";
 import { urlKey } from "../siteScope.js";
 import { checkAxe } from "./axe.js";
 import { checkKeyboardFocus } from "./focus.js";
@@ -99,13 +100,7 @@ export function lowerChanged(results: CheckResult[]): CheckResult[] {
     if (!result.urlChanged) return result;
     const findings = result.findings.map(
       (finding): Finding =>
-        finding.severity === "fail"
-          ? {
-              ...finding,
-              severity: "review",
-              details: { ...finding.details, loweredBecauseUrlChanged: true },
-            }
-          : finding,
+        finding.severity === "fail" ? lowerToReview(finding, { loweredBecauseUrlChanged: true }) : finding,
     );
     return {
       ...result,

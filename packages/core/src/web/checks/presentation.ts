@@ -12,6 +12,7 @@ import { watchStreams } from "../streams.js";
 import { probeSensory, sensoryCutNote, sensoryFindings } from "../sensory.js";
 import { probeWriting, writingCriteria } from "../writing.js";
 import { changedRegions, decodePng, type Bitmap, type Region } from "../pixels.js";
+import { failOrReview, failure } from "../../findings.js";
 import { SC, summarize, type CheckResult, type Finding } from "../../types.js";
 import type { ElementInfo } from "../helpers.js";
 import { findConsequentialActions, type ConsequentialAction } from "../consequential.js";
@@ -139,10 +140,8 @@ function audioControlFindings(autoplay: AutoplayMedia[], probed: MediaInfo[]): F
     else if (media.seconds <= 3) doubts.push(tr(`メディアの長さは ${media.seconds.toFixed(1)} 秒ですが、スクリプトが繰り返し再生するかもしれません。`, `The media lasts ${media.seconds.toFixed(1)} seconds, but a script may play it again.`));
     if (media.pageHasButtons) doubts.push(tr("ページにリンクや操作部品があり、その中に音を止める手段があるかもしれません。", "The page has links or controls, and one of them may be a way to stop the sound."));
     if (media.pageHasScripts) doubts.push(tr("ページにスクリプトがあり、音を 3 秒以内に止めたり、止める手段を用意したりしているかもしれません。", "The page has scripts, which may stop the sound within 3 seconds or provide a way to stop it."));
-    const certain = doubts.length === 0;
-    findings.push({
+    findings.push(failOrReview({ basis: "read", confirmed: { noDoubt: doubts.length === 0 } }, (certain) => ({
       sc: SC.audioControl,
-      severity: certain ? "fail" : "review",
       selector: media.selector,
       message: certain
         ? tr(
@@ -154,7 +153,7 @@ function audioControlFindings(autoplay: AutoplayMedia[], probed: MediaInfo[]): F
             `Media with sound plays automatically and has no controls attribute. ${doubts.join(" ")} If it sounds for more than 3 seconds with no way to stop it or change its volume, this fails.`,
           ),
       details: { seconds: media.seconds !== null && Number.isFinite(media.seconds) ? Math.round(media.seconds) : null, pageHasButtons: media.pageHasButtons, pageHasScripts: media.pageHasScripts },
-    });
+    })));
   }
   return findings;
 }
@@ -417,13 +416,12 @@ export async function checkPresentation(options: PresentationOptions): Promise<C
     const smallFails = report.smallTargets.filter((target) => !target.doubt);
     const smallReviews = report.smallTargets.filter((target) => target.doubt);
     for (const target of smallFails.slice(0, MAX_REPORTED)) {
-      findings.push({
+      findings.push(failure({ basis: "measured", confirmed: { size: [target.width, target.height], noException: !target.doubt } }, {
         sc: SC.targetSize,
-        severity: "fail",
         selector: target.selector,
         message: tr(`押せる範囲が ${target.width} × ${target.height}px で、${MIN_TARGET} × ${MIN_TARGET}px に届きません。padding や min-height で広げてください。`, `The target is ${target.width} × ${target.height}px, smaller than ${MIN_TARGET} × ${MIN_TARGET}px. Enlarge it with padding or min-height.`),
         details: { width: target.width, height: target.height, text: target.text },
-      });
+      }));
     }
     for (const target of smallReviews.slice(0, MAX_REPORTED)) findings.push(targetException(SC.targetSize, target, MIN_TARGET));
     notes.push(...cutTargets(tr(`${MIN_TARGET}px に届かないターゲット`, `targets below ${MIN_TARGET}px`), smallFails.length, smallReviews.length));
@@ -431,16 +429,15 @@ export async function checkPresentation(options: PresentationOptions): Promise<C
     const crowdedFails = report.crowdedTargets.filter((target) => !target.doubt);
     const crowdedReviews = report.crowdedTargets.filter((target) => target.doubt);
     for (const target of crowdedFails.slice(0, MAX_REPORTED)) {
-      findings.push({
+      findings.push(failure({ basis: "measured", confirmed: { size: [target.width, target.height], noException: !target.doubt } }, {
         sc: SC.targetSizeMinimum,
-        severity: "fail",
         selector: target.selector,
         message: tr(
           `押せる範囲が ${target.width} × ${target.height}px で、24 × 24px に届きません。隣の操作部品との間隔も足りないため、押し間違えやすくなっています。大きさか間隔を広げてください。`,
           `The target is ${target.width} × ${target.height}px, smaller than 24 × 24px, and it is too close to a neighbouring control for the spacing exception to apply. Enlarge it or add spacing.`,
         ),
         details: { width: target.width, height: target.height, text: target.text },
-      });
+      }));
     }
     for (const target of crowdedReviews.slice(0, MAX_REPORTED)) findings.push(targetException(SC.targetSizeMinimum, target, 24));
     notes.push(...cutTargets(tr("24px に届かず間隔も足りないターゲット", "targets below 24px without enough spacing"), crowdedFails.length, crowdedReviews.length));

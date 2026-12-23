@@ -2,6 +2,7 @@ import type { Page } from "playwright";
 import { tr } from "../../i18n.js";
 import { snap } from "../record.js";
 import { assertSupported, withPage } from "../page.js";
+import { failOrReview, failure } from "../../findings.js";
 import { SC, summarize, type CheckResult, type Finding } from "../../types.js";
 import type { ElementInfo } from "../helpers.js";
 
@@ -229,13 +230,12 @@ export async function checkReflow(options: ReflowOptions): Promise<CheckResult> 
           details: { ...details, doubt: "shell" },
         } satisfies Finding;
       }
-      return {
+      return failure({ basis: "measured", confirmed: { overflowPx: el.overflowPx, substantive: el.substantive, pageScrolls } }, {
         sc: SC.reflow,
-        severity: "fail",
         selector: el.selector,
         message: tr(`${at}${side.ja}に ${el.overflowPx}px はみ出し、ページに${way.ja}スクロールが発生しています。`, `Overflows the ${side.en} edge by ${el.overflowPx}px ${at} and makes the page scroll ${way.en}.`),
         details,
-      } satisfies Finding;
+      }) satisfies Finding;
     });
     const overflowFails = classified.filter((f) => f.severity === "fail");
     const overflowReviews = classified.filter((f) => f.severity === "review");
@@ -398,13 +398,11 @@ export async function checkReflow(options: ReflowOptions): Promise<CheckResult> 
       const sample = shrinking.slice(0, 5);
       const infos = await page.evaluate((indexes) => indexes.map((i) => window.__kikori.describe(window.__kikori.textElement(i)!)), sample.map((each) => each.index));
       const unscaled = shrinking.filter((each) => each.ratio <= RESIZE_FAIL).length;
-      const fail = unscaled >= 3 && unscaled * 2 >= measured;
       const shown = (ratio: number): string => `${Math.round(ratio * 100)}%`;
-      findings.push({
+      findings.push(failOrReview({ basis: "measured", confirmed: { enoughElements: unscaled >= 3, mostOfTheText: unscaled * 2 >= measured } }, (proven) => ({
         sc: SC.resizeText,
-        severity: fail ? "fail" : "review",
         selector: infos[0]!.selector,
-        message: fail
+        message: proven
           ? tr(
               `測った ${measured} 個の要素のうち ${unscaled} 個で、200% に拡大しても文字が大きくなりません (最も小さいもので ${shown(worst)})。文字の大きさを画面の幅 (vw など) だけで決めていると、拡大しても大きくなりません (WCAG の失敗例 F94)。rem などを使い、拡大に合わせて大きくなるようにしてください。`,
               `In ${unscaled} of the ${measured} elements measured, text does not grow when the page is zoomed to 200% (the smallest grows to ${shown(worst)}). Text sized only by the viewport width (vw and similar) does not grow with zoom (WCAG failure F94). Use rem or similar so the text grows with zoom.`,
@@ -414,7 +412,7 @@ export async function checkReflow(options: ReflowOptions): Promise<CheckResult> 
               `In ${shrinking.length} elements, text does not grow to twice its size when the page is zoomed to 200% (the smallest grows to ${shown(worst)}). Text sized partly by the viewport width (vw and similar) grows less with zoom. Check that the text can be read at 200%.`,
             ),
         details: { count: shrinking.length, smallestGrowth: Number(worst.toFixed(2)), elements: infos.map((info, i) => ({ selector: info.selector, text: info.text, growth: Number(sample[i]!.ratio.toFixed(2)) })) },
-      });
+      })));
     }
 
     if (clippedWhenZoomed.length > MAX_REPORTED) {

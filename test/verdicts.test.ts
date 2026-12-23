@@ -7,6 +7,7 @@ import { checkAxe, readAxeResults } from "../packages/core/src/web/checks/axe.js
 import { checkInteraction } from "../packages/core/src/web/checks/interaction.js";
 import { configure, getSettings } from "../src/config.js";
 import { startFixtureServer } from "./helpers/fixture-server.js";
+import { failure } from "../packages/core/src/findings.js";
 
 // ポップアップやページの移動は、http で配信したページで試す。file: のページとは、要求の流れ方が違うため。
 const fixtures = new URL("../../test/fixtures/", import.meta.url);
@@ -166,7 +167,7 @@ test("判断で満たすとされても、下位の不適合が上位に載る�
     url: "https://example.com/",
     viewport: { width: 1280, height: 720 },
     summary: { fail: 1, review: 0 },
-    findings: [{ sc: criterion("2.1.1"), severity: "fail" as const, selector: "#x", message: "keyboard" }],
+    findings: [failure({ basis: "read", confirmed: { given: true } }, { sc: criterion("2.1.1"), selector: "#x", message: "keyboard" })],
     checked: ["2.1.1"],
   };
   const summary = summarizeCriteria([failing], "AAA", [{ id: "2.1.3", verdict: "pass", reason: "looks fine" }]);

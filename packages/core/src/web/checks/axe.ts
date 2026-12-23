@@ -4,6 +4,7 @@ import { createRequire } from "node:module";
 import type { Page } from "playwright";
 import { withPage } from "../page.js";
 import { findCriterion, inVersion, withinLevel, type Level, type SuccessCriterion, type WcagVersion } from "../../criteria.js";
+import { failure } from "../../findings.js";
 import { summarize, type CheckResult, type Finding } from "../../types.js";
 import { isExperimental } from "../settings.js";
 import { publishUrls } from "../redact.js";
@@ -263,9 +264,8 @@ export function readAxeResults(results: AxeResults, level: Level, version: WcagV
     }
     for (const node of rule.nodes.slice(0, MAX_NODES_PER_RULE)) {
       for (const sc of criteria) {
-        findings.push({
+        const facts = {
           sc,
-          severity: also.includes(sc) ? "review" : severity,
           selector: node.target.map((t) => (Array.isArray(t) ? t.join(" >>> ") : String(t))).join(" > "),
           message: also.includes(sc)
             ? ALSO_REVIEW[rule.id]![sc.id]!()
@@ -287,7 +287,12 @@ export function readAxeResults(results: AxeResults, level: Level, version: WcagV
             html: node.html.slice(0, 200),
             ...(node.failureSummary ? { summary: node.failureSummary } : {}),
           },
-        });
+        };
+        findings.push(
+          also.includes(sc) || severity === "review"
+            ? { ...facts, severity: "review" }
+            : failure({ basis: "axe", confirmed: { rule: rule.id, violation: verdict === "fail", settled: !experimental, noException: !reviewOnly } }, facts),
+        );
       }
     }
   };

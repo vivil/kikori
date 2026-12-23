@@ -1,6 +1,7 @@
 import type { Page } from "playwright";
 import { tr } from "../i18n.js";
 import { criterion } from "../criteria.js";
+import { failure } from "../findings.js";
 import type { Finding } from "../types.js";
 import type { ElementInfo } from "./helpers.js";
 import { collectListeners } from "./listeners.js";
@@ -145,16 +146,15 @@ function unsure(info: ElementInfo, events: string[], doubt: "touch-only" | "not-
 function finding(info: ElementInfo, events: string[], elsewhere: string | null): Finding {
   return (
     elsewhere === null
-      ? {
+      ? failure({ basis: "read", confirmed: { handlers: events, noOtherHandler: elsewhere === null } }, {
           sc: criterion("2.1.1"),
-          severity: "fail" as const,
           selector: info.selector,
           message: tr(
             `この部品はキーボードでフォーカスできますが、付いている処理は ${events.join("、")} だけです。Enter キーやスペースキーを押しても、この処理は動きません。部品にも、その外側にも、click やキー操作の処理がありません。click の処理に置き換えるか、キー操作の処理を足してください (WCAG の失敗例 F54)。`,
             `This control can be focused with the keyboard, but its only handlers are ${events.join(", ")}. Pressing Enter or Space does not run them. Neither the control nor anything around it has a click or key handler. Use a click handler instead, or add key handling (WCAG failure F54).`,
           ),
           details: { text: info.text, tag: info.tag, technique: "F54", events },
-        }
+        })
       : {
           sc: criterion("2.1.1"),
           severity: "review" as const,

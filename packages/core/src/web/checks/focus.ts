@@ -3,6 +3,7 @@ import { saveImage } from "../record.js";
 import type { Page } from "playwright";
 import { assertSupported, closeWebSockets, documentReplaced, holdNavigations, isNavigationError, openedWindows, waitForDelayedWork, withPage } from "../page.js";
 import { changedOutsideMotion, decodePng, measureChange, type Bitmap, type ChangeMeasure } from "../pixels.js";
+import { failOrReview, failure } from "../../findings.js";
 import { SC, summarize, type CheckResult, type Finding, type Unexamined } from "../../types.js";
 import type { ElementInfo } from "../helpers.js";
 import { collectListeners, collectListenerTypes } from "../listeners.js";
@@ -428,7 +429,7 @@ export async function checkKeyboardFocus(options: FocusOptions): Promise<CheckRe
               const verdict = await page.evaluate(confirmDroppedFocus, DROP_CONFIRM_MS).catch(() => "unclear" as const);
               if (verdict === "repeated") {
                 dropped.set(lost.index, lost.selector);
-                if (dropped.size <= MAX_REPORTED) findings.push(...droppedFocusFindings(lost));
+                if (dropped.size <= MAX_REPORTED) findings.push(...droppedFocusFindings(lost, verdict === "repeated"));
               } else {
                 notRepeated.set(lost.index, lost.selector);
               }
@@ -717,16 +718,15 @@ export async function checkKeyboardFocus(options: FocusOptions): Promise<CheckRe
               });
               continue;
             }
-            findings.push({
+            findings.push(failure({ basis: "operated", confirmed: { hiddenBy: hidden.by, noDoubt: !hidden.doubt } }, {
               sc: SC.focusNotObscured,
-              severity: "fail",
               selector: hidden.selector,
               message: tr(
                 `Shift+Tab で戻ってこの要素にフォーカスしたとき、要素の全体が別の要素 (${hidden.by}) に隠れています。固定ヘッダーなどの裏に入らないよう、scroll-padding-top などで調整してください。`,
                 `When focus moves back to this element with Shift+Tab, the element is entirely hidden behind another element (${hidden.by}). Adjust with scroll-padding-top or similar so it does not go under a fixed header.`,
               ),
               details: { text: hidden.text, obscuredBy: hidden.by, direction: "backward" },
-            });
+            }));
           }
           for (const kind of ["fail", "review"] as const) {
             if (counts[kind] > MAX_REPORTED) notes.push(cutNote("2.4.11", ["Shift+Tab で戻ったときに全体が隠れる要素", "elements hidden entirely when focus moves back with Shift+Tab"], counts[kind], kind));
@@ -858,13 +858,12 @@ export async function checkKeyboardFocus(options: FocusOptions): Promise<CheckRe
           });
           continue;
         }
-        findings.push({
+        findings.push(failure({ basis: "read", confirmed: { role: info.role, noDoubt: !info.doubt } }, {
           sc: SC.keyboard,
-          severity: "fail",
           selector: info.selector,
           message: tr(`role="${info.role}" が付いていますが、Tab キーでフォーカスできません。ネイティブの要素に置き換えるか、tabindex="0" とキー操作を追加してください。`, `Has role="${info.role}" but cannot be focused with the Tab key. Use a native element, or add tabindex="0" and key handling.`),
           details: { text: info.text },
-        });
+        }));
       }
       if (report.clickOnly.length > MAX_REPORTED) notes.push(cutNote("2.1.1", ["クリックの処理があるのにキーボードでフォーカスできない要素", "elements with a click handler that the keyboard cannot focus"], report.clickOnly.length));
       for (const info of report.clickOnly.slice(0, MAX_REPORTED)) {
@@ -934,40 +933,37 @@ export async function checkKeyboardFocus(options: FocusOptions): Promise<CheckRe
   });
 }
 
-/** フォーカスを受けた直後に外した要素について、2.1.1、2.4.7、3.2.1 の不適合を作る (WCAG の失敗例 F55)。 */
-function droppedFocusFindings(lost: ElementInfo): Finding[] {
+/** フォーカスを受けた直後に外した要素について、2.1.1、2.4.7、3.2.1 の不適合を作る (WCAG の失敗例 F55)。repeated は、もう一度フォーカスを当てても、また外れたか。 */
+function droppedFocusFindings(lost: ElementInfo, repeated: boolean): Finding[] {
   const details = { text: lost.text, technique: "F55" };
   return [
-    {
+    failure({ basis: "operated", confirmed: { repeated } }, {
       sc: SC.keyboard,
-      severity: "fail",
       selector: lost.selector,
       message: tr(
         "Tab キーでフォーカスが来た直後に、フォーカスが外れます (onfocus で blur() を呼ぶなど)。キーボードではこの要素を操作できません。フォーカスを外す処理を取り除いてください。",
         "Focus leaves this element as soon as Tab moves it there, for example because blur() is called on focus. It cannot be operated from the keyboard. Remove the code that takes focus away.",
       ),
       details,
-    },
-    {
+    }),
+    failure({ basis: "operated", confirmed: { repeated } }, {
       sc: SC.focusVisible,
-      severity: "fail",
       selector: lost.selector,
       message: tr(
         "フォーカスがすぐに外れるため、この要素にフォーカス表示が現れません。",
         "Focus leaves this element at once, so no focus indicator can appear on it.",
       ),
       details,
-    },
-    {
+    }),
+    failure({ basis: "operated", confirmed: { repeated } }, {
       sc: SC.onFocus,
-      severity: "fail",
       selector: lost.selector,
       message: tr(
         "この要素はフォーカスを受け取っただけで、フォーカスを手放します。利用者が Tab キーのほかに何も操作していないのに、フォーカスの位置が変わります。フォーカスを外す処理を取り除いてください。",
         "Merely receiving focus makes this element give focus up, so the focus position changes with no user action beyond Tab. Remove the code that takes focus away.",
       ),
       details,
-    },
+    }),
   ];
 }
 
@@ -1192,16 +1188,15 @@ async function trapFinding(page: Page, selector: string, loop: number[], selecto
       details: closedShadow ? { ...details, doubt: "closed-shadow-root" } : details,
     };
   }
-  return {
+  return failure({ basis: "operated", confirmed: { triedWaysOut: probe.tried, noOtherWay: doubts.length === 0 } }, {
     sc: SC.noKeyboardTrap,
-    severity: "fail",
     selector,
     message: `${subject}${tr(
       `${tried} を試しても、フォーカスは外へ出ませんでした。ページにはキー入力やクリックを受け取る処理がなく、${single ? "この要素" : "これらの要素"}はキーで変わる値も持ちません。このため、ほかのキーで抜ける方法もありません。フォーカスを引き戻す処理を取り除いてください。時間がたつと引き戻しが止まるかどうかは、確かめていません。`,
       ` Trying ${tried} did not move focus out. The page has no handler that receives key presses or clicks, and ${single ? "this element holds" : "these elements hold"} no value that a key changes, so no other key can free focus either. Remove the code that pulls focus back. Whether the pulling back stops by itself after a while was not checked.`,
     )}`,
     details,
-  };
+  });
 }
 
 /**
@@ -1279,16 +1274,15 @@ function popupFinding(url: string, type: string | null, target: ElementInfo | nu
   const trigger = type === "focus" || type === "focusin" ? "focus" : type === "blur" || type === "focusout" ? "blur" : "unknown";
   const where = url || tr("URL 不明", "unknown URL");
   if (trigger === "focus" && target) {
-    return {
+    return failure({ basis: "operated", confirmed: { openedInHandler: trigger === "focus", target: target.selector } }, {
       sc: SC.onFocus,
-      severity: "fail",
       selector: target.selector,
       message: tr(
         `この要素にフォーカスを移しただけで、新しいウィンドウ (${where}) が開きました。フォーカスだけでは状況を変えず、利用者の操作を待ってください。`,
         `Merely moving focus to this element opened a new window (${where}). Focus alone must not change the context; wait for the user to act.`,
       ),
       details: { text: target.text, tabCount: step, trigger, movedTo: url },
-    };
+    });
   }
   if (trigger === "blur" && target) {
     return {
@@ -1759,11 +1753,10 @@ function focusJumpFinding(jump: FocusJump, step: number, titleBefore: string, ti
     : jump.intoDialog
       ? tr(`移った先は、フォーカスを受ける前には開いていなかったダイアログの中です。`, `Focus went into a dialog that was not open before.`)
       : "";
-  return {
+  return failOrReview({ basis: "operated", confirmed: { movedByFocus: fail } }, (proven) => ({
     sc: SC.onFocus,
-    severity: fail ? "fail" : "review",
     selector: jump.from.selector,
-    message: fail
+    message: proven
       ? tr(
           `Tab キーで ${jump.from.selector} にフォーカスを移しただけで、フォーカスが ${jump.to.selector} へ移されました。${why}${titleJa}フォーカスだけでは状況を変えず、利用者の操作を待ってください。`,
           `Merely moving focus to ${jump.from.selector} with Tab moved focus on to ${jump.to.selector}. ${why}${titleEn} Focus alone must not change the context; wait for the user to act.`,
@@ -1773,7 +1766,7 @@ function focusJumpFinding(jump: FocusJump, step: number, titleBefore: string, ti
           `Moving focus to ${jump.from.selector} with Tab moved focus on to ${jump.to.selector}.${jump.replacement === "similar" ? ` ${why}` : ""}${titleEn} If the content of the page was replaced or the user was taken somewhere else, that is a change of context. Check that moving focus alone does not change the context.`,
         ),
     details: { tabCount: step, trigger: "focus-jump", from: jump.from.selector, to: jump.to.selector, removed: jump.removed, intoDialog: jump.intoDialog, ...(jump.replacement === "similar" ? { doubt: "replaced-by-similar" } : {}), ...(titleAfter !== titleBefore ? { titleBefore, titleAfter } : {}) },
-  };
+  }));
 }
 
 /** フォーカスが外れたあと、戻ってこないかを待つ時間と、当て直したあとに外れるかを待つ時間 */
@@ -2076,7 +2069,8 @@ async function inspectIndicator(page: Page, state: Extract<FocusState, { kind: "
   if (!state.clip) {
     // 要素は画面の外にあるか大きさを持たないが、フォーカスで画面のほかの場所が変わることはある (兄弟の要素に付けた表示など)。
     // 画面全体をフォーカスの有無で撮り比べ、何か変われば要確認にする。何も変わらないときだけ、不適合にする。
-    if (await changedElsewhere(page, state, ambientMotion, wideCache)) {
+    const elsewhere = await changedElsewhere(page, state, ambientMotion, wideCache);
+    if (elsewhere) {
       findings.push({
         sc: SC.focusVisible,
         severity: "review",
@@ -2089,13 +2083,12 @@ async function inspectIndicator(page: Page, state: Extract<FocusState, { kind: "
       });
       return findings;
     }
-    findings.push({
+    findings.push(failure({ basis: "measured", confirmed: { nothingChangedOnWholeScreen: !elsewhere } }, {
       sc: SC.focusVisible,
-      severity: "fail",
       selector: info.selector,
       message: tr("フォーカスを受け取りますが、要素が画面の外にあるか大きさを持たず、フォーカスの有無で画面のどこも変わらないため、どこにフォーカスがあるのか見えません。", "Receives focus, but it is off-screen or has no size, and nothing on the screen changes on focus, so the focus location cannot be seen."),
       details: { text: info.text },
-    });
+    }));
     return findings;
   }
 
@@ -2199,7 +2192,8 @@ async function inspectIndicator(page: Page, state: Extract<FocusState, { kind: "
     // 要素の周りだけを撮った 2 枚では、離れた場所に出る表示を写せない。outline-offset で離して描いた枠や、
     // :focus-within で外側の要素に付けた表示がこれにあたる。不適合にする前に、画面全体を撮り比べる。
     // 画面のほかの場所が変わっていれば、それがフォーカス表示かもしれないので、要確認にする。
-    if (!state.editable && (await changedElsewhere(page, state, ambientMotion, wideCache))) {
+    const elsewhere = !state.editable && (await changedElsewhere(page, state, ambientMotion, wideCache));
+    if (elsewhere) {
       findings.push({
         sc: SC.focusVisible,
         severity: "review",
@@ -2221,13 +2215,12 @@ async function inspectIndicator(page: Page, state: Extract<FocusState, { kind: "
             message: tr("フォーカスしても、キャレット以外に見た目の変化がありません。キャレットだけで十分に見分けられるか確認してください。", "Nothing changes on focus other than the caret. Check that the caret alone is enough to tell where focus is."),
             details: { text: info.text, outline: state.outline },
           }
-        : {
+        : failure({ basis: "measured", confirmed: { nothingChangedOnWholeScreen: !elsewhere, notACaret: !state.editable } }, {
             sc: SC.focusVisible,
-            severity: "fail",
             selector: info.selector,
             message: tr("フォーカスしても見た目が変わりません。outline などでフォーカス表示を付けてください。", "Nothing changes visually on focus. Add a focus indicator, for example with outline."),
             details: { text: info.text, outline: state.outline },
-          },
+          }),
     );
   }
 
@@ -2236,13 +2229,12 @@ async function inspectIndicator(page: Page, state: Extract<FocusState, { kind: "
     // 重なっている要素が下を塗りつぶしていて、フォーカスの有無で画面が変わらないときだけ、不適合にする。
     const seenThrough = indicatorShown && !moving;
     if (state.obscuredSolid && !seenThrough) {
-      findings.push({
+      findings.push(failure({ basis: "measured", confirmed: { coverIsSolid: state.obscuredSolid, notSeenThrough: !seenThrough } }, {
         sc: SC.focusNotObscured,
-        severity: "fail",
         selector: info.selector,
         message: tr(`フォーカス中の要素が、別の要素 (${state.obscuredBy ?? "不明"}) に全体が隠れています。固定ヘッダーなどの裏に入らないよう、scroll-padding などで調整してください。`, `The focused element is entirely hidden behind another element (${state.obscuredBy ?? "unknown"}). Adjust with scroll-padding or similar so it does not go under a fixed header.`),
         details: { text: info.text, obscuredBy: state.obscuredBy },
-      });
+      }));
     } else {
       findings.push({
         sc: SC.focusNotObscured,
@@ -2279,16 +2271,15 @@ async function inspectIndicator(page: Page, state: Extract<FocusState, { kind: "
   } else if (state.obscured === "partial") {
     // 一部が隠れているだけなら 2.4.11 (AA) は満たす。どこも隠れないことを求めるのは 2.4.12 (AAA)。
     // 半透明の背景で暗くする重なりも、隠れにあたる (Understanding 2.4.12)。
-    findings.push({
+    findings.push(failure({ basis: "measured", confirmed: { coverPaints: state.obscuredPaints } }, {
       sc: SC.focusNotObscuredEnhanced,
-      severity: "fail",
       selector: info.selector,
       message: tr(
         `フォーカス中の要素の一部が、別の要素 (${state.obscuredBy ?? "不明"}) に隠れています。固定ヘッダーなどの裏に入らないよう、scroll-padding などで調整してください。`,
         `Part of the focused element is hidden behind another element (${state.obscuredBy ?? "unknown"}). Adjust with scroll-padding or similar so it does not go under a fixed header.`,
       ),
       details: { text: info.text, obscuredBy: state.obscuredBy },
-    });
+    }));
   }
 
   // 2.4.7 は、フォーカス表示の濃さや大きさを定めていない。見た目が変わっていれば、淡くても不適合にはしない。
@@ -2365,9 +2356,8 @@ async function inspectIndicator(page: Page, state: Extract<FocusState, { kind: "
           `フォーカスの有無で 3:1 以上変わる部分は約 ${Math.round(area)} 平方ピクセルで、太さ 2px の外周に相当する ${Math.round(required)} 平方ピクセルに届きません (変化は最大で ${max}:1)。`,
           `The part that changes by at least 3:1 between the focused and unfocused states covers about ${Math.round(area)} CSS px², less than the ${Math.round(required)} CSS px² of a 2px thick perimeter (the largest change is ${max}:1).`,
         );
-        findings.push({
+        findings.push(failOrReview({ basis: "measured", confirmed: { indicatorArea: area, noDoubt: doubt === null } }, () => ({
           sc: SC.focusAppearance,
-          severity: doubt ? "review" : "fail",
           selector: info.selector,
           message: doubt
             ? `${lead}${tr("", " ")}${appearanceDoubt(doubt, minimum)}${tr("基準を満たすか確認してください。", " Check whether the indicator meets the criterion.")}`
@@ -2380,7 +2370,7 @@ async function inspectIndicator(page: Page, state: Extract<FocusState, { kind: "
             maxContrast: max,
             ...(doubt ? { doubt } : {}),
           },
-        });
+        })));
       }
     }
   }

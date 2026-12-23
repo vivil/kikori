@@ -1,6 +1,7 @@
 import { tr } from "../../i18n.js";
 import { snap } from "../record.js";
 import { withPage } from "../page.js";
+import { failure } from "../../findings.js";
 import { SC, summarize, type CheckResult, type Finding } from "../../types.js";
 import type { TextMeasure } from "../helpers.js";
 
@@ -119,13 +120,12 @@ export async function checkTextSpacing(options: TextSpacingOptions): Promise<Che
     );
     clippedInfos.forEach((info, n) => {
       if (n < Math.min(clippedFails.length, MAX_REPORTED)) {
-        findings.push({
+        findings.push(failure({ basis: "measured", confirmed: { stillWithoutSpacing: !moved.has(clippedFails[n]!) } }, {
           sc: SC.textSpacing,
-          severity: "fail",
           selector: info.selector,
           message: tr("テキストの間隔を広げると、文字が親要素の overflow で切れて読めなくなります。高さや幅を固定せず、内容に合わせて伸びるようにしてください。", "With the text spacing applied, the text is clipped by an ancestor's overflow and cannot be read. Do not fix the height or width; let the box grow with its content."),
           details: { text: info.text },
-        });
+        }));
         return;
       }
       findings.push({
@@ -162,13 +162,12 @@ export async function checkTextSpacing(options: TextSpacingOptions): Promise<Che
     overlapInfos.forEach(({ first, second }, n) => {
       const details = { text: first.text, overlapsWith: second.selector, overlapsWithText: second.text };
       if (n < Math.min(overlapFails.length, MAX_REPORTED)) {
-        findings.push({
+        findings.push(failure({ basis: "measured", confirmed: { notMovedOrShownLate: !unsure(overlapFails[n]!) } }, {
           sc: SC.textSpacing,
-          severity: "fail",
           selector: first.selector,
           message: tr(`テキストの間隔を広げると、別の文字 (${second.selector}) と重なります。高さを固定している箇所がないか確認してください。`, `With the text spacing applied, the text overlaps other text (${second.selector}). Check for a fixed height.`),
           details,
-        });
+        }));
         return;
       }
       findings.push({

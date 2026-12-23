@@ -10,6 +10,7 @@ import { SC, summarize, type CheckResult, type Finding, type Severity } from "..
 import { isNavigationError } from "../packages/core/src/web/page.js";
 import { configure, getSettings } from "../src/config.js";
 import { startFixtureServer } from "./helpers/fixture-server.js";
+import { failure } from "../packages/core/src/findings.js";
 
 // 検査の途中でページが自分から移動する場合を試す。移動の要求は http と file: とで流れ方が違うので、両方で試す。
 const fixtures = new URL("../../test/fixtures/", import.meta.url);
@@ -296,7 +297,10 @@ test("移動による失敗に数えるのは、移動の途中の問い合わ�
 });
 
 test("同じ移動を 2 つの検査が違う重さで報告したときは、重いほうを残す", () => {
-  const found = (severity: Severity, selector: string, trigger: string, sc = SC.onFocus): Finding => ({ sc, severity, selector, message: "", details: { trigger, movedTo: "https://example.com/next" } });
+  const found = (severity: Severity, selector: string, trigger: string, sc = SC.onFocus): Finding => {
+    const facts = { sc, selector, message: "", details: { trigger, movedTo: "https://example.com/next" } };
+    return severity === "fail" ? failure({ basis: "read", confirmed: { given: true } }, facts) : { ...facts, severity };
+  };
   const result = (check: string, findings: Finding[]): CheckResult => ({ check, url: "https://example.com/", viewport: { width: 1280, height: 720 }, summary: summarize(findings), findings, checked: [] });
   const list = (each: CheckResult | null): [string, Severity, string][] => (each?.findings ?? []).map((f) => [f.sc.id, f.severity, f.selector]);
 
@@ -312,7 +316,7 @@ test("同じ移動を 2 つの検査が違う重さで報告したときは、�
   assert.deepEqual(list(lighter.focus), [["3.2.1", "fail", "#a"], ["3.2.5", "fail", "#b"]]);
 
   // 原因の分からない移動は、行き先で見分ける。原因も達成基準も違う指摘と、移動でない指摘は、そのまま残す。
-  const other: Finding = { sc: SC.onInput, severity: "fail", selector: "#c", message: "" };
+  const other: Finding = failure({ basis: "read", confirmed: { given: true } }, { sc: SC.onInput, selector: "#c", message: "" });
   const unknown = withoutRepeatedMoves(result("interaction", [found("fail", "#x", "unknown"), found("review", "#a", "blur"), other]), result("keyboard_focus", [found("review", "#y", "unknown"), found("fail", "#a", "focus")]));
   assert.deepEqual(list(unknown.interaction), [["3.2.1", "fail", "#x"], ["3.2.1", "review", "#a"], ["3.2.2", "fail", "#c"]]);
   assert.deepEqual(list(unknown.focus), [["3.2.1", "fail", "#a"]]);
