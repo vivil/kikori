@@ -12,6 +12,7 @@ import { failOrReview, failure } from "../../findings.js";
 import { SC, summarize, type CheckResult, type Finding, type Unexamined } from "../../types.js";
 import type { ElementInfo } from "../helpers.js";
 import { collectListeners } from "../listeners.js";
+import { changesWhenIdle, takeEffects, trackEffects, type EffectReport } from "../causes.js";
 import { attemptedMove, movedOnBlur, pageAttemptedMove } from "./focusMoves.js";
 import { decodePng } from "../pixels.js";
 
@@ -647,7 +648,7 @@ export async function checkInteraction(options: InteractionOptions): Promise<Che
     }
 
     // --- 2.1.4: 文字キーだけで動くショートカットがないか ---
-    const keyWatch: { dom: boolean; shiftAlone?: boolean } = { dom: true };
+    const keyWatch: { dom: boolean; shiftAlone?: boolean; unsure?: boolean } = { dom: true };
     const reacted = await tryOut("文字キー", "character keys", () => probeCharacterKeys(page, navigations, PROBE_KEYS, keyWatch));
     if (reacted && reacted.length > 0) {
       findings.push({
@@ -665,6 +666,14 @@ export async function checkInteraction(options: InteractionOptions): Promise<Che
         tr(
           "2.1.4: Shift キーだけを押しても画面が変わったので、Shift と英字 (大文字) のショートカットは試していません。そのため、2.1.4 は確かめたことにしていません。",
           "2.1.4: Pressing Shift alone changed the page, so shortcuts on Shift with a letter (upper case) were not tried. So 2.1.4 is not counted as checked.",
+        ),
+      );
+    } else if (reacted && keyWatch.dom && keyWatch.unsure) {
+      needsJudgment.push("2.1.4");
+      notes.push(
+        tr(
+          "2.1.4: 文字キーを押している間に、ページが書き換わりましたが、同じキーをもう一度押しても起きませんでした。タイマーなどによる変化とみなして、報告していません。1 回だけ動くショートカットを見落としているかもしれないので、2.1.4 は確かめたことにしていません。",
+          "2.1.4: The page was rewritten while character keys were being pressed, but pressing the same key again did not do it. It is taken as a change made by a timer or similar and is not reported. A shortcut that works only once may have been missed, so 2.1.4 is not counted as checked.",
         ),
       );
     } else if (reacted && keyWatch.dom) checked.push("2.1.4");
@@ -1007,15 +1016,28 @@ function probePaste(selectors: string[]): (boolean | null)[] {
   });
 }
 
+/** 文字キーを押している間の、文書の書き換えの記録。keys は、書き換えた処理が受けたキー。unknown は、原因の分からない書き換えの数。 */
+interface KeyWatch {
+  keys: string[];
+  unknown: number;
+  observer: MutationObserver | null;
+}
+
+declare global {
+  interface Window {
+    __kikoriKeys?: KeyWatch;
+  }
+}
+
 /** キーを押した処理が受けるイベント */
 const KEY_EVENTS = new Set(["keydown", "keypress", "keyup", "input"]);
 
 /**
  * 文字キーを 1 つずつ押し、画面が変化したキーを返す。
  * watch を渡すと、DOM の変化を見張れたかを watch.dom に書く。ページがひとりでに書き換わり続けるときは見張らないので false になり、
- * そのときは、内容を開くだけのショートカットは見えない。
+ * そのときは、内容を開くだけのショートカットは見えない。キーのせいか分からない書き換えが重なったときは、watch.unsure を true にする。
  */
-export async function probeCharacterKeys(page: Page, navigations: NavigationAttempt[], keys: readonly string[] = PROBE_KEYS, watch?: { dom: boolean; shiftAlone?: boolean }): Promise<string[]> {
+export async function probeCharacterKeys(page: Page, navigations: NavigationAttempt[], keys: readonly string[] = PROBE_KEYS, watch?: { dom: boolean; shiftAlone?: boolean; unsure?: boolean }): Promise<string[]> {
   // キーの処理の中で始まった移動だけを、キーへの反応に数える。タイマーで始まった移動が、押した直後にたまたま重なることがあるため。
   // 要求の段階で止めた移動は、何の処理が始めたのかが分からないので、これまでどおり数える。
   const byKey = (each: NavigationAttempt): boolean => each.held === "request" || (each.trigger !== null && KEY_EVENTS.has(each.trigger));
@@ -1030,9 +1052,14 @@ export async function probeCharacterKeys(page: Page, navigations: NavigationAtte
     return count;
   });
   await page.evaluate((watchDom) => {
-    const state: { mutations: number; observer: MutationObserver | null } = { mutations: 0, observer: null };
+    const state: KeyWatch = { keys: [], unknown: 0, observer: null };
     if (watchDom) {
-      state.observer = new MutationObserver((records) => (state.mutations += records.length));
+      state.observer = new MutationObserver((records) => {
+        // 書き換えの記録は、キーの処理のすぐあとに届く。どのキーの処理が書き換えたかを、ここで読む。
+        const from = window.__kikoriCauses?.current() ?? null;
+        if (from === null) state.unknown += records.length;
+        else if (from.key !== null) state.keys.push(from.key);
+      });
       state.observer.observe(document.documentElement, {
         subtree: true,
         childList: true,
@@ -1040,15 +1067,14 @@ export async function probeCharacterKeys(page: Page, navigations: NavigationAtte
         characterData: true,
       });
     }
-    (window as unknown as { __kikoriKeys: typeof state }).__kikoriKeys = state;
+    window.__kikoriKeys = state;
   }, idle === 0);
   if (watch) watch.dom = idle === 0;
 
   const snapshot = (): Promise<string> =>
     page.evaluate(() => {
-      const state = (window as unknown as { __kikoriKeys: { mutations: number } }).__kikoriKeys;
       const active = document.activeElement;
-      return [state.mutations, location.href, window.scrollX, window.scrollY, active ? window.__kikori.selector(active) : ""].join("|");
+      return [location.href, window.scrollX, window.scrollY, active ? window.__kikori.selector(active) : ""].join("|");
     });
 
   const reacted: string[] = [];
@@ -1058,14 +1084,47 @@ export async function probeCharacterKeys(page: Page, navigations: NavigationAtte
   try {
     let before = await snapshot();
     let from = navigations.length;
-    /** 画面が変わったか、このキーを受けた処理が移動を始めたか。前に押したキーの処理が遅らせた移動は、このキーに数えない。 */
-    const changed = async (name: string): Promise<boolean> =>
-      (await snapshot()) !== before || navigations.slice(from).some((each) => byKey(each) && (each.key === null || each.key === name));
+    /** 書き換えたキーと、原因の分からない書き換えの数を取り出す。 */
+    const rewrites = (): Promise<{ keys: string[]; unknown: number }> =>
+      page.evaluate(() => {
+        const state = window.__kikoriKeys!;
+        const taken = { keys: state.keys.splice(0), unknown: state.unknown };
+        state.unknown = 0;
+        return taken;
+      });
+    /** 書き換えを起こしたと分かったキー。処理がタイマーで遅らせた書き換えは、次のキーを押したあとで分かる。 */
+    const wrote = new Set<string>();
+    const read = async (): Promise<number> => {
+      const { keys: named, unknown } = await rewrites();
+      for (const key of named) wrote.add(key);
+      return unknown;
+    };
+    /**
+     * キーを押し、画面が変わったか、このキーを受けた処理が移動を始めたかを返す。前に押したキーの処理が遅らせた移動は、このキーに数えない。
+     * 原因の分からない書き換えは、もう一度押して、また起きたときだけ数える。読み込みを待って書き換える処理と、たまたま重なったタイマーを見分けるため。
+     */
+    const changes = async (key: string, name: string): Promise<boolean> => {
+      from = navigations.length;
+      await page.keyboard.press(key);
+      await page.waitForTimeout(25);
+      let unknown = await read();
+      if (wrote.has(name) || (await snapshot()) !== before || navigations.slice(from).some((each) => byKey(each) && (each.key === null || each.key === name))) return true;
+      if (unknown === 0) return false;
+      await page.waitForTimeout(100);
+      await read();
+      await page.keyboard.press(key);
+      await page.waitForTimeout(25);
+      unknown = await read();
+      if (unknown > 0) return true;
+      if (watch) watch.unsure = true;
+      return false;
+    };
     const settle = async (): Promise<void> => {
       // 開いたダイアログなどを閉じ、次のキーを同じ条件で試す。
       await page.keyboard.press("Escape");
       await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
       await page.waitForTimeout(25);
+      await read();
       before = await snapshot();
     };
     /** Shift だけを押して確かめたか */
@@ -1075,26 +1134,22 @@ export async function probeCharacterKeys(page: Page, navigations: NavigationAtte
         // Shift+英字は、先に Shift だけの keydown を送る。Shift だけに反応するページ (キーの案内を出すなど) では、
         // どの大文字でも画面が変わり、26 個のショートカットに見えてしまう。先に Shift だけを押し、反応するなら大文字は試さない。
         shiftTried = true;
-        from = navigations.length;
-        await page.keyboard.press("Shift");
-        await page.waitForTimeout(25);
-        if (await changed("Shift")) {
+        if (await changes("Shift", "Shift")) {
           if (watch) watch.shiftAlone = true;
           await settle();
         }
       }
       if (key.startsWith("Shift+") && watch?.shiftAlone) continue;
-      from = navigations.length;
-      await page.keyboard.press(key);
-      await page.waitForTimeout(25);
-      if (await changed(label(key))) {
+      if (await changes(key, label(key))) {
         reacted.push(label(key));
         await settle();
       }
     }
     // 処理がタイマーで遅らせた移動は、次のキーを押したあとで始まる。最後のキーのあとも待ち、移動を始めたキーを、押したキーの名前で数える。
     await waitForDelayedWork(page);
+    await read();
     const names = keys.map(label);
+    for (const key of wrote) if (names.includes(key) && !reacted.includes(key)) reacted.push(key);
     for (const each of navigations.slice(started)) {
       if (byKey(each) && each.key !== null && names.includes(each.key) && !reacted.includes(each.key)) reacted.push(each.key);
     }
@@ -1104,9 +1159,8 @@ export async function probeCharacterKeys(page: Page, navigations: NavigationAtte
     // ページが移ったあとは、外す相手がないので、失敗しても構わない。
     await page
       .evaluate(() => {
-        const win = window as unknown as { __kikoriKeys?: { observer: MutationObserver | null } };
-        win.__kikoriKeys?.observer?.disconnect();
-        delete win.__kikoriKeys;
+        window.__kikoriKeys?.observer?.disconnect();
+        delete window.__kikoriKeys;
       })
       .catch(() => undefined);
   }
@@ -1156,6 +1210,8 @@ const HOVER_LEAVE_MS = 1000;
 const HOVER_AWAY_MS = 500;
 /** ポインタを載せ直してから、内容が現れるのを待つ時間 */
 const HOVER_SHOW_MS = 500;
+/** 指摘にする前に、ポインタを外したまま、内容がひとりでに現れるかを見る時間 */
+const HOVER_ALONE_MS = 1800;
 /** ホバーで現れた内容を、ポインタを載せたまま見張る時間 */
 const HOVER_PERSIST_MS = 3000;
 const HOVER_PERSIST_STEP_MS = 500;
@@ -1209,7 +1265,12 @@ async function reachedByFocus(page: Page, index: number, contentSelector: string
     (store.targets[i] as HTMLElement | undefined)?.focus({ preventScroll: true });
   }, index);
   await page.waitForTimeout(200);
-  const shown = await visible();
+  let shown = await visible();
+  // 少し待ってから現れる作りもある。ホバーで現れるのを待つのと同じ長さまで待つ。
+  for (let waited = 200; !shown && waited < HOVER_SHOW_MS; waited += 50) {
+    await page.waitForTimeout(50);
+    shown = await visible();
+  }
   await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
   await page.waitForTimeout(60);
   return { shown, ...inside };
@@ -1457,6 +1518,22 @@ async function probeHover(page: Page): Promise<{ findings: Finding[]; found: num
     return "caused";
   };
 
+  /**
+   * ポインタを外したままでも、内容がひとりでに現れるか。決まった間隔で見えたり消えたりする要素は、間隔しだいで causedByHover を通る。
+   * 指摘にする前に確かめる。1 つの内容について 1 回だけ見る。
+   */
+  const appearsAlone = async (selector: string): Promise<boolean> => {
+    await page.mouse.move(0, 0);
+    let hidden = false;
+    for (let waited = 0; waited < HOVER_ALONE_MS; waited += HOVER_POLL_MS) {
+      const visible = await stillVisible(selector);
+      if (visible && hidden) return true;
+      hidden ||= !visible;
+      await page.waitForTimeout(HOVER_POLL_MS);
+    }
+    return false;
+  };
+
   let found = 0;
   /** 上限を超えたので、試さなかった内容の数 */
   let skipped = 0;
@@ -1496,6 +1573,21 @@ async function probeHover(page: Page): Promise<{ findings: Finding[]; found: num
       continue;
     }
     found++;
+    /** ひとりでに現れるかを見た結果。まだ見ていなければ null。 */
+    let alone: boolean | null = null;
+    /** ひとりでに現れる内容なら、以後は候補から外す。指摘にする前に呼ぶ。ポインタは部品から外れる。 */
+    const unrelated = async (): Promise<boolean> => {
+      if (alone !== null) return alone;
+      alone = await appearsAlone(probe.content.selector);
+      if (alone) {
+        found--;
+        await page.evaluate(() => {
+          const store = (window as unknown as { __kikoriHover: { content: Element | null; ignored: Set<Element> } }).__kikoriHover;
+          if (store.content) store.ignored.add(store.content);
+        });
+      }
+      return alone;
+    };
     await snap(page, "hover", { description: `Pointer on ${probe.trigger.selector}, with the content that appeared (${probe.content.selector})`, selector: probe.trigger.selector, criteria: ["1.4.13"] });
     if (found > MAX_HOVER_CONTENTS) {
       skipped++;
@@ -1505,6 +1597,7 @@ async function probeHover(page: Page): Promise<{ findings: Finding[]; found: num
     // 2.1.1: ホバーで現れた内容にリンクやボタンがあるのに、キーボードでフォーカスしても現れないなら、キーボードではそこへ届かない。
     const keyboard = await reachedByFocus(page, i, probe.content.selector).catch(() => null);
     if (keyboard && !keyboard.shown) {
+      if (await unrelated()) continue;
       findings.push({
         sc: SC.keyboard,
         severity: "review",
@@ -1570,6 +1663,7 @@ async function probeHover(page: Page): Promise<{ findings: Finding[]; found: num
       }
     }
     if (!held) {
+      if (await unrelated()) continue;
       const gapPx = Math.round(gap);
       const reason = jumpHeld ? (gapPx >= 1 ? "gap" : "jump-only") : unsure;
       const sel = probe.content.selector;
@@ -1624,6 +1718,7 @@ async function probeHover(page: Page): Promise<{ findings: Finding[]; found: num
         vanished++;
         continue;
       }
+      if (await unrelated()) continue;
       findings.push(failure({ basis: "operated", confirmed: { vanishedAfterMs: vanishedAfter, shownAgainOnHover: shownAgain } }, {
         sc: SC.hoverContent,
         selector: probe.trigger.selector,
@@ -1642,7 +1737,7 @@ async function probeHover(page: Page): Promise<{ findings: Finding[]; found: num
     if (!(await stillVisible(probe.content.selector))) continue;
     await page.keyboard.press("Escape");
     await page.waitForTimeout(150);
-    if (await stillVisible(probe.content.selector)) {
+    if ((await stillVisible(probe.content.selector)) && !(await unrelated())) {
       findings.push({
         sc: SC.hoverContent,
         severity: "review",
@@ -1714,7 +1809,21 @@ async function probeDragging(page: Page, candidates: Map<string, string[]>): Pro
         return [rect.left + rect.width / 2, rect.top + rect.height / 2];
       });
     });
-  const shifted = (from: [number, number][], to: [number, number][]): boolean => from.some(([fx, fy], i) => Math.abs((to[i]?.[0] ?? fx) - fx) > 3 || Math.abs((to[i]?.[1] ?? fy) - fy) > 3);
+  /** ポインタを動かさなくても動き続ける要素の番号。動いたかを見るときに数えない。 */
+  const restless = new Set<number>();
+  const shiftedParts = (from: [number, number][], to: [number, number][]): number[] =>
+    from.flatMap(([fx, fy], i) => (!restless.has(i) && (Math.abs((to[i]?.[0] ?? fx) - fx) > 3 || Math.abs((to[i]?.[1] ?? fy) - fy) > 3) ? [i] : []));
+  const shifted = (from: [number, number][], to: [number, number][]): boolean => shiftedParts(from, to).length > 0;
+  /** ポインタを止めたまま待ち、その間に動いた要素を restless に足す。 */
+  const watchIdle = async (): Promise<void> => {
+    let last = await measure();
+    for (let i = 0; i < 4; i++) {
+      await page.waitForTimeout(70);
+      const now = await measure();
+      for (const part of shiftedParts(last, now)) restless.add(part);
+      last = now;
+    }
+  };
   const DIRECTIONS: [number, number][] = [
     [1, 0],
     [-1, 0],
@@ -1787,14 +1896,26 @@ async function probeDragging(page: Page, candidates: Map<string, string[]>): Pro
         continue;
       }
       tried++;
+      restless.clear();
       const { x, y } = start;
       await page.mouse.move(x, y);
-      const rest = await measure();
       // ボタンを押さずに動かす。ここで動くものは、ポインタの位置を示す飾りなどで、ドラッグではない。
-      await page.mouse.move(x + DRAG_PX, y + DRAG_PX, { steps: 2 });
-      const hovered = await measure();
-      await page.mouse.move(x, y, { steps: 2 });
-      if (shifted(rest, hovered)) continue;
+      const followsPointer = async (): Promise<boolean> => {
+        const rest = await measure();
+        await page.mouse.move(x + DRAG_PX, y + DRAG_PX, { steps: 2 });
+        const hovered = await measure();
+        await page.mouse.move(x, y, { steps: 2 });
+        return shifted(rest, hovered);
+      };
+      if (await followsPointer()) {
+        // 隣のスライドのように、ポインタと関係なく動く要素かもしれない。止めたまま動くものを除いて、もう一度確かめる。
+        await watchIdle();
+        if (restless.has(0)) {
+          unexamined++;
+          continue;
+        }
+        if (await followsPointer()) continue;
+      }
 
       let moved = -1;
       let stirred = false;
@@ -1820,6 +1941,7 @@ async function probeDragging(page: Page, candidates: Map<string, string[]>): Pro
             await page.mouse.move(x, y, { steps: 4 });
             const back = await measure();
             moved = home.findIndex(([hx, hy], i) => {
+              if (restless.has(i)) return false;
               const a = away[i];
               const b = back[i];
               if (!a || !b) return false;
@@ -2071,37 +2193,6 @@ const VALUE_EVENTS = new Set(["input", "change", "click", "keydown", "keypress",
 /** フォーカスを受けた処理が受けるイベント */
 const FOCUS_EVENTS = new Set(["focus", "focusin"]);
 
-/** window.open で開いたウィンドウ。type は、開いたときに処理していたイベント。mark は、そのイベントを受けた欄の印。 */
-interface OpenedWindow {
-  type: string | null;
-  mark: string | null;
-  url: string;
-}
-
-/**
- * ブラウザ側で実行する。window.open を包み、開いたときに処理していたイベントと、そのイベントを受けた欄の印を記録する。
- * 処理中のイベントは window.event で読む。タイマーなど、イベントの処理の外で開いたときは null になる。
- * キーボードの検査 (checks/focus.ts) が、フォーカスで開いたウィンドウを見分けるのと同じ方法。
- */
-function watchWindowOpen(): void {
-  const holder = window as unknown as { __kikoriInputOpened?: OpenedWindow[] };
-  if (holder.__kikoriInputOpened) return;
-  const log: OpenedWindow[] = [];
-  holder.__kikoriInputOpened = log;
-  const open = window.open;
-  window.open = function (this: Window, ...args: Parameters<typeof window.open>): ReturnType<typeof window.open> {
-    const event = window.event;
-    const target = event?.target instanceof Element ? event.target : null;
-    log.push({ type: event?.type ?? null, mark: target?.closest("[data-kikori-probe]")?.getAttribute("data-kikori-probe") ?? null, url: String(args[0] ?? "") });
-    return open.apply(this, args);
-  };
-}
-
-/** ブラウザ側で実行する。記録した、window.open で開いたウィンドウを返し、記録を空にする。 */
-function takeOpenedWindows(): OpenedWindow[] {
-  return (window as unknown as { __kikoriInputOpened?: OpenedWindow[] }).__kikoriInputOpened?.splice(0) ?? [];
-}
-
 /** ブラウザ側で実行する。ページのすべての入力欄の値、チェックの有無、選んだ項目を覚える。 */
 function saveFieldStates(): void {
   const saved = Array.from(document.querySelectorAll<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>("input, select, textarea"))
@@ -2215,8 +2306,8 @@ async function probeInputs(page: Page, hold: NavigationHold, popupCount: () => n
   const lookAgain = async (target: InputTarget): Promise<void> => {
     if (noNotice(target.notice)) target.notice = (await notices([target.mark]))[0]!;
   };
-  // 新しいウィンドウを開いたときに処理していたイベントを記録する。欄の処理の中で開いたのかを見分けるため。
-  await page.evaluate(watchWindowOpen);
+  // 新しいウィンドウ、題名、見出し、URL の変化を、原因のイベントと一緒に記録する。欄の処理が起こしたのかを見分けるため。
+  await trackEffects(page);
   /** 上限で試さなかった欄や、値を変えて試さない部品が残るときは、確かめたことにしない。 */
   let complete = cut === 0 && untried === 0;
   if (untried > 0) {
@@ -2266,7 +2357,7 @@ async function probeInputs(page: Page, hold: NavigationHold, popupCount: () => n
     if (!(await hold.reopen())) return false;
     try {
       await remark(targets);
-      await page.evaluate(watchWindowOpen);
+      await trackEffects(page);
       // 開き直したページが読み込みの間にウィンドウを開くと、その知らせは遅れて届く。次の欄の結果に混ざらないよう待つ。
       await page.waitForTimeout(300);
       return true;
@@ -2280,6 +2371,22 @@ async function probeInputs(page: Page, hold: NavigationHold, popupCount: () => n
     opened: popupCount() > popupBefore,
     left: documents > documentsBefore,
   });
+  /** 何もしなくても変わり続けると確かめたもの */
+  const restless = new Set<string>();
+  /** 何もしないときの様子を見た回数。1 回に 1 秒あまりかかるので、上限を置く。 */
+  let idleLooks = 0;
+  /**
+   * 操作のあとの変化が、操作と関係なく起きたものか。欄の処理が起こしたと記録から分かれば、違う。
+   * 分からなければ、何もしないで待ち、同じものがひとりでに変わるかを見る。残り時間を題名や見出しに出すページなどがこれにあたる。
+   */
+  const changesAlone = async (kind: "title" | "heading" | "url", effects: EffectReport[]): Promise<boolean> => {
+    if (effects.some((each) => each.kind === kind && each.from !== null)) return false;
+    if (!restless.has(kind) && idleLooks < 3) {
+      idleLooks++;
+      for (const each of await changesWhenIdle(page, "title", "heading", "url")) restless.add(each);
+    }
+    return restless.has(kind);
+  };
   /** フォーカスを移しただけで状況が変わり、値を変えずに終えた欄の数 */
   let focusStopped = 0;
   /** 欄の処理がタイマーで遅らせた仕事を待った時間の合計 */
@@ -2313,7 +2420,7 @@ async function probeInputs(page: Page, hold: NavigationHold, popupCount: () => n
     }
     // 欄の状態を覚えておき、試したあとで元に戻す。前の欄に入れた値が、次の欄を試すときに残らないようにする。
     await page.evaluate(saveFieldStates).catch(() => undefined);
-    await page.evaluate(takeOpenedWindows).catch(() => []);
+    await takeEffects(page, "window", "title", "heading", "url");
     const navBefore = navigations.length;
     const popupBefore = popupCount();
     const documentsBefore = documents;
@@ -2325,7 +2432,9 @@ async function probeInputs(page: Page, hold: NavigationHold, popupCount: () => n
     /** フォーカスを移したあと、値を変える前の URL */
     let urlOnFocus = urlBefore;
     /** フォーカスを移したあと、値を変える前に、window.open で開いたウィンドウ */
-    let openedOnFocus: OpenedWindow[] = [];
+    let openedOnFocus: EffectReport[] = [];
+    /** フォーカスを移したあと、値を変える前に起きた URL の変化 */
+    let urlEffects: EffectReport[] = [];
     const any = (change: { navigated: boolean; opened: boolean; left: boolean }): boolean => change.navigated || change.opened || change.left;
     try {
       // 文字の欄は、フォーカスを移してから打つ。ほかの欄も、知らせの候補がまだなければ、フォーカスを受けて現れる説明がないかを先に見る。
@@ -2341,7 +2450,9 @@ async function probeInputs(page: Page, hold: NavigationHold, popupCount: () => n
         await page.waitForTimeout(150);
         focusMoved = moved(navBefore, popupBefore, documentsBefore);
         urlOnFocus = page.url();
-        openedOnFocus = await page.evaluate(takeOpenedWindows).catch(() => []);
+        openedOnFocus = await takeEffects(page, "window");
+        urlEffects = await takeEffects(page, "url");
+        await takeEffects(page, "title", "heading");
         if (!any(focusMoved)) {
           // フォーカスを受けた処理が、欄を描き直すか、別の欄に差し替えることがある。文字の欄は、フォーカスのある欄があれば、そこへ打って試せる。
           const found = (await remark([target])).length > 0;
@@ -2455,8 +2566,8 @@ async function probeInputs(page: Page, hold: NavigationHold, popupCount: () => n
       attempts.find((each) => target.kind === "text" && byValue(each) && each.mark === null && each.typed);
     const changed = (onValue && targets.find((other) => other.mark === onValue.mark)) ?? target;
     // 新しいウィンドウの原因も、開いたときに処理していたイベントで決める。開いた時刻が操作に近いだけでは、タイマーで開いたものと区別できない。
-    const openedLater = after.opened && !focusMoved.opened ? await page.evaluate(takeOpenedWindows).catch(() => []) : [];
-    const ownWindow = (opened: OpenedWindow[], types: Set<string>): boolean => opened.some((each) => each.mark === target.mark && each.type !== null && types.has(each.type));
+    const openedLater = after.opened && !focusMoved.opened ? await takeEffects(page, "window") : [];
+    const ownWindow = (opened: EffectReport[], types: Set<string>): boolean => opened.some((each) => each.from !== null && each.from.mark === target.mark && types.has(each.from.type));
     const windowOnFocus = focusMoved.opened && ownWindow(openedOnFocus, FOCUS_EVENTS);
     if (windowOnFocus || onFocus) {
       const movedTo = onFocus?.url ?? page.url();
@@ -2488,7 +2599,7 @@ async function probeInputs(page: Page, hold: NavigationHold, popupCount: () => n
         ),
         details: { text: target.info.text, trigger: "unknown", ...(last || left ? { movedTo: last?.url ?? page.url() } : { opened: true }) },
       });
-    } else if (!explained && urlOnFocus.split("#")[0] !== urlBefore.split("#")[0]) {
+    } else if (!explained && urlOnFocus.split("#")[0] !== urlBefore.split("#")[0] && !(await changesAlone("url", urlEffects))) {
       // 文書は替わらずに、URL だけが変わった (history.pushState など)。値は、まだ変えていなかった。
       findings.push({
         sc: SC.onFocus,
@@ -2500,7 +2611,7 @@ async function probeInputs(page: Page, hold: NavigationHold, popupCount: () => n
         ),
         details: { text: target.info.text, trigger: "focus-url", url: urlOnFocus },
       });
-    } else if (!explained && page.url().split("#")[0] !== urlBefore.split("#")[0]) {
+    } else if (!explained && page.url().split("#")[0] !== urlOnFocus.split("#")[0] && !(await changesAlone("url", await takeEffects(page, "url")))) {
       findings.push({
         sc: SC.onInput,
         severity: "review",
@@ -2513,6 +2624,11 @@ async function probeInputs(page: Page, hold: NavigationHold, popupCount: () => n
     let replaced = false;
     if (!explained && attempts.length === 0 && !left && scene) {
       const now = await sceneOf(page, target.mark).catch(() => null);
+      if (now) {
+        const effects = await takeEffects(page, "title", "heading");
+        if (now.title !== scene.title && (await changesAlone("title", effects))) now.title = scene.title;
+        if (now.heading !== scene.heading && (await changesAlone("heading", effects))) now.heading = scene.heading;
+      }
       const change = now ? sceneChange(scene, now) : null;
       if (change) {
         replaced = change.controlGone;

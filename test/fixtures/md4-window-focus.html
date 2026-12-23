@@ -8,5 +8,10 @@
 <h1>Windows and fields</h1>
 <p><label>Direct <input type="text" id="direct" onfocus="if (!window.a) { window.a = true; window.open('about:blank#direct', '_blank'); }"></label></p>
 <p><label>Later <input type="text" id="later" onfocus="if (!window.b) { window.b = true; setTimeout(() => window.open('about:blank#later', '_blank'), 0); }"></label></p>
+<p><label>Chance <input type="text" id="chance"></label></p>
+<script>
+// Opened by a timer that started at load, not by a focus handler.
+const timer = setInterval(() => { if (document.activeElement?.id === "chance") { clearInterval(timer); window.open("about:blank#chance", "_blank"); } }, 1);
+</script>
 </body>
 </html>

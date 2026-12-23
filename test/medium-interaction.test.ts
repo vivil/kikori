@@ -95,14 +95,16 @@ test("WebSocket: extra_reviews は、閉じたあと落ち着いたページで�
 });
 
 // 3: 新しいウィンドウは、フォーカスの処理の中で開いたときだけ、3.2.1 の不適合にする。
-test("3.2.1: フォーカスの処理の中で開いたウィンドウは不適合、タイマーで開いたウィンドウは要確認", async () => {
+test("3.2.1: フォーカスの処理が開いたウィンドウは不適合、関係のないタイマーで開いたウィンドウは要確認", async () => {
   const result = await checkInteraction({ url: `${base}/md4-window-focus.html` });
   assert.deepEqual(of(result, "3.2.1", "#direct").map((f) => f.severity), ["fail"]);
-  const later = of(result, "3.2.1", "#later");
-  assert.deepEqual(later.map((f) => f.severity), ["review"]);
-  assert.equal(later[0]!.details?.trigger, "unknown");
+  // フォーカスの処理がタイマーで遅らせて開いたウィンドウも、フォーカスを移しただけで開いている。
+  assert.deepEqual(of(result, "3.2.1", "#later").map((f) => f.severity), ["fail"]);
+  const chance = of(result, "3.2.1", "#chance");
+  assert.deepEqual(chance.map((f) => f.severity), ["review"]);
+  assert.equal(chance[0]!.details?.trigger, "unknown");
   // 値を変えた処理が開いたとも言わない。
-  assert.deepEqual(of(result, "3.2.2", "#later"), []);
+  for (const selector of ["#later", "#chance"]) assert.deepEqual(of(result, "3.2.2", selector), []);
 });
 
 // 4: 入力欄を試したあとは、値を元に戻す。次の欄は、元の状態のページで試す。
