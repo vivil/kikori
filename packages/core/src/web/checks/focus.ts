@@ -10,6 +10,7 @@ import { collectListeners, collectListenerTypes } from "../listeners.js";
 import { findRolelessControls } from "../roleless.js";
 import { findPointerOnlyControls } from "../pointerOnly.js";
 import { cleanUrl } from "../siteScope.js";
+import { changesWhenIdle, takeEffects, trackEffects, type EffectReport } from "../causes.js";
 import { movedOnBlur, movedOnFocus, pageAttemptedMove } from "./focusMoves.js";
 
 export interface FocusOptions {
@@ -240,6 +241,70 @@ export async function checkKeyboardFocus(options: FocusOptions): Promise<CheckRe
       let titleChanges = 0;
       /** フォーカスを受けた要素が、そのまま取り除かれた回数 */
       let removals = 0;
+      /** 報告したフォーカスの移動の、元の要素 */
+      const jumped = new Set<string>();
+      /** 状況の変化にあたるが、原因を記録から決められなかったフォーカスの移動。走査のあとで、もう一度試して確かめる。 */
+      const unproven: { jump: FocusJump; step: number; titleBefore: string; titleAfter: string }[] = [];
+      /** 原因を記録から決められなかった、URL とタイトルの変化。ひとりでに変わり続けるページかを、走査のあとで確かめる。 */
+      const unexplained: { kind: "url" | "title"; finding: Finding }[] = [];
+      const addJump = (jump: FocusJump, step: number, titleBefore: string, titleAfter: string): void => {
+        if (jumped.has(jump.from.selector)) return;
+        jumped.add(jump.from.selector);
+        // 不適合と要確認は、別々に上限で切る。タイトルの変化などの要確認が上限を埋めて、不適合が報告から落ちないようにする。
+        const finding = focusJumpFinding(jump, step, titleBefore, titleAfter);
+        if (++jumpCounts[finding.severity === "fail" ? "fail" : "review"] <= MAX_REPORTED) findings.push(finding);
+      };
+      const changed = new Set<string>();
+      /** 文書は替わらずに、URL かタイトルだけが変わったことの指摘を足す。同じ要素の同じ変化は、何度起きても 1 回だけ報告する。 */
+      const addChange = (kind: "url" | "title", finding: Finding): void => {
+        const key = `${kind}|${finding.selector}`;
+        if (changed.has(key)) return;
+        changed.add(key);
+        if ((kind === "url" ? ++urlChanges : ++titleChanges) <= MAX_REPORTED) findings.push(finding);
+      };
+      /**
+       * 直前の Tab から起きた変化 (URL、タイトル、フォーカスの移動) を、起こした処理の元のイベントで、どの要素のせいかを決めて指摘にする。
+       * フォーカスを受けた処理が起こしたと分かれば、いま着いた要素ではなく、その要素を挙げる。
+       * at は、いま着いた要素。arrived は、どれかの要素に着いたか。
+       */
+      const noteChanges = async (at: string, step: number, titleBefore: string, arrived: boolean): Promise<void> => {
+        const effects = await takeEffects(page, "url", "title");
+        const byFocus = (each: EffectReport): string | null => (each.from && /^focus(in)?$/.test(each.from.type) ? (each.from.target?.selector ?? null) : null);
+        let urlExplained = false;
+        for (const each of effects.filter((e) => e.kind === "url")) {
+          const next = withoutHash(each.url);
+          if (next === lastUrl) continue;
+          lastUrl = next;
+          const finding = urlFinding(byFocus(each) ?? at, step, each.url);
+          if (each.from) {
+            urlExplained = true;
+            addChange("url", finding);
+          } else if (unexplained.length < 100) unexplained.push({ kind: "url", finding });
+        }
+        // 変化の記録が使えないブラウザでは、URL を比べて見つける。
+        const urlNow = withoutHash(page.url());
+        if (urlNow !== lastUrl) {
+          lastUrl = urlNow;
+          unexplained.push({ kind: "url", finding: urlFinding(at, step, page.url()) });
+        }
+        const { own, current } = await page.evaluate(() => ({ own: window.__kikoriFocusJumps?.take() ?? [], current: window.__kikoriFocusJumps?.current() ?? null })).catch(() => ({ own: [] as FocusJump[], current: null }));
+        const titleAfter = await page.title().then((t) => t.trim()).catch(() => titleBefore);
+        const jumps = [...own, ...(arrived && current ? [current] : [])].filter((jump) => !urlExplained || movedContext(jump));
+        for (const jump of jumps) {
+          if (jump.cause === "unknown" && movedContext(jump)) unproven.push({ jump, step, titleBefore, titleAfter });
+          else addJump(jump, step, titleBefore, titleAfter);
+        }
+        const from = new Set(jumps.map((jump) => jump.from.selector));
+        for (const each of effects.filter((e) => e.kind === "title")) {
+          const cause = byFocus(each);
+          if (from.has(cause ?? at)) continue;
+          // フォーカスを外した処理などが、タイトルを元に戻しただけなら、変化に数えない。
+          if (cause === null && each.title === titleBefore) continue;
+          const finding = titleFinding(cause ?? at, step, each.before, each.title);
+          if (each.from) addChange("title", finding);
+          else if (unexplained.length < 100) unexplained.push({ kind: "title", finding });
+        }
+      };
       /** 直前の Tab でも、フォーカスを受けた要素が取り除かれた */
       let removedInRow = false;
       let closedSteps = 0;
@@ -305,8 +370,9 @@ export async function checkKeyboardFocus(options: FocusOptions): Promise<CheckRe
         }
         document.documentElement.style.setProperty("scroll-behavior", "auto", "important");
       });
-      // 新しいウィンドウを開いたときに処理していたイベントを記録する。フォーカスの処理で開いたのかを見分けるため。
-      await page.evaluate(watchWindowOpen);
+      // 新しいウィンドウ、URL、題名、フォーカスの移動を、原因のイベントと一緒に記録する。フォーカスの処理が起こしたのかを見分けるため。
+      await trackEffects(page);
+      await page.evaluate(installFocusJump);
 
       // 読み込んだときにフォーカスがある要素 (autofocus、スクリプトの focus()、showModal() が移した先)。最初の Tab を押す直前に記録する。少し遅れてフォーカスを移すページもあるので、待ったあとで見る。
       // Tab キーはこの要素の次から進むので、文書の終わりのあとで先頭へ戻らないと、この要素とそれより前の要素に届かない。
@@ -339,9 +405,9 @@ export async function checkKeyboardFocus(options: FocusOptions): Promise<CheckRe
           if (popups > handledPopups) {
             // 新しいウィンドウは、検査がすぐに閉じる。ページそのものは替わらないので、走査は続ける。
             handledPopups = popups;
-            const opened = await page.evaluate(() => (window as unknown as { __kikoriOpened?: OpenedWindow[] }).__kikoriOpened?.splice(0) ?? []).catch(() => [] as OpenedWindow[]);
+            const opened = await takeEffects(page, "window");
             const fallback = openedWindows(page).at(-1)?.url ?? "";
-            for (const each of opened.length > 0 ? opened : [{ type: null, target: null, url: fallback }]) findings.push(popupFinding(each.url || fallback, each.type, each.target, step));
+            for (const each of opened.length > 0 ? opened : [null]) findings.push(popupFinding(each?.url || fallback, each?.from?.type ?? null, each?.from?.target ?? null, step));
           }
           if (await documentReplaced(page)) {
             contextChanged = true;
@@ -350,44 +416,8 @@ export async function checkKeyboardFocus(options: FocusOptions): Promise<CheckRe
           }
           attemptsBefore = hold.attempts.length;
           // 文書は替わらずに、URL だけが変わることがある (history.pushState など)。内容が入れ替わったかは分からないので、走査を続ける。
-          const urlNow = withoutHash(page.url());
-          const urlChanged = urlNow !== lastUrl;
-          lastUrl = urlNow;
           const state = await page.evaluate(inspectFocus);
-          if (urlChanged && ++urlChanges <= MAX_REPORTED) {
-            findings.push({
-              sc: SC.onFocus,
-              severity: "review",
-              selector: state.kind === "element" ? state.info.selector : "html",
-              message: tr(
-                `Tab キーでここへ進んだときに、文書は替わらないまま、URL が ${page.url()} に変わりました。画面の内容が大きく入れ替わるなら、状況の変化にあたります。フォーカスを移しただけで内容が入れ替わっていないか、確認してください。`,
-                `When Tab moved focus here, the URL changed to ${page.url()} while the document stayed the same. If the content of the page changes substantially, that is a change of context. Check that moving focus alone does not replace the content.`,
-              ),
-              details: { tabCount: step, trigger: "focus-url", url: page.url() },
-            });
-          }
-
-          // Tab で着いた要素が、フォーカスの処理の中で、フォーカスを別の要素へ移した。文書は替わらないので、移動の検査では見えない。
-          if (state.kind === "element" && !urlChanged) {
-            const jump = await page.evaluate(describeFocusJump).catch(() => null);
-            const titleAfter = await page.title().then((t) => t.trim()).catch(() => titleBefore);
-            if (jump) {
-              // 不適合と要確認は、別々に上限で切る。タイトルの変化などの要確認が上限を埋めて、不適合が報告から落ちないようにする。
-              const finding = focusJumpFinding(jump, step, titleBefore, titleAfter);
-              if (++jumpCounts[finding.severity === "fail" ? "fail" : "review"] <= MAX_REPORTED) findings.push(finding);
-            } else if (titleAfter !== titleBefore && ++titleChanges <= MAX_REPORTED) {
-              findings.push({
-                sc: SC.onFocus,
-                severity: "review",
-                selector: state.info.selector,
-                message: tr(
-                  `Tab キーでここへ進んだときに、ページのタイトルが「${titleBefore}」から「${titleAfter}」に変わりました。画面の内容が入れ替わったなら、状況の変化にあたります。フォーカスを移しただけで内容が入れ替わっていないか、確認してください。`,
-                  `When Tab moved focus here, the page title changed from "${titleBefore}" to "${titleAfter}". If the content of the page was replaced, that is a change of context. Check that moving focus alone does not replace the content.`,
-                ),
-                details: { tabCount: step, trigger: "focus-title", titleBefore, titleAfter },
-              });
-            }
-          }
+          await noteChanges(state.kind === "element" ? state.info.selector : "html", step, titleBefore, state.kind === "element");
 
           if (state.kind === "none") {
             const lost = await page.evaluate(describeDroppedFocus);
@@ -576,11 +606,6 @@ export async function checkKeyboardFocus(options: FocusOptions): Promise<CheckRe
       }
 
       // 上限で切った指摘の数を補足する。
-      if (urlChanges > MAX_REPORTED) notes.push(cutNote("3.2.1", ["Tab で進んだときの URL の変化", "URL changes on Tab"], urlChanges));
-      if (titleChanges > MAX_REPORTED) notes.push(cutNote("3.2.1", ["Tab で進んだときのタイトルの変化", "title changes on Tab"], titleChanges));
-      for (const kind of ["fail", "review"] as const) {
-        if (jumpCounts[kind] > MAX_REPORTED) notes.push(cutNote("3.2.1", ["フォーカスを受けた要素がフォーカスを別の要素へ移したもの", "elements that moved focus on when they received it"], jumpCounts[kind], kind));
-      }
       if (backwardJumps > MAX_REPORTED) notes.push(cutNote("2.4.3", ["フォーカスが見た目の上で前の要素より上に戻る所", "places where focus jumps back above the previous element"], backwardJumps));
       if (removals > MAX_REPORTED) notes.push(cutNote("2.4.3", ["フォーカスを受けてすぐ取り除かれた要素", "elements removed right after they received focus"], removals));
 
@@ -654,7 +679,9 @@ export async function checkKeyboardFocus(options: FocusOptions): Promise<CheckRe
       }
 
       if (contextChanged) {
-        // 移動した先のページでは検査を続けられない。
+        // 移動した先のページでは検査を続けられない。原因を確かめられなかった変化は、要確認として残す。
+        for (const { kind, finding } of unexplained) addChange(kind, finding);
+        for (const { jump, step, titleBefore, titleAfter } of unproven) addJump(jump, step, titleBefore, titleAfter);
         notes.push(tr("フォーカスによってページの状況が変わったため、以降の検査を打ち切りました。", "Focus changed the context of the page, so the rest of the check was skipped."));
         return cutShort(["3.2.1"]);
       }
@@ -741,11 +768,12 @@ export async function checkKeyboardFocus(options: FocusOptions): Promise<CheckRe
       // どの Tab で開いたのかは確かめられないので、フォーカスの処理の中で開いた記録があっても不適合にはせず、要確認にする。
       if (popups > handledPopups) {
         handledPopups = popups;
-        const opened = await page.evaluate(() => (window as unknown as { __kikoriOpened?: OpenedWindow[] }).__kikoriOpened?.splice(0) ?? []).catch(() => [] as OpenedWindow[]);
+        const opened = await takeEffects(page, "window");
         const fallback = openedWindows(page).at(-1)?.url ?? "";
-        for (const each of opened.length > 0 ? opened : [{ type: null, target: null, url: fallback }]) {
-          const finding = popupFinding(each.url || fallback, null, each.target, presses);
-          findings.push({ ...finding, details: { ...finding.details, afterWalk: true, ...(each.type ? { event: each.type } : {}) } });
+        for (const each of opened.length > 0 ? opened : [null]) {
+          const type = each?.from?.type;
+          const finding = popupFinding(each?.url || fallback, null, each?.from?.target ?? null, presses);
+          findings.push({ ...finding, details: { ...finding.details, afterWalk: true, ...(type ? { event: type } : {}) } });
         }
       }
 
@@ -894,7 +922,39 @@ export async function checkKeyboardFocus(options: FocusOptions): Promise<CheckRe
 
       // 走査の終わりに近い所でフォーカスを受けた処理が、タイマーで遅らせた移動も数える。
       await waitForDelayedWork(page);
+      const titleNow = await page.title().then((t) => t.trim()).catch(() => "");
+      await noteChanges("html", presses, titleNow, false);
+      for (const lost of await dropsLater(page)) {
+        if ([...dropped.values()].includes(lost.selector)) continue;
+        dropped.set(-1 - dropped.size, lost.selector);
+        if (dropped.size <= MAX_REPORTED) findings.push(...droppedFocusFindings(lost, true));
+      }
+      await noteChanges("html", presses, titleNow, false);
+      if (unexplained.length > 0) {
+        // 原因の分からない変化は、何もしなくても変わり続けるページなら、フォーカスのせいとは言えない。1 回きりなら、確認を求める。
+        const idle = await changesWhenIdle(page, "url", "title");
+        for (const { kind, finding } of unexplained) if (!idle.has(kind)) addChange(kind, finding);
+        for (const kind of idle) {
+          const what = kind === "url" ? tr("URL", "URL") : tr("タイトル", "title");
+          notes.push(
+            tr(
+              `3.2.1: このページの${what}は、何も操作しなくても変わり続けます。Tab で進んでいる間の${what}の変化のうち、フォーカスの処理が起こしたと分かるもの以外は、報告していません。`,
+              `3.2.1: The ${what} of this page keeps changing without any action. Changes of the ${what} during the walk with Tab are not reported unless a focus handler is known to have made them.`,
+            ),
+          );
+        }
+      }
       reportMoves();
+      for (const [i, { jump, step, titleBefore, titleAfter }] of unproven.entries()) {
+        if (jumped.has(jump.from.selector)) continue;
+        const again = i < MAX_JUMP_CONFIRMS && (await confirmJump(page, hold, jump).catch(() => false));
+        addJump(again ? { ...jump, cause: "own" } : jump, step, titleBefore, titleAfter);
+      }
+      for (const kind of ["fail", "review"] as const) {
+        if (jumpCounts[kind] > MAX_REPORTED) notes.push(cutNote("3.2.1", ["フォーカスを受けた要素がフォーカスを別の要素へ移したもの", "elements that moved focus on when they received it"], jumpCounts[kind], kind));
+      }
+      if (urlChanges > MAX_REPORTED) notes.push(cutNote("3.2.1", ["Tab で進んだときの URL の変化", "URL changes on Tab"], urlChanges));
+      if (titleChanges > MAX_REPORTED) notes.push(cutNote("3.2.1", ["Tab で進んだときのタイトルの変化", "title changes on Tab"], titleChanges));
       const gapIds = new Set(gaps.map((gap) => gap.id));
       const checked = ["2.1.1", "2.1.2", "2.4.3", "2.4.7", "2.4.11", "2.4.12", "2.4.13", "3.2.1"].filter((id) => !gapIds.has(id));
       return {
@@ -1228,37 +1288,6 @@ async function hasClosedShadowRoot(page: Page, index: number): Promise<boolean> 
   }
 }
 
-/** 新しいウィンドウを開いたときの記録。type は、そのときに処理していたイベントの種類。 */
-interface OpenedWindow {
-  type: string | null;
-  target: ElementInfo | null;
-  url: string;
-}
-
-/**
- * ブラウザ側で実行する。window.open を包み、開いたときに処理していたイベントと、その要素を記録する。
- * 処理中のイベントは window.event で読む。タイマーなど、イベントの処理の外で開いたときは null になる。
- */
-function watchWindowOpen(): void {
-  const holder = window as unknown as { __kikoriOpened?: OpenedWindow[] };
-  if (holder.__kikoriOpened) return;
-  const log: OpenedWindow[] = [];
-  holder.__kikoriOpened = log;
-  const open = window.open;
-  window.open = function (this: Window, ...args: Parameters<typeof window.open>): ReturnType<typeof window.open> {
-    const event = window.event;
-    const target = event?.target instanceof Element ? event.target : null;
-    let url = "about:blank";
-    try {
-      if (args[0] !== undefined && String(args[0]) !== "") url = new URL(String(args[0]), document.baseURI).href;
-    } catch {
-      url = String(args[0]);
-    }
-    log.push({ type: event?.type ?? null, target: target ? window.__kikori.describe(target) : null, url });
-    return open.apply(this, args);
-  };
-}
-
 /**
  * 新しいウィンドウが開いたことを、3.2.1 の指摘にする。
  * フォーカスを受けた処理の中で開いたときだけ、不適合にする。フォーカスを外した処理の中で開いたときは、
@@ -1413,6 +1442,11 @@ declare global {
     __kikoriFocusBoxes?: WeakMap<Element, { x: number; y: number; width: number; height: number }>;
     /** フォーカスを受けたときに、aria-labelledby が参照していた文字。描き直しで参照先が取り除かれたあとも比べられるよう残す。 */
     __kikoriFocusLabels?: WeakMap<Element, string>;
+    __kikoriFocusJumps?: { take(): FocusJump[]; current(): FocusJump | null; /** 自分がフォーカスを受けた処理で、フォーカスを手放した要素 */ drops: Set<Element> };
+    /** 検査が自分でフォーカスを当て直した時間の範囲 (performance.now) */
+    __kikoriProbeFocus?: [number, number][];
+    /** フォーカスを受けた処理が、タイマーで仕事を遅らせた要素 (dropsLater) */
+    __kikoriLate?: Element[];
   }
 }
 
@@ -1493,6 +1527,22 @@ async function hasPinnedOnTop(page: Page): Promise<boolean> {
     }
     return false;
   });
+}
+
+/** ブラウザ側で実行する。いまフォーカスがある要素を覚えて、フォーカスを外す。 */
+function blurToRestore(): void {
+  let el = document.activeElement as HTMLElement | null;
+  while (el?.shadowRoot?.activeElement) el = el.shadowRoot.activeElement as HTMLElement;
+  (window as unknown as { __kikoriRefocus?: HTMLElement | null }).__kikoriRefocus = el;
+  el?.blur();
+}
+
+/** ブラウザ側で実行する。blurToRestore が外したフォーカスを戻す。 */
+function restoreBlurred(): void {
+  const holder = window as unknown as { __kikoriRefocus?: HTMLElement | null };
+  const el = holder.__kikoriRefocus;
+  holder.__kikoriRefocus = null;
+  if (el?.isConnected) el.focus({ preventScroll: true });
 }
 
 /**
@@ -1624,21 +1674,20 @@ async function walkBackward(page: Page, steps: number): Promise<{ walked: boolea
       const focused = await page.screenshot(shot);
       // フォーカスを戻す相手は、要素そのものを覚えておく。セレクターで探し直すと、同じセレクターに当たる別の要素や、
       // シャドウ DOM の中にあって文書からは探せない要素で、戻す先を誤る。
-      await page.evaluate(() => {
-        let el = document.activeElement as HTMLElement | null;
-        while (el?.shadowRoot?.activeElement) el = el.shadowRoot.activeElement as HTMLElement;
-        (window as unknown as { __kikoriRefocus?: HTMLElement | null }).__kikoriRefocus = el;
-        el?.blur();
-      });
+      await page.evaluate(blurToRestore);
       const blurred = await page.screenshot(shot);
-      await page.evaluate(() => {
-        const holder = window as unknown as { __kikoriRefocus?: HTMLElement | null };
-        const el = holder.__kikoriRefocus;
-        holder.__kikoriRefocus = null;
-        if (el?.isConnected) el.focus({ preventScroll: true });
-      });
+      await page.evaluate(restoreBlurred);
       await page.waitForTimeout(30);
       changes = !focused.equals(blurred);
+      if (changes) {
+        // 上に固定した要素の中が動き続けていても、2 枚は変わる。もう 1 組撮り、どちらの組でも同じように変わった所だけを、フォーカスによる変化とみなす。
+        const second = await page.screenshot(shot);
+        await page.evaluate(blurToRestore);
+        const without = await page.screenshot(shot);
+        await page.evaluate(restoreBlurred);
+        await page.waitForTimeout(30);
+        changes = changedEveryTime([decodePng(focused), decodePng(second)], [decodePng(blurred), decodePng(without)]);
+      }
     }
     hidden.push({ ...found, doubt: changes ? "focus-change-visible" : solid ? null : "cover-not-solid" });
   }
@@ -1659,66 +1708,122 @@ interface FocusJump {
   replacement?: "same" | "similar" | "different";
   /** 移った先が、最初の要素を含まず、Tab の前には開いていなかったダイアログの中にある。フォーカスを受けたことでダイアログが開いたとみなす。 */
   intoDialog: boolean;
+  /**
+   * フォーカスを移した処理の元になったイベント。
+   * own は、from がフォーカスを受けた処理。other は、別のイベントの処理 (前の要素の blur など)。
+   * unknown は、記録から分からないもの。タイマーが重なったのか、フォーカスの処理が読み込みを待って移したのかは、もう一度試して確かめる。
+   */
+  cause: "own" | "other" | "unknown";
 }
 
 /**
- * ブラウザ側で実行する。直前の Tab で最初にフォーカスを受けた要素が、自分の子孫でない別の要素へフォーカスを移していれば、その情報を返す。
+ * ブラウザ側で実行する。フォーカスを受けた要素から、その子孫でない別の要素へ、フォーカスが移されたことを記録し始める。
+ * take は、フォーカスを受けた処理が移した記録を返して、空にする。current は、直前の Tab で最初にフォーカスを受けた要素から、いまの要素への移動を返す。
  * 開いているダイアログの中で、端の要素がダイアログの先頭へフォーカスを戻す作り (フォーカスを閉じ込める番兵) は、Tab の前からダイアログの中にいたので、対象にしない。
  */
-function describeFocusJump(): FocusJump | null {
-  const log = window.__kikoriFocusin ?? [];
-  const first = log.find((el) => el !== document.body && el !== document.documentElement);
-  const active = document.activeElement;
-  if (!first || !active || active === document.body || active === document.documentElement || active.tagName === "IFRAME" || first.tagName === "IFRAME") return null;
-  if (first === active || first.contains(active) || active.contains(first)) return null;
-  const before = window.__kikoriBeforeTab ?? null;
-  const found = active.closest("dialog[open], [role='dialog'], [role='alertdialog'], [aria-modal='true']");
-  if (found && before && found.contains(before)) return null;
-  // Tab を押す前から開いていたダイアログは、フォーカスを受けたことで開いたのではない。
-  // 開いているモーダルダイアログが、外へ出たフォーカスを自分の中へ戻すのは、モーダルの決まった動きである (APG の Dialog (Modal) Pattern)。
-  // モーダルでないダイアログへ戻されたときは、ほかの要素へ移されたときと同じく、要確認にする。
-  const wasOpen = found !== null && (window.__kikoriOpenDialogs ?? []).includes(found);
-  if (wasOpen && first.isConnected && (found.getAttribute("aria-modal") === "true" || found.matches(":modal"))) return null;
-  const dialog = wasOpen ? null : found;
-  const removed = !first.isConnected;
-  const kikori = window.__kikori;
-  const from = removed
-    ? { selector: first.id ? `#${CSS.escape(first.id)}` : first.tagName.toLowerCase(), tag: first.tagName.toLowerCase(), role: first.getAttribute("role"), text: kikori.squeeze(kikori.wordsOf(first), 80) }
-    : kikori.describe(first);
-  const intoDialog = dialog !== null && !dialog.contains(first);
-  let replacement: FocusJump["replacement"];
-  if (removed && !intoDialog) {
-    // フレームワークが描き直すと、フォーカスのある要素が同じ内容の複製に置き換わり、複製へフォーカスが当て直される。
-    // 利用者から見れば、同じ部品にフォーカスが留まっているだけなので、状況の変化ではない。
-    // 要素名、ロール、文字、主な属性、位置と大きさがそろうときは、描き直しとみなす。
-    const text = (el: Element): string => kikori.squeeze(kikori.wordsOf(el));
-    const ATTRIBUTES = ["role", "type", "name", "href", "aria-label", "value"];
-    // aria-labelledby は、id の文字列ではなく、参照先の文字で比べる。React の useId のように、描き直すたびに id を作り直す作りがあるため。
-    // 取り除かれた要素の参照先は、もう文書にないことが多いので、フォーカスを受けたときに読んだ文字を使う。
-    const referenced = (el: Element): string => kikori.squeeze(kikori.referencedBy(el, "aria-labelledby").map((each) => kikori.wordsOf(each)).join(" "));
-    // 読んだ文字がないとき (aria-labelledby を持たない要素など) は、これまでどおり属性の値で比べる。
-    const labelBefore = window.__kikoriFocusLabels?.get(first);
-    const sameLabel =
-      labelBefore === undefined
-        ? first.getAttribute("aria-labelledby") === active.getAttribute("aria-labelledby")
-        : active.hasAttribute("aria-labelledby") && labelBefore === referenced(active);
-    const alike = first.tagName === active.tagName && text(first) === text(active) && sameLabel && ATTRIBUTES.every((name) => first.getAttribute(name) === active.getAttribute(name));
-    const before = window.__kikoriFocusBoxes?.get(first);
-    // 記録した箱と同じく、getClientRects の箱を合わせて比べる。
-    const rects = Array.from(active.getClientRects());
-    const left = rects.length > 0 ? Math.min(...rects.map((r) => r.left)) : 0;
-    const top = rects.length > 0 ? Math.min(...rects.map((r) => r.top)) : 0;
-    const rect = { x: left, y: top, width: rects.length > 0 ? Math.max(...rects.map((r) => r.right)) - left : 0, height: rects.length > 0 ? Math.max(...rects.map((r) => r.bottom)) - top : 0 };
-    const near = before !== undefined && rects.length > 0 && Math.abs(before.x - (rect.x + window.scrollX)) <= 2 && Math.abs(before.y - (rect.y + window.scrollY)) <= 2 && Math.abs(before.width - rect.width) <= 2 && Math.abs(before.height - rect.height) <= 2;
-    replacement = !alike ? "different" : near ? "same" : "similar";
-    if (replacement === "same") return null;
-  }
-  return { from, to: kikori.describe(active), removed, intoDialog, ...(replacement ? { replacement } : {}) };
+function installFocusJump(): void {
+  if (window.__kikoriFocusJumps) return;
+  const describe = (first: Element | undefined, cause: FocusJump["cause"]): FocusJump | null => {
+    const active = document.activeElement;
+    if (!first || !active || active === document.body || active === document.documentElement || active.tagName === "IFRAME" || first.tagName === "IFRAME") return null;
+    if (first === active || first.contains(active) || active.contains(first)) return null;
+    const before = window.__kikoriBeforeTab ?? null;
+    const found = active.closest("dialog[open], [role='dialog'], [role='alertdialog'], [aria-modal='true']");
+    if (found && before && found.contains(before)) return null;
+    // Tab を押す前から開いていたダイアログは、フォーカスを受けたことで開いたのではない。
+    // 開いているモーダルダイアログが、外へ出たフォーカスを自分の中へ戻すのは、モーダルの決まった動きである (APG の Dialog (Modal) Pattern)。
+    // モーダルでないダイアログへ戻されたときは、ほかの要素へ移されたときと同じく、要確認にする。
+    const wasOpen = found !== null && (window.__kikoriOpenDialogs ?? []).includes(found);
+    if (wasOpen && first.isConnected && (found.getAttribute("aria-modal") === "true" || found.matches(":modal"))) return null;
+    const dialog = wasOpen ? null : found;
+    const removed = !first.isConnected;
+    const kikori = window.__kikori;
+    const from = removed
+      ? { selector: first.id ? `#${CSS.escape(first.id)}` : first.tagName.toLowerCase(), tag: first.tagName.toLowerCase(), role: first.getAttribute("role"), text: kikori.squeeze(kikori.wordsOf(first), 80) }
+      : kikori.describe(first);
+    const intoDialog = dialog !== null && !dialog.contains(first);
+    let replacement: FocusJump["replacement"];
+    if (removed && !intoDialog) {
+      // フレームワークが描き直すと、フォーカスのある要素が同じ内容の複製に置き換わり、複製へフォーカスが当て直される。
+      // 利用者から見れば、同じ部品にフォーカスが留まっているだけなので、状況の変化ではない。
+      // 要素名、ロール、文字、主な属性、位置と大きさがそろうときは、描き直しとみなす。
+      const text = (el: Element): string => kikori.squeeze(kikori.wordsOf(el));
+      const ATTRIBUTES = ["role", "type", "name", "href", "aria-label", "value"];
+      // aria-labelledby は、id の文字列ではなく、参照先の文字で比べる。React の useId のように、描き直すたびに id を作り直す作りがあるため。
+      // 取り除かれた要素の参照先は、もう文書にないことが多いので、フォーカスを受けたときに読んだ文字を使う。
+      const referenced = (el: Element): string => kikori.squeeze(kikori.referencedBy(el, "aria-labelledby").map((each) => kikori.wordsOf(each)).join(" "));
+      // 読んだ文字がないとき (aria-labelledby を持たない要素など) は、これまでどおり属性の値で比べる。
+      const labelBefore = window.__kikoriFocusLabels?.get(first);
+      const sameLabel =
+        labelBefore === undefined
+          ? first.getAttribute("aria-labelledby") === active.getAttribute("aria-labelledby")
+          : active.hasAttribute("aria-labelledby") && labelBefore === referenced(active);
+      const alike = first.tagName === active.tagName && text(first) === text(active) && sameLabel && ATTRIBUTES.every((name) => first.getAttribute(name) === active.getAttribute(name));
+      const before = window.__kikoriFocusBoxes?.get(first);
+      // 記録した箱と同じく、getClientRects の箱を合わせて比べる。
+      const rects = Array.from(active.getClientRects());
+      const left = rects.length > 0 ? Math.min(...rects.map((r) => r.left)) : 0;
+      const top = rects.length > 0 ? Math.min(...rects.map((r) => r.top)) : 0;
+      const rect = { x: left, y: top, width: rects.length > 0 ? Math.max(...rects.map((r) => r.right)) - left : 0, height: rects.length > 0 ? Math.max(...rects.map((r) => r.bottom)) - top : 0 };
+      const near = before !== undefined && rects.length > 0 && Math.abs(before.x - (rect.x + window.scrollX)) <= 2 && Math.abs(before.y - (rect.y + window.scrollY)) <= 2 && Math.abs(before.width - rect.width) <= 2 && Math.abs(before.height - rect.height) <= 2;
+      replacement = !alike ? "different" : near ? "same" : "similar";
+      if (replacement === "same") return null;
+    }
+    return { from, to: kikori.describe(active), removed, intoDialog, cause, ...(replacement ? { replacement } : {}) };
+  };
+  /** first は、フォーカスを受けた処理が移動を起こした要素。seen は、起きたときに読んだ内容。 */
+  const jumps: { first: Element; to: Element; seen: FocusJump }[] = [];
+  /** 記録した移動のうち、いちばん新しいもの。いまのフォーカスがその移動によるものかを見るために使う。 */
+  let latest: { to: Element; own: boolean } | null = null;
+  const active = (): Element | null => {
+    let el = document.activeElement;
+    while (el?.shadowRoot?.activeElement) el = el.shadowRoot.activeElement;
+    return el;
+  };
+  // 検査がフォーカスを外して戻したことへの反応では、外から来たフォーカスを先頭へ送る作りなどが、Tab のときと違う動きをする。
+  // それでも、要素が消えたり、開いていなかったダイアログへ移ったりしたことは、フォーカスを受けた処理が起こしたと言える。
+  const probed = (at: number): boolean => (window.__kikoriProbeFocus ?? []).some(([from, to]) => at >= from && at <= to);
+  // 時間の近さではなく、移した処理の元のイベントで、どの要素のせいかを決める。
+  // 前の要素の処理がタイマーで遅らせた移動は、いま着いた要素ではなく、前の要素の指摘になる。
+  window.__kikoriOnEffect = (effect) => {
+    if (effect.kind !== "focus") return;
+    const { from } = effect;
+    const own = (from?.type === "focus" || from?.type === "focusin") && from.target instanceof Element;
+    latest = from ? { to: effect.to, own } : null;
+    if (!own) return;
+    const first = from.target as Element;
+    const seen = describe(first, "own");
+    if (seen && jumps.length < 100 && (!probed(from.at) || seen.intoDialog || seen.removed)) jumps.push({ first, to: effect.to, seen });
+  };
+  const drops = new Set<Element>();
+  window.addEventListener(
+    "blur",
+    function kikoriHoldWatch(event) {
+      const from = window.__kikoriCauses?.current();
+      if (event.target instanceof Element && from && (from.type === "focus" || from.type === "focusin") && from.target === event.target) drops.add(event.target);
+    },
+    true,
+  );
+  window.__kikoriFocusJumps = {
+    drops,
+    // 移したあとで元の要素を取り除く作りもあるので、フォーカスがまだ移った先にあれば、いまの状態で読み直す。
+    take: () => jumps.splice(0).flatMap(({ first, to, seen }) => (active() === to ? (describe(first, "own") ?? []) : seen)),
+    current() {
+      const first = (window.__kikoriFocusin ?? []).find((el) => el !== document.body && el !== document.documentElement);
+      const explained = latest !== null && latest.to === active() ? latest : null;
+      // フォーカスを受けた処理が移したものは、take が返す。
+      return explained?.own ? null : describe(first, explained ? "other" : "unknown");
+    },
+  };
 }
+
+/** フォーカスの移動が、状況の変化にあたるか。元の要素がほかのものに置き換わったか、開いていなかったダイアログへ移ったとき。 */
+const movedContext = (jump: FocusJump): boolean => (jump.removed && jump.replacement !== "similar") || jump.intoDialog;
 
 function focusJumpFinding(jump: FocusJump, step: number, titleBefore: string, titleAfter: string): Finding {
   // 取り除かれた要素とそろう複製へ移ったが、位置と大きさまでは確かめられないときは、描き直しかもしれないので要確認にする。
-  const fail = (jump.removed && jump.replacement !== "similar") || jump.intoDialog;
+  // 不適合にするのは、フォーカスを受けた処理が移したと記録で分かったときと、もう一度試して同じことが起きたときだけにする。
+  const fail = movedContext(jump) && jump.cause === "own";
   const titleJa = titleAfter !== titleBefore ? `ページのタイトルも「${titleBefore}」から「${titleAfter}」に変わりました。` : "";
   const titleEn = titleAfter !== titleBefore ? ` The page title also changed from "${titleBefore}" to "${titleAfter}".` : "";
   const why = jump.removed
@@ -1743,8 +1848,121 @@ function focusJumpFinding(jump: FocusJump, step: number, titleBefore: string, ti
           `Tab キーで ${jump.from.selector} にフォーカスを移すと、フォーカスが ${jump.to.selector} へ移されました。${jump.replacement === "similar" ? why : ""}${titleJa}画面の内容が入れ替わったり、別の場所へ連れて行かれたりするなら、状況の変化にあたります。フォーカスを移しただけで状況が変わっていないか、確認してください。`,
           `Moving focus to ${jump.from.selector} with Tab moved focus on to ${jump.to.selector}.${jump.replacement === "similar" ? ` ${why}` : ""}${titleEn} If the content of the page was replaced or the user was taken somewhere else, that is a change of context. Check that moving focus alone does not change the context.`,
         ),
-    details: { tabCount: step, trigger: "focus-jump", from: jump.from.selector, to: jump.to.selector, removed: jump.removed, intoDialog: jump.intoDialog, ...(jump.replacement === "similar" ? { doubt: "replaced-by-similar" } : {}), ...(titleAfter !== titleBefore ? { titleBefore, titleAfter } : {}) },
+    details: { tabCount: step, trigger: "focus-jump", from: jump.from.selector, to: jump.to.selector, removed: jump.removed, intoDialog: jump.intoDialog, ...(jump.cause === "own" ? {} : { cause: jump.cause }), ...(jump.replacement === "similar" ? { doubt: "replaced-by-similar" } : {}), ...(titleAfter !== titleBefore ? { titleBefore, titleAfter } : {}) },
   }));
+}
+
+const urlFinding = (selector: string, step: number, url: string): Finding => ({
+  sc: SC.onFocus,
+  severity: "review",
+  selector,
+  message: tr(
+    `Tab キーでここへ進んだときに、文書は替わらないまま、URL が ${url} に変わりました。画面の内容が大きく入れ替わるなら、状況の変化にあたります。フォーカスを移しただけで内容が入れ替わっていないか、確認してください。`,
+    `When Tab moved focus here, the URL changed to ${url} while the document stayed the same. If the content of the page changes substantially, that is a change of context. Check that moving focus alone does not replace the content.`,
+  ),
+  details: { tabCount: step, trigger: "focus-url", url },
+});
+
+const titleFinding = (selector: string, step: number, before: string, after: string): Finding => ({
+  sc: SC.onFocus,
+  severity: "review",
+  selector,
+  message: tr(
+    `Tab キーでここへ進んだときに、ページのタイトルが「${before}」から「${after}」に変わりました。画面の内容が入れ替わったなら、状況の変化にあたります。フォーカスを移しただけで内容が入れ替わっていないか、確認してください。`,
+    `When Tab moved focus here, the page title changed from "${before}" to "${after}". If the content of the page was replaced, that is a change of context. Check that moving focus alone does not replace the content.`,
+  ),
+  details: { tabCount: step, trigger: "focus-title", titleBefore: before, titleAfter: after },
+});
+
+/** 原因の分からないフォーカスの移動を、ページを開き直して確かめる件数の上限 */
+const MAX_JUMP_CONFIRMS = 3;
+/** 開き直したページで、フォーカスを当ててから移動が起きるまでを待つ時間 (ミリ秒) */
+const JUMP_WINDOW_MS = 300;
+
+/**
+ * 原因を記録から決められなかったフォーカスの移動が、フォーカスを受けたことで起きるのかを、ページを開き直して確かめる。
+ * 読み込みを待ってからダイアログを開く作りと、読み込みのときに始まったタイマーが重なっただけのものを、見分けるため。
+ * フォーカスを当てる時刻を変えて 2 回試し、どちらでも、当てる前には起きず、当てた直後に起きたときだけ true を返す。
+ * 決まった時刻に起きるものは、待つ範囲が重ならないので、2 回とも当てた直後になることはない。
+ */
+async function confirmJump(page: Page, hold: { reopen(): Promise<boolean> }, jump: FocusJump): Promise<boolean> {
+  let earliest = 0;
+  for (let round = 0; round < 2; round++) {
+    if (!(await hold.reopen())) return false;
+    await closeWebSockets(page);
+    await page.evaluate(recordFocusin);
+    await trackEffects(page);
+    await page.evaluate(installFocusJump);
+    const at = await page.evaluate(jumpsAgain, { selector: jump.from.selector, intoDialog: jump.intoDialog, earliest, quietMs: 400, windowMs: JUMP_WINDOW_MS });
+    if (at === null) return false;
+    earliest = at + JUMP_WINDOW_MS * 2;
+  }
+  return true;
+}
+
+/** ブラウザ側で実行する。待ってからフォーカスを当て、同じ移動が起きれば、当てた時刻を返す。起きないか、当てる前から起きれば null。 */
+async function jumpsAgain(options: { selector: string; intoDialog: boolean; earliest: number; quietMs: number; windowMs: number }): Promise<number | null> {
+  const pause = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
+  const el = document.querySelector<HTMLElement>(options.selector);
+  if (!el) return null;
+  const dialogs = (): Element[] => Array.from(document.querySelectorAll("dialog[open], [role='dialog'], [role='alertdialog'], [aria-modal='true']")).filter((each) => window.__kikori.isVisible(each));
+  const focused = document.activeElement;
+  const open = dialogs();
+  window.__kikoriOpenDialogs = open;
+  await pause(Math.max(options.quietMs, options.earliest - performance.now()));
+  if (!el.isConnected || document.activeElement !== focused || dialogs().some((each) => !open.includes(each))) return null;
+  window.__kikoriBeforeTab = document.activeElement;
+  window.__kikoriFocusin?.splice(0);
+  const at = performance.now();
+  el.focus();
+  while (performance.now() - at < options.windowMs) {
+    const jump = window.__kikoriFocusJumps!.take()[0] ?? window.__kikoriFocusJumps!.current();
+    if (jump && (options.intoDialog ? jump.intoDialog : jump.removed && jump.replacement !== "similar")) return at;
+    await pause(20);
+  }
+  return null;
+}
+
+/** フォーカスを受けた処理が仕事を遅らせた要素に、フォーカスを当て直して待つ時間の合計の上限 (ミリ秒) */
+const LATE_BUDGET_MS = 3000;
+
+/**
+ * フォーカスを受けた処理が、タイマーで少し遅らせてフォーカスを手放す要素を返す。Tab で進む間は次の要素へ移ってしまうので、
+ * タイマーを使った要素だけに、もう一度フォーカスを当てて、遅らせた仕事が終わるまで待つ。待つ間に起きたフォーカスの移動は、installFocusJump が記録する。
+ */
+async function dropsLater(page: Page): Promise<ElementInfo[]> {
+  const until = Date.now() + LATE_BUDGET_MS;
+  const count = await page.evaluate(() => (window.__kikoriLate = [...(window.__kikoriCauses?.delayedOnFocus ?? [])]).length).catch(() => 0);
+  const lost: ElementInfo[] = [];
+  for (let i = 0; i < count && Date.now() < until; i++) {
+    const landed = await page
+      .evaluate((index) => {
+        const el = window.__kikoriLate![index] as HTMLElement;
+        (document.activeElement as HTMLElement | null)?.blur?.();
+        window.__kikoriFocusJumps?.drops.delete(el);
+        window.__kikoriBeforeTab = null;
+        window.__kikoriOpenDialogs = Array.from(document.querySelectorAll("dialog[open], [role='dialog'], [role='alertdialog'], [aria-modal='true']")).filter((dialog) => window.__kikori.isVisible(dialog));
+        const from = performance.now();
+        if (el.isConnected) el.focus({ preventScroll: true });
+        (window.__kikoriProbeFocus ??= []).push([from, performance.now()]);
+        return el.isConnected && el.matches(":focus");
+      }, i)
+      .catch(() => false);
+    if (!landed) continue;
+    await waitForDelayedWork(page, 1100);
+    const info = await page
+      .evaluate((index) => {
+        const el = window.__kikoriLate![index]!;
+        const outside = document.activeElement === null || document.activeElement === document.body || document.activeElement === document.documentElement;
+        if (!outside || !el.isConnected || !window.__kikoriFocusJumps?.drops.has(el) || !window.__kikori.isVisible(el) || el.matches(":disabled")) return null;
+        // 背後が操作できなくなったためにフォーカスを失ったのなら、手放したのではない。もう一度受けられるかで確かめる。
+        (el as HTMLElement).focus({ preventScroll: true });
+        return el.matches(":focus") ? window.__kikori.describe(el) : null;
+      }, i)
+      .catch(() => null);
+    if (info) lost.push(info);
+  }
+  return lost;
 }
 
 /** フォーカスが外れたあと、戻ってこないかを待つ時間と、当て直したあとに外れるかを待つ時間 */
@@ -1753,7 +1971,8 @@ const DROP_CONFIRM_MS = 80;
 /**
  * ブラウザ側で実行する。フォーカスを受けてすぐ手放した要素が、本当にフォーカスを手放す作りかを確かめる。
  * - 少し待つ間にフォーカスが戻れば、一瞬外れただけとみなす ("returned")。
- * - 要素が取り除かれた、見えなくなった、無効になったときは、フォーカスを保てなくて当然なので、決めない ("unclear")。
+ * - 要素が取り除かれた、見えなくなった、無効になった、背後が操作できなくなって (inert、モーダル) フォーカスを受けられないときは、
+ *   フォーカスを保てなくて当然なので、決めない ("unclear")。
  * - もう一度フォーカスを当てて、また外れたら "repeated"。留まったら "stayed"。
  */
 async function confirmDroppedFocus(waitMs: number): Promise<"repeated" | "stayed" | "returned" | "unclear"> {
@@ -1775,8 +1994,12 @@ async function confirmDroppedFocus(waitMs: number): Promise<"repeated" | "stayed
   const now = document.activeElement;
   if (now && now !== document.body && now !== document.documentElement) return "returned";
   if (!el.isConnected || !window.__kikori.isVisible(el) || el.matches(":disabled")) return "unclear";
+  let received = false;
+  const target = el;
+  target.addEventListener("focus", () => (received = true), { once: true, capture: true });
   (el as HTMLElement).focus();
   await pause();
+  if (!received) return "unclear";
   // 開いた shadow root の中までたどって、いまフォーカスがある一番内側の要素と比べる。
   let active: Element | null = document.activeElement;
   while (active?.shadowRoot?.activeElement) active = active.shadowRoot.activeElement;
@@ -1930,10 +2153,10 @@ async function settleAfterProbe(page: Page, index: number): Promise<void> {
 
 /**
  * フォーカスの有無で見た目が変わらなかった要素を、位置を測り直してもう一度比べる。
- * same: 動いておらず、2 回目も変わらない。moved: 測った位置から動いた。changed: 2 回目は変わった。
+ * same: 動いておらず、2 回目も変わらない。moved: 測った位置から動いた。changed: 2 回目は変わった。lost: 撮る前に、フォーカスがなくなっていた。
  * 呼ばれたとき、要素にはフォーカスがある。戻るときも、フォーカスを戻してある。
  */
-async function lookAgain(page: Page, state: Extract<FocusState, { kind: "element" }>): Promise<"same" | "moved" | "changed"> {
+async function lookAgain(page: Page, state: Extract<FocusState, { kind: "element" }>): Promise<"same" | "moved" | "changed" | "lost"> {
   if (!state.clip || state.visuallyHidden) return "same";
   const first = state.clip;
   // ブラウザ側で実行する。inspectFocus が範囲を決めるのと同じ計算で、今の範囲を返す。
@@ -1958,10 +2181,11 @@ async function lookAgain(page: Page, state: Extract<FocusState, { kind: "element
   if (!same(now, first) || !now) return "moved";
   const shot = { clip: now, animations: "disabled", caret: "hide" } as const;
   const focused = await page.screenshot(shot);
-  await page.evaluate((index) => window.__kikoriFocus.blur(index), state.index);
+  const kept = await page.evaluate((index) => window.__kikoriFocus.blur(index), state.index);
   const blurred = await page.screenshot(shot);
   await page.evaluate((index) => window.__kikoriFocus.refocus(index), state.index);
   await settleAfterProbe(page, state.index);
+  if (!kept) return "lost";
   // 撮っている間に動いていたら、2 枚は同じ場所を写していない。
   if (!same(await measure(), now)) return "moved";
   return focused.equals(blurred) ? "same" : "changed";
@@ -2016,14 +2240,37 @@ function changedOutsideSamples(a: Bitmap, b: Bitmap, samples: Bitmap[], cell = 8
 }
 
 /**
+ * フォーカスの有無で撮り比べた 2 組で、同じように変わった所があるかを返す。フォーカスのある 2 枚どうし、ない 2 枚どうしは同じで、
+ * あるとないでは違う升目を探す。動き続ける部分は、組どうしでも変わるので当たらない。
+ */
+function changedEveryTime(focused: [Bitmap, Bitmap], blurred: [Bitmap, Bitmap], cell = 8): boolean {
+  const [a, c] = focused;
+  const [b, d] = blurred;
+  if ([b, c, d].some((m) => m.width !== a.width || m.height !== a.height)) return true;
+  const columns = Math.ceil(a.width / cell);
+  const cells = columns * Math.ceil(a.height / cell);
+  const differs = new Uint8Array(cells);
+  const unsteady = new Uint8Array(cells);
+  const x = [a, b, c, d].map((m) => new Uint32Array(m.data.buffer.slice(m.data.byteOffset, m.data.byteOffset + m.data.byteLength)));
+  for (let i = 0; i < x[0]!.length; i++) {
+    const at = Math.floor(Math.floor(i / a.width) / cell) * columns + Math.floor((i % a.width) / cell);
+    if (x[0]![i] !== x[2]![i] || x[1]![i] !== x[3]![i]) unsteady[at] = 1;
+    else if (x[0]![i] !== x[1]![i]) differs[at] = 1;
+  }
+  return differs.some((value, i) => value === 1 && !unsteady[i]);
+}
+
+/**
  * 要素の周りでは見た目が変わらなかった要素について、画面全体をフォーカスの有無で撮り比べ、ほかの場所が変わったかを返す。
  * 動き続ける部分があるページでは、フォーカスを外したまま何枚か撮り足し、その動きで変わる所を除いて比べる。
+ * 動きのすぐ隣だけが変わったときは、もう 1 組撮り、どちらの組でも同じように変わった所があれば、変わったとみなす。
+ * lost は、撮る前にフォーカスがなくなっていて、比べられなかったとき。
  * 呼ばれたとき、要素にはフォーカスがある。戻るときも、フォーカスを戻してある。
  */
-async function changedElsewhere(page: Page, state: Extract<FocusState, { kind: "element" }>, ambientMotion: boolean, wideCache: WideCache): Promise<boolean> {
+async function changedElsewhere(page: Page, state: Extract<FocusState, { kind: "element" }>, ambientMotion: boolean, wideCache: WideCache): Promise<"changed" | "same" | "lost"> {
   const view = { animations: "disabled", caret: "hide" } as const;
   const focused = await page.screenshot(view);
-  await page.evaluate((index) => window.__kikoriFocus.blur(index), state.index);
+  const kept = await page.evaluate((index) => window.__kikoriFocus.blur(index), state.index);
   const blurred = await page.screenshot(view);
   const samples: Buffer[] = [blurred];
   for (let i = 0; ambientMotion && i < MOTION_SAMPLES; i++) {
@@ -2035,9 +2282,45 @@ async function changedElsewhere(page: Page, state: Extract<FocusState, { kind: "
   const blurredBitmap = decodePng(blurred);
   // フォーカスのない画面全体の画像として、2.4.13 でも使い回せる。
   wideCache.blurred = blurredBitmap;
-  if (focused.equals(blurred)) return false;
-  if (samples.every((sample) => sample.equals(blurred))) return true;
-  return changedOutsideSamples(decodePng(focused), blurredBitmap, samples.map((sample) => decodePng(sample)));
+  if (!kept) return "lost";
+  if (focused.equals(blurred)) return "same";
+  if (samples.every((sample) => sample.equals(blurred))) return "changed";
+  const focusedBitmap = decodePng(focused);
+  if (changedOutsideSamples(focusedBitmap, blurredBitmap, samples.map((sample) => decodePng(sample)))) return "changed";
+  const second = await page.screenshot(view);
+  const keptAgain = await page.evaluate((index) => window.__kikoriFocus.blur(index), state.index);
+  const without = await page.screenshot(view);
+  await page.evaluate((index) => window.__kikoriFocus.refocus(index), state.index);
+  await settleAfterProbe(page, state.index);
+  if (!keptAgain) return "lost";
+  return changedEveryTime([focusedBitmap, decodePng(second)], [blurredBitmap, decodePng(without)]) ? "changed" : "same";
+}
+
+/** 撮り比べる間に、ページがフォーカスを外したか、要素がフォーカスを受けられなくなったときの、2.4.7 の要確認。 */
+const lostWhileMeasured = (info: ElementInfo, outline: string): Finding => ({
+  sc: SC.focusVisible,
+  severity: "review",
+  selector: info.selector,
+  message: tr(
+    "フォーカス表示を撮り比べている間に、この要素からフォーカスが外れました (ダイアログが開いて背後が操作できなくなったときなど)。フォーカス表示があるかどうかを確かめられなかったので、フォーカスしたときに見た目が変わるか確認してください。",
+    "Focus left this element while its focus indicator was being compared, for example because a dialog opened and made the page behind it inert. Whether it has a focus indicator could not be confirmed, so check that its appearance changes on focus.",
+  ),
+  details: { text: info.text, outline, doubt: "focus-lost" },
+});
+
+/**
+ * ブラウザ側で実行する。フォーカスがある間だけ動く、終わりのないアニメーションがあるかを返す。
+ * 画面は、アニメーションを止めて撮る。終わりのないものは始まる前の見た目に戻るので、それで示すフォーカス表示は写らない。
+ */
+function endlessOnFocus(index: number): boolean {
+  const endless = (): Animation[] => document.getAnimations().filter((each) => each.playState === "running" && each.effect?.getComputedTiming().iterations === Infinity);
+  const target = (each: Animation): Element | null => (each.effect instanceof KeyframeEffect ? each.effect.target : null);
+  const name = (each: Animation): string => (each instanceof CSSAnimation ? each.animationName : each.id);
+  const focused = endless();
+  window.__kikoriFocus.blur(index);
+  const blurred = endless();
+  window.__kikoriFocus.refocus(index);
+  return focused.some((each) => !blurred.some((other) => target(other) === target(each) && name(other) === name(each)));
 }
 
 async function inspectIndicator(page: Page, state: Extract<FocusState, { kind: "element" }>, ambientMotion: boolean, wideCache: WideCache): Promise<Finding[]> {
@@ -2047,7 +2330,9 @@ async function inspectIndicator(page: Page, state: Extract<FocusState, { kind: "
   if (!state.clip) {
     // 要素は画面の外にあるか大きさを持たないが、フォーカスで画面のほかの場所が変わることはある (兄弟の要素に付けた表示など)。
     // 画面全体をフォーカスの有無で撮り比べ、何か変われば要確認にする。何も変わらないときだけ、不適合にする。
-    const elsewhere = await changedElsewhere(page, state, ambientMotion, wideCache);
+    const compared = await changedElsewhere(page, state, ambientMotion, wideCache);
+    if (compared === "lost") return [lostWhileMeasured(info, state.outline)];
+    const elsewhere = compared === "changed";
     if (elsewhere) {
       findings.push({
         sc: SC.focusVisible,
@@ -2074,7 +2359,7 @@ async function inspectIndicator(page: Page, state: Extract<FocusState, { kind: "
   const focused = await page.screenshot(shot);
   // フォーカスを受けた要素ごとに、そのときの見た目を残す。
   saveImage(focused, "png", "focused", { description: `Keyboard focus on ${info.selector}`, selector: info.selector, criteria: ["2.4.7", "2.4.11", "2.4.13"], url: page.url(), viewport: page.viewportSize() });
-  await page.evaluate((index) => window.__kikoriFocus.blur(index), state.index);
+  const kept = await page.evaluate((index) => window.__kikoriFocus.blur(index), state.index);
   const blurred = await page.screenshot(shot);
   // 動き続ける部分があるページでは、フォーカスを外したままもう 1 枚撮り、その動きを差し引いて比べる。
   let indicatorShown = !focused.equals(blurred);
@@ -2147,7 +2432,8 @@ async function inspectIndicator(page: Page, state: Extract<FocusState, { kind: "
   if (state.obscured !== "full" && focused.equals(blurred)) {
     // 位置を測ってから撮るまでの間に要素が動くと (自動で切り替わるスライドなど)、撮った範囲に要素がなく、
     // 表示があっても 2 枚が同じになる。不適合にする前に、位置を測り直してもう一度比べる。
-    const second = state.editable ? "same" : await lookAgain(page, state);
+    const second = !kept ? "lost" : state.editable ? "same" : await lookAgain(page, state);
+    if (second === "lost") return [...findings, lostWhileMeasured(info, state.outline)];
     if (second !== "same") {
       findings.push({
         sc: SC.focusVisible,
@@ -2170,7 +2456,9 @@ async function inspectIndicator(page: Page, state: Extract<FocusState, { kind: "
     // 要素の周りだけを撮った 2 枚では、離れた場所に出る表示を写せない。outline-offset で離して描いた枠や、
     // :focus-within で外側の要素に付けた表示がこれにあたる。不適合にする前に、画面全体を撮り比べる。
     // 画面のほかの場所が変わっていれば、それがフォーカス表示かもしれないので、要確認にする。
-    const elsewhere = !state.editable && (await changedElsewhere(page, state, ambientMotion, wideCache));
+    const compared = state.editable ? "same" : await changedElsewhere(page, state, ambientMotion, wideCache);
+    if (compared === "lost") return [...findings, lostWhileMeasured(info, state.outline)];
+    const elsewhere = compared === "changed";
     if (elsewhere) {
       findings.push({
         sc: SC.focusVisible,
@@ -2181,6 +2469,19 @@ async function inspectIndicator(page: Page, state: Extract<FocusState, { kind: "
           "Nothing changes right around the element on focus, but another part of the screen changes. It may be an outline drawn away from the element with outline-offset, or an indicator on an outer element through :focus-within. Check that the change shows that focus is on this element.",
         ),
         details: { text: info.text, outline: state.outline, doubt: "changed-elsewhere" },
+      });
+      return findings;
+    }
+    if (!state.editable && (await page.evaluate(endlessOnFocus, state.index))) {
+      findings.push({
+        sc: SC.focusVisible,
+        severity: "review",
+        selector: info.selector,
+        message: tr(
+          "フォーカスがある間だけ、くり返し動き続けるアニメーションがあります。画面はアニメーションを止めて撮るので、これがフォーカス表示として見えるかは確かめていません。フォーカスしたときに見た目が変わるか、確認してください。",
+          "An animation that repeats without end runs only while this element has focus. Screenshots are taken with animations stopped, so whether it can be seen as a focus indicator was not checked. Check that the element's appearance changes on focus.",
+        ),
+        details: { text: info.text, outline: state.outline, doubt: "endless-animation" },
       });
       return findings;
     }
@@ -2405,7 +2706,8 @@ declare global {
   interface Window {
     __kikoriFocus: {
       seen: Element[];
-      blur(index: number): void;
+      /** フォーカスを外す。外す直前まで、その要素にフォーカスがあったかを返す。 */
+      blur(index: number): boolean;
       refocus(index: number): void;
     };
   }
@@ -2417,10 +2719,16 @@ function inspectFocus(): FocusState {
   window.__kikoriFocus ??= {
     seen: [],
     blur(index) {
-      (this.seen[index] as HTMLElement | undefined)?.blur();
+      const target = this.seen[index] as HTMLElement | undefined;
+      let now: Element | null = document.activeElement;
+      while (now?.shadowRoot?.activeElement) now = now.shadowRoot.activeElement;
+      target?.blur();
+      return now === target;
     },
     refocus(index) {
+      const from = performance.now();
       (this.seen[index] as HTMLElement | undefined)?.focus({ preventScroll: true });
+      (window.__kikoriProbeFocus ??= []).push([from, performance.now()]);
     },
   };
   const store = window.__kikoriFocus;

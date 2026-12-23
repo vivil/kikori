@@ -33,7 +33,10 @@ export interface InteractionMotion {
   durationWithoutPreferenceMs: number | null;
 }
 
-type Seen = Omit<InteractionMotion, "durationWithoutPreferenceMs">;
+type Seen = Omit<InteractionMotion, "durationWithoutPreferenceMs"> & {
+  /** ホバーで始まったもののうち、ポインタを載せた要素の中でも、それを含む要素でもない所が動いたもの */
+  apart?: boolean;
+};
 
 /**
  * 位置、大きさ、形を変えるプロパティ。色、透明度、ぼかしの変化は、位置や大きさや形が変わって見えないかぎり、
@@ -90,20 +93,28 @@ export async function findInteractionMotion(options: PageOptions): Promise<Inter
   const before = new Map<string, Seen>();
   for (const each of without) if (!before.has(key(each))) before.set(key(each), each);
   const found = new Map<string, InteractionMotion>();
+  const apart = new Set<string>();
   for (const each of reduced) {
     const same = before.get(key(each));
     if (!same) continue;
     const known = found.get(key(each));
+    if (each.apart) apart.add(key(each));
     if (known) known.properties = [...new Set([...known.properties, ...each.properties])];
-    else found.set(key(each), { ...each, durationWithoutPreferenceMs: same.durationMs });
+    else {
+      const { apart: _, ...rest } = each;
+      found.set(key(each), { ...rest, durationWithoutPreferenceMs: same.durationMs });
+    }
   }
   const motions = [...found.values()];
   // タイマーで始まるアニメーションが、たまたまスクロールの間に始まることがある。これはページが自分で始めた動きで、2.2.2 の対象。
   // スクロールで始まったように見えるものがあれば、ページをもう一度開き、何も操作しないで同じ時間だけ待つ。
   // そこでも動いた要素は、スクロールが原因とは言えないので除く。
-  if (!motions.some((each) => each.trigger === "scroll" && each.kind !== "scroll-timeline")) return motions;
+  // ホバーも同じ。タイマーが要素を作り続けるページでは、2 回載せても、どちらでも同じ場所の要素が動く。
+  // ポインタを載せた要素の中か、それを含む要素が動いたものは、載せたことが原因なので確かめない。
+  const doubtful = (each: InteractionMotion): boolean => (each.trigger === "scroll" ? each.kind !== "scroll-timeline" : apart.has(key(each)));
+  if (!motions.some(doubtful)) return motions;
   const unprompted = await observeUnprompted(options);
-  return motions.filter((each) => each.trigger !== "scroll" || each.kind === "scroll-timeline" || !unprompted.has(each.selector));
+  return motions.filter((each) => !doubtful(each) || !unprompted.has(each.selector));
 }
 
 /** ページを開き、何も操作しないで、スクロールを試すのと同じ時間だけ待つ。その間に動きのあるアニメーションが始まった要素を返す。 */
@@ -244,6 +255,7 @@ function watchMotion({ properties, minDurationMs, phase }: { properties: string[
         if (top >= watch.previousTop && bottom <= watch.previousTop + window.innerHeight) continue;
       }
       known.add(animation);
+      const over = watch.phase === "hover" && watch.hovered !== null ? window.__kikori.find(watch.hovered) : null;
       watch.seen.push({
         selector: window.__kikori.selector(target),
         trigger: watch.phase === "hover" ? "hover" : "scroll",
@@ -251,6 +263,7 @@ function watchMotion({ properties, minDurationMs, phase }: { properties: string[
         kind,
         properties: moving,
         durationMs: scrollDriven ? null : Math.round(durationMs),
+        ...(watch.phase === "hover" && over && !over.contains(target) && !target.contains(over) ? { apart: true } : {}),
       });
     }
     requestAnimationFrame(tick);

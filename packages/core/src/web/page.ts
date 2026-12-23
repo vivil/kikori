@@ -1,6 +1,7 @@
 import { lang, tr } from "../i18n.js";
 import { beginTrace, inCheck, snap } from "./record.js";
 import { isRedacting, publishUrls, readPageSecrets, registerPageSecrets, registerStorageState } from "./redact.js";
+import { trackCauses, type Cause } from "./causes.js";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { randomBytes } from "node:crypto";
 import type {
@@ -534,7 +535,7 @@ export const isNavigationError = (error: unknown): boolean =>
 export async function waitForDelayedWork(page: Page, limitMs = 1500): Promise<void> {
   const until = Date.now() + limitMs;
   for (let left = limitMs; left > 0; left = until - Date.now()) {
-    const rest = await page.evaluate(() => window.__kikoriDelayedMs?.() ?? 0).catch(() => 0);
+    const rest = await page.evaluate(() => window.__kikoriCauses?.delayedMs() ?? 0).catch(() => 0);
     if (rest <= 0) return;
     await page.waitForTimeout(Math.min(rest + 20, left)).catch(() => undefined);
   }
@@ -626,8 +627,6 @@ export interface NavigationHold {
 declare global {
   interface Window {
     __kikoriHolding?: boolean;
-    /** イベントの処理が 1 秒以内のタイマーで遅らせた仕事のうち、まだ動いていないものが、すべて動き終えるまでの時間 (ミリ秒)。なければ 0 */
-    __kikoriDelayedMs?: () => number;
   }
 }
 
@@ -644,7 +643,7 @@ type HeldInPage = Omit<NavigationAttempt, "held"> & { held: boolean };
  * 同じ文書の中の移動 (ページ内リンク、history.pushState) は取り消さない。文書が替わらないので、検査を続けられる。
  * ページのスクリプトが Navigation API で引き受けた移動 (intercept) も、文書が替わらないので取り消さない。
  *
- * 移動の原因は、移動が始まったときに処理の途中だったイベントで決める。処理が終わったイベントは原因にしない。
+ * 移動の原因は、移動が始まったときに処理の途中だったイベントで決める (causes.ts)。処理が終わったイベントは原因にしない。
  * 時間が近いだけでは、たまたま重なったタイマーの移動と区別できないため。
  */
 function holdInPage({ binding, token }: { binding: string; token: string }): void {
@@ -655,98 +654,10 @@ function holdInPage({ binding, token }: { binding: string; token: string }): voi
   const globals = window as unknown as Record<string, ((attempt: HeldInPage & { token: string }) => Promise<void>) | undefined>;
   const report = globals[binding];
   delete globals[binding];
-  /** at は、イベントが起きた時刻 (performance.now)。 */
-  type Cause = { type: string; target: EventTarget | null; at: number; key: string | null; trusted: boolean };
-  /** 処理が遅らせた移動を、元のイベントに結び付けてよい長さ。これより後の移動は、時間制限のように別の原因と区別できない。 */
+  const cause = window.__kikoriCauses!.current;
+  /** 送信の呼び出しから、移動が始まるまでに許す長さ。causes.ts の DELAY_MS と同じ。 */
   const DELAY_MS = 1000;
-  const dispatching: (Cause & { event: Event })[] = [];
-  const state: {
-    inherited: Cause | null;
-    deferred: (Cause & { path: string; calledAt: number }) | null;
-  } = { inherited: null, deferred: null };
-  const TYPES = [
-    "focus",
-    "focusin",
-    "blur",
-    "focusout",
-    "input",
-    "change",
-    "click",
-    "keydown",
-    "keypress",
-    "keyup",
-    "pointerdown",
-    "pointerup",
-    "mousedown",
-    "mouseup",
-    "pointerover",
-    "pointerenter",
-    "pointermove",
-    "mouseover",
-    "mouseenter",
-    "mousemove",
-  ];
-  // 関数の名前は、検査が自分で置いた処理を見分ける目印になる (OWN_LISTENER)。
-  function kikoriHoldWatch(event: Event): void {
-    dispatching.push({ type: event.type, target: event.target, at: performance.now(), key: event instanceof KeyboardEvent ? event.key : null, trusted: event.isTrusted, event });
-  }
-  for (const type of TYPES)
-    window.addEventListener(type, kikoriHoldWatch, true);
-  /** いま処理の途中にあるイベントのうち、いちばん外側のもの。利用者の操作にいちばん近い。 */
-  const cause = (): Cause | null => {
-    // 配り終えたイベントは、eventPhase が NONE に戻る。
-    const live = dispatching.filter(
-      (each) => each.event.eventPhase !== Event.NONE,
-    );
-    dispatching.splice(0, dispatching.length, ...live);
-    return state.inherited ?? live[0] ?? null;
-  };
-  // イベントの処理がタイマーで少しだけ遅らせた移動は、そのイベントが原因。
-  // 遅らせた仕事がまだ残っているかを、検査が待つために、動く予定の時刻を覚えておく。
-  const pending = new Map<number, number>();
-  window.__kikoriDelayedMs = () => {
-    const now = performance.now();
-    // ページが clearTimeout を先に取り出して持っていると、取り消したことが分からず、記録が残る。予定の時刻を過ぎたものは、待たない。
-    for (const [id, due] of pending) if (due < now - 100) pending.delete(id);
-    return pending.size === 0 ? 0 : Math.max(1, Math.ceil(Math.max(...pending.values()) - now));
-  };
-  for (const name of ["clearTimeout", "clearInterval"] as const) {
-    const clear = window[name] as (id?: number) => void;
-    window[name] = function (id?: number): void {
-      if (id !== undefined) pending.delete(Number(id));
-      clear.call(window, id);
-    } as typeof window.clearTimeout;
-  }
-  const timeout = window.setTimeout as unknown as (
-    this: Window,
-    ...args: unknown[]
-  ) => number;
-  window.setTimeout = function (
-    this: unknown,
-    handler: TimerHandler,
-    delay?: number,
-    ...rest: unknown[]
-  ): number {
-    const from = cause();
-    const wait = Math.max(0, Number(delay) || 0);
-    // タイマーの中からさらにタイマーで遅らせたものは、合わせた長さで比べる。1 秒以内のタイマーをつないだだけの時間制限を、元のイベントのせいにしないため。
-    const delayed = from && state.inherited ? performance.now() + wait - from.at : wait;
-    if (!from || typeof handler !== "function" || delayed > DELAY_MS)
-      return timeout.call(window, handler, delay, ...rest);
-    const wrapped = function (this: unknown, ...args: unknown[]): unknown {
-      pending.delete(id);
-      const outer = state.inherited;
-      state.inherited = from;
-      try {
-        return (handler as (...a: unknown[]) => unknown).apply(this, args);
-      } finally {
-        state.inherited = outer;
-      }
-    };
-    const id = timeout.call(window, wrapped, delay, ...rest);
-    pending.set(id, performance.now() + wait);
-    return id;
-  } as typeof window.setTimeout;
+  const state: { deferred: (Cause & { path: string; calledAt: number }) | null } = { deferred: null };
   const pathOf = (url: string): string => {
     try {
       const parsed = new URL(url, document.baseURI);
@@ -1002,6 +913,11 @@ interface HoldState {
 
 const holds = new WeakMap<Page, HoldState>();
 
+async function startHold(page: Page, binding: string, token: string): Promise<void> {
+  await trackCauses(page);
+  await page.evaluate(holdInPage, { binding, token });
+}
+
 /**
  * 検査の間、ページが自分から別の文書へ移るのを止める。フォーカス、キー、ポインタの処理や、タイマーで始まる移動が対象。
  * 止め方は 2 つある。ページの中では、移動を取り消す。file: のページや読み込み直しも、これで止まる。
@@ -1022,7 +938,7 @@ export async function holdNavigations(
     existing.blockWrites ||= options.blockWrites === true;
     if (options.onAttempt) existing.listeners.push(options.onAttempt);
     // 見張りを始めたあとに文書が替わっていたら、新しい文書でも取り消しを始める。
-    await page.evaluate(holdInPage, { binding: existing.binding, token: existing.token });
+    await startHold(page, existing.binding, existing.token);
     return existing.hold;
   }
   const attempts: NavigationAttempt[] = [];
@@ -1056,7 +972,7 @@ export async function holdNavigations(
     });
   });
   // ここで失敗するのは、ちょうど文書が替わる途中だったとき。要求の見張りを置く前なので、呼び直せる。
-  await page.evaluate(holdInPage, { binding, token });
+  await startHold(page, binding, token);
   // 元のページを開き直す間は、その移動を止めない。
   let reopening = false;
   await page.route("**/*", (route) => {
@@ -1093,7 +1009,7 @@ export async function holdNavigations(
     reopening = true;
     try {
       await reopenPage(page);
-      await page.evaluate(holdInPage, { binding, token });
+      await startHold(page, binding, token);
       return true;
     } catch {
       return false;

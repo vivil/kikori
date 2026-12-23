@@ -1,0 +1,326 @@
+import assert from "node:assert/strict";
+import { createServer, type Server } from "node:http";
+import type { AddressInfo } from "node:net";
+import { after, before, test } from "node:test";
+import { configure, getSettings } from "../src/config.js";
+import { checkFormErrors } from "../packages/core/src/web/checks/formErrors.js";
+import { checkInteraction } from "../packages/core/src/web/checks/interaction.js";
+import { checkKeyboardFocus } from "../packages/core/src/web/checks/focus.js";
+import { checkReflow } from "../packages/core/src/web/checks/reflow.js";
+import { probeForms } from "../packages/core/src/web/forms.js";
+import { findInteractionMotion } from "../packages/core/src/web/interaction-motion.js";
+import { probeScriptLinks, type ScriptLink } from "../packages/core/src/web/scriptLinks.js";
+import { probeStates } from "../packages/core/src/web/states.js";
+import { probeTimeLimits } from "../packages/core/src/web/timing.js";
+import type { CheckResult } from "../packages/core/src/types.js";
+
+/**
+ * 「変化の起こし方 × 検査」の表。同じ変化を、操作の処理の中で起こしたページと、操作と関係なく起こしたページを並べて、
+ * 前者だけが操作のせいになることを確かめる。原因を取り違える問題を見つけたら、検査を 1 つずつ直す前に、ここに行か列を足す。
+ *
+ * - handler: 操作の処理の中で、すぐに起こす。
+ * - delayed: 操作の処理が、タイマーで少し遅らせて起こす。
+ * - fetched: 操作の処理が、読み込みを待ってから起こす。イベントとのつながりは、ページの中からは見えない。
+ * - chance: 操作と関係のない処理が、たまたま操作の直後に起こす。1 回めに開いたページでだけ起きる。
+ * - ticker: 操作と関係のないタイマーが、くり返し起こす。
+ *
+ * chance は、時計を合わせる代わりに、操作されたことを見張る短いタイマーで作る。機械の速さに左右されずに、操作の直後に重ねるため。
+ * 開き直したページでは起こさないので、操作のせいではないと分かる。
+ */
+type Kind = "handler" | "delayed" | "fetched" | "chance";
+
+let server: Server;
+let base = "";
+const pages = new Map<string, { html: string; loads: number }>();
+/** ページを登録し、その URL を返す。ページの中の __LOAD__ は、そのページを何回めに開いたかの数になる。 */
+const serve = (name: string, body: string, title = "Cause table"): string => {
+  pages.set(`/${name}`, {
+    html: `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>${title}</title></head><body style="font: 16px/1.5 sans-serif; color: #111; background: #fff"><script>const LOAD = __LOAD__;</script>${body}</body></html>`,
+    loads: 0,
+  });
+  return `${base}/${name}`;
+};
+before(async () => {
+  configure({ ...getSettings(), experimental: ["form-errors", "extra-reviews"] });
+  server = createServer((request, response) => {
+    const { pathname } = new URL(request.url ?? "/", "http://x");
+    const page = pages.get(pathname);
+    if (page) page.loads++;
+    response.writeHead(200, { "content-type": pathname === "/data" ? "text/plain" : "text/html; charset=utf-8" });
+    response.end(page ? page.html.replace("__LOAD__", String(page.loads)) : "<!doctype html><title>Other</title><p>Other page</p>");
+  });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+});
+after(() => {
+  configure({ ...getSettings(), experimental: [] });
+  server.closeAllConnections();
+  server.close();
+});
+
+const of = (result: CheckResult, ...ids: string[]): string[] => result.findings.filter((f) => ids.includes(f.sc.id)).map((f) => `${f.sc.id} ${f.severity} ${f.selector}`).sort();
+const unique = (list: string[]): string[] => [...new Set(list)];
+
+/** フォーカスを受けた #two に act() を起こすスクリプト。 */
+const onFocus = (kind: Kind, act: string): string =>
+  `<script>const two = document.getElementById("two"); const act = () => { ${act} };
+  ${
+    kind === "handler"
+      ? `two.addEventListener("focus", act);`
+      : kind === "delayed"
+        ? `two.addEventListener("focus", () => setTimeout(act, 250));`
+        : kind === "fetched"
+          ? `two.addEventListener("focus", async () => { await fetch("/data"); act(); });`
+          : `let done = LOAD > 1; setInterval(() => { if (!done && document.activeElement === two) { done = true; act(); } }, 1);`
+  }</script>`;
+const three = `<p><button id="one">One</button></p><p id="slot"><button id="two">Two</button></p><p><button id="three">Three</button></p>`;
+
+const KINDS: Kind[] = ["handler", "delayed", "fetched", "chance"];
+
+/** 3.2.1 のうち、フォーカスの移動についての指摘。 */
+const jumps = async (url: string): Promise<string[]> => unique(of(await checkKeyboardFocus({ url }), "3.2.1"));
+
+test("3.2.1: a dialog that opens and takes focus", async (t) => {
+  for (const kind of KINDS) {
+    await t.test(kind, async () => {
+      const url = serve(`dialog-${kind}`, `${three}<dialog id="d"><button id="ok">Close</button></dialog>${onFocus(kind, `const d = document.getElementById("d"); if (!d.open) d.showModal();`)}`);
+      const found = await jumps(url);
+      if (kind === "chance") assert.deepEqual(found.filter((each) => each.includes("fail")), []);
+      else assert.deepEqual(found, ["3.2.1 fail #two"]);
+    });
+  }
+  await t.test("chance: a script moves focus, then opens the dialog", async () => {
+    // フォーカスを受けた要素の処理ではなく、フォーカスを当てたスクリプトの次の行が、ダイアログを開く。
+    const url = serve("dialog-next-line", `${three}<dialog id="d"><button id="ok">Close</button></dialog>${onFocus("chance", `document.getElementById("three").focus(); document.getElementById("d").showModal();`)}`);
+    assert.deepEqual((await jumps(url)).filter((each) => each.includes("fail")), []);
+  });
+  await t.test("the delayed handler of the previous element", async () => {
+    const url = serve("dialog-previous", `${three}<dialog id="d"><button id="ok">Close</button></dialog><script>document.getElementById("one").addEventListener("focus", () => setTimeout(() => { const d = document.getElementById("d"); if (!d.open) d.showModal(); }, 700));</script>`);
+    assert.deepEqual(await jumps(url), ["3.2.1 fail #one"]);
+  });
+  await t.test("the delayed handler of the last element", async () => {
+    const url = serve("dialog-last", `<p><button id="one">One</button></p><p><button id="two">Two</button></p><dialog id="d"><button id="ok">Close</button></dialog><script>document.getElementById("two").addEventListener("focus", () => setTimeout(() => { const d = document.getElementById("d"); if (!d.open) d.showModal(); }, 900));</script>`);
+    assert.deepEqual(await jumps(url), ["3.2.1 fail #two"]);
+  });
+});
+
+test("3.2.1: a control that is replaced by another one", async (t) => {
+  for (const kind of KINDS) {
+    await t.test(kind, async () => {
+      const url = serve(`replace-${kind}`, `${three}${onFocus(kind, `if (!two.isConnected) return; const n = document.createElement("a"); n.href = "#x"; n.id = "other"; n.textContent = "Something else entirely"; two.replaceWith(n); n.focus();`)}`);
+      const found = await jumps(url);
+      if (kind === "chance") assert.deepEqual(found.filter((each) => each.includes("fail")), []);
+      else assert.deepEqual(found, ["3.2.1 fail #two"]);
+    });
+  }
+});
+
+test("F55: an element that gives focus up", async (t) => {
+  const drops = async (url: string): Promise<string[]> => unique(of(await checkKeyboardFocus({ url }), "2.1.1", "2.4.7", "3.2.1").filter((each) => each.includes("fail")));
+  const FAILS = ["2.1.1 fail #two", "2.4.7 fail #two", "3.2.1 fail #two"];
+  for (const kind of ["handler", "delayed", "fetched"] as const) {
+    await t.test(kind, async () => assert.deepEqual(await drops(serve(`drop-${kind}`, `${three}${onFocus(kind, "two.blur();")}`)), FAILS));
+  }
+  await t.test("chance: the page becomes inert", async () => {
+    const url = serve("drop-inert", `<main id="m">${three}</main>${onFocus("chance", `document.getElementById("m").inert = true;`)}`);
+    assert.deepEqual(await drops(url), []);
+  });
+});
+
+test("2.4.7: a missing indicator, and focus that is taken away while it is measured", async (t) => {
+  const visible = async (url: string): Promise<string[]> => unique(of(await checkKeyboardFocus({ url }), "2.4.7"));
+  await t.test("no indicator", async () => assert.deepEqual(await visible(serve("ring-none", `<style>#two { outline: none }</style>${three}`)), ["2.4.7 fail #two"]));
+  // 検査は、フォーカスのある画面とない画面を撮り比べる。フォーカスを外されたのを合図に、フォーカスを受けられなくする。
+  const steal = (act: string): string => `<script>const two = document.getElementById("two"); let seen = false, done = LOAD > 1; setInterval(() => { if (document.activeElement === two) seen = true; else if (seen && !done) { done = true; ${act} } }, 1);</script>`;
+  await t.test("chance: a modal dialog opens", async () => {
+    // フォーカスを受けてから、画面を撮る前に、背後が操作できなくなる。
+    const url = serve("ring-modal", `<main id="m">${three}</main><script>const two = document.getElementById("two"); let count = 0, done = LOAD > 1; const inspect = two.getBoundingClientRect.bind(two); two.getBoundingClientRect = () => { if (!done && document.activeElement === two && ++count === 1) { done = true; setTimeout(() => { document.getElementById("m").inert = true; }, 0); } return inspect(); };</script>`);
+    assert.deepEqual((await visible(url)).filter((each) => each.includes("fail")), []);
+  });
+  await t.test("chance: the page becomes inert after the first shots", async () => {
+    const url = serve("ring-inert", `<main id="m">${three}</main>${steal(`document.getElementById("m").inert = true;`)}`);
+    assert.deepEqual((await visible(url)).filter((each) => each.includes("fail")), []);
+  });
+  const ticker = (style: string): string => `<div id="tick" style="${style}; background: #00f"></div><script>let n = 0; setInterval(() => { document.getElementById("tick").style.background = "hsl(" + (++n * 47) % 360 + " 90% 50%)"; }, 25);</script>`;
+  await t.test("ticker: a ring drawn beside a moving part", async () => {
+    const url = serve("ring-near", `<style>#far:focus { outline: none } #far:focus ~ #mark { background: #000 }</style><button id="far" style="position: absolute; left: 0; top: 0; width: 100px; height: 30px">Far</button><div id="mark" style="position: absolute; left: 400px; top: 300px; width: 14px; height: 14px"></div>${ticker("position: absolute; left: 416px; top: 300px; width: 30px; height: 30px")}`);
+    assert.deepEqual((await visible(url)).filter((each) => each.includes("fail")), []);
+  });
+  await t.test("ticker: no ring at all", async () => {
+    const url = serve("ring-far-none", `<style>#far:focus { outline: none }</style><button id="far" style="position: absolute; left: 0; top: 0; width: 100px; height: 30px">Far</button>${ticker("position: absolute; left: 416px; top: 300px; width: 30px; height: 30px")}`);
+    assert.deepEqual(await visible(url), ["2.4.7 fail #far"]);
+  });
+  await t.test("an endless animation is the indicator", async () => {
+    const url = serve("ring-endless", `<style>@keyframes pulse { from { background: #fff } to { background: #06c } } #two { outline: none; background: #eee } #two:focus { animation: pulse 0.5s infinite alternate }</style>${three}`);
+    assert.deepEqual((await visible(url)).filter((each) => each.includes("fail")), []);
+  });
+  await t.test("ticker: a part inside the control changes after the load", async () => {
+    // 読み込みのときの見張りより遅く動き出すので、動きのないページに見える。表示のない部品を、表示があることにしない。
+    const url = serve("ring-late-tick", `<style>#two { outline: none } #tick { display: inline-block; width: 20px; height: 20px }</style><p><button id="two">Two <span id="tick"></span></button></p><script>let n = 0; const two = document.getElementById("two"); two.addEventListener("focus", () => 0); setInterval(() => { if (document.activeElement === two || n > 0) document.getElementById("tick").style.background = ++n % 2 ? "#f00" : "#00f"; }, 7);</script>`);
+    assert.deepEqual(await visible(url), ["2.4.7 review #two"]);
+  });
+});
+
+test("2.4.11: moving back under a header that keeps changing", async () => {
+  const url = serve(
+    "header-ticker",
+    `<style>body { margin: 0 } header { position: fixed; top: 0; left: 0; right: 0; height: 220px } #news { height: 220px } main { padding: 240px 16px 32px } li { margin: 0 0 120px }</style><header><div id="news"></div></header><main><ul>${[..."abcdefghi"].map((id) => `<li><a href="#x-${id}" id="${id}">Item ${id}</a></li>`).join("")}</ul></main><script>let n = 0; setInterval(() => { document.getElementById("news").style.background = "hsl(" + (++n * 47) % 360 + " 90% 50%)"; }, 25);</script>`,
+  );
+  const found = (await checkKeyboardFocus({ url })).findings.filter((f) => f.sc.id === "2.4.11" && f.details?.["direction"] === "backward");
+  assert.ok(found.length > 0);
+  assert.deepEqual(unique(found.map((f) => f.severity)), ["fail"]);
+});
+
+test("3.2.1: the title and the URL while focus moves", async (t) => {
+  const named = async (url: string): Promise<string[]> =>
+    unique((await checkKeyboardFocus({ url })).findings.filter((f) => f.sc.id === "3.2.1").map((f) => `${String(f.details?.["trigger"])} ${f.selector}`));
+  for (const kind of ["handler", "delayed"] as const) {
+    await t.test(`title, ${kind}`, async () => assert.deepEqual(await named(serve(`title-${kind}`, `${three}${onFocus(kind, `document.title = "Section two";`)}`)), ["focus-title #two"]));
+    await t.test(`URL, ${kind}`, async () => assert.deepEqual(await named(serve(`url-${kind}`, `${three}${onFocus(kind, `history.replaceState(null, "", "?two");`)}`)), ["focus-url #two"]));
+  }
+  await t.test("ticker", async () => {
+    const url = serve("title-ticker", `${three}<script>let n = 0; setInterval(() => { document.title = "Left: " + ++n; history.replaceState(null, "", "?n=" + n); }, 20);</script>`);
+    assert.deepEqual(await named(url), []);
+  });
+});
+
+test("1.4.13: content that hides by itself", async (t) => {
+  const hover = async (url: string): Promise<string[]> => unique(of(await checkInteraction({ url }), "1.4.13").filter((each) => each.includes("fail")));
+  const html = `<p style="margin: 40px 40px 0"><a id="two" href="#x" style="display: inline-block; padding: 8px">Offer</a></p><p id="tip" style="margin: 0 40px; width: 200px; height: 40px" hidden>Free delivery today</p>`;
+  await t.test("handler", async () => {
+    const url = serve("hover-handler", `${html}<script>const tip = document.getElementById("tip"), two = document.getElementById("two"); let t; const hide = (ms, soft) => { clearTimeout(t); t = setTimeout(() => { if (!soft || !tip.matches(":hover")) tip.hidden = true; }, ms); }; two.addEventListener("mouseenter", () => { tip.hidden = false; hide(1200); }); two.addEventListener("mouseleave", () => hide(80, true)); tip.addEventListener("mouseenter", () => hide(1200));</script>`);
+    assert.deepEqual(await hover(url), ["1.4.13 fail #two"]);
+  });
+  await t.test("ticker", async () => {
+    // 0.95 秒見えて 0.65 秒消えるのを、ポインタと関係なくくり返す。「外すと消え、載せ直すと現れる」の確認に長さが合う。
+    // 最初に現れる時刻だけを、ポインタが載ったときに合わせる。ずれると、たいてい別の理由で除かれて、確かめたいところまで進まないため。
+    const url = serve("hover-ticker", `${html}<script>const tip = document.getElementById("tip"), two = document.getElementById("two"); const go = () => { tip.hidden = false; setTimeout(() => { tip.hidden = true; setTimeout(go, 650); }, 950); }; const wait = setInterval(() => { if (two.matches(":hover")) { clearInterval(wait); setTimeout(go, 100); } }, 1);</script>`);
+    assert.deepEqual(await hover(url), []);
+  });
+});
+
+test("2.1.1: hover content that focus shows as late as hover does", async () => {
+  const url = serve(
+    "hover-focus-late",
+    `<p style="margin: 40px"><a id="two" href="#x">Menu</a></p><div id="tip" style="margin: 0 40px" hidden><a href="#a">First</a></div><script>const tip = document.getElementById("tip"), two = document.getElementById("two"); let t; const show = () => { clearTimeout(t); t = setTimeout(() => { tip.hidden = false; }, 215); }; const hide = () => { clearTimeout(t); tip.hidden = true; }; two.addEventListener("mouseenter", show); two.addEventListener("focus", show); two.addEventListener("mouseleave", hide); two.addEventListener("blur", hide);</script>`,
+  );
+  assert.deepEqual(of(await checkInteraction({ url }), "2.1.1"), []);
+});
+
+test("2.5.7: a drag target beside a part that moves by itself", async (t) => {
+  const drag = `const h = document.getElementById("two"); let on = null; h.addEventListener("pointerdown", (e) => { on = [e.clientX - (parseFloat(h.style.left) || 0), e.clientY - (parseFloat(h.style.top) || 0)]; h.setPointerCapture(e.pointerId); }); h.addEventListener("pointermove", (e) => { if (on) { h.style.left = e.clientX - on[0] + "px"; h.style.top = e.clientY - on[1] + "px"; } }); h.addEventListener("pointerup", () => { on = null; });`;
+  const html = `<div style="position: relative; height: 300px; margin: 100px"><div id="two" style="position: absolute; width: 60px; height: 60px; background: #ccc; cursor: grab; touch-action: none">Drag</div><div id="tick" style="position: absolute; left: 300px; width: 20px; height: 20px; background: #00f"></div></div>`;
+  for (const [name, script] of [["still", ""], ["ticker", `let n = 0; setInterval(() => { document.getElementById("tick").style.top = (++n % 10) * 20 + "px"; }, 15);`]] as const) {
+    await t.test(name, async () => assert.deepEqual(of(await checkInteraction({ url: serve(`drag-${name}`, `${html}<script>${drag}${script}</script>`) }), "2.5.7"), ["2.5.7 review #two"]));
+  }
+});
+
+test("2.1.4: a page that changes while keys are pressed", async (t) => {
+  const keys = async (url: string): Promise<unknown> => {
+    const result = await checkInteraction({ url });
+    return { keys: result.findings.filter((f) => f.sc.id === "2.1.4").map((f) => f.details?.["keys"]) };
+  };
+  const log = `<p id="log">Ready</p>`;
+  await t.test("handler", async () => assert.deepEqual(await keys(serve("key-handler", `${log}<script>addEventListener("keydown", (e) => { if (e.key === "j") document.getElementById("log").textContent = "Next " + performance.now(); });</script>`)), { keys: [["j"]] }));
+  await t.test("delayed", async () => assert.deepEqual(await keys(serve("key-delayed", `${log}<script>addEventListener("keydown", (e) => { if (e.key === "j") setTimeout(() => { document.getElementById("log").textContent = "Next " + performance.now(); }, 120); });</script>`)), { keys: [["j"]] }));
+  await t.test("chance", async () => {
+    // キーの処理ではないところが、あるキーの直後に 1 回だけ書き換える。
+    const url = serve("key-chance", `${log}<script>let hit = false, done = false; addEventListener("keydown", (e) => { if (e.key === "j") hit = true; }); setInterval(() => { if (hit && !done) { done = true; document.getElementById("log").textContent = "News"; } }, 1);</script>`);
+    assert.deepEqual(await keys(url), { keys: [] });
+  });
+});
+
+test("3.2.2: what a field is blamed for", async (t) => {
+  const fields = `<h1 id="h">Prices</h1><p><label>One <select id="one"><option>A<option>B</select></label></p><p><label>Two <select id="two"><option>A<option>B</select></label></p>`;
+  const input = async (url: string): Promise<string[]> => of(await checkInteraction({ url }), "3.2.2", "3.2.1");
+  await t.test("handler", async () => assert.deepEqual(await input(serve("scene-handler", `${fields}<script>let n = 0; document.getElementById("two").addEventListener("change", () => { document.getElementById("h").textContent = "Prices of " + ++n; });</script>`)), ["3.2.2 review #two"]));
+  await t.test("delayed", async () => assert.deepEqual(await input(serve("scene-delayed", `${fields}<script>let n = 0; document.getElementById("one").addEventListener("change", () => setTimeout(() => { document.getElementById("h").textContent = "Prices of " + ++n; }, 600));</script>`)), ["3.2.2 review #one"]));
+  await t.test("ticker", async () => assert.deepEqual(await input(serve("scene-ticker", `${fields}<script>let n = 0; setInterval(() => { document.getElementById("h").textContent = "Offer " + ++n; document.title = "(" + n + ") Shop"; history.replaceState(null, "", "?n=" + n); }, 90);</script>`)), []));
+  await t.test("a window opened late by the handler", async () =>
+    assert.deepEqual(await input(serve("window-delayed", `${fields}<script>document.getElementById("one").addEventListener("change", () => setTimeout(() => window.open("/other"), 300));</script>`)), ["3.2.2 review #one"]));
+});
+
+test("3.3.1: text that changes after sending", async (t) => {
+  const html = `<p id="clock">00</p><form novalidate><label for="n">Name</label> <input id="n" name="n"><button id="go">Send</button></form><p id="far"></p>`;
+  const appeared = async (url: string): Promise<unknown> => {
+    const report = await probeForms({ url });
+    const attempt = report.forms[0]?.attempts[0];
+    return { outcome: attempt?.outcome, texts: attempt?.appeared.map((each) => each.text) };
+  };
+  const submit = (act: string): string => `document.querySelector("form").addEventListener("submit", (e) => { e.preventDefault(); document.getElementById("n").setAttribute("aria-invalid", "true"); ${act} });`;
+  const error = `document.getElementById("far").textContent = "Enter your name";`;
+  await t.test("handler", async () => assert.deepEqual(await appeared(serve("form-handler", `${html}<script>${submit(error)}</script>`)), { outcome: "handled-by-script", texts: ["Enter your name"] }));
+  await t.test("delayed", async () => assert.deepEqual(await appeared(serve("form-delayed", `${html}<script>${submit(`setTimeout(() => { ${error} }, 200);`)}</script>`)), { outcome: "handled-by-script", texts: ["Enter your name"] }));
+  await t.test("ticker", async () => {
+    const url = serve("form-ticker", `${html}<script>${submit("")} let n = 0; setInterval(() => { document.getElementById("clock").textContent = String(++n); }, 200);</script>`);
+    assert.deepEqual(await appeared(url), { outcome: "handled-by-script", texts: [] });
+    const result = await checkFormErrors({ url });
+    assert.equal(result.checked?.includes("4.1.3"), false);
+  });
+  await t.test("chance", async () => {
+    const url = serve("form-chance", `${html}<script>${submit("window.sent = true;")} setInterval(() => { if (window.sent) { window.sent = false; document.getElementById("clock").textContent = "New offer"; } }, 1);</script>`);
+    assert.deepEqual(await appeared(url), { outcome: "handled-by-script", texts: [] });
+  });
+  await t.test("the page moves by itself", async () => {
+    const url = serve("form-moves", `${html}<script>document.getElementById("go").addEventListener("click", (e) => { e.preventDefault(); window.sent = true; document.getElementById("n").setAttribute("aria-invalid", "true"); ${error} }); setInterval(() => { if (window.sent) { window.sent = false; location.href = "/other"; } }, 1);</script>`);
+    assert.deepEqual(await appeared(url), { outcome: "handled-by-script", texts: ["Enter your name"] });
+  });
+});
+
+test("states: what pressing a control opened", async (t) => {
+  const html = `<p><button id="two" aria-expanded="false">Details</button></p><div id="panel" hidden style="height: 40px">Panel text</div><div id="ad" hidden style="height: 40px">Timed offer</div>`;
+  const opened = async (url: string): Promise<unknown> => {
+    const [state] = (await probeStates({ url, level: "AA", wcag: "2.2" })).states;
+    return { outcome: state?.outcome, revealed: state?.revealed.map((each) => each.selector) };
+  };
+  const open = `two.setAttribute("aria-expanded", "true"); document.getElementById("panel").hidden = false;`;
+  const click = (act: string): string => `<script>const two = document.getElementById("two"); two.addEventListener("click", async () => { ${act} });`;
+  const right = { outcome: "opened", revealed: ["#panel"] };
+  const chance = (act: string): string => `let hit = false; two.addEventListener("click", () => { hit = true; }); const timer = setInterval(() => { if (hit) { clearInterval(timer); ${act} } }, 1);`;
+  await t.test("handler", async () => assert.deepEqual(await opened(serve("open-handler", `${html}${click(open)}</script>`)), right));
+  await t.test("delayed", async () => assert.deepEqual(await opened(serve("open-delayed", `${html}${click(`setTimeout(() => { ${open} }, 600);`)}</script>`)), right));
+  await t.test("fetched", async () => assert.deepEqual(await opened(serve("open-fetched", `${html}${click(`await fetch("/data"); await new Promise((r) => setTimeout(r, 400)); ${open}`)}</script>`)), right));
+  await t.test("ticker", async () => assert.deepEqual(await opened(serve("open-ticker", `${html}${click(open)} setInterval(() => { const ad = document.getElementById("ad"); ad.hidden = !ad.hidden; }, 130);</script>`)), right));
+  await t.test("the page moves by itself", async () => assert.deepEqual(await opened(serve("open-moves", `${html}${click(open)} ${chance(`location.href = "/other";`)}</script>`)), right));
+});
+
+test("2.4.4: where a script link goes", async (t) => {
+  const html = `<p><span id="a" role="link" tabindex="0">More</span></p><p><span id="b" role="link" tabindex="0">More</span></p>`;
+  const link = (id: string): ScriptLink => ({ selector: `#${id}`, name: "More", url: null, urlFrom: "not-found", clickTried: false }) as unknown as ScriptLink;
+  const goes = async (url: string): Promise<(string | null)[]> => {
+    const links = [link("a"), link("b")];
+    await probeScriptLinks({ url }, links);
+    return links.map((each) => (each.url ? each.url.replace(base, "") : null));
+  };
+  const go = (act: (to: string) => string): string => `<script>for (const id of ["a", "b"]) document.getElementById(id).addEventListener("click", async () => { ${act("/${id}").replaceAll('"/${id}"', "`/${id}`")} });`;
+  await t.test("handler", async () => assert.deepEqual(await goes(serve("link-handler", `${html}${go((to) => `location.href = "${to}";`)}</script>`)), ["/a", "/b"]));
+  await t.test("delayed", async () => assert.deepEqual(await goes(serve("link-delayed", `${html}${go((to) => `setTimeout(() => { location.href = "${to}"; }, 800);`)}</script>`)), ["/a", "/b"]));
+  await t.test("fetched", async () => assert.deepEqual(await goes(serve("link-fetched", `${html}${go((to) => `await fetch("/data"); location.href = "${to}";`)}</script>`)), ["/a", "/b"]));
+  await t.test("history", async () => assert.deepEqual(await goes(serve("link-history", `${html}${go((to) => `history.pushState(null, "", "${to}");`)}</script>`)), ["/a", "/b"]));
+  await t.test("ticker", async () => assert.deepEqual(await goes(serve("link-ticker", `${html}<script>let n = 0; setInterval(() => history.replaceState(null, "", "?slide=" + ++n), 150);</script>`)), [null, null]));
+  await t.test("the page moves by itself", async () => assert.deepEqual(await goes(serve("link-moves", `${html}<script>setInterval(() => { location.href = "/expired"; }, 150);</script>`)), [null, null]));
+});
+
+test("1.4.10 and 1.4.4: text that a carousel hides", async (t) => {
+  const lost = async (url: string): Promise<string[]> => of(await checkReflow({ url }), "1.4.10", "1.4.4");
+  await t.test("narrow", async () => assert.deepEqual(await lost(serve("reflow-narrow", `<style>@media (max-width: 1000px) { #a { display: none } }</style><p id="a">Free delivery on every order</p><p>Prices</p>`)), ["1.4.10 review #a", "1.4.4 review #a"]));
+  await t.test("ticker", async () => {
+    const url = serve("reflow-ticker", `<p id="a">Free delivery on every order</p><p id="b" hidden>New printers are here</p><p>Prices</p><script>addEventListener("resize", () => { window.moved = true; }); setInterval(() => { if (window.moved) { document.getElementById("a").hidden = true; document.getElementById("b").hidden = false; } }, 1);</script>`);
+    assert.deepEqual(await lost(url), []);
+  });
+});
+
+test("2.3.3: elements that a timer keeps creating while the pointer moves", async (t) => {
+  const style = `<style>@media all { @keyframes fall { from { transform: translateY(0) } to { transform: translateY(80px) } } #sky span { position: absolute; width: 10px; height: 10px; background: #06c; animation: fall 0.4s } #two:hover { animation: fall 0.4s } }</style>`;
+  const moving = async (url: string): Promise<string[]> => unique((await findInteractionMotion({ url, viewport: { width: 1280, height: 720 } })).filter((each) => each.trigger === "hover").map((each) => each.selector));
+  await t.test("handler", async () => assert.deepEqual(await moving(serve("motion-handler", `${style}<button id="two">Two</button>`)), ["#two"]));
+  await t.test("ticker", async () => {
+    const url = serve("motion-ticker", `${style}<div id="sky" style="position: relative; height: 200px"></div><button id="three">Three</button><script>setInterval(() => { const s = document.createElement("span"); document.getElementById("sky").append(s); setTimeout(() => s.remove(), 400); }, 60);</script>`);
+    assert.deepEqual(await moving(url), []);
+  });
+});
+
+test("2.2.1: a dialog that opens on a timer is dated by when it opened", async () => {
+  const url = serve("time-dialog", `<p>Page</p><script>setTimeout(() => alert("Your session is about to end"), 25000);</script>`);
+  assert.deepEqual((await probeTimeLimits({ url })).events.map((each) => [each.kind, each.withinSeconds]), [["dialog", 30]]);
+});

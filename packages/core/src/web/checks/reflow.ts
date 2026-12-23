@@ -90,7 +90,7 @@ export async function checkReflow(options: ReflowOptions): Promise<CheckResult> 
     zoomed.forEach((m, i) => {
       if (!m.visible && before[i]?.visible) vanishedZoomed.push(i);
     });
-    const lostZoomed = vanishedZoomed.length > 0 ? await page.evaluate(findLostText, vanishedZoomed) : null;
+    const lostZoomed = await lostByWidth(page, vanishedZoomed, { width: BASELINE.width / 2, height: BASELINE.height / 2 });
 
     await page.setViewportSize(viewport);
     const settled = await settleLayout(page);
@@ -325,8 +325,8 @@ export async function checkReflow(options: ReflowOptions): Promise<CheckResult> 
     after.forEach((m, i) => {
       if (!m.visible && before[i]?.visible) vanished.push(i);
     });
-    if (vanished.length > 0) {
-      const lost = await page.evaluate(findLostText, vanished);
+    const lost = await lostByWidth(page, vanished, viewport);
+    if (lost) {
       if (lost.texts.length > 0) {
         findings.push({
           sc: SC.reflow,
@@ -546,6 +546,26 @@ interface LostText {
   controls: string[];
   /** 開く部品の後ろにあるとみなして除いた文字の数と、その部品。部品は押していないので、開けば本当に読めるかは確かめていない。 */
   behindToggles: { count: number; toggles: { selector: string; name: string }[] };
+}
+
+/**
+ * 見えなくなった文字のうち、画面の幅を狭めたことで見えなくなったものを調べる。
+ * 自動で切り替わる部品 (カルーセルなど) の文字は、幅と関係なく見えなくなる。報告する前に、幅を 1280px に戻して、また見えることと、
+ * もう一度狭めて、また見えなくなることを確かめる。呼ばれたときも戻るときも、画面の大きさは narrow。
+ */
+async function lostByWidth(page: Page, vanished: number[], narrow: { width: number; height: number }): Promise<LostText | null> {
+  if (vanished.length === 0) return null;
+  const lost = await page.evaluate(findLostText, vanished);
+  if (lost.texts.length === 0) return lost;
+  const measure = async (size: { width: number; height: number }): Promise<boolean[]> => {
+    await page.setViewportSize(size);
+    await settleLayout(page);
+    return (await page.evaluate(() => window.__kikori.measureText())).map((each) => each.visible);
+  };
+  const wide = await measure(BASELINE);
+  const again = await measure(narrow);
+  const kept = vanished.filter((i) => wide[i] && !again[i]);
+  return kept.length === 0 ? null : page.evaluate(findLostText, kept);
 }
 
 /** ブラウザ側で実行する。見えなくなった文字のうち、開く部品から読めないものと、この幅で見えるボタンの名前を返す。 */

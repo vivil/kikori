@@ -2,7 +2,7 @@ import type { Page } from "playwright";
 import { criterion } from "../criteria.js";
 import { tr } from "../i18n.js";
 import type { Finding } from "../types.js";
-import { DEFAULT_DEADLINE_MS, deadlineLength, freezeNetwork, isMainFrameRequest, lengthOf, outOfTime, withDeadline, withPage, type PageOptions } from "./page.js";
+import { DEFAULT_DEADLINE_MS, deadlineLength, freezeNetwork, holdNavigations, lengthOf, outOfTime, withDeadline, withPage, type PageOptions } from "./page.js";
 
 /**
  * フォームを誤った内容のまま送信してみて、エラーの示し方を記録する。
@@ -58,6 +58,11 @@ export interface FormAttempt {
   fields: FieldState[];
   /** 送信のあとに現れた文章 */
   appeared: AppearedText[];
+  /**
+   * 送信のあとに変わったが、送信の処理が変えたとは分からない、フォームの外の文章。時計やお知らせのように、送信と関係なく変わるものがこれにあたる。
+   * appeared には入れない。なければ付かない。
+   */
+  unattributed?: string[];
   /** 送信のあとに、フォーカスが移った先。誤りのある欄にとどまっているときも、その欄を返す。どちらでもなければ null */
   focusMovedTo: string | null;
 }
@@ -207,10 +212,8 @@ async function probeWithin(options: Omit<PageOptions, "viewport"> & { viewport?:
 async function attemptOn(page: Page, plan: FormPlan, attempt: Attempt): Promise<FormAttempt> {
   // 以後、このページからの通信はすべて止まる。送信の要求も、検証のための問い合わせも外に出ない。
   await freezeNetwork(page);
-  let navigated = false;
-  page.on("request", (request) => {
-    if (request.isNavigationRequest() && isMainFrameRequest(page, request)) navigated = true;
-  });
+  // 送信による移動は、始まったことだけを記録して止める。ページはそのまま残るので、送信のあとの様子を読める。
+  const hold = await holdNavigations(page);
 
   const entered: Record<string, string> = {};
   if (attempt === "invalid") {
@@ -228,6 +231,7 @@ async function attemptOn(page: Page, plan: FormPlan, attempt: Attempt): Promise<
   }
 
   await page.evaluate(watchForm, plan.selector);
+  const movesBefore = hold.attempts.length;
   const clicked = plan.submitSelector
     ? await page
         .locator(plan.submitSelector)
@@ -245,6 +249,10 @@ async function attemptOn(page: Page, plan: FormPlan, attempt: Attempt): Promise<
   // 送信ボタンを押したポインタが載ったままだと、ホバーで見える文章 (:hover のヒントなど) が、送信で現れた文章に見える。読む前に、ポインタを画面の隅へ動かす。
   await page.mouse.move(0, 0).catch(() => undefined);
 
+  const moves = hold.attempts.slice(movesBefore);
+  // 送信や押したときの処理が始めた移動だけを、送信されたことに数える。タイマーがたまたま重ねて始めた移動は、原因のイベントがない。
+  const navigated = moves.some((each) => each.trigger !== null);
+
   let readError: unknown = null;
   const after = await page.evaluate(readForm, { selector: plan.selector, submitter: clicked ? plan.submitSelector : null, own: [...Object.values(INVALID_VALUES), FILLER] }).catch((error: unknown) => {
     readError = error;
@@ -254,7 +262,7 @@ async function attemptOn(page: Page, plan: FormPlan, attempt: Attempt): Promise<
     // 送信でページが入れ替わると、読み取れない。送信されたものとして扱うのは、ページの移動が起きたときだけ。
     // それ以外の理由で読めなかった試行を、送信されたとは言わない。終えられなかった試行として返す。
     const message = readError instanceof Error ? readError.message : String(readError);
-    if (navigated || /Execution context was destroyed|navigation/i.test(message)) return { attempt, outcome: "sent", fields: [], appeared: [], focusMovedTo: null };
+    if (moves.length > 0 || /Execution context was destroyed|navigation/i.test(message)) return { attempt, outcome: "sent", fields: [], appeared: [], focusMovedTo: null };
     throw new Error(`the page could not be read after submitting: ${message.split("\n")[0]!.slice(0, 160)}`);
   }
   // ブラウザの吹き出しが出るのは、検証を外す指定 (novalidate、formnovalidate) がなく、ブラウザが invalid を送り、ページがそれを取り消さなかったときだけ。
@@ -269,12 +277,17 @@ async function attemptOn(page: Page, plan: FormPlan, attempt: Attempt): Promise<
         ? "native-validation"
         : after.appeared.length > 0 || after.fields.some((field) => field.ariaInvalid || field.styleChanged)
           ? "handled-by-script"
-          : "nothing-happened";
+          : moves.length > 0
+            ? "sent"
+            : "nothing-happened";
+  // 移動を止めなければ、ページは次の画面に替わっていた。送信の途中の表示を、送信のあとの様子として返さない。
+  if (outcome === "sent" && moves.length > 0) return { attempt, outcome, fields: [], appeared: [], focusMovedTo: null };
   return {
     attempt,
     outcome,
     fields: after.fields.map((field) => ({ ...field, entered: entered[field.selector] ?? null })),
     appeared: after.appeared,
+    ...(after.unattributed.length > 0 ? { unattributed: after.unattributed } : {}),
     focusMovedTo: after.focusMovedTo,
   };
 }
@@ -395,11 +408,16 @@ export function judgeForms(report: FormsReport): FormsVerdict {
             sc: criterion("3.3.1"),
             severity: "review",
             selector: marked[0]!.selector,
-            message: tr(
-              `${how}に、入力欄の見た目や状態は変わりましたが、誤りを伝える文章がどこにも現れませんでした。色や枠線だけで誤りを示していないか確認してください。`,
-              `The fields changed in appearance or state ${how}, but no text describing the error appeared anywhere. Check that errors are not shown by colour or border alone.`,
-            ),
-            details: { form: form.selector, attempt: attempt.attempt, fields: marked.map((field) => field.selector) },
+            message: attempt.unattributed
+              ? tr(
+                  `${how}に、入力欄の見た目や状態は変わりましたが、送信の処理が誤りを伝える文章を出したとは確かめられませんでした。フォームの外で変わった文章 (「${attempt.unattributed.join("」「")}」) は、送信と関係なく変わったものかもしれません。色や枠線だけで誤りを示していないか確認してください。`,
+                  `The fields changed in appearance or state ${how}, but kikori could not confirm that submitting made any text describing the error appear. The text that changed outside the form ("${attempt.unattributed.join('", "')}") may have changed for another reason. Check that errors are not shown by colour or border alone.`,
+                )
+              : tr(
+                  `${how}に、入力欄の見た目や状態は変わりましたが、誤りを伝える文章がどこにも現れませんでした。色や枠線だけで誤りを示していないか確認してください。`,
+                  `The fields changed in appearance or state ${how}, but no text describing the error appeared anywhere. Check that errors are not shown by colour or border alone.`,
+                ),
+            details: { form: form.selector, attempt: attempt.attempt, fields: marked.map((field) => field.selector), ...(attempt.unattributed ? { unattributed: attempt.unattributed } : {}) },
           });
           checked.add("3.3.1");
         }
@@ -565,6 +583,10 @@ interface WatchState {
   reading: boolean;
   focusBefore: Element | null;
   changed: Set<Node>;
+  /** changed のうち、イベントの処理 (送信、押したこと、フォーカスなど) が変えたと分かるもの */
+  caused: Set<Node>;
+  /** 原因の分からない変化が起きた回数 */
+  uncaused: Map<Node, number>;
   /** 属性 (class、style、hidden、aria-hidden) が変わった要素 */
   restyled: Set<Element>;
   /** 送信の前に、文字を直接持っていて、見えていなかった要素 */
@@ -636,10 +658,19 @@ function watchForm(selector: string): void {
     reading: false,
     focusBefore: document.activeElement,
     changed: new Set(),
+    caused: new Set(),
+    uncaused: new Map(),
     restyled: new Set(),
     hiddenBefore,
     before: new Map(fields.map((el) => [el, { style: styleOf(el), linked: linkedText(el) }])),
     observer: new MutationObserver((records) => {
+      // 記録は、変えた処理のすぐあとに届く。
+      const known = window.__kikoriCauses?.current() != null;
+      const touched = new Set<Node>(records.flatMap((record) => [record.target, ...record.addedNodes]));
+      for (const node of touched) {
+        if (known) state.caused.add(node);
+        else state.uncaused.set(node, (state.uncaused.get(node) ?? 0) + 1);
+      }
       for (const record of records) {
         if (record.type === "childList") record.addedNodes.forEach((node) => state.changed.add(node));
         if (record.type === "attributes" && record.target instanceof Element) state.restyled.add(record.target);
@@ -694,7 +725,7 @@ function watchForm(selector: string): void {
 }
 
 /** ブラウザ側で実行する。送信のあとの状態を読む。 */
-function readForm({ selector, submitter, own }: { selector: string; submitter: string | null; own: string[] }): { submitFired: boolean; defaultPrevented: boolean; browserBubble: boolean; fields: Omit<FieldState, "entered">[]; appeared: AppearedText[]; focusMovedTo: string | null } {
+function readForm({ selector, submitter, own }: { selector: string; submitter: string | null; own: string[] }): { submitFired: boolean; defaultPrevented: boolean; browserBubble: boolean; fields: Omit<FieldState, "entered">[]; appeared: AppearedText[]; unattributed: string[]; focusMovedTo: string | null } {
   const kikori = window.__kikori;
   const state = window.__kikoriForm!;
   state.reading = true;
@@ -765,11 +796,18 @@ function readForm({ selector, submitter, own }: { selector: string; submitter: s
 
   // 現れた、または変わった文章。いちばん内側の要素だけを残す。
   const candidates = new Set<Element>();
+  /** 候補のうち、イベントの処理が変えたとは分からないもの。値は、変わった回数。 */
+  const uncaused = new Map<Element, number>();
   for (const node of state.changed) {
     const el = node instanceof Element ? node : node instanceof ShadowRoot ? node.host : kikori.textOwner(node);
     if (!el || !el.isConnected || el === document.body || el === form) continue;
     if (/^(SCRIPT|STYLE|TEMPLATE|INPUT|SELECT|TEXTAREA|OPTION)$/.test(el.tagName)) continue;
     candidates.add(el);
+    if (!state.caused.has(node)) uncaused.set(el, Math.max(uncaused.get(el) ?? 0, state.uncaused.get(node) ?? 0));
+  }
+  for (const node of state.caused) {
+    const el = node instanceof Element ? node : node instanceof ShadowRoot ? node.host : kikori.textOwner(node);
+    if (el) uncaused.delete(el);
   }
   // 欄を含む囲みとフォームの属性が変わったときは、その中で、隠れていたのに見えるようになった文字の要素を候補にする。
   // 囲みそのものはエラーの文章ではないので、下の繰り返しでは外れる。body は、ページ全体の状態を表す class が付くことが多く、送信と関係のない文章まで拾うので見ない。
@@ -789,6 +827,7 @@ function readForm({ selector, submitter, own }: { selector: string; submitter: s
   }
   const appeared: AppearedText[] = [];
   const texts = new Set<string>();
+  const unattributed: string[] = [];
   for (const el of visible) {
     // 入力欄を含む大きな枠は、エラーの文章そのものではない。
     if (kikori.flatQuery(el, "input, select, textarea, form").length > 0) continue;
@@ -797,12 +836,20 @@ function readForm({ selector, submitter, own }: { selector: string; submitter: s
     if (text.length === 0 || texts.has(text)) continue;
     texts.add(text);
     const field = ownerOf(el);
+    const announced = kikori.flatClosest(el, '[role="alert"], [role="status"], [role="log"], output, [aria-live="polite" i], [aria-live="assertive" i]') !== null;
+    // 送信の処理が変えたとは分からない文章は、フォームの中、欄に結び付いた所、ライブリージョンにあれば、エラーかもしれないので残す。
+    // それ以外と、くり返し変わり続けるものは、送信で現れた文章に数えない。
+    const times = uncaused.get(el);
+    if (times !== undefined && (times >= 3 || (!kikori.flatContains(form, el) && field === null && !announced))) {
+      if (unattributed.length < 5) unattributed.push(text);
+      continue;
+    }
     appeared.push({
       selector: kikori.selector(el),
       text,
       field: field ? kikori.selector(field) : null,
       // 状態のメッセージを伝える領域。role の log と、暗黙に status の役割を持つ output も含める (WAI-ARIA 1.2、HTML-AAM)。
-      announced: kikori.flatClosest(el, '[role="alert"], [role="status"], [role="log"], output, [aria-live="polite" i], [aria-live="assertive" i]') !== null,
+      announced,
     });
     if (appeared.length >= 12) break;
   }
@@ -814,5 +861,5 @@ function readForm({ selector, submitter, own }: { selector: string; submitter: s
   // 送信ボタンは、shadow root の中にあると " >> " でつないだセレクタになる。document.querySelector では読めない。
   const pressed = submitter ? (kikori.find(submitter) as HTMLButtonElement | HTMLInputElement | null) : null;
   const validationOff = (form as HTMLFormElement).noValidate === true || pressed?.formNoValidate === true;
-  return { submitFired: state.submitFired, defaultPrevented: state.defaultPrevented, browserBubble: state.browserBubble && !validationOff, fields, appeared, focusMovedTo: moved ? kikori.selector(active) : null };
+  return { submitFired: state.submitFired, defaultPrevented: state.defaultPrevented, browserBubble: state.browserBubble && !validationOff, fields, appeared, unattributed, focusMovedTo: moved ? kikori.selector(active) : null };
 }

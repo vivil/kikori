@@ -89,7 +89,8 @@ export async function probeTimeLimits(options: Omit<PageOptions, "viewport" | "b
         events.push({ ...event, withinSeconds });
       };
       page.on("dialog", (dialog) => {
-        add({ kind: "dialog", detail: dialog.message().slice(0, 200) });
+        // 時計を進めている間に開く。進め終えた時刻 (now) ではなく、進める先の時刻までに開いたものとして記録する。
+        add({ kind: "dialog", detail: dialog.message().slice(0, 200) }, reaching);
         void dialog.dismiss().catch(() => undefined);
       });
       // meta refresh は、ページの時計ではなく、実際の時間で動く。秒数の短いものは、時計を進めている間に届き、

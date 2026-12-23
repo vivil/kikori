@@ -1,5 +1,7 @@
 import { randomBytes } from "node:crypto";
-import { closeWebSockets, getPlatform, holdNavigations, openedWindows, withPage, type PageOptions } from "./page.js";
+import type { Page } from "playwright";
+import { takeEffects, trackEffects } from "./causes.js";
+import { closeWebSockets, getPlatform, holdNavigations, openedWindows, withPage, type NavigationHold, type PageOptions } from "./page.js";
 import { RISKY_LINK_NAME, safeToOpen } from "./riskyLinks.js";
 import { getWebSettings } from "./settings.js";
 
@@ -12,6 +14,8 @@ import { getWebSettings } from "./settings.js";
 export const MAX_CLICKED_LINKS = 4;
 /** 押したあと、移動が始まるのを待つ長さ (ミリ秒) */
 const CLICK_SETTLE_MS = 600;
+/** 押したときの処理がタイマーで移動を遅らせているときに、待つ長さの上限 (ミリ秒) */
+const DELAYED_SETTLE_MS = 1200;
 /** 押したときの処理が終わるのを待つ長さの上限 (ミリ秒)。これを超えたら、残りのリンクは確かめない。 */
 const CLICK_LIMIT_MS = 3000;
 
@@ -134,6 +138,12 @@ export function clickCandidates(links: ScriptLink[]): ScriptLink[] {
     .slice(0, MAX_CLICKED_LINKS);
 }
 
+/** window.open() で開こうとした先。known は、押した処理の中で開こうとしたと分かるか。 */
+interface OpenRecord {
+  url: string;
+  known: boolean;
+}
+
 /**
  * ブラウザ側で実行する。外側の変数は参照できない。
  * window.open() を、ウィンドウを開かずに、開こうとした先を覚えるものに置き換える。
@@ -141,7 +151,7 @@ export function clickCandidates(links: ScriptLink[]): ScriptLink[] {
  * 返すのは、location への代入と assign()、replace() を覚えるだけの、見かけのウィンドウ。いまのページを移動させる呼び出し (_self など) は、元の open() に任せる。
  */
 function recordOpens(key: string): void {
-  const records: string[] = [];
+  const records: OpenRecord[] = [];
   Object.defineProperty(window, key, { value: records, configurable: true });
   const open = window.open;
   const resolve = (value: unknown): string => {
@@ -153,14 +163,15 @@ function recordOpens(key: string): void {
   };
   window.open = function (this: Window, url?: string | URL, target?: string, features?: string): WindowProxy | null {
     if (typeof target === "string" && /^_(self|top|parent)$/i.test(target)) return open.call(this, url, target, features);
-    const at = records.push(resolve(url)) - 1;
+    const record: OpenRecord = { url: resolve(url), known: window.__kikoriCauses?.current()?.type === "click" };
+    records.push(record);
     const move = (value: unknown): void => {
-      records[at] = resolve(value);
+      record.url = resolve(value);
     };
     const location = new Proxy(
       {},
       {
-        get: (_target, name) => (name === "href" ? records[at] || "about:blank" : name === "assign" || name === "replace" ? move : name === "toString" ? () => records[at] || "about:blank" : undefined),
+        get: (_target, name) => (name === "href" ? record.url || "about:blank" : name === "assign" || name === "replace" ? move : name === "toString" ? () => record.url || "about:blank" : undefined),
         set: (_target, name, value) => {
           if (name === "href") move(value);
           return true;
@@ -179,6 +190,38 @@ function recordOpens(key: string): void {
       },
     ) as WindowProxy;
   };
+}
+
+/**
+ * ページがどこかへ移ろうとするのを待ち、行き先を返す。known は、押した処理が始めたと記録から分かる行き先。guess は、原因の分からない行き先。
+ * known が見つかれば、そこで待つのをやめる。guess は、押したことと関係のないタイマーが始めたものかもしれないので、呼んだ側で確かめる。
+ */
+async function awaitDestination(page: Page, hold: NavigationHold, since: { attempts: number; windows: number; home: string }, opens: string, waitMs = CLICK_SETTLE_MS): Promise<{ known: string | null; guess: string | null; took: number }> {
+  const began = Date.now();
+  let until = 0;
+  let guess: string | null = null;
+  const goes = (url: string): boolean => url !== "" && url !== "about:blank";
+  for (;;) {
+    await page.waitForTimeout(50);
+    // 別の文書へ移ろうとした。フォームの送信 (POST) は、リンクの行き先として数えない。
+    // 押したこと以外のイベントが原因だと分かっている移動も、数えない。
+    const attempts = hold.attempts.slice(since.attempts).filter((each) => each.method === "GET" && (each.trigger === null || each.trigger === "click"));
+    // 新しいウィンドウも同じ。フォームの送信で開いたものは、数えない。
+    const opened = openedWindows(page)
+      .slice(since.windows)
+      .find((each) => goes(each.url) && each.method === "GET");
+    // window.open() で開こうとした先。空のまま開いて、あとから移動させたものは、移動させた先。
+    const wanted = (await page.evaluate((key) => (window as unknown as Record<string, OpenRecord[] | undefined>)[key] ?? [], opens)).filter((each) => goes(each.url));
+    // 同じ文書の中での移動 (ページ内の位置、history.pushState)。
+    const moves = (await takeEffects(page, "url")).filter((each) => each.from === null || each.from.type === "click");
+    const known = attempts.find((each) => each.trigger === "click")?.url ?? wanted.find((each) => each.known)?.url ?? moves.findLast((each) => each.from !== null)?.url ?? null;
+    guess ??= attempts[0]?.url ?? opened?.url ?? wanted[0]?.url ?? moves.at(-1)?.url ?? (page.url() !== since.home ? page.url() : null);
+    const took = Date.now() - began;
+    if (known !== null) return { known, guess, took };
+    // 押したときの処理が、タイマーで移動を遅らせていれば、それが動くまで待つ。動いたあと、移動の知らせが届くまでにも少しかかる。
+    if ((await page.evaluate(() => window.__kikoriCauses?.delayedMs() ?? 0)) > 0) until = Math.min(DELAYED_SETTLE_MS, took + 200);
+    if (took >= Math.max(waitMs, until)) return { known, guess, took };
+  }
 }
 
 /**
@@ -211,6 +254,7 @@ export async function probeScriptLinks(options: Omit<PageOptions, "viewport">, l
           const windowsBefore = openedWindows(page).length;
           // 押すのは、材料を集めたときと同じ、href のないリンクの役割の要素だけ。ボタンや入力欄は押さない。
           // セレクタは最初に読み込んだページのものなので、同じ文言の要素を指していなければ、押さない。
+          await trackEffects(page);
           await page.evaluate(recordOpens, opens);
           const click = page.evaluate(
             ({ selector, name }) => {
@@ -238,24 +282,15 @@ export async function probeScriptLinks(options: Omit<PageOptions, "viewport">, l
           }
           if (!clicked) continue;
           link.clickTried = true;
-          let destination: string | null = null;
-          const until = Date.now() + CLICK_SETTLE_MS;
-          while (destination === null && Date.now() < until) {
-            await page.waitForTimeout(50);
-            // 別の文書へ移ろうとした。フォームの送信 (POST) は、リンクの行き先として数えない。
-            // 押したこと以外のイベントが原因だと分かっている移動も、数えない。
-            const attempt = hold.attempts.slice(attemptsBefore).find((each) => each.method === "GET" && (each.trigger === null || each.trigger === "click"));
-            // 新しいウィンドウも同じ。フォームの送信で開いたものは、数えない。
-            const opened = openedWindows(page)
-              .slice(windowsBefore)
-              .find((each) => each.url !== "" && each.url !== "about:blank" && each.method === "GET");
-            // window.open() で開こうとした先。空のまま開いて、あとから移動させたものは、移動させた先。
-            const wanted = attempt || opened ? undefined : (await page.evaluate((key) => (window as unknown as Record<string, string[] | undefined>)[key] ?? [], opens)).find((each) => each !== "" && each !== "about:blank");
-            if (attempt) destination = attempt.url;
-            else if (opened) destination = opened.url;
-            else if (wanted) destination = wanted;
-            // 同じ文書の中での移動 (ページ内の位置、history.pushState)。
-            else if (page.url() !== home) destination = page.url();
+          const found = await awaitDestination(page, hold, { attempts: attemptsBefore, windows: windowsBefore, home }, opens);
+          let destination = found.known ?? found.guess;
+          if (found.known === null && found.guess !== null) {
+            // 押したことが原因とは、記録から分からない。開き直して、押さずに同じ長さだけ待つ。それでも移るなら、行き先ではない。
+            if (!(await hold.reopen())) break;
+            await trackEffects(page);
+            await page.evaluate(recordOpens, opens);
+            const alone = await awaitDestination(page, hold, { attempts: hold.attempts.length, windows: openedWindows(page).length, home: page.url() }, opens, found.took);
+            if (alone.known !== null || alone.guess !== null) destination = null;
           }
           if (destination !== null && /^(https?|file):/.test(destination)) setDestination(link, destination, "click-probe");
           // 押すと、移動しなくてもページの中身が変わることがある。次のリンクは、読み込んだときのままのページで押す。開き直せなければ、残りは確かめない。
