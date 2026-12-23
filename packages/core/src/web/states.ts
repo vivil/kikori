@@ -431,29 +431,8 @@ async function pressSwitches(page: Page, roots: string[]): Promise<{ reports: Sw
   const read = (input: { roots: string[]; only: string | null }): SwitchLook[] => {
     const kikori = window.__kikori;
     const SWITCH = '[role="switch"], [role="checkbox"]:not(input), [role="menuitemcheckbox"], button[aria-pressed], [role="button"][aria-pressed]';
-    // aria-labelledby の id は、要素がある木 (文書か shadow root) の中で探す。shadow root の中の危ない名前のスイッチを押さないため。
-    const byId = (from: Element, id: string): Element | null => {
-      if (!id) return null;
-      const root = from.getRootNode();
-      try {
-        return root instanceof ShadowRoot || root instanceof Document ? root.querySelector(`#${CSS.escape(id)}`) : null;
-      } catch {
-        return null;
-      }
-    };
-    // 名前は、aria-labelledby、aria-label、label 要素、入力のボタンの value、内容の順に探す (HTML-AAM)。
-    const nameOf = (el: Element): string => {
-      const labelledBy = (el.getAttribute("aria-labelledby") ?? "")
-        .split(/\s+/)
-        .map((id) => byId(el, id)?.textContent ?? "")
-        .join(" ");
-      const labels = Array.from((el as HTMLInputElement).labels ?? [])
-        .map((label) => label.innerText)
-        .join(" ");
-      const own = el instanceof HTMLInputElement ? (["button", "submit", "reset"].includes(el.type) ? el.value : el.type === "image" ? el.alt : "") : (el as HTMLElement).innerText;
-      // 空や空白だけの aria-label は、名前にならない (accname 1.2)。
-      return (labelledBy.trim() || el.getAttribute("aria-label")?.trim() || labels.trim() || own || "").replace(/\s+/g, " ").trim().slice(0, 80);
-    };
+    // 名前は、描かれる文字を含めて読む。shadow root の中の危ない名前のスイッチを押さないため。
+    const nameOf = (el: Element): string => kikori.callName(el, 80);
     /** ネイティブのチェックボックスとラジオボタンは、状態を checked で伝える。aria-checked は使わない (ARIA in HTML)。 */
     const native = (el: Element): el is HTMLInputElement => el instanceof HTMLInputElement && (el.type === "checkbox" || el.type === "radio");
     const lookOf = (el: Element): string => {
@@ -462,7 +441,7 @@ async function pressSwitches(page: Page, roots: string[]): Promise<{ reports: Sw
       for (const node of [el, ...el.querySelectorAll("*")].slice(0, 6)) {
         parts.push(typeof node.className === "string" ? node.className : (node.getAttribute("class") ?? ""), node.getAttribute("style") ?? "");
       }
-      return `${parts.join("|")}|${((el as HTMLElement).innerText ?? "").trim()}`;
+      return `${parts.join("|")}|${kikori.shownWords(el).trim()}`;
     };
     const found: SwitchLook[] = [];
     const seen = new Set<Element>();
@@ -470,7 +449,7 @@ async function pressSwitches(page: Page, roots: string[]): Promise<{ reports: Sw
       // 開いた内容が shadow root の中にあると、セレクタは " >> " で木をつなぐ。document.querySelector では例外になる。
       const root = kikori.find(selector);
       if (!root) continue;
-      for (const el of root.querySelectorAll(SWITCH)) {
+      for (const el of kikori.flatQuery(root, SWITCH)) {
         if (seen.has(el) || !kikori.isVisible(el)) continue;
         seen.add(el);
         const own = kikori.selector(el);
@@ -871,44 +850,8 @@ function planStates(limits: { max: number; perGroup: number; maxUndeclared: numb
   const OPEN = /開く|ひらく|\b(open|show|expand)\b/i;
   const skipped: Plan["skipped"] = { "risky-name": 0, toggle: 0, link: 0, submit: 0, "not-a-button": 0, disabled: 0, hidden: 0, "same-group": 0, "over-limit": 0 };
 
-  // id の参照は、markBefore と同じく、要素がある木 (文書か shadow root) の中で解決する (aria-labelledby の id は、要素と同じ木の中で探す)。
-  // 文書だけを探すと、shadow root の中の名前を取りこぼし、危ない名前の部品も見逃す。
-  const byId = (from: Element, id: string): Element | null => {
-    if (!id) return null;
-    const root = from.getRootNode();
-    if (root instanceof ShadowRoot || root instanceof Document) {
-      try {
-        return root.querySelector(`#${CSS.escape(id)}`);
-      } catch {
-        return null;
-      }
-    }
-    return document.getElementById(id);
-  };
-
-  // 名前は、aria-labelledby、aria-label、label 要素、入力のボタンの value と画像の alt、内容、title の順に探す (HTML-AAM)。
-  // 入力のボタンは内容を持たないので、value を読まないと、名前が空になり、危ない名前でも押してしまう。
-  // markBefore の nameOf と同じもの (外の関数は呼べないので、同じものを両方に置く)。
-  const nameOf = (el: Element): string => {
-    const labelledBy = (el.getAttribute("aria-labelledby") ?? "")
-      .split(/\s+/)
-      .map((id) => byId(el, id)?.textContent ?? "")
-      .join(" ");
-    const labels = Array.from((el as HTMLInputElement).labels ?? [])
-      .map((label) => label.innerText)
-      .join(" ");
-    const own =
-      el instanceof HTMLInputElement
-        ? ["button", "submit", "reset"].includes(el.type)
-          ? el.value || (el.type === "submit" ? "Submit" : el.type === "reset" ? "Reset" : "")
-          : el.type === "image"
-            ? el.alt || el.value
-            : ""
-        : (el as HTMLElement).innerText;
-    // 空や空白だけの aria-label は、名前にならない (accname 1.2)。空白だけの aria-label で、危ない名前の部品を押さないようにする。
-    const text = labelledBy.trim() || el.getAttribute("aria-label")?.trim() || labels.trim() || own || el.getAttribute("title") || el.querySelector("img[alt]")?.getAttribute("alt") || "";
-    return text.replace(/\s+/g, " ").trim().slice(0, 80);
-  };
+  // 入力のボタンの value も名前に入る。名前が空になると、危ない名前でも押してしまう。
+  const nameOf = (el: Element): string => kikori.callName(el, 80);
 
   const found: { el: Element; kind: WidgetKind }[] = [];
   const seen = new Set<Element>();
@@ -1067,44 +1010,14 @@ function markBefore(input: { selector: string; name: string }): "marked" | "miss
   if (!trigger) return "missing";
   // id の参照は、要素がある木 (文書か shadow root) の中で解決する。文書だけを探すと、
   // shadow root の中の名前や開閉先を取りこぼす。
-  const byId = (from: Element, id: string): Element | null => {
-    if (!id) return null;
-    const root = from.getRootNode();
-    if (root instanceof ShadowRoot || root instanceof Document) {
-      try {
-        return root.querySelector(`#${CSS.escape(id)}`);
-      } catch {
-        return null;
-      }
-    }
-    return document.getElementById(id);
-  };
-  const nameOf = (el: Element): string => {
-    const labelledBy = (el.getAttribute("aria-labelledby") ?? "")
-      .split(/\s+/)
-      .map((id) => byId(el, id)?.textContent ?? "")
-      .join(" ");
-    const labels = Array.from((el as HTMLInputElement).labels ?? [])
-      .map((label) => label.innerText)
-      .join(" ");
-    const own =
-      el instanceof HTMLInputElement
-        ? ["button", "submit", "reset"].includes(el.type)
-          ? el.value || (el.type === "submit" ? "Submit" : el.type === "reset" ? "Reset" : "")
-          : el.type === "image"
-            ? el.alt || el.value
-            : ""
-        : (el as HTMLElement).innerText;
-    const text = labelledBy.trim() || el.getAttribute("aria-label")?.trim() || labels.trim() || own || el.getAttribute("title") || el.querySelector("img[alt]")?.getAttribute("alt") || "";
-    return text.replace(/\s+/g, " ").trim().slice(0, 80);
-  };
+  const nameOf = (el: Element): string => kikori.callName(el, 80);
   // 数だけが変わる名前 (「通知 (3)」など) は、読み込みごとに違うことがある。数を除いて比べる。
   const gist = (name: string): string => name.replace(/\d+/g, "#");
   if (gist(nameOf(trigger)) !== gist(input.name)) return "different";
   const visible = new WeakSet<Element>();
   for (const el of kikori.queryAll("*", document.body ?? document.documentElement)) if (kikori.isVisible(el)) visible.add(el);
   const targetId = trigger.getAttribute("popovertarget") ?? trigger.getAttribute("commandfor");
-  const target = targetId ? byId(trigger, targetId) : null;
+  const target = targetId ? kikori.byId(trigger, targetId) : null;
   const details = trigger.tagName === "SUMMARY" ? (trigger.parentElement as HTMLDetailsElement | null) : null;
   const state: BeforeState = {
     visible,
@@ -1133,18 +1046,7 @@ function readAfter(input: { selector: string; maxRevealed: number }): AfterState
   if (!before) return null;
 
   // markBefore と同じく、id の参照は、要素がある木 (文書か shadow root) の中で解決する。
-  const byId = (from: Element, id: string): Element | null => {
-    if (!id) return null;
-    const root = from.getRootNode();
-    if (root instanceof ShadowRoot || root instanceof Document) {
-      try {
-        return root.querySelector(`#${CSS.escape(id)}`);
-      } catch {
-        return null;
-      }
-    }
-    return document.getElementById(id);
-  };
+  const byId = kikori.byId;
   // shadow root をまたいで親をたどる。shadow root の一番上の要素の parentElement は null になる。
   const parentOf = (el: Element): Element | null => {
     if (el.parentElement) return el.parentElement;
@@ -1190,7 +1092,7 @@ function readAfter(input: { selector: string; maxRevealed: number }): AfterState
   const revealed = roots.slice(0, input.maxRevealed).map((el) => ({
     selector: kikori.selector(el),
     role: el.getAttribute("role") ?? el.tagName.toLowerCase(),
-    text: ((el as HTMLElement).innerText ?? "").replace(/\s+/g, " ").trim().slice(0, 120),
+    text: kikori.squeeze(kikori.shownWords(el), 120),
   }));
 
   // 現れた内容がダイアログか、ダイアログを含むか。

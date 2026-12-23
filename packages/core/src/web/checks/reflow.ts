@@ -551,20 +551,20 @@ interface LostText {
 /** ブラウザ側で実行する。見えなくなった文字のうち、開く部品から読めないものと、この幅で見えるボタンの名前を返す。 */
 function findLostText(indexes: number[]): LostText {
   const kikori = window.__kikori;
-  const toggles = [...document.querySelectorAll("[aria-controls], [aria-expanded], summary")].filter((el) => kikori.isVisible(el));
+  const toggles = kikori.queryAll("[aria-controls], [aria-expanded], summary").filter((el) => kikori.isVisible(el));
   const opener = (el: Element): Element | undefined =>
     toggles.find((toggle) => {
-      const ids = (toggle.getAttribute("aria-controls") ?? "").split(/\s+/).filter(Boolean);
-      if (ids.some((id) => document.getElementById(id)?.contains(el))) return true;
-      if (toggle.matches("summary")) return toggle.parentElement?.contains(el) === true;
-      return toggle.hasAttribute("aria-expanded") && toggle.parentElement !== null && toggle.parentElement !== document.body && toggle.parentElement.contains(el);
+      const [parent, controlled] = [kikori.flatParent(toggle), kikori.referencedBy(toggle, "aria-controls")];
+      if (controlled.some((target) => kikori.flatContains(target, el))) return true;
+      if (toggle.matches("summary")) return parent !== null && kikori.flatContains(parent, el);
+      return toggle.hasAttribute("aria-expanded") && parent !== null && parent !== document.body && kikori.flatContains(parent, el);
     });
   const lost: Element[] = [];
   let behind = 0;
   const usedToggles = new Set<Element>();
   for (const i of indexes) {
     const el = kikori.textElement(i);
-    if (!el || !el.isConnected || el.closest("[aria-hidden='true']")) continue;
+    if (!el || !el.isConnected || kikori.flatClosest(el, "[aria-hidden='true']")) continue;
     const toggle = opener(el);
     if (toggle) {
       // 開く部品の後ろにある内容は、開けば読めるとみなして、見えなくなった文字には数えない。押していないので、別の要確認にする。
@@ -573,26 +573,27 @@ function findLostText(indexes: number[]): LostText {
       continue;
     }
     // 同じ文字が、この幅でほかの場所に見えていれば、読めるので除く。狭い画面向けに別の場所へ出し直す作りがある。
-    const text = (el.textContent ?? "").replace(/\s+/g, " ").trim();
+    const text = kikori.squeeze(kikori.wordsOf(el));
     if (text.length === 0) continue;
     lost.push(el);
   }
-  const visibleText = (document.body?.innerText ?? document.documentElement.textContent ?? "").replace(/\s+/g, " ");
-  const kept = lost.filter((el) => !visibleText.includes((el.textContent ?? "").replace(/\s+/g, " ").trim()));
-  const controls = [...document.querySelectorAll("button, [role='button'], summary")]
+  const visibleText = kikori.squeeze(kikori.shownWords(document.body ?? document.documentElement));
+  const kept = lost.filter((el) => !visibleText.includes(kikori.squeeze(kikori.wordsOf(el))));
+  const controls = kikori
+    .queryAll("button, [role='button'], summary")
     .filter((el) => kikori.isVisible(el))
-    .map((el) => (el.getAttribute("aria-label")?.trim() || el.textContent || "").replace(/\s+/g, " ").trim())
+    .map((el) => kikori.nameOf(el))
     .filter((name) => name.length > 0)
     .slice(0, 6)
     // 指摘の文に入るので、ページの文字をそのまま長く流さない。開く部品の名前 (toggles) と同じく 60 字で切る。
     .map((name) => (name.length > 60 ? `${name.slice(0, 60)}…` : name));
   return {
     count: kept.length,
-    texts: kept.slice(0, 6).map((el) => ({ selector: kikori.describe(el).selector, text: (el.textContent ?? "").replace(/\s+/g, " ").trim().slice(0, 80) })),
+    texts: kept.slice(0, 6).map((el) => ({ selector: kikori.describe(el).selector, text: kikori.squeeze(kikori.wordsOf(el), 80) })),
     controls,
     behindToggles: {
       count: behind,
-      toggles: [...usedToggles].slice(0, 6).map((el) => ({ selector: kikori.selector(el), name: (el.getAttribute("aria-label")?.trim() || el.textContent || "").replace(/\s+/g, " ").trim().slice(0, 60) })),
+      toggles: [...usedToggles].slice(0, 6).map((el) => ({ selector: kikori.selector(el), name: kikori.nameOf(el, 60) })),
     },
   };
 }
@@ -715,7 +716,7 @@ function collectOverflow(): OverflowReport {
     let bottom = -Infinity;
     const range = document.createRange();
     for (const node of el.childNodes) {
-      if (node.nodeType !== Node.TEXT_NODE || (node.textContent ?? "").trim() === "") continue;
+      if (!(node instanceof Text) || node.data.trim() === "") continue;
       range.selectNodeContents(node);
       for (const r of range.getClientRects()) {
         if (r.width === 0 || r.height === 0) continue;

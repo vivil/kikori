@@ -199,10 +199,10 @@ async function collectFrames(page: Page): Promise<{ facts: FrameFacts[]; cut: bo
       const outer = await element.evaluate((node) => {
         const el = node as HTMLElement;
         const squeeze = (value: string | null | undefined): string => (value ?? "").replace(/\s+/g, " ").trim();
-        const labelledBy = (el.getAttribute("aria-labelledby") ?? "")
-          .split(/\s+/)
-          .map((id) => (id ? (el.ownerDocument.getElementById(id)?.textContent ?? "") : ""))
-          .join(" ");
+        // フレームの中のフレームには、共通の関数を入れていない。そこでは、同じ文書の中の参照だけを、そのまま読む。
+        const named = window.__kikori
+          ? window.__kikori.ariaName(el)
+          : squeeze((el.getAttribute("aria-labelledby") ?? "").split(/\s+/).map((id) => (id ? (el.ownerDocument.getElementById(id)?.textContent ?? "") : "")).join(" ")) || squeeze(el.getAttribute("aria-label"));
         const rect = el.getBoundingClientRect();
         const style = getComputedStyle(el);
         const tabindex = el.getAttribute("tabindex");
@@ -226,7 +226,7 @@ async function collectFrames(page: Page): Promise<{ facts: FrameFacts[]; cut: bo
         };
         return {
           selector: window.__kikori?.selector(el) ?? selectorOf(el),
-          name: (squeeze(labelledBy) || squeeze(el.getAttribute("aria-label")) || squeeze(el.getAttribute("title"))).slice(0, 120),
+          name: (named || squeeze(el.getAttribute("title"))).slice(0, 120),
           tabindex: tabindex !== null && /^-?\d+$/.test(tabindex.trim()) ? Number(tabindex) : null,
           // 1px しかないフレームは、利用者に見せるためのものではない。
           hidden: el.clientWidth < 2 || el.clientHeight < 2 || rect.width <= 0 || style.display === "none" || style.visibility !== "visible" || el.closest("[aria-hidden='true']") !== null,
@@ -242,6 +242,7 @@ async function collectFrames(page: Page): Promise<{ facts: FrameFacts[]; cut: bo
         };
         const CONTROLS = "a[href], button:not([disabled]), input:not([type='hidden']):not([disabled]), select:not([disabled]), textarea:not([disabled]), summary, audio[controls], video[controls], [contenteditable=''], [contenteditable='true'], [tabindex]";
         const focusable = Array.from(document.querySelectorAll<HTMLElement>(CONTROLS)).filter((el) => shown(el) && el.tabIndex >= 0).length;
+        // フレームの中には、共通の関数を入れていない。
         return { text: `${document.title} ${(document.body?.innerText ?? "").replace(/\s+/g, " ").trim()}`.slice(0, 5000), focusable };
       });
       facts.push({ ...outer, ...inner, url: frame.url(), depth: depthOf(frame) });
@@ -349,23 +350,23 @@ function stopTextWatch(max: number): { mutations: number; total: number; changed
   const kikori = window.__kikori;
   const found: { el: Element; changes: number }[] = [];
   for (const [el, changes] of watch.counts) {
-    if (!el.isConnected || !kikori.isVisible(el) || !(el as HTMLElement).innerText?.trim()) continue;
+    if (!el.isConnected || !kikori.isVisible(el) || !kikori.shownWords(el).trim()) continue;
     // 動画や音声の操作部品、入力中の欄は、文字の内容にあたらない。
-    if (el.closest("video, audio, input, textarea, [contenteditable='true']")) continue;
+    if (kikori.flatClosest(el, "video, audio, input, textarea, [contenteditable='true']")) continue;
     // 外側の要素が数えられていれば、内側は重ねて出さない。
-    if (found.some((known) => known.el.contains(el))) continue;
-    for (let i = found.length - 1; i >= 0; i--) if (el.contains(found[i]!.el)) found.splice(i, 1);
+    if (found.some((known) => kikori.flatContains(known.el, el))) continue;
+    for (let i = found.length - 1; i >= 0; i--) if (kikori.flatContains(el, found[i]!.el)) found.splice(i, 1);
     found.push({ el, changes });
   }
   // 2.2.2 が問題にするのは、ほかの内容と並んで表示される変化。変わる部分のほかに文字がなければ、対象にしない。
   const squeeze = (value: string | null | undefined): string => (value ?? "").replace(/\s+/g, "");
-  const whole = squeeze(document.body?.innerText ?? document.documentElement.textContent ?? "").length;
-  const alone = found.reduce((sum, { el }) => sum + squeeze((el as HTMLElement).innerText).length, 0) >= whole;
+  const whole = squeeze(kikori.shownWords(document.body ?? document.documentElement)).length;
+  const alone = found.reduce((sum, { el }) => sum + squeeze(kikori.shownWords(el)).length, 0) >= whole;
   if (alone) return { mutations: watch.mutations, total: 0, changed: [] };
   return {
     mutations: watch.mutations,
     total: found.length,
-    changed: found.slice(0, max).map(({ el, changes }) => ({ selector: kikori.selector(el), text: ((el as HTMLElement).innerText ?? "").replace(/\s+/g, " ").trim().slice(0, 80), changes })),
+    changed: found.slice(0, max).map(({ el, changes }) => ({ selector: kikori.selector(el), text: kikori.squeeze(kikori.shownWords(el), 80), changes })),
   };
 }
 
@@ -378,12 +379,12 @@ function collectUnassignedHeaders(max: number): { selector: string; text: string
   const found: { selector: string; text: string; role: "columnheader" | "rowheader"; table: string }[] = [];
   const TABLES = "[role='table'], [role='grid'], [role='treegrid']";
   const CELLS = "[role='columnheader'], [role='rowheader'], [role='cell'], [role='gridcell']";
-  for (const table of document.querySelectorAll(TABLES)) {
+  for (const table of kikori.queryAll(TABLES)) {
     if (found.length >= max) break;
-    if (table.tagName === "TABLE" || !kikori.isVisible(table) || table.closest("[aria-hidden='true']")) continue;
-    if (table.querySelector("table, [aria-rowspan], [aria-colspan], [aria-owns]") || table.hasAttribute("aria-owns")) continue;
-    const rows = Array.from(table.querySelectorAll("[role='row']")).filter((row) => row.closest(TABLES) === table);
-    const grid = rows.map((row) => Array.from(row.querySelectorAll(CELLS)).filter((cell) => cell.closest("[role='row']") === row));
+    if (table.tagName === "TABLE" || !kikori.isVisible(table) || kikori.flatClosest(table, "[aria-hidden='true']")) continue;
+    if (kikori.flatQuery(table, "table, [aria-rowspan], [aria-colspan], [aria-owns]").length > 0 || table.hasAttribute("aria-owns")) continue;
+    const rows = kikori.flatQuery(table, "[role='row']").filter((row) => kikori.flatClosest(row, TABLES) === table);
+    const grid = rows.map((row) => kikori.flatQuery(row, CELLS).filter((cell) => kikori.flatClosest(cell, "[role='row']") === row));
     grid.forEach((cells, rowIndex) => {
       cells.forEach((cell, column) => {
         const role = cell.getAttribute("role");
@@ -393,7 +394,7 @@ function collectUnassignedHeaders(max: number): { selector: string; text: string
         // 行見出しの列の上にある列見出し (表の角のセル) は、行見出しに結び付いているものとして扱う。
         const below = (other: Element | undefined): boolean => isData(other) || other?.getAttribute("role") === "rowheader";
         const assigned = role === "columnheader" ? grid.some((others, index) => index !== rowIndex && below(others[column])) : cells.some((other) => isData(other));
-        if (!assigned) found.push({ selector: kikori.selector(cell), text: (cell.textContent ?? "").replace(/\s+/g, " ").trim().slice(0, 60), role, table: kikori.selector(table) });
+        if (!assigned) found.push({ selector: kikori.selector(cell), text: kikori.squeeze(kikori.wordsOf(cell), 60), role, table: kikori.selector(table) });
       });
     });
   }

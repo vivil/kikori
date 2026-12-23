@@ -558,30 +558,23 @@ function collectSnapshot(): Omit<PageSnapshot, "url" | "actionLinks"> & { intern
   const kikori = window.__kikori;
   const SKIP_EXTENSIONS = /\.(pdf|zip|png|jpe?g|gif|svg|webp|mp4|mp3|csv|xlsx?|docx?|pptx?)$/i;
 
-  const nameOf = (a: HTMLAnchorElement): string => {
-    // 空や空白だけの aria-label は、名前にならない (accname 1.2)。そのときは中の文字を使う。
-    const label = a.getAttribute("aria-label")?.trim() || a.innerText || "";
-    const alt = a.querySelector("img[alt]")?.getAttribute("alt") ?? "";
-    return (label.trim() || alt).replace(/\s+/g, " ").trim();
+  // ログアウトや削除のような操作のリンクを、名前で見分ける。画面に描かれる文字を先に使う。
+  const nameOf = (a: Element): string => kikori.callName(a);
+  /** 要素の外側に、selector に合う要素があるか */
+  const inside = (el: Element, selector: string): boolean => {
+    const parent = kikori.flatParent(el);
+    return parent !== null && kikori.flatClosest(parent, selector) !== null;
   };
-  const linksIn = (root: ParentNode): LinkInfo[] =>
-    Array.from(root.querySelectorAll<HTMLAnchorElement>("a[href]"))
-      .filter((a) => /^(https?|file):$/.test(a.protocol) && kikori.isVisible(a))
-      .map((a) => ({ name: nameOf(a), href: a.href }));
+  const anchors = kikori.queryAll<HTMLAnchorElement>("a[href]");
+  const linksIn = (root: Element): LinkInfo[] =>
+    anchors.filter((a) => kikori.flatContains(root, a) && /^(https?|file):$/.test(a.protocol) && kikori.isVisible(a)).map((a) => ({ name: nameOf(a), href: a.href }));
 
-  const navElements = Array.from(document.querySelectorAll("nav, [role='navigation']"));
+  const navElements = kikori.queryAll("nav, [role='navigation']");
   // 名前は、名前の計算 (accname 1.2) の順に、aria-labelledby の参照先すべてを先に使い、なければ aria-label を使う。
-  const squeeze = (value: string | null | undefined): string => (value ?? "").replace(/\s+/g, " ").trim();
   const PAGINATION_NAME = /pagination|paging|pager|ページ送り|ページネーション|ページ番号/i;
   const navs = navElements.map((nav, index) => {
-    const labelledBy = squeeze(
-      (nav.getAttribute("aria-labelledby") ?? "")
-        .split(/\s+/)
-        .map((id) => (id ? (document.getElementById(id)?.textContent ?? "") : ""))
-        .join(" "),
-    );
-    const label = labelledBy || squeeze(nav.getAttribute("aria-label"));
-    const pagination = PAGINATION_NAME.test(`${label} ${nav.id} ${typeof nav.className === "string" ? nav.className : ""}`) || nav.querySelector("a[rel~='prev' i], a[rel~='next' i]") !== null;
+    const label = kikori.ariaName(nav);
+    const pagination = PAGINATION_NAME.test(`${label} ${nav.id} ${typeof nav.className === "string" ? nav.className : ""}`) || kikori.flatQuery(nav, "a[rel~='prev' i], a[rel~='next' i]").length > 0;
     return { key: label || `nav ${index + 1}`, named: label !== "", pagination, selector: kikori.selector(nav), links: linksIn(nav) };
   });
 
@@ -595,22 +588,22 @@ function collectSnapshot(): Omit<PageSnapshot, "url" | "actionLinks"> & { intern
   // 区分の外にバナーかフッターがなければ、ページの見える文章の初めか終わりを含む header と footer を、それとみなす。記事や補足の中のものは、包まれていてもみなさない。
   const plain = (node: Text): Element | null => {
     const owner = kikori.textOwner(node);
-    if (node.data.trim() === "" || !owner || owner.closest("script, style, noscript, template") || !kikori.isVisible(owner)) return null;
+    if (node.data.trim() === "" || !owner || kikori.flatClosest(owner, "script, style, noscript, template") || !kikori.isVisible(owner)) return null;
     // 本文へ移るリンクと、画面に固定した部品 (同意の確認、チャット) は、ページの初めと終わりを決めるのに使わない。
-    if (owner.closest("a[href^='#']")) return null;
+    if (kikori.flatClosest(owner, "a[href^='#']")) return null;
     // 固定したものでも、header と footer なら使う。画面の上に固定したヘッダーは、ページのバナーである。
-    if (owner.closest(`${BANNER}, ${CONTENTINFO}`)) return owner;
-    for (let cur: Element | null = owner; cur; cur = cur.parentElement) if (getComputedStyle(cur).position === "fixed") return null;
+    if (kikori.flatClosest(owner, `${BANNER}, ${CONTENTINFO}`)) return owner;
+    for (let cur: Element | null = owner; cur; cur = kikori.flatParent(cur)) if (getComputedStyle(cur).position === "fixed") return null;
     return owner;
   };
-  const outside = (el: Element): boolean => el.hasAttribute("role") || !el.parentElement?.closest(SECTIONED);
+  const outside = (el: Element): boolean => el.hasAttribute("role") || !inside(el, SECTIONED);
   const wrapped = (texts: Text[], selector: string): Element | null => {
-    if (Array.from(document.querySelectorAll(selector)).some((el) => outside(el) && kikori.isVisible(el))) return null;
+    if (kikori.queryAll(selector).some((el) => outside(el) && kikori.isVisible(el))) return null;
     for (const node of texts) {
       const owner = plain(node);
       if (!owner) continue;
-      const region = owner.closest(selector);
-      return region && !region.closest(ARTICLE) ? region : null;
+      const region = kikori.flatClosest(owner, selector);
+      return region && !kikori.flatClosest(region, ARTICLE) ? region : null;
     }
     return null;
   };
@@ -619,25 +612,30 @@ function collectSnapshot(): Omit<PageSnapshot, "url" | "actionLinks"> & { intern
   const pageRegion = (el: Element): boolean => outside(el) || outer.includes(el);
   /** a を含む、ページのバナーかフッター。なければ null。 */
   const pageRegionOf = (a: Element, selector: string): Element | null => {
-    for (let cur = a.closest(selector); cur; cur = cur.parentElement?.closest(selector) ?? null) if (pageRegion(cur)) return cur;
+    for (let cur = kikori.flatClosest(a, selector); cur; ) {
+      if (pageRegion(cur)) return cur;
+      const parent = kikori.flatParent(cur);
+      cur = parent && kikori.flatClosest(parent, selector);
+    }
     return null;
   };
   // ヘッダーの中のナビゲーションのように、領域が入れ子になっていても、同じリンクは 1 回だけ数える。文書の順に並べる。
   const regionLinks = new Set(
-    Array.from(document.querySelectorAll(`nav, [role='navigation'], ${BANNER}, ${CONTENTINFO}`))
+    kikori
+      .queryAll(`nav, [role='navigation'], ${BANNER}, ${CONTENTINFO}`)
       .filter((region) => region.matches("nav, [role='navigation']") || pageRegion(region))
-      .flatMap((region) => Array.from(region.querySelectorAll("a[href]"))),
+      .flatMap((region) => anchors.filter((a) => kikori.flatContains(region, a))),
   );
   // 領域は、名前のあるナビゲーションを先に見る。ヘッダーの中のパンくずのように、ヘッダーの中でも別の部品として扱うためである。
   const navKey = new Map(navElements.map((nav, index) => [nav, navs[index]!] as const));
   // ナビゲーションのリンクは、区分の中の header か footer にあっても、その header か footer のものとする。上の推測は、ページの初めと終わりの文章で変わる。
   // 推測で領域の名前を決めると、同じヘッダーのリンクが、ページによって「header」と「nav」に分かれ、動いたように見える (3.2.6)。記事や補足の中のものは除く。
   const within = (a: Element, selector: string): boolean => {
-    const box = a.closest(selector);
-    return pageRegionOf(a, selector) !== null || (box !== null && !box.closest(ARTICLE));
+    const box = kikori.flatClosest(a, selector);
+    return pageRegionOf(a, selector) !== null || (box !== null && !kikori.flatClosest(box, ARTICLE));
   };
   const regionOf = (a: Element): string => {
-    const nav = a.closest("nav, [role='navigation']");
+    const nav = kikori.flatClosest(a, "nav, [role='navigation']");
     const info = nav ? navKey.get(nav) : undefined;
     if (info?.named) return `nav:${info.key}`;
     if (within(a, BANNER)) return "header";
@@ -645,14 +643,14 @@ function collectSnapshot(): Omit<PageSnapshot, "url" | "actionLinks"> & { intern
     return "nav";
   };
   // 電話とメールのリンクも、繰り返し現れるリンクに含める。人への連絡先として、3.2.6 のヘルプにあたるためである。
-  const repeatedLinks = Array.from(document.querySelectorAll<HTMLAnchorElement>("a[href]"))
+  const repeatedLinks = anchors
     .filter((a) => regionLinks.has(a) && /^(https?|file|tel|mailto):$/.test(a.protocol) && kikori.isVisible(a))
     .map((a) => ({ name: nameOf(a), href: a.href, region: regionOf(a) }));
 
   // file: の URL はオリジンを比べられないので、同じディレクトリ以下を同じサイトとみなす。
   const base = location.href.slice(0, location.href.lastIndexOf("/") + 1);
   const sameSite = (a: HTMLAnchorElement): boolean => (location.protocol === "file:" ? a.href.startsWith(base) : a.origin === location.origin);
-  const internalAnchors = Array.from(document.querySelectorAll<HTMLAnchorElement>("a[href]")).filter(
+  const internalAnchors = anchors.filter(
     (a) => /^(https?|file):$/.test(a.protocol) && sameSite(a) && !SKIP_EXTENSIONS.test(a.pathname) && !a.hasAttribute("download"),
   );
   const internalLinks = internalAnchors.map((a) => a.href);
@@ -662,9 +660,9 @@ function collectSnapshot(): Omit<PageSnapshot, "url" | "actionLinks"> & { intern
 
   // 検索の欄は、type、ロール、検索のランドマークで見分ける。name の文字列では決めない。
   const isSearchField = (el: Element): boolean =>
-    (el as HTMLInputElement).type === "search" || el.getAttribute("role") === "searchbox" || el.closest("[role='search'], search") !== null;
+    (el as HTMLInputElement).type === "search" || el.getAttribute("role") === "searchbox" || kikori.flatClosest(el, "[role='search'], search") !== null;
   // 入力欄。チェックボックスとラジオボタンも、同じ選択をもう一度させることがあるので、name で比べる (3.3.7)。
-  const inputs = Array.from(document.querySelectorAll<HTMLInputElement>("input, select, textarea")).filter((el) => !["hidden", "submit", "button", "reset", "image"].includes(el.type));
+  const inputs = kikori.queryAll<HTMLInputElement>("input, select, textarea").filter((el) => !["hidden", "submit", "button", "reset", "image"].includes(el.type));
   const fields = inputs.filter((el) => !["file", "password"].includes(el.type));
 
   // autocomplete が on か off のときは、値が情報の種類を示さないので、name で見分ける。
@@ -703,8 +701,8 @@ function collectSnapshot(): Omit<PageSnapshot, "url" | "actionLinks"> & { intern
     repeatedLinks,
     internalLinks,
     internalLinkNames,
-    hasSearch: document.querySelector("[role='search'], search, input[type='search']") !== null,
-    hasSitemapLink: Array.from(document.querySelectorAll("a[href]")).some((a) => /サイトマップ|sitemap/i.test(`${a.textContent ?? ""} ${a.getAttribute("href") ?? ""}`)),
+    hasSearch: kikori.queryAll("[role='search'], search, input[type='search']").length > 0,
+    hasSitemapLink: anchors.some((a) => /サイトマップ|sitemap/i.test(`${kikori.wordsOf(a)} ${a.getAttribute("href") ?? ""}`)),
     hasBreadcrumb: breadcrumb,
     hasCurrentMarker: document.querySelector("[aria-current='page']") !== null,
     helpLinks: repeatedLinks.filter(isHelp).map((link) => link.href),
