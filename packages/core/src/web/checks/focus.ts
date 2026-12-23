@@ -56,6 +56,8 @@ type FocusState =
       obscuredSolid: boolean;
       /** 重なっている要素が、重なった点のどこかで何かを描いているか (半透明の背景も含む)。false なら、何も描かない要素に当たっただけ。 */
       obscuredPaints: boolean;
+      /** 重なりのうち、行の高さからはみ出した部分だけに、隣の行の箱がかかっている所があるか */
+      obscuredFringe: boolean;
       outline: string;
       /** outline-offset の値 (px)。負なら、枠が要素の内側に入る。 */
       outlineOffset: number;
@@ -2250,6 +2252,18 @@ async function inspectIndicator(page: Page, state: Extract<FocusState, { kind: "
         details: { text: info.text, obscuredBy: state.obscuredBy, doubt: seenThrough ? "focus-change-visible" : "cover-not-solid" },
       });
     }
+  } else if (state.obscured === "partial" && !state.obscuredPaints && state.obscuredFringe) {
+    // 行間を詰めた隣の行の箱が、文字の上下の端にだけかかっている。字が欠けるかは書体と文字によるので、見て確かめてもらう。
+    findings.push({
+      sc: SC.focusNotObscuredEnhanced,
+      severity: "review",
+      selector: info.selector,
+      message: tr(
+        `フォーカス中の要素の上か下の端に、行間の詰まった隣の行の要素 (${state.obscuredBy ?? "不明"}) の箱が重なっています。重なっているのは行の高さからはみ出した部分だけなので、文字は欠けていないかもしれません。フォーカスした要素の全体が見えているか、確認してください。`,
+        `The box of an element on a tightly spaced neighbouring line (${state.obscuredBy ?? "unknown"}) lies over the top or bottom edge of the focused element. It only covers the part that extends beyond the line height, so the text may be intact. Check that the whole focused element can be seen.`,
+      ),
+      details: { text: info.text, obscuredBy: state.obscuredBy, doubt: "line-overlap" },
+    });
   } else if (state.obscured === "partial" && !state.obscuredPaints) {
     // 当たり判定は、何も描かない透明な要素にも当たる。重なった点のどこにも何も描いていなければ、要素は見えている。
     findings.push({
@@ -2496,6 +2510,7 @@ function inspectFocus(): FocusState {
   let obscuredBy: string | null = null;
   let obscuredSolid = true;
   let obscuredPaints = false;
+  let obscuredFringe = false;
   /**
    * 重なっている要素 hit が、点 (x, y) で何かを描いているか。hit から、フォーカス中の要素を含む祖先の手前までをたどる。
    * 背景色 (半透明も含む)、背景画像、画像などの置換要素、フォームの部品、SVG、枠、影、フィルター、::before と ::after の内容、
@@ -2550,52 +2565,174 @@ function inspectFocus(): FocusState {
     const [from, to] = lineBand(top, bottom, style.lineHeight);
     return (y >= top && y < from) || (y > to && y <= bottom);
   };
+  const alpha = (color: string): number => (color === "transparent" ? 0 : Number(/^rgba\(.*,\s*([\d.]+)\)$/.exec(color)?.[1] ?? /\/\s*([\d.]+)\)$/.exec(color)?.[1] ?? 1));
+  /**
+   * cur の箱が、点 (x, y) で、フォーカス中の要素より手前に出ているか。elementsFromPoint は、手前から順に要素を返す。
+   * above: 手前にある。below: 後ろにある。absent: 点の上に箱も内容もない (子だけが、はみ出して重なっている)。
+   * unknown: 当たり判定を受けないなどの理由で、順番が分からない。
+   */
+  const layerAt = (cur: Element, anchor: Element, x: number, y: number): "above" | "below" | "absent" | "unknown" => {
+    const root = cur.getRootNode();
+    if (anchor !== el || el.getRootNode() !== root || !(root instanceof Document || root instanceof ShadowRoot)) return "unknown";
+    const stack = root.elementsFromPoint(x, y);
+    const own = stack.indexOf(el);
+    if (own < 0) return "unknown";
+    const at = stack.indexOf(cur);
+    if (at >= 0) return at < own ? "above" : "below";
+    const receives = [getComputedStyle(cur), getComputedStyle(cur, "::before"), getComputedStyle(cur, "::after")].every((each) => each.pointerEvents !== "none");
+    return receives ? "absent" : "unknown";
+  };
+  /**
+   * cur の背景と枠が、行の中に並ぶフォーカス中の要素より、必ず後ろに描かれるか。
+   * 位置を指定していないブロックの背景は、同じ重なりの文脈にある行の中身より先に描かれる (CSS 2.2 の Appendix E)。
+   * 重なりの文脈を作るものや、まとめて描かれるもの (浮動、inline-block、flex や grid の子) が間にあれば、そうとは言えない。
+   */
+  const backgroundBehind = (cur: Element, anchor: Element): boolean => {
+    if (anchor !== el || !style.display.startsWith("inline")) return false;
+    let common: Element | null = cur;
+    for (; common && !common.contains(el); common = common.parentElement) {
+      const cs = getComputedStyle(common);
+      const parent = common.parentElement ? getComputedStyle(common.parentElement).display : "";
+      if (!["block", "list-item", "flow-root", "flex", "grid"].includes(cs.display) || /flex|grid/.test(parent)) return false;
+      if (cs.position !== "static" || cs.float !== "none" || cs.opacity !== "1" || cs.isolation !== "auto" || cs.mixBlendMode !== "normal" || cs.willChange !== "auto") return false;
+      if ([cs.transform, cs.translate, cs.rotate, cs.scale, cs.perspective, cs.filter, cs.backdropFilter || "none", cs.clipPath, cs.maskImage || "none"].some((value) => value !== "none")) return false;
+      if (cs.contain !== "none" || cs.containerType !== "normal" || cs.getPropertyValue("view-transition-name") === "auto") return false;
+    }
+    for (let up: Element | null = el; up && up !== common; up = up.parentElement) if (parseInt(getComputedStyle(up).zIndex, 10) < 0) return false;
+    return common !== null;
+  };
+  /** 描かれている矩形。行の中の要素は、文字の上下の、行の高さからはみ出した部分を除く。padding と枠は残す。 */
+  const lineBoxes = (cur: Element): DOMRect[] => {
+    const cs = getComputedStyle(cur);
+    return Array.from(cur.getClientRects()).map((r) => {
+      if (cs.display !== "inline" || cur.matches("img, picture, video, canvas, svg, iframe, object, embed, input, select, textarea, button, meter, progress")) return r;
+      const above = parseFloat(cs.paddingTop) + parseFloat(cs.borderTopWidth);
+      const below = parseFloat(cs.paddingBottom) + parseFloat(cs.borderBottomWidth);
+      const [from, to] = lineBand(r.top + above, r.bottom - below, cs.lineHeight);
+      return new DOMRect(r.left, from - above, r.width, to + below - (from - above));
+    });
+  };
+  /**
+   * cur の箱がかかっているのは、行の高さからはみ出した部分だけか。どちらかの行そのものに食い込んでいれば false。
+   * 字の下端が欠けることも、字のない余白だけが隠れることもある (書体による) ので、隠れているとも、いないとも言い切れない。
+   * 画面に固定した要素は、並んだ行ではなく、上に重なるものなので、少しでもかかっていれば隠れとして数える。
+   */
+  const fringeOnly = (cur: Element, piece: DOMRect): boolean => {
+    if (style.display !== "inline") return false;
+    for (let up: Element | null = cur; up && !ownAncestors.has(up); up = flatUp(up)) if (/fixed|sticky/.test(getComputedStyle(up).position)) return false;
+    const above = parseFloat(style.paddingTop) + parseFloat(style.borderTopWidth);
+    const below = parseFloat(style.paddingBottom) + parseFloat(style.borderBottomWidth);
+    const [from, to] = lineBand(piece.top + above, piece.bottom - below, style.lineHeight);
+    return lineBoxes(cur).every((r) => Math.min(r.right, piece.right) <= Math.max(r.left, piece.left) || Math.min(r.bottom, to + below) - Math.max(r.top, from - above) <= 0.5);
+  };
+  /**
+   * ::before か ::after が、点 (x, y) に描いているもの。擬似要素の矩形を返す API はないので、計算できるときだけ位置を求める。
+   * text: 行の中の文字だけ。box: 箱や画像、または位置が分からないもの。unsure: 箱はこの点にないが、中の文字がはみ出しているかもしれない。
+   */
+  const pseudoAt = (cur: Element, pseudo: "::before" | "::after", x: number, y: number): "box" | "text" | "unsure" | null => {
+    const cs = getComputedStyle(cur, pseudo);
+    if (cs.content === "none" || cs.content === "normal" || cs.display === "none") return null;
+    const plain = alpha(cs.backgroundColor) === 0 && cs.backgroundImage === "none" && cs.boxShadow === "none" && cs.filter === "none" && (cs.backdropFilter || "none") === "none" && ["top", "right", "bottom", "left"].every((side) => parseFloat(cs.getPropertyValue(`border-${side}-width`)) === 0);
+    if (plain && cs.display === "inline" && cs.position === "static" && !/url\(|gradient\(|image/.test(cs.content)) return "text";
+    const owner = getComputedStyle(cur);
+    // cur を基準に置いた箱は、使われた値から矩形を求められる。移動だけの transform は足し、ほかの変形があれば、位置は分からないとする。
+    if (cs.position === "absolute" && owner.position !== "static" && owner.display !== "inline" && owner.transform === "none" && cs.boxShadow === "none" && cs.filter === "none" && cs.translate === "none" && cs.rotate === "none" && cs.scale === "none") {
+      const matrix = new DOMMatrix(cs.transform === "none" ? "" : cs.transform);
+      const box = cur.getBoundingClientRect();
+      const px = (name: string): number => parseFloat(cs.getPropertyValue(name));
+      const extra = (a: string, b: string): number => (cs.boxSizing === "border-box" ? 0 : px(`padding-${a}`) + px(`padding-${b}`) + px(`border-${a}-width`) + px(`border-${b}-width`));
+      const left = box.left + cur.clientLeft - cur.scrollLeft + px("left") + px("margin-left") + matrix.e;
+      const top = box.top + cur.clientTop - cur.scrollTop + px("top") + px("margin-top") + matrix.f;
+      const right = left + px("width") + extra("left", "right");
+      const bottom = top + px("height") + extra("top", "bottom");
+      const scaled = Math.abs(box.width - (cur as HTMLElement).offsetWidth) > 1 || Math.abs(box.height - (cur as HTMLElement).offsetHeight) > 1;
+      if (!scaled && matrix.is2D && matrix.a === 1 && matrix.b === 0 && matrix.c === 0 && matrix.d === 1 && [left, top, right, bottom].every(Number.isFinite)) {
+        if (x >= left - 1 && x <= right + 1 && y >= top - 1 && y <= bottom + 1) return "box";
+        // 中の文字が、幅を指定した箱からはみ出していなければ、この点には何も描いていない。カウンターなど、測れない内容もある。
+        if (cs.content === '""' || cs.overflow !== "visible") return null;
+        const words = /^"([^"\\]*)"$/.exec(cs.content)?.[1];
+        const pen = document.createElement("canvas").getContext("2d");
+        if (words === undefined || !pen) return "unsure";
+        pen.font = cs.font;
+        return pen.measureText(words).width <= right - left + 1 && cs.letterSpacing === "normal" ? null : "unsure";
+      }
+    }
+    return "box";
+  };
   /**
    * 重なっている要素が、その点に何を描いているか。何も描いていなければ null。
    * box: 背景、枠、画像、部品など。text: 文字。overhang: 文字の矩形の、行の高さからはみ出した部分だけ。
+   * fringe: 箱が、行の高さからはみ出した部分だけにかかっている。
    */
-  const paintsAt = (hit: Element, x: number, y: number): "box" | "text" | "overhang" | null => {
-    const alpha = (color: string): number => (color === "transparent" ? 0 : Number(/^rgba\(.*,\s*([\d.]+)\)$/.exec(color)?.[1] ?? /\/\s*([\d.]+)\)$/.exec(color)?.[1] ?? 1));
+  const paintsAt = (hit: Element, piece: DOMRect, x: number, y: number): "box" | "text" | "fringe" | "overhang" | null => {
     const range = document.createRange();
     let opacity = 1;
-    let paints: "box" | "text" | "overhang" | null = null;
+    let box = false;
+    let fringe = false;
+    let text: "text" | "overhang" | null = null;
     const anchor = anchorFor(hit);
     for (let cur: Element | null = hit; cur && !cur.contains(anchor); cur = cur.parentElement) {
       const cs = getComputedStyle(cur);
       opacity *= Number(cs.opacity);
-      if (paints === "box") continue;
-      if (cur instanceof SVGElement || cur.matches("img, picture, video, canvas, iframe, object, embed, input, select, textarea, button, meter, progress")) paints = "box";
-      else if (alpha(cs.backgroundColor) > 0 || cs.backgroundImage !== "none" || cs.boxShadow !== "none" || cs.filter !== "none" || (cs.backdropFilter || "none") !== "none") paints = "box";
-      else {
-        const box = cur.getBoundingClientRect();
+      if (box) continue;
+      const layer = layerAt(cur, anchor, x, y);
+      // フォーカス中の要素より後ろにあるものは、何を描いていても、隠さない。
+      if (layer === "below") continue;
+      const paintsBox = (): void => {
+        if (fringeOnly(cur!, piece)) fringe = true;
+        else box = true;
+      };
+      const effects = cs.boxShadow !== "none" || cs.filter !== "none";
+      if (layer === "absent") {
+        // 箱の外まで描くのは、影とフィルターだけ。届いているかは分からない。
+        if (effects) paintsBox();
+      } else {
+        const background = alpha(cs.backgroundColor) > 0 || cs.backgroundImage !== "none" || cs.boxShadow !== "none";
+        const rect = cur.getBoundingClientRect();
         const sides = [
-          ["top", y - box.top],
-          ["bottom", box.bottom - y],
-          ["left", x - box.left],
-          ["right", box.right - x],
+          ["top", y - rect.top],
+          ["bottom", rect.bottom - y],
+          ["left", x - rect.left],
+          ["right", rect.right - x],
         ] as const;
-        if (sides.some(([side, distance]) => cs.getPropertyValue(`border-${side}-style`) !== "none" && parseFloat(cs.getPropertyValue(`border-${side}-width`)) > distance && alpha(cs.getPropertyValue(`border-${side}-color`)) > 0)) paints = "box";
-        for (const pseudo of ["::before", "::after"]) {
-          const content = getComputedStyle(cur, pseudo).content;
-          if (content !== "none" && content !== "normal") paints = "box";
-        }
-        for (const node of cur.childNodes) {
-          if (node.nodeType !== Node.TEXT_NODE || (node.textContent ?? "").trim() === "") continue;
-          range.selectNodeContents(node);
-          for (const r of range.getClientRects()) {
-            if (x < r.left || x > r.right || y < r.top || y > r.bottom || paints === "box") continue;
-            const [top, bottom] = lineBand(r.top, r.bottom, cs.lineHeight);
-            if (y >= top && y <= bottom) paints = "text";
-            else paints ??= "overhang";
+        const border = sides.some(([side, distance]) => cs.getPropertyValue(`border-${side}-style`) !== "none" && parseFloat(cs.getPropertyValue(`border-${side}-width`)) > distance && alpha(cs.getPropertyValue(`border-${side}-color`)) > 0);
+        if (cur instanceof SVGElement || cur.matches("img, picture, video, canvas, iframe, object, embed, input, select, textarea, button, meter, progress")) paintsBox();
+        else if (cs.filter !== "none" || (cs.backdropFilter || "none") !== "none") paintsBox();
+        else if ((background || border) && !backgroundBehind(cur, anchor)) paintsBox();
+        for (const pseudo of ["::before", "::after"] as const) {
+          const drawn = pseudoAt(cur, pseudo, x, y);
+          if (drawn === "box") {
+            if (getComputedStyle(cur, pseudo).position === "static") paintsBox();
+            else box = true;
+          } else if (drawn === "unsure") {
+            paintsBox();
+          } else if (drawn === "text") {
+            // 行の中の文字は、その要素の箱の高さの中に並ぶ。箱の外に出ているのは、行の高さからはみ出した部分だけ。
+            if (y >= rect.top && y <= rect.bottom) text = "text";
+            else text ??= "overhang";
           }
         }
       }
+      for (const node of cur.childNodes) {
+        if (node.nodeType !== Node.TEXT_NODE || (node.textContent ?? "").trim() === "") continue;
+        range.selectNodeContents(node);
+        for (const r of range.getClientRects()) {
+          if (x < r.left || x > r.right || y < r.top || y > r.bottom) continue;
+          const [top, bottom] = lineBand(r.top, r.bottom, cs.lineHeight);
+          if (y >= top && y <= bottom) text = "text";
+          else text ??= "overhang";
+        }
+      }
     }
-    return opacity > 0 ? paints : null;
+    if (opacity === 0) return null;
+    if (box) return "box";
+    if (text === "text" && !outsideOwnLine(piece, y)) return "text";
+    return fringe ? "fringe" : text;
   };
   if (clip && !visuallyHidden) {
     let covered = 0;
     let total = 0;
+    let fringeBy: string | null = null;
     // 折り返したリンクや、段組みで分かれた要素は、いくつもの矩形に分かれて描かれる。全体を囲む長方形の中には、
     // 隣の文章やリンクが入る。囲みの中の点で見ると、隣にあるだけの要素に隠されたと取り違えるので、描かれている矩形ごとに見る。
     const pieces = Array.from(el.getClientRects()).filter((r) => r.width > 0 && r.height > 0);
@@ -2611,16 +2748,20 @@ function inspectFocus(): FocusState {
           }
           const hit = deepestAt(x, y);
           if (!hit || isOwn(hit)) continue;
-          const paints = paintsAt(hit, x, y);
+          const paints = paintsAt(hit, piece, x, y);
           // 行の高さが小さいために、隣の行の文字の矩形が重なっただけの点は、隠れているとは数えない。
           if (paints === "overhang" || (paints === "text" && outsideOwnLine(piece, y))) continue;
           covered++;
-          obscuredBy ??= kikori.selector(hit);
+          if (paints === "fringe") {
+            obscuredFringe = true;
+            fringeBy ??= kikori.selector(hit);
+          } else obscuredBy ??= kikori.selector(hit);
           if (!kikori.paintsOver(hit, anchorFor(hit))) obscuredSolid = false;
-          if (paints) obscuredPaints = true;
+          if (paints && paints !== "fringe") obscuredPaints = true;
         }
       }
     }
+    obscuredBy ??= fringeBy;
     if (covered === total) obscured = obscuredBy ? "full" : "none";
     else if (covered > 0 && obscuredBy) obscured = "partial";
   }
@@ -2732,6 +2873,7 @@ function inspectFocus(): FocusState {
     obscuredBy,
     obscuredSolid,
     obscuredPaints,
+    obscuredFringe,
     outline: `${style.outlineStyle} ${style.outlineWidth} ${style.outlineColor}`,
     outlineOffset: parseFloat(style.outlineOffset) || 0,
     appearance: { required, minimum, doubt },
