@@ -4,6 +4,7 @@ import type { AddressInfo } from "node:net";
 import { after, before, test } from "node:test";
 import { checkKeyboardFocus } from "../packages/core/src/web/checks/focus.js";
 import { checkPresentation } from "../packages/core/src/web/checks/presentation.js";
+import { checkTextSpacing } from "../packages/core/src/web/checks/textSpacing.js";
 import type { CheckResult } from "../packages/core/src/types.js";
 
 /**
@@ -61,12 +62,23 @@ const TARGETS: [name: string, css: string, body: string, expected: string[]][] =
   ["beside-item", NOTE, `<ul><li>Meeting notes from Monday ${two}</li></ul>`, ["fail", "fail"]],
   ["between-items", NOTE, `<p>Apple ${two} Pear ${two}</p>`, ["fail", "fail", "fail", "fail"]],
   ["next-line", NOTE, `<p>The forest grew quickly.<br>${two}</p>`, ["fail", "fail"]],
+  ["wrapped-link", ".r { width: 300px; position: relative } .r button { position: absolute; left: 250px; top: 28px; width: 18px; height: 18px; padding: 0; border: 0 }", '<div class="r"><a href="#a">Read the complete annual report about the forest here</a><button aria-label="Close"></button></div>', []],
+  ["wrapped-link-near", ".r { width: 300px; position: relative } .r button { position: absolute; left: 100px; top: 28px; width: 18px; height: 18px; padding: 0; border: 0 }", '<div class="r"><a href="#a">Read the complete annual report about the many old forest areas</a><button aria-label="Close"></button></div>', ["fail"]],
 ];
-test("2.5.8: 文の中のボタンは要確認、項目の隣のボタンは不適合", async () => {
+test("2.5.8: 文の中のボタンは要確認、項目の隣のボタンは不適合。折り返したリンクの空きは、隣とみなさない", async () => {
   await Promise.all(
     TARGETS.map(async ([name, css, body, expected]) => {
       const result = await checkPresentation({ url: serve(name, css, body), motion: false });
       assert.deepEqual(verdicts(result, "2.5.8"), expected, name);
     }),
   );
+});
+
+const heads = (style: string): string => `<div style="position: relative; height: 300px">${[20, 135, 250].map((left, i) => `<span style="position: absolute; top: 200px; left: ${left}px; white-space: nowrap; ${style}">Quarterly ${["revenue", "expense", "balance"][i]}</span>`).join("")}</div>`;
+test("1.4.12: 斜めの文字の重なりは要確認、まっすぐな文字の重なりは不適合", async () => {
+  const run = async (name: string, body: string): Promise<string[]> => verdicts(await checkTextSpacing({ url: serve(name, "", body) }), "1.4.12");
+  assert.deepEqual(await run("slanted", heads("transform: rotate(-45deg); transform-origin: 0 100%")), ["review:rotated", "review:rotated"]);
+  assert.deepEqual(await run("slanted-property", heads("rotate: -45deg; transform-origin: 0 100%")), ["review:rotated", "review:rotated"]);
+  assert.deepEqual(await run("upside-down", heads("transform: rotate(180deg); font-size: 12px")), ["fail", "fail"]);
+  assert.deepEqual(await run("straight", heads("font-size: 12px")), ["fail", "fail"]);
 });

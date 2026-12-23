@@ -1582,6 +1582,17 @@ function collectStatic(minTarget: number): StaticReport {
     const dy = Math.max(rect.top - c.y, 0, c.y - rect.bottom);
     return Math.hypot(dx, dy) < MIN / 2;
   };
+  /** 円が重なってはいけない範囲。折り返した inline のリンクは、全体を囲む箱が最後の行の空きまで含むので、行ごとの矩形にする。 */
+  const areas = new Map<Element, DOMRect[]>();
+  const areasOf = (el: Element, rect: DOMRect): DOMRect[] => {
+    let known = areas.get(el);
+    if (!known) {
+      const lines = getComputedStyle(el).display === "inline" ? Array.from(el.getClientRects()).filter((line) => line.width > 0 && line.height > 0) : [];
+      known = lines.length > 1 ? [...lines, ...atomicBoxes(el)].filter((line) => line.width > 0 && line.height > 0).flatMap((line) => visiblePart(el, line) ?? []) : [rect];
+      areas.set(el, known);
+    }
+    return known;
+  };
   const apart = (a: Element, b: Element): boolean => a !== b && !a.contains(b) && !b.contains(a);
   // 文章の中のリンクは、それ自身は例外にあたるが、ほかのターゲットにとっては、円が重なってはいけない相手になる。
   // 折り返したリンクは、全体を囲む箱が行の間の広い範囲を含むので、行ごとの矩形 (getClientRects) で測る。
@@ -1599,7 +1610,7 @@ function collectStatic(minTarget: number): StaticReport {
         const o = center(other.rect);
         return Math.hypot(c.x - o.x, c.y - o.y) < MIN;
       }
-      return reaches(c, other.rect);
+      return reaches(c, other.rect) && areasOf(other.el, other.rect).some((area) => reaches(c, area));
     });
     if (byTarget) return true;
     const inline = inlineFragments.find((other) => apart(other.el, target.el) && other.rects.some((rect) => reaches(c, rect)));

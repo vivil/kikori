@@ -44,6 +44,8 @@ export interface KikoriHelpers extends KikoriReaders {
   measureText(): TextMeasure[];
   /** collectText で集めた要素のうち、新しく重なった組を返す */
   overlappingPairs(): string[];
+  /** collectText で集めた要素が、斜めに描かれているか。斜めの文字の矩形は、描かれた文字よりずっと広い。 */
+  tilted(index: number): boolean;
   /**
    * 開いた shadow root もたどって、セレクタに合う要素を集め、文書の順に返す。shadow root の中身は、ホストの直後、ホストの子より前に置く。閉じた shadow root の中は見えない。
    * document.querySelectorAll は shadow root をまたがない (DOM の仕様)。
@@ -530,6 +532,23 @@ export function installHelpers(): void {
         }
       }
       return pairs;
+    },
+    tilted(index) {
+      const el = helpers.textElements[index];
+      let total = new DOMMatrix();
+      for (let cur: Element | null = el ?? null; cur; cur = up(cur)) {
+        const style = getComputedStyle(cur);
+        let own = new DOMMatrix(style.transform === "none" ? "" : style.transform);
+        if (style.rotate !== "none") {
+          // 軸を指定した回転は「x 45deg」のように書かれる。向きを計算せず、斜めとみなす。
+          if (!/^-?[\d.e-]+deg$/.test(style.rotate)) return true;
+          own = new DOMMatrix(`rotate(${style.rotate})`).multiply(own);
+        }
+        total = own.multiply(total);
+      }
+      const near = (value: number): boolean => Math.abs(value) < 0.001;
+      // 90 度ごとの回転と反転では、矩形は文字とそろう。
+      return !((near(total.m12) && near(total.m21)) || (near(total.m11) && near(total.m22)));
     },
     textElement(index) {
       return helpers.textElements[index];
