@@ -7,7 +7,8 @@ import { SC, type Finding } from "../types.js";
 import { runAxe } from "./checks/axe.js";
 import { findRolelessControls } from "./roleless.js";
 import { RISKY_ACTION_NAME, STATE_TOGGLE_NAME } from "./riskyLinks.js";
-import { CheckTimeoutError, closeWebSockets, DEFAULT_DEADLINE_MS, deadlineLength, freezeNetwork, getPlatform, lengthOf, outOfTime, withDeadline, withPage, type PageOptions } from "./page.js";
+import { takeEffects, trackEffects } from "./causes.js";
+import { CheckTimeoutError, closeWebSockets, DEFAULT_DEADLINE_MS, deadlineLength, freezeNetwork, getPlatform, holdNavigations, lengthOf, outOfTime, withDeadline, withPage, type PageOptions } from "./page.js";
 import { getWebSettings } from "./settings.js";
 
 /**
@@ -280,6 +281,8 @@ async function openOne(page: Page, widget: Widget, options: { frozen: boolean; k
     listed.delete(request);
     if (![...listed.values()].includes(key)) requests.delete(key);
   });
+  // 移動は、原因のイベントと一緒に記録して止める。押したことと関係のないタイマーが始めた移動を、見分けるため。
+  const hold = await holdNavigations(page);
   if (options.frozen) await freezeNetwork(page);
   // ログイン状態がなくても、開いている WebSocket は、押した操作をサーバーへ伝えうる。GET 以外の要求と同じく、押す前に閉じる。
   // 通信の全体は止めない。開いたときに GET で読み込む内容は、現れるようにする。
@@ -305,6 +308,9 @@ async function openOne(page: Page, widget: Widget, options: { frozen: boolean; k
     };
   }
   pressedAt = true;
+  await trackEffects(page).catch(() => undefined);
+  await takeEffects(page, "url");
+  const movesBefore = hold.attempts.length;
   const pressed = await page
     .locator(widget.selector)
     .first()
@@ -313,22 +319,39 @@ async function openOne(page: Page, widget: Widget, options: { frozen: boolean; k
     .catch(() => false);
   if (!pressed) return base;
 
-  const settled = await settleAfterPress(page);
+  let settled = await settleAfterPress(page);
+  const read = (): Promise<AfterState | null> => page.evaluate(readAfter, { selector: widget.selector, maxRevealed: MAX_REVEALED }).catch(() => null);
+  // 押したときの処理が、タイマーや読み込みで内容を遅らせていれば、現れるまで待つ。
+  if (settled && !navigated && hold.attempts.length === movesBefore && (await awaitLateContent(page, read, () => requests.size > 0))) settled = await settleAfterPress(page);
   // 待っても落ち着かなかったときは、残りのアニメーションを終わりまで進める。それでも動くものが残れば、色の指摘を要確認に下げる。
   const stillMoving = settled ? false : await finishAnimations(page);
   if (!settled) await page.waitForTimeout(120);
   const sent = [...requests];
-  if (navigated || !sameDocument(startUrl, page.url())) return { ...base, outcome: "navigated", requests: sent };
-  const after = await page.evaluate(readAfter, { selector: widget.selector, maxRevealed: MAX_REVEALED }).catch(() => null);
+  const moves = hold.attempts.slice(movesBefore);
+  const byPress = (await takeEffects(page, "url")).some((each) => each.from !== null);
+  const urlChanged = !sameDocument(startUrl, page.url());
+  if (navigated || moves.some((each) => each.trigger !== null) || (urlChanged && byPress)) return { ...base, outcome: "navigated", requests: sent };
+  const after = await read();
   // 読み取れないのは、ページが入れ替わったとき。
   if (!after) return { ...base, outcome: "navigated", requests: sent };
-  if (!after.stateChanged && after.revealed.length === 0) return { ...base, outcome: "no-change", stateChanged: after.stateChanged, requests: sent };
+  // 原因の分からない移動は、内容が開いていれば、押したこととは別にページが始めたものとみなす。何も開いていなければ、押した結果とみなす。
+  const opened = after.stateChanged === true || after.revealed.length > 0;
+  if (!opened && (moves.length > 0 || urlChanged)) return { ...base, outcome: "navigated", requests: sent };
+  if (!opened) return { ...base, outcome: "no-change", stateChanged: after.stateChanged, requests: sent };
 
   await snap(page, "opened", { description: `After pressing ${widget.selector} (${widget.name})`, selector: widget.selector });
   const report: StateReport = { ...base, outcome: "opened", stateChanged: after.stateChanged, revealed: after.revealed, requests: sent };
   // 開いた状態で調べた検査の補足と、失敗して調べられなかったこと。黙って捨てない。
   const checkNotes: string[] = [];
   const who = widget.name || widget.selector;
+  if (moves.length > 0 || urlChanged) {
+    checkNotes.push(
+      tr(
+        `「${who}」を押したあとに、ページが別の場所へ移ろうとしました。押した処理の中で始まったとは確かめられず、内容は開いたので、開いた内容を調べました。`,
+        `After "${who}" was pressed, the page tried to move elsewhere. kikori could not confirm that pressing started it, and content did open, so the opened content was checked.`,
+      ),
+    );
+  }
   if (after.revealedTotal > after.revealed.length) {
     report.revealedTotal = after.revealedTotal;
     checkNotes.push(
@@ -505,6 +528,25 @@ async function settleAfterPress(page: Page): Promise<boolean> {
       .catch(() => "moving");
     if (now === last && now.startsWith("0|")) return true;
     last = now;
+  }
+  return false;
+}
+
+/** 押したあと、遅れて現れる内容を待つ時間の上限 (ミリ秒) */
+const LATE_CONTENT_MS = 1000;
+
+/**
+ * 押しても、まだ何も現れていないとき、処理が遅らせた内容が現れるのを待つ。現れたら true を返す。
+ * 待つのは、押した処理がタイマーで仕事を遅らせているか、押したあとに読み込みが始まったときだけ。何も起きない部品では待たない。
+ */
+async function awaitLateContent(page: Page, read: () => Promise<AfterState | null>, loading: () => boolean): Promise<boolean> {
+  const until = Date.now() + LATE_CONTENT_MS;
+  while (Date.now() < until) {
+    if (!loading() && (await page.evaluate(() => window.__kikoriCauses?.delayedMs() ?? 0).catch(() => 0)) <= 0) return false;
+    const now = await read();
+    if (now === null || now.revealed.length > 0) return false;
+    await page.waitForTimeout(100);
+    if (((await read())?.revealed.length ?? 0) > 0) return true;
   }
   return false;
 }
