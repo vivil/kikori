@@ -67,6 +67,17 @@ export interface KikoriHelpers {
   textNodes(root: Node): Text[];
   /** テキストノードを持つ要素。shadow root の直下の文字は、ホストを返す。 */
   textOwner(node: Node): Element | null;
+  /** 描かれる木での親。slot に入った要素は slot、shadow root の直下の要素はホスト。 */
+  flatParent(el: Element): Element | null;
+  /** 描かれる木での closest。要素自身から外側へ、shadow root の境界を越えてたどる。 */
+  flatClosest(el: Element, selector: string): Element | null;
+  /** 描かれる木で、outer が inner を含むか。同じ要素のときも true。 */
+  flatContains(outer: Element, inner: Element): boolean;
+  /**
+   * 描かれる木での textContent。開いた shadow root の文字を含み、slot に入らない子と、スクリプトやスタイルの中身は含めない。隠れた文字は含める。
+   * unread は、中に閉じた shadow root の文字があるか。rereadWithClosedRoots から呼んだときだけ分かり、ほかでは false になる。
+   */
+  flatText(root: Element): { text: string; unread: boolean };
   /**
    * 秘密の値を入力する欄か。パスワード、使い捨てのコード、カード番号などの欄にあたる。
    * 値を表示する切り替えで type="text" になった欄も、autocomplete で見分ける。この値は、結果にも材料にも載せない。
@@ -221,6 +232,27 @@ export function installHelpers(): void {
     return found;
   };
   const textOwner = (node: Node): Element | null => node.parentElement ?? (node.parentNode instanceof ShadowRoot ? node.parentNode.host : null);
+  const flatParent = (el: Element): Element | null => el.assignedSlot ?? textOwner(el);
+  const flatClosest = (el: Element, wanted: string): Element | null => {
+    for (let cur: Element | null = el; cur; cur = flatParent(cur)) if (cur.matches(wanted)) return cur;
+    return null;
+  };
+  const flatContains = (outer: Element, inner: Element): boolean => {
+    for (let cur: Element | null = inner; cur; cur = flatParent(cur)) if (cur === outer) return true;
+    return false;
+  };
+  const flatText = (root: Element): { text: string; unread: boolean } => {
+    const parts: string[] = [];
+    let unread = false;
+    const visit = (node: Node): void => {
+      if (node instanceof Text) parts.push(node.data);
+      if (!(node instanceof Element) || node.matches("script, style, noscript, template")) return;
+      if (window.__kikoriClosedRoots?.text.has(node)) unread = true;
+      for (const child of flatChildren(node)) visit(child);
+    };
+    visit(root);
+    return { text: parts.join("").replace(/\s+/g, " ").trim(), unread };
+  };
 
   const holdsSecret = (el: Element): boolean => {
     if (!(el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement || el instanceof HTMLSelectElement)) return false;
@@ -496,6 +528,10 @@ export function installHelpers(): void {
     flatChildren,
     textNodes,
     textOwner,
+    flatParent,
+    flatClosest,
+    flatContains,
+    flatText,
     holdsSecret,
     wordsOf(el) {
       const FIELD_TEXT = "script, style, noscript, template, select, textarea";

@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Equivalent controls named by components</title>
+<style>
+section { margin: 60px 0; }
+.small { width: 16px; height: 16px; padding: 0; border: 0; font-size: 8px; overflow: hidden; }
+.large { width: 120px; height: 48px; }
+</style>
+<script>
+customElements.define("x-text", class extends HTMLElement {
+  connectedCallback() { if (!this.shadowRoot) this.attachShadow({ mode: "open" }).innerHTML = "<style>span { color: inherit; }</style><span>" + this.getAttribute("text") + "</span>"; }
+});
+customElements.define("x-picture", class extends HTMLElement {
+  connectedCallback() { if (!this.shadowRoot) this.attachShadow({ mode: "open" }).innerHTML = '<svg role="img" aria-label="' + this.getAttribute("text") + '" width="8" height="8"><rect width="8" height="8"></rect></svg>'; }
+});
+</script>
+</head>
+<body>
+<main>
+<h1>Equivalent controls</h1>
+<section><button id="save" class="small" type="button" aria-label="Save"></button><button class="small" type="button" aria-label="Alpha"></button></section>
+<section><button id="print" class="small" type="button" aria-label="Print"></button><button class="small" type="button" aria-label="Beta"></button></section>
+<section><button id="bad-share" class="small" type="button" aria-label="Share"></button><button class="small" type="button" aria-label="Gamma"></button></section>
+<section><button id="large-save" class="large" type="button"><x-text text="Save"></x-text></button></section>
+<section><button id="large-print" class="large" type="button"><x-picture text="Print"></x-picture></button></section>
+<section><button id="large-other" class="large" type="button"><x-text text="Delete"></x-text></button></section>
+</main>
+</body>
+</html>
