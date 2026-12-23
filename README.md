@@ -489,8 +489,10 @@ There are two severities.
 Results may be sent to a model, so values that may be secret are replaced with `***` and a number, such as `https://example.com/next?session=***1`. The same number stands for the same value within one result, and `notes` says when something was replaced. The following values are replaced in the result, in errors, in progress notifications and in `manifest.json`.
 
 - Query and fragment values whose name suggests a secret, such as `token`, `sig`, `code` or `state`, and JWTs.
+- A password in a URL (`https://name:password@host/`), and a user name there that looks like an access token: 16 characters or more, with letters and digits.
 - Query values of a page that a form or a script moved to. A form puts what its fields hold into the address.
 - What input fields and text areas hold, in the HTML that axe quotes, and values of password fields and CSRF tokens wherever they appear.
+- The value of a text field whose `name` or `id` suggests a secret, such as `password`, `api_key` or `access_token`. This covers a password field that a "show password" button has turned into a text field.
 - Cookies and local storage values of the login state (`--storage-state`), when the page shows them. Short values that look like settings are left as they are.
 
 Values in the URL you passed are kept, and so are ordinary query values of links written in the page, such as `?page=2`, because they are needed to tell destinations apart. A link whose value was replaced cannot be opened as written in the result; take the address from the page itself.
