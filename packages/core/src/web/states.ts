@@ -2,6 +2,7 @@ import type { Page, Request } from "playwright";
 import { snap } from "./record.js";
 import { criterion, type Level, type WcagVersion } from "../criteria.js";
 import { tr } from "../i18n.js";
+import { lowerToReview } from "../findings.js";
 import { SC, type Finding } from "../types.js";
 import { runAxe } from "./checks/axe.js";
 import { findRolelessControls } from "./roleless.js";
@@ -346,7 +347,7 @@ async function openOne(page: Page, widget: Widget, options: { frozen: boolean; k
     if (axe) {
       // 動いている途中の色で測った不適合は、確かとは言えない。1.4.3 と 1.4.6 と 1.4.11 の不適合を要確認にする。
       const COLOUR = ["1.4.3", "1.4.6", "1.4.11"];
-      report.findings = moving ? axe.findings.map((finding) => (COLOUR.includes(finding.sc.id) && finding.severity === "fail" ? { ...finding, severity: "review" as const } : finding)) : axe.findings;
+      report.findings = moving ? axe.findings.map((finding) => (COLOUR.includes(finding.sc.id) && finding.severity === "fail" ? lowerToReview(finding) : finding)) : axe.findings;
       if (moving && axe.findings.some((finding) => COLOUR.includes(finding.sc.id) && finding.severity === "fail")) {
         checkNotes.push(
           tr(

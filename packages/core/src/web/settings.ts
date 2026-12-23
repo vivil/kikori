@@ -255,18 +255,38 @@ export function assertWebSettings(settings: WebSettings, lang: "ja" | "en"): voi
     }
   }
   if (settings.storageState !== null) {
-    try {
-      const state = JSON.parse(readFileSync(settings.storageState, "utf8")) as { cookies?: unknown; origins?: unknown };
-      if (typeof state !== "object" || state === null || (!Array.isArray(state.cookies) && !Array.isArray(state.origins))) throw new Error("no cookies or origins");
-    } catch (error) {
-      throw new Error(
-        say(
-          `--storage-state のファイルを読めません: ${settings.storageState} (${error instanceof Error ? error.message : String(error)})。Playwright の storageState 形式の JSON を指定してください。`,
-          `Cannot read the --storage-state file: ${settings.storageState} (${error instanceof Error ? error.message : String(error)}). Give a JSON file in Playwright's storageState format.`,
-        ),
-      );
-    }
+    readStorageState(settings.storageState, lang);
   }
+}
+
+/**
+ * ログイン済みの状態のファイルを読む。起動時と、ページを開くたびに使う。
+ * JSON として読めないとき、V8 の文は、ファイルの中身を引用する。Cookie やトークンの一部が入るので、その文は使わない。
+ */
+export function readStorageState(file: string, lang: "ja" | "en"): StorageState {
+  const say = (ja: string, en: string): string => (lang === "ja" ? ja : en);
+  const refuse = (reason: string): never => {
+    throw new Error(
+      say(
+        `--storage-state のファイルを読めません: ${file} (${reason})。Playwright の storageState 形式の JSON を指定してください。`,
+        `Cannot read the --storage-state file: ${file} (${reason}). Give a JSON file in Playwright's storageState format.`,
+      ),
+    );
+  };
+  let text: string;
+  try {
+    text = readFileSync(file, "utf8");
+  } catch (error) {
+    return refuse(error instanceof Error ? error.message : String(error));
+  }
+  let state: StorageState | null;
+  try {
+    state = JSON.parse(text) as StorageState | null;
+  } catch {
+    return refuse(say("JSON として読めません", "not valid JSON"));
+  }
+  if (typeof state !== "object" || state === null || (!Array.isArray(state.cookies) && !Array.isArray(state.origins))) return refuse(say("cookies も origins もありません", "no cookies or origins"));
+  return state;
 }
 
 /**

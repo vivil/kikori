@@ -1,5 +1,6 @@
 import { criterion } from "../../criteria.js";
 import { tr } from "../../i18n.js";
+import { failure } from "../../findings.js";
 import { summarize, type CheckResult, type Finding } from "../../types.js";
 import { rereadWithClosedRoots } from "../closedRoots.js";
 import { withPage } from "../page.js";
@@ -153,7 +154,7 @@ function findingsFor(link: LinkFact, mechanism: LinkReport["mechanism"]): Findin
           `リンクの名前「${name}」は、行き先が分からない決まった文言です。同じ文、同じ段落、リストの項目、表のセルとその見出し、aria-describedby に目的を補う文脈があるかは、決められませんでした。確認してください。`,
           `The accessible name "${name}" is a generic phrase and does not give the purpose of the link. Whether the same sentence or paragraph, a list item, the table cell or its header, or aria-describedby supplies context could not be determined. Check it.`,
         ))
-      : fail("2.4.4", link, tr(
+      : fail("2.4.4", link, { noContext: !link.context && !link.heading, contextIsCertain: !link.uncertainContext }, tr(
           `リンクの名前「${name}」は、行き先が分からない決まった文言です。同じ文、同じ段落、リストの項目、表のセルとその見出し、aria-describedby のどれにも、目的を補う文脈がありません。`,
           `The accessible name "${name}" is a generic phrase and does not give the purpose of the link. No context was found in the same sentence or paragraph, in a list item, in the table cell or its header, or in aria-describedby.`,
         )));
@@ -170,15 +171,16 @@ function findingsFor(link: LinkFact, mechanism: LinkReport["mechanism"]): Findin
     });
     return findings;
   }
-  findings.push(fail("2.4.9", link, tr(
+  findings.push(fail("2.4.9", link, { noMechanism: !mechanism }, tr(
     `リンクの名前「${name}」は、行き先が分からない決まった文言です。この達成基準は、リンクの文言だけで目的が分かることを求めています。`,
     `The accessible name "${name}" is a generic phrase and does not give the purpose of the link. This criterion requires the link text alone to describe the purpose.`,
   )));
   return findings;
 }
 
-function fail(id: "2.4.4" | "2.4.9", link: LinkFact, message: string): Finding {
-  return { sc: criterion(id), severity: "fail", selector: link.selector, message, details: details(link) };
+/** ruledOut は、不適合を妨げる事情のうち、その達成基準で、ないと確かめたもの。 */
+function fail(id: "2.4.4" | "2.4.9", link: LinkFact, ruledOut: Record<string, boolean>, message: string): Finding {
+  return failure({ basis: "read", confirmed: { genericPhrase: link.name, nameIsCertain: !link.uncertainName, ...ruledOut } }, { sc: criterion(id), selector: link.selector, message, details: details(link) });
 }
 
 function review(id: "2.4.4" | "2.4.9", link: LinkFact, message: string): Finding {

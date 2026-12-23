@@ -1,4 +1,5 @@
 import { tr } from "../../i18n.js";
+import { failOrReview, failure } from "../../findings.js";
 import { SC, type Finding } from "../../types.js";
 import type { ElementInfo } from "../helpers.js";
 
@@ -24,16 +25,15 @@ export function pageAttemptedMove(to: string, from: string): string {
 /** 要素がフォーカスを受けた処理の中で、ページが移動しようとした。3.2.1 の不適合。 */
 export function movedOnFocus(target: ElementInfo, to: string, from: string): Finding {
   const move = attemptedMove(to, from);
-  return {
+  return failure({ basis: "operated", confirmed: { destination: to } }, {
     sc: SC.onFocus,
-    severity: "fail",
     selector: target.selector,
     message: tr(
       `この要素にフォーカスを移しただけで、${move}。フォーカスだけでは状況を変えず、利用者の操作を待ってください。`,
       `Merely moving focus to this element ${move}. Focus alone must not change the context; wait for the user to act.`,
     ),
     details: { text: target.text, trigger: "focus", movedTo: to },
-  };
+  });
 }
 
 /**
@@ -53,11 +53,10 @@ export function movedOnBlur(target: ElementInfo, to: string, from: string): Find
   const formControl = ["input", "select", "textarea", "button"].includes(target.tag.toLowerCase());
   const details = { text: target.text, trigger: "blur", technique: "F9", movedTo: to };
   return [
-    {
+    failOrReview({ basis: "operated", confirmed: { destination: to, formControl } }, (proven) => ({
       sc: SC.changeOnRequest,
-      severity: formControl ? "fail" : "review",
       selector: target.selector,
-      message: formControl
+      message: proven
         ? tr(
             `この欄からフォーカスを外しただけで、${move} (WCAG の失敗例 F9)。次の欄へ進むだけで状況が変わります。移動は、送信ボタンを押したときのように、利用者が求めたときに行ってください。`,
             `Merely moving focus away from this field ${move} (WCAG failure F9). Going on to the next field changes the context. Move only when the user asks for it, for example by pressing a submit button.`,
@@ -67,7 +66,7 @@ export function movedOnBlur(target: ElementInfo, to: string, from: string): Find
             `Merely moving focus away from this element ${move}. Failure F9 lists a change of context on removing focus from a form element under 3.2.5. This element is not a form element, so check whether the same failure applies.`,
           ),
       details,
-    },
+    })),
     {
       sc: SC.onFocus,
       severity: "review",

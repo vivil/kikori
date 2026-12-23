@@ -4,8 +4,10 @@ import { createRequire } from "node:module";
 import type { Page } from "playwright";
 import { withPage } from "../page.js";
 import { findCriterion, inVersion, withinLevel, type Level, type SuccessCriterion, type WcagVersion } from "../../criteria.js";
+import { failure } from "../../findings.js";
 import { summarize, type CheckResult, type Finding } from "../../types.js";
 import { isExperimental } from "../settings.js";
+import { publishUrls } from "../redact.js";
 import { unexamined } from "../unexamined.js";
 
 /**
@@ -177,11 +179,29 @@ export async function runAxe(page: Page, options: { level: Level; wcag: WcagVers
       // axe はページに読み込んだスクリプトが定義する。
       const axe = (window as unknown as { axe: { configure(o: unknown): void; run(c: unknown, o: unknown): Promise<unknown> } }).axe;
       if (locale) axe.configure({ locale });
-      return axe.run(include ? { include } : document, {
+      const results = (await axe.run(include ? { include } : document, {
         runOnly: { type: "tag", values: tags },
         rules: Object.fromEntries(experimental.map((id) => [id, { enabled: true }])),
         resultTypes: ["violations", "incomplete"],
-      });
+        elementRef: true,
+      })) as Record<string, unknown>;
+      // axe は、短い属性の値を使ってセレクタを作る。欄に入っている値や、クエリのある URL は、秘密かもしれない。
+      // 出口で伏せると要素を指せなくなるので、kikori のセレクタに置き換える。作者が書いたラベル (送信ボタンの value など) は、そのまま使う。
+      const AUTHORED = ["submit", "button", "reset", "checkbox", "radio", "image"];
+      for (const group of ["violations", "incomplete", "passes", "inapplicable"]) {
+        for (const rule of (results[group] ?? []) as { nodes: { target: unknown[]; element?: Element }[] }[]) {
+          for (const node of rule.nodes) {
+            const { element } = node;
+            delete node.element;
+            const target = JSON.stringify(node.target);
+            const quotesValue = /\[(?:value|aria-valuetext)[\^$*~|]?=/i.test(target) && !(element instanceof HTMLInputElement && AUTHORED.includes(element.type));
+            const quotesAddress = /\?[^\]]*=/.test(target);
+            const quotesToken = /\[(?:data-[\w-]*(?:token|secret|passw|csrf|xsrf|signature|jwt|api-?key)[\w-]*|content|nonce)[\^$*~|]?=/i.test(target);
+            if (element instanceof Element && (quotesValue || quotesAddress || quotesToken)) node.target = [window.__kikori.selector(element)];
+          }
+        }
+      }
+      return results;
     },
     {
       locale,
@@ -191,7 +211,7 @@ export async function runAxe(page: Page, options: { level: Level; wcag: WcagVers
       // 文字列のまま渡すと CSS のセレクタとして読めず、axe が例外を投げて、開いた内容を何も調べない。
       include: options.include?.map((selector) => (selector.includes(" >> ") ? { fromShadowDom: selector.split(" >> ") } : selector)) ?? null,
     },
-  )) as AxeResults;
+  )) as unknown as AxeResults;
   // axe の document-title と html-has-lang は、最上位の要素が HTML の html のときだけを対象にする。
   // SVG 文書などでは対象がないので inapplicable になるが、それは題名や言語を持たなくてよいという意味ではない。
   const htmlRoot = await page.evaluate(() => {
@@ -228,6 +248,8 @@ export function readAxeResults(results: AxeResults, level: Level, version: WcagV
       .filter(inScope);
   };
   const push = (rule: AxeRuleResult, verdict: "fail" | "review"): void => {
+    // axe の説明のページの URL は、クエリも含めて axe が決めたもの。
+    publishUrls(rule.helpUrl);
     const experimental = verdict === "fail" && isExperimentalRule(rule);
     const reviewOnly = verdict === "fail" && REVIEW_ONLY[rule.id] !== undefined;
     const severity = experimental || reviewOnly ? "review" : verdict;
@@ -242,9 +264,8 @@ export function readAxeResults(results: AxeResults, level: Level, version: WcagV
     }
     for (const node of rule.nodes.slice(0, MAX_NODES_PER_RULE)) {
       for (const sc of criteria) {
-        findings.push({
+        const facts = {
           sc,
-          severity: also.includes(sc) ? "review" : severity,
           selector: node.target.map((t) => (Array.isArray(t) ? t.join(" >>> ") : String(t))).join(" > "),
           message: also.includes(sc)
             ? ALSO_REVIEW[rule.id]![sc.id]!()
@@ -266,7 +287,12 @@ export function readAxeResults(results: AxeResults, level: Level, version: WcagV
             html: node.html.slice(0, 200),
             ...(node.failureSummary ? { summary: node.failureSummary } : {}),
           },
-        });
+        };
+        findings.push(
+          also.includes(sc) || severity === "review"
+            ? { ...facts, severity: "review" }
+            : failure({ basis: "axe", confirmed: { rule: rule.id, violation: verdict === "fail", settled: !experimental, noException: !reviewOnly } }, facts),
+        );
       }
     }
   };

@@ -246,7 +246,7 @@ async function attemptOn(page: Page, plan: FormPlan, attempt: Attempt): Promise<
   await page.mouse.move(0, 0).catch(() => undefined);
 
   let readError: unknown = null;
-  const after = await page.evaluate(readForm, { selector: plan.selector, submitter: clicked ? plan.submitSelector : null }).catch((error: unknown) => {
+  const after = await page.evaluate(readForm, { selector: plan.selector, submitter: clicked ? plan.submitSelector : null, own: [...Object.values(INVALID_VALUES), FILLER] }).catch((error: unknown) => {
     readError = error;
     return null;
   });
@@ -692,7 +692,7 @@ function watchForm(selector: string): void {
 }
 
 /** ブラウザ側で実行する。送信のあとの状態を読む。 */
-function readForm({ selector, submitter }: { selector: string; submitter: string | null }): { submitFired: boolean; defaultPrevented: boolean; browserBubble: boolean; fields: Omit<FieldState, "entered">[]; appeared: AppearedText[]; focusMovedTo: string | null } {
+function readForm({ selector, submitter, own }: { selector: string; submitter: string | null; own: string[] }): { submitFired: boolean; defaultPrevented: boolean; browserBubble: boolean; fields: Omit<FieldState, "entered">[]; appeared: AppearedText[]; focusMovedTo: string | null } {
   const kikori = window.__kikori;
   const state = window.__kikoriForm!;
   state.reading = true;
@@ -725,6 +725,17 @@ function readForm({ selector, submitter }: { selector: string; submitter: string
     return null;
   };
 
+  /**
+   * ブラウザの文は、欄の値を引用することがある (メールアドレスの形式が違うときなど)。
+   * kikori が入れた値はそのまま、ページがもともと入れていた値 (ログインした人のアドレスなど) は *** に置き換える。
+   */
+  const messageOf = (input: HTMLInputElement): string => {
+    let message = input.validationMessage ?? "";
+    if (typeof input.value !== "string") return message;
+    // Chromium は、@ の前か後ろだけを引用することもある。
+    for (const part of [input.value, ...input.value.split(/[@,]/)].map((each) => each.trim())) if (part.length >= 2 && !own.includes(part)) message = message.split(part).join("***");
+    return message;
+  };
   const fields = fieldElements.map((el) => {
     const input = el as HTMLInputElement;
     const previous = state.before.get(el)!;
@@ -744,7 +755,7 @@ function readForm({ selector, submitter }: { selector: string; submitter: string
       // checkValidity() は invalid を送るので、validity を読む。
       invalid: input.validity !== undefined && !input.validity.valid,
       ariaInvalid: el.getAttribute("aria-invalid") === "true",
-      validationMessage: clean(input.validationMessage),
+      validationMessage: clean(messageOf(input)),
       linkedMessage: linkedNow !== previous.linked ? linkedNow : "",
       styleChanged: !focused && styleOf(el) !== previous.style,
     };

@@ -54,14 +54,29 @@ export const SC = {
   statusMessages: criterion("4.1.3"),
 } as const;
 
-export interface Finding {
+/** 指摘の、重みのほかの中身 */
+export interface FindingFacts {
   sc: SuccessCriterion;
-  severity: Severity;
   /** 対象要素を指す CSS セレクタ */
   selector: string;
   message: string;
   details?: Record<string, unknown>;
 }
+
+export interface ReviewFinding extends FindingFacts {
+  severity: "review";
+}
+
+/** findings.ts の外では書けない印。型だけにあり、実行時の指摘には何も付かない。 */
+declare const proven: unique symbol;
+
+/** 不適合の指摘。証拠を渡して、findings.ts の関数で作る。 */
+export interface FailFinding extends FindingFacts {
+  severity: "fail";
+  readonly [proven]: true;
+}
+
+export type Finding = FailFinding | ReviewFinding;
 
 /** 検査が見ていない範囲と、それを調べる実験的な検査の名前。 */
 export interface Unexamined {

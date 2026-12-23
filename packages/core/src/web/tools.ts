@@ -1,6 +1,7 @@
 import type { McpServer } from "@modelcontextprotocol/server";
 import { recordUri, registerRecordResources } from "./recordResources.js";
 import { attachRecord, saveImage, withRecording, type RecordSummary } from "./record.js";
+import { redact, redactBody, withRedaction } from "./redact.js";
 import { z } from "zod";
 import { auditPage } from "./checks/audit.js";
 import { checkAxe } from "./checks/axe.js";
@@ -107,7 +108,7 @@ function withNotices(response: ToolResponse): ToolResponse {
 }
 
 function failure(error: unknown): ToolResponse {
-  const message = error instanceof Error ? error.message : String(error);
+  const message = redact(error instanceof Error ? error.message : String(error));
   return withNotices({
     content: [
       {
@@ -131,14 +132,14 @@ function reportingProgress<T>(extra: unknown, run: () => Promise<T>): Promise<T>
   const progressToken = request?._meta?.progressToken;
   const notify = request?.notify;
   if (progressToken === undefined || !notify) return run();
-  return withProgress((progress, message) => void notify({ method: "notifications/progress", params: { progressToken, progress, message } }).catch(() => undefined), run);
+  return withProgress((progress, message) => void notify({ method: "notifications/progress", params: { progressToken, progress, message: redact(message) } }).catch(() => undefined), run);
 }
 
 async function respond(run: () => Promise<unknown>): Promise<ToolResponse> {
   try {
     const body = attachRecord(await run());
     return withNotices({
-      content: [{ type: "text", text: JSON.stringify(body, null, 2) }, ...recordLinks(body)],
+      content: [{ type: "text", text: JSON.stringify(redactBody(body), null, 2) }, ...recordLinks(body)],
     });
   } catch (error) {
     return failure(error);
@@ -159,16 +160,17 @@ async function respondWithImages(
     );
     const kept = attachRecord(body);
     const content: Content[] = [
-      { type: "text", text: JSON.stringify(kept, null, 2) },
+      { type: "text", text: JSON.stringify(redactBody(kept), null, 2) },
       ...recordLinks(kept),
     ];
     for (const image of images) {
+      const description = redact(image.description);
       content.push(
         {
           type: "text",
           text: tr(
-            `スクリーンショット: ${image.description}`,
-            `Screenshot: ${image.description}`,
+            `スクリーンショット: ${description}`,
+            `Screenshot: ${description}`,
           ),
         },
         { type: "image", data: image.data, mimeType: image.mimeType },
@@ -214,11 +216,14 @@ export function registerTools(server: McpServer): void {
           name,
           config,
           (args: { allowErrorPage?: boolean }, extra: unknown) =>
-            reportingProgress(extra, () =>
-              // 記録を残す設定のときは、このツールの実行の間に撮った画面と trace を、ページごとのフォルダにまとめる。
-              withRecording(name, args, () =>
-                allowingErrorPages(args?.allowErrorPage === true, () =>
-                  handler(args, extra),
+            // 応答、エラー、進み具合の知らせ、目録を出すときに伏せる値を、このツールの実行の間だけ集める。
+            withRedaction(args, () =>
+              reportingProgress(extra, () =>
+                // 記録を残す設定のときは、このツールの実行の間に撮った画面と trace を、ページごとのフォルダにまとめる。
+                withRecording(name, args, () =>
+                  allowingErrorPages(args?.allowErrorPage === true, () =>
+                    handler(args, extra),
+                  ),
                 ),
               ),
             ),

@@ -1,9 +1,11 @@
 import { tr } from "../../i18n.js";
 import { auditPageLoweringUrlChanges, countInVersion, holdVerdict, limitToLevel, summarizeCriteria, type CriterionRow, type CriterionStatus, type IncompleteCheck, type Judgment, type Verdict } from "./audit.js";
+import { publishUrls } from "../redact.js";
 import { assertAllowedUrl, assertSupported, CheckTimeoutError, DEFAULT_DEADLINE_MS, deadlineLength, lengthOf, outOfTime, TimeBudgetError, withDeadline, withPage } from "../page.js";
 import { setStage, step } from "../progress.js";
 import { getWebSettings } from "../settings.js";
 import type { Level, WcagVersion } from "../../criteria.js";
+import { failOrReview, failure } from "../../findings.js";
 import { SC, summarize, type CheckResult, type Finding } from "../../types.js";
 import { CORE_VERSION } from "../../version.js";
 import { sharedTitles } from "../titles.js";
@@ -532,7 +534,7 @@ export async function takeSnapshot(options: { url: string; waitForSelector?: str
       const helpLinks = unique(raw.helpLinks.map(normalize));
       const { internalLinkNames, ...rest } = raw;
       const actionLinks = unique(internalLinkNames.filter((link) => RISKY_LINK_NAME.test(link.name)).map((link) => normalize(link.href)));
-      return {
+      const snapshot = {
         ...rest,
         ...(actionLinks.length > 0 ? { actionLinks } : {}),
         url: normalize(page.url()),
@@ -544,6 +546,9 @@ export async function takeSnapshot(options: { url: string; waitForSelector?: str
         internalLinks: unique(raw.internalLinks.map(normalize)),
         helpLinks,
       };
+      // ページをまたぐ検査は、リンクの行き先とページの URL を並べて見せる。出口で値を残す。
+      publishUrls(snapshot);
+      return snapshot;
     },
   );
 }
@@ -818,13 +823,12 @@ export function comparePages(pages: PageSnapshot[]): CheckResult {
     }
     findings.push(
       certain
-        ? {
+        ? failure({ basis: "compared", confirmed: { sameNavigation: certain } }, {
             sc: SC.consistentNavigation,
-            severity: "fail",
             selector: nav.selector,
             message: tr(`ナビゲーション「${nav.key}」の項目の並び順が、${reference.page.url} と違います。同じ項目はどのページでも同じ順序で並べてください。`, `The items of navigation "${nav.key}" are in a different order than on ${reference.page.url}. Keep the same items in the same order on every page.`),
             details,
-          }
+          })
         : nav.named !== false
           ? {
               sc: SC.consistentNavigation,
@@ -976,16 +980,15 @@ export function comparePages(pages: PageSnapshot[]): CheckResult {
   // 2.4.2: 違うページに同じタイトルが付いていないか。
   checked.push("2.4.2");
   for (const { title, urls } of sharedTitles(pages)) {
-    findings.push({
+    findings.push(failOrReview({ basis: "read", confirmed: { pagesWithoutTitle: title === "" && urls } }, (untitled) => ({
       sc: SC.pageTitled,
-      severity: title === "" ? "fail" : "review",
       selector: "title",
       message:
-        title === ""
+        untitled
           ? tr(`${urls.length} ページにタイトルがありません。`, `${urls.length} pages have no title.`)
           : tr(`${urls.length} ページに同じタイトル「${title}」が付いています。ページごとの主題が分かるタイトルにしてください。`, `${urls.length} pages share the title "${title}". Give each page a title that describes its topic.`),
       details: { title, pages: urls },
-    });
+    })));
   }
 
   // 2.4.5: ページにたどり着く手段が 2 つ以上あるか。
@@ -1067,16 +1070,15 @@ export function comparePages(pages: PageSnapshot[]): CheckResult {
       const once = (href: string): boolean => (countsHere.get(href) ?? 0) <= 1 && (countsThere.get(href) ?? 0) <= 1;
       const moved = reallyMoved(page, movedHelp(page, once), once);
       if (moved.length > 0) {
-        findings.push({
+        findings.push(failure({ basis: "compared", confirmed: { moved } }, {
           sc: SC.consistentHelp,
-          severity: "fail",
           selector: "a[href]",
           message: tr(
             `問い合わせやヘルプへの案内の位置が、${reference.url} と違います。ほかの項目に対して、どのページでも同じ順に並べてください。`,
             `Help or contact links are in a different position than on ${reference.url}. Keep them in the same order relative to the other items on every page.`,
           ),
           details: { page: page.url, comparedWith: reference.url, moved },
-        });
+        }));
         continue;
       }
       const unsure = movedHelp(page, () => true).filter((href) => !once(href));

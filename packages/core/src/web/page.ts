@@ -1,8 +1,8 @@
-import { tr } from "../i18n.js";
+import { lang, tr } from "../i18n.js";
 import { beginTrace, inCheck, snap } from "./record.js";
+import { isRedacting, publishUrls, readPageSecrets, registerPageSecrets, registerStorageState } from "./redact.js";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { randomBytes } from "node:crypto";
-import { readFileSync } from "node:fs";
 import type {
   Browser,
   BrowserContext,
@@ -13,10 +13,10 @@ import type {
 import { installHelpers, type ElementInfo } from "./helpers.js";
 import {
   filterStorageState,
+  readStorageState,
   getWebSettings,
   isFrameHostAllowed,
   isHostAllowed,
-  type StorageState,
 } from "./settings.js";
 
 export interface PageOptions {
@@ -1395,6 +1395,8 @@ export async function withPage<T>(
   run: (page: Page) => Promise<T>,
 ): Promise<T> {
   const url = assertAllowedUrl(options.url);
+  // kikori が開くのは、渡された URL か、ページに書かれた行き先だけ。結果をどのページのものか決められるよう、出口で値を残す。
+  publishUrls(options.url);
   // 全体の上限があれば、その残りの時間も超えない。使い切っていれば、ページを開かない。
   const own = options.deadlineMs ?? DEFAULT_DEADLINE_MS;
   const left = timeLeft();
@@ -1441,9 +1443,11 @@ async function openAndRun<T>(
     opened = first;
     const browser = opened.browser;
     const statePath = getWebSettings().storageState;
-    const storageState = statePath
+    const stored = statePath ? readStorageState(statePath, lang()) : null;
+    if (stored) registerStorageState(stored);
+    const storageState = stored
       ? (filterStorageState(
-          JSON.parse(readFileSync(statePath, "utf8")) as StorageState,
+          stored,
         ) as NonNullable<BrowserContextOptions["storageState"]>)
       : undefined;
     context = await browser.newContext({
@@ -1866,6 +1870,8 @@ async function openAndRun<T>(
         const viewer = await page.evaluate(() => document.getElementById("webkit-xml-viewer-source-xml") !== null).catch(() => false);
         if (viewer) throw new NotHtmlPageError(page.url(), contentType, options.check, undefined);
       }
+      // 出口で伏せるために、ページにある秘密の値を読んでおく。kikori が欄に値を入れる前に読む。
+      if (isRedacting()) registerPageSecrets(await page.evaluate(readPageSecrets).catch(() => []));
       result = await inCheck(options.check, options.url, async () => {
         // 記録を残しているときは、検査が手を加える前の画面を残す。
         await snap(page, "loaded", { description: "The page as loaded, before the check changed anything", fullPage: getPlatform().capturesBeyondViewport });

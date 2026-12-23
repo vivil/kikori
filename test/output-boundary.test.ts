@@ -1,0 +1,253 @@
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { createServer, type Server } from "node:http";
+import type { AddressInfo } from "node:net";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { after, before, test } from "node:test";
+import { fileURLToPath } from "node:url";
+import { Client } from "@modelcontextprotocol/client";
+import { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
+
+/**
+ * 「秘密の型 × ツール」の表。どのツールの応答にも、残した目録にも、ページや設定にあった秘密の値が出ないことを、MCP の出口で確かめる。
+ * 値は、型ごとに別の文字列にする。出てしまったときに、どの型が漏れたかが分かる。
+ * 新しい漏れを見つけたら、検査を 1 つずつ直す前に、ここに 1 行足す。
+ */
+const SECRET = {
+  prefilled: "canaryprefilled.person",
+  shortValue: "canaryshort77",
+  password: "canary-password-9f3a",
+  oneTimeCode: "canaryotp552817",
+  textarea: "canary textarea private note",
+  hiddenToken: "canaryhidden-4b7e21c9d0",
+  metaToken: "canarymeta-77aa88bb99cc",
+  linkToken: "canarylink0a1b2c3d",
+  relativeToken: "canaryrelative4e5f",
+  helpToken: "canaryhelp6a7b8c",
+  frameToken: "canaryframe9d8c7b",
+  frameValue: "canaryframevalue31",
+  transcriptToken: "canarytranscript55",
+  formSession: "canaryformsession81",
+  formName: "canaryformperson",
+  scriptedState: "canaryscriptstate64",
+  timerTicket: "canarytimerticket20",
+  quickMove: "canaryquickmove11",
+  popup: "canarypopupvalue42",
+  oauthCode: "canaryoauthcode9988",
+  oauthFragment: "canaryaccesstoken7766",
+  errorTicket: "canaryerrorticket33",
+  cookie: "canarycookie-5d6e7f8091a2b3c4",
+} as const;
+type Kind = keyof typeof SECRET;
+
+const html = (title: string, body: string, head = ""): string => `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>${title}</title>${head}</head><body><main><h1>${title}</h1>${body}</main></body></html>`;
+
+const PAGES: Record<string, string> = {
+  "/static": html(
+    "Account form",
+    `<p>Change your details below. The documents are listed after the form.</p>
+     <form action="/save" method="post">
+       <input type="text" value="${SECRET.shortValue}">
+       <input type="email" name="mail" value="${SECRET.prefilled}" required>
+       <input type="password" name="pw" value="${SECRET.password}">
+       <input type="text" name="otp" autocomplete="one-time-code" value="${SECRET.oneTimeCode}">
+       <input type="hidden" name="csrf_token" value="${SECRET.hiddenToken}">
+       <textarea name="note">${SECRET.textarea}</textarea>
+       <div role="listbox"><input type="hidden" name="csrf_token" value="${SECRET.hiddenToken}"><input type="text" value="${SECRET.shortValue}"></div>
+       <button>Save</button>
+     </form>
+     <audio autoplay src="/tone.wav"></audio><input type="password" role="button" value="${SECRET.password}">
+     <ul>
+       <li><a href="/doc?page=2">Read more</a></li>
+       <li><a href="http://127.0.0.1:PORT/doc?page=3&token=${SECRET.linkToken}">Read more</a></li>
+       <li><a href="/doc?signature=${SECRET.relativeToken}">Read more</a></li>
+       <li><a href="/contact?auth=${SECRET.helpToken}">Contact and help</a></li>
+     </ul>
+     <video src="/movie.mp4" controls></video><p><a href="/transcript?sig=${SECRET.transcriptToken}">Transcript of the video</a></p>
+     <iframe title="Panel" src="/frame?jwt=${SECRET.frameToken}&for=${SECRET.frameValue}"></iframe>
+     <iframe title="Panel" src="/frame2?jwt=${SECRET.frameToken}"></iframe>
+     <iframe title="Hidden panel" tabindex="-1" src="/frame3?for=${SECRET.frameValue}"></iframe>`,
+    `<meta name="csrf-token" content="${SECRET.metaToken}">`,
+  ),
+  "/frame": html("Frame one", "<button>One</button>"),
+  "/frame2": html("Frame two", "<button>Another text</button>"),
+  "/frame3": html("Frame three", "<button>Three</button>"),
+  "/focus-get": html(
+    "Focus submits",
+    `<form action="/next" method="get" id="f"><input type="hidden" name="session" value="${SECRET.formSession}"><input type="hidden" name="person" value="${SECRET.formName}">
+     <label>City <input name="city" onfocus="this.form.submit()"></label></form>`,
+  ),
+  "/change-get": html(
+    "Change submits",
+    `<form action="/next" method="get"><input type="hidden" name="session" value="${SECRET.formSession}"><input type="hidden" name="person" value="${SECRET.formName}">
+     <label>Region <select name="region" onchange="this.form.submit()"><option>East</option><option>West</option></select></label></form>`,
+  ),
+  "/state": html(
+    "State in the address",
+    `<label>Filter <input name="filter" onfocus="history.replaceState(null, '', '?draft=${SECRET.scriptedState}')"></label>
+     <label>Other <input name="other" oninput="history.replaceState(null, '', '?typed=${SECRET.scriptedState}')"></label><p>Text</p>`,
+  ),
+  "/timer": html("Session page", `<p>Your work is saved.</p><script>setTimeout(() => { location.href = "/logout?ticket=${SECRET.timerTicket}&who=${SECRET.timerTicket}"; }, 600000);</script>`),
+  "/quick": html("Quick move", `<p>Moving soon.</p><button>Go</button><script>setTimeout(() => { location.href = "/next?who=${SECRET.quickMove}"; }, 900);</script>`),
+  "/popup": html("Popup on focus", `<label>Date <input name="date" onfocus="if (!window.done) { window.done = true; window.open('/next?for=${SECRET.popup}'); }"></label>`),
+  "/landed": html("Signed in", `<p>Welcome. You are signed in.</p><input type="text" id="unnamed"><a href="/doc?page=2">Next</a>`),
+  "/doc": html("Document", "<p>Text of the document.</p>"),
+  "/next": html("Next", "<p>Next page.</p>"),
+  "/contact": html("Contact", "<p>Write to us.</p>"),
+  "/transcript": html("Transcript", "<p>What is said in the video.</p>"),
+  "/cookie": html("Session shown", `<p id="who">none</p><div role="button">Bad</div><script>document.getElementById("who").textContent = "Session " + document.cookie.replace("sid=", ""); document.title = "Session " + document.cookie.replace("sid=", "");</script>`),
+};
+
+let server: Server;
+let base = "";
+let dir = "";
+let client: Client;
+
+const entry = fileURLToPath(new URL("../src/index.js", import.meta.url));
+const FEATURES = "form-errors,time-limits,site-scope,extra-reviews,media,ja-reading";
+const connect = async (args: string[]): Promise<Client> => {
+  const each = new Client({ name: "test", version: "0.0.0" });
+  await each.connect(new StdioClientTransport({ command: process.execPath, args: [entry, "--allow-frame-host", "self", ...args], env: { ...(process.env as Record<string, string>), KIKORI_LANG: "en" } }));
+  return each;
+};
+
+before(async () => {
+  server = createServer((request, response) => {
+    const url = new URL(request.url ?? "/", "http://x");
+    if (url.pathname === "/login") {
+      response.writeHead(302, { location: `/landed?code=${SECRET.oauthCode}&lang=en#access_token=${SECRET.oauthFragment}` }).end();
+      return;
+    }
+    if (url.pathname === "/expired") {
+      response.writeHead(302, { location: `/missing?ticket=${SECRET.errorTicket}` }).end();
+      return;
+    }
+    const page = PAGES[url.pathname];
+    response.writeHead(page ? 200 : 404, { "content-type": "text/html; charset=utf-8" });
+    response.end((page ?? html("Not found", "<p>Not found</p>")).replaceAll("PORT", String((server.address() as AddressInfo).port)));
+  });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  dir = mkdtempSync(path.join(tmpdir(), "kikori-boundary-"));
+  client = await connect(["--experimental", FEATURES, "--states", "--keep-record", path.join(dir, "record"), "--keep-record-scope", "all"]);
+});
+after(async () => {
+  await client.close();
+  server.closeAllConnections();
+  await new Promise<void>((resolve) => server.close(() => resolve()));
+  rmSync(dir, { recursive: true, force: true });
+});
+
+/** 応答の文字のすべてと、その呼び出しで残した目録。画像は含めない。 */
+async function call(name: string, args: Record<string, unknown>, by = client): Promise<{ text: string; manifests: string; body: string }> {
+  const progress: string[] = [];
+  const result = await by.callTool({ name, arguments: args }, { timeout: 600_000, onprogress: (each) => progress.push(each.message ?? "") });
+  const content = result.content as { type: string; text?: string; description?: string }[];
+  const body = content[0]?.text ?? "";
+  let manifests = "";
+  const record = /"record": \{/.test(body) ? (JSON.parse(body) as { record?: { directory?: string; directories?: string[] } }).record : undefined;
+  for (const each of record?.directories ?? (record?.directory ? [record.directory] : [])) manifests += readFileSync(path.join(each, "manifest.json"), "utf8");
+  return { text: [...content.map((each) => `${each.text ?? ""}\n${each.description ?? ""}`), ...progress].join("\n"), manifests, body };
+}
+const leaked = (text: string): Kind[] => {
+  const plain = `${text}\n${text.replace(/\+/g, " ")}\n${text.replace(/%20/g, " ")}`;
+  return (Object.keys(SECRET) as Kind[]).filter((kind) => plain.includes(SECRET[kind]));
+};
+
+/** 表の行。seen は、その型の値を扱う道を実際に通ったことの証拠。伏せたのではなく、何も調べていなかった、という通り方を防ぐ。
+ * written は、axe の HTML の断片に残してよい値。ページの HTML に書かれた、秘密らしくない名前のクエリの値で、要素を見つける手がかりになる。 */
+const ROWS: { page: string; tool: string; args?: Record<string, unknown>; seen: RegExp[]; written?: Kind[] }[] = [
+  { page: "/static", tool: "check_axe", args: { level: "AAA" }, written: ["frameValue"], seen: [/<input type=\\"text\\" value=\\"\*\*\*/, /<textarea/] },
+  { page: "/static", tool: "check_form_errors", seen: [/validationMessage/] },
+  { page: "/static", tool: "check_extra_reviews", seen: [/frame\?jwt=\*\*\*/, /frame3\?for=\*\*\*/] },
+  { page: "/static", tool: "check_keyboard_focus", seen: [/"sequence"/] },
+  { page: "/static", tool: "check_interaction", seen: [/"findings"/] },
+  { page: "/static", tool: "check_states", seen: [/"findings"/] },
+  { page: "/static", tool: "check_link_purpose", seen: [/Read more/] },
+  { page: "/static", tool: "check_presentation", seen: [/"findings"/] },
+  { page: "/static", tool: "check_reflow", seen: [/"findings"/] },
+  { page: "/static", tool: "check_text_spacing", seen: [/"findings"/] },
+  { page: "/static", tool: "audit_page", args: { level: "AAA", motion: false }, written: ["frameValue"], seen: [/"criteria"/] },
+  { page: "/static", tool: "collect_evidence", args: { level: "AAA" }, seen: [/token=\*\*\*/, /signature=\*\*\*/, /auth=\*\*\*/, /sig=\*\*\*/] },
+  { page: "/static", tool: "audit_site", args: { maxPages: 2, motion: false }, written: ["frameValue"], seen: [/"crawl"/, /token=\*\*\*/] },
+  { page: "/static", tool: "list_site_urls", seen: [/token=\*\*\*/, /signature=\*\*\*/] },
+  { page: "/focus-get", tool: "check_keyboard_focus", seen: [/next\?session=\*\*\*\d+&person=\*\*\*/] },
+  { page: "/focus-get", tool: "check_interaction", seen: [/next\?session=\*\*\*/] },
+  { page: "/change-get", tool: "check_interaction", seen: [/next\?session=\*\*\*/, /"movedTo"/] },
+  { page: "/state", tool: "check_keyboard_focus", seen: [/state\?draft=\*\*\*/] },
+  { page: "/state", tool: "check_interaction", seen: [/state\?draft=\*\*\*/] },
+  { page: "/state", tool: "audit_site", args: { maxPages: 1, motion: false }, seen: [/"urlChang/] },
+  { page: "/timer", tool: "check_time_limits", seen: [/logout\?ticket=\*\*\*/] },
+  { page: "/timer", tool: "collect_evidence", args: { criteria: ["2.2.1"] }, seen: [/logout\?ticket=\*\*\*/] },
+  { page: "/quick", tool: "check_presentation", seen: [/next\?who=\*\*\*/] },
+  { page: "/popup", tool: "check_keyboard_focus", seen: [/next\?for=\*\*\*/] },
+  { page: "/login", tool: "audit_page", args: { motion: false }, seen: [/"criteria"/] },
+  { page: "/login", tool: "audit_site", args: { maxPages: 1, motion: false }, seen: [/landed\?code=\*\*\*\d+&lang=en/] },
+  { page: "/login", tool: "audit_urls", seen: [/landed\?code=\*\*\*/] },
+  { page: "/expired", tool: "check_axe", seen: [/404/] },
+];
+
+for (const row of ROWS) {
+  test(`出口の表: ${row.page} × ${row.tool}`, async () => {
+    const url = `${base}${row.page}`;
+    const { text, manifests } = await call(row.tool, row.tool === "audit_urls" ? { urls: [url], motion: false } : { url, ...row.args });
+    const secret = (kind: Kind): boolean => !row.written?.includes(kind);
+    assert.deepEqual({ response: leaked(text).filter(secret), manifest: leaked(manifests) }, { response: [], manifest: [] });
+    for (const pattern of row.seen) assert.match(text, pattern);
+  });
+}
+
+test("出口の表: ログイン済みの状態の Cookie は、ページの文字に出ていても返さない", async () => {
+  const state = path.join(dir, "state.json");
+  writeFileSync(state, JSON.stringify({ cookies: [{ name: "sid", value: SECRET.cookie, domain: "127.0.0.1", path: "/", expires: -1, httpOnly: false, secure: false, sameSite: "Lax" }], origins: [] }));
+  const signedIn = await connect(["--storage-state", state]);
+  try {
+    for (const tool of ["check_keyboard_focus", "audit_page", "collect_evidence", "audit_site"]) {
+      const { text } = await call(tool, { url: `${base}/cookie`, ...(tool === "collect_evidence" ? { criteria: ["2.4.2"] } : {}) }, signedIn);
+      assert.deepEqual(leaked(text), [], tool);
+      if (tool === "collect_evidence") assert.match(text, /Session \*\*\*\d/);
+    }
+  } finally {
+    await signedIn.close();
+  }
+});
+
+test("出口の表: 壊れたログイン状態のファイルの中身を、起動時にも、検査の途中でも出さない", async () => {
+  const state = path.join(dir, "broken.json");
+  writeFileSync(state, `${SECRET.cookie}`);
+  const started = spawnSync(process.execPath, [entry, "--storage-state", state], { encoding: "utf8", input: "" });
+  assert.equal(started.status, 2);
+  assert.match(started.stderr, /--storage-state/);
+  assert.ok(!started.stderr.includes(SECRET.cookie.slice(0, 8)), started.stderr.slice(0, 300));
+  // 起動したあとで壊れたとき。
+  writeFileSync(state, JSON.stringify({ cookies: [], origins: [] }));
+  const signedIn = await connect(["--storage-state", state]);
+  try {
+    writeFileSync(state, `${SECRET.cookie}`);
+    const { text } = await call("check_axe", { url: `${base}/doc` }, signedIn);
+    assert.match(text, /--storage-state/);
+    assert.ok(!text.includes(SECRET.cookie.slice(0, 8)), text.slice(0, 300));
+  } finally {
+    await signedIn.close();
+  }
+});
+
+test("出口は、判断に要る値を残す: 渡した URL の値、ふつうのクエリ、axe の説明の URL", async () => {
+  // 利用者が渡した URL の値は、もう呼び出し側にある。伏せると、結果をどのページのものか決められない。
+  const given = `${base}/doc?token=given-by-the-caller&page=7`;
+  const own = JSON.parse((await call("check_axe", { url: given })).body) as { url: string };
+  assert.equal(own.url, given);
+  const evidence = await call("collect_evidence", { url: `${base}/static`, criteria: ["2.4.4"] });
+  // 行き先を比べるための、ページに書かれたふつうの値は残す。秘密らしい名前の値だけを伏せる。
+  assert.match(evidence.text, /\/doc\?page=2"/);
+  assert.match(evidence.text, /\/doc\?page=3&token=\*\*\*\d+"/);
+  assert.match((await call("check_axe", { url: `${base}/static` })).text, /"helpUrl": "https:\/\/dequeuniversity\.com[^"*]*application=[a-z]/i);
+});
+
+test("何も伏せなければ、結果に知らせを足さない", async () => {
+  const { body } = await call("check_link_purpose", { url: `${base}/doc` });
+  assert.ok(!body.includes("***"));
+  assert.ok(readdirSync(dir).length > 0);
+});

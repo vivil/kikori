@@ -1,4 +1,5 @@
 import { tr } from "../i18n.js";
+import { publishUrls } from "./redact.js";
 import { assertAllowedUrl, CheckTimeoutError, ErrorPageError, DEFAULT_DEADLINE_MS, deadlineLength, lengthOf, outOfTime, withDeadline, withPage } from "./page.js";
 import { urlWords } from "./riskyLinks.js";
 import { getWebSettings, isHostAllowed } from "./settings.js";
@@ -756,6 +757,8 @@ async function collectWithin(options: CollectOptions): Promise<Collected> {
       ),
     );
   }
+  // 候補は、利用者が次に検査する URL を選ぶためのもの。出口で値を残す。
+  publishUrls([...found.values()]);
   return { start: cleanUrl(start.href) ?? start.href, candidates: [...found.values()], truncated, crawled, ...(rejected.length > 0 ? { rejected } : {}), notes };
 }
 
