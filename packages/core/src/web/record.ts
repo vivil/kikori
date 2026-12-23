@@ -4,6 +4,7 @@ import { chmodSync, mkdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import type { BrowserContext, Page } from "playwright";
 import { CORE_VERSION } from "../version.js";
+import { redact } from "./redact.js";
 import { getWebSettings } from "./settings.js";
 
 /**
@@ -335,7 +336,7 @@ function finish(recording: Recording, body: unknown): RecordSummary | null {
         files: page.files,
         note: "A record of what one version of the checks saw on one day. It does not show that the page conforms to WCAG. Screenshots and traces show the page as it was displayed, including personal data and typed values.",
       };
-      writeFileSync(path.join(page.directory, "manifest.json"), `${JSON.stringify(manifest, null, 2)}\n`, { mode: PRIVATE_FILE });
+      writeFileSync(path.join(page.directory, "manifest.json"), `${JSON.stringify(redact(manifest), null, 2)}\n`, { mode: PRIVATE_FILE });
       kept.push(page.directory);
     } catch (error) {
       recording.errors.push(`${page.url}: ${message(error)}`);

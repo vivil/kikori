@@ -114,6 +114,7 @@ The result has the same shape as in kikori: `findings` hold a success criterion,
 
 - `viewport` holds the viewport that was actually used.
 - `notes` name the device model, the browser and its version, the viewport and the device pixel ratio.
+- Values in URLs and HTML that may be secret are replaced with `***` and a number, as described in the [kikori README](https://github.com/vivil/kikori/blob/main/README.md#values-left-out-of-the-result).
 - Screenshots cover only the viewport. The whole page and a crop of one element cannot be captured.
 
 A result with no findings is not proof of conformance.

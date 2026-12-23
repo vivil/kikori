@@ -371,7 +371,7 @@ Keep the following in mind.
 
 - Screenshots and traces show the page as it was displayed, including personal data and the values typed into it. A trace also holds the page's DOM and its network traffic. They are written to the local directory only; kikori sends them nowhere. With a login state loaded, treat the folder like the pages themselves.
 - With a login state (`--storage-state`), a trace holds what the login uses, such as cookies and `Authorization` headers, as they were sent. When both `--storage-state` and `--keep-record-trace` are given, kikori says so at startup and at the end of each tool result, and carries on. Do not hand such trace files to anyone; to share the record, keep only the screenshots and the manifest.
-- `manifest.json` records the arguments of the tool call as they were given, including the query string of the URL. Look for tokens in URLs before sharing a manifest.
+- `manifest.json` records the arguments of the tool call as they were given, including the query string of the URL. [Values that may be secret](#values-left-out-of-the-result) are replaced only where they come from the page. Look for tokens in URLs before sharing a manifest.
 - What is kept is a record of what one version of the checks saw on one day. It does not show that the page conforms to WCAG.
 - A page with many focusable elements gives one image for each of them, and each check that operates the page writes a trace of its own (`check_states` one for each control it presses), so a folder can hold dozens of files.
 
@@ -483,6 +483,19 @@ There are two severities.
 - `review`: a spot that needs a human decision. This includes cases that may be exempt, such as an overflowing table.
 
 `check_keyboard_focus` returns the focus order in `data.sequence`. Use it to judge whether the order makes sense.
+
+### Values left out of the result
+
+Results may be sent to a model, so values that may be secret are replaced with `***` and a number, such as `https://example.com/next?session=***1`. The same number stands for the same value within one result, and `notes` says when something was replaced. The following values are replaced in the result, in errors, in progress notifications and in `manifest.json`.
+
+- Query and fragment values whose name suggests a secret, such as `token`, `sig`, `code` or `state`, and JWTs.
+- Query values of a page that a form or a script moved to. A form puts what its fields hold into the address.
+- What input fields and text areas hold, in the HTML that axe quotes, and values of password fields and CSRF tokens wherever they appear.
+- Cookies and local storage values of the login state (`--storage-state`), when the page shows them. Short values that look like settings are left as they are.
+
+Values in the URL you passed are kept, and so are ordinary query values of links written in the page, such as `?page=2`, because they are needed to tell destinations apart. A link whose value was replaced cannot be opened as written in the result; take the address from the page itself.
+
+This lowers the chance of a leak but does not remove it. A secret written as ordinary text, in the path of a URL, or under an ordinary name is not recognised, and nothing is hidden in screenshots and traces.
 
 ## How the checks work, and their limits
 

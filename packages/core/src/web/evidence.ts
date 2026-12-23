@@ -1,3 +1,4 @@
+import { publishUrls } from "./redact.js";
 import type { CDPSession, Page } from "playwright";
 import { probeForms, type FormsReport } from "./forms.js";
 import { probeMedia, seekMedia, type MediaInfo } from "./media.js";
@@ -1124,6 +1125,8 @@ export async function collectEvidence(options: EvidenceOptions): Promise<Evidenc
     }
 
     // 材料がすべてそろったところで、1 件ごとに ID を付けて覚える。判断は、根拠にした材料をこの ID で指す。
+    // リンクの行き先は、同じ名前のリンクを比べるために要る。出口で値を残す。
+    for (const item of items) publishUrls(item.evidence);
     for (const item of items) rememberEvidence(options.url, item.id, assignEvidenceIds(item.id, item.evidence));
 
     return {

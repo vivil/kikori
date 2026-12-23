@@ -1,5 +1,6 @@
 import { tr } from "../../i18n.js";
 import { auditPageLoweringUrlChanges, countInVersion, holdVerdict, limitToLevel, summarizeCriteria, type CriterionRow, type CriterionStatus, type IncompleteCheck, type Judgment, type Verdict } from "./audit.js";
+import { publishUrls } from "../redact.js";
 import { assertAllowedUrl, assertSupported, CheckTimeoutError, DEFAULT_DEADLINE_MS, deadlineLength, lengthOf, outOfTime, TimeBudgetError, withDeadline, withPage } from "../page.js";
 import { setStage, step } from "../progress.js";
 import { getWebSettings } from "../settings.js";
@@ -532,7 +533,7 @@ export async function takeSnapshot(options: { url: string; waitForSelector?: str
       const helpLinks = unique(raw.helpLinks.map(normalize));
       const { internalLinkNames, ...rest } = raw;
       const actionLinks = unique(internalLinkNames.filter((link) => RISKY_LINK_NAME.test(link.name)).map((link) => normalize(link.href)));
-      return {
+      const snapshot = {
         ...rest,
         ...(actionLinks.length > 0 ? { actionLinks } : {}),
         url: normalize(page.url()),
@@ -544,6 +545,9 @@ export async function takeSnapshot(options: { url: string; waitForSelector?: str
         internalLinks: unique(raw.internalLinks.map(normalize)),
         helpLinks,
       };
+      // ページをまたぐ検査は、リンクの行き先とページの URL を並べて見せる。出口で値を残す。
+      publishUrls(snapshot);
+      return snapshot;
     },
   );
 }
