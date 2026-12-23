@@ -1,6 +1,7 @@
 import { criterion } from "../../criteria.js";
 import { tr } from "../../i18n.js";
 import { summarize, type CheckResult, type Finding } from "../../types.js";
+import { rereadWithClosedRoots } from "../closedRoots.js";
 import { withPage } from "../page.js";
 
 export interface LinkPurposeOptions {
@@ -74,12 +75,15 @@ const MECHANISM = [
 export async function checkLinkPurpose(options: LinkPurposeOptions): Promise<CheckResult> {
   const viewport = { width: options.width ?? 1280, height: options.height ?? 720 };
   return withPage({ ...options, check: "link_purpose", viewport, mustStay: true, holdMoves: "note" }, async (page) => {
-    const report = await page.evaluate(collectLinkFacts, {
+    const collect = (): Promise<LinkReport> => page.evaluate(collectLinkFacts, {
       pattern: GENERIC.source,
       flags: GENERIC.flags,
       maxLinks: MAX_LINKS,
       mechanisms: MECHANISM.map((each) => ({ source: each.source, flags: each.flags })),
     });
+    let report = await collect();
+    // 2.4.4 の不適合になるリンクがあるときだけ、読めない文脈 (閉じた shadow root の中の文字) がないかを調べて、集め直す。
+    if (report.links.some((link) => !link.context && !link.uncertainName && !link.uncertainContext)) report = await rereadWithClosedRoots(page, report, collect);
     const findings: Finding[] = [];
     const notes: string[] = [];
     // 不適合を含むリンクと、要確認だけのリンクは、別々に上限で切る。要確認のリンクが上限を埋めて、不適合が報告から落ちないようにする。
@@ -222,14 +226,20 @@ function collectLinkFacts({ pattern, flags, maxLinks, mechanisms }: { pattern: s
     if (role) return false;
     return isNativeLink(el);
   };
+  // 開いた shadow root の文字は、描かれる木 (flat tree) のとおりに支援技術へ伝わるので、light DOM に書いた文字と同じように文脈に数える。
+  const kikori = window.__kikori;
+  const { flatParent: parentOf, flatClosest: closestAcross, flatContains: containsAcross, flatText } = kikori;
+  const closedText = window.__kikoriClosedRoots?.text ?? new Set<Element>();
+  const NOT_TEXT = "script, style, noscript, template";
+  const LINKS = "a[href], area[href], [role='link']";
+  const SECTIONED = "article, aside, main, nav, section, [role='article'], [role='complementary'], [role='main'], [role='navigation'], [role='region']";
   const exposed = (el: Element): boolean => {
     // area は箱を持たないことが多く、表示の有無ではツリーから外さない。
     const area = el.localName === "area";
     const modal = document.querySelector(":modal");
-    if (modal && !modal.contains(el)) return false;
-    if (el.closest("[inert]")) return false;
-    if (el.closest("[aria-hidden='true']")) return false;
-    for (let node: Element | null = el; node && node !== document.documentElement; node = node.parentElement) {
+    if (modal && !containsAcross(modal, el)) return false;
+    if (closestAcross(el, "[inert], [aria-hidden='true']")) return false;
+    for (let node: Element | null = el; node && node !== document.documentElement; node = parentOf(node)) {
       const style = getComputedStyle(node);
       // area 自身は箱を持たず、ブラウザが display を none にすることがある。祖先が隠していれば外す。
       if (style.display === "none" && !(area && node === el)) return false;
@@ -253,20 +263,20 @@ function collectLinkFacts({ pattern, flags, maxLinks, mechanisms }: { pattern: s
    * そのときは、ブロックから上へ、次のブロックに当たるまでの間にある入れ物を探す。それより外へは探さない。
    */
   const layoutContainer = (link: Element): Element | null => {
-    let node = link.parentElement;
-    for (; node && node !== document.documentElement; node = node.parentElement) {
+    let node = parentOf(link);
+    for (; node && node !== document.documentElement; node = parentOf(node)) {
       if (isLayoutContainer(node)) return node;
       if (isBlock(node)) break;
     }
     if (!node || node === document.documentElement) return null;
-    for (let up = node.parentElement; up && up !== document.documentElement; up = up.parentElement) {
+    for (let up = parentOf(node); up && up !== document.documentElement; up = parentOf(up)) {
       if (isLayoutContainer(up)) return up;
       if (isBlock(up)) break;
     }
     return null;
   };
   const nearestBlock = (el: Element): Element => {
-    for (let node = el.parentElement; node && node !== document.documentElement; node = node.parentElement) if (isBlock(node)) return node;
+    for (let node = parentOf(el); node && node !== document.documentElement; node = parentOf(node)) if (isBlock(node)) return node;
     // body のない文書 (body を消したページなど) では、文書の根を使う。
     return document.body ?? document.documentElement;
   };
@@ -283,48 +293,51 @@ function collectLinkFacts({ pattern, flags, maxLinks, mechanisms }: { pattern: s
     if (getComputedStyle(el).visibility !== "visible") result = true;
     else {
       let box: Element | null = el;
-      while (box && getComputedStyle(box).display === "contents") box = box.parentElement;
+      while (box && getComputedStyle(box).display === "contents") box = parentOf(box);
       result = box !== null && !box.checkVisibility();
     }
     renderedCache.set(el, result);
     return result;
   };
-  /** root の中の、link の外の文字。otherLinks が false なら、ほかのリンクの中の文字も省く。描かれない文字は省く。 */
-  const textExcept = (root: Element, link: Element, otherLinks = true): string => {
+  /**
+   * root の中の、link の外の文字。otherLinks が false なら、ほかのリンクの中の文字も省く。描かれない文字は省く。
+   * 読めない文字があれば、unread に印を付ける。
+   */
+  const textExcept = (root: Element, link: Element, unread: { found: boolean }, otherLinks = true): string => {
     const parts: string[] = [];
-    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
-    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-      if (link.contains(node)) continue;
-      const parent = node.parentElement;
-      if (!parent || parent.closest("script, style, noscript, template") || parent.closest("[aria-hidden='true']") || notRendered(parent)) continue;
-      if (!otherLinks && parent.closest("a[href], area[href], [role='link']")) continue;
-      parts.push(node.textContent ?? "");
-    }
+    const visit = (node: Node, owner: Element): void => {
+      if (node === link) return;
+      if (node instanceof Text) {
+        if (!notRendered(owner)) parts.push(node.data);
+        return;
+      }
+      if (!(node instanceof Element) || node.matches(NOT_TEXT) || node.getAttribute("aria-hidden") === "true") return;
+      if (!otherLinks && node.matches(LINKS)) return;
+      if (closedText.has(node) && !notRendered(node)) unread.found = true;
+      for (const child of kikori.flatChildren(node)) visit(child, node);
+    };
+    if (otherLinks || !closestAcross(root, LINKS)) for (const child of kikori.flatChildren(root)) visit(child, root);
     return clean(parts.join(" "));
   };
-  /** ブロック直下のインラインの並び。現在のリンクは印にし、ほかのリンクの文字は省く。 */
-  const inlineFlow = (container: Element, link: Element): string => {
+  /** ブロック直下のインラインの並び。現在のリンクは印にし、ほかのリンクの文字は省く。読めない文字があれば、unread に印を付ける。 */
+  const inlineFlow = (container: Element, link: Element, unread: { found: boolean }): string => {
     const parts: string[] = [];
-    const visit = (node: Node): void => {
+    const inLink = closestAcross(container, LINKS) !== null;
+    const visit = (node: Node, owner: Element): void => {
       if (node === link) {
         parts.push("\u0000");
         return;
       }
-      if (node.nodeType === Node.TEXT_NODE) {
-        const parent = node.parentElement;
-        if (!parent || parent.closest("[aria-hidden='true']") || notRendered(parent)) return;
-        const owner = parent.closest("a[href], area[href], [role='link']");
-        if (owner && owner !== link) return;
-        parts.push(node.textContent ?? "");
+      if (node instanceof Text) {
+        if (!inLink && !notRendered(owner)) parts.push(node.data);
         return;
       }
-      if (node.nodeType !== Node.ELEMENT_NODE) return;
-      const el = node as Element;
-      if (el.getAttribute("aria-hidden") === "true" || ["script", "style", "noscript", "template"].includes(el.localName)) return;
-      if (isBlock(el)) return;
-      for (const child of el.childNodes) visit(child);
+      if (!(node instanceof Element) || node.matches(NOT_TEXT) || node.getAttribute("aria-hidden") === "true") return;
+      if (node.matches(LINKS) || isBlock(node)) return;
+      if (closedText.has(node) && !notRendered(node)) unread.found = true;
+      for (const child of kikori.flatChildren(node)) visit(child, node);
     };
-    for (const child of container.childNodes) visit(child);
+    for (const child of kikori.flatChildren(container)) visit(child, container);
     return parts.join("");
   };
   /**
@@ -333,8 +346,8 @@ function collectLinkFacts({ pattern, flags, maxLinks, mechanisms }: { pattern: s
    * 小文字で書くよく使う略語 (etc.、vol.、vs. など) の点も、略語の点かもしれないとみなす。点の後が小文字で始まるときも同じ。
    */
   const LOWER_ABBREVIATION = /(?:^|[^\p{L}])(?:etc|vs|vol|vols|cf|approx|fig|figs|al|no|nos|pp|incl|dept|ch|sec)\.$/u;
-  const sentenceContext = (link: Element, name: string): boolean | null => {
-    const flow = inlineFlow(nearestBlock(link), link);
+  const sentenceContext = (link: Element, name: string, unread: { found: boolean }): boolean | null => {
+    const flow = inlineFlow(nearestBlock(link), link, unread);
     if (!flow.includes("\u0000")) return false;
     const parts = flow.split(/(?<=[.!?。！？])/);
     const at = parts.findIndex((part) => part.includes("\u0000"));
@@ -348,46 +361,66 @@ function collectLinkFacts({ pattern, flags, maxLinks, mechanisms }: { pattern: s
     return false;
   };
   const paragraphOf = (link: Element): Element | null => {
-    const paragraph = link.closest("p, [role='paragraph']");
+    const paragraph = closestAcross(link, "p, [role='paragraph']");
     if (!paragraph) return null;
     const role = explicitRole(paragraph);
     if (role === "paragraph") return paragraph;
     if (role) return null;
     return paragraph.localName === "p" ? paragraph : null;
   };
-  const listContext = (link: Element, name: string): boolean => {
-    for (let node = link.parentElement; node && node !== document.documentElement; node = node.parentElement) {
+  const listContext = (link: Element, name: string, unread: { found: boolean }): boolean => {
+    for (let node = parentOf(link); node && node !== document.documentElement; node = parentOf(node)) {
       const role = explicitRole(node);
       const item = role === "listitem" || (!role && node.localName === "li");
-      if (item && addsContext(textExcept(node, link), name)) return true;
+      if (item && addsContext(textExcept(node, link, unread), name)) return true;
     }
     return false;
   };
   /** リストごとの、リンクの外の文字。どのリンクから見ても同じなので、リストごとに 1 回だけ集める。 */
-  const listTexts = new Map<Element, string>();
+  const listTexts = new Map<Element, { text: string; unread: boolean }>();
   /** リンクを含む説明リスト (dl) か、リスト (ul、ol、role="list") の全体に、名前以外の文字があるか */
   const wholeListContext = (link: Element, name: string): boolean => {
-    const list = link.closest("dl, ul, ol, [role='list']");
+    const list = closestAcross(link, "dl, ul, ol, [role='list']");
     if (!list) return false;
-    // textExcept は、ほかのリンクの文字を a[href]、area[href]、[role='link'] で見分ける。リンク自身がそれに当たらないときは、そのたびに集める。
-    if (!link.matches("a[href], area[href], [role='link']")) return addsContext(textExcept(list, link, false), name);
-    let text = listTexts.get(list);
-    if (text === undefined) {
-      text = textExcept(list, link, false);
-      listTexts.set(list, text);
+    const collect = (): { text: string; unread: boolean } => {
+      const unread = { found: false };
+      const text = textExcept(list, link, unread, false);
+      return { text, unread: unread.found };
+    };
+    // textExcept は、ほかのリンクの文字を LINKS で見分ける。リンク自身がそれに当たらないときは、そのたびに集める。
+    let known = link.matches(LINKS) ? listTexts.get(list) : undefined;
+    if (!known) {
+      known = collect();
+      if (link.matches(LINKS)) listTexts.set(list, known);
     }
-    return addsContext(text, name);
+    return known.unread || addsContext(known.text, name);
+  };
+  /**
+   * リンクを slot で受け取る、閉じた shadow root に文字があるか。リンクを囲む段落や項目が、その中にあるかもしれない。
+   * リンクを囲む段落、項目、セル、区分がホストの手前にあれば、そこまでの文脈で決める。ページ全体を包むホストで、どのリンクも要確認にしないため。
+   */
+  const inClosedText = (link: Element): boolean => {
+    for (let node = parentOf(link); node; node = parentOf(node)) {
+      if (closedText.has(node)) return true;
+      if (node.matches(`p, li, dt, dd, td, th, ${SECTIONED}, [role='paragraph'], [role='listitem'], [role='cell'], [role='gridcell']`)) return false;
+    }
+    return false;
   };
   const cellOf = (link: Element): Element | null => {
-    const cell = link.closest("td, th, [role='cell'], [role='gridcell']");
+    const cell = closestAcross(link, "td, th, [role='cell'], [role='gridcell']");
     if (!cell) return null;
     const role = explicitRole(cell);
     if (role === "cell" || role === "gridcell") return cell;
     if (role) return null;
     return cell.localName === "td" || cell.localName === "th" ? cell : null;
   };
-  const htmlHeaders = (cell: HTMLTableCellElement): { texts: string[]; unresolved: boolean } => {
+  const htmlHeaders = (cell: HTMLTableCellElement, unread: { found: boolean }): { texts: string[]; unresolved: boolean } => {
     const found = new Set<string>();
+    const read = (header: Element): void => {
+      const { text, unread: closed } = flatText(header);
+      if (text) found.add(text);
+      if (closed) unread.found = true;
+    };
     let unresolved = false;
     const headerIds = (cell.getAttribute("headers") ?? "").split(/\s+/).filter((id) => id);
     for (const id of headerIds) {
@@ -396,8 +429,7 @@ function collectLinkFacts({ pattern, flags, maxLinks, mechanisms }: { pattern: s
         unresolved = true;
         continue;
       }
-      const text = clean(target.textContent);
-      if (text) found.add(text);
+      read(target);
     }
     if (headerIds.length > 0) return { texts: [...found], unresolved };
     const table = cell.closest("table");
@@ -429,23 +461,25 @@ function collectLinkFacts({ pattern, flags, maxLinks, mechanisms }: { pattern: s
         if (item === cell || (item.tagName !== "TH" && explicitRole(item) !== "columnheader" && explicitRole(item) !== "rowheader")) continue;
         const sameRow = at.top < here.bottom && here.top < at.bottom;
         const sameColumn = at.left < here.right && here.left < at.right;
-        if (sameRow || sameColumn) {
-          const text = clean(item.textContent);
-          if (text) found.add(text);
-        }
+        if (sameRow || sameColumn) read(item);
       }
     }
     return { texts: [...found], unresolved: false };
   };
-  const describedBy = (link: Element): { text: string; unresolved: boolean } => {
+  const describedBy = (link: Element, unread: { found: boolean }): { text: string; unresolved: boolean } => {
     const ids = (link.getAttribute("aria-describedby") ?? "").split(/\s+/).filter((id) => id);
     if (ids.length === 0) return { text: "", unresolved: false };
     let unresolved = false;
     const parts: string[] = [];
     for (const id of ids) {
       const target = window.__kikori.byId(link, id);
-      if (!target) unresolved = true;
-      else parts.push(target.textContent ?? "");
+      if (!target) {
+        unresolved = true;
+        continue;
+      }
+      const { text, unread: closed } = flatText(target);
+      parts.push(text);
+      if (closed) unread.found = true;
     }
     return { text: clean(parts.join(" ")), unresolved };
   };
@@ -460,6 +494,16 @@ function collectLinkFacts({ pattern, flags, maxLinks, mechanisms }: { pattern: s
     const nodes = [root, ...root.querySelectorAll("*")];
     if (nodes.length > 400) return "too-many";
     return nodes.some((el) => generated(el, "::before") || generated(el, "::after"));
+  };
+  /** hasGenerated と同じことを、描かれる木で調べる。リンクのまわりの部品が、shadow root の中で足した文字も数える。 */
+  const hasGeneratedAround = (root: Element): boolean => {
+    const rest: Element[] = [root];
+    let count = 0;
+    for (let el = rest.pop(); el; el = rest.pop()) {
+      if (++count > 400 || generated(el, "::before") || generated(el, "::after")) return true;
+      for (const child of kikori.flatChildren(el)) if (child instanceof Element) rest.push(child);
+    }
+    return false;
   };
   /** shadow root の中の要素に、CSS で足した文字があるか。要素が多すぎて調べきれないときも、あるものとする。 */
   const hasGeneratedIn = (root: ShadowRoot): boolean => {
@@ -596,46 +640,60 @@ function collectLinkFacts({ pattern, flags, maxLinks, mechanisms }: { pattern: s
     const role = explicitRole(el);
     return role === "heading" || (!role && /^h[1-6]$/.test(el.localName));
   };
-  // elements は文書の順に並んでいる。
   const headings = elements.filter((el) => isHeading(el) && exposed(el));
   /**
    * 見出しやリンクがある、ページのランドマークの領域。header と footer は、区分 (article、aside、main、nav、section) の中に無いときだけ、
    * バナーとコンテンツ情報になる (HTML-AAM)。article の中の header や footer は、領域にしない。
    */
-  const SECTIONED = "article, aside, main, nav, section, [role='article'], [role='complementary'], [role='main'], [role='navigation'], [role='region']";
   const regionOf = (el: Element): Element | null => {
-    for (let node: Element | null = el; node; node = node.parentElement) {
+    for (let node: Element | null = el; node; node = parentOf(node)) {
       if (node.matches("nav, aside, [role='banner'], [role='contentinfo'], [role='navigation'], [role='complementary']")) return node;
-      if (node.matches("header, footer") && !node.hasAttribute("role") && !node.parentElement?.closest(SECTIONED)) return node;
+      if (!node.matches("header, footer") || node.hasAttribute("role")) continue;
+      const parent = parentOf(node);
+      if (!parent || !closestAcross(parent, SECTIONED)) return node;
     }
     return null;
   };
-  /** 見出しが話題を受け持つ範囲。見出しにいちばん近い区分か body とする。どちらも無ければ、見出しがある木の根とする。 */
+  /** 見出しが話題を受け持つ範囲。見出しにいちばん近い区分か body とする。どちらも無ければ (body のない文書など)、文書の根とする。 */
   const SCOPES = `${SECTIONED}, body`;
-  const scopeOf = (heading: Element): Node => heading.closest(SCOPES) ?? heading.getRootNode();
+  const scopeOf = (heading: Element): Element => closestAcross(heading, SCOPES) ?? document.documentElement;
+  /** 描かれる木での並び順。木の違う要素の前後は compareDocumentPosition では決まらないので、並び順で比べる。描かれない要素 (slot に入らない子) は持たない。 */
+  let order: Map<Element, number> | undefined;
+  const orderOf = (el: Element): number => {
+    if (!order) {
+      order = new Map();
+      const rest: Element[] = [document.documentElement];
+      for (let node = rest.pop(); node; node = rest.pop()) {
+        order.set(node, order.size);
+        const children = kikori.flatChildren(node);
+        for (let i = children.length - 1; i >= 0; i--) {
+          const child = children[i];
+          if (child instanceof Element) rest.push(child);
+        }
+      }
+    }
+    return order.get(el) ?? Infinity;
+  };
   /**
    * リンクより前にある見出しのうち、リンクを範囲に含む、いちばん近いもの。
    * 区分の外の見出しや、ナビゲーションやページのフッターなどの別の領域にある見出しは、数えない。
    */
+  let sorted: Element[] | undefined;
   const headingBefore = (link: Element): Element | null => {
-    const preceding: Element[] = [];
-    for (const heading of headings) {
-      // 見出しの中にあるリンクは、その見出し自身の文言なので、前の見出しを文脈にしない。
-      if (heading.contains(link)) return null;
-      if (!(heading.compareDocumentPosition(link) & Node.DOCUMENT_POSITION_FOLLOWING)) break;
-      preceding.push(heading);
-    }
+    // 見出しの中にあるリンクは、その見出し自身の文言なので、前の見出しを文脈にしない。
+    for (let node: Element | null = link; node; node = parentOf(node)) if (isHeading(node)) return null;
+    sorted ??= headings.filter((heading) => orderOf(heading) !== Infinity).sort((a, b) => orderOf(b) - orderOf(a));
     const region = regionOf(link);
-    for (const heading of preceding.reverse()) {
-      if (heading.getRootNode() !== link.getRootNode()) continue;
-      if (!scopeOf(heading).contains(link)) continue;
+    for (const heading of sorted) {
+      if (orderOf(heading) > orderOf(link)) continue;
+      if (!containsAcross(scopeOf(heading), link)) continue;
       if (regionOf(heading) !== region) continue;
       return heading;
     }
     return null;
   };
   /** 見出しごとの、文脈の無い決まった文言のリンク */
-  const underHeading = new Map<Element, LinkFact[]>();
+  const underHeading = new Map<Element, { text: string; unread: boolean; facts: LinkFact[] }>();
   /** 見出しの下のリンクの行き先。href のないリンク (role="link" など) は、要素ごとに別の行き先とみなす */
   const destinationOf = new Map<LinkFact, string>();
   /** リンクの行き先の URL。SVG の a の href は SVGAnimatedString なので、baseVal を文書の基準 URL で解決する。解決できなければ空にする。 */
@@ -684,20 +742,21 @@ function collectLinkFacts({ pattern, flags, maxLinks, mechanisms }: { pattern: s
     if (named.uncertain) uncertain.push("labelledby");
     if (named.childTitle) uncertain.push("title");
     let context = false;
+    const unread = { found: false };
     const paragraph = paragraphOf(link);
-    if (paragraph && addsContext(textExcept(paragraph, link), named.name)) context = true;
-    const inSentence = context ? true : sentenceContext(link, named.name);
+    if (paragraph && addsContext(textExcept(paragraph, link, unread), named.name)) context = true;
+    const inSentence = context ? true : sentenceContext(link, named.name, unread);
     if (inSentence === true) context = true;
     // 略語の点で文を切ったかもしれず、隣の文まで含めれば文脈がある。不適合にせず要確認にする。
     if (inSentence === null) uncertain.push("sentence");
-    if (!context && listContext(link, named.name)) context = true;
+    if (!context && listContext(link, named.name, unread)) context = true;
     // 説明リスト (dl) の dt と dd、同じリストのほかの項目の文字は、リンクの文脈になるかを決めきれない。不適合にせず要確認にする。
     if (!context && wholeListContext(link, named.name)) uncertain.push("list");
     const cell = cellOf(link);
-    if (!context && cell && addsContext(textExcept(cell, link), named.name)) context = true;
+    if (!context && cell && addsContext(textExcept(cell, link, unread), named.name)) context = true;
     let unresolved = false;
     if (cell instanceof HTMLTableCellElement) {
-      const headers = htmlHeaders(cell);
+      const headers = htmlHeaders(cell, unread);
       if (!context && headers.texts.some((text) => addsContext(text, named.name))) context = true;
       if (headers.unresolved) unresolved = true;
       const table = cell.closest("table");
@@ -706,24 +765,29 @@ function collectLinkFacts({ pattern, flags, maxLinks, mechanisms }: { pattern: s
       const table = cell.closest("[role='table'], [role='grid'], [role='treegrid'], table");
       if (table?.querySelector("th, [role='columnheader'], [role='rowheader']")) uncertain.push("table");
     }
-    const described = describedBy(link);
+    const described = describedBy(link, unread);
     if (!context && addsContext(described.text, named.name)) context = true;
     if (described.unresolved) unresolved = true;
     if (!context && unresolved) uncertain.push("reference");
-    const blockGenerated = !context ? hasGenerated(nearestBlock(link)) : false;
+    const blockGenerated = !context ? hasGeneratedAround(nearestBlock(link)) : false;
     if (!context && blockGenerated) uncertain.push("generated-context");
     // フレックスやグリッドの行で、ほかの項目に文字があれば、それが文脈になるかは決められない。不適合にせず要確認にする。
     // ほかのリンクの文字は、そのリンク自身の名前であり、このリンクの文脈にはならない (文の流れの inlineFlow と同じ扱い)。
     const container = !context ? layoutContainer(link) : null;
-    if (container && addsContext(textExcept(container, link, false), named.name)) uncertain.push("layout");
+    if (container && addsContext(textExcept(container, link, unread, false), named.name)) uncertain.push("layout");
+    // 文脈になりうる場所に、読めない文字 (閉じた shadow root の中の文字) がある。不適合にせず要確認にする。
+    if (!context && (unread.found || inClosedText(link))) uncertain.push("closed-shadow");
     const uncertainName = uncertain.includes("shadow") || uncertain.includes("slot") || uncertain.includes("generated-name") || uncertain.includes("labelledby") || uncertain.includes("title");
     const uncertainContext = !context && uncertain.length > 0;
     const fact: LinkFact = { selector: selectorOf(link), name: named.name, context, uncertainName, uncertainContext, uncertain: [...new Set(uncertain)] };
     links.push(fact);
     if (!context) {
       const heading = headingBefore(link);
-      if (heading && addsContext(clean(heading.textContent), named.name)) {
-        underHeading.set(heading, [...(underHeading.get(heading) ?? []), fact]);
+      const text = heading ? flatText(heading) : null;
+      if (heading && text && (text.unread || addsContext(text.text, named.name))) {
+        const under = underHeading.get(heading);
+        if (under) under.facts.push(fact);
+        else underHeading.set(heading, { text: text.text, unread: !addsContext(text.text, named.name), facts: [fact] });
         const href = hrefOf(link);
         destinationOf.set(fact, href ? destination(href) : `element:${fact.selector}`);
       }
@@ -735,17 +799,19 @@ function collectLinkFacts({ pattern, flags, maxLinks, mechanisms }: { pattern: s
   if (links.length > 0) {
     const CONTROLS = "button, input[type='button'], input[type='submit'], input[type='checkbox'], input[type='radio'], select, summary, a[href], [role='button'], [role='switch'], [role='checkbox'], [role='radio'], [role='menuitemcheckbox'], [role='menuitemradio'], [role='link'], [role='tab']";
     const controlName = (el: Element): string => {
-      const labelledby = (el.getAttribute("aria-labelledby") ?? "").split(/\s+/).filter(Boolean).map((id) => clean(window.__kikori.byId(el, id)?.textContent)).join(" ");
+      const labelledby = (el.getAttribute("aria-labelledby") ?? "").split(/\s+/).filter(Boolean).map((id) => {
+        const target = kikori.byId(el, id);
+        return target ? flatText(target).text : "";
+      }).join(" ");
       if (clean(labelledby)) return clean(labelledby);
       const label = clean(el.getAttribute("aria-label"));
       if (label) return label;
-      const labels = "labels" in el ? [...((el as HTMLInputElement).labels ?? [])].map((each) => clean(each.textContent)).join(" ") : "";
+      const labels = "labels" in el ? [...((el as HTMLInputElement).labels ?? [])].map((each) => flatText(each).text).join(" ") : "";
       if (clean(labels)) return clean(labels);
       const value = el instanceof HTMLInputElement && (el.type === "button" || el.type === "submit") ? clean(el.value) : "";
-      return value || clean(el.textContent) || clean(el.getAttribute("title"));
+      return value || flatText(el).text || clean(el.getAttribute("title"));
     };
-    for (const control of document.querySelectorAll(CONTROLS)) {
-      if (control.closest("template")) continue;
+    for (const control of kikori.queryAll(CONTROLS)) {
       const name = controlName(control);
       if (!name || generic.test(name) || !mechanismNames.some((each) => each.test(name))) continue;
       mechanism = { selector: selectorOf(control), name: name.slice(0, 80) };
@@ -756,9 +822,18 @@ function collectLinkFacts({ pattern, flags, maxLinks, mechanisms }: { pattern: s
   // ただし、どれも行き先が同じなら、見出しで目的が分かるかもしれないので、それぞれ要確認にする。
   // 同じ文書の中でフラグメントだけが違うリンクは、行き先の場所が違うので、同じ行き先には数えない。
   // 別の文書へのリンクは、フラグメントを除いて比べる (destination)。
-  for (const [heading, facts] of underHeading) {
+  for (const { text, unread, facts } of underHeading.values()) {
     const destinations = new Set(facts.map((fact) => destinationOf.get(fact)));
-    if (destinations.size === 1) for (const fact of facts) fact.heading = clean(heading.textContent).slice(0, 80);
+    if (destinations.size !== 1) continue;
+    for (const fact of facts) {
+      if (!unread) {
+        fact.heading = text.slice(0, 80);
+        continue;
+      }
+      // 見出しの文字が閉じた shadow root の中にあって読めない。目的を補うかを決められない。
+      fact.uncertainContext = true;
+      fact.uncertain.push("closed-shadow-heading");
+    }
   }
   return { applicable, examined: Math.min(candidates.length, maxLinks), links, truncated, ...(mechanism ? { mechanism } : {}) };
 }

@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Focusable hosts with a click handler</title>
+<script>
+const component = (name, html, options) => customElements.define(name, class extends HTMLElement {
+  connectedCallback() {
+    if (this.dataset.ready) return;
+    this.dataset.ready = "yes";
+    this.attachShadow(options).innerHTML = html;
+    this.addEventListener("click", () => { document.getElementById("log").textContent = "Pressed"; });
+  }
+});
+component("x-delegates", "<button type='button'>Save</button>", { mode: "open", delegatesFocus: true });
+component("x-wraps", "<button type='button'>Save</button>", { mode: "open" });
+component("x-closed-button", "<button type='button'>Save</button>", { mode: "closed" });
+component("x-plain", "<span>Save</span>", { mode: "open" });
+component("x-delegates-plain", "<span>Save</span>", { mode: "open", delegatesFocus: true });
+component("x-closed-plain", "<span>Save</span>", { mode: "closed" });
+</script>
+</head>
+<body>
+<main>
+<h1>Hosts</h1>
+<!-- The browser passes the focus to the button inside, so the host never has it. -->
+<p><x-delegates id="delegates" tabindex="0"></x-delegates></p>
+<!-- The host takes the focus itself, and a real button is inside. -->
+<p><x-wraps id="wraps" tabindex="0"></x-wraps></p>
+<p><x-closed-button id="closed-button" tabindex="0"></x-closed-button></p>
+<!-- Bad: there is no control inside, so the host is the control, and it has no role. -->
+<p><x-plain id="bad-plain" tabindex="0"></x-plain></p>
+<p><x-delegates-plain id="bad-delegates" tabindex="0"></x-delegates-plain></p>
+<p><x-closed-plain id="bad-closed" tabindex="0"></x-closed-plain></p>
+<p id="log" role="status"></p>
+</main>
+</body>
+</html>

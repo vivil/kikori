@@ -1,5 +1,6 @@
 import type { Page } from "playwright";
 import { tr } from "../../i18n.js";
+import { rereadWithClosedRoots } from "../closedRoots.js";
 import { judgeLanguage, probeLanguage } from "../language.js";
 import { judgeMedia, probeMedia, type MediaInfo } from "../media.js";
 import { holdNavigations, withPage } from "../page.js";
@@ -384,7 +385,13 @@ export async function checkPresentation(options: PresentationOptions): Promise<C
     // この書き換えは kikori のものなので、要素の切り替わりには記録しない。
     await pauseSwitches(page, true);
     await page.evaluate(renderSkippedContent).catch(() => undefined);
-    const report = await page.evaluate(collectStatic, MIN_TARGET).finally(async () => {
+    const collect = (): Promise<StaticReport> => page.evaluate(collectStatic, MIN_TARGET);
+    // 大きさの足りないターゲットを不適合にするときだけ、同じ行に読めない文字 (閉じた shadow root の中の文字) がないかを調べる。
+    const readStatic = async (): Promise<StaticReport> => {
+      const first = await collect();
+      return [...first.smallTargets, ...first.crowdedTargets].some((target) => !target.doubt) ? rereadWithClosedRoots(page, first, collect) : first;
+    };
+    const report = await readStatic().finally(async () => {
       await page.evaluate(restoreSkippedContent).catch(() => undefined);
       await pauseSwitches(page, false);
     });
@@ -950,6 +957,9 @@ export function restoreSkippedContent(): void {
   delete holder.__kikoriRendered;
 }
 
+/** 同じ行に並ぶ文章の文字の有無。"unread" は、読めない文字 (閉じた shadow root の中の文字) だけがあり、文章かどうかを決められないこと。 */
+type LooseText = "text" | "unread" | false;
+
 /** ブラウザ側で実行する。外側の変数は参照できない。 */
 function collectStatic(minTarget: number): StaticReport {
   const kikori = window.__kikori;
@@ -960,44 +970,49 @@ function collectStatic(minTarget: number): StaticReport {
   const flowsInLine = (node: Element): boolean => ["inline", "contents"].includes(getComputedStyle(node).display);
   /** 行を作る、最も近い祖先。inline の祖先 (em、span など) は通り抜ける。 */
   const lineBox = (node: Element): Element | null => {
-    let cur = node.parentElement;
-    while (cur && flowsInLine(cur)) cur = cur.parentElement;
+    let cur = kikori.flatParent(node);
+    while (cur && flowsInLine(cur)) cur = kikori.flatParent(cur);
     return cur;
   };
   /**
    * 文章の中に置かれているか (Inline の例外)。行を作る祖先の中に、この要素の外の文字があり、その文字が同じ行の並びに入っているかで決める。
    * <p>文 <em><a>リンク</a></em> 文</p> のように、リンクを em などで包んでも、文章の中にある。
    * ほかの操作部品の中の文字は、文章に数えない。ボタンが並ぶだけの場所のリンクを、文章の中とみなさないため。
+   * 部品 (カスタム要素) が開いた shadow root に描く文字も、同じ行に並べば文章に数える。閉じた shadow root の文字は読めないので、"unread" にする。
    * この要素自身の文字も操作部品の中の文字なので、答えは行を作る祖先ごとに決まる。祖先ごとに 1 度だけ調べる。
    */
-  const looseText = new Map<Element, boolean>();
+  const looseText = new Map<Element, LooseText>();
   /** 行を作る祖先ごとに、見つけた文章の文字。行の高さを測るのに使う。 */
   const looseNodes = new Map<Element, Node>();
-  /** 行を作る祖先の中で、同じ行の並びに入る文章の文字を 1 つ探す。skip の要素の中の文字は数えない。 */
-  const looseTextIn = (box: Element, skip: readonly Element[]): Node | null => {
-    const walker = document.createTreeWalker(box, NodeFilter.SHOW_TEXT);
-    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-      if ((node.textContent ?? "").trim() === "") continue;
-      const parent = node.parentElement;
-      if (!parent) continue;
-      const owner = parent.closest(INTERACTIVE);
-      if (owner && owner !== box && box.contains(owner)) continue;
-      // 入れ子のブロック (別の段落など) の中の文字は、同じ行の並びに入らない。
-      if ((flowsInLine(parent) ? lineBox(parent) : parent) !== box) continue;
-      if (skip.some((each) => each.contains(parent))) continue;
-      return node;
-    }
-    return null;
+  /** 行を作る祖先の中で、同じ行の並びに入る文章の文字を 1 つ探す。skip の要素の中の文字は数えない。読めない文字しかなければ "unread" を返す。 */
+  const looseTextIn = (box: Element, skip: readonly Element[]): Text | "unread" | null => {
+    if (skip.some((each) => kikori.flatContains(each, box))) return null;
+    const closed = window.__kikoriClosedRoots?.text;
+    let unread = closed?.has(box) === true;
+    const visit = (parent: Element): Text | null => {
+      for (const node of kikori.flatChildren(parent)) {
+        if (node instanceof Text && node.data.trim() !== "") return node;
+        // 操作部品の中の文字と、入れ子のブロック (別の段落など) の中の文字は、同じ行の並びの文章に入らない。
+        if (!(node instanceof Element) || node.matches(INTERACTIVE) || skip.includes(node) || !flowsInLine(node)) continue;
+        if (closed?.has(node)) unread = true;
+        const found = visit(node);
+        if (found) return found;
+      }
+      return null;
+    };
+    return visit(box) ?? (unread ? "unread" : null);
   };
-  const inSentence = (el: Element): boolean => {
+  const inSentence = (el: Element): LooseText => {
     const box = lineBox(el);
     if (!box) return false;
-    const known = looseText.get(box);
-    if (known !== undefined) return known;
-    const node = looseTextIn(box, []);
-    if (node) looseNodes.set(box, node);
-    looseText.set(box, node !== null);
-    return node !== null;
+    let known = looseText.get(box);
+    if (known === undefined) {
+      const found = looseTextIn(box, []);
+      if (found instanceof Text) looseNodes.set(box, found);
+      known = found instanceof Text ? "text" : found === "unread" && "unread";
+      looseText.set(box, known);
+    }
+    return known;
   };
 
   // --- 2.5.5 と 2.5.8 の例外 (User Agent Control、Equivalent) ---
@@ -1107,7 +1122,7 @@ function collectStatic(minTarget: number): StaticReport {
     }
     return true;
   };
-  const textOf = (node: Element): string => (node.textContent ?? "").replace(/\s+/g, " ").trim();
+  const textOf = (node: Element): string => kikori.flatText(node).text;
   /** 部品のおおよその名前。同じ機能の候補を探すためのもので、アクセシブルネームの計算のすべてには従わない。 */
   const nameOf = (el: Element): string => {
     const by = el.getAttribute("aria-labelledby");
@@ -1131,7 +1146,8 @@ function collectStatic(minTarget: number): StaticReport {
     }
     const own = textOf(el);
     if (own) return own;
-    const image = el.querySelector("img[alt]:not([alt='']), svg[aria-label]");
+    const IMAGE = "img[alt]:not([alt='']), svg[aria-label]";
+    const image = kikori.queryAll(IMAGE, el)[0] ?? (el.shadowRoot ? kikori.queryAll(IMAGE, el.shadowRoot)[0] : undefined);
     const alt = (image?.getAttribute("alt")?.trim() || image?.getAttribute("aria-label")?.trim() || "").trim();
     return alt || (el.getAttribute("title") ?? "").trim();
   };
@@ -1308,10 +1324,11 @@ function collectStatic(minTarget: number): StaticReport {
    */
   const INLINE_LEVEL = /^inline-(block|flex|grid)$/;
   const LINK = 'a[href], [role="link"]';
-  const inLine = (el: Element, rect: DOMRect): boolean => {
+  const inLine = (el: Element, rect: DOMRect): LooseText => {
     const display = getComputedStyle(el).display;
     if (display === "inline") return inSentence(el);
-    if (!INLINE_LEVEL.test(display) || !el.matches(LINK) || !inSentence(el)) return false;
+    const text = inSentence(el);
+    if (!INLINE_LEVEL.test(display) || !el.matches(LINK) || !text) return false;
     const box = lineBox(el);
     if (!box) return false;
     const style = getComputedStyle(box);
@@ -1319,15 +1336,15 @@ function collectStatic(minTarget: number): StaticReport {
     let lineHeight = parseFloat(style.lineHeight);
     if (style.lineHeight === "normal") {
       lineHeight = parseFloat(style.fontSize) * 1.2;
-      const text = looseNodes.get(box);
-      if (text) {
+      const node = looseNodes.get(box);
+      if (node) {
         const range = document.createRange();
-        range.selectNodeContents(text);
+        range.selectNodeContents(node);
         for (const part of range.getClientRects()) lineHeight = Math.max(lineHeight, vertical ? part.width : part.height);
       }
     }
     if (!lineHeight) return false;
-    return (vertical ? rect.width : rect.height) <= lineHeight + 1;
+    return (vertical ? rect.width : rect.height) <= lineHeight + 1 && text;
   };
 
   /**
@@ -1340,14 +1357,17 @@ function collectStatic(minTarget: number): StaticReport {
    */
   const inSentenceEnhanced = (el: Element): "exempt" | "unsure" | false => {
     const display = getComputedStyle(el).display;
-    if (display === "inline") return inSentence(el) ? "exempt" : false;
+    if (display === "inline") {
+      const text = inSentence(el);
+      return text === "text" ? "exempt" : text === "unread" && "unsure";
+    }
     if (!INLINE_LEVEL.test(display)) return false;
     const box = lineBox(el);
     if (!box) return false;
     const labels = Array.from((el as HTMLInputElement).labels ?? []);
-    const found = labels.length > 0 ? looseTextIn(box, labels) !== null : inSentence(el);
+    const found = labels.length > 0 ? looseTextIn(box, labels) : inSentence(el);
     if (!found) return false;
-    return el.matches(LINK) ? "exempt" : "unsure";
+    return el.matches(LINK) && found !== "unread" ? "exempt" : "unsure";
   };
 
   /**
@@ -1502,11 +1522,11 @@ function collectStatic(minTarget: number): StaticReport {
 
   /**
    * 画面上の操作部品。文書の順に並ぶ。rect は押せる範囲 (祖先に切り取られずに見えている部分)。
-   * whole は切り取る前の大きさ。inline は文章の中に置かれたもの (Inline の例外にあたる)。
+   * whole は切り取る前の大きさ。inline は文章の中に置かれたもの (Inline の例外にあたる)。unread は、同じ行に読めない文字があり、それを決められないもの。
    * hit は、疑似要素で広げた範囲。小さいターゲットだけを調べる。size は大きさを測る範囲で、広げた範囲を確かめられたときはそれ、ほかは rect。
    * 間隔を測る相手としては、これまでどおり rect を使う。
    */
-  const targets: { el: Element; rect: DOMRect; whole: DOMRect; inline: boolean; enhanced: "exempt" | "unsure" | false; hit: PseudoHit | null; size: DOMRect; inactive: boolean }[] = [];
+  const targets: { el: Element; rect: DOMRect; whole: DOMRect; inline: boolean; unread: boolean; enhanced: "exempt" | "unsure" | false; hit: PseudoHit | null; size: DOMRect; inactive: boolean }[] = [];
   for (const el of document.querySelectorAll(INTERACTIVE)) {
     // :disabled は、disabled 属性に加え、無効な fieldset の中の部品にも当たる (HTML)。pointer-events: none は、ポインターの対象にならない (CSS UI)。
     if (el.matches(":disabled") || el.closest("[inert], [aria-hidden='true']")) continue;
@@ -1537,10 +1557,11 @@ function collectStatic(minTarget: number): StaticReport {
     // inline は 2.5.8 の Inline の例外、enhanced は 2.5.5 の Inline の例外にあたるか。
     // aria-disabled はクリックを止めないこともある。不適合にはせず、間隔を測る隣にも数えない。
     const inactive = el.getAttribute("aria-disabled") === "true" || el.closest("[aria-disabled='true']") !== null;
-    targets.push({ el, rect, whole, inline: inLine(el, whole), enhanced: inSentenceEnhanced(el), hit, size: hit?.sure ? hit.rect : rect, inactive });
+    const line = inLine(el, whole);
+    targets.push({ el, rect, whole, inline: line === "text", unread: line === "unread", enhanced: inSentenceEnhanced(el), hit, size: hit?.sure ? hit.rect : rect, inactive });
   }
-  /** 間隔を確かめる対象。文章の中のリンクと、aria-disabled の部品は含めない。 */
-  const placed = targets.filter(({ inline, inactive }) => !inline && !inactive);
+  /** 間隔を確かめる対象。文章の中のリンクと、文章の中かもしれないリンク、aria-disabled の部品は含めない。 */
+  const placed = targets.filter(({ inline, unread, inactive }) => !inline && !unread && !inactive);
   const smallCandidates = targets.filter(({ enhanced, size }) => enhanced !== "exempt" && (size.width < minTarget || size.height < minTarget));
 
   // 2.5.8: 24 × 24px に届かないターゲットは、中心に置いた直径 24px の円が、ほかのターゲットにも、
@@ -1561,7 +1582,7 @@ function collectStatic(minTarget: number): StaticReport {
   // 折り返したリンクは、全体を囲む箱が行の間の広い範囲を含むので、行ごとの矩形 (getClientRects) で測る。
   // 文章の中のリンクを相手に数えるかは、解説の書き方からは決めきれないので、その相手だけで間隔が足りないものは要確認にする。
   const inlineFragments = targets
-    .filter(({ inline, inactive }) => inline && !inactive)
+    .filter(({ inline, unread, inactive }) => (inline || unread) && !inactive)
     .map(({ el }) => ({ el, rects: [...el.getClientRects(), ...atomicBoxes(el)].filter((rect) => rect.width > 0 && rect.height > 0).flatMap((rect) => visiblePart(el, rect) ?? []) }));
   /** 文章の中のリンクとだけ間隔が足りないターゲットと、そのリンク */
   const inlineNeighbours = new Map<Element, Element>();
@@ -1652,10 +1673,10 @@ function collectStatic(minTarget: number): StaticReport {
       const doubt = (inactive ? { doubt: "inactive" as const } : undefined) ?? exception(el, size, minTarget, false) ?? pseudo(hit, minTarget) ?? clipped(whole, minTarget) ?? (enhanced === "unsure" ? { doubt: "inline" as const } : undefined);
       smallTargets.push({ ...kikori.describe(el), width: Math.round(size.width), height: Math.round(size.height), ...doubt });
     }
-    for (const { el, size, whole, hit, inactive } of crowded) {
+    for (const { el, size, whole, hit, unread, inactive } of crowded) {
       const neighbour = inlineNeighbours.get(el);
       const doubt =
-        (inactive ? { doubt: "inactive" as const } : undefined) ?? exception(el, size, MIN, true) ?? pseudo(hit, MIN) ?? clipped(whole, MIN) ?? (neighbour ? { doubt: "inline-neighbour" as const, neighbour: kikori.selector(neighbour) } : undefined);
+        (inactive ? { doubt: "inactive" as const } : undefined) ?? exception(el, size, MIN, true) ?? pseudo(hit, MIN) ?? clipped(whole, MIN) ?? (unread ? { doubt: "inline" as const } : undefined) ?? (neighbour ? { doubt: "inline-neighbour" as const, neighbour: kikori.selector(neighbour) } : undefined);
       crowdedTargets.push({ ...kikori.describe(el), width: Math.round(size.width), height: Math.round(size.height), ...doubt });
     }
   } finally {

@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Headings drawn by components</title>
+<script>
+const component = (name, html, mode = "open") => customElements.define(name, class extends HTMLElement {
+  connectedCallback() {
+    if (this.dataset.ready) return;
+    this.dataset.ready = "yes";
+    this.attachShadow({ mode }).innerHTML = html(this.getAttribute("text") ?? "");
+  }
+});
+component("x-text", (text) => `<style>span { color: inherit; }</style><span>${text}</span>`);
+component("x-heading", () => `<h2><slot></slot></h2>`);
+component("x-closed", (text) => `<span>${text}</span>`, "closed");
+component("x-after", () => `<div><slot></slot></div><h2>Next chapter</h2>`);
+</script>
+</head>
+<body>
+<main>
+<!-- One link under a heading: the heading may give its purpose (H80), so it is a review item. -->
+<section><h2><x-text text="Annual report 2025"></x-text></h2><div><a id="in-shadow" href="/a1">here</a></div></section>
+<section><x-heading>Annual report 2025</x-heading><div><a id="slotted" href="/a2">here</a></div></section>
+<section><h2><x-closed text="Annual report 2025"></x-closed></h2><div><a id="closed" href="/a3">here</a></div></section>
+
+<!-- Bad: the heading cannot tell two destinations apart, has no text, is hidden, or comes after the link. -->
+<section><h2><x-text text="Annual report 2025"></x-text></h2><div><a id="bad-two-1" href="/b1">here</a></div><div><a id="bad-two-2" href="/b2">here</a></div></section>
+<section><h2><x-closed text="Annual report 2025"></x-closed></h2><div><a id="bad-closed-1" href="/b3">here</a></div><div><a id="bad-closed-2" href="/b4">here</a></div></section>
+<section><h2><x-text text=""></x-text></h2><div><a id="bad-empty" href="/b5">here</a></div></section>
+<section><div style="display: none"><x-heading>Annual report 2025</x-heading></div><div><a id="bad-hidden" href="/b6">here</a></div></section>
+<section><x-after><div><a id="bad-after" href="/b7">here</a></div></x-after></section>
+</main>
+</body>
+</html>

@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Small targets in sentences drawn by components</title>
+<style>
+section { margin: 60px 0; font: 16px/20px sans-serif; }
+x-sentence, x-sentence-closed, x-row { display: block; }
+.big { display: inline-block; padding: 14px 20px; }
+.x { width: 16px; height: 16px; padding: 0; border: 0; font-size: 10px; }
+</style>
+<script>
+const component = (name, html, mode = "open") => customElements.define(name, class extends HTMLElement {
+  connectedCallback() {
+    if (this.dataset.ready) return;
+    this.dataset.ready = "yes";
+    this.attachShadow({ mode }).innerHTML = html(this.getAttribute("text") ?? "");
+  }
+});
+component("x-text", (text) => `<style>span { color: inherit; }</style><span>${text}</span>`);
+component("x-block", (text) => `<div>${text}</div>`);
+component("x-button-text", (text) => `<button type="button">${text}</button>`);
+component("x-sentence", (text) => `<p>${text} <slot></slot></p>`);
+component("x-row", () => `<div><slot></slot></div>`);
+component("x-closed", (text) => `<span>${text}</span>`, "closed");
+component("x-closed-icon", () => `<svg aria-hidden="true" width="8" height="8"><rect width="8" height="8"></rect></svg>`, "closed");
+component("x-sentence-closed", (text) => `<p>${text} <slot></slot></p>`, "closed");
+</script>
+</head>
+<body>
+<main>
+<h1>Small targets</h1>
+<!-- Good: the links are in a sentence that an open shadow root draws. -->
+<section><p><x-text text="Read our terms of use, that is"></x-text> <a id="ok-text-1" href="/a1">A</a> <a id="ok-text-2" href="/a2">B</a></p></section>
+<section><x-sentence text="Read our terms of use, that is"><a id="ok-slot-1" href="/a3">A</a> <a id="ok-slot-2" href="/a4">B</a></x-sentence></section>
+<!-- Cannot be settled: a closed shadow root draws text in the line. -->
+<section><p><x-closed text="Read our terms of use, that is"></x-closed> <a id="closed-1" href="/b1">A</a> <a id="closed-2" href="/b2">B</a></p></section>
+<section><x-sentence-closed text="Read our terms of use, that is"><a id="closed-slot-1" href="/b3">A</a> <a id="closed-slot-2" href="/b4">B</a></x-sentence-closed></section>
+</main>
+</body>
+</html>

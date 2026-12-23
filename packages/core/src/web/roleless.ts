@@ -3,6 +3,7 @@ import { tr } from "../i18n.js";
 import { criterion } from "../criteria.js";
 import type { Finding } from "../types.js";
 import type { ElementInfo } from "./helpers.js";
+import { rereadWithClosedRoots } from "./closedRoots.js";
 import { collectListeners } from "./listeners.js";
 
 /** 操作の処理とみなすイベント */
@@ -29,14 +30,18 @@ export async function findRolelessControls(page: Page, roots?: string[]): Promis
   const listeners = await collectListeners(page, ACTIVATION_EVENTS).catch(() => null);
   const selectors = [...new Set((listeners?.listeners ?? []).map((l) => l.selector))];
   const clicks = [...new Set((listeners?.listeners ?? []).filter((l) => l.type === "click").map((l) => l.selector))];
-  const found = await page.evaluate(rolelessIn, { selectors, clicks, roots: roots ?? null });
+  const collect = (): Promise<Roleless[]> => page.evaluate(rolelessIn, { selectors, clicks, roots: roots ?? null });
+  let found = await collect();
+  // 処理を持つ部品があるときだけ、閉じた shadow root の中に標準の部品がないかを調べて、集め直す。
+  if (found.some(({ handledBy, keyOnly, inner }) => handledBy === null && !keyOnly && !inner)) found = await rereadWithClosedRoots(page, found, collect);
   // role 属性がなくても、要素そのものの役割 (td の gridcell、li の listitem など) や、ElementInternals で決めた役割がある。
   // 不適合にするのは、ブラウザが計算した役割がないときだけにする。
   const roles = await computedRoles(page, found.length);
-  const all = found.flatMap(({ info, handledBy, keyOnly }, index): Finding[] => {
+  const all = found.flatMap(({ info, handledBy, keyOnly, inner }, index): Finding[] => {
     const role = roles[index] ?? null;
     if (role !== null && WIDGET_ROLES.has(role)) return [];
     if (role === null ? !ROLELESS_TAGS.has(info.tag) : !NO_COMPUTED_ROLE.has(role)) return [implicitRole(info, role)];
+    if (inner && handledBy === null) return [wrapsControl(info)];
     return [plain(info, handledBy, keyOnly)];
   });
   const notes: string[] = [];
@@ -150,6 +155,26 @@ function implicitRole(info: ElementInfo, role: string | null): Finding {
   };
 }
 
+/** ブラウザ側で見つけた要素。inner は、shadow root の中に標準の部品があるか。 */
+type Roleless = { info: ElementInfo; handledBy: string | null; keyOnly: boolean; inner: boolean };
+
+/**
+ * 役割のないホストで、shadow root の中に標準の部品があるときの、要確認の指摘。
+ * ホストの処理が中の部品の操作を受けるだけなら、部品の役割は中の部品から伝わる。ホスト自身も操作の対象なら F59 にあたる。どちらかは機械では決められない。
+ */
+function wrapsControl(info: ElementInfo): Finding {
+  return {
+    sc: criterion("4.1.2"),
+    severity: "review",
+    selector: info.selector,
+    message: tr(
+      `tabindex でフォーカスできるようにし、クリックかキー操作の処理を付けた、役割 (role) のない要素です。shadow root の中に、ボタンやリンクなどの部品があります。この処理が中の部品の操作を受けるだけなら、tabindex は要りません。この要素そのものも操作できるなら、スクリーンリーダーはそれを部品として伝えられないので、合う role を付けてください (WCAG の失敗例 F59)。`,
+      `This element is made focusable with tabindex and has a click or key handler, but it has no role. Its shadow root holds a control such as a button or a link. If the handler only receives what users do with that control, the tabindex is not needed. If this element itself can also be operated, screen readers cannot tell users that it is a control, so add a role that fits (WCAG failure F59).`,
+    ),
+    details: { text: info.text, tag: info.tag, technique: "F59", doubt: "control-in-shadow-root" },
+  };
+}
+
 /** 計算後の役割もない要素の指摘。要素そのものに処理があれば不適合、キーの処理だけか、処理が外側にあれば要確認にする。 */
 function plain(info: ElementInfo, handledBy: string | null, keyOnly: boolean): Finding {
   return handledBy === null && keyOnly
@@ -187,7 +212,7 @@ function plain(info: ElementInfo, handledBy: string | null, keyOnly: boolean): F
 }
 
 /** ブラウザ側で実行する。外側の変数は参照できない。 */
-function rolelessIn({ selectors, clicks, roots }: { selectors: string[]; clicks: string[]; roots: string[] | null }): { info: ElementInfo; handledBy: string | null; keyOnly: boolean }[] {
+function rolelessIn({ selectors, clicks, roots }: { selectors: string[]; clicks: string[]; roots: string[] | null }): Roleless[] {
   const kikori = window.__kikori;
   const NATIVE = "a[href], button, input, select, textarea, summary, details, label, option, audio[controls], video[controls], [contenteditable]:not([contenteditable='false'])";
   const NO_ROLE = new Set(["", "generic", "presentation", "none"]);
@@ -242,13 +267,18 @@ function rolelessIn({ selectors, clicks, roots }: { selectors: string[]; clicks:
     const style = getComputedStyle(el);
     return (/(auto|scroll)/.test(style.overflowY) && el.scrollHeight > el.clientHeight + 1) || (/(auto|scroll)/.test(style.overflowX) && el.scrollWidth > el.clientWidth + 1);
   };
+  /** 開いた shadow root の中の、標準の部品 */
+  const innerControls = (el: Element): HTMLElement[] => (el.shadowRoot ? kikori.queryAll<HTMLElement>(NATIVE, el.shadowRoot) : []);
+  /** delegatesFocus のホストは、中にフォーカスできるものがあれば、自身ではフォーカスを受けず、中の部品へ渡す (HTML の「focusable area」)。 */
+  const passesFocus = (el: Element): boolean =>
+    el.shadowRoot?.delegatesFocus === true && innerControls(el).some((inner) => inner.tabIndex >= 0 && !inner.matches(":disabled") && kikori.isVisible(inner));
   const matched = Array.from(document.querySelectorAll("[tabindex]"))
     .filter((el) => {
       // tabindex は HTML の整数の読み方で読む (空の値や数でない値は無効で、フォーカスできない)。ブラウザが読んだ値 (tabIndex) を使う。
       // https://html.spec.whatwg.org/multipage/interaction.html#attr-tabindex
       if (!(el instanceof HTMLElement || el instanceof SVGElement) || el.tabIndex < 0) return false;
       if (!NO_ROLE.has((el.getAttribute("role") ?? "").trim().toLowerCase())) return false;
-      if (el.matches(NATIVE) || el.querySelector(NATIVE) !== null || scrolls(el)) return false;
+      if (el.matches(NATIVE) || el.querySelector(NATIVE) !== null || passesFocus(el) || scrolls(el)) return false;
       if (!kikori.isVisible(el) || el.closest("[inert], [aria-hidden='true']") !== null) return false;
       if (scopes && !scopes.some((scope) => scope.contains(el))) return false;
       return candidates.has(el) || handlerAbove(el) !== null;
@@ -257,6 +287,6 @@ function rolelessIn({ selectors, clicks, roots }: { selectors: string[]; clicks:
   (window as unknown as { __kikoriRoleless?: Element[] }).__kikoriRoleless = matched;
   return matched.map((el) => {
     const above = candidates.has(el) ? null : handlerAbove(el);
-    return { info: kikori.describe(el), handledBy: above ? kikori.selector(above) : null, keyOnly: above === null && !clickable.has(el) };
+    return { info: kikori.describe(el), handledBy: above ? kikori.selector(above) : null, keyOnly: above === null && !clickable.has(el), inner: innerControls(el).length > 0 || window.__kikoriClosedRoots?.controls.has(el) === true };
   });
 }

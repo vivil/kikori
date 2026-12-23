@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Link context drawn by components</title>
+<style>x-item, x-para, x-item-closed { display: block; }</style>
+<script>
+const component = (name, html, mode = "open") => customElements.define(name, class extends HTMLElement {
+  connectedCallback() {
+    if (this.dataset.ready) return;
+    this.dataset.ready = "yes";
+    this.attachShadow({ mode }).innerHTML = html(this.getAttribute("text") ?? "");
+  }
+});
+component("x-text", (text) => `<style>span { color: inherit; }</style><span>${text}</span>`);
+component("x-hidden", (text) => `<span style="display: none">${text}</span>`);
+component("x-block", (text) => `<div>${text}</div>`);
+component("x-before", (text) => `<style>span::before { content: "${text}"; }</style><span></span>`);
+component("x-para", (text) => `<p>${text} <slot></slot></p>`);
+component("x-item", (text) => `<ul><li><div>${text}</div><div><slot></slot></div></li></ul>`);
+component("x-frame", () => `<style>p { margin: 0; }</style><div><slot></slot></div>`);
+component("x-heading", () => `<h2><slot></slot></h2>`);
+component("x-closed", (text) => `<span>${text}</span>`, "closed");
+component("x-closed-icon", () => `<style>svg { fill: green; }</style><svg aria-hidden="true" width="8" height="8"><rect width="8" height="8"></rect></svg>`, "closed");
+component("x-item-closed", (text) => `<ul><li><div>${text}</div><div><slot></slot></div></li></ul>`, "closed");
+</script>
+</head>
+<body>
+<main>
+<h1>Reports</h1>
+
+<!-- Good: the context is in an open shadow root. -->
+<section><p><x-text text="Annual report 2025"></x-text> <a id="ok-sentence" href="/a1">here</a></p></section>
+<section><div><x-text text="Annual report 2025:"></x-text> <a id="ok-flow" href="/a2">here</a></div></section>
+<section><ul><li><div><x-text text="Annual report 2025"></x-text></div><div><a id="ok-item" href="/a3">here</a></div></li></ul></section>
+<section><table><tr><td><div><x-text text="Annual report 2025"></x-text></div><div><a id="ok-cell" href="/a4">here</a></div></td></tr></table></section>
+<section><x-para text="Read the annual report 2025"><span><a id="ok-slotted-para" href="/a5">here</a></span></x-para></section>
+<section><x-item text="Annual report 2025"><div><a id="ok-slotted-item" href="/a6">here</a></div></x-item></section>
+<section><table><tr><th><x-text text="Annual report 2025"></x-text></th><td><a id="ok-header" href="/a7">details</a></td></tr><tr><th>Details</th><td>-</td></tr></table></section>
+<section><table><tr><th>Report</th><th>Details</th></tr><tr><th><x-text text="Annual report 2025"></x-text></th><td><a id="ok-row-header" href="/a8">details</a></td></tr></table></section>
+<section><div><a id="ok-described" href="/a9" aria-describedby="about">here</a></div><div id="about"><x-text text="Annual report 2025"></x-text></div></section>
+
+<!-- Cannot be settled: the text is in a closed shadow root, or added by CSS. -->
+<section><p><x-closed text="Annual report 2025"></x-closed> <a id="unread-sentence" href="/b1">here</a></p></section>
+<section><x-item-closed text="Annual report 2025"><div><a id="unread-slotted-item" href="/b2">here</a></div></x-item-closed></section>
+<section><div><a id="unread-described" href="/b3" aria-describedby="about-closed">here</a></div><div id="about-closed"><x-closed text="Annual report 2025"></x-closed></div></section>
+<section><div><x-before text="Annual report 2025"></x-before> <a id="generated-sentence" href="/b4">here</a></div></section>
+
+<!-- Bad: components are there, but none of them gives context to the link. -->
+<section><div><x-block text="Annual report 2025"></x-block> <a id="bad-block" href="/c1">here</a></div></section>
+<section><p><x-hidden text="Annual report 2025"></x-hidden> <a id="bad-hidden" href="/c2">here</a></p></section>
+<section><p><x-closed-icon></x-closed-icon> <a id="bad-icon" href="/c3">here</a></p></section>
+<section><p><x-text text="here"></x-text> <a id="bad-same-text" href="/c4">here</a></p></section>
+<section><x-frame><div><a id="bad-frame" href="/c5">here</a></div></x-frame></section>
+<section><div><x-text text="Annual report 2025"></x-text></div><div><a id="bad-elsewhere" href="/c6">here</a></div></section>
+<section><div><a href="/c7b"><x-text text="Annual report 2025"></x-text></a> <a id="bad-other-link" href="/c7">here</a></div></section>
+<section><div><a id="bad-described" href="/c8" aria-describedby="about-empty">here</a></div><div id="about-empty"><x-text text=""></x-text></div></section>
+<section><div><x-closed text="Annual report 2025"></x-closed></div><p><a id="bad-closed-elsewhere" href="/c9">here</a></p></section>
+</main>
+</body>
+</html>

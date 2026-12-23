@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Small targets in sentences drawn by components</title>
+<style>
+section { margin: 60px 0; font: 16px/20px sans-serif; }
+x-sentence, x-sentence-closed, x-row { display: block; }
+.big { display: inline-block; padding: 14px 20px; }
+.x { width: 16px; height: 16px; padding: 0; border: 0; font-size: 10px; }
+</style>
+<script>
+const component = (name, html, mode = "open") => customElements.define(name, class extends HTMLElement {
+  connectedCallback() {
+    if (this.dataset.ready) return;
+    this.dataset.ready = "yes";
+    this.attachShadow({ mode }).innerHTML = html(this.getAttribute("text") ?? "");
+  }
+});
+component("x-text", (text) => `<style>span { color: inherit; }</style><span>${text}</span>`);
+component("x-block", (text) => `<div>${text}</div>`);
+component("x-button-text", (text) => `<button type="button">${text}</button>`);
+component("x-sentence", (text) => `<p>${text} <slot></slot></p>`);
+component("x-row", () => `<div><slot></slot></div>`);
+component("x-closed", (text) => `<span>${text}</span>`, "closed");
+component("x-closed-icon", () => `<svg aria-hidden="true" width="8" height="8"><rect width="8" height="8"></rect></svg>`, "closed");
+component("x-sentence-closed", (text) => `<p>${text} <slot></slot></p>`, "closed");
+</script>
+</head>
+<body>
+<main>
+<h1>Small targets</h1>
+<!-- Bad: no sentence around the links. -->
+<section><div><x-block text="Read our terms of use."></x-block><a id="bad-block-1" href="/c1">A</a> <a id="bad-block-2" href="/c2">B</a></div></section>
+<section><div><x-button-text text="Search"></x-button-text> <a id="bad-button-1" href="/c3">A</a> <a id="bad-button-2" href="/c4">B</a></div></section>
+<section><x-row><a id="bad-row-1" href="/c5">A</a> <a id="bad-row-2" href="/c6">B</a></x-row></section>
+<section><div><x-closed-icon></x-closed-icon> <a id="bad-icon-1" href="/c7">A</a> <a id="bad-icon-2" href="/c8">B</a></div></section>
+</main>
+</body>
+</html>
