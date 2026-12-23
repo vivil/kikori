@@ -1064,7 +1064,7 @@ function modalAround(loop: number[]): { dialog: string; closer: { selector: stri
     return (role === "dialog" || role === "alertdialog") && el.getAttribute("aria-modal") === "true";
   };
   const around = (el: Element): Element | null => {
-    for (let cur: Element | null = el; cur; cur = cur.parentElement) if (isModal(cur)) return cur;
+    for (let cur: Element | null = el; cur; cur = kikori.flatParent(cur)) if (isModal(cur)) return cur;
     return null;
   };
   const dialog = around(members[0]!);
@@ -1077,16 +1077,10 @@ function modalAround(loop: number[]): { dialog: string; closer: { selector: stri
   const CERTAIN = /^(close|dismiss)( (this |the )?(dialog|window|modal|menu|panel|pop-?up|message|notification|banner|overlay|drawer|sidebar))?$|^(cancel|キャンセル|取り消し|取り消す|やめる|x)$|(閉じる|とじる)$/i;
   // 閉じるとも、次へ進むとも、何かを取り消すとも取れる言葉。
   const AMBIGUOUS = /^(ok|okay|done|back|got it|no|no thanks|not now|later|cancel|close|dismiss)\b|^(完了|戻る|もどる|いいえ|あとで|了解|わかりました|キャンセル|取り消)|(キャンセル|キャンセルする|取り消す|取り消し|戻る|完了)$/i;
-  const nameOf = (el: Element): string => {
-    const labelledBy = (el.getAttribute("aria-labelledby") ?? "").split(/\s+/).map((id) => window.__kikori.byId(el, id)?.textContent ?? "").join(" ").trim();
-    // 空や空白だけの aria-label は、名前にならない (accname 1.2)。
-    const name = labelledBy || el.getAttribute("aria-label")?.trim() || el.textContent?.trim() || (el instanceof HTMLInputElement ? el.value : "") || el.getAttribute("title") || "";
-    return name.replace(/\s+/g, " ").trim();
-  };
   let ambiguous: { selector: string; name: string; certain: boolean } | null = null;
-  for (const el of dialog.querySelectorAll<HTMLElement>("button, [role='button'], a[href], input[type='button'], input[type='submit'], input[type='reset']")) {
+  for (const el of kikori.flatQuery<HTMLElement>(dialog, "button, [role='button'], a[href], input[type='button'], input[type='submit'], input[type='reset']")) {
     if (el.tabIndex < 0 || el.matches(":disabled") || !kikori.isVisible(el)) continue;
-    const name = nameOf(el);
+    const name = kikori.nameOf(el);
     const dialogForm = el instanceof HTMLButtonElement || el instanceof HTMLInputElement ? el.getAttribute("formmethod") === "dialog" || (el.form?.getAttribute("method") ?? "").toLowerCase() === "dialog" : false;
     // 記号だけの名前は「閉じる」の記号として読む。記号に文字が続く名前は、文字のほうで決める。
     const words = name.replace(SYMBOL, " ").replace(/\s+/g, " ").trim();
@@ -1444,18 +1438,10 @@ function recordFocusin(): void {
       if (target instanceof Element && inner instanceof Element && inner !== target) deep.set(target, inner);
       else if (target instanceof Element) deep.delete(target);
       if (target instanceof Element) {
-        // 参照先の文字を、いま読んでおく。textContent を読むだけで、配置の計算は起こさない。
+        // 参照先の文字を、いま読んでおく。wordsOf は文字のノードを読むだけで、配置の計算は起こさない。
         if (target.hasAttribute("aria-labelledby")) {
-          const root = target.getRootNode() as Document | ShadowRoot;
-          labels.set(
-            target,
-            (target.getAttribute("aria-labelledby") ?? "")
-              .split(/\s+/)
-              .map((id) => (id ? (root.getElementById?.(id)?.textContent ?? "") : ""))
-              .join(" ")
-              .replace(/\s+/g, " ")
-              .trim(),
-          );
+          const { referencedBy, squeeze, wordsOf } = window.__kikori;
+          labels.set(target, squeeze(referencedBy(target, "aria-labelledby").map((each) => wordsOf(each)).join(" ")));
         }
         // getBoundingClientRect は、ページが位置を測られたことに反応する作り (測られると動くスライドなど) で置き換えていることがある。
         // フォーカスを受けた瞬間に測ってページの動きを変えないよう、getClientRects の箱を合わせて求める。
@@ -1697,7 +1683,7 @@ function describeFocusJump(): FocusJump | null {
   const removed = !first.isConnected;
   const kikori = window.__kikori;
   const from = removed
-    ? { selector: first.id ? `#${CSS.escape(first.id)}` : first.tagName.toLowerCase(), tag: first.tagName.toLowerCase(), role: first.getAttribute("role"), text: (first.textContent ?? "").replace(/\s+/g, " ").trim().slice(0, 80) }
+    ? { selector: first.id ? `#${CSS.escape(first.id)}` : first.tagName.toLowerCase(), tag: first.tagName.toLowerCase(), role: first.getAttribute("role"), text: kikori.squeeze(kikori.wordsOf(first), 80) }
     : kikori.describe(first);
   const intoDialog = dialog !== null && !dialog.contains(first);
   let replacement: FocusJump["replacement"];
@@ -1705,19 +1691,11 @@ function describeFocusJump(): FocusJump | null {
     // フレームワークが描き直すと、フォーカスのある要素が同じ内容の複製に置き換わり、複製へフォーカスが当て直される。
     // 利用者から見れば、同じ部品にフォーカスが留まっているだけなので、状況の変化ではない。
     // 要素名、ロール、文字、主な属性、位置と大きさがそろうときは、描き直しとみなす。
-    const text = (el: Element): string => (el.textContent ?? "").replace(/\s+/g, " ").trim();
+    const text = (el: Element): string => kikori.squeeze(kikori.wordsOf(el));
     const ATTRIBUTES = ["role", "type", "name", "href", "aria-label", "value"];
     // aria-labelledby は、id の文字列ではなく、参照先の文字で比べる。React の useId のように、描き直すたびに id を作り直す作りがあるため。
     // 取り除かれた要素の参照先は、もう文書にないことが多いので、フォーカスを受けたときに読んだ文字を使う。
-    const referenced = (el: Element): string => {
-      const root = el.getRootNode() as Document | ShadowRoot;
-      return (el.getAttribute("aria-labelledby") ?? "")
-        .split(/\s+/)
-        .map((id) => (id ? (root.getElementById?.(id)?.textContent ?? "") : ""))
-        .join(" ")
-        .replace(/\s+/g, " ")
-        .trim();
-    };
+    const referenced = (el: Element): string => kikori.squeeze(kikori.referencedBy(el, "aria-labelledby").map((each) => kikori.wordsOf(each)).join(" "));
     // 読んだ文字がないとき (aria-labelledby を持たない要素など) は、これまでどおり属性の値で比べる。
     const labelBefore = window.__kikoriFocusLabels?.get(first);
     const sameLabel =
@@ -1854,7 +1832,7 @@ function describeRemovedFocus(): ElementInfo | null {
       selector: el.id ? `#${CSS.escape(el.id)}` : el.tagName.toLowerCase(),
       tag: el.tagName.toLowerCase(),
       role: el.getAttribute("role"),
-      text: (el.getAttribute("aria-label")?.trim() || el.textContent || "").replace(/\s+/g, " ").trim().slice(0, 80),
+      text: window.__kikori.squeeze(el.getAttribute("aria-label")?.trim() || window.__kikori.wordsOf(el), 80),
     };
   }
   return null;
@@ -2704,7 +2682,7 @@ function inspectFocus(): FocusState {
         }
       }
       for (const node of cur.childNodes) {
-        if (node.nodeType !== Node.TEXT_NODE || (node.textContent ?? "").trim() === "") continue;
+        if (!(node instanceof Text) || node.data.trim() === "") continue;
         range.selectNodeContents(node);
         for (const r of range.getClientRects()) {
           if (x < r.left || x > r.right || y < r.top || y > r.bottom) continue;

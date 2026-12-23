@@ -1132,13 +1132,14 @@ function findPointerGestures(selectors: string[]): { gestures: { selector: strin
     const touchAction = getComputedStyle(el).touchAction;
     if (!/^(none|pan-x|pan-y|pinch-zoom)$/.test(touchAction)) continue;
     // 近くの範囲は、要素を含むいちばん内側の区画。区画がなければ、親の親までにする。ページ全体のボタンを拾わないため。
-    const scope = el.parentElement?.closest("section, article, figure, aside, li, form, [role='region'], [role='group']") ?? el.parentElement?.parentElement ?? el.parentElement ?? el;
+    const parent = kikori.flatParent(el);
+    const scope = (parent && kikori.flatClosest(parent, "section, article, figure, aside, li, form, [role='region'], [role='group']")) ?? (parent && kikori.flatParent(parent)) ?? parent ?? el;
     const controls = [
       ...new Set(
-        [...scope.querySelectorAll("button, [role='button']")]
+        kikori
+          .flatQuery(scope, "button, [role='button']")
           .filter((b) => kikori.isVisible(b))
-          // 空や空白だけの aria-label は、名前にならない (accname 1.2)。そのときは中の文字を使う。
-          .map((b) => (b.getAttribute("aria-label")?.trim() || b.textContent || "").replace(/\s+/g, " ").trim())
+          .map((b) => kikori.nameOf(b))
           .filter((name) => name.length > 0),
       ),
     ].slice(0, 6);
@@ -1258,9 +1259,7 @@ async function probeHover(page: Page): Promise<{ findings: Finding[]; found: num
         }
         if (!trigger || candidates.length <= 1) return candidates[0] ?? null;
         const referenced = ["aria-describedby", "aria-controls", "aria-details", "aria-owns"]
-          .flatMap((name) => (trigger.getAttribute(name) ?? "").split(/\s+/))
-          .map((id) => (id ? document.getElementById(id) : null))
-          .filter((el): el is HTMLElement => el !== null);
+          .flatMap((name) => kikori.referencedBy(trigger, name));
         const pointed = candidates.find((el) => referenced.some((ref) => el.contains(ref) || ref.contains(el)));
         if (pointed) return pointed;
         const own = trigger.getBoundingClientRect();
@@ -1894,8 +1893,7 @@ async function draggingFindings(page: Page, targets: DragTarget[]): Promise<Find
             .slice(0, 6)
             .map(([control, relation]) => ({
               selector: kikori.selector(control),
-              // 空や空白だけの aria-label は、名前にならない (accname 1.2)。
-              text: clean(control.getAttribute("aria-label")?.trim() || ((control as HTMLElement).innerText ?? (control as HTMLInputElement).value)),
+              text: clean(kikori.nameOf(control)),
               relation,
             }));
         });
@@ -2027,7 +2025,7 @@ async function sceneOf(page: Page, mark: string): Promise<Scene> {
     const focusElsewhere = active && active !== document.body && active !== document.documentElement && active !== control && !(control?.contains(active) ?? false);
     return {
       title: document.title.trim(),
-      heading: (document.querySelector("h1")?.textContent ?? "").replace(/\s+/g, " ").trim(),
+      heading: window.__kikori.squeeze(window.__kikori.wordsOf(window.__kikori.queryAll("h1")[0])),
       controlPresent: control !== null,
       focus: focusElsewhere ? window.__kikori.describe(active) : null,
     };
@@ -2845,9 +2843,8 @@ function collectStatic(): StaticReport {
       if (el.matches(":disabled, [aria-disabled='true'], [inert] *") || el.readOnly) doubts.push("inactive");
       // select と日付の欄は、空でも選択肢や書式を表示する。
       if (el.value !== "" || (el.placeholder ?? "").trim() !== "" || el.matches("select, input[type='date']")) doubts.push("content");
-      const labelledBy = (el.getAttribute("aria-labelledby") ?? "").split(/\s+/).map((id) => (id ? document.getElementById(id) : null));
-      const labels = [...Array.from(el.labels ?? []), ...labelledBy].filter((label): label is HTMLElement => label !== null);
-      if (labels.some((label) => kikori.isVisible(label) && (label.textContent ?? "").trim() !== "")) doubts.push("label");
+      const labels = [...Array.from(el.labels ?? []), ...kikori.referencedBy(el, "aria-labelledby")];
+      if (labels.some((label) => kikori.isVisible(label) && kikori.wordsOf(label).trim() !== "")) doubts.push("label");
       // ほかの操作部品を含まない祖先は、この欄のための入れ物。その枠線や影は、欄の境界の役をしていることがある。
       const CONTROLS = "a[href], button, input:not([type='hidden']), select, textarea, summary, [role='button'], [tabindex]";
       for (let box = el.parentElement; box && box !== document.body && box.querySelectorAll(CONTROLS).length === 1; box = box.parentElement) {
@@ -2903,11 +2900,7 @@ function collectStatic(): StaticReport {
     const CODE_ALT = /コード|文字|数字|\b(code|characters?|letters?|digits?|verif\w*)\b/i;
 
     const clean = (value: string | null | undefined): string => (value ?? "").replace(/\s+/g, " ").trim();
-    const byIds = (ids: string | null): string =>
-      (ids ?? "")
-        .split(/\s+/)
-        .map((id) => (id ? clean(document.getElementById(id)?.textContent) : ""))
-        .join(" ");
+    const wordsBy = (el: Element, attribute: string): string => clean(kikori.referencedBy(el, attribute).map((each) => kikori.wordsOf(each)).join(" "));
     const match = (patterns: RegExp[], value: string): string => {
       for (const pattern of patterns) {
         const m = pattern.exec(value);
@@ -2924,7 +2917,7 @@ function collectStatic(): StaticReport {
     // form 要素などで囲まれていない入力欄は、どこまでが同じフォームか分からないので、文脈なしとする。
     // フォームの外の見出しとタイトルは、フォームが 1 つだけのページで見る。
     type Context = "field" | "wording" | "";
-    const pageWording = document.forms.length === 1 ? `${document.title} ${Array.from(document.querySelectorAll("h1")).map((el) => el.textContent).join(" ")}` : "";
+    const pageWording = document.forms.length === 1 ? `${document.title} ${kikori.queryAll("h1").map((el) => kikori.wordsOf(el)).join(" ")}` : "";
     const contextCache = new Map<Element, Context>();
     const authContext = (el: Element): Context => {
       const scope = el.closest("form, [role='form'], dialog, [role='dialog']");
@@ -2933,9 +2926,9 @@ function collectStatic(): StaticReport {
       if (cached !== undefined) return cached;
       const said = [
         scope.getAttribute("aria-label"),
-        byIds(scope.getAttribute("aria-labelledby")),
-        ...Array.from(scope.querySelectorAll("button, input[type='submit'], input[type='button'], legend, h1, h2, h3, h4, h5, h6, [role='heading']")).map(
-          (item) => `${item.textContent ?? ""} ${item.getAttribute("value") ?? ""} ${item.getAttribute("aria-label") ?? ""}`,
+        wordsBy(scope, "aria-labelledby"),
+        ...kikori.flatQuery(scope, "button, input[type='submit'], input[type='button'], legend, h1, h2, h3, h4, h5, h6, [role='heading']").map(
+          (item) => `${kikori.wordsOf(item)} ${item.getAttribute("value") ?? ""} ${item.getAttribute("aria-label") ?? ""}`,
         ),
         scope instanceof HTMLFormElement ? pageWording : "",
       ].join(" ");
@@ -2953,26 +2946,27 @@ function collectStatic(): StaticReport {
       for (let cur = field.parentElement, depth = 0; cur && depth < 3; cur = cur.parentElement, depth++) {
         if (["FORM", "BODY", "MAIN", "FIELDSET", "SECTION", "ARTICLE", "TABLE", "TBODY"].includes(cur.tagName)) break;
         if (fieldsIn(cur).length !== 1 || cur.querySelector("textarea") !== null) break;
-        if (clean((cur as HTMLElement).innerText).length > 300) break;
+        if (clean(kikori.shownWords(cur)).length > 300) break;
         row = cur;
       }
       return row;
     };
     const altsIn = (root: Element): string =>
-      Array.from(root.querySelectorAll("img[alt], [role='img'][aria-label], iframe[title]"))
+      kikori
+        .flatQuery(root, "img[alt], [role='img'][aria-label], iframe[title]")
         // 空や空白だけの aria-label は、名前にならないので、title へ進む (accname 1.2)。
         .map((img) => img.getAttribute("alt") ?? (img.getAttribute("aria-label")?.trim() || img.getAttribute("title")) ?? "")
         .join(" ");
     // 入力欄の説明にあたる文言。ラベルが行に含まれるときのように、同じ文言が重なるものは 1 つにまとめる。
     const wordingOf = (field: Field, row: Element | null): string => {
       const parts = [
-        ...Array.from(field.labels ?? []).map((label) => `${label.innerText} ${altsIn(label)}`),
+        ...Array.from(field.labels ?? []).map((label) => `${kikori.shownWords(label)} ${altsIn(label)}`),
         field.getAttribute("aria-label"),
-        byIds(field.getAttribute("aria-labelledby")),
-        byIds(field.getAttribute("aria-describedby")),
+        wordsBy(field, "aria-labelledby"),
+        wordsBy(field, "aria-describedby"),
         field.getAttribute("placeholder"),
         field.getAttribute("title"),
-        row ? `${(row as HTMLElement).innerText} ${altsIn(row)}` : "",
+        row ? `${kikori.shownWords(row)} ${altsIn(row)}` : "",
       ]
         .map(clean)
         .filter((part) => part !== "");
@@ -2984,7 +2978,7 @@ function collectStatic(): StaticReport {
       Array.from(root.querySelectorAll("img, canvas")).find((img) => {
         const box = img.getBoundingClientRect();
         if (box.width < 48 || box.height < 16 || !kikori.isVisible(img) || img.closest("a, button") !== null) return false;
-        const alt = clean(img.getAttribute("alt") ?? (img.getAttribute("aria-label")?.trim() || (img instanceof HTMLCanvasElement ? img.textContent : "")));
+        const alt = clean(img.getAttribute("alt") ?? (img.getAttribute("aria-label")?.trim() || (img instanceof HTMLCanvasElement ? kikori.wordsOf(img) : "")));
         return alt === "" || CODE_ALT.test(alt);
       }) ?? null;
     // autocomplete で目的が示された入力欄。section-* などの修飾は除いて見る。
@@ -3019,7 +3013,7 @@ function collectStatic(): StaticReport {
     for (const group of document.querySelectorAll("fieldset")) {
       if (found.length >= LIMIT) break;
       if (isCovered(group) || fieldsIn(group).length === 0) continue;
-      const legend = clean(group.querySelector(":scope > legend")?.textContent);
+      const legend = clean(kikori.wordsOf(group.querySelector(":scope > legend")));
       const matched = partialIn(legend, authContext(group));
       if (matched !== "") add(group, "partial-secret", matched);
     }
@@ -3104,33 +3098,26 @@ function collectStatic(): StaticReport {
     passwordFields: [...document.querySelectorAll<HTMLInputElement>("input[type='password']"), ...inShadowRoots.filter((el): el is HTMLInputElement => el instanceof HTMLInputElement && el.type === "password")]
       .filter((el) => !el.disabled)
       // 貼り付けを取り消す処理があるかは、ページの処理を動かすので、ここでは調べない (probePaste)。
-      .map((el) => ({ ...kikori.describe(el), text: (el.labels?.[0]?.innerText ?? el.getAttribute("aria-label") ?? "").trim().slice(0, 80), autocompleteOff: el.getAttribute("autocomplete") === "off", pasteBlocked: false })),
+      .map((el) => ({ ...kikori.describe(el), text: kikori.squeeze(el.labels?.[0] ? kikori.shownWords(el.labels[0]) : el.getAttribute("aria-label"), 80), autocompleteOff: el.getAttribute("autocomplete") === "off", pasteBlocked: false })),
     cognitiveTests: collectCognitiveTests(),
     formControls: document.querySelectorAll(FORM_CONTROLS).length,
     customControls: document.querySelectorAll(CUSTOM_CONTROLS).length,
     shadowControls: inShadowRoots.length,
     frames: document.querySelectorAll("iframe, frame").length + shadowRoots.reduce((sum, root) => sum + root.querySelectorAll("iframe, frame").length, 0),
-    newWindowLinks: Array.from(document.querySelectorAll<HTMLAnchorElement | HTMLAreaElement>("a[href][target], area[href][target]"))
+    newWindowLinks: kikori
+      .queryAll<HTMLAnchorElement | HTMLAreaElement>("a[href][target], area[href][target]")
       .filter((el) => {
         // _self、_parent、_top と、同じ名前のフレームは、新しいウィンドウを開かない。名前つきのウィンドウは、最初の 1 回は新しく開く。
         const target = el.target.trim().toLowerCase();
-        return target !== "" && target !== "_self" && target !== "_parent" && target !== "_top" && !document.querySelector(`iframe[name="${CSS.escape(el.target)}"], frame[name="${CSS.escape(el.target)}"]`);
+        return target !== "" && target !== "_self" && target !== "_parent" && target !== "_top" && kikori.queryAll(`iframe[name="${CSS.escape(el.target)}"], frame[name="${CSS.escape(el.target)}"]`).length === 0;
       })
       .filter((el) => kikori.isVisible(el))
       // 上限を 1 個超えて集め、超えたかどうかを補足に書く。
       .slice(0, 51)
       .map((el) => {
         // 名前と説明に使われうる文字を、まとめて見る。アイコンの代替テキストも含める。
-        const described = (el.getAttribute("aria-describedby") ?? "")
-          .split(/\s+/)
-          .map((id) => (id ? (document.getElementById(id)?.textContent ?? "") : ""))
-          .join(" ");
-        const labelled = (el.getAttribute("aria-labelledby") ?? "")
-          .split(/\s+/)
-          .map((id) => (id ? (document.getElementById(id)?.textContent ?? "") : ""))
-          .join(" ");
-        const alts = Array.from(el.querySelectorAll("img[alt], [role='img'][aria-label], svg title")).map((img) => img.getAttribute("alt") ?? (img.getAttribute("aria-label")?.trim() || img.textContent || ""));
-        const said = [el.textContent ?? "", el.getAttribute("aria-label") ?? "", el.getAttribute("title") ?? "", described, labelled, ...alts].join(" ");
+        const alts = kikori.flatQuery(el, "img[alt], [role='img'][aria-label], svg title").map((img) => img.getAttribute("alt") ?? (img.getAttribute("aria-label")?.trim() || kikori.wordsOf(img)));
+        const said = [kikori.wordsOf(el), el.getAttribute("aria-label") ?? "", el.getAttribute("title") ?? "", ...["aria-describedby", "aria-labelledby"].flatMap((name) => kikori.referencedBy(el, name).map((each) => kikori.wordsOf(each))), ...alts].join(" ");
         const warned = /\b(new|separate)\s+(browser\s+)?(window|tab)\b|\bopens?\s+in\s+a\s+new\b|新(しい|規)\s*(ウィンドウ|ウインドウ|タブ|窓)|別(の)?\s*(ウィンドウ|ウインドウ|タブ|窓)|別窓/i.test(said);
         return { ...kikori.describe(el), warned };
       }),

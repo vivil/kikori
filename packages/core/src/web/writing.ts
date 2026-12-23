@@ -137,19 +137,7 @@ function collectWriting(): WritingReport {
   };
   // いちばん近いブロック。display が inline や ruby で始まる値でも contents でもない要素か、float した要素。
   // inline-block や ruby (ふりがな) の要素は、文の中に並ぶので、段落を分けない。日本語のページは、改行の位置を整えるために文の一部を inline-block にすることがある。
-  const owners = new Map<Element, Element>();
-  const nearestBlock = (el: Element): Element => {
-    const known = owners.get(el);
-    if (known) return known;
-    let cur = el;
-    while (cur !== document.body && cur.parentElement) {
-      const style = getComputedStyle(cur);
-      if (!(/^(inline|ruby)/.test(style.display) || style.display === "contents") || style.float !== "none") break;
-      cur = cur.parentElement;
-    }
-    owners.set(el, cur);
-    return cur;
-  };
+  const nearestBlock = kikori.blockFinder();
 
   // 2.4.10: 見えている文章を、見出しごとに HTML の順で区切る。
   interface Run {
@@ -211,21 +199,24 @@ function collectWriting(): WritingReport {
   /** 前後の文章を調べなかった候補 */
   const uncounted = new Set<string>();
   // 前後の文章は、同じブロックの中から、決まった長さだけ取る。ブロック全体を読むと、大きなブロックに候補が多いページで時間がかかる。
-  const beside = (block: Element, node: Node, forward: boolean): string => {
-    const near = document.createTreeWalker(block, NodeFilter.SHOW_TEXT);
-    near.currentNode = node;
+  const page = document.body ?? document.documentElement;
+  const texts = kikori.textNodes(page);
+  const place = new Map(texts.map((node, index) => [node, index] as const));
+  const beside = (block: Element, node: Text, forward: boolean): string => {
     let text = "";
-    for (let steps = 0; steps < 60 && text.length < CONTEXT; steps++) {
-      const next = forward ? near.nextNode() : near.previousNode();
-      if (!next) break;
+    const step = forward ? 1 : -1;
+    for (let at = place.get(node)! + step, steps = 0; steps < 60 && text.length < CONTEXT; at += step, steps++) {
+      const next = texts[at];
+      const owner = next && kikori.textOwner(next);
+      if (!owner || !kikori.flatContains(block, owner)) break;
       // スクリプトの中身と、複数行の入力欄に入っている値は、文章ではない。
-      if (SKIP_TEXT.includes(next.parentElement?.tagName ?? "")) continue;
-      text = forward ? text + (next.textContent ?? "") : (next.textContent ?? "") + text;
+      if (SKIP_TEXT.includes(owner.tagName)) continue;
+      text = forward ? text + next.data : next.data + text;
     }
     return text;
   };
-  const around = (block: Element, node: Node, start: number, end: number): { before: string; after: string } => {
-    const value = node.textContent ?? "";
+  const around = (block: Element, node: Text, start: number, end: number): { before: string; after: string } => {
+    const value = node.data;
     const head = value.slice(0, start);
     const tail = value.slice(end);
     return {
@@ -236,25 +227,25 @@ function collectWriting(): WritingReport {
   // 2.4.10: 見出しが上限を超えたあとの文章は、どの区切りにも入れない。最後の区切りに足すと、別の節の段落が 1 つの見出しの下に並んでしまう。
   let overflow = false;
 
-  const walker = document.createTreeWalker(document.body ?? document.documentElement, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT);
-  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-    if (node.nodeType === Node.ELEMENT_NODE) {
-      const el = node as Element;
+  for (const node of kikori.flatNodes(page)) {
+    if (node instanceof Element) {
+      const el = node;
       if (!el.matches(HEADING) || !shown(el)) continue;
       if (sections.length > MAX_SECTIONS) overflow = true;
       else {
         // 水準は、正の整数の aria-level、なければ h1 から h6 の数字、どちらもなければ 2 (WAI-ARIA 1.2 の heading)。
         const ariaLevel = el.getAttribute("aria-level") ?? "";
         const level = /^\s*[1-9]\d*\s*$/.test(ariaLevel) ? String(Number(ariaLevel)) : /^H[1-6]$/.test(el.tagName) ? el.tagName.slice(1) : "2";
-        sections.push({ heading: { level, text: clip((el as HTMLElement).innerText, 80), selector: kikori.selector(el) }, runs: [] });
+        sections.push({ heading: { level, text: clip(kikori.shownWords(el), 80), selector: kikori.selector(el) }, runs: [] });
       }
       continue;
     }
-    const parent = node.parentElement;
-    const value = node.textContent ?? "";
-    if (!parent || SKIP_TEXT.includes(parent.tagName) || parent.closest("rt, rp") || !value.trim() || !shown(parent)) continue;
+    if (!(node instanceof Text)) continue;
+    const parent = kikori.textOwner(node);
+    const value = node.data;
+    if (!parent || SKIP_TEXT.includes(parent.tagName) || kikori.flatClosest(parent, "rt, rp") || !value.trim() || !shown(parent)) continue;
 
-    if (!parent.closest(NOT_WORDS)) {
+    if (!kikori.flatClosest(parent, NOT_WORDS)) {
       const normalized = normalize(value);
       const shouting = shoutingSpans(normalized.text);
       for (const match of normalized.text.matchAll(ABBREVIATION)) {
@@ -276,9 +267,9 @@ function collectWriting(): WritingReport {
           found.set(text, entry);
         }
         entry.occurrences++;
-        entry.inProse ||= !parent.closest(HEADING) && !parent.closest(NOT_PROSE);
-        entry.abbrTitle ??= collapse(parent.closest("abbr[title], acronym[title]")?.getAttribute("title")) || null;
-        entry.linkedTo ??= parent.closest("a[href]")?.getAttribute("href") ?? null;
+        entry.inProse ||= !kikori.flatClosest(parent, HEADING) && !kikori.flatClosest(parent, NOT_PROSE);
+        entry.abbrTitle ??= collapse(kikori.flatClosest(parent, "abbr[title], acronym[title]")?.getAttribute("title")) || null;
+        entry.linkedTo ??= kikori.flatClosest(parent, "a[href]")?.getAttribute("href") ?? null;
         // 元の語句を括弧で添える書き方を探す。最初の 5 か所まで。
         if (!entry.nearParentheses && entry.occurrences <= 5) {
           const { before, after } = entry.occurrences === 1 ? entry.first : around(block, node, start, end);
@@ -290,7 +281,7 @@ function collectWriting(): WritingReport {
       }
     }
 
-    if (parent.closest(HEADING) || parent.closest(NOT_PROSE)) continue;
+    if (kikori.flatClosest(parent, HEADING) || kikori.flatClosest(parent, NOT_PROSE)) continue;
     const block = nearestBlock(parent);
     const section = overflow ? -1 : sections.length - 1;
     const last = runs[runs.length - 1];
@@ -330,7 +321,7 @@ function collectWriting(): WritingReport {
   const round = (value: number): number => Math.round(value * 10) / 10;
   const count = Math.max(1, sentences.length);
 
-  const dts = Array.from((document.body ?? document.documentElement).querySelectorAll<HTMLElement>("dl dt")).filter((dt) => shown(dt));
+  const dts = kikori.queryAll<HTMLElement>("dl dt", page).filter((dt) => shown(dt));
   const definitionOf = (dt: HTMLElement): string => {
     let next = dt.nextElementSibling;
     while (next && next.tagName === "DT") next = next.nextElementSibling;
@@ -338,17 +329,17 @@ function collectWriting(): WritingReport {
   };
   const wordIn = (text: string, word: string): boolean => normalize(text).text.split(/[^A-Za-z0-9.&]+/).includes(word);
 
-  const links = Array.from((document.body ?? document.documentElement).querySelectorAll<HTMLAnchorElement>("a[href]")).filter((a) => shown(a));
+  const links = kikori.queryAll<HTMLAnchorElement>("a[href]", page).filter((a) => shown(a));
   const named = (pattern: RegExp, max: number): NamedLink[] =>
     links
-      .map((a) => ({ name: clip(a.getAttribute("aria-label")?.trim() || a.innerText, 80), href: a.getAttribute("href") ?? "" }))
+      .map((a) => ({ name: kikori.callName(a, 80), href: a.getAttribute("href") ?? "" }))
       .filter((link) => pattern.test(link.name) || pattern.test(link.href))
       .slice(0, max);
   const GLOSSARY = /glossar|dictionar|definition|abbreviation|acronym|terminolog|用語|略語|辞書|辞典|語句の説明/i;
   const SUMMARY = /summar|easy[\s-]?read|plain[\s-]?(language|english)|simple version|in brief|overview|要約|概要|まとめ|やさしい|かんたん|あらまし/i;
 
-  const pictures = Array.from((document.body ?? document.documentElement).querySelectorAll<HTMLElement>("img, svg, canvas, [role='img']")).filter((el) => {
-    if (!shown(el) || el.parentElement?.closest("svg, [role='img']")) return false;
+  const pictures = kikori.queryAll<HTMLElement>("img, svg, canvas, [role='img']", page).filter((el) => {
+    if (!shown(el) || (el.parentElement && kikori.flatClosest(el.parentElement, "svg, [role='img']"))) return false;
     const rect = el.getBoundingClientRect();
     // 小さな絵はアイコンで、文章の内容を説明する図ではない。
     return rect.width >= 100 && rect.height >= 100;
@@ -373,7 +364,7 @@ function collectWriting(): WritingReport {
     abbreviations: [...found.values()].filter((entry) => entry.inProse).concat([...found.values()].filter((entry) => !entry.inProse)).slice(0, MAX_ABBREVIATIONS).map((entry) => {
       const before = collapse(entry.first.before);
       const after = collapse(entry.first.after);
-      const dt = dts.find((each) => wordIn(collapse(each.textContent), entry.text));
+      const dt = dts.find((each) => wordIn(collapse(kikori.wordsOf(each)), entry.text));
       return {
         text: entry.text,
         occurrences: entry.occurrences,
@@ -387,25 +378,26 @@ function collectWriting(): WritingReport {
     }),
     abbreviationsTotal: found.size + uncounted.size,
     definitions: {
-      inlineDefinitions: Array.from((document.body ?? document.documentElement).querySelectorAll<HTMLElement>("dfn"))
+      inlineDefinitions: kikori
+        .queryAll<HTMLElement>("dfn", page)
         .filter((el) => shown(el))
         .slice(0, 20)
-        .map((el) => ({ term: clip(el.getAttribute("title") ?? el.innerText, 60), context: clip(kikori.wordsOf(nearestBlock(el.parentElement ?? el)), 200) })),
+        .map((el) => ({ term: clip(el.getAttribute("title") ?? kikori.shownWords(el), 60), context: clip(kikori.wordsOf(nearestBlock(kikori.flatParent(el) ?? el)), 200) })),
       definitionLists: dts.slice(0, 30).map((dt) => ({ term: clip(kikori.wordsOf(dt), 60), definition: definitionOf(dt) })),
       // 文章の中から、同じページの定義へ張ったリンク。
       inPageLinks: links
-        .filter((a) => (a.getAttribute("href") ?? "").startsWith("#") && a.getAttribute("href") !== "#" && !a.closest(NOT_PROSE))
+        .filter((a) => (a.getAttribute("href") ?? "").startsWith("#") && a.getAttribute("href") !== "#" && !kikori.flatClosest(a, NOT_PROSE))
         .slice(0, 20)
         .map((a) => {
           const href = a.getAttribute("href")!;
           let target: Element | null = null;
           try {
-            target = document.getElementById(decodeURIComponent(href.slice(1)));
+            target = kikori.byId(document, decodeURIComponent(href.slice(1)));
           } catch {
             target = null;
           }
           const described = target?.tagName === "DT" ? `${collapse(kikori.wordsOf(target))}: ${definitionOf(target as HTMLElement)}` : kikori.wordsOf(target);
-          return { text: clip(a.innerText, 60), href, target: clip(described, 120) };
+          return { text: clip(kikori.shownWords(a), 60), href, target: clip(described, 120) };
         }),
       glossaryLinks: named(GLOSSARY, 10),
     },
@@ -415,10 +407,10 @@ function collectWriting(): WritingReport {
         selector: kikori.selector(el),
         tag: el.tagName.toLowerCase(),
         // 空や空白だけの aria-label は、名前にならない (accname 1.2)。
-        name: collapse(el.getAttribute("aria-label")?.trim() || (el.getAttribute("alt") ?? el.querySelector(":scope > title")?.textContent)) || null,
+        name: kikori.imageName(el) || null,
       })),
       illustrationsTotal: pictures.length,
-      mediaElements: Array.from((document.body ?? document.documentElement).querySelectorAll("video, audio")).filter((el) => shown(el)).length,
+      mediaElements: kikori.queryAll("video, audio", page).filter((el) => shown(el)).length,
     },
   };
 }

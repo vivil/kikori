@@ -790,15 +790,10 @@ function collectLinks(): { links: { href: string; name: string }[]; truncated: b
       return null;
     }
   };
-  // 名前は、aria-labelledby、aria-label、area の alt、中の文字と画像の alt、title の順に探す (accname 1.2 の主な手順)。アイコンだけのリンクも名前で見分ける。
+  // 名前は、危ない操作のリンクを開かないためにも使う。画面に描かれる文字と、アイコンの代替テキストを含む名前の、両方を見る。
   const nameOf = (el: Element): string => {
-    const labelledBy = (el.getAttribute("aria-labelledby") ?? "")
-      .split(/\s+/)
-      .map((id) => (id ? (document.getElementById(id)?.textContent ?? "") : ""))
-      .join(" ")
-      .trim();
-    const inner = [el.textContent ?? "", ...Array.from(el.querySelectorAll("img[alt], [aria-label]")).map((child) => child.getAttribute("alt") ?? child.getAttribute("aria-label") ?? "")].join(" ").trim();
-    return (labelledBy || el.getAttribute("aria-label")?.trim() || el.getAttribute("alt") || inner || el.getAttribute("title") || "").replace(/\s+/g, " ").trim().slice(0, 80);
+    const [called, named] = [window.__kikori.callName(el), window.__kikori.nameOf(el)];
+    return (called.toLowerCase().includes(named.toLowerCase()) ? called : `${called} ${named}`).slice(0, 80);
   };
   const push = (href: string | null, el: Element): void => {
     // 行き先のないリンクは数えない。上限の判定より先に返すので、ちょうど上限に達した直後の

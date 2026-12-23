@@ -402,19 +402,7 @@ function collectLanguage(): LanguageReport {
     return seen.get(el)!;
   };
   // いちばん近いブロック。display が inline でも contents でもない要素か、float した要素。
-  const owners = new Map<Element, Element>();
-  const nearestBlock = (el: Element): Element => {
-    const known = owners.get(el);
-    if (known) return known;
-    let cur = el;
-    while (cur !== document.body && cur.parentElement) {
-      const style = getComputedStyle(cur);
-      if (!["inline", "contents"].includes(style.display) || style.float !== "none") break;
-      cur = cur.parentElement;
-    }
-    owners.set(el, cur);
-    return cur;
-  };
+  const nearestBlock = kikori.blockFinder();
 
   /**
    * shadow root の中の要素は、外から指すセレクターが作れない。いちばん外側のホストを返し、そのセレクターで指す。
@@ -424,28 +412,8 @@ function collectLanguage(): LanguageReport {
     for (let rootNode = cur.getRootNode(); rootNode instanceof ShadowRoot; rootNode = cur.getRootNode()) cur = rootNode.host;
     return cur;
   };
-  /**
-   * 要素に効いている lang 属性を持つ要素。shadow root の中では、shadow root の外のホストから受け継ぐ (HTML の言語の決め方)。
-   * https://html.spec.whatwg.org/multipage/dom.html#language
-   */
-  const langOwner = (el: Element): Element | null => {
-    for (let cur: Element | null = el; cur; ) {
-      const owner = cur.closest("[lang]");
-      if (owner) return owner;
-      const rootNode = cur.getRootNode();
-      cur = rootNode instanceof ShadowRoot ? rootNode.host : null;
-    }
-    return null;
-  };
   /** SKIP に当たるか。shadow root の中では、ホストの外側の祖先もたどる */
-  const skipped = (el: Element): boolean => {
-    for (let cur: Element | null = el; cur; ) {
-      if (cur.closest(SKIP)) return true;
-      const rootNode = cur.getRootNode();
-      cur = rootNode instanceof ShadowRoot ? rootNode.host : null;
-    }
-    return false;
-  };
+  const skipped = (el: Element): boolean => kikori.flatClosest(el, SKIP) !== null;
 
   const runs: { block: Element; part: Element | null; texts: string[] }[] = [];
   // コードなどを挟んだ前後は、同じブロックでも別のまとまりにする。
@@ -453,43 +421,34 @@ function collectLanguage(): LanguageReport {
   if (!document.body) return { pageLang: root.getAttribute("lang"), segments: [] };
   // 閉じた shadow root を持ちうる部品。shadow root が見えない、定義済みのカスタム要素で、表示されているもの。
   let closedHosts = 0;
-  /** 文章のノードを、開いた shadow root の中もたどって集める。shadow root の中は、ホストの位置で読む。 */
-  const walk = (start: Node): void => {
-    const walker = document.createTreeWalker(start, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT);
-    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-      if (node instanceof Element) {
-        if (node.shadowRoot) {
-          broken = true;
-          walk(node.shadowRoot);
-          broken = true;
-        } else if (node.localName.includes("-") && customElements.get(node.localName) && shown(node)) {
-          closedHosts++;
-        }
-        continue;
-      }
-      const parent = node.parentElement;
-      const text = node.textContent ?? "";
-      if (!parent) continue;
-      if (text.trim() === "") {
-        // 空白だけのノードは、前の文章との区切りとして残す。隣り合うインライン要素の語がつながらないようにする。
-        if (!broken) runs[runs.length - 1]?.texts.push(" ");
-        continue;
-      }
-      if (skipped(parent)) {
-        broken = true;
-        continue;
-      }
-      if (!shown(parent)) continue;
-      const owner = langOwner(parent);
-      const part = owner && owner !== root ? owner : null;
-      const block = nearestBlock(parent);
-      const last = runs[runs.length - 1];
-      if (!broken && last && last.block === block && last.part === part) last.texts.push(text);
-      else runs.push({ block, part, texts: [text] });
-      broken = false;
+  // 文章のノードを、描かれる木の順に集める。部品が開いた shadow root に描く文字は、部品の位置で読む。
+  for (const node of kikori.flatNodes(document.body)) {
+    if (node instanceof Element) {
+      if (!node.shadowRoot && node.localName.includes("-") && customElements.get(node.localName) && shown(node)) closedHosts++;
+      continue;
     }
-  };
-  walk(document.body);
+    if (!(node instanceof Text)) continue;
+    const parent = kikori.textOwner(node);
+    const text = node.data;
+    if (!parent) continue;
+    if (text.trim() === "") {
+      // 空白だけのノードは、前の文章との区切りとして残す。隣り合うインライン要素の語がつながらないようにする。
+      if (!broken) runs[runs.length - 1]?.texts.push(" ");
+      continue;
+    }
+    if (skipped(parent)) {
+      broken = true;
+      continue;
+    }
+    if (!shown(parent)) continue;
+    const owner = kikori.langOwner(node);
+    const part = owner && owner !== root ? owner : null;
+    const block = nearestBlock(parent);
+    const last = runs[runs.length - 1];
+    if (!broken && last && last.block === block && last.part === part) last.texts.push(text);
+    else runs.push({ block, part, texts: [text] });
+    broken = false;
+  }
   return {
     pageLang: root.getAttribute("lang"),
     segments: runs.map((run) => ({

@@ -252,10 +252,10 @@ function watchSwitches(): void {
     const at = Date.now() - started;
     for (const record of records) {
       // 同じ値を書き直しただけの書き換えは、切り替わりに数えない。1 秒ごとに同じ数字を書き直す表示がある。
-      if (record.type === "characterData" && record.oldValue === record.target.nodeValue) continue;
+      if (record.type === "characterData" && record.oldValue === (record.target as CharacterData).data) continue;
       if (record.type === "attributes" && record.target instanceof Element && record.oldValue === record.target.getAttribute(record.attributeName ?? "")) continue;
       if (record.type === "childList") {
-        const text = (nodes: NodeList): string => [...nodes].map((n) => n.textContent ?? "").join("");
+        const text = (nodes: NodeList): string => [...nodes].map((n) => (n instanceof Element ? window.__kikori.wordsOf(n) : n instanceof Text ? n.data : "")).join("");
         if (text(record.addedNodes) === text(record.removedNodes)) continue;
       }
       const target = record.target instanceof Element ? record.target : record.target.parentElement;
@@ -328,15 +328,16 @@ async function findSwitching(page: Page, loadedAt: number, offset: number, repor
             if ([...seen].some((other) => other.contains(el) || el.contains(other))) continue;
             seen.add(el);
             const gaps = times.slice(1).map((t, i) => t - times[i]!);
-            const region = el.closest("section, [role='region'], [aria-roledescription], aside, figure") ?? el;
-            const controls = [...region.querySelectorAll("button, [role='button']")]
+            const region = kikori.flatClosest(el, "section, [role='region'], [aria-roledescription], aside, figure") ?? el;
+            const controls = kikori
+              .flatQuery(region, "button, [role='button']")
               .filter((b) => kikori.isVisible(b))
-              .map((b) => (b.getAttribute("aria-label")?.trim() || b.textContent || "").trim().replace(/\s+/g, " "))
+              .map((b) => kikori.nameOf(b))
               .filter((name) => name.length > 0)
               .slice(0, 6);
             groups.push({
               selector: kikori.describe(el).selector,
-              text: (el.textContent ?? "").trim().replace(/\s+/g, " ").slice(0, 80),
+              text: kikori.squeeze(kikori.wordsOf(el), 80),
               times: times.slice(0, 6).map((t) => Math.round(t)),
               intervalMs: Math.round(gaps.reduce((a, b) => a + b, 0) / gaps.length),
               controls,
@@ -1119,35 +1120,8 @@ function collectStatic(minTarget: number): StaticReport {
     }
     return true;
   };
-  const textOf = (node: Element): string => kikori.flatText(node).text;
-  /** 部品のおおよその名前。同じ機能の候補を探すためのもので、アクセシブルネームの計算のすべてには従わない。 */
-  const nameOf = (el: Element): string => {
-    const by = el.getAttribute("aria-labelledby");
-    if (by) {
-      const named = by
-        .split(/\s+/)
-        .map((id) => window.__kikori.byId(el, id))
-        .filter((node): node is HTMLElement => node !== null)
-        .map(textOf)
-        .join(" ")
-        .trim();
-      if (named) return named;
-    }
-    const label = el.getAttribute("aria-label")?.trim();
-    if (label) return label;
-    const labelled = (el as HTMLInputElement).labels?.[0];
-    if (labelled) return textOf(labelled);
-    if (el instanceof HTMLInputElement) {
-      if (["submit", "button", "reset"].includes(el.type)) return el.value.trim();
-      if (el.type === "image") return el.alt.trim();
-    }
-    const own = textOf(el);
-    if (own) return own;
-    const IMAGE = "img[alt]:not([alt='']), svg[aria-label]";
-    const image = kikori.queryAll(IMAGE, el)[0] ?? (el.shadowRoot ? kikori.queryAll(IMAGE, el.shadowRoot)[0] : undefined);
-    const alt = (image?.getAttribute("alt")?.trim() || image?.getAttribute("aria-label")?.trim() || "").trim();
-    return alt || (el.getAttribute("title") ?? "").trim();
-  };
+  /** 同じ機能の候補を探すための名前。支援技術に伝わる名前がなければ、画面に描かれる文字で比べる。 */
+  const nameOf = (el: Element): string => kikori.nameOf(el) || kikori.callName(el);
   /** ページ内のどこかへ行くリンクかどうかを決める href。"#" だけ、javascript: は、行き先を表さない。 */
   const destination = (el: Element): string | null => {
     if (!(el instanceof HTMLAnchorElement) && !(el instanceof SVGAElement)) return null;
@@ -1612,6 +1586,11 @@ function collectStatic(minTarget: number): StaticReport {
     }
     return key;
   };
+  let known: Element[] | undefined;
+  const shadowControls = (): Element[] =>
+    (known ??= kikori
+      .queryAll(INTERACTIVE)
+      .filter((el) => el.getRootNode() instanceof ShadowRoot && kikori.isVisible(el) && !clippedAway(el) && !el.matches(":disabled") && !kikori.flatClosest(el, "[inert], [aria-hidden='true'], [aria-disabled='true']") && getComputedStyle(el).pointerEvents !== "none"));
   const indexes = new Map<string, { byHref: Map<string, Element[]>; byName: Map<string, Element[]> }>();
   const indexFor = (need: number, spacing: boolean): { byHref: Map<string, Element[]>; byName: Map<string, Element[]> } => {
     const id = `${need}:${spacing}`;
@@ -1633,6 +1612,15 @@ function collectStatic(minTarget: number): StaticReport {
       const key = nameKey(el);
       if (key !== "") add(index.byName, key, el);
     }
+    // 開いた shadow root の中の大きい部品。中の部品そのものの大きさは、ここでは判定しないので、同じ機能の候補にだけ使う。
+    for (const el of shadowControls()) {
+      const { width, height } = el.getBoundingClientRect();
+      if (width < need || height < need) continue;
+      const href = destination(el);
+      if (href !== null) add(index.byHref, href, el);
+      const key = nameKey(el);
+      if (key !== "") add(index.byName, key, el);
+    }
     indexes.set(id, index);
     return index;
   };
@@ -1647,7 +1635,7 @@ function collectStatic(minTarget: number): StaticReport {
     const href = destination(el);
     const key = href === null ? nameKey(el) : "";
     const list = href !== null ? index.byHref.get(href) : key !== "" ? index.byName.get(key) : undefined;
-    const other = list?.find((candidate) => candidate !== el && !candidate.contains(el) && !el.contains(candidate));
+    const other = list?.find((candidate) => !kikori.flatContains(candidate, el) && !kikori.flatContains(el, candidate));
     return other ? { doubt: "equivalent", equivalent: kikori.selector(other) } : undefined;
   };
 
@@ -1701,10 +1689,10 @@ function collectStatic(minTarget: number): StaticReport {
    */
   const linesOf = (el: Element, lineHeight: number, vertical: boolean): number => {
     const positions: number[] = [];
-    const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
     const range = document.createRange();
-    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-      if ((node.textContent ?? "").trim() === "" || !node.parentElement || blockOf(node.parentElement) !== el) continue;
+    for (const node of kikori.textNodes(el)) {
+      const owner = kikori.textOwner(node);
+      if (node.data.trim() === "" || !owner || blockOf(owner) !== el) continue;
       range.selectNodeContents(node);
       for (const rect of range.getClientRects()) {
         if (rect.width > 0 && rect.height > 0) positions.push(vertical ? rect.left + rect.width / 2 : rect.top + rect.height / 2);
@@ -1721,9 +1709,9 @@ function collectStatic(minTarget: number): StaticReport {
   };
 
   const textBlocks: TextBlock[] = [];
-  for (const el of (document.body ?? document.documentElement).querySelectorAll("p, li, dd, blockquote")) {
+  for (const el of kikori.queryAll("p, li, dd, blockquote", document.body ?? document.documentElement)) {
     if (!kikori.isVisible(el)) continue;
-    const text = ((el as HTMLElement).innerText ?? "").replace(/\s+/g, " ").trim();
+    const text = kikori.squeeze(kikori.shownWords(el));
     if (text.length < 20) continue;
     // 1 文だけのものは、文章の塊ではない。
     const sentences = sentencesOf(text);
@@ -1819,7 +1807,7 @@ function collectStatic(minTarget: number): StaticReport {
   let hiddenPurposeFields = 0;
   for (const field of fields) {
     if (field.getAttribute("autocomplete")?.trim() || field.disabled) continue;
-    const label = field.labels?.[0]?.innerText ?? field.getAttribute("aria-label") ?? "";
+    const label = field.labels?.[0] ? kikori.shownWords(field.labels[0]) : (field.getAttribute("aria-label") ?? "");
     // 「Type name」のように、入力を促す言葉で始まる文は、その言葉を除いて見る。typeName (種類の名前) と取り違えないため。
     const shown = [field.getAttribute("placeholder") ?? "", label].map((text) => text.trim().replace(/^type\s+/i, ""));
     // 属性ごとに当てる。つなげて当てると、id="type" と placeholder="Name" が「type Name」に見え、名前の欄を見落とす。
@@ -1870,7 +1858,7 @@ function collectStatic(minTarget: number): StaticReport {
     if (!wanted || wanted === group) continue;
     // メールアドレスを利用者名に使うフォームは多い。type が email の欄の username は、目的と食い違わない。
     if (field.type === "email" && token === "username") continue;
-    const label = field.labels?.[0]?.innerText ?? field.getAttribute("aria-label") ?? "";
+    const label = field.labels?.[0] ? kikori.shownWords(field.labels[0]) : (field.getAttribute("aria-label") ?? "");
     mismatchedAutocomplete.push({ ...kikori.describe(field), text: label.trim().slice(0, 80), type: field.type, autocomplete: token });
   }
 
@@ -1915,7 +1903,7 @@ function collectStatic(minTarget: number): StaticReport {
     const TABLE = "table, [role='table'], [role='grid'], [role='treegrid']";
     /** 1px の箱に切り詰めて隠した文字 (sr-only など) か、画面の外へ出した文字か */
     const tuckedAway = (el: Element): boolean => {
-      for (let cur: Element | null = el, depth = 0; cur && depth < 4; cur = cur.parentElement, depth++) {
+      for (let cur: Element | null = el, depth = 0; cur && depth < 4; cur = kikori.flatParent(cur), depth++) {
         // display: contents の要素は箱を持たないので、大きさが 0 でも、文字を切り詰めていない。
         if (getComputedStyle(cur).display === "contents") continue;
         const rect = cur.getBoundingClientRect();
@@ -1923,11 +1911,10 @@ function collectStatic(minTarget: number): StaticReport {
       }
       return false;
     };
-    const shownText = (el: Element | null): boolean => el instanceof HTMLElement && kikori.isVisible(el) && !tuckedAway(el) && (el.innerText ?? "").trim() !== "";
+    const shownText = (el: Element | null): boolean => el instanceof HTMLElement && kikori.isVisible(el) && !tuckedAway(el) && kikori.shownWords(el).trim() !== "";
     const overlap = (a1: number, a2: number, b1: number, b2: number): number => Math.min(a2, b2) - Math.max(a1, b1);
-    const byIds = (value: string | null): (Element | null)[] => (value ?? "").split(/\s+/).map((id) => (id ? document.getElementById(id) : null));
     const fieldBoxes = inputFields.filter((el) => kikori.isVisible(el)).map((el) => ({ el, rect: el.getBoundingClientRect() }));
-    const holdsField = (el: Element): boolean => fieldBoxes.some((other) => el.contains(other.el));
+    const holdsField = (el: Element): boolean => fieldBoxes.some((other) => kikori.flatContains(el, other.el));
 
     // 同じ行で隣り合う欄のまとまり。分けて入力する電話番号のように、ひとつのラベルが並んだ欄の全部を示すことがある。
     const entries = hinted.map((field) => {
@@ -1956,11 +1943,12 @@ function collectStatic(minTarget: number): StaticReport {
     const near = (r: DOMRect): boolean => entries.some(({ box, left, right }) => r.left < right + NEAR_PX && r.right > left - NEAR_PX && r.top < box.bottom + NEAR_PX && r.bottom > box.top - NEAR_PX);
     const boxes: { rect: DOMRect; el: Element; kind: "text" | "button" | "icon"; heading: boolean }[] = [];
     const range = document.createRange();
-    const texts = document.createTreeWalker((document.body ?? (document.documentElement.localName === "html" ? document.documentElement : null)) as Node, NodeFilter.SHOW_TEXT);
+    // body のない SVG などの文書は、HTML を前提にするこの検査では扱えない。何も見つからなかったことにせず、null のまま読んで失敗させる (failedOnMissingElement)。
+    const page = (document.body ?? (document.documentElement.localName === "html" ? document.documentElement : null)) as HTMLElement;
     let cut = false;
-    for (let node = texts.nextNode(); node; node = texts.nextNode()) {
-      const parent = node.parentElement;
-      if (!parent || (node.textContent ?? "").trim() === "" || SKIP.includes(parent.tagName)) continue;
+    for (const node of kikori.textNodes(page)) {
+      const parent = kikori.textOwner(node);
+      if (!parent || node.data.trim() === "" || SKIP.includes(parent.tagName)) continue;
       range.selectNodeContents(node);
       const rect = range.getBoundingClientRect();
       if (rect.width === 0 || rect.height === 0 || !near(rect) || !kikori.isVisible(parent) || tuckedAway(parent)) continue;
@@ -1968,50 +1956,50 @@ function collectStatic(minTarget: number): StaticReport {
         cut = true;
         break;
       }
-      boxes.push({ rect, el: parent, kind: parent.closest(BUTTON) ? "button" : "text", heading: parent.closest(HEADING) !== null });
+      boxes.push({ rect, el: parent, kind: kikori.flatClosest(parent, BUTTON) ? "button" : "text", heading: kikori.flatClosest(parent, HEADING) !== null });
     }
     // 文字のないボタンも、隣にあれば手がかりになる。
-    for (const button of (document.body ?? document.documentElement).querySelectorAll(BUTTON)) {
+    for (const button of kikori.queryAll(BUTTON, page)) {
       const rect = button.getBoundingClientRect();
       if (near(rect) && kikori.isVisible(button)) boxes.push({ rect, el: button, kind: "button", heading: false });
     }
     // ボタンでないアイコンも、欄のすぐ隣にあれば、見える手がかりになる。虫眼鏡の付いた検索の欄がその例になる。
-    for (const icon of (document.body ?? document.documentElement).querySelectorAll<HTMLElement | SVGElement>("svg, img, [role='img'], i[class], span[class]")) {
+    for (const icon of kikori.queryAll<HTMLElement | SVGElement>("svg, img, [role='img'], i[class], span[class]", page)) {
       const rect = icon.getBoundingClientRect();
       if (rect.width === 0 || rect.height === 0 || rect.width > ICON_PX || rect.height > ICON_PX || !near(rect)) continue;
-      const graphic = icon.matches("svg, img, [role='img']") || (ICON_CLASS.test(icon.getAttribute("class") ?? "") && (icon.textContent ?? "").trim().length <= 1);
-      if (graphic && !icon.closest(BUTTON) && kikori.isVisible(icon)) boxes.push({ rect, el: icon, kind: "icon", heading: false });
+      const graphic = icon.matches("svg, img, [role='img']") || (ICON_CLASS.test(icon.getAttribute("class") ?? "") && kikori.wordsOf(icon).trim().length <= 1);
+      if (graphic && !kikori.flatClosest(icon, BUTTON) && kikori.isVisible(icon)) boxes.push({ rect, el: icon, kind: "icon", heading: false });
     }
 
     /** 表、定義リスト、グループの作りから分かる手がかりがあるか */
     const structuralCue = (field: Element, box: DOMRect, members: Set<Element>): boolean => {
-      const cell = field.closest(CELL);
-      const row = cell?.closest(ROW);
+      const cell = kikori.flatClosest(field, CELL);
+      const row = cell && kikori.flatClosest(cell, ROW);
       // セルの中の欄が、この欄とその並びだけのときに限る。レイアウト用の表では、ひとつのセルにフォームの全体が入り、行の文章はどの欄も示さない。
-      if (cell && row && fieldBoxes.every((other) => !cell.contains(other.el) || members.has(other.el))) {
-        const cells = Array.from(row.querySelectorAll(CELL)).filter((other) => other.closest(ROW) === row);
+      if (cell && row && fieldBoxes.every((other) => !kikori.flatContains(cell, other.el) || members.has(other.el))) {
+        const cells = kikori.flatQuery(row, CELL).filter((other) => kikori.flatClosest(other, ROW) === row);
         const index = cells.indexOf(cell);
         // 同じ行の見出しのセルと、欄より前にある文字だけのセル。セルの幅が広くても、同じ行の文章は欄を示す。
         if (cells.some((other, i) => other !== cell && (i < index || other.matches("th, [role='rowheader']")) && !holdsField(other) && shownText(other))) return true;
         // 同じ列の上にある見出しのセル。数量の欄が縦に並ぶ表では、列の見出しがすべての行の欄を示す。
-        const table = row.closest(TABLE);
+        const table = kikori.flatClosest(row, TABLE);
         const column = cell.getBoundingClientRect();
-        for (const head of table?.querySelectorAll("th, [role='columnheader']") ?? []) {
-          if (head.closest(TABLE) !== table || head.closest(ROW) === row || /^row/.test(head.getAttribute("scope") ?? "") || holdsField(head)) continue;
+        for (const head of table ? kikori.flatQuery(table, "th, [role='columnheader']") : []) {
+          if (kikori.flatClosest(head, TABLE) !== table || kikori.flatClosest(head, ROW) === row || /^row/.test(head.getAttribute("scope") ?? "") || holdsField(head)) continue;
           const h = head.getBoundingClientRect();
           if (h.bottom <= box.top + 2 && overlap(h.left, h.right, column.left, column.right) > 0 && shownText(head)) return true;
         }
       }
-      const dd = field.closest("dd");
+      const dd = kikori.flatClosest(field, "dd");
       for (let prev = dd?.previousElementSibling ?? null; prev; prev = prev.previousElementSibling) {
         if (prev.tagName !== "DT") continue;
         if (shownText(prev)) return true;
         break;
       }
-      const group = field.closest("fieldset, [role='group'], [role='radiogroup']");
+      const group = kikori.flatClosest(field, "fieldset, [role='group'], [role='radiogroup']");
       if (group) {
-        const names = [group.matches("fieldset") ? group.querySelector(":scope > legend") : null, ...byIds(group.getAttribute("aria-labelledby"))];
-        const inside = fieldBoxes.filter((other) => group.contains(other.el));
+        const names = [group.matches("fieldset") ? group.querySelector(":scope > legend") : null, ...kikori.referencedBy(group, "aria-labelledby")];
+        const inside = fieldBoxes.filter((other) => kikori.flatContains(group, other.el));
         if (names.some(shownText) && inside.every(({ rect: o }) => overlap(o.top, o.bottom, box.top, box.bottom) > 0)) return true;
       }
       return false;
@@ -2019,13 +2007,13 @@ function collectStatic(minTarget: number): StaticReport {
 
     for (const { field, box, left: runLeft, right: runRight, members } of cut ? [] : entries) {
       const input = field as HTMLInputElement;
-      const labels = [...Array.from(input.labels ?? []), ...byIds(field.getAttribute("aria-labelledby"))];
+      const labels = [...Array.from(input.labels ?? []), ...kikori.referencedBy(field, "aria-labelledby")];
       if (labels.some(shownText) || structuralCue(field, box, members)) continue;
-      const scope = (field.closest("form") ?? (document.body ?? (document.documentElement.localName === "html" ? document.documentElement : null))) as Element;
-      const alone = fieldBoxes.filter((other) => scope.contains(other.el)).length === 1;
+      const scope = kikori.flatClosest(field, "form") ?? page;
+      const alone = fieldBoxes.filter((other) => kikori.flatContains(scope, other.el)).length === 1;
       const others = fieldBoxes.filter((other) => !members.has(other.el));
       const cued = boxes.some((item) => {
-        if (field.contains(item.el)) return false;
+        if (kikori.flatContains(field, item.el)) return false;
         // 見出しは、フォームの欄がひとつだけのときに数える。
         if (item.heading && !alone) return false;
         const r = item.rect;
@@ -2078,7 +2066,7 @@ function collectStatic(minTarget: number): StaticReport {
       Array.from(form.querySelectorAll<HTMLElement>(FORM_SUBMIT)).some((el) => kikori.isVisible(el)),
   );
   const hasMediaElements = anyIn("video, audio");
-  const hasJapanese = Array.from(document.querySelectorAll<HTMLElement>("[lang]")).some((el) => /^ja\b/i.test(el.lang) && (el.innerText ?? "").trim() !== "");
+  const hasJapanese = kikori.queryAll<HTMLElement>("[lang]").some((el) => /^ja\b/i.test(el.lang) && kikori.shownWords(el).trim() !== "");
 
   return { smallTargets, crowdedTargets, textBlocks, autoplay, hasMedia, hasTopLevelMedia, hasFrame, hasFormControls, hasNativeFields, hasVisibleNativeFields, hasInputFields, hasSubmittableForms, hasMediaElements, hasScripts: pageHasScripts, hasJapanese, missingAutocomplete, hiddenPurposeFields, mismatchedAutocomplete, placeholderOnly, placeholderUnexamined };
 }

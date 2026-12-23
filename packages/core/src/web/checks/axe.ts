@@ -402,15 +402,8 @@ function collectFacts(): { openers: number; ownCommands: number; framesSharingNa
   // extra-reviews は、ページのすべてのフレーム (frame 要素と、shadow root の中のものを含む) を見る。ここでも同じ要素を数える。
   const frames = kikori.queryAll<HTMLIFrameElement | HTMLFrameElement>("iframe, frame");
   // extra-reviews が比べるのは、同じ名前を持つ iframe どうしだけ。名前の決め方は extraReviews.ts に合わせる。
-  const squeeze = (value: string | null | undefined): string => (value ?? "").replace(/\s+/g, " ").trim();
   const names = frames
-    .map((frame) => {
-      const labelledBy = (frame.getAttribute("aria-labelledby") ?? "")
-        .split(/\s+/)
-        .map((id) => (id ? (kikori.byId(frame, id)?.textContent ?? "") : ""))
-        .join(" ");
-      return (squeeze(labelledBy) || squeeze(frame.getAttribute("aria-label")) || squeeze(frame.getAttribute("title"))).toLowerCase();
-    })
+    .map((frame) => (kikori.ariaName(frame) || kikori.squeeze(frame.getAttribute("title"))).toLowerCase())
     .filter((name) => name !== "");
   return {
     openers: openers.size,

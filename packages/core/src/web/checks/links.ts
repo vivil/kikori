@@ -3,6 +3,7 @@ import { tr } from "../../i18n.js";
 import { failure } from "../../findings.js";
 import { summarize, type CheckResult, type Finding } from "../../types.js";
 import { rereadWithClosedRoots } from "../closedRoots.js";
+import type { NameDoubt } from "../readers.js";
 import { withPage } from "../page.js";
 
 export interface LinkPurposeOptions {
@@ -507,118 +508,10 @@ function collectLinkFacts({ pattern, flags, maxLinks, mechanisms }: { pattern: s
     }
     return false;
   };
-  /** shadow root の中の要素に、CSS で足した文字があるか。要素が多すぎて調べきれないときも、あるものとする。 */
-  const hasGeneratedIn = (root: ShadowRoot): boolean => {
-    const nodes = [...root.querySelectorAll("*")];
-    return nodes.length > 400 || nodes.some((el) => generated(el, "::before") || generated(el, "::after"));
-  };
-  /** 参照先の中にあると、aria-label ではなく値や選んだ項目が名前に入る部品。kikori は値を正しく計算できないので、名前を決めきれないものにする。 */
-  const EMBEDDED = "input:not([type='hidden']), select, textarea, [role='textbox'], [role='searchbox'], [role='combobox'], [role='listbox'], [role='spinbutton'], [role='slider'], [role='scrollbar'], [role='progressbar'], [role='meter']";
-  /**
-   * 子孫から名前の文字を集める。referenced は、aria-labelledby の参照先から集めるとき。
-   * そのときは、名前の計算 (accname 1.2) の手順 2B のとおり、参照先の中の aria-labelledby はたどらない。
-   * 隠れた子孫は除く (手順 2A)。参照先そのものが隠れているときだけ、参照先の中の隠れた子孫も名前に入る。
-   */
-  const contentsOf = (el: Element, referenced: { skipHidden: boolean } | null = null, found: { shadow: boolean; title?: boolean } | null = null): string => {
-    const parts: string[] = [];
-    const skipHidden = referenced ? referenced.skipHidden : true;
-    const visit = (node: Node): void => {
-      for (const child of node.childNodes) {
-        if (child.nodeType === Node.TEXT_NODE) {
-          if (skipHidden && child.parentElement && getComputedStyle(child.parentElement).visibility !== "visible") continue;
-          parts.push(child.textContent ?? "");
-          continue;
-        }
-        if (child.nodeType !== Node.ELEMENT_NODE) continue;
-        const childEl = child as Element;
-        if (childEl.getAttribute("aria-hidden") === "true" || ["script", "style", "noscript", "template"].includes(childEl.localName)) continue;
-        if (skipHidden && (getComputedStyle(childEl).display === "none" || (childEl instanceof HTMLElement && childEl.hidden))) continue;
-        // 参照先の中の部品は、aria-label ではなく値が名前に入る (手順 2C、2E)。値のない部品は何も足さない。
-        if (referenced && childEl.matches(EMBEDDED)) {
-          if (childEl instanceof HTMLInputElement || childEl instanceof HTMLTextAreaElement) parts.push(childEl.value);
-          continue;
-        }
-        if (childEl.localName === "img" || childEl.localName === "area") {
-          const alt = childEl.getAttribute("alt");
-          parts.push(alt !== null ? alt : (childEl.getAttribute("title") ?? ""));
-          continue;
-        }
-        if (!referenced && childEl.hasAttribute("aria-labelledby")) {
-          parts.push(clean(childEl.getAttribute("aria-labelledby")!.split(/\s+/).map((id) => window.__kikori.byId(childEl, id)?.textContent ?? "").join(" ")));
-          continue;
-        }
-        // 空や空白だけの aria-label は、名前にならない (accname 1.2)。そのときは中身をたどる。
-        if (clean(childEl.getAttribute("aria-label"))) {
-          parts.push(childEl.getAttribute("aria-label")!);
-          continue;
-        }
-        if (childEl.localName === "slot" && "assignedNodes" in childEl) {
-          const assigned = (childEl as HTMLSlotElement).assignedNodes({ flatten: true });
-          if (assigned.length > 0) {
-            for (const item of assigned) visit(item);
-            continue;
-          }
-        }
-        const start = parts.length;
-        // 開いた shadow root を持つ子は、描かれる木 (平らな木) のとおり、shadow root の中をたどる。light DOM の子は、slot に割り当てられたものだけが入る。
-        // shadow root の中の文字は、CSS で隠したものや生成内容を確かめきれないので、文字を足したときは found に印を付ける。
-        if (childEl.shadowRoot) {
-          visit(childEl.shadowRoot);
-          if (found && (clean(parts.slice(start).join(" ")) || hasGeneratedIn(childEl.shadowRoot))) found.shadow = true;
-        } else {
-          visit(childEl);
-        }
-        // 中から文字が得られなかった子は、title を使う (accname 1.2 の手順 2I)。Chromium は、画像の役割を持つ子の title だけを名前に入れ、
-        // 空の span などの title は入れない。そうした子の title は名前に足さず、名前を決めきれないものとして found に印を付ける。
-        const title = clean(parts.slice(start).join(" ")) ? "" : clean(childEl.getAttribute("title"));
-        if (title && explicitRole(childEl) === "img") parts.push(title);
-        else if (title && found) found.title = true;
-      }
-    };
-    visit(el);
-    return clean(parts.join(" "));
-  };
-  /**
-   * aria-labelledby の参照先から、名前の計算 (accname 1.2 の手順 2B) のとおりに文字を集める。
-   * 参照先の aria-label を先に使い (手順 2C)、なければ中身から、画像の代替テキストを含め、隠れた子孫を除いて集める。
-   * 参照先の中の部品や、CSS で足した文字、隠れた参照先のように、計算を決めきれないものがあれば uncertain を立てる。
-   */
-  const referencedName = (target: Element): { text: string; uncertain: boolean } => {
-    const label = clean(target.getAttribute("aria-label"));
-    if (label) return { text: label, uncertain: false };
-    if (target.localName === "img" || target.localName === "area") return { text: clean(target.getAttribute("alt") ?? target.getAttribute("title")), uncertain: false };
-    if (target.matches(EMBEDDED)) return { text: "", uncertain: true };
-    const hidden = !target.checkVisibility({ visibilityProperty: true });
-    const found: { shadow: boolean; title?: boolean } = { shadow: false };
-    const text = contentsOf(target, { skipHidden: !hidden }, found);
-    const uncertain = hidden || found.shadow || found.title === true || target.querySelector(EMBEDDED) !== null || hasGenerated(target) !== false;
-    return { text, uncertain };
-  };
-  const accessibleName = (el: Element): { name: string; source: "aria" | "contents" | "title" | "empty"; uncertain?: boolean; shadow?: boolean; childTitle?: boolean } => {
-    if ((el.getAttribute("aria-labelledby") ?? "").trim()) {
-      const parts = (el.getAttribute("aria-labelledby") ?? "")
-        .split(/\s+/)
-        .map((id) => (id ? window.__kikori.byId(el, id) : null))
-        .filter((target): target is HTMLElement => target !== null)
-        .map(referencedName);
-      const text = clean(parts.map((part) => part.text).join(" "));
-      // 参照先がどれも見つからなければ、aria-labelledby は使われず、次の手順へ進む。
-      if (parts.length > 0) return { name: text, source: "aria", uncertain: parts.some((part) => part.uncertain) };
-    }
-    // 空や空白だけの aria-label は、名前にならない (accname 1.2)。次の手順へ進む。
-    const label = clean(el.getAttribute("aria-label"));
-    if (label) return { name: label, source: "aria" };
-    // area の名前は、子孫ではなく要素自身の alt から採る。
-    if (el.localName === "area" && el.hasAttribute("alt")) {
-      const alt = clean(el.getAttribute("alt"));
-      if (alt) return { name: alt, source: "contents" };
-    }
-    const found: { shadow: boolean; title?: boolean } = { shadow: false };
-    const contents = contentsOf(el, null, found);
-    if (contents) return { name: contents, source: "contents", ...(found.shadow ? { shadow: true } : {}), ...(found.title ? { childTitle: true } : {}) };
-    const title = clean(el.getAttribute("title"));
-    if (title) return { name: title, source: "title" };
-    return { name: "", source: "empty" };
+  /** リンクの名前。CSS で足した文字は名前に入れず、あることだけを uncertain に残す。 */
+  const accessibleName = (el: Element): { name: string; source: "aria" | "contents" | "title" | "empty"; doubts: NameDoubt[] } => {
+    const { name, from, doubts } = kikori.accessibleName(el, { values: true, generated: false });
+    return { name, source: from === "none" ? "empty" : from === "title" ? "title" : from === "aria-label" || from === "aria-labelledby" ? "aria" : "contents", doubts };
   };
   const selectorOf = (el: Element): string => {
     try {
@@ -735,14 +628,14 @@ function collectLinkFacts({ pattern, flags, maxLinks, mechanisms }: { pattern: s
     if (!generic.test(named.name)) continue;
     const uncertain: string[] = [];
     // 子孫の部品の shadow root から名前に文字が入ったときも、名前の計算を決めきれないものにする。
-    const inShadow = link.getRootNode() instanceof ShadowRoot || link.shadowRoot !== null || named.shadow === true;
+    const inShadow = link.getRootNode() instanceof ShadowRoot || link.shadowRoot !== null || (named.source !== "aria" && named.doubts.some((doubt) => doubt === "shadow" || doubt === "closed"));
     const slotted = link.assignedSlot !== null;
     if (inShadow) uncertain.push("shadow");
     if (slotted) uncertain.push("slot");
-    const generatedOnLink = hasGenerated(link);
+    const generatedOnLink = hasGenerated(link) || named.doubts.includes("generated");
     if (generatedOnLink && named.source !== "aria") uncertain.push("generated-name");
-    if (named.uncertain) uncertain.push("labelledby");
-    if (named.childTitle) uncertain.push("title");
+    if (named.source === "aria" ? named.doubts.length > 0 : named.doubts.some((doubt) => doubt === "embedded" || doubt === "hidden")) uncertain.push("labelledby");
+    if (named.source !== "aria" && named.doubts.includes("title")) uncertain.push("title");
     let context = false;
     const unread = { found: false };
     const paragraph = paragraphOf(link);
@@ -800,21 +693,8 @@ function collectLinkFacts({ pattern, flags, maxLinks, mechanisms }: { pattern: s
   let mechanism: LinkReport["mechanism"];
   if (links.length > 0) {
     const CONTROLS = "button, input[type='button'], input[type='submit'], input[type='checkbox'], input[type='radio'], select, summary, a[href], [role='button'], [role='switch'], [role='checkbox'], [role='radio'], [role='menuitemcheckbox'], [role='menuitemradio'], [role='link'], [role='tab']";
-    const controlName = (el: Element): string => {
-      const labelledby = (el.getAttribute("aria-labelledby") ?? "").split(/\s+/).filter(Boolean).map((id) => {
-        const target = kikori.byId(el, id);
-        return target ? flatText(target).text : "";
-      }).join(" ");
-      if (clean(labelledby)) return clean(labelledby);
-      const label = clean(el.getAttribute("aria-label"));
-      if (label) return label;
-      const labels = "labels" in el ? [...((el as HTMLInputElement).labels ?? [])].map((each) => flatText(each).text).join(" ") : "";
-      if (clean(labels)) return clean(labels);
-      const value = el instanceof HTMLInputElement && (el.type === "button" || el.type === "submit") ? clean(el.value) : "";
-      return value || flatText(el).text || clean(el.getAttribute("title"));
-    };
     for (const control of kikori.queryAll(CONTROLS)) {
-      const name = controlName(control);
+      const name = kikori.nameOf(control);
       if (!name || generic.test(name) || !mechanismNames.some((each) => each.test(name))) continue;
       mechanism = { selector: selectorOf(control), name: name.slice(0, 80) };
       break;

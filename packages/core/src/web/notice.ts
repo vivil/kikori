@@ -95,7 +95,7 @@ export function collectNotices({ marks, closedShadow }: { marks: string[]; close
   };
   /** 画像に付いた文字 */
   const namesOf = (image: Element, follow = true): string[] => {
-    const inside = image.matches("svg") ? Array.from(image.querySelectorAll("title, desc, text"), (each) => clean(each.textContent)) : [];
+    const inside = image.matches("svg") ? Array.from(image.querySelectorAll("title, desc, text"), (each) => clean(kikori.wordsOf(each))) : [];
     const refs = !follow ? [] : referenced(image, "aria-labelledby").filter((each) => !chain(each).has(image) && !chain(image).has(each));
     return [clean(image.getAttribute("alt")), clean(image.getAttribute("aria-label")), clean(refs.map((each) => textIn(each, null, false)).join(" ")), ...inside].filter(Boolean);
   };

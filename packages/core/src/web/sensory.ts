@@ -74,20 +74,12 @@ export function probeSensory(): SensoryReport {
   );
   const TARGETS = "button, a[href], input[type='button'], input[type='submit'], [role='button'], [role='link'], nav, [role='navigation'], [role='menu'], [role='region'], iframe, h1, h2, h3, h4, h5, h6";
   const ROLE_ONLY = "nav, iframe, [role='navigation'], [role='menu'], [role='region']";
-  // 名前は accname 1.2 の順に決める。aria-labelledby、aria-label、要素の値か中身 (画像の代替テキストを含む)、title の順。
-  // 空や空白だけの aria-label は、名前にならない。ナビゲーションや iframe などは、中身から名前を取らない。
-  const targetName = (el: HTMLElement): string => {
-    const labelledBy = (el.getAttribute("aria-labelledby") ?? "")
-      .split(/\s+/)
-      .map((id) => (id ? kikori.wordsOf(kikori.byId(el, id)) : ""))
-      .join(" ")
-      .trim();
-    const own = el.matches(ROLE_ONLY) ? "" : (el instanceof HTMLInputElement ? el.value : (el.innerText ?? el.textContent ?? "").trim() || el.querySelector("img[alt]")?.getAttribute("alt") || "");
-    return clean(labelledBy || el.getAttribute("aria-label")?.trim() || own.trim() || el.getAttribute("title") || "", 60);
-  };
+  // ナビゲーションや iframe などは、中身から名前を取らない。
+  const targetName = (el: HTMLElement): string => (el.matches(ROLE_ONLY) ? kikori.ariaName(el) || clean(el.getAttribute("title"), 60) : kikori.callName(el)).slice(0, 60);
   // 判断材料の namedTargets と同じく、見えているもののうち先頭の 40 件。
-  const targets = Array.from(document.querySelectorAll<HTMLElement>(TARGETS)).filter((el) => kikori.isVisible(el)).slice(0, 40);
+  const targets = kikori.queryAll<HTMLElement>(TARGETS).filter((el) => kikori.isVisible(el)).slice(0, 40);
   const namedTargets = targets.map((el) => ({ kind: el.getAttribute("role") ?? el.tagName.toLowerCase(), name: targetName(el) }));
+  const foldedNames = namedTargets.map(({ name }) => name.toLowerCase());
   // 役割の語と結び付けやすいように、要素の名前と role をまとめて数える。
   const roleOf = (el: HTMLElement): string => {
     const role = el.getAttribute("role");
@@ -100,7 +92,7 @@ export function probeSensory(): SensoryReport {
     return tag;
   };
   const roleCounts: Record<string, number> = {};
-  for (const el of document.querySelectorAll<HTMLElement>(TARGETS)) {
+  for (const el of kikori.queryAll<HTMLElement>(TARGETS)) {
     if (!kikori.isVisible(el)) continue;
     const role = roleOf(el);
     roleCounts[role] = (roleCounts[role] ?? 0) + 1;
@@ -118,9 +110,9 @@ export function probeSensory(): SensoryReport {
   };
   const namesTarget = (el: HTMLElement, own: string): boolean => {
     const folded = own.replace(/\s+/g, " ").trim().toLowerCase();
-    return targets.some((target) => {
-      if (target === el) return false;
-      const name = targetName(target).toLowerCase();
+    return targets.some((target, index) => {
+      if (target === el || kikori.flatContains(target, el)) return false;
+      const name = foldedNames[index]!;
       return reliableName(name) && occursAsPhrase(folded, name);
     });
   };
@@ -130,15 +122,12 @@ export function probeSensory(): SensoryReport {
   const candidates: SensoryCandidate[] = [];
   const review: SensoryCandidate[] = [];
   let total = 0;
-  for (const el of (document.body ?? document.documentElement).querySelectorAll<HTMLElement>("p, li, dd, td, label, span, div")) {
-    const own = Array.from(el.childNodes)
-      .filter((n) => n.nodeType === Node.TEXT_NODE)
-      .map((n) => n.textContent ?? "")
-      .join(" ");
+  for (const el of kikori.queryAll<HTMLElement>("p, li, dd, td, label, span, div", document.body ?? document.documentElement)) {
+    const own = kikori.ownWords(el, " ");
     if (!SENSORY.test(own) || !kikori.isVisible(el)) continue;
     total++;
     if (candidates.length >= MAX_CANDIDATES) continue;
-    const item = { selector: kikori.selector(el), text: clean(el.innerText, 120) };
+    const item = { selector: kikori.selector(el), text: clean(kikori.shownWords(el), 120) };
     candidates.push(item);
     if (!namesTarget(el, own)) review.push(item);
   }

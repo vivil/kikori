@@ -3,6 +3,8 @@
  * この関数はブラウザ側で文字列化されて実行されるため、外側の変数を参照してはいけない。
  */
 
+import type { KikoriReaders } from "./readers.js";
+
 export interface ElementInfo {
   selector: string;
   tag: string;
@@ -21,7 +23,8 @@ export interface TextMeasure {
   h: number;
 }
 
-export interface KikoriHelpers {
+/** 文字と名前を読む関数 (KikoriReaders) は、readers.ts の installReaders が足す。 */
+export interface KikoriHelpers extends KikoriReaders {
   selector(el: Element): string;
   describe(el: Element): ElementInfo;
   isVisible(el: Element): boolean;
@@ -42,7 +45,7 @@ export interface KikoriHelpers {
   /** collectText で集めた要素のうち、新しく重なった組を返す */
   overlappingPairs(): string[];
   /**
-   * 開いた shadow root もたどって、セレクタに合う要素を集める。閉じた shadow root の中は見えない。
+   * 開いた shadow root もたどって、セレクタに合う要素を集め、文書の順に返す。shadow root の中身は、ホストの直後、ホストの子より前に置く。閉じた shadow root の中は見えない。
    * document.querySelectorAll は shadow root をまたがない (DOM の仕様)。
    */
   queryAll<T extends Element>(selector: string, root?: ParentNode): T[];
@@ -65,7 +68,7 @@ export interface KikoriHelpers {
   flatChildren(node: Node): Node[];
   /** root の中のテキストノードを、描かれる木の順に返す。 */
   textNodes(root: Node): Text[];
-  /** テキストノードを持つ要素。shadow root の直下の文字は、ホストを返す。 */
+  /** 描かれる木で、テキストノードを持つ要素。slot に入った文字は slot、shadow root の直下の文字はホストを返す。親の要素を返すと、部品の中の見出しに入った文字を、見出しの外の文字と取り違える。 */
   textOwner(node: Node): Element | null;
   /** 描かれる木での親。slot に入った要素は slot、shadow root の直下の要素はホスト。 */
   flatParent(el: Element): Element | null;
@@ -83,8 +86,6 @@ export interface KikoriHelpers {
    * 値を表示する切り替えで type="text" になった欄も、autocomplete で見分ける。この値は、結果にも材料にも載せない。
    */
   holdsSecret(el: Element): boolean;
-  /** 要素の中の文字。スクリプトと、入力欄の中身 (入力済みの値や選択肢) は、ラベルでも説明でもなく、秘密の値も入りうるので除く。 */
-  wordsOf(el: Element | null | undefined): string;
   /** 入力欄を見分ける手がかり (種類、id、name、ラベル、placeholder、ラジオボタンの値)。描き直された欄が、前と同じ欄かを比べるために使う。手がかりがなければ空。 */
   fieldKey(el: Element): string;
   /**
@@ -186,12 +187,13 @@ export function installHelpers(): void {
       // 要素自身の箱は空になる。見えているかは、直接の文字の範囲と、子の見え方で決める。
       // getBoundingClientRect が空でも、中の文字が画面にあれば、文章の材料から落とさない。
       const range = document.createRange();
-      for (const node of el.childNodes) {
-        if (node.nodeType !== Node.TEXT_NODE || (node.textContent ?? "").trim() === "") continue;
+      const inside = flatChildren(el);
+      for (const node of inside) {
+        if (!(node instanceof Text) || node.data.trim() === "") continue;
         range.selectNodeContents(node);
         for (const rect of range.getClientRects()) if (rect.width > 0 && rect.height > 0) return true;
       }
-      for (const child of el.children) if (isVisible(child)) return true;
+      for (const child of inside) if (child instanceof Element && isVisible(child)) return true;
       return false;
     }
     const rect = el.getBoundingClientRect();
@@ -200,15 +202,6 @@ export function installHelpers(): void {
       return el.checkVisibility({ opacityProperty: true, visibilityProperty: true });
     }
     return true;
-  };
-
-  /** 開いた shadow root を深さ優先でたどる。閉じたものは shadowRoot が null なので、ここには現れない。 */
-  const shadowScopes = (root: ParentNode): ParentNode[] => {
-    const scopes: ParentNode[] = [root];
-    for (let i = 0; i < scopes.length; i++) {
-      for (const el of scopes[i]!.querySelectorAll("*")) if (el.shadowRoot) scopes.push(el.shadowRoot);
-    }
-    return scopes;
   };
 
   const flatChildren = (node: Node): Node[] => {
@@ -231,7 +224,7 @@ export function installHelpers(): void {
     }
     return found;
   };
-  const textOwner = (node: Node): Element | null => node.parentElement ?? (node.parentNode instanceof ShadowRoot ? node.parentNode.host : null);
+  const textOwner = (node: Node): Element | null => (node instanceof Text ? node.assignedSlot : null) ?? node.parentElement ?? (node.parentNode instanceof ShadowRoot ? node.parentNode.host : null);
   const flatParent = (el: Element): Element | null => el.assignedSlot ?? textOwner(el);
   const flatClosest = (el: Element, wanted: string): Element | null => {
     for (let cur: Element | null = el; cur; cur = flatParent(cur)) if (cur.matches(wanted)) return cur;
@@ -285,13 +278,24 @@ export function installHelpers(): void {
 
   const queryAll = <T extends Element>(selector: string, root: ParentNode = document): T[] => {
     const found: T[] = [];
-    for (const scope of shadowScopes(root)) {
+    const visit = (scope: ParentNode): void => {
+      let matches: T[] = [];
       try {
-        for (const el of scope.querySelectorAll<T>(selector)) found.push(el);
+        matches = Array.from(scope.querySelectorAll<T>(selector));
       } catch {
         // セレクタとして読めない文字列は、その木では何も返さない。
       }
-    }
+      // shadow root のホストは、閉じたものを除いて、ここで見つかる。
+      const hosts = Array.from(scope.querySelectorAll("*")).filter((el) => el.shadowRoot);
+      let next = 0;
+      for (const host of hosts) {
+        // ホスト自身か、ホストより前の一致を先に置き、そのあとに shadow root の中を置く。
+        while (next < matches.length && (matches[next] === host || matches[next]!.compareDocumentPosition(host) & Node.DOCUMENT_POSITION_FOLLOWING)) found.push(matches[next++]!);
+        visit(host.shadowRoot!);
+      }
+      for (; next < matches.length; next++) found.push(matches[next]!);
+    };
+    visit(root);
     return found;
   };
 
@@ -329,7 +333,7 @@ export function installHelpers(): void {
 
   const describe = (el: Element): ElementInfo => {
     // 空や空白だけの aria-label は、名前にならない (accname 1.2)。そのときは中の文字を使う。
-    const label = el.getAttribute("aria-label")?.trim() || ((el as HTMLElement).innerText ?? el.textContent ?? "");
+    const label = el.getAttribute("aria-label")?.trim() || window.__kikori.shownWords(el);
     return {
       selector: selector(el),
       tag: el.tagName.toLowerCase(),
@@ -340,7 +344,7 @@ export function installHelpers(): void {
 
   const hasDirectText = (el: Element): boolean => {
     for (const node of el.childNodes) {
-      if (node.nodeType === Node.TEXT_NODE && (node.textContent ?? "").trim() !== "") return true;
+      if (node instanceof Text && node.data.trim() !== "") return true;
     }
     return false;
   };
@@ -350,7 +354,7 @@ export function installHelpers(): void {
     const lines: DOMRect[] = [];
     const range = document.createRange();
     for (const node of el.childNodes) {
-      if (node.nodeType !== Node.TEXT_NODE || (node.textContent ?? "").trim() === "") continue;
+      if (!(node instanceof Text) || node.data.trim() === "") continue;
       range.selectNodeContents(node);
       for (const r of range.getClientRects()) {
         if (r.width === 0 || r.height === 0) continue;
@@ -453,7 +457,7 @@ export function installHelpers(): void {
     return false;
   };
 
-  const helpers: KikoriHelpers = {
+  const helpers: Omit<KikoriHelpers, keyof KikoriReaders> = {
     selector,
     byId(from, id) {
       if (!id) return null;
@@ -533,17 +537,6 @@ export function installHelpers(): void {
     flatContains,
     flatText,
     holdsSecret,
-    wordsOf(el) {
-      const FIELD_TEXT = "script, style, noscript, template, select, textarea";
-      if (!el || el.matches(FIELD_TEXT)) return "";
-      const skipped = Array.from(el.querySelectorAll(FIELD_TEXT));
-      if (skipped.length === 0) return el.textContent ?? "";
-      // 要素を複製して読むと、複製した画像や部品が動き出すことがあるので、文字のノードをたどる。
-      const texts = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
-      const parts: string[] = [];
-      for (let node = texts.nextNode(); node; node = texts.nextNode()) if (!skipped.some((each) => each.contains(node))) parts.push(node.textContent ?? "");
-      return parts.join("");
-    },
     fieldKey(el) {
       const read = (name: string): string => Element.prototype.getAttribute.call(el, name) ?? "";
       const input = el as HTMLInputElement;
@@ -575,5 +568,5 @@ export function installHelpers(): void {
       return found;
     },
   };
-  window.__kikori = helpers;
+  window.__kikori = helpers as KikoriHelpers;
 }

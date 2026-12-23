@@ -510,13 +510,12 @@ function planForms({ limit, maxFields }: { limit: number; maxFields: number }): 
       skipped++;
       continue;
     }
-    const heading = form.querySelector("legend, h1, h2, h3, h4, h5, h6");
-    const labelled = (form.getAttribute("aria-labelledby") ?? "").split(/\s+/).map((id) => kikori.wordsOf(kikori.byId(form, id))).join(" ");
+    const heading = kikori.flatQuery(form, "legend, h1, h2, h3, h4, h5, h6")[0];
     plans.push({
       selector: kikori.selector(form),
       // 名前の計算 (accname 1.2) の順に、aria-labelledby の参照先の文字を先に使い、なければ aria-label を使う。
       // 参照先がどれもないときと、空や空白だけの aria-label は、名前にならない。
-      name: clean(labelled.trim() || form.getAttribute("aria-label")?.trim() || kikori.wordsOf(heading) || form.getAttribute("name") || ""),
+      name: clean(kikori.ariaName(form) || kikori.wordsOf(heading) || form.getAttribute("name") || ""),
       // shadow root の中のボタンの文字は、slot でホストから差し込まれることが多い。ボタン自身に文字がなければ、ホストの文字を使う。
       submitLabel: clean(
         submit instanceof HTMLInputElement
@@ -618,11 +617,10 @@ function watchForm(selector: string): void {
   const hiddenBefore = new Set<Element>();
   const remember = (el: Element): void => {
     if (hiddenBefore.has(el) || /^(SCRIPT|STYLE|TEMPLATE|NOSCRIPT|OPTION)$/.test(el.tagName)) return;
-    const hasText = Array.from(el.childNodes).some((node) => node.nodeType === Node.TEXT_NODE && (node.textContent ?? "").trim() !== "");
-    if (hasText && !kikori.isVisible(el)) hiddenBefore.add(el);
+    if (kikori.ownWords(el).trim() !== "" && !kikori.isVisible(el)) hiddenBefore.add(el);
   };
   collect: for (const root of roots) {
-    for (const el of [root, ...Array.from(root.querySelectorAll("*"))]) {
+    for (const el of [root, ...kikori.flatQuery(root, "*")]) {
       if (hiddenBefore.size >= 3000) break collect;
       remember(el);
     }
@@ -687,7 +685,11 @@ function watchForm(selector: string): void {
     },
     true,
   );
-  state.observer.observe(document.body ?? document.documentElement, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ["hidden", "class", "style", "aria-hidden"] });
+  // MutationObserver は shadow root の中を知らせない。部品が自分の中に書くエラーを見落とさないよう、開いた shadow root ごとに監視する。
+  const page = document.body ?? document.documentElement;
+  for (const root of [page, ...kikori.queryAll("*", page).flatMap((el) => el.shadowRoot ?? [])]) {
+    state.observer.observe(root, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ["hidden", "class", "style", "aria-hidden"] });
+  }
   window.__kikoriForm = state;
 }
 
@@ -718,7 +720,7 @@ function readForm({ selector, submitter, own }: { selector: string; submitter: s
     for (const label of Array.from((el as HTMLInputElement).labels ?? [])) owner.set(label, el);
   }
   const ownerOf = (el: Element): Element | null => {
-    for (let node: Element | null = el; node; node = node.parentElement) {
+    for (let node: Element | null = el; node; node = kikori.flatParent(node)) {
       const found = owner.get(node);
       if (found) return found;
     }
@@ -764,16 +766,16 @@ function readForm({ selector, submitter, own }: { selector: string; submitter: s
   // 現れた、または変わった文章。いちばん内側の要素だけを残す。
   const candidates = new Set<Element>();
   for (const node of state.changed) {
-    const el = node instanceof Element ? node : node.parentElement;
+    const el = node instanceof Element ? node : node instanceof ShadowRoot ? node.host : kikori.textOwner(node);
     if (!el || !el.isConnected || el === document.body || el === form) continue;
     if (/^(SCRIPT|STYLE|TEMPLATE|INPUT|SELECT|TEXTAREA|OPTION)$/.test(el.tagName)) continue;
     candidates.add(el);
   }
   // 欄を含む囲みとフォームの属性が変わったときは、その中で、隠れていたのに見えるようになった文字の要素を候補にする。
   // 囲みそのものはエラーの文章ではないので、下の繰り返しでは外れる。body は、ページ全体の状態を表す class が付くことが多く、送信と関係のない文章まで拾うので見ない。
-  const restyled = Array.from(state.restyled).filter((el) => el.isConnected && el !== document.body && (el === form || el.querySelector("input, select, textarea, form")));
+  const restyled = Array.from(state.restyled).filter((el) => el.isConnected && el !== document.body && (el === form || kikori.flatQuery(el, "input, select, textarea, form").length > 0));
   for (const inner of state.hiddenBefore) {
-    if (inner.isConnected && !inner.closest("input, select, textarea, option") && restyled.some((el) => el.contains(inner))) candidates.add(inner);
+    if (inner.isConnected && !kikori.flatClosest(inner, "input, select, textarea, option") && restyled.some((el) => kikori.flatContains(el, inner))) candidates.add(inner);
   }
   // 見えているかは、要素ごとに一度だけ調べる。
   // フォーカスだけで見える文章 (input:focus + .hint のようなもの) は、送信で現れた文章ではない。
@@ -789,9 +791,9 @@ function readForm({ selector, submitter, own }: { selector: string; submitter: s
   const texts = new Set<string>();
   for (const el of visible) {
     // 入力欄を含む大きな枠は、エラーの文章そのものではない。
-    if (el.querySelector("input, select, textarea, form")) continue;
-    if (Array.from(visible).some((other) => other !== el && el.contains(other) && clean(other.textContent).length > 0)) continue;
-    const text = clean(el.textContent);
+    if (kikori.flatQuery(el, "input, select, textarea, form").length > 0) continue;
+    if (Array.from(visible).some((other) => other !== el && kikori.flatContains(el, other) && clean(kikori.wordsOf(other)).length > 0)) continue;
+    const text = clean(kikori.wordsOf(el));
     if (text.length === 0 || texts.has(text)) continue;
     texts.add(text);
     const field = ownerOf(el);
@@ -800,7 +802,7 @@ function readForm({ selector, submitter, own }: { selector: string; submitter: s
       text,
       field: field ? kikori.selector(field) : null,
       // 状態のメッセージを伝える領域。role の log と、暗黙に status の役割を持つ output も含める (WAI-ARIA 1.2、HTML-AAM)。
-      announced: el.closest('[role="alert"], [role="status"], [role="log"], output, [aria-live="polite" i], [aria-live="assertive" i]') !== null,
+      announced: kikori.flatClosest(el, '[role="alert"], [role="status"], [role="log"], output, [aria-live="polite" i], [aria-live="assertive" i]') !== null,
     });
     if (appeared.length >= 12) break;
   }
