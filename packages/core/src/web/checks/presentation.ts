@@ -1298,7 +1298,8 @@ function collectStatic(minTarget: number): StaticReport {
   /**
    * ボタンが、文の途中か、文の終わりのすぐあとにあるか (脚注のボタンや、用語の説明を開くボタンなど)。
    * Inline の例外はリンクに限らないが、項目の名前の隣に並ぶ削除ボタンなどは、文の中にあるとは言えない。
-   * 前後の両方に文字があって、その中に文の終わりの記号があるときか、前の文字が句点で終わるときだけ、文の中かもしれないとみなす。改行 (br) の向こうの文字は数えない。
+   * 前後の両方に文字があって、その中に文の終わりの記号があるときか、前の文字が文の終わりの記号で終わるときだけ、文の中かもしれないとみなす。改行 (br) の向こうの文字は数えない。
+   * リンクの文字は、ボタンの後ろにあるものだけを読む。前にあるリンクは、一覧の項目の名前 (「WCAG とは?」など) のことが多い。
    * 文の終わりの記号を使わないタイ語とラオ語は、前後に文字があれば、同じくみなす。
    */
   const besideSentence = (el: Element): boolean => {
@@ -1319,12 +1320,12 @@ function collectStatic(minTarget: number): StaticReport {
         } else if (node instanceof HTMLBRElement) {
           if (passed) ended = true;
           else before = "";
-        } else if (node instanceof Element && !node.matches(INTERACTIVE) && flowsInLine(node)) visit(node);
+        } else if (node instanceof Element && (!node.matches(INTERACTIVE) || (passed && node.matches(LINK))) && flowsInLine(node)) visit(node);
       }
     };
     visit(box);
     if (!passed || !/\p{L}/u.test(before)) return false;
-    if (after.trim() === "") return /[.。．｡]["'”’)\]」』）]*\s*$/.test(before);
+    if (after.trim() === "") return /[.!?。．｡！？।॥؟۔።]["'”’)\]」』）]*\s*$/.test(before);
     return /[.!?]["'”’)\]]*(?:\s|$)|[。．｡！？।॥؟۔።\u0E00-\u0EFF]/.test(`${before}\u0000${after}`.replace(/\0/g, " "));
   };
   const inLine = (el: Element, rect: DOMRect): LooseText | "unsure" => {
