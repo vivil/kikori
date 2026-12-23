@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Tight lists whose items have a background or a mark</title>
+<style>
+  body { margin: 1.25em; font: 40px/1.5 'DejaVu Sans', 'Liberation Sans', sans-serif; }
+  ul { list-style: none; margin: 0 0 1.875em; padding: 0; width: 18.75em; }
+  a { color: #0000ee; }
+  a:focus { outline: 3px solid #000; }
+  .lh1 { line-height: 1; }
+  .lh08 { line-height: 0.8; }
+  .bg li { background: #eeeeee; }
+  .stripe li:nth-child(even) { background: #dddddd; }
+  .text li::before { content: "- "; }
+  .dot li::before { content: ""; display: inline-block; width: 0.375em; height: 0.375em; margin-right: 0.5em; background: #333; }
+  .abs li { position: relative; padding-left: 1.25em; }
+  .abs li::before { content: ""; position: absolute; left: 0.25em; top: 50%; width: 0.375em; height: 0.375em; transform: translateY(-50%); background: #333; }
+  .bullet li { position: relative; padding-left: 1.25em; }
+  .bullet li::before { content: "•"; position: absolute; left: 0; }
+  .line li { border-top: 1px solid #999; }
+  .rel li { position: relative; background: #eeeeee; }
+  .linkbg a { background: #ffffcc; }
+
+  /* Really covered. */
+  .box { position: relative; margin: 0 0 1.875em; height: 2.5em; }
+  .cover { position: absolute; left: 0; width: 12.5em; background: #cccccc; }
+  .pull { margin-top: -0.5625em; }
+</style>
+</head>
+<body>
+<main>
+<h1>Lists</h1>
+<!-- Good: nothing hides the links. -->
+<ul class="lh1 bg"><li><a id="bg1" href="#a">Paging guide</a></li><li><a id="bg2" href="#b">Typography guide</a></li><li><a id="bg3" href="#c">Spacing guide</a></li></ul>
+<ul class="lh08 bg"><li><a id="bgs1" href="#a">Paging guide</a></li><li><a id="bgs2" href="#b">Typography guide</a></li><li><a id="bgs3" href="#c">Spacing guide</a></li></ul>
+<ul class="lh1 stripe"><li><a id="stripe1" href="#a">Paging guide</a></li><li><a id="stripe2" href="#b">Typography guide</a></li><li><a id="stripe3" href="#c">Spacing guide</a></li></ul>
+<ul class="lh1 text"><li><a id="text1" href="#a">Paging guide</a></li><li><a id="text2" href="#b">Typography guide</a></li><li><a id="text3" href="#c">Spacing guide</a></li></ul>
+<ul class="lh08 text bg"><li><a id="both1" href="#a">Paging guide</a></li><li><a id="both2" href="#b">Typography guide</a></li><li><a id="both3" href="#c">Spacing guide</a></li></ul>
+<ul class="lh1 dot"><li><a id="dot1" href="#a">Paging guide</a></li><li><a id="dot2" href="#b">Typography guide</a></li><li><a id="dot3" href="#c">Spacing guide</a></li></ul>
+<ul class="lh1 abs"><li><a id="abs1" href="#a">Paging guide</a></li><li><a id="abs2" href="#b">Typography guide</a></li><li><a id="abs3" href="#c">Spacing guide</a></li></ul>
+<ul class="lh08 abs"><li><a id="abss1" href="#a">Paging guide</a></li><li><a id="abss2" href="#b">Typography guide</a></li><li><a id="abss3" href="#c">Spacing guide</a></li></ul>
+<ul class="lh08 bullet"><li><a id="bullet1" href="#a">Paging guide</a></li><li><a id="bullet2" href="#b">Typography guide</a></li><li><a id="bullet3" href="#c">Spacing guide</a></li></ul>
+<ul class="lh1 line"><li><a id="line1" href="#a">Paging guide</a></li><li><a id="line2" href="#b">Typography guide</a></li><li><a id="line3" href="#c">Spacing guide</a></li></ul>
+
+<!-- The next item is painted over the edge of the link, outside its line only. -->
+<ul class="lh08 rel"><li><a id="rel1" href="#a">Paging guide</a></li><li><a id="rel2" href="#b">Typography guide</a></li></ul>
+<ul class="lh1 linkbg"><li><a id="linkbg1" href="#a">Paging guide</a></li><li><a id="linkbg2" href="#b">Typography guide</a></li></ul>
+
+<!-- Bad: part of the link is really hidden. -->
+<div class="box lh1"><a id="cut-top" href="#a">Typography guide</a><div id="cover-top" class="cover" style="top: -0.625em; height: 0.9375em"></div></div>
+<div class="box lh08"><a id="cut-bottom" href="#a">Typography guide</a><div id="cover-bottom" class="cover" style="top: 0.5em; height: 1.25em"></div></div>
+<div class="box lh1"><a id="cut-side" href="#a">Typography guide</a><div id="cover-side" class="cover" style="top: -0.3125em; height: 1.875em; width: 1.875em"></div></div>
+<div class="box lh1"><a id="cut-tint" href="#a">Typography guide</a><div id="cover-tint" class="cover" style="top: 0.5625em; height: 1.25em; background: rgba(0, 0, 0, 0.4)"></div></div>
+<ul class="lh1 rel"><li><a id="cut-item" href="#a">Typography guide</a></li><li id="pulled" class="pull"><a id="after-cut" href="#b">Spacing guide</a></li></ul>
+<style>
+  #by-pseudo { background: none; top: 0.5em; height: 1.25em; }
+  #by-pseudo::before { content: ""; position: absolute; inset: 0; background: #cccccc; }
+  #by-inline-pseudo { background: none; top: 0.5em; height: 1.25em; }
+  #by-inline-pseudo::before { content: ""; display: inline-block; width: 12.5em; height: 1.25em; background: #cccccc; }
+  #by-far { position: relative; margin-top: -0.5em; }
+  #by-far::before { content: ""; position: absolute; left: 0; top: 0; width: 9.375em; height: 1.25em; background: #cccccc; }
+</style>
+<div class="box lh1"><a id="cut-pseudo" href="#a">Typography guide</a><div id="by-pseudo" class="cover"></div></div>
+<div class="box lh1"><a id="cut-inline-pseudo" href="#a">Typography guide</a><div id="by-inline-pseudo" class="cover"></div></div>
+<ul class="lh1"><li><a id="cut-mark" href="#a">Typography guide</a></li><li id="by-far"><a id="mark-after" href="#b">Spacing guide</a></li></ul>
+<div class="box lh08"><div id="stuck" style="position: sticky; top: 0; height: 0.2em; margin-top: -0.2em; background: #cccccc"></div><a id="cut-stuck" href="#a">Typography guide</a></div>
+</main>
+</body>
+</html>
