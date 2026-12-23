@@ -256,7 +256,7 @@ export function installHelpers(): void {
     // redact.ts の namesSecret より狭い。文字の欄の state や code や session は、州名や商品の番号のような、ふつうの値のことが多い。
     if (!(el instanceof HTMLSelectElement) && !/^(?:submit|button|reset|image|checkbox|radio|range|color|file)$/.test(el.type)) {
       const words = (name: string): string => ` ${name.replace(/([a-z\d])([A-Z])/g, "$1 $2").toLowerCase().replace(/[^a-z\d]+/g, " ")} `;
-      const SECRET_FIELD = / (?:password|passwd|pwd|passcode|secret|token|jwt|otp|csrf|xsrf|credentials?|apikey|(?:api|access|private|secret) key) /;
+      const SECRET_FIELD = /(?:password|passwd|passphrase|passcode|secret|token|(?:api|access|private|secret) ?key) | (?:pwd|jwt|otp|csrf|xsrf|credentials?|pass phrase) /;
       if ([el.getAttribute("name"), el.id].some((name) => SECRET_FIELD.test(words(name ?? "")))) return true;
     }
     const tokens = (el.getAttribute("autocomplete") ?? "").toLowerCase().split(/\s+/);

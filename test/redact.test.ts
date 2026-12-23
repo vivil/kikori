@@ -52,8 +52,8 @@ test("伏せ方の表: HTML の断片", async () => {
 });
 
 test("秘密らしい名前と、よくある別の名前を見分ける", () => {
-  for (const name of ["token", "accessToken", "X-Amz-Signature", "csrf_token", "api_key", "code", "state", "PHPSESSID"]) assert.ok(namesSecret(name), name);
-  for (const name of ["page", "country_code", "sort_key", "keyword", "author", "postcode", "q", "lang", "design"]) assert.ok(!namesSecret(name), name);
+  for (const name of ["token", "accessToken", "X-Amz-Signature", "csrf_token", "api_key", "code", "state", "PHPSESSID", "privatekey", "secretkey", "awssecretkey", "passphrase", "pass_phrase", "authtoken", "clientSecret", "clientsecret", "userpassword"]) assert.ok(namesSecret(name), name);
+  for (const name of ["page", "country_code", "sort_key", "keyword", "author", "postcode", "q", "lang", "design", "maxtokens", "secretary", "monkey", "phrase", "passkeys_help"]) assert.ok(!namesSecret(name), name);
 });
 
 test("同じ値には同じ番号、違う値には違う番号を付ける", async () => {
