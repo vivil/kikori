@@ -11,6 +11,7 @@ import type {
   WebSocketRoute,
 } from "playwright";
 import { installHelpers, type ElementInfo } from "./helpers.js";
+import { installReaders } from "./readers.js";
 import {
   filterStorageState,
   readStorageState,
@@ -451,6 +452,7 @@ async function settle(page: Page, timeout: number): Promise<void> {
         continue;
       }
       await page.evaluate(installHelpers);
+      await page.evaluate(installReaders);
       return;
     } catch (error) {
       // 移動の途中で問い合わせると失敗する。移動が終わってからやり直す。
