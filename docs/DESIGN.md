@@ -94,6 +94,6 @@ A check that is new or acts on the page in a new way starts as an [experimental 
 
 ## Decisions with a cost
 
-- **No proxy for network restrictions on the desktop.** Requests are checked through the browser's own interception. A few kinds of traffic get past it, and they are listed in [SECURITY.md](SECURITY.md#limits-of-the-restriction). A proxy in front of the browser would close them, but it breaks networks that reach the internet through a corporate proxy.
+- **No proxy for network restrictions on the desktop.** Requests are checked through the browser's own interception. A few kinds of traffic get past it, and they are listed in [SECURITY.md](SECURITY.md#limits-of-the-restriction). A proxy in front of the browser would close them, but kikori would then stop working where all internet access has to go through another proxy.
 - **Many page loads.** Checks open the page separately, so that one check does not disturb the next. An audit takes longer because of it.
 - **A proxy for the device connection.** kikori-mobile connects to a browser that is in everyday use. Its proxy (`packages/mobile/src/device/proxy.ts`) passes only traffic that belongs to the context made for the check. It protects the open tabs and cookies, and it does not enforce the host restrictions.
