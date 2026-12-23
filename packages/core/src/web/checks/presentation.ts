@@ -1295,9 +1295,43 @@ function collectStatic(minTarget: number): StaticReport {
    */
   const INLINE_LEVEL = /^inline-(block|flex|grid)$/;
   const LINK = 'a[href], [role="link"]';
-  const inLine = (el: Element, rect: DOMRect): LooseText => {
+  /**
+   * ボタンが、文の途中か、文の終わりのすぐあとにあるか (脚注のボタンや、用語の説明を開くボタンなど)。
+   * Inline の例外はリンクに限らないが、項目の名前の隣に並ぶ削除ボタンなどは、文の中にあるとは言えない。
+   * 前後の両方に文字があって、その中に文の終わりの記号があるときか、前の文字が句点で終わるときだけ、文の中かもしれないとみなす。改行 (br) の向こうの文字は数えない。
+   * 文の終わりの記号を使わないタイ語とラオ語は、前後に文字があれば、同じくみなす。
+   */
+  const besideSentence = (el: Element): boolean => {
+    if (!el.matches("button, [role='button'], input[type='button']")) return false;
+    const box = lineBox(el);
+    if (!box) return false;
+    let before = "";
+    let after = "";
+    let passed = false;
+    let ended = false;
+    const visit = (parent: Element): void => {
+      for (const node of kikori.flatChildren(parent)) {
+        if (ended) return;
+        if (node === el) passed = true;
+        else if (node instanceof Text) {
+          if (passed) after += node.data;
+          else before += node.data;
+        } else if (node instanceof HTMLBRElement) {
+          if (passed) ended = true;
+          else before = "";
+        } else if (node instanceof Element && !node.matches(INTERACTIVE) && flowsInLine(node)) visit(node);
+      }
+    };
+    visit(box);
+    if (!passed || !/\p{L}/u.test(before)) return false;
+    if (after.trim() === "") return /[.。．｡]["'”’)\]」』）]*\s*$/.test(before);
+    return /[.!?]["'”’)\]]*(?:\s|$)|[。．｡！？।॥؟۔።\u0E00-\u0EFF]/.test(`${before}\u0000${after}`.replace(/\0/g, " "));
+  };
+  const inLine = (el: Element, rect: DOMRect): LooseText | "unsure" => {
     const display = getComputedStyle(el).display;
     if (display === "inline") return inSentence(el);
+    // 24px に届くボタンは、例外を考えなくてよい。隣との間隔では、ふつうの部品として数える。
+    if (INLINE_LEVEL.test(display) && (rect.width < 24 || rect.height < 24) && besideSentence(el)) return "unsure";
     const text = inSentence(el);
     if (!INLINE_LEVEL.test(display) || !el.matches(LINK) || !text) return false;
     const box = lineBox(el);
@@ -1529,7 +1563,7 @@ function collectStatic(minTarget: number): StaticReport {
     // aria-disabled はクリックを止めないこともある。不適合にはせず、間隔を測る隣にも数えない。
     const inactive = el.getAttribute("aria-disabled") === "true" || el.closest("[aria-disabled='true']") !== null;
     const line = inLine(el, whole);
-    targets.push({ el, rect, whole, inline: line === "text", unread: line === "unread", enhanced: inSentenceEnhanced(el), hit, size: hit?.sure ? hit.rect : rect, inactive });
+    targets.push({ el, rect, whole, inline: line === "text", unread: line === "unread" || line === "unsure", enhanced: inSentenceEnhanced(el), hit, size: hit?.sure ? hit.rect : rect, inactive });
   }
   /** 間隔を確かめる対象。文章の中のリンクと、文章の中かもしれないリンク、aria-disabled の部品は含めない。 */
   const placed = targets.filter(({ inline, unread, inactive }) => !inline && !unread && !inactive);
