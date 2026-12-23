@@ -1,8 +1,7 @@
-import { tr } from "../i18n.js";
+import { lang, tr } from "../i18n.js";
 import { beginTrace, inCheck, snap } from "./record.js";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { randomBytes } from "node:crypto";
-import { readFileSync } from "node:fs";
 import type {
   Browser,
   BrowserContext,
@@ -13,10 +12,10 @@ import type {
 import { installHelpers, type ElementInfo } from "./helpers.js";
 import {
   filterStorageState,
+  readStorageState,
   getWebSettings,
   isFrameHostAllowed,
   isHostAllowed,
-  type StorageState,
 } from "./settings.js";
 
 export interface PageOptions {
@@ -1441,9 +1440,10 @@ async function openAndRun<T>(
     opened = first;
     const browser = opened.browser;
     const statePath = getWebSettings().storageState;
-    const storageState = statePath
+    const stored = statePath ? readStorageState(statePath, lang()) : null;
+    const storageState = stored
       ? (filterStorageState(
-          JSON.parse(readFileSync(statePath, "utf8")) as StorageState,
+          stored,
         ) as NonNullable<BrowserContextOptions["storageState"]>)
       : undefined;
     context = await browser.newContext({
