@@ -43,7 +43,7 @@ const decoded = (text: string): string => {
 /** 文の中の絶対 URL。ブラウザが返す URL は ASCII だけなので、ASCII で切る。続く日本語の文を巻き込まないためである。 */
 const ABSOLUTE_URL = /\b(?:https?|wss?|file):\/\/[!#-&(-;=?-~]+/gi;
 /** 相対 URL や、HTML とスクリプトの中のクエリの「名前=値」 */
-const LOOSE_PAIR = /([?&;#])([\w.[\]%-]+)=(?!\*\*\*\d)([^\s"'<>&#;)\\]+)/g;
+const LOOSE_PAIR = /([?&;]|#(?:[!/](?:[^\s"'<>=?&;#]*\/)?)?)([\w.[\]%-]+)=(?!\*\*\*\d)([^\s"'<>&#;)\\]+)/g;
 const JWT = /\beyJ[\w-]{8,}\.[\w-]{8,}(?:\.[\w-]*)?/g;
 const MASKED = /^\*\*\*\d+$/;
 
@@ -207,6 +207,9 @@ function maskPairs(redaction: Redaction, query: string, strict: boolean): string
     .join("&");
 }
 
+/** URL の利用者名の位置に置いた、アクセストークンらしい長い並び。ふつうの利用者名は残す。 */
+const looksLikeToken = (user: string): boolean => user.length >= 16 && /\d/.test(user) && /[a-z]/i.test(user);
+
 function maskUrl(redaction: Redaction, url: string, strict: boolean): string {
   const hashAt = url.indexOf("#");
   const before = hashAt < 0 ? url : url.slice(0, hashAt);
@@ -214,13 +217,19 @@ function maskUrl(redaction: Redaction, url: string, strict: boolean): string {
   const queryAt = before.indexOf("?");
   let address = queryAt < 0 ? before : before.slice(0, queryAt);
   address = address
-    .replace(/^([a-z]+:\/\/[^/@:]*):([^/@]+)@/i, (all, head: string, password: string) => (redaction.givenText.includes(all) ? all : `${head}:${mask(redaction, password)}@`))
+    .replace(/^([a-z]+:\/\/)([^/@:]*)(?::([^/@]*))?@/i, (all, scheme: string, user: string, password: string | undefined) =>
+      redaction.givenText.includes(all) ? all : `${scheme}${looksLikeToken(user) ? mask(redaction, user) : user}${password === undefined ? "" : `:${mask(redaction, password)}`}@`,
+    )
     .replace(/;(jsessionid|sid|phpsessid)=([^/;]+)/gi, (all, name: string, value: string) => (redaction.givenText.includes(all) ? all : `;${name}=${mask(redaction, value)}`));
   const query = queryAt < 0 ? "" : `?${maskPairs(redaction, before.slice(queryAt + 1), strict)}`;
   let fragment = "";
   if (hash !== null) {
     const routeQuery = hash.indexOf("?");
-    if (/^[/!]/.test(hash)) fragment = routeQuery < 0 ? `#${hash}` : `#${hash.slice(0, routeQuery)}?${maskPairs(redaction, hash.slice(routeQuery + 1), strict)}`;
+    if (/^[/!]/.test(hash)) {
+      // 画面の経路。「#!access_token=…」のように、経路の所に「名前=値」を置くページもある。経路はページの住所なので、名前が秘密らしい値だけを伏せる。
+      const route = routeQuery < 0 ? hash : hash.slice(0, routeQuery);
+      fragment = `#${route.includes("=") ? maskPairs(redaction, route, false) : route}${routeQuery < 0 ? "" : `?${maskPairs(redaction, hash.slice(routeQuery + 1), strict)}`}`;
+    }
     else fragment = `#${hash.includes("=") ? maskPairs(redaction, hash, strict) : hash}`;
   }
   return `${address}${query}${fragment}`;

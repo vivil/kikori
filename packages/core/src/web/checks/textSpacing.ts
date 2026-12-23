@@ -149,8 +149,11 @@ export async function checkTextSpacing(options: TextSpacingOptions): Promise<Che
     // 間隔と関係なく動いた要素や、前に見えていなかった要素、間隔を戻しても重なる組は、間隔のせいとは言い切れないので要確認にする。
     const unsure = ([x, y]: [number, number]): boolean =>
       moved.has(x) || moved.has(y) || !before[x]?.visible || !before[y]?.visible || overlapsRestored.has(`${x}:${y}`);
-    const overlapFails = newOverlaps.filter((pair) => !unsure(pair));
-    const overlapReviews = newOverlaps.filter((pair) => unsure(pair));
+    // 斜めに描かれた文字は、それを囲む水平な矩形どうしが重なっても、文字は離れていることがある (斜めの列見出しなど)。
+    const tilted = new Set(await page.evaluate((indexes) => indexes.filter((i) => window.__kikori.tilted(i)), [...new Set(newOverlaps.flat())]));
+    const slanted = ([x, y]: [number, number]): boolean => tilted.has(x) || tilted.has(y);
+    const overlapFails = newOverlaps.filter((pair) => !unsure(pair) && !slanted(pair));
+    const overlapReviews = newOverlaps.filter((pair) => unsure(pair) || slanted(pair));
     const overlapInfos = await page.evaluate(
       (pairs) =>
         pairs.map(([a, b]) => ({
@@ -162,12 +165,25 @@ export async function checkTextSpacing(options: TextSpacingOptions): Promise<Che
     overlapInfos.forEach(({ first, second }, n) => {
       const details = { text: first.text, overlapsWith: second.selector, overlapsWithText: second.text };
       if (n < Math.min(overlapFails.length, MAX_REPORTED)) {
-        findings.push(failure({ basis: "measured", confirmed: { notMovedOrShownLate: !unsure(overlapFails[n]!) } }, {
+        findings.push(failure({ basis: "measured", confirmed: { notMovedOrShownLate: !unsure(overlapFails[n]!), notSlanted: !slanted(overlapFails[n]!) } }, {
           sc: SC.textSpacing,
           selector: first.selector,
           message: tr(`テキストの間隔を広げると、別の文字 (${second.selector}) と重なります。高さを固定している箇所がないか確認してください。`, `With the text spacing applied, the text overlaps other text (${second.selector}). Check for a fixed height.`),
           details,
         }));
+        return;
+      }
+      if (!unsure(overlapReviews[n - Math.min(overlapFails.length, MAX_REPORTED)]!)) {
+        findings.push({
+          sc: SC.textSpacing,
+          severity: "review",
+          selector: first.selector,
+          message: tr(
+            `テキストの間隔を広げると、別の文字 (${second.selector}) を囲む範囲と重なりました。ただし、どちらかが斜めに描かれているので、文字そのものは離れているかもしれません。間隔を広げたときに文字が重なるか、確認してください。`,
+            `With the text spacing applied, the area around the text overlapped that of other text (${second.selector}). One of them, though, is drawn at an angle, so the text itself may still be apart. Check whether the text overlaps when the spacing is applied.`,
+          ),
+          details: { ...details, doubt: "rotated" },
+        });
         return;
       }
       findings.push({

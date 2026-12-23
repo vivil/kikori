@@ -38,6 +38,10 @@ const SECRET = {
   oauthCode: "canaryoauthcode9988",
   oauthFragment: "canaryaccesstoken7766",
   errorTicket: "canaryerrorticket33",
+  shownPassword: "canary7",
+  apiKey: "canaryapikey-2b3c4d",
+  routeToken: "canaryroutetoken61",
+  userToken: "canaryusertoken-71e2f3",
   cookie: "canarycookie-5d6e7f8091a2b3c4",
 } as const;
 type Kind = keyof typeof SECRET;
@@ -74,6 +78,13 @@ const PAGES: Record<string, string> = {
   "/frame": html("Frame one", "<button>One</button>"),
   "/frame2": html("Frame two", "<button>Another text</button>"),
   "/frame3": html("Frame three", "<button>Three</button>"),
+  "/settings": html(
+    "Settings with errors",
+    `<form><label>API key <input type="text" name="api_key" value="${SECRET.apiKey}" aria-invalid="true" aria-describedby="e1"></label><span id="e1">Wrong format</span>
+     <label>Password <input type="text" id="newPassword" value="${SECRET.shownPassword}" aria-invalid="true" aria-describedby="e2"></label><span id="e2">Too short</span>
+     <label>State <input type="text" name="state" value="California" aria-invalid="true" aria-describedby="e3"></label><span id="e3">Not served</span><button>Save</button></form>
+     <p><a href="/doc#!access_token=${SECRET.routeToken}">Callback</a> <a href="https://${SECRET.userToken}@example.com/repo">Clone</a></p>`,
+  ),
   "/focus-get": html(
     "Focus submits",
     `<form action="/next" method="get" id="f"><input type="hidden" name="session" value="${SECRET.formSession}"><input type="hidden" name="person" value="${SECRET.formName}">
@@ -173,6 +184,8 @@ const ROWS: { page: string; tool: string; args?: Record<string, unknown>; seen: 
   { page: "/static", tool: "collect_evidence", args: { level: "AAA" }, seen: [/token=\*\*\*/, /signature=\*\*\*/, /auth=\*\*\*/, /sig=\*\*\*/] },
   { page: "/static", tool: "audit_site", args: { maxPages: 2, motion: false }, written: ["frameValue"], seen: [/"crawl"/, /token=\*\*\*/] },
   { page: "/static", tool: "list_site_urls", seen: [/token=\*\*\*/, /signature=\*\*\*/] },
+  { page: "/settings", tool: "collect_evidence", args: { criteria: ["2.4.4", "3.3.1"] }, seen: [/"valueWithheld": true/, /"value": "California"/, /doc#!access_token=\*\*\*/, /https:\/\/\*\*\*\d+@example\.com/] },
+  { page: "/settings", tool: "audit_page", args: { motion: false }, seen: [/"criteria"/] },
   { page: "/focus-get", tool: "check_keyboard_focus", seen: [/next\?session=\*\*\*\d+&person=\*\*\*/] },
   { page: "/focus-get", tool: "check_interaction", seen: [/next\?session=\*\*\*/] },
   { page: "/change-get", tool: "check_interaction", seen: [/next\?session=\*\*\*/, /"movedTo"/] },

@@ -60,6 +60,8 @@ type FocusState =
       obscuredPaints: boolean;
       /** 重なりのうち、行の高さからはみ出した部分だけに、隣の行の箱がかかっている所があるか */
       obscuredFringe: boolean;
+      /** 描いている重なりが、どれも欄と一体の部品と読めるもののとき、その種類。label は欄に結び付いたラベル、padding は欄の余白に収まる部品 */
+      obscuredByPart: "label" | "padding" | null;
       outline: string;
       /** outline-offset の値 (px)。負なら、枠が要素の内側に入る。 */
       outlineOffset: number;
@@ -2547,10 +2549,29 @@ async function inspectIndicator(page: Page, state: Extract<FocusState, { kind: "
       ),
       details: { text: info.text, obscuredBy: state.obscuredBy, doubt: "cover-paints-nothing" },
     });
+  } else if (state.obscured === "partial" && state.obscuredByPart) {
+    // 欄に結び付いたラベルや、欄が空けた余白に置いたボタンとアイコンは、欄と合わせて 1 つの部品とも読める (用語集の user interface component)。
+    // 別の内容に隠されたとは言い切れないので、見て確かめてもらう。
+    const label = state.obscuredByPart === "label";
+    findings.push({
+      sc: SC.focusNotObscuredEnhanced,
+      severity: "review",
+      selector: info.selector,
+      message: label
+        ? tr(
+            `フォーカス中の欄の一部に、その欄のラベル (${state.obscuredBy ?? "不明"}) が重なっています。欄と一体の見た目なら問題ありません。入力した文字や欄の内容が、ラベルに隠れていないか確認してください。`,
+            `The label of the focused field (${state.obscuredBy ?? "unknown"}) lies over part of the field. This is fine when the two are designed as one control. Check that the label does not hide what is typed or shown in the field.`,
+          )
+        : tr(
+            `フォーカス中の欄の余白に、別の要素 (${state.obscuredBy ?? "不明"}) が重なっています。欄の中のボタンやアイコンのように、欄と一体の見た目なら問題ありません。欄の内容が隠れていないか確認してください。`,
+            `Another element (${state.obscuredBy ?? "unknown"}) lies over the padding of the focused field. This is fine when it is designed as part of the field, such as a button or an icon inside it. Check that it does not hide the content of the field.`,
+          ),
+      details: { text: info.text, obscuredBy: state.obscuredBy, doubt: label ? "own-label" : "field-padding" },
+    });
   } else if (state.obscured === "partial") {
     // 一部が隠れているだけなら 2.4.11 (AA) は満たす。どこも隠れないことを求めるのは 2.4.12 (AAA)。
     // 半透明の背景で暗くする重なりも、隠れにあたる (Understanding 2.4.12)。
-    findings.push(failure({ basis: "measured", confirmed: { coverPaints: state.obscuredPaints } }, {
+    findings.push(failure({ basis: "measured", confirmed: { coverPaints: state.obscuredPaints, separateFromField: state.obscuredByPart === null } }, {
       sc: SC.focusNotObscuredEnhanced,
       selector: info.selector,
       message: tr(
@@ -3005,6 +3026,30 @@ function inspectFocus(): FocusState {
     if (text === "text" && !outsideOwnLine(piece, y)) return "text";
     return fringe ? "fringe" : text;
   };
+  const ownLabels: Element[] = [...((el as HTMLInputElement).labels ?? []), ...kikori.referencedBy(el, "aria-labelledby")];
+  const isField = el.matches("input, textarea, select, [role='textbox'], [role='searchbox'], [role='combobox'], [contenteditable]:not([contenteditable='false'])");
+  /** 重なっている要素 hit が、フォーカス中の欄と一体の部品と読めるか。画面に固定したものは、欄とは別に動くので、数えない。 */
+  const partOfField = (hit: Element): "label" | "padding" | null => {
+    if (!isField) return null;
+    const chain: Element[] = [];
+    for (let cur: Element | null = hit; cur && !ownAncestors.has(cur); cur = flatUp(cur)) chain.push(cur);
+    if (chain.some((cur) => /fixed|sticky/.test(getComputedStyle(cur).position))) return null;
+    if (chain.some((cur) => ownLabels.includes(cur))) return "label";
+    const from = rect.left + parseFloat(style.borderLeftWidth) + parseFloat(style.paddingLeft);
+    const to = rect.right - parseFloat(style.borderRightWidth) - parseFloat(style.paddingRight);
+    const fits = (cur: Element): boolean => {
+      const box = cur.getBoundingClientRect();
+      return box.top >= rect.top - 1 && box.bottom <= rect.bottom + 1 && box.left >= rect.left - 1 && box.right <= rect.right + 1 && (box.right <= from + 1 || box.left >= to - 1);
+    };
+    // 中の小さいアイコンに当たっても、それを包む箱が欄の内容まで塗っていれば、余白に収まっているとは言えない。
+    const draws = (cur: Element): boolean => {
+      const cs = getComputedStyle(cur);
+      return alpha(cs.backgroundColor) > 0 || cs.backgroundImage !== "none" || cs.boxShadow !== "none" || cs.filter !== "none" || (cs.backdropFilter || "none") !== "none" || ["top", "right", "bottom", "left"].some((side) => parseFloat(cs.getPropertyValue(`border-${side}-width`)) > 0);
+    };
+    return chain.every((cur, i) => (i > 0 && !draws(cur)) || fits(cur)) ? "padding" : null;
+  };
+  let obscuredByPart: "label" | "padding" | null = null;
+  let obscuredByOther = false;
   if (clip && !visuallyHidden) {
     let covered = 0;
     let total = 0;
@@ -3033,7 +3078,12 @@ function inspectFocus(): FocusState {
             fringeBy ??= kikori.selector(hit);
           } else obscuredBy ??= kikori.selector(hit);
           if (!kikori.paintsOver(hit, anchorFor(hit))) obscuredSolid = false;
-          if (paints && paints !== "fringe") obscuredPaints = true;
+          if (paints && paints !== "fringe") {
+            obscuredPaints = true;
+            const part = partOfField(hit);
+            if (part) obscuredByPart ??= part;
+            else obscuredByOther = true;
+          }
         }
       }
     }
@@ -3150,6 +3200,7 @@ function inspectFocus(): FocusState {
     obscuredSolid,
     obscuredPaints,
     obscuredFringe,
+    obscuredByPart: obscuredByOther ? null : obscuredByPart,
     outline: `${style.outlineStyle} ${style.outlineWidth} ${style.outlineColor}`,
     outlineOffset: parseFloat(style.outlineOffset) || 0,
     appearance: { required, minimum, doubt },

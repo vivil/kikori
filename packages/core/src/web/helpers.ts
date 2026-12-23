@@ -44,6 +44,8 @@ export interface KikoriHelpers extends KikoriReaders {
   measureText(): TextMeasure[];
   /** collectText で集めた要素のうち、新しく重なった組を返す */
   overlappingPairs(): string[];
+  /** collectText で集めた要素が、斜めに描かれているか。斜めの文字の矩形は、描かれた文字よりずっと広い。 */
+  tilted(index: number): boolean;
   /**
    * 開いた shadow root もたどって、セレクタに合う要素を集め、文書の順に返す。shadow root の中身は、ホストの直後、ホストの子より前に置く。閉じた shadow root の中は見えない。
    * document.querySelectorAll は shadow root をまたがない (DOM の仕様)。
@@ -250,6 +252,13 @@ export function installHelpers(): void {
   const holdsSecret = (el: Element): boolean => {
     if (!(el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement || el instanceof HTMLSelectElement)) return false;
     if (el.type === "password") return true;
+    // 「パスワードを表示」で文字の欄に変えたものや、API キーの設定欄は、欄の名前で見分ける。
+    // redact.ts の namesSecret より狭い。文字の欄の state や code や session は、州名や商品の番号のような、ふつうの値のことが多い。
+    if (!(el instanceof HTMLSelectElement) && !/^(?:submit|button|reset|image|checkbox|radio|range|color|file)$/.test(el.type)) {
+      const words = (name: string): string => ` ${name.replace(/([a-z\d])([A-Z])/g, "$1 $2").toLowerCase().replace(/[^a-z\d]+/g, " ")} `;
+      const SECRET_FIELD = / (?:password|passwd|pwd|passcode|secret|token|jwt|otp|csrf|xsrf|credentials?|apikey|(?:api|access|private|secret) key) /;
+      if ([el.getAttribute("name"), el.id].some((name) => SECRET_FIELD.test(words(name ?? "")))) return true;
+    }
     const tokens = (el.getAttribute("autocomplete") ?? "").toLowerCase().split(/\s+/);
     return tokens.some((token) => ["current-password", "new-password", "one-time-code", "cc-number", "cc-csc", "cc-exp", "cc-exp-month", "cc-exp-year"].includes(token));
   };
@@ -523,6 +532,23 @@ export function installHelpers(): void {
         }
       }
       return pairs;
+    },
+    tilted(index) {
+      const el = helpers.textElements[index];
+      let total = new DOMMatrix();
+      for (let cur: Element | null = el ?? null; cur; cur = up(cur)) {
+        const style = getComputedStyle(cur);
+        let own = new DOMMatrix(style.transform === "none" ? "" : style.transform);
+        if (style.rotate !== "none") {
+          // 軸を指定した回転は「x 45deg」のように書かれる。向きを計算せず、斜めとみなす。
+          if (!/^-?[\d.e-]+deg$/.test(style.rotate)) return true;
+          own = new DOMMatrix(`rotate(${style.rotate})`).multiply(own);
+        }
+        total = own.multiply(total);
+      }
+      const near = (value: number): boolean => Math.abs(value) < 0.001;
+      // 90 度ごとの回転と反転では、矩形は文字とそろう。
+      return !((near(total.m12) && near(total.m21)) || (near(total.m11) && near(total.m22)));
     },
     textElement(index) {
       return helpers.textElements[index];
