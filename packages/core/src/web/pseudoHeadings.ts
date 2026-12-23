@@ -55,19 +55,7 @@ function collectPseudoHeadings(maxCandidates: number): PseudoHeadingReport {
     return seen.get(el)!;
   };
   // いちばん近いブロック。display が inline でも contents でもない要素か、float した要素。
-  const owners = new Map<Element, Element>();
-  const nearestBlock = (el: Element): Element => {
-    const known = owners.get(el);
-    if (known) return known;
-    let cur = el;
-    while (cur !== document.body && cur.parentElement) {
-      const style = getComputedStyle(cur);
-      if (!["inline", "contents"].includes(style.display) || style.float !== "none") break;
-      cur = cur.parentElement;
-    }
-    owners.set(el, cur);
-    return cur;
-  };
+  const nearestBlock = kikori.blockFinder();
 
   // 文字の見た目は、文字を直接持つ要素の計算済みスタイルで測る。内側の font や span が大きさを変えていれば、それを使う。
   interface Part {
@@ -80,10 +68,12 @@ function collectPseudoHeadings(maxCandidates: number): PseudoHeadingReport {
   }
   const runs: { owner: Element; parts: Part[] }[] = [];
   // body のない HTML の文書では、html の下を見る。
-  const walker = document.createTreeWalker((document.body ?? (document.documentElement.localName === "html" ? document.documentElement : null)) as Node, NodeFilter.SHOW_TEXT);
-  for (let node = walker.nextNode() as Text | null; node; node = walker.nextNode() as Text | null) {
-    const parent = node.parentElement;
-    const chars = collapse(node.textContent ?? "").length;
+  // body のない SVG などの文書は、HTML を前提にするこの検査では扱えない。何も見つからなかったことにせず、null のまま読んで失敗させる (failedOnMissingElement)。
+  const page = (document.body ?? (document.documentElement.localName === "html" ? document.documentElement : null)) as HTMLElement;
+  const order = new Map(kikori.flatNodes(page).map((node, index) => [node, index] as const));
+  for (const node of kikori.textNodes(page)) {
+    const parent = kikori.textOwner(node);
+    const chars = collapse(node.data).length;
     if (!parent || chars === 0 || SKIP_TEXT.includes(parent.tagName) || !shown(parent)) continue;
     const style = getComputedStyle(parent);
     const part: Part = { node, parent, chars, size: parseFloat(style.fontSize) || 0, weight: parseInt(style.fontWeight, 10) || 400, italic: style.fontStyle !== "normal" };
@@ -117,15 +107,14 @@ function collectPseudoHeadings(maxCandidates: number): PseudoHeadingReport {
     const ratio = part.size / baseSize;
     return ratio >= 1.4 || (ratio >= 1.15 && (part.weight - baseWeight >= 150 || (part.italic && !baseItalic)));
   };
-  const textOf = (run: { parts: Part[] }): string => collapse(run.parts.map((part) => part.node.textContent ?? "").join(""));
-  const isHeadingRun = (run: { parts: Part[] }): boolean => run.parts.some((part) => part.parent.closest(HEADING) !== null);
+  const textOf = (run: { parts: Part[] }): string => collapse(run.parts.map((part) => part.node.data).join(""));
+  const isHeadingRun = (run: { parts: Part[] }): boolean => run.parts.some((part) => kikori.flatClosest(part.parent, HEADING) !== null);
   /** まとまりの範囲に、候補から外す要素が重なっているか。中にある場合も、中に含む場合も外す。 */
+  const excluded = kikori.queryAll(EXCLUDED, page).map((el) => order.get(el) ?? -1);
   const touchesExcluded = (run: { owner: Element; parts: Part[] }): boolean => {
-    if (run.parts.some((part) => part.parent.closest(EXCLUDED) !== null)) return true;
-    const range = document.createRange();
-    range.setStartBefore(run.parts[0]!.node);
-    range.setEndAfter(run.parts[run.parts.length - 1]!.node);
-    return Array.from(run.owner.querySelectorAll(EXCLUDED)).some((el) => range.intersectsNode(el));
+    if (run.parts.some((part) => kikori.flatClosest(part.parent, EXCLUDED) !== null)) return true;
+    const [from, to] = [order.get(run.parts[0]!.node)!, order.get(run.parts[run.parts.length - 1]!.node)!];
+    return excluded.some((at) => at > from && at < to);
   };
   // 文の終わり。句点、感嘆符、疑問符のあとに空白か終わりが来るところ。
   const sentenceEnds = (text: string): number => (text.match(/[.!?。！？](?=\s|$)|[。！？](?=.)/g) ?? []).length;
@@ -158,12 +147,14 @@ function collectPseudoHeadings(maxCandidates: number): PseudoHeadingReport {
     total++;
     if (candidates.length >= maxCandidates) continue;
     // まとまりがブロックの文字のすべてなら、ブロックを指す。ほかの文字も持つブロックなら、文字を直接持つ要素を指す。
-    const whole = collapse((run.owner as HTMLElement).innerText ?? "") === text;
+    const whole = collapse(kikori.shownWords(run.owner)) === text;
     const target = whole ? run.owner : run.parts[0]!.parent;
     const range = document.createRange();
-    range.setStartBefore(run.parts[0]!.node);
-    range.setEndAfter(run.parts[run.parts.length - 1]!.node);
-    const rect = range.getBoundingClientRect();
+    const rects = run.parts.map((part) => {
+      range.selectNodeContents(part.node);
+      return range.getBoundingClientRect();
+    });
+    const rect = { top: Math.min(...rects.map((each) => each.top)), left: Math.min(...rects.map((each) => each.left)) };
     const smallest = run.parts.reduce((a, b) => (b.size < a.size ? b : a));
     candidates.push({
       selector: kikori.selector(target),

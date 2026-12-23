@@ -529,7 +529,8 @@ async function collectMedia({ limit, only, maxEmbeds }: { limit: number; only: s
 
   /** メディアの近くにある、書き起こしや代替らしいリンクと文章を探す。 */
   const alternativesNear = (el: Element): { alternatives: MediaAlternative[]; textAfter: string; textBefore: string; textHiddenFromAssistiveTech?: string } => {
-    const container = el.closest("figure, article, section, li, td, main") ?? el.parentElement ?? document.body;
+    const container = window.__kikori.flatClosest(el, "figure, article, section, li, td, main") ?? window.__kikori.flatParent(el) ?? document.body;
+    const { flatChildren, flatClosest, flatContains, flatParent, flatQuery, referencedBy, shownWords, wordsOf } = window.__kikori;
     const found: MediaAlternative[] = [];
     const seen = new Set<Element>();
     const add = (node: Element, text: string, href: string | null): void => {
@@ -539,20 +540,19 @@ async function collectMedia({ limit, only, maxEmbeds }: { limit: number; only: s
     };
     // aria-describedby と aria-details で結びつけた内容は、位置にかかわらず代替の候補にする。
     for (const attribute of ["aria-describedby", "aria-details"]) {
-      for (const id of (el.getAttribute(attribute) ?? "").split(/\s+/).filter(Boolean)) {
-        // id の参照は、メディアの要素と同じ木 (文書か shadow root) の中で解決する。
-        const root = el.getRootNode();
-        const target = root instanceof ShadowRoot || root instanceof Document ? root.getElementById(id) : document.getElementById(id);
-        if (target) add(target, window.__kikori.wordsOf(target), target instanceof HTMLAnchorElement ? target.href : target instanceof SVGAElement ? URL.parse(target.href.baseVal, document.baseURI)?.href ?? null : null);
+      for (const target of referencedBy(el, attribute)) {
+        add(target, wordsOf(target), target instanceof HTMLAnchorElement ? target.href : target instanceof SVGAElement ? URL.parse(target.href.baseVal, document.baseURI)?.href ?? null : null);
       }
     }
-    for (const link of Array.from(container.querySelectorAll<HTMLAnchorElement>("a[href]"))) {
-      if (el.contains(link)) continue;
-      if (ALTERNATIVE.test(`${link.textContent ?? ""} ${link.getAttribute("aria-label") ?? ""} ${link.getAttribute("href") ?? ""}`)) add(link, link.textContent || link.getAttribute("aria-label") || "", link.href);
+    for (const link of flatQuery<HTMLAnchorElement>(container, "a[href]")) {
+      if (flatContains(el, link)) continue;
+      const words = wordsOf(link);
+      if (ALTERNATIVE.test(`${words} ${link.getAttribute("aria-label") ?? ""} ${link.getAttribute("href") ?? ""}`)) add(link, words.trim() || link.getAttribute("aria-label") || "", link.href);
     }
     // 見出しは、書き起こしや解説そのものを指す語があるものだけを拾う。「字幕のない動画」のような見出しは代替ではない。
-    for (const heading of Array.from(container.querySelectorAll("h1, h2, h3, h4, h5, h6, summary"))) {
-      if (ALTERNATIVE_HEADING.test(heading.textContent ?? "")) add(heading, heading.textContent ?? "", null);
+    for (const heading of flatQuery(container, "h1, h2, h3, h4, h5, h6, summary")) {
+      const words = wordsOf(heading);
+      if (ALTERNATIVE_HEADING.test(words)) add(heading, words, null);
     }
     // メディアのあとに続く文章。書き起こしが見出しなしで置かれていることがある。
     // 支援技術から隠された文章は、代替として伝わらないので、別に分ける。
@@ -561,18 +561,24 @@ async function collectMedia({ limit, only, maxEmbeds }: { limit: number; only: s
     let hidden = "";
     const take = (node: Element): string => {
       if (!(node instanceof HTMLElement) || /^(SCRIPT|STYLE|TEMPLATE)$/.test(node.tagName)) return "";
-      if (node.closest("[aria-hidden='true']")) {
-        hidden += ` ${node.innerText ?? ""}`;
+      if (flatClosest(node, "[aria-hidden='true']")) {
+        hidden += ` ${shownWords(node)}`;
         return "";
       }
-      return ` ${node.innerText ?? ""}`;
+      return ` ${shownWords(node)}`;
     };
-    for (let node: Element | null = el; node && node !== container && after.length < 300; node = node.parentElement) {
-      for (let next = node.nextElementSibling; next && after.length < 300; next = next.nextElementSibling) after += take(next);
+    const besides = (node: Element): { previous: Element[]; next: Element[] } => {
+      const parent = flatParent(node);
+      const all = parent ? flatChildren(parent).filter((child): child is Element => child instanceof Element) : [node];
+      const at = all.indexOf(node);
+      return { previous: all.slice(0, at).reverse(), next: all.slice(at + 1) };
+    };
+    for (let node: Element | null = el; node && node !== container && after.length < 300; node = flatParent(node)) {
+      for (const next of besides(node).next) if (after.length < 300) after += take(next);
     }
     // メディアの前に置かれた文章。代替が先に書かれていることがある。
-    for (let node: Element | null = el; node && node !== container && before.length < 300; node = node.parentElement) {
-      for (let previous = node.previousElementSibling; previous && before.length < 300; previous = previous.previousElementSibling) before = `${take(previous)}${before}`;
+    for (let node: Element | null = el; node && node !== container && before.length < 300; node = flatParent(node)) {
+      for (const previous of besides(node).previous) if (before.length < 300) before = `${take(previous)}${before}`;
     }
     const squeezed = before.replace(/\s+/g, " ").trim();
     return { alternatives: found, textAfter: clean(after, 300), textBefore: squeezed.slice(Math.max(0, squeezed.length - 300)), ...(clean(hidden, 300) ? { textHiddenFromAssistiveTech: clean(hidden, 300) } : {}) };

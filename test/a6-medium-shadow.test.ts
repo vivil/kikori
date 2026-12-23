@@ -137,8 +137,9 @@ test("B-2: shadow root をはさんでも、見出しの続きとリンクの前
   const light = headings.find((heading) => heading.text === "外側の見出し");
   const inner = headings.find((heading) => heading.text === "内側の見出し");
   assert.ok(light && inner, JSON.stringify(headings));
-  assert.match(light.following, /外側の文章です/);
-  assert.match(inner.following, /内側の文章です/);
+  // 画面に描かれる順に読む。外側の見出しのすぐ次は内側の見出しなので、外側の文章は、内側の見出しの続きになる。shadow root を使わずに同じ並びで書いたページと同じ結果である。
+  assert.equal(light.following, "");
+  assert.match(inner.following, /内側の文章です.*外側の文章です/);
   const links = (result.items.find((item) => item.id === "2.4.4")?.evidence.links as { selector?: string; headingBefore: string | null }[]) ?? [];
   const innerLink = links.find((link) => (link.selector ?? "").includes(">>"));
   assert.equal(innerLink?.headingBefore, "内側の見出し", JSON.stringify(links));

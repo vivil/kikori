@@ -95,11 +95,11 @@ test("材料: スクリプトの中身、textarea に入っている値、カー
   // 欄の名前と、アイコンのそばの文章には、欄の中身だけを入れない。
   const purpose = evidenceOf(result, "1.3.6") as { icons: { nearbyText: string | null }[]; fields: { name: string }[] };
   assert.equal(purpose.icons[0]?.nearbyText, "Backup phrase");
-  assert.ok(purpose.fields.some((each) => each.name === "Backup phrase"));
-  // aria-labelledby が複数行の欄を指していても、その中身を名前にしない。
-  assert.ok(purpose.fields.some((each) => each.name === "Copy of the note"));
+  assert.ok(purpose.fields.some((each) => each.name === "Backup phrase Lock"));
+  // aria-labelledby が複数行の欄を指していても、その中身を名前にしない。欄に付いた aria-label を使う。
+  assert.equal(purpose.fields.filter((each) => each.name === "Note").length, 2);
   // 言語を指定した部分の文章に、スクリプトを入れない。
-  assert.deepEqual((evidenceOf(result, "3.1.2").parts as { ownText: string }[]).map((each) => each.ownText), ["番号 保存した番号"]);
+  assert.deepEqual((evidenceOf(result, "3.1.2").parts as { ownText: string }[]).map((each) => each.ownText), ["保存した番号 番号"]);
   // 見出しのあとの文章と、欄のそばの文章は、これまでどおり読める。
   const headings = evidenceOf(result, "2.4.6").headings as { following: string }[];
   assert.deepEqual(headings.map((each) => each.following.trim()), ["Hello, this is your account page.", "Recovery codes Expiry month Backup phrase Card Name on card Enter the code again. 保存した番号 番号"]);

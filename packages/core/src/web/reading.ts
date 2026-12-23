@@ -168,37 +168,37 @@ function collectReading({ words, maxNotes, maxReviews, maxPerKind, maxCandidates
 
   /** 要素が、日本語の、横書きの文章か。lang は、いちばん近い祖先のものに従う。 */
   const isTarget = (el: Element): boolean => {
-    const lang = el.closest("[lang]")?.getAttribute("lang") ?? "";
+    const lang = kikori.langOwner(el)?.getAttribute("lang") ?? "";
     if (!/^ja\b/i.test(lang)) return false;
     return !getComputedStyle(el).writingMode.startsWith("vertical");
   };
   const whereOf = (el: Element): ReadingNote["where"] => {
-    if (el.closest("h1, h2, h3, h4, h5, h6, [role='heading']")) return "heading";
-    if (el.closest("a[href], [role='link']")) return "link";
-    if (el.closest("button, [role='button'], input[type='button'], input[type='submit']")) return "button";
+    if (kikori.flatClosest(el, "h1, h2, h3, h4, h5, h6, [role='heading']")) return "heading";
+    if (kikori.flatClosest(el, "a[href], [role='link']")) return "link";
+    if (kikori.flatClosest(el, "button, [role='button'], input[type='button'], input[type='submit']")) return "button";
     return "body";
   };
   const clean = (value: string, max = 60): string => value.replace(/\s+/g, " ").trim().slice(0, max);
-  // innerText と、子孫の文字の中身は、1 回の収集の中で要素ごとに 1 度だけ求める。
+  // 描かれる文字と、子孫の文字の中身は、1 回の収集の中で要素ごとに 1 度だけ求める。
   // 文章の単位ごとに、親や兄弟の部分木を何度も読み直すと、大きなページで時間がかかる。収集の間に DOM は変わらない。
   const innerTexts = new Map<HTMLElement, string>();
   const innerTextOf = (el: HTMLElement): string => {
     let text = innerTexts.get(el);
     if (text === undefined) {
-      text = el.innerText ?? "";
+      text = kikori.shownWords(el);
       innerTexts.set(el, text);
     }
     return text;
   };
   const JP_CHAR = new RegExp(`[${JP}]`, "u");
   const japaneseInside = new Map<Node, boolean>();
-  /** 子孫の文字 (textContent) に、日本語の文字があるか */
+  /** 子孫の文字に、日本語の文字があるか */
   const hasJapanese = (node: Node): boolean => {
     let found = japaneseInside.get(node);
     if (found === undefined) {
       found = false;
-      for (const child of Array.from(node.childNodes)) {
-        if (child.nodeType === Node.TEXT_NODE || child.nodeType === Node.CDATA_SECTION_NODE ? JP_CHAR.test(child.nodeValue ?? "") : child.nodeType === Node.ELEMENT_NODE && hasJapanese(child)) {
+      for (const child of kikori.flatChildren(node)) {
+        if (child instanceof Text ? JP_CHAR.test(child.data) : child instanceof Element && hasJapanese(child)) {
           found = true;
           break;
         }
@@ -212,7 +212,7 @@ function collectReading({ words, maxNotes, maxReviews, maxPerKind, maxCandidates
   const hasSpacedChild = (scope: HTMLElement): boolean => {
     let found = spacedInChild.get(scope);
     if (found === undefined) {
-      found = Array.from(scope.children).some((child) => child instanceof HTMLElement && SPACED.test(innerTextOf(child)));
+      found = kikori.flatChildren(scope).some((child) => child instanceof HTMLElement && SPACED.test(innerTextOf(child)));
       spacedInChild.set(scope, found);
     }
     return found;
@@ -259,11 +259,10 @@ function collectReading({ words, maxNotes, maxReviews, maxPerKind, maxCandidates
   // 文字を直接持つ要素を、文章の単位として調べる。ルビの中と、読み上げられない部分は外す。
   const SKIP = "script, style, template, noscript, ruby, rt, rp, code, pre, kbd, samp, [aria-hidden='true']";
   const blocks: HTMLElement[] = [];
-  const walker = document.createTreeWalker(document.body ?? document.documentElement, NodeFilter.SHOW_TEXT);
-  const owners = new Set<HTMLElement>();
-  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-    const parent = node.parentElement;
-    if (!parent || !(node.nodeValue ?? "").trim() || parent.closest(SKIP)) continue;
+  const owners = new Set<Element>();
+  for (const node of kikori.textNodes(document.body ?? document.documentElement)) {
+    const parent = kikori.textOwner(node);
+    if (!(parent instanceof HTMLElement) || !node.data.trim() || kikori.flatClosest(parent, SKIP)) continue;
     if (owners.has(parent)) continue;
     owners.add(parent);
     if (kikori.isVisible(parent) && isTarget(parent)) blocks.push(parent);
@@ -277,16 +276,13 @@ function collectReading({ words, maxNotes, maxReviews, maxPerKind, maxCandidates
 
   for (const el of blocks) {
     // この要素が直接持つ文字だけを見る。子の要素の文字は、その要素の番で見る。
-    const own = Array.from(el.childNodes)
-      .filter((node) => node.nodeType === Node.TEXT_NODE)
-      .map((node) => node.nodeValue ?? "")
-      .join("");
+    const own = kikori.ownWords(el);
     if (!new RegExp(`[${JP}\\uff66-\\uff9f]`, "u").test(own) && !hasJapanese(el)) continue;
     japanese = true;
 
     // 空白で区切った並びは、文字を 1 つずつ別の要素に入れていることもある。この要素と、その親の、見えている文章全体で調べる。
     // 子の要素にも同じ並びがあるなら、いちばん内側の要素の番で拾う。
-    for (const scope of [el, el.parentElement]) {
+    for (const scope of [el, kikori.flatParent(el)]) {
       if (!(scope instanceof HTMLElement) || scope === document.body || !isTarget(scope)) continue;
       const spaced = SPACED.exec(innerTextOf(scope));
       if (spaced && !hasSpacedChild(scope)) {
@@ -299,12 +295,12 @@ function collectReading({ words, maxNotes, maxReviews, maxPerKind, maxCandidates
     if (el.querySelector(":scope > br")) {
       const parts: string[] = [];
       let current = "";
-      for (const node of Array.from(el.childNodes)) {
+      for (const node of kikori.flatChildren(el)) {
         if (node.nodeName === "BR") {
           parts.push(current.trim());
           current = "";
         } else {
-          current += node.textContent ?? "";
+          current += node instanceof Text ? node.data : node instanceof Element ? kikori.wordsOf(node) : "";
         }
       }
       parts.push(current.trim());

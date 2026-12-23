@@ -243,7 +243,7 @@ function watchNotices(limit: number): void {
   const shown = new WeakMap<Element, string | null>();
   const candidate = (el: Element): boolean => {
     if (el.matches(NOTICE)) return true;
-    const raw = el.textContent ?? "";
+    const raw = kikori.wordsOf(el);
     if (raw.length > 3000) return false;
     const text = raw.replace(/\s+/g, " ").trim();
     return text.length > 0 && text.length <= 300 && TIMEOUT.test(text);
