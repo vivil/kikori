@@ -45,6 +45,8 @@ test("伏せ方の表: HTML の断片", async () => {
     ["ボタンと選択肢の値は、作者の書いたもの", '<input type="submit" value="Send"><input type="radio" value="east">', '<input type="submit" value="Send"><input type="radio" value="east">'],
     ["テキストエリア", '<textarea name="n">private note</textarea>', '<textarea name="n">***</textarea>'],
     ["トークンの属性", '<div data-csrf-token="abcdefgh1" data-size="abcdefgh1">', '<div data-csrf-token="***" data-size="abcdefgh1">'],
+    ["data 属性は、名前と値の両方が秘密らしいとき", '<div data-auth="abcdefgh1" data-session="abcdefgh1" data-otp="abcdefgh1" data-nonce="abcdefgh1" data-pwd="abcdefgh1">', '<div data-auth="***" data-session="***" data-otp="***" data-nonce="***" data-pwd="***">'],
+    ["data 属性の、ふつうの状態と番号", '<div data-state="open-item-1" data-key="product-1234" data-code="country-81" data-auth="required" data-author="writer-number-1">', '<div data-state="open-item-1" data-key="product-1234" data-code="country-81" data-auth="required" data-author="writer-number-1">'],
     ["トークンの meta だけ", '<meta name="csrf-token" content="abc"><meta name="viewport" content="width=1">', '<meta name="csrf-token" content="***"><meta name="viewport" content="width=1">'],
     ["書かれた URL は、秘密らしい名前だけ", '<a href="https://a.test/?page=2&amp;token=abc">x</a>', '<a href="https://a.test/?page=2&amp;token=***">x</a>'],
   ];
@@ -76,6 +78,71 @@ test("ページと Cookie の秘密の値は、文のどこにあっても伏せ
   await withRedaction({}, async () => assert.equal(redact("hunter2x"), "hunter2x", "前の呼び出しの値を持ち越さない"));
 });
 
+const secretIn = (secrets: string[], text: string): Promise<string> =>
+  withRedaction({}, async () => {
+    registerSecrets(secrets);
+    return redact(text).replace(/\*\*\*\d+/g, "***");
+  });
+
+test("秘密の値は、HTML や URL の書き方に変わっていても伏せる", async () => {
+  const rows: [string, string, string, string][] = [
+    ["実体参照の &", "Canary&Pass99", '<img data-msg="Canary&amp;Pass99">', '<img data-msg="***">'],
+    ["実体参照の引用符", 'Canary"Quote99', '<img data-json="{&quot;pw&quot;:&quot;Canary&quot;Quote99&quot;}">', '<img data-json="{&quot;pw&quot;:&quot;***&quot;}">'],
+    ["数値の実体参照", "Canary'Quote99", "x Canary&#39;Quote99 Canary&#x27;Quote99 y", "x *** *** y"],
+    ["空白を + にした値", "correct horse canary", "/s?q=correct+horse+canary&p=1", "/s?q=***&p=1"],
+    ["小文字の符号", "Canary/Secret=99", "/s?q=Canary%2fSecret%3d99 /s?q=Canary%2FSecret%3D99 Canary/Secret=99", "/s?q=*** /s?q=*** ***"],
+    ["書き方の混ざった値", "a1/b2=c3&d4", "/s?q=a1/b2%3Dc3&amp;d4", "/s?q=***"],
+    ["フォームの送信だけが変える記号", "Canary!(99)*x", "/s?q=Canary%21%2899%29%2Ax", "/s?q=***"],
+    ["ASCII でない字", "ひみつの値です99", "/s?q=%e3%81%b2%E3%81%BF%E3%81%A4%E3%81%AE%E5%80%A4%E3%81%A7%E3%81%9999", "/s?q=***"],
+    ["長い値の途中の記号のあと", "abcdefgh12345678!restofthesecret", "x abcdefgh12345678!restofthesecret y", "x *** y"],
+    ["ほかの語の一部", "hunter2x", "hunter2xyz ahunter2x", "hunter2xyz ahunter2x"],
+  ];
+  for (const [name, secret, input, expected] of rows) assert.equal(await secretIn([secret], input), expected, name);
+});
+
+test("上限で切れた秘密の値も伏せる。ふつうの語は伏せない", async () => {
+  const short = "Zq7canarycut20chrs9X";
+  const phrase = "correct horse canary battery staple";
+  const rows: [string, string, string, string][] = [
+    ["文の終わり", short, "Your key Zq7canarycut", "Your key ***"],
+    ["省略の前", short, "Your key Zq7canaryc… and more", "Your key ***… and more"],
+    ["省略のあと", short, "Start … rycut20chrs9X tail", "Start … *** tail"],
+    ["空白を含む値", phrase, "Your phrase correct horse canary batte", "Your phrase ***"],
+    ["空白を含む値の後ろ", phrase, "Start … canary battery staple tail", "Start …*** tail"],
+    ["符号の途中", "Canary12/Secret=99", "/s?q=Canary12%2", "/s?q=***"],
+    ["文の途中では、一部だけでは伏せない", short, "Zq7canaryc is a prefix", "Zq7canaryc is a prefix"],
+    ["値の始まりが、ふつうの 1 語", "password123456", "Enter your password", "Enter your password"],
+    ["短すぎる部分", short, "Your key Zq7can", "Your key Zq7can"],
+  ];
+  for (const [name, secret, input, expected] of rows) assert.equal(await secretIn([secret], input), expected, name);
+});
+
+test("ログイン済みの状態にあるページの URL では、同じサイトの URL を伏せない", async () => {
+  const token = "a1b2c3d4e5f6a7b8c9d0";
+  const after = (values: string[], text: string): Promise<string> =>
+    withRedaction({}, async () => {
+      registerStorageState({ cookies: values.map((value, i) => ({ name: `c${i}`, value })) });
+      return redact(text).replace(/\*\*\*\d+/g, "***");
+    });
+  const pages = "https://www.example.com/products/coffee https://www.example.com/dashboard/overview /dashboard/overview/settings /dashboard/overview/other";
+  for (const value of ["https://www.example.com/dashboard/overview", "https%3A%2F%2Fwww.example.com%2Fdashboard%2Foverview", '"https://www.example.com/dashboard/overview"', "/dashboard/overview/settings", "%2Fdashboard%2Foverview%2Fsettings"]) assert.equal(await after([value], pages), pages, value);
+  // URL の中の秘密らしい部分は、ほかの場所に出ても伏せる。
+  assert.equal(await after([`https://www.example.com/cb?ticket=${token}`], `Ticket ${token}`), "Ticket ***");
+  assert.equal(await after([`https://www.example.com/reset/${token}`], `/reset/${token}`), "/reset/***");
+  assert.equal(await after([`https://www.example.com/login?next=https%3A%2F%2Fwww.example.com%2Fhome%3Fsid%3D${token}`], `${token} https://www.example.com/home`), "*** https://www.example.com/home");
+  // 「/」で始まる base64 の値は、URL の経路とみなさない。
+  assert.equal(await after(["/9j4AAQSkZJRgABAQAAAQ/abc12345678901234567"], "x /9j4AAQSkZJRgABAQAAAQ/abc12345678901234567 y"), "x *** y");
+  // 日付のように、ふつうの字で始まる値の前の部分は伏せない。
+  assert.equal(await after(["2026-12-24T14:10:30.000Z"], "Updated 2026-12-24"), "Updated 2026-12-24");
+});
+
+test("隠し欄の戻り先の URL では、同じサイトの URL を伏せない", async () => {
+  await withRedaction({}, async () => {
+    registerPageSecrets([{ name: "auth_return", value: "https://www.example.com/dashboard/overview", sure: false }]);
+    assert.equal(redact("https://www.example.com/products/coffee"), "https://www.example.com/products/coffee");
+  });
+});
+
 test("元の値は変えず、伏せたときだけ知らせを足す。外で呼べば何もしない", async () => {
   const body = { url: "https://a.test/?x=one", count: 1, list: [null, true] };
   await withRedaction({}, async () => {
@@ -98,5 +165,16 @@ test("ページが長い文字を返しても、伏せる処理が終わる", as
       redact(input);
       assert.ok(performance.now() - started < 3000, `${input.slice(0, 30)} ${Math.round(performance.now() - started)} ms`);
     }
+  });
+});
+
+test("秘密の値が多く長くても、伏せる処理が終わる", async () => {
+  await withRedaction({}, async () => {
+    registerSecrets(Array.from({ length: 500 }, (_, n) => `secret-${n}-${"ab1 &/".repeat(20)}`));
+    registerSecrets(["a1".repeat(2000)]);
+    const input = Array.from({ length: 2000 }, (_, n) => `Line ${n} secret-${n}- … ${"ab1 &amp;/".repeat(20)}`);
+    const started = performance.now();
+    redact(input);
+    assert.ok(performance.now() - started < 10_000, `${Math.round(performance.now() - started)} ms`);
   });
 });

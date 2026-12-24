@@ -46,6 +46,13 @@ const SECRET = {
   userToken: "canaryusertoken-71e2f3",
   clickedUser: "canaryclickeduser73",
   crowdedPassword: "canary-crowded-pass-6b",
+  dataSession: "canarydatasession5e",
+  ampersand: "canaryamp&9c1d",
+  ampersandEscaped: "canaryamp&amp;9c1d",
+  phrase: "canaryphrase horse staple",
+  phraseCut: "canaryphrase hor",
+  slash: "canaryslash/3a=b7",
+  slashEscaped: "canaryslash%2f3a%3db7",
   cookie: "canarycookie-5d6e7f8091a2b3c4",
 } as const;
 type Kind = keyof typeof SECRET;
@@ -99,6 +106,12 @@ const PAGES: Record<string, string> = {
     "Many hidden fields",
     `<form>${Array.from({ length: 505 }, (_, n) => `<input type="hidden" name="h${n}" value="v${n}">`).join("")}<input type="password" name="pw" aria-label="Password" value="${SECRET.crowdedPassword}"></form>
      <p>Echoed: ${SECRET.crowdedPassword}</p><p><a href="/doc?q=hello%20${SECRET.crowdedPassword}">Read more</a></p>`,
+  ),
+  "/escaped": html(
+    "Escaped values",
+    `<form><input type="password" aria-label="One" value="canaryamp&amp;9c1d"><input type="password" aria-label="Two" value="${SECRET.phrase}"><input type="password" aria-label="Three" value="${SECRET.slash}"></form>
+     <img src="x.png" data-msg="canaryamp&amp;9c1d" data-session="${SECRET.dataSession}">
+     <h2>${"word ".repeat(11)}${SECRET.phrase} tail</h2><p><a href="/doc?q=canaryphrase+horse+staple">${"word ".repeat(12)}${SECRET.phrase} tail</a></p><p><a href="/doc?q=${SECRET.slashEscaped}">Read more</a></p>`,
   ),
   "/focus-get": html(
     "Focus submits",
@@ -203,6 +216,8 @@ const ROWS: { page: string; tool: string; args?: Record<string, unknown>; seen: 
   { page: "/clicked", tool: "collect_evidence", args: { criteria: ["2.4.4", "2.4.9"] }, seen: [/next\?who=\*\*\*/, /"urlFrom": "click-probe"/, /"openedDestinations"/] },
   { page: "/crowded", tool: "collect_evidence", args: { criteria: ["2.4.4", "3.1.1"] }, seen: [/doc\?q=/, /Echoed: \*\*\*/] },
   { page: "/settings", tool: "audit_page", args: { motion: false }, seen: [/"criteria"/] },
+  { page: "/escaped", tool: "check_axe", seen: [/data-msg=\\"\*\*\*/, /data-session=\\"\*\*\*/] },
+  { page: "/escaped", tool: "collect_evidence", args: { criteria: ["2.4.4", "2.4.6", "3.1.1"] }, seen: [/doc\?q=\*\*\*/, /word \*\*\*/] },
   { page: "/focus-get", tool: "check_keyboard_focus", seen: [/next\?session=\*\*\*\d+&person=\*\*\*/] },
   { page: "/focus-get", tool: "check_interaction", seen: [/next\?session=\*\*\*/] },
   { page: "/change-get", tool: "check_interaction", seen: [/next\?session=\*\*\*/, /"movedTo"/] },
@@ -239,6 +254,20 @@ test("出口の表: ログイン済みの状態の Cookie は、ページの文�
       assert.deepEqual(leaked(text), [], tool);
       if (tool === "collect_evidence") assert.match(text, /Session \*\*\*\d/);
     }
+  } finally {
+    await signedIn.close();
+  }
+});
+
+test("出口は、ログイン済みの状態にページの URL があっても、同じサイトの URL を残す", async () => {
+  const state = path.join(dir, "returns.json");
+  const cookie = { name: "last_page", value: encodeURIComponent(`${base}/dashboard/overview`), domain: "127.0.0.1", path: "/", expires: -1, httpOnly: false, secure: false, sameSite: "Lax" };
+  writeFileSync(state, JSON.stringify({ cookies: [cookie], origins: [{ origin: base, localStorage: [{ name: "returnUrl", value: `${base}/settings/profile` }] }] }));
+  const signedIn = await connect(["--storage-state", state]);
+  try {
+    const { body } = await call("collect_evidence", { url: `${base}/static`, criteria: ["2.4.4"] }, signedIn);
+    assert.equal((JSON.parse(body) as { url: string }).url, `${base}/static`);
+    assert.ok(body.includes(`"${base}/doc?page=2"`));
   } finally {
     await signedIn.close();
   }
