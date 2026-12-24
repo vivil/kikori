@@ -493,7 +493,10 @@ Results may be sent to a model, so values that may be secret are replaced with `
 - Query values of a page that a form or a script moved to. A form puts what its fields hold into the address.
 - What input fields and text areas hold, in the HTML that axe quotes, and values of password fields and CSRF tokens wherever they appear.
 - The value of a text field whose `name` or `id` suggests a secret, such as `password`, `api_key` or `access_token`. This covers a password field that a "show password" button has turned into a text field.
-- Cookies and local storage values of the login state (`--storage-state`), when the page shows them. Short values that look like settings are left as they are.
+- Cookies and local storage values of the login state (`--storage-state`), when the page shows them. Short values that look like settings are left as they are. When a value is the URL of a page, only the parts of it that may be secret are replaced, so that the URLs of the site stay readable.
+- Values of `data-` attributes whose name suggests a secret, in the HTML that axe quotes.
+
+Values read from fields and from the login state are also found when they are escaped for HTML or a URL, and when a long text was cut off in the middle of them. A part shorter than 8 characters (16 for the login state), or a part that is a single ordinary word, is left as it is.
 
 Values in the URL you passed are kept, and so are ordinary query values of links written in the page, such as `?page=2`, because they are needed to tell destinations apart. A link whose value was replaced cannot be opened as written in the result; take the address from the page itself.
 
