@@ -1,6 +1,6 @@
 {
-  "generated": "2026-12-22",
-  "kikori": "0.13.0",
+  "generated": "2026-12-24",
+  "kikori": "0.14.0",
   "axeCore": "4.14.1",
   "source": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases.json",
   "testcasesInSource": 1211,
@@ -96,41 +96,41 @@
     "withJudgment": {
       "expectedFailures": 303,
       "found": 238,
-      "flagged": 40,
-      "missed": 25,
+      "flagged": 39,
+      "missed": 26,
       "falseAlarm": 1,
       "error": 0,
-      "consistentCases": 803,
-      "exactMatches": 683,
+      "consistentCases": 801,
+      "exactMatches": 682,
       "precision": 0.99581589958159,
       "recall": 0.7854785478547854,
-      "surfaced": 0.9174917491749175,
+      "surfaced": 0.9141914191419142,
       "confusion": {
         "passed": {
-          "passed": 288,
+          "passed": 287,
           "failed": 0,
           "inapplicable": 11,
-          "cantTell": 50,
+          "cantTell": 51,
           "untested": 20
         },
         "failed": {
-          "passed": 4,
+          "passed": 5,
           "failed": 238,
           "inapplicable": 3,
-          "cantTell": 40,
+          "cantTell": 39,
           "untested": 18
         },
         "inapplicable": {
-          "passed": 109,
+          "passed": 108,
           "failed": 1,
           "inapplicable": 157,
-          "cantTell": 9,
+          "cantTell": 10,
           "untested": 18
         }
       },
       "rules": {
-        "consistent": 43,
-        "partially-consistent": 10,
+        "consistent": 42,
+        "partially-consistent": 11,
         "inconsistent": 4,
         "untested": 6
       }
@@ -179,42 +179,42 @@
     },
     "experimentalWithJudgment": {
       "expectedFailures": 303,
-      "found": 242,
+      "found": 241,
       "flagged": 61,
-      "missed": 0,
+      "missed": 1,
       "falseAlarm": 1,
       "error": 0,
-      "consistentCases": 822,
-      "exactMatches": 692,
-      "precision": 0.9958847736625515,
-      "recall": 0.7986798679867987,
-      "surfaced": 1,
+      "consistentCases": 819,
+      "exactMatches": 690,
+      "precision": 0.9958677685950413,
+      "recall": 0.7953795379537953,
+      "surfaced": 0.9966996699669967,
       "confusion": {
         "passed": {
-          "passed": 292,
+          "passed": 291,
           "failed": 0,
           "inapplicable": 7,
-          "cantTell": 70,
+          "cantTell": 71,
           "untested": 0
         },
         "failed": {
-          "passed": 0,
-          "failed": 242,
+          "passed": 1,
+          "failed": 241,
           "inapplicable": 0,
           "cantTell": 61,
           "untested": 0
         },
         "inapplicable": {
-          "passed": 123,
+          "passed": 122,
           "failed": 1,
           "inapplicable": 158,
-          "cantTell": 9,
+          "cantTell": 10,
           "untested": 3
         }
       },
       "rules": {
-        "consistent": 46,
-        "partially-consistent": 14,
+        "consistent": 44,
+        "partially-consistent": 16,
         "inconsistent": 3,
         "untested": 0
       }
@@ -2062,7 +2062,7 @@
           "judgedExperimental": "passed",
           "judgment": {
             "answer": "pass",
-            "reason": "The decorative fireworks photo sits beside 'Happy new year!' and conveys no extra information."
+            "reason": "The fireworks image is marked decorative with an empty alt and only decorates the 'Happy new year!' text."
           }
         },
         {
@@ -2079,7 +2079,7 @@
           "judgedExperimental": "passed",
           "judgment": {
             "answer": "pass",
-            "reason": "The hidden fireworks photo is decoration next to the text 'Happy new year!' and conveys no information that the page needs."
+            "reason": "The fireworks photo is hidden from assistive technology. It only illustrates the visible 'Happy new year!' text, so it adds no information the text does not already give."
           }
         },
         {
@@ -2096,7 +2096,7 @@
           "judgedExperimental": "passed",
           "judgment": {
             "answer": "pass",
-            "reason": "The image is marked decorative and is a fireworks photo next to 'Happy new year!', so it conveys nothing extra."
+            "reason": "The fireworks image is marked decorative and only decorates the 'Happy new year!' text, so it conveys nothing extra."
           }
         },
         {
@@ -2113,7 +2113,7 @@
           "judgedExperimental": "passed",
           "judgment": {
             "answer": "pass",
-            "reason": "The SVG marked decorative is a plain yellow star beside 'Happy new year!' and conveys no information."
+            "reason": "The yellow star svg is marked decorative and only decorates the 'Happy new year!' text. It conveys no information of its own."
           }
         },
         {
@@ -2130,7 +2130,7 @@
           "judgedExperimental": "passed",
           "judgment": {
             "answer": "pass",
-            "reason": "The unnamed canvas draws a plain yellow star beside 'Happy new year!' and conveys no information."
+            "reason": "The unnamed canvas draws a yellow star that only decorates the 'Happy new year!' text. It conveys no information."
           }
         },
         {
@@ -2147,7 +2147,7 @@
           "judgedExperimental": "failed",
           "judgment": {
             "answer": "fail",
-            "reason": "The W3C logo is marked decorative with empty alt although it conveys information, and no text on the page gives it.",
+            "reason": "The W3C logo conveys information, but it has an empty alt marking it decorative and no text beside it, so assistive technology users get nothing.",
             "evidenceIds": [
               "1.1.1:17b0b8af"
             ],
@@ -2168,7 +2168,7 @@
           "judgedExperimental": "failed",
           "judgment": {
             "answer": "fail",
-            "reason": "The W3C logo conveys information but is hidden from assistive technology, and no text on the page gives the same information.",
+            "reason": "The W3C logo conveys information but is hidden from assistive technology, so its name is null. No text beside it gives the same information. The author's alt 'W3C logo' never reaches assistive technology.",
             "evidenceIds": [
               "1.1.1:0ad8af90"
             ],
@@ -2189,7 +2189,7 @@
           "judgedExperimental": "failed",
           "judgment": {
             "answer": "fail",
-            "reason": "The W3C logo is marked decorative and ignored by assistive technology although it conveys information, and no nearby text gives it.",
+            "reason": "The W3C logo conveys information but is marked decorative, so it does not reach assistive technology. No text beside it or containing component gives the same information.",
             "evidenceIds": [
               "1.1.1:0ad8af90"
             ],
@@ -2210,7 +2210,7 @@
           "judgedExperimental": "failed",
           "judgment": {
             "answer": "fail",
-            "reason": "The unnamed SVG shows the HTML5 logo, which carries information, and the only nearby text 'Best W3C logo:' does not say what the logo is.",
+            "reason": "The svg is unnamed and shows the HTML5 logo, which conveys information. The only text beside it is 'Best W3C logo:', which does not say what the logo is.",
             "evidenceIds": [
               "1.1.1:41a282af"
             ],
@@ -2231,7 +2231,7 @@
           "judgedExperimental": "failed",
           "judgment": {
             "answer": "fail",
-            "reason": "The unnamed canvas renders the text 'ACT Rules!', which is information, and no other text on the page provides it.",
+            "reason": "The unnamed canvas draws the text 'ACT Rules!', which is information. No other text on the page gives it, so assistive technology gets nothing.",
             "evidenceIds": [
               "1.1.1:36fe2cc5"
             ],
@@ -2252,7 +2252,7 @@
           "judgedExperimental": "passed",
           "judgment": {
             "answer": "pass",
-            "reason": "The exposed W3C logo has the alt 'W3C logo', which matches the image."
+            "reason": "The exposed image shows the W3C logo, and its alt 'W3C logo' conveys that."
           }
         },
         {
@@ -2269,7 +2269,7 @@
           "judgedExperimental": "passed",
           "judgment": {
             "answer": "pass",
-            "reason": "The evidence lists no images (imagesTotal 0) and the screenshot is blank."
+            "reason": "The evidence lists no images (imagesTotal 0), and the screenshot is blank."
           }
         },
         {
@@ -2286,7 +2286,7 @@
           "judgedExperimental": "passed",
           "judgment": {
             "answer": "pass",
-            "reason": "The image is marked decorative with empty alt and nothing is visible in the screenshot, so it conveys no information."
+            "reason": "The image is marked decorative with an empty alt, and nothing shows in the screenshot, so it conveys no information."
           }
         },
         {
@@ -2303,7 +2303,7 @@
           "judgedExperimental": "passed",
           "judgment": {
             "answer": "pass",
-            "reason": "The star SVG is decorative inside a link whose aria-label 'SVG star' names what it shows."
+            "reason": "The star svg is decorative, but the link that contains it has the aria-label 'SVG star', which conveys what the image is."
           }
         },
         {
@@ -2320,7 +2320,7 @@
           "judgedExperimental": "passed",
           "judgment": {
             "answer": "pass",
-            "reason": "The exposed SVG shows the HTML5 logo and its name 'HTML 5 logo' describes it."
+            "reason": "The exposed svg shows the HTML5 logo, and its name 'HTML 5 logo' matches what it shows."
           }
         },
         {
@@ -2354,7 +2354,7 @@
           "judgedExperimental": "passed",
           "judgment": {
             "answer": "pass",
-            "reason": "The canvas renders the text 'ACT Rules!' and its name 'ACT Rules!' matches it."
+            "reason": "The canvas draws the text 'ACT Rules!', and its aria-label 'ACT Rules!' matches it exactly."
           }
         },
         {
@@ -2371,7 +2371,7 @@
           "judgedExperimental": "passed",
           "judgment": {
             "answer": "pass",
-            "reason": "The exposed PDF icon has the alt 'PDF', which conveys what the icon shows."
+            "reason": "The PDF icon has the alt 'PDF', which conveys what the icon shows, and it sits next to the text 'PDF document'."
           }
         },
         {
@@ -2388,7 +2388,7 @@
           "judgedExperimental": "passed",
           "judgment": {
             "answer": "pass",
-            "reason": "The evidence lists no images (imagesTotal 0); the photo in the screenshot is not an image element this check covers."
+            "reason": "The evidence lists no images (imagesTotal 0). The fireworks picture in the screenshot is not an image element the rule covers, and it only decorates the 'Happy new year!' text anyway."
           }
         },
         {
@@ -2405,7 +2405,7 @@
           "judgedExperimental": "passed",
           "judgment": {
             "answer": "pass",
-            "reason": "The evidence lists no images (imagesTotal 0) and the screenshot is blank."
+            "reason": "The evidence lists no images (imagesTotal 0), and the screenshot is blank."
           }
         }
       ],
@@ -2645,7 +2645,7 @@
           "judgedExperimental": "passed",
           "judgment": {
             "answer": "pass",
-            "reason": "The exposed img has alt \"W3C logo\", and the screenshot shows the W3C logo."
+            "reason": "The image's alt is 'W3C logo', and the screenshot shows the W3C logo."
           }
         },
         {
@@ -2662,7 +2662,7 @@
           "judgedExperimental": "passed",
           "judgment": {
             "answer": "pass",
-            "reason": "The exposed svg has the name \"HTML 5 logo\", and the screenshot shows the HTML5 logo."
+            "reason": "The svg is exposed with the name 'HTML 5 logo', and the screenshot shows the HTML5 logo."
           }
         },
         {
@@ -2679,7 +2679,7 @@
           "judgedExperimental": "passed",
           "judgment": {
             "answer": "pass",
-            "reason": "The exposed canvas has the name \"W3C logo\", and the screenshot shows the W3C logo."
+            "reason": "The canvas is exposed with the name 'W3C logo', and the screenshot shows the W3C logo."
           }
         },
         {
@@ -2696,7 +2696,7 @@
           "judgedExperimental": "failed",
           "judgment": {
             "answer": "fail",
-            "reason": "The exposed img has alt \"ERCIM logo\", but the screenshot shows the W3C logo (file w3c-logo.png), so the text alternative contradicts the image.",
+            "reason": "The image's alt is 'ERCIM logo', but the screenshot shows the W3C logo (file w3c-logo.png), so the alt contradicts the image.",
             "evidenceIds": [
               "1.1.1:e32eb2a1"
             ],
@@ -2717,7 +2717,7 @@
           "judgedExperimental": "failed",
           "judgment": {
             "answer": "fail",
-            "reason": "The exposed svg has the name \"W3C\", but the screenshot shows the HTML5 logo, so the text alternative contradicts the image.",
+            "reason": "The svg is exposed with the name 'W3C', but the screenshot shows the HTML5 logo, so the name contradicts the image.",
             "evidenceIds": [
               "1.1.1:c981104e"
             ],
@@ -2738,7 +2738,7 @@
           "judgedExperimental": "failed",
           "judgment": {
             "answer": "fail",
-            "reason": "The exposed canvas has the name \"HTML 5 logo\", but the screenshot shows the W3C logo, so the text alternative contradicts the image.",
+            "reason": "The canvas is exposed with the name 'HTML 5 logo', but the screenshot shows the W3C logo, so the name contradicts the image.",
             "evidenceIds": [
               "1.1.1:ef9ed010"
             ],
@@ -2759,7 +2759,7 @@
           "judgedExperimental": "passed",
           "judgment": {
             "answer": "pass",
-            "reason": "The PDF icon is marked decorative with an empty alt, and the text beside it, \"PDF document\", already gives the same information."
+            "reason": "The PDF icon is marked decorative with an empty alt, and the text 'PDF document' right beside it gives the same information."
           }
         },
         {
@@ -2776,7 +2776,7 @@
           "judgedExperimental": "passed",
           "judgment": {
             "answer": "pass",
-            "reason": "The fireworks photo is marked decorative and sits under the text \"Happy new year!\". It only illustrates that greeting, and the text beside it already conveys the message."
+            "reason": "The fireworks photo is marked decorative by the author, and the 'Happy new year!' text beside it gives the message the image illustrates."
           }
         },
         {
@@ -2793,7 +2793,7 @@
           "judgedExperimental": "passed",
           "judgment": {
             "answer": "pass",
-            "reason": "The unnamed svg is a plain yellow star next to the text \"Happy new year!\". It is decoration and conveys no information of its own."
+            "reason": "The unnamed svg is a plain yellow star decorating the 'Happy new year!' text. It conveys no information of its own."
           }
         },
         {
@@ -2810,7 +2810,7 @@
           "judgedExperimental": "passed",
           "judgment": {
             "answer": "pass",
-            "reason": "The unnamed canvas draws a plain yellow star under the text \"Happy new year!\". It is decoration and conveys no information beyond that text."
+            "reason": "The unnamed canvas draws a plain yellow star decorating the 'Happy new year!' text. It conveys no information of its own."
           }
         },
         {
@@ -2827,7 +2827,7 @@
           "judgedExperimental": "passed",
           "judgment": {
             "answer": "pass",
-            "reason": "The evidence lists no images (imagesTotal 0), and the screenshot is blank."
+            "reason": "The evidence lists no images and the screenshot is blank."
           }
         },
         {
@@ -2861,7 +2861,7 @@
           "judgedExperimental": "failed",
           "judgment": {
             "answer": "fail",
-            "reason": "The fireworks photo is hidden from assistive technology, and its name \"fireworks\" is unexposed. The photo is the only content on the page, with no text beside it, so its information never reaches assistive technology.",
+            "reason": "The photo of fireworks over the Eiffel Tower is hidden from assistive technology, so its name 'fireworks' never reaches users. The photo conveys content, and there is no text beside it that gives the same information.",
             "evidenceIds": [
               "1.1.1:e7cb9198"
             ],
@@ -2882,7 +2882,7 @@
           "judgedExperimental": "passed",
           "judgment": {
             "answer": "pass",
-            "reason": "The svg is a star with the name \"star\", and it sits inside a link whose aria-label name \"W3C Website\" conveys the link's function."
+            "reason": "The star svg sits inside a link that gets the name 'W3C Website' from aria-label, which conveys what the image is for."
           }
         },
         {
@@ -2899,7 +2899,7 @@
           "judgedExperimental": "passed",
           "judgment": {
             "answer": "pass",
-            "reason": "The evidence lists no images (imagesTotal 0), and the screenshot is blank."
+            "reason": "The evidence lists no images and the screenshot is blank."
           }
         },
         {
@@ -2911,12 +2911,12 @@
           "procedures": {},
           "axe": "untested",
           "kikori": "untested",
-          "judged": "passed",
+          "judged": "cantTell",
           "kikoriExperimental": "untested",
-          "judgedExperimental": "passed",
+          "judgedExperimental": "cantTell",
           "judgment": {
-            "answer": "pass",
-            "reason": "The evidence lists no images (imagesTotal 0, not truncated). The fireworks picture in the screenshot is not an img, svg or canvas in scope (likely a CSS background), and the text \"Happy new year!\" is present anyway."
+            "answer": "review",
+            "reason": "The evidence lists no images (imagesTotal 0), yet the screenshot shows a fireworks photo under 'Happy new year!'. The material does not show what that element is or whether it has a text alternative, so a decision would be a guess."
           }
         }
       ],
@@ -3001,7 +3001,7 @@
         "missed": 0,
         "falseAlarm": 1,
         "error": 0,
-        "consistentCases": 15,
+        "consistentCases": 14,
         "exactMatches": 6,
         "precision": 0.75,
         "recall": 1,
@@ -3022,10 +3022,10 @@
             "untested": 0
           },
           "inapplicable": {
-            "passed": 9,
+            "passed": 8,
             "failed": 1,
             "inapplicable": 0,
-            "cantTell": 0,
+            "cantTell": 1,
             "untested": 0
           }
         },
@@ -3075,7 +3075,7 @@
         "missed": 0,
         "falseAlarm": 1,
         "error": 0,
-        "consistentCases": 15,
+        "consistentCases": 14,
         "exactMatches": 6,
         "precision": 0.75,
         "recall": 1,
@@ -3096,10 +3096,10 @@
             "untested": 0
           },
           "inapplicable": {
-            "passed": 9,
+            "passed": 8,
             "failed": 1,
             "inapplicable": 0,
-            "cantTell": 0,
+            "cantTell": 1,
             "untested": 0
           }
         },
@@ -3156,7 +3156,7 @@
           "judgedExperimental": "passed",
           "judgment": {
             "answer": "pass",
-            "reason": "textAfter says \"The above video shows...\" and describes the rabbit climbing out of a hole, stretching, walking and scratching, which matches the frames. The page explicitly ties the text to the video."
+            "reason": "Text after the video explicitly says 'The above video shows...' and describes the rabbit climbing out, stretching, yawning and walking, matching the frames."
           }
         },
         {
@@ -3173,7 +3173,7 @@
           "judgedExperimental": "cantTell",
           "judgment": {
             "answer": "review",
-            "reason": "A silent video sits directly next to an audio-only element, and nearbyMedia is present for both. The audio may describe the video and cannot be heard, so neither can be checked."
+            "reason": "A silent video and an audio-only element are adjacent (nearbyMedia); the audio may be the video's description and cannot be heard, so neither can be judged."
           }
         },
         {
@@ -3190,7 +3190,7 @@
           "judgedExperimental": "passed",
           "judgment": {
             "answer": "pass",
-            "reason": "The text before the video states \"See the video below to watch the same information again in video form\", and the frames match that text. The video is therefore a media alternative to text on the page and does not need its own alternative."
+            "reason": "The text before the video conveys the content and says 'See the video below to watch the same information again in video form', so the video is itself an alternative to text on the page."
           }
         },
         {
@@ -3207,7 +3207,7 @@
           "judgedExperimental": "cantTell",
           "judgment": {
             "answer": "review",
-            "reason": "The video-only media has a linked \"Transcript\" alternative, but its content is not in the material, so whether it conveys what the video shows cannot be checked."
+            "reason": "The silent video has a 'Transcript' link as an alternative, but the linked content is not in the material, so whether it conveys what the video shows cannot be checked."
           }
         },
         {
@@ -3224,7 +3224,7 @@
           "judgedExperimental": "cantTell",
           "judgment": {
             "answer": "review",
-            "reason": "A silent video (video-only) sits directly next to an audio-only element, and nearbyMedia is present for both. The audio may describe the video and cannot be heard, so neither can be checked."
+            "reason": "A silent video and an audio-only element sit directly next to each other (nearbyMedia), so the audio may describe the video and cannot be heard to check; no text alternative is found for either."
           }
         },
         {
@@ -3241,7 +3241,7 @@
           "judgedExperimental": "cantTell",
           "judgment": {
             "answer": "review",
-            "reason": "The video-only media has no listed alternative, but textBefore matches the burned-in captions seen in the frames. The page does not say that this text describes the video or that the video is an alternative to it, so it cannot be confirmed."
+            "reason": "The video-only media has text before it that matches its burned-in captions, but the page does not say that the text describes the video or that the video is an alternative to the text."
           }
         },
         {
@@ -3258,7 +3258,7 @@
           "judgedExperimental": "failed",
           "judgment": {
             "answer": "fail",
-            "reason": "The video-only media (silent audio track) shows a rabbit scene in the frames, and its only alternative is a track of kind descriptions, which does not count. No alternatives, textBefore or textAfter exist, and the screenshot shows no other text.",
+            "reason": "The silent, playable video showing a rabbit has no alternatives, no nearby text, and only a track of kind descriptions, which does not count on its own.",
             "evidenceIds": [
               "1.2.1:b18c52d2"
             ],
@@ -3279,7 +3279,7 @@
           "judgedExperimental": "passed",
           "judgment": {
             "answer": "pass",
-            "reason": "No audio-only or video-only media is on the page; the only video is of kind video-with-audio-track and is omitted."
+            "reason": "No audio-only or video-only media is listed; the only video is a video-with-audio-track, which is out of scope."
           }
         },
         {
@@ -3296,7 +3296,7 @@
           "judgedExperimental": "passed",
           "judgment": {
             "answer": "pass",
-            "reason": "The video is not rendered (0x0, not visible) and userCanStart is false, and the screenshot shows no control to play it."
+            "reason": "The video is not rendered (0x0, not visible), userCanStart is false, and the screenshot shows no play control."
           }
         }
       ],
@@ -3530,7 +3530,7 @@
           "judgedExperimental": "cantTell",
           "judgment": {
             "answer": "review",
-            "reason": "The playable audio-only element is followed by text introduced as 'The above audio contains the following speech', which looks like a transcript, but the audio cannot be heard to confirm that it matches."
+            "reason": "A visible playable audio-only element is followed by text that looks like a transcript (textAfter), but the audio cannot be heard to confirm that the text matches it."
           }
         },
         {
@@ -3547,7 +3547,7 @@
           "judgedExperimental": "passed",
           "judgment": {
             "answer": "pass",
-            "reason": "The visible speech text comes first, and the page says the audio below lets the user 'also listen' to that part of the speech, so the audio is a labelled media alternative to text on the page and needs no further alternative."
+            "reason": "The speech is given as text on the page, and the page says the audio below is an alternative way to hear that text. The audio is a media alternative to text that is already on the page, so the text conveys its content."
           }
         },
         {
@@ -3564,7 +3564,7 @@
           "judgedExperimental": "cantTell",
           "judgment": {
             "answer": "review",
-            "reason": "The autoplaying audio-only element is followed by visible text introduced as the speech it contains, which looks like a transcript, but the audio cannot be heard to confirm that it matches."
+            "reason": "The audio autoplays and is followed by visible text that looks like a transcript, but the audio cannot be heard to confirm that the text matches it."
           }
         },
         {
@@ -3581,7 +3581,7 @@
           "judgedExperimental": "cantTell",
           "judgment": {
             "answer": "review",
-            "reason": "The playable audio-only element is followed by text presented as its transcript (about going to the North Pole with puppies); since the audio cannot be heard, whether that text matches the audio cannot be confirmed."
+            "reason": "The audio-only element is followed by text presented as its transcript (North Pole with puppies). The audio cannot be heard, so whether this text matches what is said cannot be checked."
           }
         },
         {
@@ -3595,14 +3595,10 @@
           "kikori": "untested",
           "judged": "untested",
           "kikoriExperimental": "untested",
-          "judgedExperimental": "failed",
+          "judgedExperimental": "cantTell",
           "judgment": {
-            "answer": "fail",
-            "reason": "The autoplaying audio-only speech has no alternatives and no textAfter, and the screenshot shows only 'You can also listen to the audio file below to hear the above part of the speech' with no speech text above it. The text it claims to accompany is not visible, so no transcript is presented.",
-            "evidenceIds": [
-              "1.2.1:9fb9ec31"
-            ],
-            "evidenceCheck": "found"
+            "answer": "review",
+            "reason": "textBefore holds the speech text, but the screenshot shows only 'You can also listen to the audio file below...' above the autoplaying audio, so the text seems to be hidden from view. Whether a hidden transcript counts as an available alternative cannot be decided from this material."
           }
         },
         {
@@ -3619,7 +3615,7 @@
           "judgedExperimental": "passed",
           "judgment": {
             "answer": "pass",
-            "reason": "The audio has no controls, no autoplay and is not rendered (userCanStart false), and the blank screenshot shows no control to play it."
+            "reason": "The audio has no controls, no autoplay, is not rendered (0x0), and userCanStart is false; the screenshot is blank and shows no play control."
           }
         },
         {
@@ -3636,7 +3632,7 @@
           "judgedExperimental": "passed",
           "judgment": {
             "answer": "pass",
-            "reason": "The audio element is not rendered (0x0, not visible), does not autoplay, and userCanStart is false; the screenshot shows no control to play it, so users cannot play it."
+            "reason": "The audio element is not rendered (0x0, not visible), has no autoplay, and userCanStart is false; the screenshot shows no play control, so users cannot play it."
           }
         },
         {
@@ -3807,15 +3803,15 @@
       },
       "experimentalWithJudgment": {
         "expectedFailures": 2,
-        "found": 1,
-        "flagged": 1,
+        "found": 0,
+        "flagged": 2,
         "missed": 0,
         "falseAlarm": 0,
         "error": 0,
-        "consistentCases": 5,
-        "exactMatches": 2,
-        "precision": 1,
-        "recall": 0.5,
+        "consistentCases": 4,
+        "exactMatches": 1,
+        "precision": null,
+        "recall": 0,
         "surfaced": 1,
         "confusion": {
           "passed": {
@@ -3827,9 +3823,9 @@
           },
           "failed": {
             "passed": 0,
-            "failed": 1,
+            "failed": 0,
             "inapplicable": 0,
-            "cantTell": 1,
+            "cantTell": 2,
             "untested": 0
           },
           "inapplicable": {
@@ -3840,7 +3836,7 @@
             "untested": 0
           }
         },
-        "consistency": "consistent"
+        "consistency": "partially-consistent"
       }
     },
     {
@@ -3922,7 +3918,7 @@
           "judgedExperimental": "passed",
           "judgment": {
             "answer": "pass",
-            "reason": "A captions track with 4 cues runs from 0 to 17.7 s, covering the 16.5 s video, and the cues read as speech about keyboard compatibility."
+            "reason": "A captions track with 4 cues runs from 0 to 17.7s, which covers the whole 16.5s video, and the cues read as narrated speech about keyboard compatibility (middle and last cues are empty because all 4 cues are listed in firstCues)."
           }
         },
         {
@@ -3941,8 +3937,8 @@
           "kikoriExperimental": "cantTell",
           "judgedExperimental": "cantTell",
           "judgment": {
-            "answer": "review",
-            "reason": "The video has no caption track, no burnt-in captions in the frames and no listed alternatives, but the text right before it states the same information and says the video repeats it in video form, so it may be a media alternative for text, which does not count as a failure. Whether the spoken content really matches that text needs the audio, which the material does not provide."
+            "answer": "pass",
+            "reason": "The video has no caption track, but the text before it (visible in the screenshot) gives the full content and says the video presents the same information again in video form, so the video is a media alternative to text on the page and does not need captions."
           }
         },
         {
@@ -3962,7 +3958,7 @@
           "judgedExperimental": "cantTell",
           "judgment": {
             "answer": "fail",
-            "reason": "The visible video has an audio track with sound (audioSilent false), tracks is empty, alternatives is empty, there is no surrounding text, and the three frames show only a title card and footage with no burnt-in captions.",
+            "reason": "A visible, non-live video with a non-silent audio track has empty tracks, empty alternatives, no surrounding text, and none of the three frames shows burnt-in captions.",
             "evidenceIds": [
               "1.2.2:300c6579",
               "1.2.2:c49e54c1"
@@ -3986,8 +3982,13 @@
           "kikoriExperimental": "cantTell",
           "judgedExperimental": "cantTell",
           "judgment": {
-            "answer": "review",
-            "reason": "No caption track, no burnt-in captions in the frames and no alternatives, but the preceding text presents the video as the same information in video form, so it may be a media alternative for text. Whether the text covers everything said in the video cannot be checked without the audio."
+            "answer": "fail",
+            "reason": "The video with audio has no tracks, no alternatives, and the three frames show no burnt-in captions. The text above it leaves out the sentence 'Many people use only the keyboard to navigate websites', so it is not a full text equivalent and the video is not just an alternative to the text.",
+            "evidenceIds": [
+              "1.2.2:300c6579",
+              "1.2.2:c49e54c1"
+            ],
+            "evidenceCheck": "not-in-material"
           }
         },
         {
@@ -4007,7 +4008,7 @@
           "judgedExperimental": "inapplicable",
           "judgment": {
             "answer": "pass",
-            "reason": "The only video has visible false (rendered false, size 0x0), and the screenshot is blank, so it is out of scope for this criterion."
+            "reason": "The only video has visible false (rendered false, size 0x0) and the screenshot is blank, so it is out of scope for this criterion."
           }
         },
         {
@@ -4027,7 +4028,7 @@
           "judgedExperimental": "cantTell",
           "judgment": {
             "answer": "pass",
-            "reason": "media is empty; the only video is listed in omittedByKind as video-only, so nothing on the page is in scope even though a video appears in the screenshot."
+            "reason": "media is empty; the only video is listed in omittedByKind as video-only, so it is out of scope even though it appears in the screenshot."
           }
         }
       ],
@@ -4285,7 +4286,7 @@
           "judgedExperimental": "cantTell",
           "judgment": {
             "answer": "review",
-            "reason": "The frames show visual-only actions and there is no alternative, transcript or descriptions stream. The soundtrack might already describe them, and it cannot be heard."
+            "reason": "The frames show visual-only actions of the rabbit, and there is no transcript, link or track. The audio has sound and might itself describe these actions, which I can't decide without hearing it."
           }
         },
         {
@@ -4302,7 +4303,7 @@
           "judgedExperimental": "cantTell",
           "judgment": {
             "answer": "review",
-            "reason": "A Transcript link is next to the video, but its contents are not in the material. Whether it conveys the visual actions shown in the frames and the audio cannot be confirmed."
+            "reason": "There is a Transcript link next to the video, whose frames show visual-only actions. The transcript's contents are not in the material, so I can't confirm that it conveys both what is seen and what is heard."
           }
         },
         {
@@ -4319,7 +4320,7 @@
           "judgedExperimental": "cantTell",
           "judgment": {
             "answer": "review",
-            "reason": "The text before the video says it presents the same information as the video. Whether it fully matches the spoken content and covers visual content such as the title card would require hearing the audio."
+            "reason": "The text before the video says it gives the same information as the video, and it covers what the frames show (a mouse that doesn't work, keyboard use, the Keyboard Compatibility title). Whether it matches what the narration says can't be decided without hearing the audio."
           }
         },
         {
@@ -4336,7 +4337,7 @@
           "judgedExperimental": "cantTell",
           "judgment": {
             "answer": "review",
-            "reason": "The frames show visual-only actions (the rabbit climbing out, walking) and there is no alternative or transcript. The audio might already describe these actions, and it cannot be heard, so the rules call for unsure."
+            "reason": "The frames show visual actions (the rabbit climbing out of a hole, standing, looking up), and there is no alternative or track. The audio track has sound, though, and might describe these actions in words. Deciding would require hearing it."
           }
         },
         {
@@ -4353,7 +4354,7 @@
           "judgedExperimental": "cantTell",
           "judgment": {
             "answer": "review",
-            "reason": "The frames show the rabbit's actions conveyed visually, and a Transcript link sits next to the video. Whether that transcript covers what is seen and heard cannot be checked from the material, and the audio cannot be heard."
+            "reason": "The video has sound and its frames show the rabbit's actions, which are visual only. A Transcript link sits next to it, but the material does not show what the transcript says, so I can't tell whether it covers what is seen and heard."
           }
         },
         {
@@ -4370,7 +4371,7 @@
           "judgedExperimental": "cantTell",
           "judgment": {
             "answer": "review",
-            "reason": "The text before the video says it presents the same information as the video. Whether that text matches what is spoken and covers visual content such as the title card and the falling mouse would require hearing the audio."
+            "reason": "The text before the video says it gives the same information as the video, and it covers the visuals (a mouse that doesn't work, keyboard compatibility). Whether it also covers everything the narration says can't be checked without hearing the audio."
           }
         },
         {
@@ -4387,7 +4388,7 @@
           "judgedExperimental": "cantTell",
           "judgment": {
             "answer": "review",
-            "reason": "The frames show visual-only actions, and the only aid is a descriptions text track, which does not count on its own. There is no other alternative, but the soundtrack itself might describe the actions and cannot be heard."
+            "reason": "The only alternative is a track of kind descriptions, which does not count on its own, and the frames show visual-only actions. The audio track has sound and might describe those actions, which can't be decided without hearing it."
           }
         },
         {
@@ -4404,7 +4405,7 @@
           "judgedExperimental": "passed",
           "judgment": {
             "answer": "pass",
-            "reason": "The only video appears in omittedByKind as video-only, so it is out of scope even though it shows in the screenshot."
+            "reason": "The only video is listed in omittedByKind as video-only, so it is out of scope for this criterion."
           }
         },
         {
@@ -4421,7 +4422,7 @@
           "judgedExperimental": "passed",
           "judgment": {
             "answer": "pass",
-            "reason": "The only video has visible false (size 0x0, not rendered) and the screenshot is blank, so it is out of scope for this criterion."
+            "reason": "The only video has visible false (0x0, not rendered) and the screenshot is blank, so it is out of scope for this criterion."
           }
         }
       ],
@@ -4667,7 +4668,7 @@
           "judgedExperimental": "cantTell",
           "judgment": {
             "answer": "review",
-            "reason": "The video has a sounding audio track, no alternatives, tracks or streams, and the frames show visual action. Whether the audio already describes that action cannot be decided without hearing it."
+            "reason": "The frames show the rabbit's actions conveyed visually, and there are no alternatives, tracks or descriptions stream. The audio has sound and may narrate these actions, which cannot be checked without hearing it."
           }
         },
         {
@@ -4684,7 +4685,7 @@
           "judgedExperimental": "cantTell",
           "judgment": {
             "answer": "review",
-            "reason": "The text before the video is a text alternative, which does not satisfy this criterion, and there are no tracks or streams. The frames show a title card, a mouse on the floor and a man at a computer; whether the audio conveys this in words cannot be heard."
+            "reason": "The frames show visual content (an on-screen title, a mouse on the floor, a man at a computer), and the preceding text is a text alternative, which alone does not satisfy 1.2.5. Whether the narration already conveys this visual information cannot be decided without hearing the audio."
           }
         },
         {
@@ -4701,7 +4702,7 @@
           "judgedExperimental": "cantTell",
           "judgment": {
             "answer": "review",
-            "reason": "The video has a sounding audio track, no alternatives, tracks or streams, and the frames show visual action (the rabbit leaving its burrow and standing). Whether the audio already describes that action cannot be decided without hearing it."
+            "reason": "The frames show actions conveyed visually (the rabbit climbing out, walking, standing) and there is no described-version link or descriptions stream. But the audio track has sound and may already describe these actions, which cannot be heard from the material."
           }
         },
         {
@@ -4718,7 +4719,7 @@
           "judgedExperimental": "cantTell",
           "judgment": {
             "answer": "review",
-            "reason": "The only alternative is a Transcript link, which is a text alternative and not a described version, so this cannot pass. The frames show visual action, but whether the audio describes it cannot be heard, so fail cannot be confirmed either."
+            "reason": "The frames show visual-only actions, and the only alternative is a Transcript link, which is a text alternative and does not count as audio description. Whether the audio already describes the visuals cannot be decided without hearing it."
           }
         },
         {
@@ -4735,7 +4736,7 @@
           "judgedExperimental": "cantTell",
           "judgment": {
             "answer": "review",
-            "reason": "The only description is a track of kind descriptions, which does not count as an audio description on its own, and streams is empty. The frames show visual action, but whether the audio itself describes it cannot be decided without hearing it."
+            "reason": "The only description is a track of kind descriptions, which does not count on its own because browsers do not present it, and there is no descriptions stream or described-version link. Whether the main audio already describes the visual actions shown in the frames cannot be decided without hearing it."
           }
         },
         {
@@ -4769,7 +4770,7 @@
           "judgedExperimental": "passed",
           "judgment": {
             "answer": "pass",
-            "reason": "The only video has visible false and size 0x0, and the screenshot is blank, so it is out of scope for this criterion."
+            "reason": "The only video has visible false and size 0x0, and the screenshot is blank, so it is out of scope."
           }
         }
       ],
@@ -5009,7 +5010,7 @@
           "judgedExperimental": "cantTell",
           "judgment": {
             "answer": "review",
-            "reason": "Text after the video describes the rabbit climbing out of a hole and walking, consistent with the frames, but the audio cannot be heard and only three frames were seen, so completeness cannot be confirmed."
+            "reason": "Visible text after the video describes a fat rabbit climbing out of a hole, which matches the frames, but with only three frames and no audio it cannot be confirmed that it conveys the whole video."
           }
         },
         {
@@ -5026,7 +5027,7 @@
           "judgedExperimental": "cantTell",
           "judgment": {
             "answer": "review",
-            "reason": "The prerecorded video with audio has a linked \"Transcript\" next to it, but the linked transcript was not read and the audio cannot be heard, so whether it conveys the whole video cannot be confirmed."
+            "reason": "The video has a link labelled 'Transcript' next to it, but the linked transcript was not read and the audio cannot be heard, so whether it conveys the whole video cannot be confirmed."
           }
         },
         {
@@ -5043,7 +5044,7 @@
           "judgedExperimental": "cantTell",
           "judgment": {
             "answer": "review",
-            "reason": "textAfter describes the rabbit video consistently with the frames (though it is not visible in the screenshot), but the audio cannot be heard and only a few frames were seen, so completeness cannot be confirmed."
+            "reason": "textAfter holds a description matching the rabbit frames, but it does not appear in the screenshot and only three frames were seen with no audio, so it cannot be confirmed that it is a complete, available transcript."
           }
         },
         {
@@ -5060,7 +5061,7 @@
           "judgedExperimental": "cantTell",
           "judgment": {
             "answer": "review",
-            "reason": "Text after the video reads like a transcript with spoken lines and visual descriptions, but the audio cannot be heard and only a few frames were seen, so it cannot be confirmed that it covers the whole video."
+            "reason": "A visible transcript with descriptions of the visuals follows the video and agrees with the captions and frames seen, but only three frames were seen and the audio cannot be heard, so completeness cannot be confirmed."
           }
         },
         {
@@ -5077,7 +5078,7 @@
           "judgedExperimental": "cantTell",
           "judgment": {
             "answer": "fail",
-            "reason": "The text after the video describes a giant fat dog, but the frames clearly show a rabbit, so the nearby text contradicts what the video shows.",
+            "reason": "The text after the video describes a 'giant fat dog', but the frames clearly show a rabbit, so the nearby text contradicts what the video shows.",
             "evidenceIds": [
               "1.2.8:961d2b68",
               "1.2.8:57620e7a"
@@ -5099,7 +5100,7 @@
           "judgedExperimental": "cantTell",
           "judgment": {
             "answer": "review",
-            "reason": "A \"Transcript\" link follows the video, but the linked page was not read and the audio cannot be heard, so whether it correctly conveys the whole video cannot be confirmed."
+            "reason": "A 'Transcript' link is given next to the video, but the linked document was not read, so whether it correctly and fully describes the rabbit video cannot be confirmed from the material."
           }
         },
         {
@@ -5116,7 +5117,7 @@
           "judgedExperimental": "failed",
           "judgment": {
             "answer": "fail",
-            "reason": "The only description of the video is in textHiddenFromAssistiveTech, which does not reach assistive technology users; there are no alternatives, textBefore or textAfter.",
+            "reason": "The only description of the video exists in textHiddenFromAssistiveTech; alternatives, textBefore and textAfter are empty, so no transcript reaches assistive-technology users.",
             "evidenceIds": [
               "1.2.8:961d2b68"
             ],
@@ -5137,9 +5138,9 @@
           "judgedExperimental": "failed",
           "judgment": {
             "answer": "fail",
-            "reason": "The video has content and only a captions track; there are no alternatives, textBefore or textAfter, and the screenshot shows no transcript, and captions alone do not convey the visual content.",
+            "reason": "The video has only a captions track; there are no alternatives, no text before or after, and the screenshot shows no transcript or link to one. Captions alone leave out the visual content.",
             "evidenceIds": [
-              "1.2.8:961d2b68"
+              "1.2.8:all"
             ],
             "evidenceCheck": "found"
           }
@@ -5158,7 +5159,7 @@
           "judgedExperimental": "passed",
           "judgment": {
             "answer": "pass",
-            "reason": "The video is not rendered (0x0, not visible, user cannot start it) and the screenshot shows only the Transcript link, so there is no video in scope."
+            "reason": "The video is not rendered (0x0, not visible, user cannot start it) and the screenshot shows only the Transcript link, so there is no video content in scope."
           }
         }
       ],
@@ -7446,7 +7447,7 @@
           "judgedExperimental": "passed",
           "judgment": {
             "answer": "pass",
-            "reason": "The sentence names the button 'howdy', which matches the named target 'Howdy', in addition to its position."
+            "reason": "The sentence names the button 'howdy', matching the named target 'Howdy', in addition to 'on the right'."
           }
         },
         {
@@ -7465,7 +7466,7 @@
           "judgedExperimental": "cantTell",
           "judgment": {
             "answer": "pass",
-            "reason": "The role word 'button' appears and roleCounts shows only one button, and 'below this paragraph' refers to reading order."
+            "reason": "'below this paragraph' refers to reading order, and roleCounts shows only one button, so the role word picks out the target."
           }
         },
         {
@@ -7484,7 +7485,7 @@
           "judgedExperimental": "passed",
           "judgment": {
             "answer": "pass",
-            "reason": "'The menu' matches the heading named 'Menu', so the target is identified by name and not only by position."
+            "reason": "The word 'menu' matches the visible heading 'Menu' of the target region, so the target is identified by its text, not only by 'on the right'."
           }
         },
         {
@@ -7522,7 +7523,7 @@
           "judgedExperimental": "passed",
           "judgment": {
             "answer": "pass",
-            "reason": "The role word 'button' appears and roleCounts shows only one button, which is also named 'Round button'."
+            "reason": "The button's visible text and name is 'Round button', which appears in the sentence, and roleCounts shows only one button."
           }
         },
         {
@@ -7541,7 +7542,7 @@
           "judgedExperimental": "cantTell",
           "judgment": {
             "answer": "review",
-            "reason": "The sentence refers to a 'triangle menu' located on the linked information page, which this material does not show."
+            "reason": "The sentence points to a 'triangle menu' on the linked information page, which is another page not shown in this material."
           }
         },
         {
@@ -7560,7 +7561,7 @@
           "judgedExperimental": "passed",
           "judgment": {
             "answer": "pass",
-            "reason": "The evidence lists no candidate sentences."
+            "reason": "There are no candidate sentences; the sentence about wide and narrow images is not an instruction."
           }
         },
         {
@@ -7579,7 +7580,7 @@
           "judgedExperimental": "passed",
           "judgment": {
             "answer": "pass",
-            "reason": "There are no candidate sentences; the page only defines a square and gives no instruction."
+            "reason": "There are no candidate sentences; the text describes a geometric square and is not an instruction."
           }
         },
         {
@@ -7617,7 +7618,7 @@
           "judgedExperimental": "passed",
           "judgment": {
             "answer": "pass",
-            "reason": "The sentence also points to the 'Examples' heading, and the iframe is named 'star', so the target is not identified by shape alone."
+            "reason": "The sentence also tells users to search for the 'Examples' heading, and the iframe is named 'star', so the target is not identified by shape alone."
           }
         },
         {
@@ -7636,7 +7637,7 @@
           "judgedExperimental": "passed",
           "judgment": {
             "answer": "pass",
-            "reason": "The sentence names the button 'howdy', which matches the named target 'Howdy', in addition to 'on the right'."
+            "reason": "The sentence names the button 'howdy', matching the named target 'Howdy', in addition to 'on the right'."
           }
         },
         {
@@ -7655,7 +7656,7 @@
           "judgedExperimental": "passed",
           "judgment": {
             "answer": "pass",
-            "reason": "The sentence mentions green but also names the button 'howdy', which matches the named target 'Howdy'."
+            "reason": "Besides the colour 'green', the sentence names the button 'howdy', matching the named target 'Howdy'."
           }
         },
         {
@@ -7674,7 +7675,7 @@
           "judgedExperimental": "cantTell",
           "judgment": {
             "answer": "pass",
-            "reason": "The role word 'navigation' appears and roleCounts shows only one navigation element, so it picks out the target."
+            "reason": "roleCounts shows only one navigation element, so the role word 'navigation' alone picks out the target despite 'on the right'."
           }
         },
         {
@@ -7693,7 +7694,7 @@
           "judgedExperimental": "passed",
           "judgment": {
             "answer": "pass",
-            "reason": "The evidence lists no candidate sentences."
+            "reason": "There are no candidate sentences; 'Click the button' uses no sensory characteristic."
           }
         },
         {
@@ -7712,7 +7713,7 @@
           "judgedExperimental": "passed",
           "judgment": {
             "answer": "pass",
-            "reason": "There are no candidate sentences; 'square' here means a public square in French."
+            "reason": "There are no candidate sentences; the French text uses 'square' to mean a park, and it is not an instruction."
           }
         },
         {
@@ -7731,7 +7732,7 @@
           "judgedExperimental": "failed",
           "judgment": {
             "answer": "fail",
-            "reason": "No element is named or has the role 'menu' (only two links exist), so only the position 'on the right' identifies the target.",
+            "reason": "'Find the menu on the right' identifies the target only by position; there is no 'Menu' heading or menu role among the named targets, only two links, and no name is given.",
             "evidenceIds": [
               "1.3.3:b3a1ec0e"
             ],
@@ -7754,7 +7755,7 @@
           "judgedExperimental": "failed",
           "judgment": {
             "answer": "fail",
-            "reason": "The role word 'navigation' does not pick out one target because roleCounts shows two navigation elements, and the nav regions have no names. Only 'on the right' identifies the target.",
+            "reason": "'Find the navigation on the right' picks the target only by position; roleCounts shows two navigation elements, so the role word does not single one out and no name is given.",
             "evidenceIds": [
               "1.3.3:5da1890f"
             ],
@@ -7777,7 +7778,7 @@
           "judgedExperimental": "cantTell",
           "judgment": {
             "answer": "review",
-            "reason": "The sentence refers to a 'triangle menu' located on the linked information page, which this material does not show."
+            "reason": "The sentence points to a 'triangle menu' on the linked information page, which is another page not shown in this material."
           }
         },
         {
@@ -7796,7 +7797,7 @@
           "judgedExperimental": "failed",
           "judgment": {
             "answer": "fail",
-            "reason": "The instruction identifies where to look only by the shape 'the star'. The only named target is an iframe with an empty name, and no role word or name appears in the sentence.",
+            "reason": "'look underneath the star' identifies the examples only by a shape and position; the iframe has no name and the sentence gives no other clue.",
             "evidenceIds": [
               "1.3.3:41f1e4cd"
             ],
@@ -7838,7 +7839,7 @@
           "judgedExperimental": "passed",
           "judgment": {
             "answer": "pass",
-            "reason": "There are no candidate sentences and the screenshot is blank."
+            "reason": "There are no candidate sentences and the page is blank."
           }
         }
       ],
@@ -11213,7 +11214,7 @@
           "judgedExperimental": "passed",
           "judgment": {
             "answer": "pass",
-            "reason": "The image button shows only a file icon with no text in it."
+            "reason": "The image button is a file icon with no text in it; graphic shapes alone do not count."
           }
         },
         {
@@ -11230,7 +11231,7 @@
           "judgedExperimental": "passed",
           "judgment": {
             "answer": "pass",
-            "reason": "The svg shows a small photo of fireworks behind the Eiffel Tower with no text in it."
+            "reason": "The SVG shows only a small fireworks photo with no text in it."
           }
         },
         {
@@ -11247,7 +11248,7 @@
           "judgedExperimental": "passed",
           "judgment": {
             "answer": "pass",
-            "reason": "The object is a street photo of Times Square; the signs and billboards in it are incidental text in a photo, not a main part of the image."
+            "reason": "The photo of Times Square contains signs and billboards, but that text appears incidentally in the photo and is not the main part of the image."
           }
         },
         {
@@ -11264,7 +11265,7 @@
           "judgedExperimental": "passed",
           "judgment": {
             "answer": "pass",
-            "reason": "The image shows the word Ivanhoe as a sample of an old Gothic-style font, as the surrounding text explains; that particular presentation is essential to what it conveys."
+            "reason": "The image shows the word Ivanhoe as a sample of an old Gothic-style font, as the page text explains; that presentation is essential (font sample exception)."
           }
         },
         {
@@ -11281,7 +11282,7 @@
           "judgedExperimental": "passed",
           "judgment": {
             "answer": "pass",
-            "reason": "The background image shows the W3C logo; text that is part of a logo is an exception."
+            "reason": "The background image is the W3C logo; text that is part of a logo is an exception."
           }
         },
         {
@@ -11298,7 +11299,7 @@
           "judgedExperimental": "passed",
           "judgment": {
             "answer": "pass",
-            "reason": "The image is a photo of bookshelves; the titles on the book covers are incidental text in a photo, not the main content of the image."
+            "reason": "The image is a photo of bookshelves; the book titles are incidental text in a photograph, not the main part of the image."
           }
         },
         {
@@ -11315,7 +11316,7 @@
           "judgedExperimental": "passed",
           "judgment": {
             "answer": "pass",
-            "reason": "The two image buttons show a small and a large letter A used as symbols for decreasing and increasing text size, not as words of human language."
+            "reason": "The two image buttons show a small and a large letter A used as symbols for decreasing and increasing text size, not as words expressing human language."
           }
         },
         {
@@ -11332,7 +11333,7 @@
           "judgedExperimental": "failed",
           "judgment": {
             "answer": "fail",
-            "reason": "textimage.jpg shows a full sentence about the ACT Rules Format as an image; it is human language, the whole content of the image, and not a logo or essential presentation.",
+            "reason": "textimage.jpg is an image of a full sentence of body text about the ACT Rules Format; it expresses human language, is the main content, and is neither essential presentation nor decoration.",
             "evidenceIds": [
               "1.4.5:9efa31cc"
             ],
@@ -11353,7 +11354,7 @@
           "judgedExperimental": "failed",
           "judgment": {
             "answer": "fail",
-            "reason": "The image button button.jpg shows the words 'Press me!' rendered in the image with styled font and colors; the text is human language, is the main part of the image, and is not a logo or essential presentation.",
+            "reason": "The image button button.jpg shows the words \"Press me!\" as an image; this human-language text is the main content, is not a logo or essential presentation, and could be real styled text.",
             "evidenceIds": [
               "1.4.5:abaa0d31"
             ],
@@ -11374,7 +11375,7 @@
           "judgedExperimental": "failed",
           "judgment": {
             "answer": "fail",
-            "reason": "The page shows a sentence about the ACT Rules Format, while the div that carries the background image has empty text, so the sentence is presented as a background image of text.",
+            "reason": "The div has no text content but shows a sentence about the ACT Rules Format through its background image, so the human-language text is presented as an image with no essential reason.",
             "evidenceIds": [
               "1.4.5:21b3ef92"
             ],
@@ -11390,12 +11391,12 @@
           "procedures": {},
           "axe": "untested",
           "kikori": "untested",
-          "judged": "cantTell",
+          "judged": "passed",
           "kikoriExperimental": "untested",
-          "judgedExperimental": "cantTell",
+          "judgedExperimental": "passed",
           "judgment": {
-            "answer": "review",
-            "reason": "welcome.png shows the stylized word 'Welcome', but it is marked decorative and the page repeats the message as real text, so whether it counts as pure decoration or as an image of text cannot be decided without guessing."
+            "answer": "pass",
+            "reason": "The stylized \"Welcome\" image is marked decorative and its message is repeated by the real text \"Welcome to our website\", so it is decoration that conveys no additional information."
           }
         },
         {
@@ -11412,7 +11413,7 @@
           "judgedExperimental": "cantTell",
           "judgment": {
             "answer": "review",
-            "reason": "An 80x20 data-URL image named 'WCAG Rocks' appears as clipped text 'WCAG Roc' in the page font; the screenshot does not show whether this is an image of text or the alt text shown because the image did not render."
+            "reason": "The 80x20 data-URL image shows only \"WCAG Roc\" clipped in the default page font, which looks like overflowing alt text of an image that did not render, so the screenshot does not show whether the image itself contains text."
           }
         },
         {
@@ -11429,7 +11430,7 @@
           "judgedExperimental": "passed",
           "judgment": {
             "answer": "pass",
-            "reason": "The evidence lists no images or background images and the screenshot is blank, so there is nothing that could be an image of text."
+            "reason": "There are no images or background images in the evidence and the screenshot is blank."
           }
         },
         {
@@ -11441,12 +11442,12 @@
           "procedures": {},
           "axe": "untested",
           "kikori": "untested",
-          "judged": "cantTell",
+          "judged": "passed",
           "kikoriExperimental": "untested",
-          "judgedExperimental": "cantTell",
+          "judgedExperimental": "passed",
           "judgment": {
-            "answer": "review",
-            "reason": "The svg displays 'My cat is Grumpy!', but the material does not show whether this is live SVG text the user can restyle or shapes drawn as an image of text."
+            "answer": "pass",
+            "reason": "The SVG shows \"My cat is Grumpy!\" rendered in the page's own font with no image file, consistent with SVG text elements that remain real, customizable text rather than an image of text."
           }
         }
       ],
@@ -11527,15 +11528,15 @@
       "withJudgment": {
         "expectedFailures": 5,
         "found": 3,
-        "flagged": 2,
-        "missed": 0,
+        "flagged": 1,
+        "missed": 1,
         "falseAlarm": 0,
         "error": 0,
-        "consistentCases": 12,
+        "consistentCases": 13,
         "exactMatches": 11,
         "precision": 1,
         "recall": 0.6,
-        "surfaced": 1,
+        "surfaced": 0.8,
         "confusion": {
           "passed": {
             "passed": 8,
@@ -11545,21 +11546,21 @@
             "untested": 0
           },
           "failed": {
-            "passed": 0,
-            "failed": 3,
-            "inapplicable": 0,
-            "cantTell": 2,
-            "untested": 0
-          },
-          "inapplicable": {
             "passed": 1,
-            "failed": 0,
+            "failed": 3,
             "inapplicable": 0,
             "cantTell": 1,
             "untested": 0
+          },
+          "inapplicable": {
+            "passed": 2,
+            "failed": 0,
+            "inapplicable": 0,
+            "cantTell": 0,
+            "untested": 0
           }
         },
-        "consistency": "consistent"
+        "consistency": "partially-consistent"
       },
       "experimental": {
         "expectedFailures": 5,
@@ -11601,15 +11602,15 @@
       "experimentalWithJudgment": {
         "expectedFailures": 5,
         "found": 3,
-        "flagged": 2,
-        "missed": 0,
+        "flagged": 1,
+        "missed": 1,
         "falseAlarm": 0,
         "error": 0,
-        "consistentCases": 12,
+        "consistentCases": 13,
         "exactMatches": 11,
         "precision": 1,
         "recall": 0.6,
-        "surfaced": 1,
+        "surfaced": 0.8,
         "confusion": {
           "passed": {
             "passed": 8,
@@ -11619,21 +11620,21 @@
             "untested": 0
           },
           "failed": {
-            "passed": 0,
-            "failed": 3,
-            "inapplicable": 0,
-            "cantTell": 2,
-            "untested": 0
-          },
-          "inapplicable": {
             "passed": 1,
-            "failed": 0,
+            "failed": 3,
             "inapplicable": 0,
             "cantTell": 1,
             "untested": 0
+          },
+          "inapplicable": {
+            "passed": 2,
+            "failed": 0,
+            "inapplicable": 0,
+            "cantTell": 0,
+            "untested": 0
           }
         },
-        "consistency": "consistent"
+        "consistency": "partially-consistent"
       }
     },
     {
@@ -17998,7 +17999,7 @@
           "judgedExperimental": "passed",
           "judgment": {
             "answer": "pass",
-            "reason": "The title \"Clementine harvesting season\" describes the content about when clementines are harvested."
+            "reason": "The title 'Clementine harvesting season' matches the page content about the clementine harvest period."
           }
         },
         {
@@ -18015,7 +18016,7 @@
           "judgedExperimental": "passed",
           "judgment": {
             "answer": "pass",
-            "reason": "The title \"Clementine harvesting season\" matches the only content, which says when clementines will be ready to harvest."
+            "reason": "The title 'Clementine harvesting season' matches the page text about when clementines are ready to harvest, shown in the screenshot."
           }
         },
         {
@@ -18032,7 +18033,7 @@
           "judgedExperimental": "passed",
           "judgment": {
             "answer": "pass",
-            "reason": "The title \"Clementine harvesting season\" describes the content about when clementines are harvested."
+            "reason": "The title 'Clementine harvesting season' describes the page text about the clementine harvest period shown in the screenshot."
           }
         },
         {
@@ -18049,7 +18050,7 @@
           "judgedExperimental": "failed",
           "judgment": {
             "answer": "fail",
-            "reason": "The title \"Apple harvesting season\" contradicts the content, which is about the clementine harvest season.",
+            "reason": "The title 'Apple harvesting season' contradicts the page content, which is about the clementine harvest season.",
             "evidenceIds": [
               "2.4.2:all"
             ],
@@ -18070,7 +18071,7 @@
           "judgedExperimental": "failed",
           "judgment": {
             "answer": "fail",
-            "reason": "The title \"First title is incorrect\" says nothing about the page, whose content is about the clementine harvest season, so it does not tell what the page is about.",
+            "reason": "The title 'First title is incorrect' says nothing about the page's topic, which is the clementine harvest season, so it does not tell what the page is about.",
             "evidenceIds": [
               "2.4.2:all"
             ],
@@ -18091,7 +18092,7 @@
           "judgedExperimental": "cantTell",
           "judgment": {
             "answer": "review",
-            "reason": "The title \"University of Arkham\" is only the organization name and does not say that this is the search results page shown by the h1, which matches the UNSURE WHEN condition."
+            "reason": "The title 'University of Arkham' gives only the organization's name and does not say that this is the search results page that the h1 describes, which is what UNSURE WHEN covers."
           }
         },
         {
@@ -18351,7 +18352,7 @@
           "judgedExperimental": "passed",
           "judgment": {
             "answer": "pass",
-            "reason": "The link text \"See the description of this product.\" identifies its purpose (jump to the product description)."
+            "reason": "Link text 'See the description of this product.' identifies its purpose on its own."
           }
         },
         {
@@ -18370,7 +18371,7 @@
           "judgedExperimental": "passed",
           "judgment": {
             "answer": "pass",
-            "reason": "The link text \"Go to the main content\" identifies its purpose (jump to #main)."
+            "reason": "Link text 'Go to the main content' clearly describes its purpose, linking to #main."
           }
         },
         {
@@ -18389,7 +18390,7 @@
           "judgedExperimental": "passed",
           "judgment": {
             "answer": "pass",
-            "reason": "The link \"this product\" sits in the sentence \"See the description of this product.\", and that sentence makes clear the link goes to the product description."
+            "reason": "Link 'this product' sits in the sentence 'See the description of this product.', which identifies its purpose."
           }
         },
         {
@@ -18408,7 +18409,7 @@
           "judgedExperimental": "passed",
           "judgment": {
             "answer": "pass",
-            "reason": "The single link's text \"See description of the product.\" names its purpose (the product description at #desc) on its own; there are no other links with the same text."
+            "reason": "The single script link's text 'See description of the product.' identifies its purpose (the product description at #desc) on its own."
           }
         },
         {
@@ -18427,7 +18428,7 @@
           "judgedExperimental": "passed",
           "judgment": {
             "answer": "pass",
-            "reason": "Each format link has the parent list item \"Ulysses\", so together they identify the book and format of each download."
+            "reason": "Each format link has the parent list item 'Ulysses', identifying the book and format."
           }
         },
         {
@@ -18446,7 +18447,7 @@
           "judgedExperimental": "passed",
           "judgment": {
             "answer": "pass",
-            "reason": "Each format link (\"HTML\", \"EPUB\", \"Plain text\") has the table header \"Ulysses\", so together they identify the book and format of each download."
+            "reason": "'HTML', 'EPUB' and 'Plain text' cells have the table header 'Ulysses', which together identify the book and format of each download."
           }
         },
         {
@@ -18465,7 +18466,7 @@
           "judgedExperimental": "passed",
           "judgment": {
             "answer": "pass",
-            "reason": "The SVG link's text \"Go to the main content.\" identifies its purpose (jump to #main)."
+            "reason": "The SVG link's name 'Go to the main content.' clearly states its purpose, and it points to #main."
           }
         },
         {
@@ -18484,7 +18485,7 @@
           "judgedExperimental": "passed",
           "judgment": {
             "answer": "pass",
-            "reason": "Each link's cell context (\"Download Ulysses in HTML\" and \"Download Ulysses in EPUB\") identifies the book and format it downloads."
+            "reason": "Each link's cell context, 'Download Ulysses in HTML' and 'Download Ulysses in EPUB', identifies its purpose."
           }
         },
         {
@@ -18503,7 +18504,7 @@
           "judgedExperimental": "passed",
           "judgment": {
             "answer": "pass",
-            "reason": "\"Applicability\" and \"Expectation\" combined with the heading before them and the describedBy text \"Button has accessible name\" identify the sections of that rule they link to."
+            "reason": "'Applicability' and 'Expectation' are given context by the preceding heading and aria-describedby 'Button has accessible name', identifying the sections of that rule."
           }
         },
         {
@@ -18522,7 +18523,7 @@
           "judgedExperimental": "failed",
           "judgment": {
             "answer": "fail",
-            "reason": "The link text is the generic word \"More\" and all its context fields are null; the product text below it is in another paragraph and does not count, so its purpose cannot be determined.",
+            "reason": "Link text 'More' is generic and every context field is null, so its destination is not identified.",
             "evidenceIds": [
               "2.4.4:7634be68"
             ],
@@ -18545,7 +18546,7 @@
           "judgedExperimental": "failed",
           "judgment": {
             "answer": "fail",
-            "reason": "The script link's text is the generic word \"More\" and all its context fields are null, so its text and context do not say where it goes (#main).",
+            "reason": "Script link 'More' is generic and every context field is null, so its destination is not identified.",
             "evidenceIds": [
               "2.4.4:3fe7ca9a"
             ],
@@ -18568,7 +18569,7 @@
           "judgedExperimental": "failed",
           "judgment": {
             "answer": "fail",
-            "reason": "The SVG link's text is only \"Go\" and all its context fields are null, so it does not say where it goes (#main).",
+            "reason": "SVG link named only 'Go' with every context field null does not say where it goes or what it does.",
             "evidenceIds": [
               "2.4.4:263d768d"
             ],
@@ -18591,7 +18592,7 @@
           "judgedExperimental": "failed",
           "judgment": {
             "answer": "fail",
-            "reason": "The link text \"Workshop\" has no qualifying context (all context fields null); the description of the workshop is in a separate paragraph, which does not count, so the text alone does not identify which workshop or what the destination offers.",
+            "reason": "Link text 'Workshop' has null context; the description sits in a separate paragraph, which does not count, so the destination is not identified.",
             "evidenceIds": [
               "2.4.4:48b3b2f1"
             ],
@@ -18614,7 +18615,7 @@
           "judgedExperimental": "failed",
           "judgment": {
             "answer": "fail",
-            "reason": "The links \"HTML\", \"EPUB\" and \"Plain text\" have no qualifying context (context, parentListItem, headingBefore and others are all null); the bold \"Ulysses\" text sits outside the list items and is not a heading tied to them, so the text names only a format and not which work is downloaded.",
+            "reason": "Links 'HTML', 'EPUB' and 'Plain text' name only a format; all context fields are null (the bold 'Ulysses' is not a heading or parent list item), so what is being downloaded is not identified.",
             "evidenceIds": [
               "2.4.4:0c950b47",
               "2.4.4:803be214",
@@ -18639,7 +18640,7 @@
           "judgedExperimental": "failed",
           "judgment": {
             "answer": "fail",
-            "reason": "The link text \"Download\" with its only associated header \"Books\" does not say which book is downloaded; \"Ulysses\" is in a different cell, which does not count as context.",
+            "reason": "Link 'Download' has only the table header 'Books' as context; 'Ulysses' is in another cell and does not count, so which book is downloaded is not identified.",
             "evidenceIds": [
               "2.4.4:d494b4a1"
             ],
@@ -18662,7 +18663,7 @@
           "judgedExperimental": "inapplicable",
           "judgment": {
             "answer": "pass",
-            "reason": "The link text \"Web Accessibility Initiative (WAI)\" names its destination."
+            "reason": "Link text 'Web Accessibility Initiative (WAI)' identifies its destination."
           }
         },
         {
@@ -18681,7 +18682,7 @@
           "judgedExperimental": "inapplicable",
           "judgment": {
             "answer": "pass",
-            "reason": "The page has no links (linksTotal 0, linksTruncated false), and the screenshot is blank."
+            "reason": "The page has no links (linksTotal 0)."
           }
         },
         {
@@ -18700,7 +18701,7 @@
           "judgedExperimental": "inapplicable",
           "judgment": {
             "answer": "pass",
-            "reason": "The page has no links (linksTotal 0, linksTruncated false); the screenshot shows only the text \"placeholder\"."
+            "reason": "The page has no links (linksTotal 0)."
           }
         }
       ],
@@ -19614,7 +19615,7 @@
           "judgedExperimental": "passed",
           "judgment": {
             "answer": "pass",
-            "reason": "Both \"About us\" links have the same url, so they go to the same place."
+            "reason": "Both 'About us' links have the same URL."
           }
         },
         {
@@ -19633,7 +19634,7 @@
           "judgedExperimental": "cantTell",
           "judgment": {
             "answer": "pass",
-            "reason": "The second \"About us\" link redirects to the same final URL as the first, and the destination content is identical."
+            "reason": "The second 'About us' link redirects to the same index.html; both destinations are identical."
           }
         },
         {
@@ -19652,7 +19653,7 @@
           "judgedExperimental": "passed",
           "judgment": {
             "answer": "pass",
-            "reason": "Both \"About us\" links lead to destinations with identical title, heading and content."
+            "reason": "Both 'About us' destinations have identical title, heading and content about My University."
           }
         },
         {
@@ -19671,7 +19672,7 @@
           "judgedExperimental": "cantTell",
           "judgment": {
             "answer": "pass",
-            "reason": "Both \"Contact us\" links lead to destinations with identical title, heading and content (the same phone number)."
+            "reason": "Both 'Contact us' destinations show identical contact content, Phone: (541) 754-3010."
           }
         },
         {
@@ -19690,7 +19691,7 @@
           "judgedExperimental": "cantTell",
           "judgment": {
             "answer": "pass",
-            "reason": "Both \"Call us\" destinations give the same phone number (541) 754-3010; the second only adds extra information."
+            "reason": "Both 'Call us' destinations give the same phone number (541) 754-3010. The second only adds email and fax, which is additional information."
           }
         },
         {
@@ -19709,7 +19710,7 @@
           "judgedExperimental": "cantTell",
           "judgment": {
             "answer": "pass",
-            "reason": "Both \"Contact us\" links lead to destinations with identical title, heading and content (the same phone number)."
+            "reason": "Both 'Contact us' destinations have identical title, heading and content (Call us: (541) 754-3010)."
           }
         },
         {
@@ -19728,7 +19729,7 @@
           "judgedExperimental": "cantTell",
           "judgment": {
             "answer": "pass",
-            "reason": "Both \"My university\" script links have the same url, so they go to the same place, and the text names the destination."
+            "reason": "Both script links 'My university' navigate by onclick to the same index.html URL, and the text names the destination."
           }
         },
         {
@@ -19747,7 +19748,7 @@
           "judgedExperimental": "passed",
           "judgment": {
             "answer": "pass",
-            "reason": "Both \"ACT rules\" links have the same url with no differing fragment, so they go to the same place, and the text names the destination."
+            "reason": "Both 'ACT rules' links point to the same URL, and the text names the destination."
           }
         },
         {
@@ -19766,7 +19767,7 @@
           "judgedExperimental": "cantTell",
           "judgment": {
             "answer": "review",
-            "reason": "Two \"ACT rules\" links in the same sentence share their context but go to different URLs, and there are no destination entries to tell what they lead to."
+            "reason": "Two 'ACT rules' links in the same sentence go to different URLs, and there are no destination entries showing what each leads to."
           }
         },
         {
@@ -19785,7 +19786,7 @@
           "judgedExperimental": "failed",
           "judgment": {
             "answer": "fail",
-            "reason": "Two \"contact us\" links in the same sentence share their context, yet one leads to a chat page and the other to a call page, which are different ways of contacting.",
+            "reason": "Two 'contact us' links sit in the same sentence, so the context does not tell them apart. One leads to a chat page and the other to a phone page, which are different ways of contacting.",
             "evidenceIds": [
               "2.4.4:8a4ef56f",
               "2.4.4:7389091c"
@@ -19809,7 +19810,7 @@
           "judgedExperimental": "cantTell",
           "judgment": {
             "answer": "review",
-            "reason": "Two \"ACT rules\" links have null context (the labels in other paragraphs do not count) and go to different URLs, but there are no destination entries to compare."
+            "reason": "Two 'ACT rules' links both have null context; the text in the other paragraphs does not count. They go to different URLs and there are no destination entries."
           }
         },
         {
@@ -19828,7 +19829,7 @@
           "judgedExperimental": "failed",
           "judgment": {
             "answer": "fail",
-            "reason": "Two \"Contact Us\" links under the same heading \"Contact us:\" lead to a chat page and a call page, which are different ways of contacting.",
+            "reason": "Two 'Contact Us' links share the heading 'Contact us:' as their only context. One leads to a chat page and the other to a phone page, which are different ways of contacting.",
             "evidenceIds": [
               "2.4.4:183d0229",
               "2.4.4:2c0992d2"
@@ -19852,7 +19853,7 @@
           "judgedExperimental": "failed",
           "judgment": {
             "answer": "fail",
-            "reason": "Two \"Contact Us\" links with the same (null) context lead to a chat page and a call page, which are different ways of contacting.",
+            "reason": "Two 'Contact Us' links with null context lead to a chat page and to a phone page, which are different ways of contacting.",
             "evidenceIds": [
               "2.4.4:3da6e4d3",
               "2.4.4:298c4547"
@@ -19876,7 +19877,7 @@
           "judgedExperimental": "failed",
           "judgment": {
             "answer": "fail",
-            "reason": "Two links named \"Contact Us\" share the same (null) context but lead to different ways of contacting: one destination offers chat, the other a phone number.",
+            "reason": "Two 'Contact Us' links with null context and no other context fields lead to different URLs; one destination offers chat, the other a phone number, so they give a different way of contacting.",
             "evidenceIds": [
               "2.4.4:3da6e4d3",
               "2.4.4:298c4547"
@@ -19900,7 +19901,7 @@
           "judgedExperimental": "failed",
           "judgment": {
             "answer": "fail",
-            "reason": "Two script links named \"Contact Us\" with the same (null) context lead to a chat page and a call page, which are different ways of contacting.",
+            "reason": "Two script-driven 'Contact Us' links with null context navigate by onclick to a chat page and to a phone page, which are different ways of contacting.",
             "evidenceIds": [
               "2.4.4:b60ea0cf",
               "2.4.4:82fdf803"
@@ -19924,7 +19925,7 @@
           "judgedExperimental": "failed",
           "judgment": {
             "answer": "fail",
-            "reason": "Two \"Contact Us\" links with the same context lead to a chat page and a call page, which are different ways of contacting.",
+            "reason": "Two 'Contact Us' links with the same context 'Contact us' lead to a chat page and to a phone page, which are different ways of contacting.",
             "evidenceIds": [
               "2.4.4:83121468",
               "2.4.4:8e6ed207"
@@ -19948,7 +19949,7 @@
           "judgedExperimental": "failed",
           "judgment": {
             "answer": "fail",
-            "reason": "Two \"Contact Us\" links with the same context lead to a university welcome page with no contact information and to a page that shows only a \"Redirecting\" title with no content while its finalUrl stays its own; neither gives the user the same thing as the link text names.",
+            "reason": "Two 'Contact Us' links share the same context. One leads to a university welcome page with no contact information. The other leads to a 'Redirecting' page with empty content that keeps its own finalUrl, so neither offers what the text names and they are not equivalent.",
             "evidenceIds": [
               "2.4.4:e91bcd7b",
               "2.4.4:11e53e0a"
@@ -19972,7 +19973,7 @@
           "judgedExperimental": "inapplicable",
           "judgment": {
             "answer": "pass",
-            "reason": "The page has no links (linksTotal 0)."
+            "reason": "The page has no links (linksTotal 0); the screenshot shows only plain text."
           }
         },
         {
@@ -19991,7 +19992,7 @@
           "judgedExperimental": "passed",
           "judgment": {
             "answer": "pass",
-            "reason": "\"Reach out\" and \"Contact us\" have different texts and the same url; both texts identify a contact destination."
+            "reason": "The links have different texts, 'Reach out' and 'Contact us', both describe contacting, and both go to the same contact page URL."
           }
         },
         {
@@ -20010,7 +20011,7 @@
           "judgedExperimental": "passed",
           "judgment": {
             "answer": "pass",
-            "reason": "Both \"Contact us\" links have the same url, and their list-item contexts describe their purpose."
+            "reason": "Both 'Contact us' links have the same URL, and each list item's context describes the purpose."
           }
         },
         {
@@ -20029,7 +20030,7 @@
           "judgedExperimental": "inapplicable",
           "judgment": {
             "answer": "pass",
-            "reason": "No links were found on the page (linksTotal 0)."
+            "reason": "The page has no links (linksTotal 0); the 'Contact Us' texts in the screenshot are plain text."
           }
         },
         {
@@ -20048,7 +20049,7 @@
           "judgedExperimental": "passed",
           "judgment": {
             "answer": "pass",
-            "reason": "Both \"Contact us\" links have the same url, so they go to the same place, and the context names the Contact us page."
+            "reason": "Both 'Contact us' links have the same URL, and the context says the destination is the Contact us page."
           }
         },
         {
@@ -20067,7 +20068,7 @@
           "judgedExperimental": "cantTell",
           "judgment": {
             "answer": "pass",
-            "reason": "The generic \"Read more\" links are identified by their sentence context (\"about the W3C WAI\" and \"about the W3C internationalization\"), and their contexts differ."
+            "reason": "Each generic 'Read more' link sits in a sentence that names its subject (W3C WAI vs W3C internationalization), so the contexts differ and identify the destinations."
           }
         },
         {
@@ -20086,7 +20087,7 @@
           "judgedExperimental": "passed",
           "judgment": {
             "answer": "pass",
-            "reason": "The second \"ACT rules\" link is hidden from assistive technology and does not count, leaving one link whose text names its destination."
+            "reason": "The second 'ACT rules' link is hidden from assistive technology and does not count. The remaining link's text names its destination."
           }
         }
       ],
@@ -20314,7 +20315,7 @@
           "judgedExperimental": "passed",
           "judgment": {
             "answer": "pass",
-            "reason": "The heading \"Opening Hours\" is followed by the weekday opening hours, which it describes."
+            "reason": "The heading 'Opening Hours' is followed by the weekday opening times, so it matches its content."
           }
         },
         {
@@ -20331,7 +20332,7 @@
           "judgedExperimental": "passed",
           "judgment": {
             "answer": "pass",
-            "reason": "The heading-role span \"Opening Hours\" is followed by the opening hours, which it describes."
+            "reason": "The span with a heading role, 'Opening Hours', is followed by the opening times, which it describes correctly."
           }
         },
         {
@@ -20348,7 +20349,7 @@
           "judgedExperimental": "passed",
           "judgment": {
             "answer": "pass",
-            "reason": "The heading text \"Opening hours\" comes from its image's text alternative (a clock icon), and the text that follows gives the opening hours, so it matches."
+            "reason": "The heading's text 'Opening hours' comes from the text alternative of the clock image inside it, and the content that follows gives the opening hours."
           }
         },
         {
@@ -20365,7 +20366,7 @@
           "judgedExperimental": "passed",
           "judgment": {
             "answer": "pass",
-            "reason": "The h1 \"A\" is followed by a glossary of terms beginning with A (airplane, apple), so the heading describes the section that follows."
+            "reason": "The h1 'A' is followed by dictionary entries that start with A (airplane, apple), so it describes the section as a letter index."
           }
         },
         {
@@ -20382,7 +20383,7 @@
           "judgedExperimental": "passed",
           "judgment": {
             "answer": "pass",
-            "reason": "The offscreen heading \"Opening Hours\" matches the opening-hours text that follows; no shared-label disambiguation depends on it."
+            "reason": "The offscreen heading 'Opening Hours' matches the opening times that follow it. No fields depend on it to tell them apart."
           }
         },
         {
@@ -20399,7 +20400,7 @@
           "judgedExperimental": "passed",
           "judgment": {
             "answer": "pass",
-            "reason": "The heading \"Opening Hours\" is followed by weekday and Saturday opening hours, all of which it describes."
+            "reason": "Both sentences under 'Opening Hours' give opening times (weekdays and Saturday), so the heading describes all of the content."
           }
         },
         {
@@ -20416,7 +20417,7 @@
           "judgedExperimental": "failed",
           "judgment": {
             "answer": "fail",
-            "reason": "The visible h1 \"Weather\" is followed by opening-hours text, so the heading does not describe its content.",
+            "reason": "The visible h1 'Weather' is followed only by opening hours, so the heading does not match its content.",
             "evidenceIds": [
               "2.4.6:c925b2fe"
             ],
@@ -20437,7 +20438,7 @@
           "judgedExperimental": "failed",
           "judgment": {
             "answer": "fail",
-            "reason": "The heading-role span \"Weather\" is followed by opening-hours text, so it does not match the content.",
+            "reason": "The span with a heading role, 'Weather', is followed by opening hours, not weather, so it does not match its content.",
             "evidenceIds": [
               "2.4.6:3690735b"
             ],
@@ -20458,7 +20459,7 @@
           "judgedExperimental": "failed",
           "judgment": {
             "answer": "fail",
-            "reason": "The heading \"Weather\" (offscreen) is followed only by opening-hours text, so it does not match the content that follows.",
+            "reason": "The offscreen heading 'Weather' is followed by opening hours, not weather, so it does not match its content for people who use assistive technology.",
             "evidenceIds": [
               "2.4.6:3690735b"
             ],
@@ -20479,7 +20480,7 @@
           "judgedExperimental": "cantTell",
           "judgment": {
             "answer": "review",
-            "reason": "The heading \"Weather\" fits only part of what follows: opening-hours text on another topic comes first, then the rain forecast, which matches the UNSURE WHEN condition."
+            "reason": "Under the 'Weather' heading, opening hours (another topic) come first and the weather sentence comes after, which is a case for unsure under UNSURE WHEN."
           }
         },
         {
@@ -20496,7 +20497,7 @@
           "judgedExperimental": "passed",
           "judgment": {
             "answer": "pass",
-            "reason": "The evidence lists no headings and no labels, and the screenshot shows only a paragraph of text."
+            "reason": "The page has no headings and no labels (headingsTotal and labelsTotal are 0)."
           }
         },
         {
@@ -20513,7 +20514,7 @@
           "judgedExperimental": "passed",
           "judgment": {
             "answer": "pass",
-            "reason": "The evidence lists no headings and no labels, and the screenshot shows only a paragraph of text."
+            "reason": "The page has no headings and no labels (headingsTotal and labelsTotal are 0)."
           }
         }
       ],
@@ -20747,7 +20748,7 @@
           "judgedExperimental": "passed",
           "judgment": {
             "answer": "pass",
-            "reason": "The #fname input is labelled \"First name:\", which describes its purpose, and the label is visible next to it."
+            "reason": "The text field #fname is labelled \"First name:\", which describes its purpose, and the label is visible next to it."
           }
         },
         {
@@ -20764,7 +20765,7 @@
           "judgedExperimental": "passed",
           "judgment": {
             "answer": "pass",
-            "reason": "The #fname input is labelled \"First name:\", which matches its name and purpose, and the label shows beside the field."
+            "reason": "The text field #fname is labelled \"First name:\", which describes its purpose, and the label is visible next to it."
           }
         },
         {
@@ -20781,7 +20782,7 @@
           "judgedExperimental": "passed",
           "judgment": {
             "answer": "pass",
-            "reason": "The text input named fname has the label \"First name:\", which describes its purpose, and the screenshot shows that label above the field."
+            "reason": "The text field is labelled \"First name:\", which matches its name fname, and the label appears right above the field in the screenshot."
           }
         },
         {
@@ -20798,7 +20799,7 @@
           "judgedExperimental": "passed",
           "judgment": {
             "answer": "pass",
-            "reason": "The fname text input is labelled \"First name:\", which describes its purpose, and the label shows above the field."
+            "reason": "The text field is labelled \"First name:\", which matches its name fname, and the label is visible above it."
           }
         },
         {
@@ -20815,7 +20816,7 @@
           "judgedExperimental": "passed",
           "judgment": {
             "answer": "pass",
-            "reason": "Visible h2 headings \"Shipping\" and \"Billing\" each come right before their own Name and Street fields, so the repeated labels are told apart by visible headings that match the content after them."
+            "reason": "The visible headings \"Shipping\" and \"Billing\" each come right before their own Name and Street fields. That tells the repeated labels apart, and each label matches its field."
           }
         },
         {
@@ -20832,7 +20833,7 @@
           "judgedExperimental": "passed",
           "judgment": {
             "answer": "pass",
-            "reason": "The #shipping-name input is labelled \"Shipping Name\", which describes its purpose, and the screenshot shows \"Shipping\" and \"Name\" next to the field."
+            "reason": "The field is labelled \"Shipping Name\", and the screenshot shows \"Shipping\" and \"Name\" next to the field, so its purpose is clear."
           }
         },
         {
@@ -20849,7 +20850,7 @@
           "judgedExperimental": "passed",
           "judgment": {
             "answer": "pass",
-            "reason": "The date input #dob is labelled \"Date of birth:\", which matches its date type and name, and the screenshot shows the label next to the field."
+            "reason": "The date input is labelled \"Date of birth:\", which matches its date type and its name dob, and the label is visible next to the field in the screenshot."
           }
         },
         {
@@ -20866,7 +20867,7 @@
           "judgedExperimental": "failed",
           "judgment": {
             "answer": "fail",
-            "reason": "A text input named fname (first name) is labelled \"Menu\", which does not describe what the field is for.",
+            "reason": "The text field named fname has the visible label \"Menu\". That word does not describe what the field is for.",
             "evidenceIds": [
               "2.4.6:48d97982"
             ],
@@ -20887,7 +20888,7 @@
           "judgedExperimental": "failed",
           "judgment": {
             "answer": "fail",
-            "reason": "A text input named fname (first name) is labelled \"Menu\", which does not describe what the field is for.",
+            "reason": "The text field named fname has the visible label \"Menu\". That word does not say what the user should type, so it is unclear what the field is for.",
             "evidenceIds": [
               "2.4.6:48d97982"
             ],
@@ -20908,7 +20909,7 @@
           "judgedExperimental": "failed",
           "judgment": {
             "answer": "fail",
-            "reason": "A text input named fname (first name) is labelled \"Menu\", which does not describe what the field is for. The screenshot shows \"Menu\" above the field.",
+            "reason": "The text field named fname has the visible label \"Menu\". That word does not describe what the field is for.",
             "evidenceIds": [
               "2.4.6:d0c8ad76"
             ],
@@ -20929,7 +20930,7 @@
           "judgedExperimental": "failed",
           "judgment": {
             "answer": "fail",
-            "reason": "Two fieldsets both use the labels \"Name:\" and \"Street:\". The headings \"Shipping address\" and \"Billing address\" that tell them apart are offscreen and appear only in nearbyHiddenText, so sighted users cannot tell the groups apart, as the screenshot confirms.",
+            "reason": "Two sets of fields share the labels \"Name:\" and \"Street:\". The only thing that tells them apart is the headings \"Shipping address\" and \"Billing address\", and both are offscreen (they also appear only in nearbyHiddenText). The screenshot shows two identical, unlabeled groups, so people who see the page cannot tell which is which.",
             "evidenceIds": [
               "2.4.6:ffb97183",
               "2.4.6:feb74ace",
@@ -20955,7 +20956,7 @@
           "judgedExperimental": "failed",
           "judgment": {
             "answer": "fail",
-            "reason": "The search field's visible label is only \"Go\" (full label \"Go Search\"). \"Go\" on its own does not tell sighted users what the field is for, and the screenshot shows only a bare box next to a Go button.",
+            "reason": "The label is \"Go Search\", but only \"Go\" is visible, and that is the button next to the field. \"Go\" alone does not tell people who see the page that the text field is for a search.",
             "evidenceIds": [
               "2.4.6:42a1c1ea"
             ],
@@ -20976,7 +20977,7 @@
           "judgedExperimental": "failed",
           "judgment": {
             "answer": "fail",
-            "reason": "The date-of-birth input (#dob, name dob) is labelled only \"Info:\", which does not say what date the field asks for.",
+            "reason": "The date field #dob (date of birth) has the label \"Info:\". That label is vague and does not say which date is wanted.",
             "evidenceIds": [
               "2.4.6:f60ea02b"
             ],
@@ -20997,7 +20998,7 @@
           "judgedExperimental": "passed",
           "judgment": {
             "answer": "pass",
-            "reason": "The evidence lists no headings and no labelled fields (both totals are 0), so there is nothing to judge."
+            "reason": "The page has no headings and no labelled fields (headingsTotal and labelsTotal are 0). The screenshot shows only the text \"First name:\" with no field."
           }
         },
         {
@@ -21014,7 +21015,7 @@
           "judgedExperimental": "passed",
           "judgment": {
             "answer": "pass",
-            "reason": "The only label has an empty visibleLabel, and the criterion says such labels are not judged here. There are no headings."
+            "reason": "The only label has an empty visibleLabel. FAIL WHEN says a label with no visible part is not judged here, and there are no headings."
           }
         },
         {
@@ -21031,7 +21032,7 @@
           "judgedExperimental": "passed",
           "judgment": {
             "answer": "pass",
-            "reason": "The text input is labelled \"First name:\", which clearly describes what the field is for, and the label text is visible."
+            "reason": "The text input is wrapped in a label that reads \"First name:\", which describes what the field is for."
           }
         }
       ],
@@ -21635,7 +21636,7 @@
           "judgedExperimental": "passed",
           "judgment": {
             "answer": "pass",
-            "reason": "The only link, 'See the description of this product.', describes its destination (#desc) on its own."
+            "reason": "The only link, \"See the description of this product.\", names its destination (the product description at #desc)."
           }
         },
         {
@@ -21654,7 +21655,7 @@
           "judgedExperimental": "passed",
           "judgment": {
             "answer": "pass",
-            "reason": "The only link, 'Go to the main content', points to #main and its text describes that destination."
+            "reason": "The only link, \"Go to the main content\", says where it goes (#main). No other links share its text."
           }
         },
         {
@@ -21673,7 +21674,7 @@
           "judgedExperimental": "passed",
           "judgment": {
             "answer": "pass",
-            "reason": "The only link, 'See description of the product.', names its destination (the product description at #desc on the same page) on its own."
+            "reason": "The only link, \"See description of the product.\", names its destination (the product description at #desc). No other links share its text."
           }
         },
         {
@@ -21692,7 +21693,7 @@
           "judgedExperimental": "passed",
           "judgment": {
             "answer": "pass",
-            "reason": "The only link is named 'Go to the main content.' and points to #main, which the text alone describes."
+            "reason": "The only link, \"Go to the main content.\", says where it goes (#main). No other links share its text."
           }
         },
         {
@@ -21711,7 +21712,7 @@
           "judgedExperimental": "failed",
           "judgment": {
             "answer": "fail",
-            "reason": "The link text 'More' is generic and does not say what it leads to (the product description at #desc).",
+            "reason": "The text \"More\" (marked generic) does not say what the link leads to, which is the product description at #desc.",
             "evidenceIds": [
               "2.4.9:cc9a1a9a"
             ],
@@ -21734,7 +21735,7 @@
           "judgedExperimental": "failed",
           "judgment": {
             "answer": "fail",
-            "reason": "The script link's text 'More' is generic and does not say that it leads to the main content (#main).",
+            "reason": "This script link's text \"More\" (marked generic) does not say what it leads to, which is the main content at #main.",
             "evidenceIds": [
               "2.4.9:503ce66f"
             ],
@@ -21757,7 +21758,7 @@
           "judgedExperimental": "failed",
           "judgment": {
             "answer": "fail",
-            "reason": "The link text 'Go' does not say where it goes; it points to #main, but the text does not name the main content.",
+            "reason": "The text \"Go\" does not say where the link leads, which is the main content at #main.",
             "evidenceIds": [
               "2.4.9:fcc0dde5"
             ],
@@ -21780,7 +21781,7 @@
           "judgedExperimental": "failed",
           "judgment": {
             "answer": "fail",
-            "reason": "The link text 'this product' does not say that it leads to the product description; only the surrounding sentence 'See the description of' gives that, and surrounding context does not count.",
+            "reason": "The link text \"this product\" does not say that it leads to the product description. Only the surrounding sentence says that, and surrounding context does not count.",
             "evidenceIds": [
               "2.4.9:322e472a"
             ],
@@ -21803,7 +21804,7 @@
           "judgedExperimental": "failed",
           "judgment": {
             "answer": "fail",
-            "reason": "The link texts 'HTML', 'EPUB' and 'Plain text' name only a format; that they lead to Ulysses comes from the surrounding list item, which does not count.",
+            "reason": "The texts \"HTML\", \"EPUB\" and \"Plain text\" name only a file format, not which document they lead to. Only the parent list item \"Ulysses\" says which book it is, and that context does not count.",
             "evidenceIds": [
               "2.4.9:ed767c9f",
               "2.4.9:c04f3a3e",
@@ -21828,7 +21829,7 @@
           "judgedExperimental": "inapplicable",
           "judgment": {
             "answer": "pass",
-            "reason": "The only link, 'Web Accessibility Initiative (WAI)', names its destination https://www.w3.org/WAI."
+            "reason": "The link text \"Web Accessibility Initiative (WAI)\" names its destination, https://www.w3.org/WAI. No other links share its text."
           }
         },
         {
@@ -21847,7 +21848,7 @@
           "judgedExperimental": "inapplicable",
           "judgment": {
             "answer": "pass",
-            "reason": "The page has no links (linksTotal 0) and the screenshot is blank."
+            "reason": "The page has no links (linksTotal 0), and the screenshot is blank."
           }
         },
         {
@@ -21866,7 +21867,7 @@
           "judgedExperimental": "inapplicable",
           "judgment": {
             "answer": "pass",
-            "reason": "The page has no links (linksTotal 0); the screenshot shows only the text 'placeholder'."
+            "reason": "The page has no links (linksTotal 0). The screenshot shows only the word \"placeholder\"."
           }
         }
       ],
@@ -22110,7 +22111,7 @@
           "judgedExperimental": "passed",
           "judgment": {
             "answer": "pass",
-            "reason": "Both 'Contact us' links have the same url index.html."
+            "reason": "Both 'Contact us' links have the same url index.html, so they go to the same place."
           }
         },
         {
@@ -22129,7 +22130,7 @@
           "judgedExperimental": "cantTell",
           "judgment": {
             "answer": "pass",
-            "reason": "The redirect link ends at the same finalUrl index.html as the other 'Contact us' link, with identical content."
+            "reason": "The second 'Contact us' link goes to redirect.html whose finalUrl is index.html, the same as the first link, with identical content."
           }
         },
         {
@@ -22148,7 +22149,7 @@
           "judgedExperimental": "passed",
           "judgment": {
             "answer": "pass",
-            "reason": "The two 'Contact us' links go to different URLs, but the destinations have the same title, heading and main content (marked identical)."
+            "reason": "The 'Contact us' links go to index.html and index-copy.html whose title, heading and main content are identical, so the user gets the same thing."
           }
         },
         {
@@ -22167,7 +22168,7 @@
           "judgedExperimental": "cantTell",
           "judgment": {
             "answer": "pass",
-            "reason": "Both 'Contact us' destinations show identical content with the same phone number."
+            "reason": "The 'Contact us' links go to about/contact.html and careers/contact.html, which have identical content with the same phone number."
           }
         },
         {
@@ -22181,12 +22182,12 @@
           },
           "axe": "untested",
           "kikori": "passed",
-          "judged": "passed",
+          "judged": "cantTell",
           "kikoriExperimental": "passed",
-          "judgedExperimental": "passed",
+          "judgedExperimental": "cantTell",
           "judgment": {
-            "answer": "pass",
-            "reason": "Both 'Contact us' links point to the same directory, with and without a trailing slash. No destinations were opened, so the tool treated them as the same place."
+            "answer": "review",
+            "reason": "The 'Contact us' links have different urls (with and without trailing slash) and there are no destination entries, so what each leads to is not shown."
           }
         },
         {
@@ -22205,7 +22206,7 @@
           "judgedExperimental": "cantTell",
           "judgment": {
             "answer": "pass",
-            "reason": "Both 'Call us' destinations give the same phone number (541) 754-3010; the second page only adds extra contact details, which is allowed."
+            "reason": "Both 'Call us' links go to different pages, but both destinations give the same phone number (541) 754-3010; extra email/fax on one is additional information only."
           }
         },
         {
@@ -22224,7 +22225,7 @@
           "judgedExperimental": "cantTell",
           "judgment": {
             "answer": "pass",
-            "reason": "Both 'Contact us' destinations show identical content with the same phone number."
+            "reason": "The 'Contact us' links lead to page1.html and page3.html with identical title, heading and content (same phone number)."
           }
         },
         {
@@ -22243,7 +22244,7 @@
           "judgedExperimental": "cantTell",
           "judgment": {
             "answer": "pass",
-            "reason": "Both script links named 'Link text' have the same url index.html, read from onclick, so they lead to the same place."
+            "reason": "Both script-driven 'Link text' spans have the same url index.html from onclick, so they go to the same place."
           }
         },
         {
@@ -22281,7 +22282,7 @@
           "judgedExperimental": "passed",
           "judgment": {
             "answer": "pass",
-            "reason": "The HTML link and the SVG link named 'ACT rules' both have the url https://act-rules.github.io/."
+            "reason": "The HTML and SVG 'ACT rules' links have the same url https://act-rules.github.io/."
           }
         },
         {
@@ -22300,7 +22301,7 @@
           "judgedExperimental": "passed",
           "judgment": {
             "answer": "pass",
-            "reason": "Both 'Contact us' links, one of them in shadow DOM, have the same url about/contact.html."
+            "reason": "The two 'Contact us' links (one in shadow DOM) have the same url about/contact.html, so they lead to the same place."
           }
         },
         {
@@ -22319,7 +22320,7 @@
           "judgedExperimental": "passed",
           "judgment": {
             "answer": "pass",
-            "reason": "The page has a single 'Contact us' link (linksTotal 1) to about/contact.html, and its text names the destination. The link in the iframe belongs to a different document."
+            "reason": "Only one link is in the evidence (linksTotal 1), 'Contact us' to about/contact.html, whose text describes its destination; there is no same-text link to compare."
           }
         },
         {
@@ -22338,7 +22339,7 @@
           "judgedExperimental": "cantTell",
           "judgment": {
             "answer": "review",
-            "reason": "The two 'ACT rules' links go to different URLs, and the evidence has no destination entries to compare."
+            "reason": "The two 'ACT rules' links go to different URLs and there are no destination entries, so whether they serve the same thing cannot be told."
           }
         },
         {
@@ -22357,7 +22358,7 @@
           "judgedExperimental": "failed",
           "judgment": {
             "answer": "fail",
-            "reason": "The two 'Contact us' destinations give different phone numbers: (541) 754-3010 and (541) 754-3011.",
+            "reason": "Both 'Contact us' links lead to contact pages with different phone numbers: (541) 754-3010 at about/contact.html and (541) 754-3011 at admissions/contact.html.",
             "evidenceIds": [
               "2.4.9:93d1a44c",
               "2.4.9:7315e6bf"
@@ -22381,7 +22382,7 @@
           "judgedExperimental": "failed",
           "judgment": {
             "answer": "fail",
-            "reason": "The two script links named 'Link text' lead to contact pages with different phone numbers, (541) 754-3010 and (541) 754-3011.",
+            "reason": "The two script 'Link text' links lead to contact pages giving different phone numbers, (541) 754-3010 versus (541) 754-3011.",
             "evidenceIds": [
               "2.4.9:f9a26334",
               "2.4.9:86b25e9a"
@@ -22405,7 +22406,7 @@
           "judgedExperimental": "cantTell",
           "judgment": {
             "answer": "review",
-            "reason": "The two 'ACT rules' links go to different URLs (act-rules.github.io and w3.org/community/act-r/), and the evidence has no destination entries to compare."
+            "reason": "The two 'ACT rules' links go to different URLs (act-rules.github.io and w3.org/community/act-r/) but there are no destination entries, so whether they give the same thing cannot be told."
           }
         },
         {
@@ -22424,7 +22425,7 @@
           "judgedExperimental": "cantTell",
           "judgment": {
             "answer": "review",
-            "reason": "The two 'ACT rules' SVG links go to different URLs, and the evidence has no destination entries to compare."
+            "reason": "The two SVG 'ACT rules' links go to different URLs but there are no destination entries, so it cannot be determined whether they give the same thing."
           }
         },
         {
@@ -22443,10 +22444,10 @@
           "judgedExperimental": "failed",
           "judgment": {
             "answer": "fail",
-            "reason": "One 'Contact us' destination is a 'Redirecting to another page' notice with no heading or content, and its finalUrl stays redirect1.html. The other destination is the university page.",
+            "reason": "One 'Contact us' link leads to index.html with content, the other to redirect1.html which shows only the title 'Redirecting to another page' with no content while its finalUrl stays redirect1.html.",
             "evidenceIds": [
-              "2.4.9:7315e6bf",
-              "2.4.9:93d1a44c"
+              "2.4.9:93d1a44c",
+              "2.4.9:7315e6bf"
             ],
             "evidenceCheck": "found"
           }
@@ -22467,7 +22468,7 @@
           "judgedExperimental": "inapplicable",
           "judgment": {
             "answer": "pass",
-            "reason": "The page has no links (linksTotal 0); the screenshot shows only plain text."
+            "reason": "No links were found on the page (linksTotal 0); the screenshot shows only plain text 'Link text'."
           }
         },
         {
@@ -22486,7 +22487,7 @@
           "judgedExperimental": "passed",
           "judgment": {
             "answer": "pass",
-            "reason": "No two links share text. 'Reach out' and 'Contact us' both say that they lead to a contact page, and both go to about/contact.html."
+            "reason": "The two links have different texts ('Reach out' and 'Contact us') and both clearly name a contact destination, which is where they both lead."
           }
         },
         {
@@ -22505,7 +22506,7 @@
           "judgedExperimental": "inapplicable",
           "judgment": {
             "answer": "pass",
-            "reason": "The page has no links (linksTotal 0); 'Contact Us' in the screenshot is plain text."
+            "reason": "No links were found (linksTotal 0); the screenshot shows plain non-link text 'Contact Us Contact Us'."
           }
         }
       ],
@@ -22590,17 +22591,17 @@
         "missed": 0,
         "falseAlarm": 0,
         "error": 0,
-        "consistentCases": 13,
-        "exactMatches": 12,
+        "consistentCases": 12,
+        "exactMatches": 11,
         "precision": 1,
         "recall": 0.5,
         "surfaced": 1,
         "confusion": {
           "passed": {
-            "passed": 7,
+            "passed": 6,
             "failed": 0,
             "inapplicable": 0,
-            "cantTell": 5,
+            "cantTell": 6,
             "untested": 0
           },
           "failed": {
@@ -22664,17 +22665,17 @@
         "missed": 0,
         "falseAlarm": 0,
         "error": 0,
-        "consistentCases": 13,
-        "exactMatches": 12,
+        "consistentCases": 12,
+        "exactMatches": 11,
         "precision": 1,
         "recall": 0.5,
         "surfaced": 1,
         "confusion": {
           "passed": {
-            "passed": 7,
+            "passed": 6,
             "failed": 0,
             "inapplicable": 0,
-            "cantTell": 5,
+            "cantTell": 6,
             "untested": 0
           },
           "failed": {
@@ -24797,7 +24798,7 @@
           "judgedExperimental": "passed",
           "judgment": {
             "answer": "pass",
-            "reason": "lang is en and textInPageLanguage is a long English paragraph about the ACT Rules Format."
+            "reason": "lang is en and the text in the page language is a long English paragraph about the ACT Rules Format."
           }
         },
         {
@@ -24814,7 +24815,7 @@
           "judgedExperimental": "passed",
           "judgment": {
             "answer": "pass",
-            "reason": "lang is EN (case-insensitive match for English) and textInPageLanguage is an English sentence."
+            "reason": "lang is EN (case-insensitive English) and the text in the page language is an English sentence."
           }
         },
         {
@@ -24831,7 +24832,7 @@
           "judgedExperimental": "passed",
           "judgment": {
             "answer": "pass",
-            "reason": "lang is nl and textInPageLanguage is the Dutch sentence \"Hij ging met de kippen op stok\"; the English explanation carries its own lang."
+            "reason": "lang is nl and the text in the page language, \"Hij ging met de kippen op stok\", is Dutch; the English explanation carries its own lang."
           }
         },
         {
@@ -24848,7 +24849,7 @@
           "judgedExperimental": "passed",
           "judgment": {
             "answer": "pass",
-            "reason": "lang is en and the name in the page language, \"Fireworks over Paris\", is English; the Dutch \"Gelukkig nieuwjaar!\" carries its own lang (nl)."
+            "reason": "lang is en and the content in the page language is the English name \"Fireworks over Paris\"; the Dutch \"Gelukkig nieuwjaar!\" carries its own lang (nl)."
           }
         },
         {
@@ -24865,7 +24866,7 @@
           "judgedExperimental": "failed",
           "judgment": {
             "answer": "fail",
-            "reason": "lang is da (Danish) but textInPageLanguage is a long English paragraph with no parts in their own lang.",
+            "reason": "lang is da (Danish) but the text in the page language is a long English paragraph.",
             "evidenceIds": [
               "3.1.1:all"
             ],
@@ -24886,7 +24887,7 @@
           "judgedExperimental": "failed",
           "judgment": {
             "answer": "fail",
-            "reason": "lang is nl but textInPageLanguage is the English sentence \"The Dutch word \\\"gelukkig\\\" has no equivalent in English.\" and no part carries its own lang.",
+            "reason": "lang is nl but the text in the page language, \"The Dutch word 'gelukkig' has no equivalent in English.\", is English.",
             "evidenceIds": [
               "3.1.1:all"
             ],
@@ -24907,7 +24908,7 @@
           "judgedExperimental": "failed",
           "judgment": {
             "answer": "fail",
-            "reason": "lang is en but textInPageLanguage is the Dutch sentence \"Hij ging met de kippen op stok\", so the declared language differs from the content language.",
+            "reason": "lang is en but the text in the page language, \"Hij ging met de kippen op stok\", is Dutch.",
             "evidenceIds": [
               "3.1.1:all"
             ],
@@ -24928,7 +24929,7 @@
           "judgedExperimental": "failed",
           "judgment": {
             "answer": "fail",
-            "reason": "lang is nl but the image name read in the page language is the English \"Fireworks over Paris\"; only \"Gelukkig nieuwjaar!\" carries its own lang (nl).",
+            "reason": "lang is nl but the content read in the page language is the image name \"Fireworks over Paris\", which is English; the Dutch text carries its own lang and does not count.",
             "evidenceIds": [
               "3.1.1:all"
             ],
@@ -24949,7 +24950,7 @@
           "judgedExperimental": "failed",
           "judgment": {
             "answer": "fail",
-            "reason": "lang is nl but the only content read in the page language is the image name \"Fireworks over Paris!\", which is English; per the note, the lang of the element the name was taken from does not apply.",
+            "reason": "lang is nl but the only content read in the page language is the image name \"Fireworks over Paris!\", which is English; per the note, a name taken via aria-labelledby is read in the page language regardless of the source element's lang.",
             "evidenceIds": [
               "3.1.1:all"
             ],
@@ -24983,7 +24984,7 @@
           "judgedExperimental": "passed",
           "judgment": {
             "answer": "pass",
-            "reason": "The html element has no lang attribute and the page has no text or names in the page language; the screenshot is blank."
+            "reason": "The html element has no lang attribute and the page has no text or names; the screenshot is blank."
           }
         },
         {
@@ -25000,7 +25001,7 @@
           "judgedExperimental": "passed",
           "judgment": {
             "answer": "pass",
-            "reason": "The html element has no lang attribute and there is no text or name in the page language; the English paragraph carries its own lang."
+            "reason": "The html element has no lang attribute and all content is in a part with its own lang (en); there is no text in the page language."
           }
         },
         {
@@ -25012,12 +25013,12 @@
           "procedures": {},
           "axe": "untested",
           "kikori": "untested",
-          "judged": "passed",
+          "judged": "cantTell",
           "kikoriExperimental": "untested",
-          "judgedExperimental": "passed",
+          "judgedExperimental": "cantTell",
           "judgment": {
-            "answer": "pass",
-            "reason": "lang is fr and \"Paul put dire comment on tape\" is a grammatical French sentence (passé simple of pouvoir, 'taper'), while it does not make sense as English."
+            "answer": "review",
+            "reason": "lang is fr and the text \"Paul put dire comment on tape\" is a short sentence that reads as valid French and also as English, so its language cannot be determined with confidence."
           }
         },
         {
@@ -25034,7 +25035,7 @@
           "judgedExperimental": "passed",
           "judgment": {
             "answer": "pass",
-            "reason": "textInPageLanguage and namesInPageLanguage are empty; the only visible text, \"I love ACT rules!\", sits in a part with its own lang (en), so no content is in the page language."
+            "reason": "textInPageLanguage and namesInPageLanguage are empty; the only visible text (\"I love ACT rules!\") is in a part with its own lang (en), so there is no content in the page language to compare."
           }
         },
         {
@@ -25051,7 +25052,7 @@
           "judgedExperimental": "passed",
           "judgment": {
             "answer": "pass",
-            "reason": "textInPageLanguage and names are empty; the visible Luxembourgish text is in a part with its own lang (lb), so nothing is in the html element's language."
+            "reason": "textInPageLanguage and namesInPageLanguage are empty; the Luxembourgish text is in a part with its own lang (lb), so no content is in the html element's language."
           }
         }
       ],
@@ -25136,7 +25137,7 @@
         "missed": 0,
         "falseAlarm": 0,
         "error": 0,
-        "consistentCases": 14,
+        "consistentCases": 13,
         "exactMatches": 9,
         "precision": 1,
         "recall": 1,
@@ -25157,10 +25158,10 @@
             "untested": 0
           },
           "inapplicable": {
-            "passed": 5,
+            "passed": 4,
             "failed": 0,
             "inapplicable": 0,
-            "cantTell": 0,
+            "cantTell": 1,
             "untested": 1
           }
         },
@@ -25210,7 +25211,7 @@
         "missed": 0,
         "falseAlarm": 0,
         "error": 0,
-        "consistentCases": 14,
+        "consistentCases": 13,
         "exactMatches": 9,
         "precision": 1,
         "recall": 1,
@@ -25231,10 +25232,10 @@
             "untested": 0
           },
           "inapplicable": {
-            "passed": 5,
+            "passed": 4,
             "failed": 0,
             "inapplicable": 0,
-            "cantTell": 0,
+            "cantTell": 1,
             "untested": 1
           }
         },
@@ -25801,7 +25802,7 @@
           "judgedExperimental": "passed",
           "judgment": {
             "answer": "pass",
-            "reason": "The span lang=nl holds the Dutch phrase 'Hij ging met de kippen op stok', and the rest of the text is English, matching pageLang en."
+            "reason": "The span with lang=nl holds the Dutch phrase \"Hij ging met de kippen op stok\", which matches. The rest of the text is English, matching pageLang en."
           }
         },
         {
@@ -25818,7 +25819,7 @@
           "judgedExperimental": "passed",
           "judgment": {
             "answer": "pass",
-            "reason": "The p lang=nl has the Dutch phrase as its own text, and its two child spans with lang=en hold English text. textInPageLanguage is English, matching pageLang en."
+            "reason": "The p with lang=nl has the Dutch phrase as its own text, and the two spans with lang=en hold English text. The heading line is English, matching pageLang en."
           }
         },
         {
@@ -25835,7 +25836,7 @@
           "judgedExperimental": "passed",
           "judgment": {
             "answer": "pass",
-            "reason": "The div lang=EN has the English name 'Fireworks over Paris', and the p lang=FR holds the French 'Bonne année !'. Both lang values match their text."
+            "reason": "The div with lang=EN has no own text, and its image name \"Fireworks over Paris\" is English. The nested p with lang=FR holds the French \"Bonne année !\", so both languages match."
           }
         },
         {
@@ -25852,7 +25853,7 @@
           "judgedExperimental": "passed",
           "judgment": {
             "answer": "pass",
-            "reason": "The span lang=fr holds 'Paul put dire comment on tape', which the surrounding text and the screenshot present as a valid French sentence, so fr does not differ from its language. The rest of the text is English, matching pageLang en."
+            "reason": "The span with lang=fr holds \"Paul put dire comment on tape\", which the page itself says is a French sentence, so the lang matches. The rest of the text is English, matching pageLang en."
           }
         },
         {
@@ -25869,7 +25870,7 @@
           "judgedExperimental": "passed",
           "judgment": {
             "answer": "pass",
-            "reason": "The span lang=en holds 'Paul put dire comment on tape', which the surrounding French text and the screenshot present as a valid English sentence. The rest of the text is French, matching pageLang fr."
+            "reason": "The span with lang=en holds \"Paul put dire comment on tape\", which the page says is also an English sentence, so the lang matches. The surrounding text is French, matching pageLang fr."
           }
         },
         {
@@ -25886,7 +25887,7 @@
           "judgedExperimental": "failed",
           "judgment": {
             "answer": "fail",
-            "reason": "The span has lang=fr, but its text 'Hij ging met de kippen op stok' is Dutch, as the surrounding sentence itself states.",
+            "reason": "The span with lang=fr holds \"Hij ging met de kippen op stok\", which is Dutch (the page calls it \"The Dutch phrase\"), not French.",
             "evidenceIds": [
               "3.1.2:0003c2a0"
             ],
@@ -25907,11 +25908,11 @@
           "judgedExperimental": "failed",
           "judgment": {
             "answer": "fail",
-            "reason": "The two spans with lang=fr hold English text ('The Dutch phrase', 'literally translates into...'). The p with lang=en has the Dutch phrase as its own text.",
+            "reason": "The p with lang=en has the Dutch phrase as its own text, and the two spans with lang=fr hold English text (\"The Dutch phrase\", \"literally translates into...\"). Neither lang matches its text.",
             "evidenceIds": [
+              "3.1.2:fe4d4121",
               "3.1.2:234d784a",
-              "3.1.2:77343ce3",
-              "3.1.2:fe4d4121"
+              "3.1.2:77343ce3"
             ],
             "evidenceCheck": "found"
           }
@@ -25930,7 +25931,7 @@
           "judgedExperimental": "failed",
           "judgment": {
             "answer": "fail",
-            "reason": "The p has lang=nl, but its text 'Bonne année !' is French. The div has lang=fr, but its name 'Fireworks over Paris' is English.",
+            "reason": "The p with lang=nl holds the French text \"Bonne année !\", which is not Dutch. The div with lang=fr also carries the English image name \"Fireworks over Paris\".",
             "evidenceIds": [
               "3.1.2:6dc58f51",
               "3.1.2:b231435e"
@@ -25952,7 +25953,7 @@
           "judgedExperimental": "failed",
           "judgment": {
             "answer": "fail",
-            "reason": "The div has lang=fr, but its name 'Fireworks over Paris' is English. Per the note, a name taken through aria-labelledby is read in the language of the named element, so the lang=en on #caption does not help.",
+            "reason": "The div with lang=fr gets its name \"Fireworks over Paris\" from #caption through aria-labelledby. That name is English, but per the note it is read in the div's language, French, so the language does not match.",
             "evidenceIds": [
               "3.1.2:7572cf41"
             ],
@@ -25986,7 +25987,7 @@
           "judgedExperimental": "passed",
           "judgment": {
             "answer": "pass",
-            "reason": "Page language is en and there are no parts with lang. textInPageLanguage 'I love ACT rules!' is English, with ACT as a technical acronym."
+            "reason": "No parts carry a lang attribute, and the text in the page language, \"I love ACT rules!\", is English, matching pageLang en. ACT is a proper name."
           }
         },
         {
@@ -26003,7 +26004,7 @@
           "judgedExperimental": "passed",
           "judgment": {
             "answer": "pass",
-            "reason": "Page language is en and there are no parts with lang. textInPageLanguage 'I love ACT rules!' is English."
+            "reason": "No parts carry a lang attribute, and \"I love ACT rules!\" is English, matching pageLang en."
           }
         },
         {
@@ -26020,7 +26021,7 @@
           "judgedExperimental": "passed",
           "judgment": {
             "answer": "pass",
-            "reason": "There are no parts with a lang attribute and textInPageLanguage is empty; the screenshot shows a blank page."
+            "reason": "No parts carry a lang attribute, textInPageLanguage is empty, and the screenshot is blank, so there is no text to check."
           }
         },
         {
@@ -26037,7 +26038,7 @@
           "judgedExperimental": "passed",
           "judgment": {
             "answer": "pass",
-            "reason": "The only part (lang=invalid) has no text and no names, so there is no language to compare. textInPageLanguage is empty and the page is blank."
+            "reason": "The only part with a lang attribute has no text and no names, textInPageLanguage is empty, and the screenshot is blank, so there is no text whose language could be checked."
           }
         }
       ],
@@ -26265,7 +26266,7 @@
           "judgedExperimental": "passed",
           "judgment": {
             "answer": "pass",
-            "reason": "The visible, exposed message 'Invalid value for age. Age must be at least 1.' names the age field and says what is wrong."
+            "reason": "The visible message, which assistive technology can read, names the age field and says age must be at least 1. That is next to the field, which holds 0."
           }
         },
         {
@@ -26282,7 +26283,7 @@
           "judgedExperimental": "passed",
           "judgment": {
             "answer": "pass",
-            "reason": "The visible message 'Name and color cannot be empty' names both required fields (Name, Pick a color) and says what is wrong: they are empty. It is not hidden from assistive technology."
+            "reason": "The visible message, which assistive technology can read, names the Name and color fields and says they cannot be empty. Both fields are marked required on the form."
           }
         },
         {
@@ -26299,7 +26300,7 @@
           "judgedExperimental": "passed",
           "judgment": {
             "answer": "pass",
-            "reason": "There are no error messages (messagesTotal 0); the page shows only a product filter field and a hint, so no error is reported to assess."
+            "reason": "The page has one optional filter field and no error messages, so there is no error message to judge. The screenshot shows only help text saying the field can be left empty."
           }
         },
         {
@@ -26316,7 +26317,7 @@
           "judgedExperimental": "failed",
           "judgment": {
             "answer": "fail",
-            "reason": "The only message, 'Please fill the field correctly.', does not say which of the two fields (Age, Name) is in error or what is wrong with it.",
+            "reason": "The only message is \"Please fill the field correctly.\" It does not say whether Age or Name is wrong, and it does not say what is wrong.",
             "evidenceIds": [
               "3.3.1:edfffcdc"
             ],
@@ -26337,7 +26338,7 @@
           "judgedExperimental": "cantTell",
           "judgment": {
             "answer": "review",
-            "reason": "The message names the age field but only says the value is invalid, without saying what is wrong with it, which the UNSURE WHEN rule covers."
+            "reason": "The message names the age field but only says \"Invalid value for age.\" It does not say what is wrong with the value, which is an UNSURE WHEN condition."
           }
         },
         {
@@ -26354,7 +26355,7 @@
           "judgedExperimental": "cantTell",
           "judgment": {
             "answer": "review",
-            "reason": "The error message exists but has visible false and does not appear in the screenshot, so it cannot be told whether an error goes unreported or none has happened yet."
+            "reason": "An error message exists but is not shown (visible false), and the screenshot shows no message even though the field holds 0. I cannot tell whether an error is going unreported, which is an UNSURE WHEN condition."
           }
         },
         {
@@ -26371,7 +26372,7 @@
           "judgedExperimental": "failed",
           "judgment": {
             "answer": "fail",
-            "reason": "The message is visible but hiddenFromAssistiveTech is true, so assistive technology users are not told the error in text.",
+            "reason": "The message names age and says it must be at least 1, but it is visible and hidden from assistive technology (hiddenFromAssistiveTech true). Assistive technology users are not told the error in text.",
             "evidenceIds": [
               "3.3.1:edfffcdc"
             ],
@@ -26392,12 +26393,12 @@
           "judgedExperimental": "failed",
           "judgment": {
             "answer": "fail",
-            "reason": "The message says 'Please fill Name. Please fill Address', but the form has Name and Address fields in both the Shipping and Billing groups, so the field in error is not identified.",
+            "reason": "The message says \"Please fill Name. Please fill Address\", but the form has two Name fields and two Address fields, one set under Shipping and one under Billing. The message does not say which ones are in error.",
             "evidenceIds": [
               "3.3.1:edfffcdc",
               "3.3.1:0eebdd88",
-              "3.3.1:f876fff6",
               "3.3.1:406125b4",
+              "3.3.1:f876fff6",
               "3.3.1:d89bf661"
             ],
             "evidenceCheck": "found"
@@ -26417,7 +26418,7 @@
           "judgedExperimental": "passed",
           "judgment": {
             "answer": "pass",
-            "reason": "The page has no form fields and no error messages; the screenshot shows only a paragraph."
+            "reason": "The page has no form fields and no error messages. The screenshot shows only a paragraph."
           }
         }
       ],
