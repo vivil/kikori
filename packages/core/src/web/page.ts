@@ -1609,14 +1609,22 @@ async function openAndRun<T>(
     // 止めた転送は、ページの移動でも読み込みでも、結果を返さない理由として残す。転送の前の応答が画面に写っているおそれがあるため。
     const interceptor = await created.newCDPSession(page);
     const mainFrameId = (await interceptor.send("Page.getFrameTree")).frameTree.frame.id;
+    /** 読み込みごとの、最後に止まった要求の URL。鍵は networkId で、転送されても変わらない。 */
+    const lastHop = new Map<string, string>();
     interceptor.on("Fetch.requestPaused", (event) => {
       const go = (): void =>
         void interceptor.send("Fetch.continueRequest", { requestId: event.requestId }).catch(() => undefined);
       const stop = (): void =>
         void interceptor.send("Fetch.failRequest", { requestId: event.requestId, errorReason: "BlockedByClient" }).catch(() => undefined);
-      // 転送ではない要求は、page.route で確かめている。
-      if (event.redirectedRequestId === undefined) return go();
-      if (frozen.has(page)) return stop();
+      // redirectedRequestId だけでは、転送を見分けられない。CORS の読み込み (フォント、EventSource、fetch、crossorigin の付いた要素など) が
+      // ほかのオリジンへ転送されると、Chromium は続きを新しい要求としてやり直し、この値を付けない (CorsURLLoader::FollowRedirect)。
+      // やり直すかどうかは、Chromium の版と起動時の指定で変わる。どちらでも同じ networkId で届くので、URL が変わったことでも見分ける。
+      const previous = event.networkId === undefined ? undefined : lastHop.get(event.networkId);
+      if (event.networkId !== undefined) lastHop.set(event.networkId, event.request.url);
+      const redirected = event.redirectedRequestId !== undefined || (previous !== undefined && previous !== event.request.url);
+      // 転送ではないページと iframe の移動は、page.route で確かめている。ほかの読み込みは、転送と見分けられなくても漏らさないよう、すべてここでも確かめる。
+      if (!redirected && event.resourceType === "Document") return go();
+      if (redirected && frozen.has(page)) return stop();
       let target: URL;
       try {
         target = new URL(event.request.url);
@@ -1627,7 +1635,7 @@ async function openAndRun<T>(
         if (resourceAllowed(target)) return go();
         // 転送の先へは送らずに止める。直接止めた読み込みと同じく、補足に書くだけにする。
         blockedResources.add(target.protocol === "file:" ? target.pathname : target.host);
-        stoppedHops.set(event.request.url, (stoppedHops.get(event.request.url) ?? 0) + 1);
+        if (redirected) stoppedHops.set(event.request.url, (stoppedHops.get(event.request.url) ?? 0) + 1);
         return stop();
       }
       const child = event.frameId !== mainFrameId;
