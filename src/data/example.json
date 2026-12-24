@@ -1,7 +1,7 @@
 {
-  "generated": "2026-12-22",
-  "kikori": "0.13.0",
-  "coreVersion": "1.16.0",
+  "generated": "2026-12-24",
+  "kikori": "0.14.0",
+  "coreVersion": "1.17.0",
   "urls": {
     "before": "https://www.w3.org/WAI/demos/bad/before/home.html",
     "after": "https://www.w3.org/WAI/demos/bad/after/home.html"
@@ -9,8 +9,8 @@
   "en": {
     "target": "WCAG 2.2 Level AA",
     "seconds": {
-      "before": 42.7,
-      "after": 38.9
+      "before": 38.7,
+      "after": 35.6
     },
     "explanation": {
       "before": "Failures were found in 10 success criteria. The page does not conform to WCAG 2.2 Level AA.",
@@ -222,7 +222,6 @@
         "level": "AA",
         "since": "2.1"
       },
-      "severity": "fail",
       "selector": "#mnav > ul > li:nth-of-type(2) > div > ul > li:nth-of-type(2) > a:nth-of-type(1)",
       "message": "Overflows the right edge by 22px at 320px wide and makes the page scroll horizontally.",
       "details": {
@@ -230,7 +229,8 @@
         "side": "right",
         "text": "Accessible Home Page",
         "viewportWidth": 320
-      }
+      },
+      "severity": "fail"
     },
     "evidence": {
       "id": "1.3.1",
@@ -275,8 +275,8 @@
   "ja": {
     "target": "WCAG 2.2 レベル AA",
     "seconds": {
-      "before": 42.6,
-      "after": 39.1
+      "before": 39,
+      "after": 35.7
     },
     "explanation": {
       "before": "10 件の達成基準で不適合が見つかりました。WCAG 2.2 レベル AA には適合していません。",
@@ -488,7 +488,6 @@
         "level": "AA",
         "since": "2.1"
       },
-      "severity": "fail",
       "selector": "#mnav > ul > li:nth-of-type(2) > div > ul > li:nth-of-type(2) > a:nth-of-type(1)",
       "message": "幅 320px で右に 22px はみ出し、ページに横スクロールが発生しています。",
       "details": {
@@ -496,7 +495,8 @@
         "side": "right",
         "text": "Accessible Home Page",
         "viewportWidth": 320
-      }
+      },
+      "severity": "fail"
     },
     "evidence": {
       "id": "1.3.1",
