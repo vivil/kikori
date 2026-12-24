@@ -49,12 +49,15 @@ jobs:
           for file in $unused; do sudo rm -f "$file"; done
       # A package mirror that stops answering held jobs until their time limit. Give each connection a
       # limit and a few retries. The file applies to apt-get here and to the one that Playwright runs.
+      # This does not end a connection that is only very slow. retry-download.sh in the steps below does.
       - name: Limit how long apt waits for a mirror
         run: |
           printf '%s\n' 'Acquire::Retries "3";' 'Acquire::http::Timeout "30";' 'Acquire::https::Timeout "30";' | sudo tee /etc/apt/apt.conf.d/80-kikori-ci > /dev/null
       # The tests use Chromium in place of a device.
       - name: Install Chromium
-        run: npx playwright install --with-deps chromium
+        run: |
+          sudo env "PATH=$PATH" bash .github/scripts/retry-download.sh npx playwright install-deps chromium
+          bash .github/scripts/retry-download.sh npx playwright install chromium
       - run: npm test --workspace kikori-mobile
 
   # kikori-mobile ships the shared checks (packages/core), so the kikori tests must pass too.
@@ -91,9 +94,13 @@ jobs:
         run: |
           printf '%s\n' 'Acquire::Retries "3";' 'Acquire::http::Timeout "30";' 'Acquire::https::Timeout "30";' | sudo tee /etc/apt/apt.conf.d/80-kikori-ci > /dev/null
       - name: Install Japanese fonts
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends fonts-noto-cjk
+        run: |
+          sudo bash .github/scripts/retry-download.sh apt-get update
+          sudo bash .github/scripts/retry-download.sh apt-get install -y --no-install-recommends fonts-noto-cjk
       - name: Install Chromium
-        run: npx playwright install --with-deps chromium
+        run: |
+          sudo env "PATH=$PATH" bash .github/scripts/retry-download.sh npx playwright install-deps chromium
+          bash .github/scripts/retry-download.sh npx playwright install chromium
       - run: npm test
         env:
           KIKORI_TEST_SHARD: ${{ matrix.shard }}/${{ env.SHARDS }}
