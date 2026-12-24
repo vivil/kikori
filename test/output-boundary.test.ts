@@ -40,6 +40,8 @@ const SECRET = {
   errorTicket: "canaryerrorticket33",
   shownPassword: "canary7",
   apiKey: "canaryapikey-2b3c4d",
+  joinedKey: "canaryjoinedkey-8d9e",
+  joinedQuery: "canaryjoinedquery-1f2a",
   routeToken: "canaryroutetoken61",
   userToken: "canaryusertoken-71e2f3",
   cookie: "canarycookie-5d6e7f8091a2b3c4",
@@ -82,8 +84,9 @@ const PAGES: Record<string, string> = {
     "Settings with errors",
     `<form><label>API key <input type="text" name="api_key" value="${SECRET.apiKey}" aria-invalid="true" aria-describedby="e1"></label><span id="e1">Wrong format</span>
      <label>Password <input type="text" id="newPassword" value="${SECRET.shownPassword}" aria-invalid="true" aria-describedby="e2"></label><span id="e2">Too short</span>
+     <label>Private key <input type="text" name="privatekey" value="${SECRET.joinedKey}" aria-invalid="true" aria-describedby="e4"></label><span id="e4">Wrong format</span>
      <label>State <input type="text" name="state" value="California" aria-invalid="true" aria-describedby="e3"></label><span id="e3">Not served</span><button>Save</button></form>
-     <p><a href="/doc#!access_token=${SECRET.routeToken}">Callback</a> <a href="https://${SECRET.userToken}@example.com/repo">Clone</a></p>`,
+     <p><a href="/doc#!access_token=${SECRET.routeToken}">Callback</a> <a href="/doc?clientsecret=${SECRET.joinedQuery}">Setup</a> <a href="https://${SECRET.userToken}@example.com/repo">Clone</a></p>`,
   ),
   "/focus-get": html(
     "Focus submits",

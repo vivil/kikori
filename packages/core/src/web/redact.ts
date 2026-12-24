@@ -60,7 +60,9 @@ export function namesSecret(name: string): boolean {
     .split(/[^a-z\d]+/)
     .filter(Boolean);
   if (words.some((word) => SECRET_WORDS.has(word)) || SECRET_NAMES.has(words.join(""))) return true;
-  return words.some((word, i) => word === "key" && ["api", "access", "private", "secret"].includes(words[i - 1] ?? ""));
+  // 区切りのない名前 (privatekey、clientsecret、authtoken) は、語の終わりで見分ける。tokens (maxtokens など) は数のことが多いので、数えない。
+  if (words.some((word) => /(?:password|passwd|passphrase|passcode|secret|token|(?:api|access|private|secret)key)$/.test(word))) return true;
+  return words.some((word, i) => (word === "key" && ["api", "access", "private", "secret"].includes(words[i - 1] ?? "")) || (word === "phrase" && words[i - 1] === "pass"));
 }
 
 const pairOf = (name: string, value: string): string => `${decoded(name)}=${decoded(value)}`;

@@ -3035,6 +3035,8 @@ function inspectFocus(): FocusState {
     for (let cur: Element | null = hit; cur && !ownAncestors.has(cur); cur = flatUp(cur)) chain.push(cur);
     if (chain.some((cur) => /fixed|sticky/.test(getComputedStyle(cur).position))) return null;
     if (chain.some((cur) => ownLabels.includes(cur))) return "label";
+    // 欄を囲むラベルは、欄の祖先なので chain に入らない。その中の文字は、ラベルの文字として読む。中のボタンやリンクは、ラベルとは別の部品なので、下の余白の条件で見る。
+    if (ownLabels.some((label) => ownAncestors.has(label) && kikori.flatContains(label, hit)) && !chain.some((cur) => cur.matches("a[href], button, input, select, textarea, [role='button'], [role='link'], [tabindex]"))) return "label";
     const from = rect.left + parseFloat(style.borderLeftWidth) + parseFloat(style.paddingLeft);
     const to = rect.right - parseFloat(style.borderRightWidth) - parseFloat(style.paddingRight);
     const fits = (cur: Element): boolean => {
