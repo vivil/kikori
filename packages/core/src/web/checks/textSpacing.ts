@@ -152,8 +152,11 @@ export async function checkTextSpacing(options: TextSpacingOptions): Promise<Che
     // 斜めに描かれた文字は、それを囲む水平な矩形どうしが重なっても、文字は離れていることがある (斜めの列見出しなど)。
     const tilted = new Set(await page.evaluate((indexes) => indexes.filter((i) => window.__kikori.tilted(i)), [...new Set(newOverlaps.flat())]));
     const slanted = ([x, y]: [number, number]): boolean => tilted.has(x) || tilted.has(y);
-    const overlapFails = newOverlaps.filter((pair) => !unsure(pair) && !slanted(pair));
-    const overlapReviews = newOverlaps.filter((pair) => unsure(pair) || slanted(pair));
+    // 本文が伸びて、画面に固定したフッターなどの裏へ入っただけなら、スクロールすれば読める。
+    const layered = new Set((await page.evaluate((pairs) => pairs.map(([a, b]) => window.__kikori.onOtherLayer(a, b)), newOverlaps)).flatMap((other, i) => (other ? [newOverlaps[i]!.join(":")] : [])));
+    const pinned = (pair: [number, number]): boolean => layered.has(pair.join(":"));
+    const overlapFails = newOverlaps.filter((pair) => !unsure(pair) && !slanted(pair) && !pinned(pair));
+    const overlapReviews = newOverlaps.filter((pair) => unsure(pair) || slanted(pair) || pinned(pair));
     const overlapInfos = await page.evaluate(
       (pairs) =>
         pairs.map(([a, b]) => ({
@@ -165,7 +168,7 @@ export async function checkTextSpacing(options: TextSpacingOptions): Promise<Che
     overlapInfos.forEach(({ first, second }, n) => {
       const details = { text: first.text, overlapsWith: second.selector, overlapsWithText: second.text };
       if (n < Math.min(overlapFails.length, MAX_REPORTED)) {
-        findings.push(failure({ basis: "measured", confirmed: { notMovedOrShownLate: !unsure(overlapFails[n]!), notSlanted: !slanted(overlapFails[n]!) } }, {
+        findings.push(failure({ basis: "measured", confirmed: { notMovedOrShownLate: !unsure(overlapFails[n]!), notSlanted: !slanted(overlapFails[n]!), sameLayer: !pinned(overlapFails[n]!) } }, {
           sc: SC.textSpacing,
           selector: first.selector,
           message: tr(`テキストの間隔を広げると、別の文字 (${second.selector}) と重なります。高さを固定している箇所がないか確認してください。`, `With the text spacing applied, the text overlaps other text (${second.selector}). Check for a fixed height.`),
@@ -173,7 +176,21 @@ export async function checkTextSpacing(options: TextSpacingOptions): Promise<Che
         }));
         return;
       }
-      if (!unsure(overlapReviews[n - Math.min(overlapFails.length, MAX_REPORTED)]!)) {
+      const pair = overlapReviews[n - Math.min(overlapFails.length, MAX_REPORTED)]!;
+      if (!unsure(pair) && pinned(pair)) {
+        findings.push({
+          sc: SC.textSpacing,
+          severity: "review",
+          selector: first.selector,
+          message: tr(
+            `テキストの間隔を広げると、別の文字 (${second.selector}) と重なりました。ただし、どちらかは画面に固定した部分 (position: fixed か sticky) にあります。スクロールすれば、どちらの文字もすべて読めるか確認してください。`,
+            `With the text spacing applied, the text overlapped other text (${second.selector}). One of them, though, is in a part that stays on screen (position: fixed or sticky). Check that all of the text can be read by scrolling.`,
+          ),
+          details: { ...details, doubt: "fixed-layer" },
+        });
+        return;
+      }
+      if (!unsure(pair)) {
         findings.push({
           sc: SC.textSpacing,
           severity: "review",

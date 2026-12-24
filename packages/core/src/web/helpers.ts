@@ -46,6 +46,8 @@ export interface KikoriHelpers extends KikoriReaders {
   overlappingPairs(): string[];
   /** collectText で集めた要素が、斜めに描かれているか。斜めの文字の矩形は、描かれた文字よりずっと広い。 */
   tilted(index: number): boolean;
+  /** collectText で集めた 2 つの要素の、片方だけが画面に固定した層 (position: fixed か sticky) にあるか、別々の層にあるか。 */
+  onOtherLayer(a: number, b: number): boolean;
   /**
    * 開いた shadow root もたどって、セレクタに合う要素を集め、文書の順に返す。shadow root の中身は、ホストの直後、ホストの子より前に置く。閉じた shadow root の中は見えない。
    * document.querySelectorAll は shadow root をまたがない (DOM の仕様)。
@@ -242,6 +244,8 @@ export function installHelpers(): void {
     const visit = (node: Node): void => {
       if (node instanceof Text) parts.push(node.data);
       if (!(node instanceof Element) || node.matches("script, style, noscript, template")) return;
+      // 画像は、代替テキストを文字として読む。svg の title は、中の文字として下で読む。
+      if (window.__kikori.isImage(node) && node.localName !== "svg") parts.push(` ${window.__kikori.imageName(node)} `);
       if (window.__kikoriClosedRoots?.text.has(node)) unread = true;
       for (const child of flatChildren(node)) visit(child);
     };
@@ -549,6 +553,13 @@ export function installHelpers(): void {
       const near = (value: number): boolean => Math.abs(value) < 0.001;
       // 90 度ごとの回転と反転では、矩形は文字とそろう。
       return !((near(total.m12) && near(total.m21)) || (near(total.m11) && near(total.m22)));
+    },
+    onOtherLayer(a, b) {
+      const layer = (index: number): Element | null => {
+        for (let cur: Element | null = helpers.textElements[index] ?? null; cur; cur = up(cur)) if (/fixed|sticky/.test(getComputedStyle(cur).position)) return cur;
+        return null;
+      };
+      return layer(a) !== layer(b);
     },
     textElement(index) {
       return helpers.textElements[index];

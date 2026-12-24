@@ -302,6 +302,13 @@ function collectLinkFacts({ pattern, flags, maxLinks, mechanisms }: { pattern: s
     renderedCache.set(el, result);
     return result;
   };
+  /** 描かれている画像の代替テキスト。リンクのまわりの画像の代替テキストも、支援技術に文脈として伝わる。svg の title は、中の文字として読むので、ここでは返さない。 */
+  const imageText = (el: Element): string => {
+    if (!kikori.isImage(el) || notRendered(el)) return "";
+    if (/^(?:presentation|none)$/.test(el.getAttribute("role") ?? "") && !kikori.namedByAria(el)) return "";
+    if (el.localName === "svg" && !kikori.namedByAria(el)) return "";
+    return kikori.imageName(el);
+  };
   /**
    * root の中の、link の外の文字。otherLinks が false なら、ほかのリンクの中の文字も省く。描かれない文字は省く。
    * 読めない文字があれば、unread に印を付ける。
@@ -316,6 +323,8 @@ function collectLinkFacts({ pattern, flags, maxLinks, mechanisms }: { pattern: s
       }
       if (!(node instanceof Element) || node.matches(NOT_TEXT) || node.getAttribute("aria-hidden") === "true") return;
       if (!otherLinks && node.matches(LINKS)) return;
+      const alternative = imageText(node);
+      if (alternative) parts.push(alternative);
       if (closedText.has(node) && !notRendered(node)) unread.found = true;
       for (const child of kikori.flatChildren(node)) visit(child, node);
     };
@@ -337,6 +346,8 @@ function collectLinkFacts({ pattern, flags, maxLinks, mechanisms }: { pattern: s
       }
       if (!(node instanceof Element) || node.matches(NOT_TEXT) || node.getAttribute("aria-hidden") === "true") return;
       if (node.matches(LINKS) || isBlock(node)) return;
+      const alternative = inLink ? "" : imageText(node);
+      if (alternative) parts.push(` ${alternative} `);
       if (closedText.has(node) && !notRendered(node)) unread.found = true;
       for (const child of kikori.flatChildren(node)) visit(child, node);
     };

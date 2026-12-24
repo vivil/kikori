@@ -891,7 +891,7 @@ function collectOverflow(): OverflowReport {
       overflowPx: Math.round(over.px),
       side: over.side,
       ...(over.unreachable ? { unreachable: true as const } : {}),
-      twoDimensional: el.closest(TWO_DIMENSIONAL) !== null,
+      twoDimensional: kikori.flatClosest(el, TWO_DIMENSIONAL) !== null,
       // 固定した箱の中身も、固定した箱と同じく、ページを広げない。sticky の箱は、もとの位置でページの幅に数えられるので、含めない。
       fixed: insideFixed(el),
       mixed: isVertical(el) !== vertical,

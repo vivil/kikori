@@ -87,7 +87,7 @@ interface StaticReport {
    * focusable-ancestor: Tab で届く祖先の中にある。negative-tabindex: tabindex が負で、Tab では届かない。
    * owner-not-tabbable: aria-activedescendant で項目を示す入れ物の中にあるが、その入れ物に Tab では届かない。
    */
-  unreachableRoles: (ElementInfo & { doubt?: "focusable-ancestor" | "focusable-descendant" | "negative-tabindex" | "owner-not-tabbable"; ancestor?: string; descendant?: string })[];
+  unreachableRoles: (ElementInfo & { doubt?: "focusable-ancestor" | "focusable-descendant" | "labelled-control" | "disabled-ancestor" | "negative-tabindex" | "owner-not-tabbable"; ancestor?: string; descendant?: string })[];
   clickOnly: ElementInfo[];
 }
 
@@ -859,6 +859,32 @@ export async function checkKeyboardFocus(options: FocusOptions): Promise<CheckRe
               `Has role="${info.role}" and the Tab key does not reach it, but it does reach a control inside it (${info.descendant ?? "unknown"}). Check that this control can be operated with the keyboard alone while the inner control has focus.`,
             ),
             details: { text: info.text, doubt: info.doubt, ...(info.descendant ? { descendant: info.descendant } : {}) },
+          });
+          continue;
+        }
+        if (info.doubt === "labelled-control") {
+          findings.push({
+            sc: SC.keyboard,
+            severity: "review",
+            selector: info.selector,
+            message: tr(
+              `role="${info.role}" が付いた label で、この要素には Tab キーで届きませんが、結び付いた欄 (${info.descendant ?? "不明"}) には届きます。欄にフォーカスした状態で、同じ操作をキーボードだけでできるか確認してください。`,
+              `A label with role="${info.role}". The Tab key does not reach it, but it does reach the field it belongs to (${info.descendant ?? "unknown"}). Check that the same action works with the keyboard alone while the field has focus.`,
+            ),
+            details: { text: info.text, doubt: info.doubt, ...(info.descendant ? { descendant: info.descendant } : {}) },
+          });
+          continue;
+        }
+        if (info.doubt === "disabled-ancestor") {
+          findings.push({
+            sc: SC.keyboard,
+            severity: "review",
+            selector: info.selector,
+            message: tr(
+              `role="${info.role}" が付いていて、Tab キーでは届きませんが、aria-disabled="true" の祖先 (${info.ancestor ?? "不明"}) の中にあります。この部品がいま使えないものなら問題ありません。ポインタで操作できるなら、キーボードでも操作できるようにしてください。`,
+              `Has role="${info.role}" and the Tab key does not reach it, but it is inside an ancestor with aria-disabled="true" (${info.ancestor ?? "unknown"}). That is fine when the control is unavailable for now. If it works with a pointer, make it work with the keyboard too.`,
+            ),
+            details: { text: info.text, doubt: info.doubt, ...(info.ancestor ? { ancestor: info.ancestor } : {}) },
           });
           continue;
         }
@@ -3215,10 +3241,11 @@ function collectStatic(clickSelectors: string[]): StaticReport {
   // 複合ウィジェットの中で tabindex="-1" を使い分ける役割 (tab, menuitem, option など) は含めない。
   const STANDALONE_ROLES = ["button", "link", "checkbox", "switch", "textbox", "searchbox", "combobox", "slider", "spinbutton"];
   // contenteditable="false" は編集できず、フォーカスもできない。
-  const NATIVE = 'a[href], button, input, select, textarea, summary, [contenteditable]:not([contenteditable="false" i])';
+  // SVG のリンクは、xlink:href でもフォーカスを受ける。
+  const NATIVE = 'a[*|href], button, input, select, textarea, summary, [contenteditable]:not([contenteditable="false" i])';
 
   const usable = (el: Element): boolean =>
-    kikori.isVisible(el) && el.getAttribute("aria-disabled") !== "true" && el.closest("[inert], [aria-hidden='true']") === null;
+    kikori.isVisible(el) && el.getAttribute("aria-disabled") !== "true" && kikori.flatClosest(el, "[inert], [aria-hidden='true']") === null;
   /**
    * tabindex の値。HTML の整数の読み取りと同じく、先頭の空白と符号のあとの数字だけを読む ("0abc" は 0、"+1" と "1.5" は 1)。
    * 数字で始まらない値 (""、"abc") は、属性がないのと同じで null。
@@ -3296,7 +3323,10 @@ function collectStatic(clickSelectors: string[]): StaticReport {
   /** 文字を入力する欄か。WAI-ARIA 1.1 の combobox は、中のこの欄がフォーカスを受ける。 */
   const TEXT_ENTRY = 'input:not([type]), input[type="text" i], input[type="search" i], input[type="email" i], input[type="tel" i], input[type="url" i], [role="textbox"], [role="searchbox"]';
   const unreachableRoles: StaticReport["unreachableRoles"] = [];
+  // Tab キーでの一巡で、実際にフォーカスを受けた要素。中が見えない閉じた shadow root の部品も、ここで届いたと分かる。
+  const reached = new Set<unknown>(window.__kikoriFocus?.seen ?? []);
   for (const el of candidates) {
+    if (reached.has(el)) continue;
     const managing = owners.filter((owner) => managedBy(owner, el));
     if (managing.some(tabbable)) continue;
     // 役割を付けた外枠の中に、Tab キーで届く部品がある。キーボードのフォーカスは中の部品が受ける作りで、外枠に届かなくてもよい。
@@ -3306,6 +3336,19 @@ function collectStatic(clickSelectors: string[]): StaticReport {
     if (inner) {
       if (el.getAttribute("role") === "combobox" && inner.matches(TEXT_ENTRY)) continue;
       unreachableRoles.push({ ...kikori.describe(el), doubt: "focusable-descendant", descendant: kikori.selector(inner) });
+      continue;
+    }
+    // 役割を付けた label が指す欄に、Tab キーで届く。画面から隠した欄を label で見せる作り (ファイルの選択、切り替えスイッチなど) では、欄がフォーカスを受ける。
+    // 欄は 1px に縮めて隠すことが多いので、見えているかは問わず、描かれているかだけを見る。
+    const control = el instanceof HTMLLabelElement ? el.control : null;
+    if (control && tabbable(control) && !control.matches(":disabled") && control.checkVisibility({ visibilityProperty: true }) && kikori.flatClosest(control, "[inert]") === null) {
+      unreachableRoles.push({ ...kikori.describe(el), doubt: "labelled-control", descendant: kikori.selector(control) });
+      continue;
+    }
+    // aria-disabled は、フォーカスできる子孫にも及ぶ (WAI-ARIA 1.2)。フォーカスできない部品まで無効と言えるかは決めきれない。
+    const disabled = kikori.flatClosest(el, "[aria-disabled='true']");
+    if (disabled) {
+      unreachableRoles.push({ ...kikori.describe(el), doubt: "disabled-ancestor", ancestor: kikori.selector(disabled) });
       continue;
     }
     // フォーカスはできても Tab で届かない入れ物の中の項目。入れ物にスクリプトがフォーカスを移すのかどうかは、分からない。
