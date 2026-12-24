@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { after, before, test } from "node:test";
+import { lang, setLang } from "../packages/core/src/i18n.js";
 import { collectEvidence } from "../packages/core/src/web/evidence.js";
 
 // 判断材料が、ページの実際と食い違わないことを確かめる。
@@ -311,4 +312,24 @@ test("判断材料: 段落の要素がないときは、文字を持つ末端の
   assert.equal(links["#wrapped"]!.context ?? null, null);
   // リンクのほかに文字のない囲みも、入れ物にしない。
   assert.equal(links["#bare"]!.context ?? null, null);
+});
+
+test("文字の画像: 見える文字で同じ情報を示しているときの扱いを、1.4.5 と 1.4.9 で分けて伝える", async () => {
+  const current = lang();
+  try {
+    for (const [next, met, notExcepted, purpose] of [
+      ["ja", /見える文字でも示されているか \(示されていれば、.*1\.4\.5 は不適合にしない/, /1\.4\.5 と違い、.*例外にならない/, /並べ替えたり別の語に替えたりしても役割が変わらない/],
+      ["en", /shown as visible text on the page, apart from the image \(if so, 1\.4\.5 does not fail/, /Unlike 1\.4\.5, it is not an exception/, /rearranged or replaced without changing their purpose/],
+    ] as const) {
+      setLang(next);
+      const result = await collectEvidence({ url: `${origin}/exposure`, criteria: ["1.4.5", "1.4.9"], screenshot: false });
+      const [aa, aaa] = ["1.4.5", "1.4.9"].map((id) => result.items.find((item) => item.id === id)!);
+      assert.match(aa!.failWhen, met);
+      assert.match(aaa!.failWhen, notExcepted);
+      // 飾りかどうかは、alt の有無ではなく、WCAG の「純粋な装飾」の定義で決める。
+      for (const item of [aa!, aaa!]) assert.match(item.failWhen, purpose);
+    }
+  } finally {
+    setLang(current);
+  }
 });
