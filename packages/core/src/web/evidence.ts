@@ -1270,7 +1270,7 @@ async function renderDestinations(groups: string[][], origin: string, notOpened:
   type Read = Pick<Destination, "finalUrl" | "title" | "heading" | "mainContentFrom"> & { text: string };
   const read = async (url: string): Promise<Read | null> => {
     if (new URL(url).origin !== origin || notOpened.has(url)) return null;
-    return withPage({ url, viewport: { width: 1280, height: 720 } }, async (page) => {
+    return withPage({ url, viewport: { width: 1280, height: 720 }, keepUrlPrivate: true }, async (page) => {
       // すぐに別のページへ送る指定があれば、移動が済むのを待つ。
       // 待ち時間の数字のあとは、「;」「,」空白のどれかで区切るか、そこで終わる (HTML の読み方。「1 /dest」も有効)。
       const refreshes = await page.evaluate(() => /^\s*[0-2](?:\.\d*)?(?:$|[;,\s])/.test(document.querySelector("meta[http-equiv='refresh' i]")?.getAttribute("content") ?? ""));

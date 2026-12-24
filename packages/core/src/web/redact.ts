@@ -121,7 +121,7 @@ const PUBLISHED_KEYS = new Set(["href", "url", "finalUrl", "landedAt", "internal
 /**
  * ページに書かれた行き先や、kikori が開いたページの URL として、値を残してよいものを届ける。
  * 文字列はそのまま、オブジェクトは中をたどって href や url などの項目を読む。名前が秘密らしい値は、届けても伏せる。
- * フォームやスクリプトが作った移動先は、届けない。
+ * フォームやスクリプトが作った移動先は、届けない。リンクを押して調べた行き先 (urlFrom が click-probe) も、スクリプトが作ったものである。
  */
 export function publishUrls(source: unknown): void {
   const redaction = active.getStore();
@@ -130,7 +130,7 @@ export function publishUrls(source: unknown): void {
     if (typeof value === "string") {
       if (take) for (const pair of pairsIn(value)) redaction.published.add(pair);
     } else if (Array.isArray(value)) for (const each of value) visit(each, take);
-    else if (isRecord(value)) for (const [key, each] of Object.entries(value)) visit(each, PUBLISHED_KEYS.has(key));
+    else if (isRecord(value) && value.urlFrom !== "click-probe") for (const [key, each] of Object.entries(value)) visit(each, PUBLISHED_KEYS.has(key));
   };
   visit(source, true);
 }
@@ -171,7 +171,8 @@ export function readPageSecrets(): { name: string; value: string; sure: boolean 
     if (sure || el.type === "hidden") found.push({ name: el.name || el.id, value: el.value, sure });
   }
   for (const meta of document.querySelectorAll<HTMLMetaElement>("meta[name][content]")) found.push({ name: meta.name, value: meta.content, sure: false });
-  return found.slice(0, 500);
+  // 隠し欄が多いページでも、確かに秘密と言える値を、上限で落とさない。
+  return [...found.filter((each) => each.sure), ...found.filter((each) => !each.sure)].slice(0, 500);
 }
 
 /** readPageSecrets で読んだ値のうち、秘密と言えるものを届ける。 */
@@ -280,7 +281,8 @@ function maskSecrets(redaction: Redaction, text: string): string {
       const start = form.slice(0, 16);
       if (!result.includes(start)) continue;
       const pattern = form.length >= 24 && !/\s/.test(form) ? `${escaped(start)}[\\w.+/=%~-]*` : escaped(form);
-      result = result.replace(new RegExp(`(?<![A-Za-z0-9])${pattern}(?![A-Za-z0-9])`, "g"), () => mask(redaction, secret));
+      // URL の中では、%20 のような符号の最後の字が英数字なので、符号の直後も語の始まりとみなす。
+      result = result.replace(new RegExp(`(?<=^|[^A-Za-z0-9]|%[0-9A-Fa-f]{2})${pattern}(?![A-Za-z0-9])`, "g"), () => mask(redaction, secret));
     }
   }
   return result;

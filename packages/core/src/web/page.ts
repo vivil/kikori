@@ -25,6 +25,8 @@ export interface PageOptions {
   /** 検査の名前 (結果の check と同じ)。記録を残しているとき、どの検査の画面や trace かを記録するのに使う。 */
   check?: string;
   url: string;
+  /** スクリプトが作った行き先かもしれない url を開くとき。クエリの値を、出口で伏せたままにする。 */
+  keepUrlPrivate?: boolean;
   viewport: { width: number; height: number };
   /** 読み込み後、この要素が現れるまで待つ */
   waitForSelector?: string;
@@ -1314,7 +1316,8 @@ export async function withPage<T>(
 ): Promise<T> {
   const url = assertAllowedUrl(options.url);
   // kikori が開くのは、渡された URL か、ページに書かれた行き先だけ。結果をどのページのものか決められるよう、出口で値を残す。
-  publishUrls(options.url);
+  // スクリプトが作った行き先かもしれないときは残さない (ページに書かれた行き先は、判断材料のほうで残る)。
+  if (!options.keepUrlPrivate) publishUrls(options.url);
   // 全体の上限があれば、その残りの時間も超えない。使い切っていれば、ページを開かない。
   const own = options.deadlineMs ?? DEFAULT_DEADLINE_MS;
   const left = timeLeft();
