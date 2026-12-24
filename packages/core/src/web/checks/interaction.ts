@@ -1307,15 +1307,17 @@ async function probeHover(page: Page): Promise<{ findings: Finding[]; found: num
         return set;
       },
       /**
-       * 文字も、伝わる画像も、操作する部品も持たない飾りか (下線の棒、光沢の演出、隠したアイコンなど)。1.4.13 は、現れる追加の内容についての基準なので、飾りは数えない。
+       * 文字も、伝わる画像も、操作する部品も持たない飾りか (下線の棒、光沢の演出、隠したアイコン、「→」のような記号など)。1.4.13 は、現れる追加の内容についての基準なので、飾りは数えない。
        * 背景画像と、読めない閉じた shadow root の中には、内容があるかもしれないので、飾りとはみなさない。
        */
       decorative(root: Element): boolean {
-        if (kikori.squeeze(kikori.shownWords(root)) !== "") return false;
+        const words = kikori.squeeze(kikori.shownWords(root));
+        if (/[\p{L}\p{N}]/u.test(words)) return false;
         for (const el of [root, ...kikori.queryAll("*", root), ...(root.shadowRoot ? kikori.queryAll("*", root.shadowRoot) : [])]) {
           if (window.__kikoriClosedRoots?.text.has(el) || el.matches("a[href], button, input, select, textarea, summary, video, audio, iframe, object, embed, [tabindex], [role='button'], [role='link']")) return false;
           const hidden = kikori.flatClosest(el, "[aria-hidden='true'], [role='presentation'], [role='none']") !== null || (el instanceof HTMLImageElement && el.getAttribute("alt") === "");
-          if (kikori.isImage(el) && !hidden) return false;
+          // 名前の付いた記号は、意味を伝えている。
+          if ((kikori.isImage(el) || (words !== "" && el.matches("[aria-label], [aria-labelledby], [title]"))) && !hidden) return false;
           for (const which of [null, "::before", "::after"]) {
             const style = getComputedStyle(el, which);
             if (/url\(/i.test(style.backgroundImage) || (which && (/url\(/i.test(style.content) || /[\p{L}\p{N}]/u.test(style.content.replace(/^(?:none|normal)$/, ""))))) return false;
@@ -1590,6 +1592,17 @@ async function probeHover(page: Page): Promise<{ findings: Finding[]; found: num
       continue;
     }
     found++;
+    const icon = await page.evaluate((selector) => {
+      const kikori = window.__kikori;
+      const content = window.__kikoriFind!(selector);
+      // アイコンの書体は、「arrow_forward」のような語を 1 つの絵として描く。支援技術から隠した 1 語は、語なのか絵なのかを決められない。
+      if (!content || !/^[a-z0-9]+(?:_[a-z0-9]+)*$/.test(kikori.squeeze(kikori.shownWords(content)))) return false;
+      return [content, ...kikori.queryAll("*", content)].every((el) => ![...el.childNodes].some((node) => node instanceof Text && node.data.trim() !== "") || kikori.flatClosest(el, "[aria-hidden='true']") !== null);
+    }, probe.content.selector);
+    const iconMessage = (what: "moved" | "time"): string =>
+      what === "moved"
+        ? tr(`ホバーで現れる「${probe.content.text}」(${probe.content.selector}) が、ポインタを載せようとすると消えます。支援技術から隠した 1 語なので、アイコンの書体が描く飾りの絵かもしれません。飾りなら問題ありません。語として読める内容なら、ポインタを載せても表示が続くようにしてください。`, `"${probe.content.text}" shown on hover (${probe.content.selector}) disappears when the pointer moves onto it. It is one word hidden from assistive technology, so it may be a decorative picture drawn by an icon font. Decoration is fine. If it is read as a word, keep it visible while the pointer is over it.`)
+        : tr(`ホバーで現れる「${probe.content.text}」(${probe.content.selector}) が、ポインタを載せたままでも消えます。支援技術から隠した 1 語なので、アイコンの書体が描く飾りの絵かもしれません。飾りなら問題ありません。語として読める内容なら、ポインタを外すまで表示が続くようにしてください。`, `"${probe.content.text}" shown on hover (${probe.content.selector}) disappears while the pointer is still over it. It is one word hidden from assistive technology, so it may be a decorative picture drawn by an icon font. Decoration is fine. If it is read as a word, keep it visible until the pointer leaves.`);
     /** ひとりでに現れるかを見た結果。まだ見ていなければ null。 */
     let alone: boolean | null = null;
     /** ひとりでに現れる内容なら、以後は候補から外す。指摘にする前に呼ぶ。ポインタは部品から外れる。 */
@@ -1682,7 +1695,7 @@ async function probeHover(page: Page): Promise<{ findings: Finding[]; found: num
     if (!held) {
       if (await unrelated()) continue;
       const gapPx = Math.round(gap);
-      const reason = jumpHeld ? (gapPx >= 1 ? "gap" : "jump-only") : unsure;
+      const reason = jumpHeld ? (gapPx >= 1 ? "gap" : "jump-only") : (unsure ?? (icon ? "icon-name" : null));
       const sel = probe.content.selector;
       findings.push(failOrReview({ basis: "operated", confirmed: { triedPaths: tried, noOtherReason: reason === null } }, () => ({
         sc: SC.hoverContent,
@@ -1690,7 +1703,9 @@ async function probeHover(page: Page): Promise<{ findings: Finding[]; found: num
         message:
           reason === null
             ? tr(`ホバーで現れる内容 (${sel}) が、ポインタを載せようとすると消えます。内容の上にポインタを移しても表示が続くようにしてください。`, `Content shown on hover (${sel}) disappears when the pointer moves onto it. Keep it visible while the pointer is over the content.`)
-            : reason === "gap"
+            : reason === "icon-name"
+              ? iconMessage("moved")
+              : reason === "gap"
               ? tr(
                   `ホバーで現れる内容 (${sel}) と部品のあいだに約 ${gapPx}px のすき間があり、試した経路でポインタがそこを通ると、内容が消えました。一度に移すと残ります。ポインタを部品から内容の上へ動かしても表示が続くかを確認してください。`,
                   `There is a gap of about ${gapPx}px between the control and the content shown on hover (${sel}). The content disappeared when the pointer crossed it on the paths tried, but stays when the pointer jumps onto it. Check that the content stays visible while the pointer moves from the control onto it.`,
@@ -1736,6 +1751,16 @@ async function probeHover(page: Page): Promise<{ findings: Finding[]; found: num
         continue;
       }
       if (await unrelated()) continue;
+      if (icon) {
+        findings.push({
+          sc: SC.hoverContent,
+          severity: "review",
+          selector: probe.trigger.selector,
+          message: iconMessage("time"),
+          details: { content: probe.content.selector, text: probe.content.text, vanishedAfterMs: vanishedAfter, reason: "icon-name" },
+        });
+        continue;
+      }
       findings.push(failure({ basis: "operated", confirmed: { vanishedAfterMs: vanishedAfter, shownAgainOnHover: shownAgain } }, {
         sc: SC.hoverContent,
         selector: probe.trigger.selector,

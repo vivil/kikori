@@ -431,6 +431,30 @@ export function installHelpers(): void {
    * - html の overflow は、ビューポートに移る。html が visible なら、body の overflow もビューポートに移る。ビューポートの外の文字は、切れたとはみなさない。
    * presentation.ts の visiblePart と同じたどり方をする。ただし、ここでは shadow root の中の文字も集めるので、shadow root で止めずに host へ進む。
    */
+  /**
+   * 要素の文字を切り取るか、スクロールさせる箱。内側から順に並べる。
+   * スクロールする箱の外へ出た文字は、描かれていないので、ほかの文字とは重ならない。slot に入れた文字は、slot のある箱に切り取られる。
+   */
+  const clippers = (el: Element): { el: Element; box: DOMRect; x: boolean; y: boolean }[] => {
+    const found: { el: Element; box: DOMRect; x: boolean; y: boolean }[] = [];
+    const root = getComputedStyle(document.documentElement);
+    const rootOverflowVisible = root.overflowX === "visible" && root.overflowY === "visible";
+    let position: string | null = null;
+    for (let cur: Element | null = el; cur; cur = flatParent(cur)) {
+      if (cur === document.documentElement || (cur === document.body && rootOverflowVisible)) break;
+      const style = getComputedStyle(cur);
+      if (style.display === "contents") continue;
+      // 包含ブロックでない祖先は、切り取らない。isClipped と同じたどり方にする。
+      if (position === "absolute" && style.position === "static" && !holdsFixed(style)) continue;
+      if (position === "fixed" && !holdsFixed(style)) continue;
+      position = style.position;
+      if (style.display === "inline") continue;
+      const [x, y] = [style.overflowX, style.overflowY].map((value) => isClipping(value) || isScrolling(value)) as [boolean, boolean];
+      if (x || y) found.push({ el: cur, box: cur.getBoundingClientRect(), x, y });
+    }
+    return found;
+  };
+
   const isClipped = (el: Element, rect: DOMRect): boolean => {
     let checkX = true;
     let checkY = true;
@@ -516,6 +540,19 @@ export function installHelpers(): void {
       const linesOf = (i: number): DOMRect[] => lines.get(i) ?? (lines.set(i, textLines(els[i]!)), lines.get(i)!);
       const containers = new Map<number, Element | null>();
       const containerOf = (i: number): Element | null => (containers.has(i) ? containers.get(i)! : (containers.set(i, lineContainer(els[i]!)), containers.get(i)!));
+      const boxes = new Map<number, ReturnType<typeof clippers>>();
+      const drawn = (i: number, el: Element, other: Element): DOMRect[] => {
+        const own = (boxes.get(i) ?? (boxes.set(i, clippers(el)), boxes.get(i)!)).filter((each) => !flatContains(each.el, other));
+        if (own.length === 0) return linesOf(i);
+        return linesOf(i).map((line) => {
+          let { left, top, right, bottom } = line;
+          for (const { box, x, y } of own) {
+            if (x) [left, right] = [Math.max(left, box.left), Math.min(right, box.right)];
+            if (y) [top, bottom] = [Math.max(top, box.top), Math.min(bottom, box.bottom)];
+          }
+          return new DOMRect(left, top, Math.max(0, right - left), Math.max(0, bottom - top));
+        });
+      };
       const pairs: string[] = [];
       for (let i = 0; i < els.length; i++) {
         const a = rects[i];
@@ -530,8 +567,9 @@ export function installHelpers(): void {
           const box = containerOf(i);
           if (box && box === containerOf(j)) continue;
           // 折り返した要素をまとめた矩形は、ほかの行の文字まで覆う。実際に重なるかは、行ごとの矩形で比べる。
-          const linesB = linesOf(j);
-          if (!linesOf(i).some((la) => linesB.some((lb) => overlaps(la, lb)))) continue;
+          // 片方だけを切り取る箱があれば、その外へ出た部分は比べない。両方が入っている箱の中の重なりは、スクロールすれば見える。
+          const linesB = drawn(j, eb, ea);
+          if (!drawn(i, ea, eb).some((la) => linesB.some((lb) => overlaps(la, lb)))) continue;
           pairs.push(`${i}:${j}`);
         }
       }

@@ -33,6 +33,7 @@ after(() => {
   server.closeAllConnections();
   server.close();
 });
+/** 1.4.13 の理由は details.reason にあるので、doubt は undefined になる。 */
 const verdicts = (result: CheckResult, id: string): string[] =>
   [...new Set(result.findings.filter((each) => each.sc.id === id).map((each) => (each.severity === "fail" ? "fail" : `review:${String(each.details?.doubt)}`)))];
 type Row = [name: string, css: string, body: string, expected: string[]];
@@ -53,6 +54,23 @@ run("画面に固定した部分と本文の重なり", "1.4.12", checkTextSpaci
   ["inside-one-bar", "footer { position: fixed; left: 0; bottom: 0; width: 300px; height: 90px; line-height: 1 } footer p { position: absolute; margin: 0; left: 0; top: 0 } footer p + p { top: 34px }", "<footer><p>We use cookies to keep the site working for you.</p><p>Read the policy to learn more about them.</p></footer>", ["fail"]],
 ]);
 
+const BOX = "body { margin: 24px; font: 16px/1.2 sans-serif; max-width: 520px } .box { height: 150px; overflow-y: auto; padding: 12px; margin-bottom: 16px } .box p { margin: 0 0 8px }";
+const TERMS = ["Acceptance of terms and scope of service for all registered users.", "Account responsibilities and security requirements for passwords.", "Privacy practices and data retention policies for stored records.", "Billing cycle, renewal notices, and cancellation procedures."].map((each) => `<p>${each}</p>`).join("");
+const AGREE = "<p>By continuing, you confirm that you have read the terms above and agree to proceed with registration.</p>";
+const PILE = ".pile { position: relative; height: 60px; line-height: 1 } .pile p { position: absolute; margin: 0; left: 0; top: 0; width: 300px } .pile p + p { top: 34px }";
+const PILED = '<div class="pile"><p>We use cookies to keep the site working for you.</p><p>Read the policy to learn more about them.</p></div>';
+run("スクロールする箱の外へ出た文字は重ならない", "1.4.12", checkTextSpacing, [
+  ["scroll-down", BOX, `<div class="box" tabindex="0">${TERMS}</div>${AGREE}`, []],
+  ["scroll-long", BOX, `<div class="box" tabindex="0">${TERMS.repeat(4)}</div>${AGREE}`, []],
+  ["scroll-aside", `${BOX} .row { display: flex; gap: 16px } .code { width: 300px; overflow-x: auto; white-space: nowrap } .row > p { width: 180px }`, '<div class="row"><div class="code" tabindex="0"><p>npm install --save-dev example-pkg</p></div><p>Copy this command into the terminal to begin.</p></div>', []],
+  ["scroll-shadow", "", `<x-t><template shadowrootmode="open"><style>${BOX}</style><div class="box" tabindex="0"><slot></slot></div></template>${TERMS}</x-t>${AGREE}`, []],
+  ["cut-off", `${BOX} .box { overflow: hidden }`, `<div class="box">${TERMS}</div>${AGREE}`, ["fail"]],
+  ["fixed-height", `${BOX} .box { overflow: visible }`, `<div class="box">${TERMS}</div>${AGREE}`, ["fail"]],
+  ["inside-scroller", `${BOX} ${PILE}`, `<div class="box" tabindex="0">${PILED}</div>`, ["fail"]],
+  ["below-the-fold", `${BOX} ${PILE}`, `<div class="box" tabindex="0"><div style="height: 300px"></div>${PILED}</div>`, ["fail"]],
+  ["absolute-outside-scroller", `${BOX} .box p { position: absolute; margin: 0; left: 24px; top: 24px; width: 200px } .next { position: absolute; margin: 0; left: 24px; top: 86px }`, `<div class="box" tabindex="0"><p>We use cookies to keep the site working for you and others.</p></div><p class="next">Read the policy to learn more.</p>`, ["fail"]],
+]);
+
 const BARS = ".w { display: inline-block; padding: 8px } a { display: inline-block } .bar { display: block; height: 20px; width: 100%; background: #005fcc; color: #fff; opacity: 0 } a:hover + .bar { opacity: 1 }";
 const bar = (attributes: string, content = ""): string => `<div class="w"><a href="/other">Products</a><span class="bar" ${attributes}>${content}</span></div>`;
 run("ホバーで現れる飾りは内容ではない", "1.4.13", checkInteraction, [
@@ -60,6 +78,13 @@ run("ホバーで現れる飾りは内容ではない", "1.4.13", checkInteracti
   ["hidden-icon", BARS, bar('aria-hidden="true"', '<svg width="16" height="16"><rect width="16" height="16"/></svg>'), []],
   ["text", BARS, bar("", "New this week"), ["fail"]],
   ["hidden-text", BARS, bar('aria-hidden="true"', "New this week"), ["fail"]],
+  ["arrow", BARS, bar('aria-hidden="true"', "→"), []],
+  ["arrow-not-hidden", BARS, bar("", "→"), []],
+  ["named-symbol", BARS, bar('role="img" aria-label="New"', "★"), ["fail"]],
+  ["icon-word", BARS, bar('aria-hidden="true"', "arrow_forward"), ["review:undefined"]],
+  ["icon-word-inside", BARS, bar("", '<i aria-hidden="true">arrow_forward</i>'), ["review:undefined"]],
+  ["word-not-hidden", BARS, bar("", "new"), ["fail"]],
+  ["icon-word-that-fades", ".b { position: relative; padding: 12px 40px } .s { position: absolute; right: 6px; top: 6px; opacity: 0; pointer-events: none } .b:hover .s { animation: pop 900ms forwards } @keyframes pop { 0% { opacity: 0 } 30% { opacity: 1 } 100% { opacity: 0 } }", '<button type="button" class="b">Explore<span class="s" aria-hidden="true">star</span></button>', ["review:undefined"]],
   ["generated-text", `${BARS} .bar::before { content: "New this week" }`, bar(""), ["fail"]],
   ["image", BARS, bar("", '<svg role="img" aria-label="New" width="16" height="16"><rect width="16" height="16"/></svg>'), ["fail"]],
   ["background-image", `${BARS} .bar { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg'/%3E") }`, bar(""), ["fail"]],
