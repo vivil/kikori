@@ -73,9 +73,9 @@ const USAGE_JA = `使い方: kikori-mobile --browser <パッケージ名> [オ�
   --states                開閉を宣言している部品を押して、現れた内容を調べる (4.1.2、2.4.3 など)。
                           ページを操作するので、指定したときだけ動く。
   --experimental <名前>   まだ既定では動かない、実験的な検査を有効にする。複数回の指定と、カンマ区切りができる。
-                          media: 動画と音声の字幕、音声解説、代替の判断材料 (1.2.1、1.2.2、1.2.3、1.2.5、1.4.2)
-                          form-errors: フォームを誤った内容で送信して、エラーの示し方を調べる (3.3.1、3.3.3、3.3.4、4.1.3)
-                          time-limits: 時計を進めて、スクリプトによる時間制限を探す (2.2.1)
+                          media: 動画と音声の字幕、音声解説、代替の判断材料 (1.2.1、1.2.2、1.2.3、1.2.4、1.2.5、1.2.8、1.2.9、1.4.2)
+                          form-errors: フォームを誤った内容で送信して、エラーの示し方を調べる (3.3.1、3.3.3、3.3.4、3.3.6、4.1.3)
+                          time-limits: 時計を進めて、スクリプトによる時間制限を探す (2.2.1、2.2.3)
                           interaction-motion: スクロールとホバーで始まる動きが、動きを減らす設定で止まるかを調べる (2.3.3)
                           ja-reading: 日本語の文章で、読み上げで誤って読まれそうな箇所を探す (1.3.2、3.1.6)
                           site-scope: 検査する URL の候補を集め、決まった URL だけを検査して、URL ごとの結果を返す (端末では使えない)
@@ -116,9 +116,9 @@ const USAGE_EN = `Usage: kikori-mobile --browser <package> [options]
   --states                Press controls that declare they open something and check what appears (4.1.2, 2.4.3 and others).
                           It operates the page, so it runs only when this is given.
   --experimental <name>   Turn on an experimental check that does not run by default yet. Repeatable, or comma-separated.
-                          media: evidence for captions, audio description and alternatives (1.2.1, 1.2.2, 1.2.3, 1.2.5, 1.4.2)
-                          form-errors: submit forms with wrong input and record how errors are shown (3.3.1, 3.3.3, 3.3.4, 4.1.3)
-                          time-limits: advance the clock and look for script-driven time limits (2.2.1)
+                          media: evidence for captions, audio description and alternatives (1.2.1, 1.2.2, 1.2.3, 1.2.4, 1.2.5, 1.2.8, 1.2.9, 1.4.2)
+                          form-errors: submit forms with wrong input and record how errors are shown (3.3.1, 3.3.3, 3.3.4, 3.3.6, 4.1.3)
+                          time-limits: advance the clock and look for script-driven time limits (2.2.1, 2.2.3)
                           interaction-motion: check that motion started by scrolling and hovering stops under the reduced motion preference (2.3.3)
                           ja-reading: find Japanese text that a screen reader is likely to misread (1.3.2, 3.1.6)
                           site-scope: collect candidate URLs, audit only the ones decided on, and report per URL (not available on a device)

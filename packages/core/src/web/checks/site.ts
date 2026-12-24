@@ -40,6 +40,8 @@ interface LinkInfo {
    * 古い記録や手で作った記録では持たない。
    */
   region?: string;
+  /** region が "nav" のとき、名前のないナビゲーションの、ページの中での順番。別々のナビゲーションが、同じ "nav" にまとまっていないかを見分ける。 */
+  navIndex?: number;
 }
 
 interface NavInfo {
@@ -645,7 +647,11 @@ function collectSnapshot(): Omit<PageSnapshot, "url" | "actionLinks"> & { intern
   // 電話とメールのリンクも、繰り返し現れるリンクに含める。人への連絡先として、3.2.6 のヘルプにあたるためである。
   const repeatedLinks = anchors
     .filter((a) => regionLinks.has(a) && /^(https?|file|tel|mailto):$/.test(a.protocol) && kikori.isVisible(a))
-    .map((a) => ({ name: nameOf(a), href: a.href, region: regionOf(a) }));
+    .map((a) => {
+      const region = regionOf(a);
+      const nav = region === "nav" ? kikori.flatClosest(a, "nav, [role='navigation']") : null;
+      return { name: nameOf(a), href: a.href, region, ...(nav ? { navIndex: navElements.indexOf(nav as HTMLElement) } : {}) };
+    });
 
   // file: の URL はオリジンを比べられないので、同じディレクトリ以下を同じサイトとみなす。
   const base = location.href.slice(0, location.href.lastIndexOf("/") + 1);
@@ -1067,8 +1073,24 @@ export function comparePages(pages: PageSnapshot[]): CheckResult {
       const countsHere = counts(page);
       const once = (href: string): boolean => (countsHere.get(href) ?? 0) <= 1 && (countsThere.get(href) ?? 0) <= 1;
       const moved = reallyMoved(page, movedHelp(page, once), once);
+      // 名前のないナビゲーションが 1 ページに 2 つ以上あると (パンくずと、footer 要素を使わないフッターなど)、どれとどれを比べるかが決まらない。
+      const severalNavs = (each: PageSnapshot): boolean => new Set(each.repeatedLinks.flatMap((l) => (l.region === "nav" && l.navIndex !== undefined ? [l.navIndex] : []))).size > 1;
+      const mixedNavs = moved.length > 0 && (severalNavs(page) || severalNavs(reference)) && moved.every((href) => regionOf(page, href) === "nav" && regionOf(reference, href) === "nav");
+      if (mixedNavs) {
+        findings.push({
+          sc: SC.consistentHelp,
+          severity: "review",
+          selector: "a[href]",
+          message: tr(
+            `問い合わせやヘルプへの案内の順が、${reference.url} と違うように見えます。ただし、名前のないナビゲーションが 1 ページに 2 つ以上あり、どれとどれを比べるべきかを決めきれませんでした。同じナビゲーションの中の案内が、どのページでも同じ順に並んでいるか確認してください。`,
+            `Help or contact links seem to be in a different order than on ${reference.url}. A page has more than one navigation region without a name, though, and kikori could not settle which of them to compare. Check that the links in the same navigation are in the same order on every page.`,
+          ),
+          details: { page: page.url, comparedWith: reference.url, moved, doubt: "unnamed-navs" },
+        });
+        continue;
+      }
       if (moved.length > 0) {
-        findings.push(failure({ basis: "compared", confirmed: { moved } }, {
+        findings.push(failure({ basis: "compared", confirmed: { moved, navsSettled: !mixedNavs } }, {
           sc: SC.consistentHelp,
           selector: "a[href]",
           message: tr(

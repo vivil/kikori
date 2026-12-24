@@ -44,6 +44,8 @@ const SECRET = {
   joinedQuery: "canaryjoinedquery-1f2a",
   routeToken: "canaryroutetoken61",
   userToken: "canaryusertoken-71e2f3",
+  clickedUser: "canaryclickeduser73",
+  crowdedPassword: "canary-crowded-pass-6b",
   cookie: "canarycookie-5d6e7f8091a2b3c4",
 } as const;
 type Kind = keyof typeof SECRET;
@@ -87,6 +89,16 @@ const PAGES: Record<string, string> = {
      <label>Private key <input type="text" name="privatekey" value="${SECRET.joinedKey}" aria-invalid="true" aria-describedby="e4"></label><span id="e4">Wrong format</span>
      <label>State <input type="text" name="state" value="California" aria-invalid="true" aria-describedby="e3"></label><span id="e3">Not served</span><button>Save</button></form>
      <p><a href="/doc#!access_token=${SECRET.routeToken}">Callback</a> <a href="/doc?clientsecret=${SECRET.joinedQuery}">Setup</a> <a href="https://${SECRET.userToken}@example.com/repo">Clone</a></p>`,
+  ),
+  "/clicked": html(
+    "Links by script",
+    `<p><a href="/doc">Account details</a></p><p><span id="s" role="link" tabindex="0">Account details</span></p>
+     <script>const who = "${SECRET.clickedUser}"; document.getElementById("s").addEventListener("click", () => { location.href = "/next?who=" + who; });</script>`,
+  ),
+  "/crowded": html(
+    "Many hidden fields",
+    `<form>${Array.from({ length: 505 }, (_, n) => `<input type="hidden" name="h${n}" value="v${n}">`).join("")}<input type="password" name="pw" aria-label="Password" value="${SECRET.crowdedPassword}"></form>
+     <p>Echoed: ${SECRET.crowdedPassword}</p><p><a href="/doc?q=hello%20${SECRET.crowdedPassword}">Read more</a></p>`,
   ),
   "/focus-get": html(
     "Focus submits",
@@ -188,6 +200,8 @@ const ROWS: { page: string; tool: string; args?: Record<string, unknown>; seen: 
   { page: "/static", tool: "audit_site", args: { maxPages: 2, motion: false }, written: ["frameValue"], seen: [/"crawl"/, /token=\*\*\*/] },
   { page: "/static", tool: "list_site_urls", seen: [/token=\*\*\*/, /signature=\*\*\*/] },
   { page: "/settings", tool: "collect_evidence", args: { criteria: ["2.4.4", "3.3.1"] }, seen: [/"valueWithheld": true/, /"value": "California"/, /doc#!access_token=\*\*\*/, /https:\/\/\*\*\*\d+@example\.com/] },
+  { page: "/clicked", tool: "collect_evidence", args: { criteria: ["2.4.4", "2.4.9"] }, seen: [/next\?who=\*\*\*/, /"urlFrom": "click-probe"/, /"openedDestinations"/] },
+  { page: "/crowded", tool: "collect_evidence", args: { criteria: ["2.4.4", "3.1.1"] }, seen: [/doc\?q=/, /Echoed: \*\*\*/] },
   { page: "/settings", tool: "audit_page", args: { motion: false }, seen: [/"criteria"/] },
   { page: "/focus-get", tool: "check_keyboard_focus", seen: [/next\?session=\*\*\*\d+&person=\*\*\*/] },
   { page: "/focus-get", tool: "check_interaction", seen: [/next\?session=\*\*\*/] },

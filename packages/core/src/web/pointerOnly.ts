@@ -220,9 +220,11 @@ function pointerOnlyIn({ pointer, reaches, delegated }: { pointer: string[]; rea
     if (!(el instanceof HTMLButtonElement)) return false;
     const root = el.getRootNode() as Document | ShadowRoot;
     const target = (id: string | null): Element | null => (id ? root.getElementById(id) : null);
-    const popover = target(el.getAttribute("popovertarget"));
+    // スクリプトは、属性を書かずに、要素をプロパティへ直接入れることもできる。shadow root をまたぐときは、この書き方になる。
+    const linked = el as { popoverTargetElement?: Element | null; commandForElement?: Element | null };
+    const popover = linked.popoverTargetElement ?? target(el.getAttribute("popovertarget"));
     if (popover?.hasAttribute("popover")) return true;
-    return target(el.getAttribute("commandfor")) !== null && (el.getAttribute("command") ?? "").trim() !== "";
+    return (linked.commandForElement ?? target(el.getAttribute("commandfor"))) !== null && (el.getAttribute("command") ?? "").trim() !== "";
   };
   const withPointer = resolve(pointer.filter((s) => s !== "document" && s !== "window"));
   for (const el of document.querySelectorAll(POINTER_ATTRS.map((a) => `[${a}]`).join(", "))) withPointer.add(el);

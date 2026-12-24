@@ -1307,6 +1307,23 @@ async function probeHover(page: Page): Promise<{ findings: Finding[]; found: num
         return set;
       },
       /**
+       * 文字も、伝わる画像も、操作する部品も持たない飾りか (下線の棒、光沢の演出、隠したアイコンなど)。1.4.13 は、現れる追加の内容についての基準なので、飾りは数えない。
+       * 背景画像と、読めない閉じた shadow root の中には、内容があるかもしれないので、飾りとはみなさない。
+       */
+      decorative(root: Element): boolean {
+        if (kikori.squeeze(kikori.shownWords(root)) !== "") return false;
+        for (const el of [root, ...kikori.queryAll("*", root), ...(root.shadowRoot ? kikori.queryAll("*", root.shadowRoot) : [])]) {
+          if (window.__kikoriClosedRoots?.text.has(el) || el.matches("a[href], button, input, select, textarea, summary, video, audio, iframe, object, embed, [tabindex], [role='button'], [role='link']")) return false;
+          const hidden = kikori.flatClosest(el, "[aria-hidden='true'], [role='presentation'], [role='none']") !== null || (el instanceof HTMLImageElement && el.getAttribute("alt") === "");
+          if (kikori.isImage(el) && !hidden) return false;
+          for (const which of [null, "::before", "::after"]) {
+            const style = getComputedStyle(el, which);
+            if (/url\(/i.test(style.backgroundImage) || (which && (/url\(/i.test(style.content) || /[\p{L}\p{N}]/u.test(style.content.replace(/^(?:none|normal)$/, ""))))) return false;
+          }
+        }
+        return true;
+      },
+      /**
        * 基準の時点から新しく見えるようになった要素のうち、部品に載せたことで現れたと思われるもの。
        * 新しく見えた部分ごとに、いちばん外側の要素を候補にする。部品と関係のない要素が同時に現れることがあるので、
        * 文書の順で最初のものではなく、部品が aria-describedby などで指すものを先に選ぶ。なければ、部品にいちばん近いものを選ぶ。
@@ -1316,7 +1333,7 @@ async function probeHover(page: Page): Promise<{ findings: Finding[]; found: num
         for (const el of store.visibleNow()) {
           if (store.baseline.has(el) || [...store.ignored].some((own) => own.contains(el)) || candidates.some((outer) => outer.contains(el))) continue;
           const rect = el.getBoundingClientRect();
-          if (rect.width >= 4 && rect.height >= 4) candidates.push(el);
+          if (rect.width >= 4 && rect.height >= 4 && !store.decorative(el)) candidates.push(el);
         }
         if (!trigger || candidates.length <= 1) return candidates[0] ?? null;
         const referenced = ["aria-describedby", "aria-controls", "aria-details", "aria-owns"]
