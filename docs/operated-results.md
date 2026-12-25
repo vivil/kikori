@@ -1,6 +1,6 @@
 # Pages that have to be operated
 
-Measured on 2026-12-24 with kikori 0.14.0 and axe-core 4.14.1.
+Measured on 2026-12-24 with kikori 0.14.1 and axe-core 4.14.1.
 
 The ACT Rules test cases can mostly be answered by reading a page's markup. These 174 pages cannot. Each one has to be resized, tabbed through, hovered, submitted or left alone for a while before it shows whether it meets its success criterion.
 
@@ -20,7 +20,7 @@ The axe-core column is axe-core as shipped, run on its own with its default rule
 
 The column "kikori + experimental checks" turns on the experimental checks `media`, `form-errors`, `time-limits`, `interaction-motion`, `ja-reading` and `extra-reviews`, and the check `states`, which is not experimental but runs only when kikori is started with `--states`. The flash check (2.3.1) runs in both kikori columns, because it runs by default.
 
-Time for one `audit_page` call, in seconds (kikori: median 12.6 s, longest 35 s; kikori + experimental checks: median 28.1 s, longest 55.4 s). 3 pages were audited at the same time, so a page audited alone can take less.
+Time for one `audit_page` call, in seconds (kikori: median 14.3 s, longest 37.3 s; kikori + experimental checks: median 29.3 s, longest 57.2 s). 2 pages were audited at the same time, so a page audited alone can take less.
 
 "Flagged" means the tool pointed at the place and left the decision to a person. "Asks for a judgment" means kikori found no failure by itself and returned the criterion as `needs_judgment`, which hands the page to a model or a person without pointing at a place. "Not checked" means kikori returned the criterion as `not_checked`: it did not look, so it claims nothing. None of the three counts as right or wrong. "Errors" are pages the tool could not audit; they are counted in no other column. A criterion returned as `inapplicable` on a page expected to fail is counted as missed, and on a page expected to pass it is not counted as right. The model's judgment was not measured here.
 
