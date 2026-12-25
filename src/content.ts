@@ -718,7 +718,7 @@ const en: Content = {
       notes: [
         "The columns of automatic checks can be reproduced by anyone with npm run benchmark:act.",
         "The columns with a model's judgment come from Claude, which judged each rule once with the expected outcomes hidden. Another model, or the same model on another day, gives different numbers. Read them as one measurement.",
-        `The model judged every rule that needs its judgment (${JUDGED_RULES} of the ${act.rules}) once, on ${JUDGED}, with the expected outcomes hidden, and its reasons are recorded. The material was the one kikori ${MATERIAL_CHECKED} gives for each rule, with the screenshot that collect_evidence takes of each page. A failing answer names the material it relies on by ID, and the benchmark hands it to kikori as a caller would; an answer with an ID that kikori does not find in the page's material counts as flagged for review. Of the 65 failing answers, kikori found the material of 62. The other three also named the frames captured from a video, which kikori did not find again when it ran the audit, so they count as flagged. The automatic checks were run with kikori ${act.kikori} on ${act.generated}.`,
+        `The model judged every rule that needs its judgment (${JUDGED_RULES} of the ${act.rules}) once, on ${JUDGED}, with the expected outcomes hidden, and its reasons are recorded. The material was the one kikori ${MATERIAL_CHECKED} gives for each rule, with the screenshot that collect_evidence takes of each page. A failing answer names the material it relies on by ID, and the benchmark hands it to kikori as a caller would; an answer with an ID that kikori does not find in the page's material counts as flagged for review. Of the 65 failing answers, kikori found the material of 62. The other three also named the frames captured from a video, which kikori did not find again when it ran the audit, so they count as flagged. The automatic checks were run with kikori ${act.kikori} on ${act.generated}. The model did not judge again for ${act.kikori}: the material of these rules was collected with both versions and is the same. The guidance that goes with the material for 1.4.5 changed in 0.14.1, so the answers for that criterion were given under the earlier guidance.`,
         "The experimental checks are off by default.",
         "The outcomes of the default automatic checks are published as an ACT implementation report at https://kikori.dev/act-implementation-report.json. The results with a model's judgment or with the experimental checks are not part of that report.",
       ],
@@ -850,8 +850,8 @@ const en: Content = {
         "Input tokens count everything the model read over the session. Each turn reads the conversation so far again, so most of them are read from the cache, which is billed at a lower rate.",
         "In these sessions, about 33,000 of the input tokens in each turn were Claude Code's own instructions and tools, as set up on the machine that measured. They are there before kikori is involved, and differ from one setup to another.",
         "What audit_page and collect_evidence return for these pages is larger than Claude Code reads in one piece. Claude Code saves it to a file, and the agent reads the parts it needs. The agent was allowed to read files and run commands for that.",
-        // Written for the measurement with kikori 0.14.0. Read it again whenever the token table is measured again.
-        "The model decides how far to go. claude-sonnet-5-6 went on to collect evidence in all six sessions where it was asked only for the automatic checks and a report. On the page with barriers it also passed judgments back to kikori each time. The rows for that task include this work. The model of the earlier measurements, claude-sonnet-5-5, stopped at the report: in three sessions run for comparison, with kikori 0.13.0, it used 253,000 to 357,000 input tokens.",
+        // Written for the measurement with kikori 0.14.1. Read it again whenever the token table is measured again.
+        "The model decides how far to go. claude-sonnet-5-6 went on to collect evidence in all six sessions where it was asked only for the automatic checks and a report. Each time it also judged some of the criteria and passed the judgments back to kikori. The rows for that task include this work. The model of the earlier measurements, claude-sonnet-5-5, stopped at the report: in three sessions run for comparison, with kikori 0.13.0, it used 253,000 to 357,000 input tokens.",
         "An agent does not work the same way twice, so the numbers move from run to run.",
         "The cost is what Claude Code reported at the model's list price.",
       ],
@@ -1325,7 +1325,7 @@ const ja: Content = {
       notes: [
         `「自動検査」は、kikori がモデルを使わずに行う検査です。この計測の自動検査は、kikori ${act.kikori} で ${act.generated} に実行しました。「kikori の自動検査のみ」と「kikori + 実験的な検査」の列は、npm run benchmark:act でだれでも再現できます。`,
         "「モデルの判断」は、kikori の自動検査だけでは判定できないルールを、AI のモデルに判断させることです。モデルは、kikori がページから集めた判断材料をもとに判断します。この計測では、モデルに Claude を使いました。Claude には正解を見せず、ルールごとに 1 回だけ判断させました。モデルや判断させた日が違えば、数値も変わります。1 回の計測の結果として読んでください。",
-        `モデルの判断が要るルールは、${act.rules} 個のうち ${JUDGED_RULES} 個です。この ${JUDGED_RULES} 個は、すべて ${JUDGED} に判断させ、モデルが挙げた理由も記録しました。判断材料は、kikori ${MATERIAL_CHECKED} がルールごとに集めたものと、collect_evidence が撮ったページのスクリーンショットです。不適合という答えは、根拠にした材料を ID で示します。計測では、その答えを、呼び出し側と同じ形で kikori に渡しています。ID がページの材料に見つからない答えは、要確認として数えます。不適合という答え 65 件のうち、62 件は材料が見つかりました。残りの 3 件は、動画から取り出したコマも根拠に挙げていました。kikori は、検証のときにこのコマの材料を見つけられなかったため、3 件とも要確認として数えています。`,
+        `モデルの判断が要るルールは、${act.rules} 個のうち ${JUDGED_RULES} 個です。この ${JUDGED_RULES} 個は、すべて ${JUDGED} に判断させ、モデルが挙げた理由も記録しました。判断材料は、kikori ${MATERIAL_CHECKED} がルールごとに集めたものと、collect_evidence が撮ったページのスクリーンショットです。不適合という答えは、根拠にした材料を ID で示します。計測では、その答えを、呼び出し側と同じ形で kikori に渡しています。ID がページの材料に見つからない答えは、要確認として数えます。不適合という答え 65 件のうち、62 件は材料が見つかりました。残りの 3 件は、動画から取り出したコマも根拠に挙げていました。kikori は、検証のときにこのコマの材料を見つけられなかったため、3 件とも要確認として数えています。kikori ${act.kikori} では、判断をやり直していません。両方の版で集めた判断材料が、同じだったためです。ただし、1.4.5 の判断材料に付く案内文は、0.14.1 で変わりました。1.4.5 についての答えは、変わる前の案内文によるものです。`,
         "「実験的な検査」は、既定では無効になっている検査です。",
         ACT_REPORT_JA,
       ],
@@ -1461,8 +1461,8 @@ const ja: Content = {
         "入力トークンは、セッションの間にモデルが読んだ量の合計です。モデルは、やり取りのたびに、それまでの会話を読み直します。そのため、入力トークンの大半はキャッシュからの読み込みで、その分は低い料金で計算されます。",
         "今回の計測では、やり取り 1 回あたりの入力トークンのうち約 33,000 が、Claude Code 自身が持つ指示とツールの定義でした。約 33,000 という量は、計測した機械の設定で決まるもので、kikori を使わなくてもかかります。設定が違えば、量も変わります。",
         "計測に使ったページでは、audit_page と collect_evidence が返す結果が、Claude Code が一度に読める大きさを超えます。その場合、Claude Code は結果をファイルに保存し、必要な部分だけを読みます。これができるように、ファイルの読み取りとコマンドの実行を許可して測りました。",
-        // kikori 0.14.0 の計測に合わせて書いた文。トークンの表を測り直したら、読み直す。
-        "どこまで進めるかは、モデルが決めます。claude-sonnet-5-6 は、自動検査の結果を報告するよう頼んだだけでも、6 回とも判断材料を集めました。問題のある版では、3 回とも、一部の達成基準を判断して kikori に渡すところまで進めました。「自動検査をして、報告する」の行の数値には、その分も含まれます。以前の計測で使った claude-sonnet-5-5 は、報告で止まりました。比較のために、kikori 0.13.0 と claude-sonnet-5-5 の組み合わせでも 3 回実行しました。このときの入力トークンは、253,000 から 357,000 でした。",
+        // kikori 0.14.1 の計測に合わせて書いた文。トークンの表を測り直したら、読み直す。
+        "どこまで進めるかは、モデルが決めます。claude-sonnet-5-6 は、自動検査の結果を報告するよう頼んだだけでも、6 回とも判断材料を集め、一部の達成基準を判断して kikori に渡すところまで進めました。「自動検査をして、報告する」の行の数値には、その分も含まれます。以前の計測で使った claude-sonnet-5-5 は、報告で止まりました。比較のために、kikori 0.13.0 と claude-sonnet-5-5 の組み合わせでも 3 回実行しました。このときの入力トークンは、253,000 から 357,000 でした。",
         "エージェントの進め方は毎回同じではないので、数値は回によって変わります。",
         "費用は、Claude Code が表示した、モデルの定価での金額です。",
       ],
