@@ -1,7 +1,7 @@
 {
-  "generated": "2026-12-24",
-  "kikori": "0.14.0",
-  "coreVersion": "1.17.0",
+  "generated": "2026-12-25",
+  "kikori": "0.14.1",
+  "coreVersion": "1.18.0",
   "urls": {
     "before": "https://www.w3.org/WAI/demos/bad/before/home.html",
     "after": "https://www.w3.org/WAI/demos/bad/after/home.html"
@@ -9,8 +9,8 @@
   "en": {
     "target": "WCAG 2.2 Level AA",
     "seconds": {
-      "before": 38.7,
-      "after": 35.6
+      "before": 38.5,
+      "after": 35
     },
     "explanation": {
       "before": "Failures were found in 10 success criteria. The page does not conform to WCAG 2.2 Level AA.",
@@ -275,8 +275,8 @@
   "ja": {
     "target": "WCAG 2.2 レベル AA",
     "seconds": {
-      "before": 39,
-      "after": 35.7
+      "before": 38.2,
+      "after": 35.2
     },
     "explanation": {
       "before": "10 件の達成基準で不適合が見つかりました。WCAG 2.2 レベル AA には適合していません。",
