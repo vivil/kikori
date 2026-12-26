@@ -74,7 +74,7 @@ declare global {
 }
 
 export function installHelpers(): void {
-  const { clippers, flatChildren, flatContains, hostParent, isClipped, isVisible, queryAll, selector, textOwner } = window.__kikori;
+  const { clippers, flatChildren, flatContains, flatParent, isInert, isClipped, isVisible, queryAll, selector, textOwner } = window.__kikori;
 
   const flatText = (root: Element): { text: string; unread: boolean } => {
     const parts: string[] = [];
@@ -104,7 +104,7 @@ export function installHelpers(): void {
     const around = new Set<Element>();
     for (const el of reached) for (let cur = textOwner(el); cur && !around.has(cur); cur = textOwner(cur)) around.add(cur);
     return Array.from(document.querySelectorAll<HTMLElement>(CANDIDATES)).filter((el) => {
-      if (seen.has(el) || around.has(el) || el.tabIndex < 0 || el.matches(":disabled") || el.closest("[inert]") || !isVisible(el)) return false;
+      if (seen.has(el) || around.has(el) || el.tabIndex < 0 || el.matches(":disabled") || isInert(el) || !isVisible(el)) return false;
       // 編集できる領域の中のリンクは、ブラウザがフォーカスを当てない。
       if (el.matches("a[href], area[href]") && (el.parentElement as HTMLElement | null)?.isContentEditable) return false;
       // 閉じた details の中身と、summary でない details の直下は、Tab では止まらない。
@@ -127,12 +127,6 @@ export function installHelpers(): void {
       role: el.getAttribute("role"),
       text: label.replace(/\s+/g, " ").trim().slice(0, 80),
     };
-  };
-
-  /** outer が inner を含むか。shadow root をまたいで、host の中身も含むとみなす。 */
-  const containsAcross = (outer: Element, inner: Element): boolean => {
-    for (let cur: Element | null = inner; cur; cur = hostParent(cur)) if (cur === outer) return true;
-    return false;
   };
 
   const hasDirectText = (el: Element): boolean => {
@@ -179,7 +173,7 @@ export function installHelpers(): void {
    */
   const lineContainer = (el: Element): Element | null => {
     let inline = false;
-    for (let cur: Element | null = el; cur; cur = hostParent(cur)) {
+    for (let cur: Element | null = el; cur; cur = flatParent(cur)) {
       const style = getComputedStyle(cur);
       if (style.display === "contents") continue;
       if (style.display !== "inline") return inline ? cur : null;
@@ -249,7 +243,7 @@ export function installHelpers(): void {
           if (!b || !overlaps(a, b)) continue;
           const ea = els[i]!;
           const eb = els[j]!;
-          if (containsAcross(ea, eb) || containsAcross(eb, ea)) continue;
+          if (flatContains(ea, eb) || flatContains(eb, ea)) continue;
           // 同じ段落の行に並ぶインライン要素どうしは、重ならない。
           const box = containerOf(i);
           if (box && box === containerOf(j)) continue;
@@ -265,7 +259,7 @@ export function installHelpers(): void {
     tilted(index) {
       const el = helpers.textElements[index];
       let total = new DOMMatrix();
-      for (let cur: Element | null = el ?? null; cur; cur = hostParent(cur)) {
+      for (let cur: Element | null = el ?? null; cur; cur = flatParent(cur)) {
         const style = getComputedStyle(cur);
         let own = new DOMMatrix(style.transform === "none" ? "" : style.transform);
         if (style.rotate !== "none") {
@@ -281,7 +275,7 @@ export function installHelpers(): void {
     },
     onOtherLayer(a, b) {
       const layer = (index: number): Element | null => {
-        for (let cur: Element | null = helpers.textElements[index] ?? null; cur; cur = hostParent(cur)) if (/fixed|sticky/.test(getComputedStyle(cur).position)) return cur;
+        for (let cur: Element | null = helpers.textElements[index] ?? null; cur; cur = flatParent(cur)) if (/fixed|sticky/.test(getComputedStyle(cur).position)) return cur;
         return null;
       };
       return layer(a) !== layer(b);
@@ -313,7 +307,7 @@ export function installHelpers(): void {
         if (!native && !ROLES.includes(el.getAttribute("role") ?? "")) {
           if (!(el as HTMLElement).isContentEditable || (el.parentElement as HTMLElement | null)?.isContentEditable) continue;
         }
-        if (el.matches(":disabled") || el.getAttribute("aria-disabled") === "true" || el.closest("[inert]")) continue;
+        if (el.matches(":disabled") || el.getAttribute("aria-disabled") === "true" || isInert(el)) continue;
         if ((el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement) && el.readOnly && !["checkbox", "radio"].includes(el.type)) continue;
         const labels = native ? Array.from((el as HTMLInputElement).labels ?? []) : [];
         if (!isVisible(el) && !labels.some((label) => isVisible(label))) continue;

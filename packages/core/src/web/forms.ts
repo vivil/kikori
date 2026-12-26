@@ -799,14 +799,14 @@ function readForm({ selector, submitter, own }: { selector: string; submitter: s
   /** 候補のうち、イベントの処理が変えたとは分からないもの。値は、変わった回数。 */
   const uncaused = new Map<Element, number>();
   for (const node of state.changed) {
-    const el = node instanceof Element ? node : node instanceof ShadowRoot ? node.host : kikori.textOwner(node);
+    const el = kikori.ownerOf(node);
     if (!el || !el.isConnected || el === document.body || el === form) continue;
     if (/^(SCRIPT|STYLE|TEMPLATE|INPUT|SELECT|TEXTAREA|OPTION)$/.test(el.tagName)) continue;
     candidates.add(el);
     if (!state.caused.has(node)) uncaused.set(el, Math.max(uncaused.get(el) ?? 0, state.uncaused.get(node) ?? 0));
   }
   for (const node of state.caused) {
-    const el = node instanceof Element ? node : node instanceof ShadowRoot ? node.host : kikori.textOwner(node);
+    const el = kikori.ownerOf(node);
     if (el) uncaused.delete(el);
   }
   // 欄を含む囲みとフォームの属性が変わったときは、その中で、隠れていたのに見えるようになった文字の要素を候補にする。

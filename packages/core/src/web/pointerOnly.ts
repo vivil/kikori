@@ -233,7 +233,7 @@ function pointerOnlyIn({ pointer, reaches, delegated }: { pointer: string[]; rea
   const out: { info: ElementInfo; events: string[]; elsewhere: string | null; control: boolean }[] = [];
   for (const el of withPointer) {
     if (!(el instanceof HTMLElement) || el === document.body || el === document.documentElement) continue;
-    if (el.tabIndex < 0 || el.matches(":disabled") || !kikori.isVisible(el)) continue;
+    if (el.tabIndex < 0 || el.matches(":disabled") || kikori.isInert(el) || !kikori.isVisible(el)) continue;
     if (withReach.has(el) || el.matches(HAS_DEFAULT_ACTION) || invokes(el)) continue;
     // フォームを送信する、または入力を戻すボタンは、押すとブラウザが動かす。
     if (el instanceof HTMLButtonElement && el.form !== null && el.type !== "button") continue;
@@ -243,8 +243,7 @@ function pointerOnlyIn({ pointer, reaches, delegated }: { pointer: string[]; rea
     let elsewhere: string | null = null;
     // キーとクリックのイベントは、shadow の境界を越えて伝わる。slot に入れた要素からは slot とその祖先へ、
     // shadow root の中の要素からはホストへと、イベントが通る道 (平らな木) をたどる。
-    const up = (node: Element): Element | null => node.assignedSlot ?? node.parentElement ?? (node.getRootNode() instanceof ShadowRoot ? (node.getRootNode() as ShadowRoot).host : null);
-    for (let cur = up(el); cur; cur = up(cur)) {
+    for (let cur = kikori.flatParent(el); cur; cur = kikori.flatParent(cur)) {
       if (withReach.has(cur)) {
         elsewhere = kikori.selector(cur);
         break;

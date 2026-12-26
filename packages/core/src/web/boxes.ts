@@ -20,6 +20,10 @@ export interface Clipper {
 
 export interface KikoriBoxes {
   isVisible(el: Element): boolean;
+  /** inert の中にあり、ポインタでもキーボードでも操作できないか。inert の中は、支援技術にも伝わらない (HTML の inert)。 */
+  isInert(el: Element): boolean;
+  /** inert か aria-hidden="true" の中にあり、支援技術に伝わらないか。 */
+  isUnexposed(el: Element): boolean;
   /**
    * cover が、その下にある target を塗りつぶして隠すか。cover から、target を含む祖先の手前までをたどり、
    * 透けない背景色、背景画像、画像や動画などの要素があり、全体の不透明度が半分以上あるときに true。
@@ -30,6 +34,17 @@ export interface KikoriBoxes {
   alphaOf(color: string): number;
   /** 固定配置の要素の包含ブロックになるか。transform などを持つ要素は、絶対配置と固定配置の両方の包含ブロックになる (CSS Transforms、Filter Effects、CSS Containment)。 */
   holdsFixed(style: CSSStyleDeclaration): boolean;
+  /**
+   * contain: paint (strict と content も paint を含む) の箱か。この箱は、中身を両方の向きで、overflow: clip と同じく padding の箱で切り取る。
+   * inline の要素、セル以外の表の内部の要素、ルビの要素には効かない (CSS Containment の paint containment)。
+   * https://www.w3.org/TR/css-contain-2/#paint-containment
+   */
+  paintContains(style: CSSStyleDeclaration): boolean;
+  /**
+   * 要素自身か祖先の切り取りで、中身が 1px 以下しか残らず、見えないか。1px の箱でも、何も切り取らなければ、中身は見えるので数えない。
+   * overflow は包含ブロックの連なりだけに効き、clip と clip-path は、すべての祖先のものが効く。
+   */
+  cutAway(el: Element): boolean;
   /** 要素の文字を切り取るか、スクロールさせる箱。内側から順に並べる。スクロールする箱の外へ出た文字は、描かれていないので、ほかの文字とは重ならない。 */
   clippers(el: Element): Clipper[];
   /** 文字の矩形が、祖先の overflow: hidden / clip の外にはみ出しているか。ビューポートの外の文字は、切れたとはみなさない。 */
@@ -65,7 +80,7 @@ export interface KikoriBoxes {
 }
 
 export function installBoxes(): void {
-  const { flatChildren, flatParent, hostParent } = window.__kikori as KikoriDom;
+  const { flatChildren, flatClosest, flatContains, flatParent } = window.__kikori as KikoriDom;
 
   const isVisible = (el: Element): boolean => {
     const style = getComputedStyle(el);
@@ -74,7 +89,7 @@ export function installBoxes(): void {
     if (style.display === "contents") {
       // opacity: 0 の祖先の中では、中身も見えない。祖先 (shadow root のホストを越えた先を含む) をたどる。
       // opacity は継承されず、箱のない display: contents の要素には効かない (CSS Color 4、CSS Display)。要素自身と、display: contents の祖先の opacity は数えない。
-      for (let cur: Element | null = el; cur; cur = hostParent(cur)) {
+      for (let cur: Element | null = el; cur; cur = flatParent(cur)) {
         const own = getComputedStyle(cur);
         if (own.display !== "contents" && parseFloat(own.opacity) === 0) return false;
       }
@@ -98,13 +113,16 @@ export function installBoxes(): void {
     return true;
   };
 
+  const isInert = (el: Element): boolean => flatClosest(el, "[inert]") !== null;
+  const isUnexposed = (el: Element): boolean => flatClosest(el, "[inert], [aria-hidden='true']") !== null;
+
   const alphaOf = (color: string): number =>
     color === "transparent" ? 0 : Number(/^rgba\(.*,\s*([\d.]+)\)$/.exec(color)?.[1] ?? /\/\s*([\d.]+)\)$/.exec(color)?.[1] ?? 1);
 
   const paintsOver = (cover: Element, target: Element): boolean => {
     let opacity = 1;
     let solid = false;
-    for (let cur: Element | null = cover; cur && !cur.contains(target); cur = cur.parentElement) {
+    for (let cur: Element | null = cover; cur && !flatContains(cur, target); cur = flatParent(cur)) {
       const style = getComputedStyle(cur);
       opacity *= Number(style.opacity);
       if (solid) continue;
@@ -126,11 +144,6 @@ export function installBoxes(): void {
     /^(auto|hidden)$/.test(style.contentVisibility ?? "") ||
     /transform|perspective|filter/.test(style.willChange);
 
-  /**
-   * contain: paint (strict と content も paint を含む) の箱か。この箱は、中身を両方の向きで、overflow: clip と同じく padding の箱で切り取る。
-   * inline の要素、セル以外の表の内部の要素、ルビの要素には効かない (CSS Containment の paint containment)。
-   * https://www.w3.org/TR/css-contain-2/#paint-containment
-   */
   const paintContains = (style: CSSStyleDeclaration): boolean =>
     // content-visibility の auto と hidden も、paint containment をかける (CSS Containment の content-visibility)。計算値の contain には現れない。
     (/\b(paint|strict|content)\b/.test(style.contain) || /^(auto|hidden)$/.test(style.contentVisibility ?? "")) &&
@@ -143,10 +156,10 @@ export function installBoxes(): void {
    * - display: contents の要素は箱を持たず、包含ブロックにもならない。inline の箱には overflow が効かない (CSS Display、CSS Overflow)。
    * - html の overflow は、ビューポートに移る。html が visible なら、body の overflow もビューポートに移るので、そこで止める。
    */
-  const boxesAround = function* (start: Element | null, position: string | null, parentOf: (el: Element) => Element | null): Generator<{ el: Element; style: CSSStyleDeclaration }> {
+  const boxesAround = function* (start: Element | null, position: string | null): Generator<{ el: Element; style: CSSStyleDeclaration }> {
     const root = getComputedStyle(document.documentElement);
     const rootOverflowVisible = root.overflowX === "visible" && root.overflowY === "visible";
-    for (let cur = start; cur; cur = parentOf(cur)) {
+    for (let cur = start; cur; cur = flatParent(cur)) {
       if (cur === document.documentElement || (cur === document.body && rootOverflowVisible)) return;
       const style = getComputedStyle(cur);
       if (style.display === "contents") continue;
@@ -159,21 +172,21 @@ export function installBoxes(): void {
 
   const clippers = (el: Element): Clipper[] => {
     const found: Clipper[] = [];
-    for (const { el: cur, style } of boxesAround(el, null, flatParent)) {
+    for (const { el: cur, style } of boxesAround(el, null)) {
       const [x, y] = [style.overflowX, style.overflowY].map((value) => isClipping(value) || isScrolling(value)) as [boolean, boolean];
       if (x || y) found.push({ el: cur, box: cur.getBoundingClientRect(), x, y });
     }
     return found;
   };
 
-  const isClipped = (el: Element, rect: DOMRect): boolean => {
+  const isClipped = (el: Element, rect: DOMRect): boolean => crossesClip(el, rect) && !cutAway(el);
+  const crossesClip = (el: Element, rect: DOMRect): boolean => {
     let checkX = true;
     let checkY = true;
-    for (const { el: cur, style } of boxesAround(el, null, hostParent)) {
+    for (const { el: cur, style } of boxesAround(el, null)) {
       const box = cur.getBoundingClientRect();
-      // 視覚的に隠すための 1px の箱 (sr-only など) は対象外にする。そうした箱は、自分で中身を切り取る (overflow か clip か clip-path)。
       // 切り取らない 1px 以下の箱 (高さ 0 の囲みなど) は、中身がはみ出して見えているので、止まらずに外側の祖先を見る。
-      if ((box.width <= 1 || box.height <= 1) && (isClipping(style.overflowX) || isClipping(style.overflowY) || style.clipPath !== "none" || (style.clip !== "" && style.clip !== "auto"))) return false;
+      // 中身を切り取って画面から消す 1px の箱 (sr-only など) は、isClipped が cutAway で除く。
       if (box.width <= 1 || box.height <= 1) {
         if (isScrolling(style.overflowX)) checkX = false;
         if (isScrolling(style.overflowY)) checkY = false;
@@ -215,13 +228,19 @@ export function installBoxes(): void {
 
   const hiddenByClip = (node: Element): boolean => {
     const own = node.getBoundingClientRect();
-    if (own.width <= 1 || own.height <= 1) return true;
-    for (let cur: Element | null = node; cur; cur = cur.parentElement) {
-      const style = getComputedStyle(cur);
-      // display: contents の要素は箱を持たない。overflow、clip、clip-path は効かないので、切り取りに数えない (CSS Display)。
-      if (style.display === "contents") continue;
+    return own.width <= 1 || own.height <= 1 || cutAway(node);
+  };
+  const cutAway = (node: Element): boolean => {
+    for (const { el: cur, style } of boxesAround(node, null)) {
       const box = cur.getBoundingClientRect();
-      if (cur !== node && style.display !== "inline" && ((isClipping(style.overflowX) && box.width <= 1) || (isClipping(style.overflowY) && box.height <= 1))) return true;
+      if ((isClipping(style.overflowX) && box.width <= 1) || (isClipping(style.overflowY) && box.height <= 1)) return true;
+    }
+    for (let cur: Element | null = node; cur; cur = flatParent(cur)) {
+      const style = getComputedStyle(cur);
+      // display: contents の要素は箱を持たない。clip も clip-path も効かないので、切り取りに数えない (CSS Display)。
+      if (style.display === "contents" || (style.clip === "auto" && style.clipPath === "none")) continue;
+      const box = cur.getBoundingClientRect();
+      if (style.clipPath !== "none" && (box.width <= 1 || box.height <= 1)) return true;
       const rect = clipRectOf(style);
       if (rect) {
         const [top, right, bottom, left] = rect;
@@ -242,7 +261,7 @@ export function installBoxes(): void {
     let clipY = true;
     // 疑似要素の範囲は、疑似要素の position で、その要素自身から切り取りを調べる。
     const position = from?.position ?? getComputedStyle(node).position;
-    for (const { el: cur, style } of boxesAround(from ? from.start : node.parentElement, position, (el) => el.parentElement)) {
+    for (const { el: cur, style } of boxesAround(from ? from.start : flatParent(node), position)) {
       const box = cur.getBoundingClientRect();
       // padding の箱は、枠の内側。拡大や縮小のかかった祖先では、枠の太さも同じ割合で変わる。
       // offsetWidth と offsetHeight は整数に丸めた値なので、端数のある大きさの箱では比が 1 から少しずれる。そのずれは拡大とみなさない。
@@ -327,6 +346,6 @@ export function installBoxes(): void {
     return false;
   };
 
-  const boxes: KikoriBoxes = { isVisible, paintsOver, alphaOf, holdsFixed, clippers, isClipped, hiddenByClip, visiblePart, textHiddenByClip };
+  const boxes: KikoriBoxes = { isVisible, isInert, isUnexposed, paintsOver, alphaOf, holdsFixed, paintContains, cutAway, clippers, isClipped, hiddenByClip, visiblePart, textHiddenByClip };
   Object.assign(window.__kikori, boxes);
 }

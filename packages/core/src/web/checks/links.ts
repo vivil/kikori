@@ -241,7 +241,7 @@ function collectLinkFacts({ pattern, flags, maxLinks, mechanisms }: { pattern: s
     const area = el.localName === "area";
     const modal = document.querySelector(":modal");
     if (modal && !containsAcross(modal, el)) return false;
-    if (closestAcross(el, "[inert], [aria-hidden='true']")) return false;
+    if (kikori.isUnexposed(el)) return false;
     for (let node: Element | null = el; node && node !== document.documentElement; node = parentOf(node)) {
       const style = getComputedStyle(node);
       // area 自身は箱を持たず、ブラウザが display を none にすることがある。祖先が隠していれば外す。

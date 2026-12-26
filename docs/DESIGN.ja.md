@@ -49,6 +49,14 @@
 
 `closedRoots.ts` は、閉じた shadow root に文字や部品があるかを調べます。中の内容は結果に使いません。見えない内容があるために、誤って不適合にするのを防ぐだけです。
 
+### 要素の位置と、見えるかどうか
+
+**場所:** `packages/core/src/web/dom.ts` と `boxes.ts`
+
+`dom.ts` は、画面に描かれる構造に沿って、要素の親と子をたどります。開いた shadow root と slot も通ります。`boxes.ts` は、そのたどり方を使って、要素が見えるか、囲みに切り取られているか、覆われているか、`inert` で操作できないかを決めます。部品の中の要素にも、ふつうの HTML と同じ答えが出ます。
+
+どちらもページの中で動きます。`pageTools.ts` が、ほかの共通の関数と一緒に、互いに使う順で入れます。
+
 ### 変化の原因の判定
 
 **場所:** `packages/core/src/web/causes.ts`
@@ -74,8 +82,10 @@
 | テスト | 守ること |
 |---|---|
 | `test/findings.test.ts` | 不適合は、`findings.ts` で、証拠があるときだけ作る |
-| `test/reader-guard.test.ts` | 検査が文字と名前を直接読まない。例外は、理由と一緒に一覧にする |
+| `test/reader-guard.test.ts` | 検査が文字、名前、要素の親子、見えるかどうかを直接読まない。例外は、理由と一緒に一覧にする |
 | `test/reader-table.test.ts` | 「文字の書き方 × 検査」の表。どの書き方でも、ふつうの HTML と同じ結果になる |
+| `test/enclosure-table.test.ts` | 「囲み方 × 検査」の表。切り取られた要素や `inert` の要素を、どの検査も同じに扱う |
+| `test/boxes.test.ts` | `boxes.ts` の決まりを 1 つずつ |
 | `test/cause-table.test.ts` | 「原因の種類 × 検査」の表。操作が起こした変化だけを、操作のせいにする |
 | `test/output-boundary.test.ts` | 「秘密の種類 × ツール」の表。表に挙げた値が、応答に出ない |
 

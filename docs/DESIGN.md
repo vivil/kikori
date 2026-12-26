@@ -49,6 +49,14 @@ Text on the page and the accessible names of elements are read by one set of fun
 
 `closedRoots.ts` finds out whether a closed shadow root holds text or controls. Its content is not used in the result. It only keeps a check from failing something because the content could not be seen.
 
+### Where an element is, and whether it can be seen
+
+**Where:** `packages/core/src/web/dom.ts` and `boxes.ts`
+
+`dom.ts` walks from an element to its parent and children the way the page is drawn, through open shadow roots and slots. `boxes.ts` uses those walks to decide whether an element is visible, cut off by a box around it, covered, or unusable because of `inert`. A part inside a component gets the same answer as one in plain HTML.
+
+Both run inside the page. `pageTools.ts` installs them with the other shared functions, in the order in which they depend on each other.
+
 ### What caused a change
 
 **Where:** `packages/core/src/web/causes.ts`
@@ -74,8 +82,10 @@ Checks work with real URLs and HTML. Values that may be secret are masked at the
 | Test | What it guards |
 |---|---|
 | `test/findings.test.ts` | Failures come only from `findings.ts` and only with evidence |
-| `test/reader-guard.test.ts` | Checks do not read text or names directly. Exceptions are listed with their reasons |
+| `test/reader-guard.test.ts` | Checks do not read text, names, parents or visibility directly. Exceptions are listed with a reason |
 | `test/reader-table.test.ts` | Ways of writing text × checks: each gives the same result as plain HTML |
+| `test/enclosure-table.test.ts` | A table of kinds of enclosure by check. An element that is cut off or inert is treated the same in every check |
+| `test/boxes.test.ts` | The rules of `boxes.ts`, one by one |
 | `test/cause-table.test.ts` | Kinds of cause × checks: only changes caused by the action are blamed on it |
 | `test/output-boundary.test.ts` | Kinds of secret × tools: none of the listed values appears in a response |
 

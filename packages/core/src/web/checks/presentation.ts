@@ -1137,12 +1137,6 @@ function collectStatic(minTarget: number): StaticReport {
   };
 
   /**
-   * 押せる範囲として数える、要素の矩形。場所を占めていなければ null。
-   * hidden の入力欄は (0, 0) に幅 0 の矩形を返し、画面の外に出した入力欄や、1px に縮めて切り取った入力欄は、遠く離れた矩形を返す。
-   * これをラベルの矩形とまとめると、間にある広い範囲を押せる範囲と見誤る。
-   * 透明にした入力欄は、押せるので含める (見た目を作り変えたチェックボックスなど)。
-   */
-  /**
    * 文書の左端または上端より外に出ているか。スクロールしても届かないので、押せる範囲がない。
    * スキップリンクを left: -9999px で外に出す書き方 (WebAIM など) は、フォーカスを受けて戻るまで、ターゲットにも隣の部品にも数えない。
    * 右から左に書くページと、右から左へ行を進める縦書きのページは、左へスクロールするので、左端の外にも届く。
@@ -1154,6 +1148,12 @@ function collectStatic(minTarget: number): StaticReport {
   const topReachable = verticalFlow && (flow.writingMode === "sideways-lr") !== (flow.direction === "rtl");
   const offDocument = (rect: DOMRect): boolean => (!leftReachable && rect.right + window.scrollX <= 0) || (!topReachable && rect.bottom + window.scrollY <= 0);
 
+  /**
+   * 押せる範囲として数える、要素の矩形。場所を占めていなければ null。
+   * hidden の入力欄は (0, 0) に幅 0 の矩形を返し、画面の外に出した入力欄や、1px に縮めて切り取った入力欄は、遠く離れた矩形を返す。
+   * これをラベルの矩形とまとめると、間にある広い範囲を押せる範囲と見誤る。
+   * 透明にした入力欄は、押せるので含める (見た目を作り変えたチェックボックスなど)。
+   */
   const occupied = (node: Element): DOMRect | null => {
     const rect = node.getBoundingClientRect();
     if (rect.width <= 1 || rect.height <= 1) return null;
@@ -1337,7 +1337,7 @@ function collectStatic(minTarget: number): StaticReport {
       if (style.pointerEvents === "none" || style.visibility !== "visible") continue;
       // 包含ブロックは、absolute なら、その要素から外へたどって最初に位置を決めた祖先、fixed なら transform などを持つ祖先。なければ画面。
       let holder: Element | null = null;
-      for (let cur: Element | null = el; cur && cur !== document.documentElement; cur = cur.parentElement) {
+      for (let cur: Element | null = el; cur && cur !== document.documentElement; cur = kikori.flatParent(cur)) {
         const held = getComputedStyle(cur);
         // display: contents の要素は箱を持たないので、包含ブロックにならない。
         if (held.display === "contents") continue;
@@ -1414,7 +1414,7 @@ function collectStatic(minTarget: number): StaticReport {
   const targets: { el: Element; rect: DOMRect; whole: DOMRect; inline: boolean; unread: boolean; enhanced: "exempt" | "unsure" | false; hit: PseudoHit | null; size: DOMRect; inactive: boolean }[] = [];
   for (const el of document.querySelectorAll(INTERACTIVE)) {
     // :disabled は、disabled 属性に加え、無効な fieldset の中の部品にも当たる (HTML)。pointer-events: none は、ポインターの対象にならない (CSS UI)。
-    if (el.matches(":disabled") || el.closest("[inert], [aria-hidden='true']")) continue;
+    if (el.matches(":disabled") || kikori.isUnexposed(el)) continue;
     if (getComputedStyle(el).pointerEvents === "none") continue;
     if (scrollOnly(el)) continue;
     let rect: DOMRect | null;
@@ -1515,7 +1515,7 @@ function collectStatic(minTarget: number): StaticReport {
   const shadowControls = (): Element[] =>
     (known ??= kikori
       .queryAll(INTERACTIVE)
-      .filter((el) => el.getRootNode() instanceof ShadowRoot && kikori.isVisible(el) && !kikori.hiddenByClip(el) && !el.matches(":disabled") && !kikori.flatClosest(el, "[inert], [aria-hidden='true'], [aria-disabled='true']") && getComputedStyle(el).pointerEvents !== "none"));
+      .filter((el) => el.getRootNode() instanceof ShadowRoot && kikori.isVisible(el) && !kikori.hiddenByClip(el) && !el.matches(":disabled") && !kikori.isUnexposed(el) && !kikori.flatClosest(el, "[aria-disabled='true']") && getComputedStyle(el).pointerEvents !== "none"));
   const indexes = new Map<string, { byHref: Map<string, Element[]>; byName: Map<string, Element[]> }>();
   const indexFor = (need: number, spacing: boolean): { byHref: Map<string, Element[]>; byName: Map<string, Element[]> } => {
     const id = `${need}:${spacing}`;

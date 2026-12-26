@@ -1316,8 +1316,8 @@ async function probeHover(page: Page): Promise<{ findings: Finding[]; found: num
       content: null as Element | null,
       /** 開いた shadow root もたどって、node が el かその子孫か */
       within(node: Node | null, el: Element): boolean {
-        for (let cur: Node | null = node; cur; cur = cur instanceof ShadowRoot ? cur.host : cur.parentNode) if (cur === el) return true;
-        return false;
+        const start = node instanceof Element ? node : node && window.__kikori.textOwner(node);
+        return start !== null && window.__kikori.flatContains(el, start);
       },
       /** その点でいちばん上にある要素。開いた shadow root の中までたどる。 */
       hit(x: number, y: number): Element | null {
@@ -2942,7 +2942,7 @@ function collectStatic(): StaticReport {
   };
   /** 透明でない背景を持つ、いちばん近い祖先の色。半透明や画像の背景は判定できないので null を返す。 */
   const backgroundOf = (start: Element | null): [number, number, number, number] | null => {
-    for (let cur = start; cur; cur = cur.parentElement) {
+    for (let cur = start; cur; cur = kikori.flatParent(cur)) {
       const style = getComputedStyle(cur);
       if (style.backgroundImage !== "none") return null;
       const color = parse(style.backgroundColor);
@@ -2960,7 +2960,7 @@ function collectStatic(): StaticReport {
     const style = getComputedStyle(el);
     // 影や輪郭線で境界を示している場合は、ここでは判定しない。
     if (style.boxShadow !== "none" || style.outlineStyle !== "none") continue;
-    const around = backgroundOf(el.parentElement);
+    const around = backgroundOf(kikori.flatParent(el));
     const own = backgroundOf(el);
     if (!around || !own) continue;
     const candidates: { color: [number, number, number, number]; label: string }[] = [{ color: own, label: style.backgroundColor }];
@@ -2972,7 +2972,7 @@ function collectStatic(): StaticReport {
     const best = candidates.map((c) => ({ ...c, ratio: ratio(c.color, around) })).sort((a, b) => b.ratio - a.ratio)[0]!;
     if (best.ratio < 3) {
       const doubts: StaticReport["lowContrastControls"][number]["doubts"] = [];
-      if (el.matches(":disabled, [aria-disabled='true'], [inert] *") || el.readOnly) doubts.push("inactive");
+      if (el.matches(":disabled, [aria-disabled='true']") || kikori.isInert(el) || el.readOnly) doubts.push("inactive");
       // select と日付の欄は、空でも選択肢や書式を表示する。
       if (el.value !== "" || (el.placeholder ?? "").trim() !== "" || el.matches("select, input[type='date']")) doubts.push("content");
       const labels = [...Array.from(el.labels ?? []), ...kikori.referencedBy(el, "aria-labelledby")];

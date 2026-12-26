@@ -30,14 +30,19 @@ export interface KikoriDom {
   textNodes(root: Node): Text[];
   /** 描かれる木で、テキストノードを持つ要素。slot に入った文字は slot、shadow root の直下の文字はホストを返す。親の要素を返すと、部品の中の見出しに入った文字を、見出しの外の文字と取り違える。 */
   textOwner(node: Node): Element | null;
+  /** ノードを受け持つ要素。要素は自身、shadow root はホスト、文字は textOwner と同じ。変化の記録 (MutationRecord) の対象を、要素に直すために使う。 */
+  ownerOf(node: Node): Element | null;
   /** 描かれる木での親。slot に入った要素は slot、shadow root の直下の要素はホスト。 */
   flatParent(el: Element): Element | null;
   /** 描かれる木での closest。要素自身から外側へ、shadow root の境界を越えてたどる。 */
   flatClosest(el: Element, selector: string): Element | null;
   /** 描かれる木で、outer が inner を含むか。同じ要素のときも true。 */
   flatContains(outer: Element, inner: Element): boolean;
-  /** 親をたどる。shadow root の直下の要素は、その host へ進む。slot は通らない。 */
-  hostParent(el: Element): Element | null;
+  /**
+   * 描かれる木での親に加えて、iframe の中の文書の根からは、その iframe 要素へ出る。
+   * iframe の中の要素は別の realm のもので、instanceof は常に false になる。iframe の中も扱うときは、flatParent ではなくこれを使う。
+   */
+  pageParent(node: Node): Node | null;
 }
 
 export function installDom(): void {
@@ -120,6 +125,7 @@ export function installDom(): void {
     return found;
   };
   const textOwner = (node: Node): Element | null => (node instanceof Text ? node.assignedSlot : null) ?? node.parentElement ?? (node.parentNode instanceof ShadowRoot ? node.parentNode.host : null);
+  const ownerOf = (node: Node): Element | null => (node instanceof Element ? node : node instanceof ShadowRoot ? node.host : textOwner(node));
   const flatParent = (el: Element): Element | null => el.assignedSlot ?? textOwner(el);
   const flatClosest = (el: Element, wanted: string): Element | null => {
     for (let cur: Element | null = el; cur; cur = flatParent(cur)) if (cur.matches(wanted)) return cur;
@@ -171,10 +177,17 @@ export function installDom(): void {
     }
   };
 
-  const hostParent = (el: Element): Element | null => {
-    if (el.parentElement) return el.parentElement;
-    const parent = el.parentNode;
-    return parent instanceof ShadowRoot ? parent.host : null;
+  const pageParent = (node: Node): Node | null => {
+    if (node.nodeType === Node.ELEMENT_NODE) {
+      const el = node as Element;
+      if (el.assignedSlot) return el.assignedSlot;
+      if (el.parentElement) return el.parentElement;
+    }
+    const parent = node.parentNode;
+    if (!parent) return null;
+    if (parent.nodeType === Node.DOCUMENT_FRAGMENT_NODE && "host" in parent) return (parent as ShadowRoot).host;
+    if (parent.nodeType === Node.DOCUMENT_NODE) return (parent as Document).defaultView?.frameElement ?? null;
+    return null;
   };
 
   const dom: KikoriDom = {
@@ -189,10 +202,11 @@ export function installDom(): void {
     flatChildren,
     textNodes,
     textOwner,
+    ownerOf,
     flatParent,
     flatClosest,
     flatContains,
-    hostParent,
+    pageParent,
   };
   window.__kikori = dom as unknown as typeof window.__kikori;
 }

@@ -560,15 +560,7 @@ async function animatedAround(page: Page, roots: string[]): Promise<boolean> {
     .evaluate((selectors) => {
       const kikori = window.__kikori;
       const els = selectors.map((selector) => kikori.find(selector)).filter((el): el is Element => el !== null);
-      const parentOf = (el: Element): Element | null => {
-        if (el.parentElement) return el.parentElement;
-        const parent = el.parentNode;
-        return parent && parent.nodeType === 11 && "host" in parent ? (parent as ShadowRoot).host : null;
-      };
-      const containsDeep = (outer: Element, el: Element): boolean => {
-        for (let cur: Element | null = el; cur; cur = parentOf(cur)) if (cur === outer) return true;
-        return false;
-      };
+      const containsDeep = kikori.flatContains;
       return document.getAnimations().some((animation) => {
         if (animation.playState !== "running") return false;
         const target = (animation.effect as KeyframeEffect | null)?.target;
@@ -612,19 +604,7 @@ async function tabThrough(page: Page, dialog: string): Promise<boolean | null> {
       .evaluate((selector) => {
         const kikori = window.__kikori;
         const root = kikori.find(selector);
-        // iframe の中の要素は、別の realm のもの。instanceof は常に false になるので、nodeType で見る。
-        const up = (node: Node): Node | null => {
-          if (node.nodeType === 1) {
-            const el = node as Element;
-            if (el.assignedSlot) return el.assignedSlot;
-            if (el.parentElement) return el.parentElement;
-          }
-          const parent = node.parentNode;
-          if (!parent) return null;
-          if (parent.nodeType === 11 && "host" in parent) return (parent as ShadowRoot).host;
-          if (parent.nodeType === 9) return (parent as Document).defaultView?.frameElement ?? null;
-          return null;
-        };
+        const up = window.__kikori.pageParent;
         const inside = (el: Element): boolean => {
           if (!root) return false;
           for (let cur: Node | null = el; cur; cur = up(cur)) if (cur === root) return true;
@@ -1089,16 +1069,7 @@ function readAfter(input: { selector: string; maxRevealed: number }): AfterState
 
   // markBefore と同じく、id の参照は、要素がある木 (文書か shadow root) の中で解決する。
   const byId = kikori.byId;
-  // shadow root をまたいで親をたどる。shadow root の一番上の要素の parentElement は null になる。
-  const parentOf = (el: Element): Element | null => {
-    if (el.parentElement) return el.parentElement;
-    const parent = el.parentNode;
-    return parent && parent.nodeType === 11 && "host" in parent ? (parent as ShadowRoot).host : null;
-  };
-  const containsDeep = (outer: Element, el: Element): boolean => {
-    for (let cur: Element | null = el; cur; cur = parentOf(cur)) if (cur === outer) return true;
-    return false;
-  };
+  const containsDeep = kikori.flatContains;
 
   let stateChanged: boolean | null = null;
   if (trigger) {
@@ -1124,7 +1095,7 @@ function readAfter(input: { selector: string; maxRevealed: number }): AfterState
     // 押した部品の中 (その shadow root の中を含む) で入れ替わったアイコンなどは、現れた内容として数えない。
     if (trigger && containsDeep(trigger, el)) continue;
     // 新しく現れた要素の中にあるものは、外側の要素に含める。現れたカスタム要素の shadow root の中身も、ホストの側で数える。
-    const parent = parentOf(el);
+    const parent = kikori.flatParent(el);
     if (parent && fresh.has(parent)) continue;
     const rect = el.getBoundingClientRect();
     if (rect.width * rect.height < 64) continue;
@@ -1181,19 +1152,7 @@ function readAfter(input: { selector: string; maxRevealed: number }): AfterState
       }
       break;
     }
-    // iframe の中の要素は、別の realm のもの。instanceof は常に false になるので、nodeType で見る。
-    const up = (node: Node): Node | null => {
-      if (node.nodeType === 1) {
-        const el = node as Element;
-        if (el.assignedSlot) return el.assignedSlot;
-        if (el.parentElement) return el.parentElement;
-      }
-      const parent = node.parentNode;
-      if (!parent) return null;
-      if (parent.nodeType === 11 && "host" in parent) return (parent as ShadowRoot).host;
-      if (parent.nodeType === 9) return (parent as Document).defaultView?.frameElement ?? null;
-      return null;
-    };
+    const up = window.__kikori.pageParent;
     let focusInside = false;
     if (active && active !== document.body) {
       for (let cur: Node | null = active; cur; cur = up(cur)) {
@@ -1238,19 +1197,7 @@ function readClosed(input: { dialog: string; trigger: string }): { closed: boole
     }
     break;
   }
-  // iframe の中の要素は、別の realm のもの。instanceof は常に false になるので、nodeType で見る。
-  const up = (node: Node): Node | null => {
-    if (node.nodeType === 1) {
-      const el = node as Element;
-      if (el.assignedSlot) return el.assignedSlot;
-      if (el.parentElement) return el.parentElement;
-    }
-    const parent = node.parentNode;
-    if (!parent) return null;
-    if (parent.nodeType === 11 && "host" in parent) return (parent as ShadowRoot).host;
-    if (parent.nodeType === 9) return (parent as Document).defaultView?.frameElement ?? null;
-    return null;
-  };
+  const up = window.__kikori.pageParent;
   let focusOnTrigger = false;
   if (trigger && active) {
     for (let cur: Node | null = active; cur; cur = up(cur)) {

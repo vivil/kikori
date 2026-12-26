@@ -1191,7 +1191,7 @@ function modalBehind({ walked }: { walked: number[] }): string | null {
   const last = walked.length > 0 ? seenList[walked[walked.length - 1]!] : undefined;
   let dialog: Element | null = Array.from(document.querySelectorAll("dialog")).filter((el) => el.open && el.matches(":modal")).at(-1) ?? null;
   if (!dialog && last instanceof Element) {
-    for (let cur: Element | null = last; cur; cur = cur.parentElement) {
+    for (let cur: Element | null = last; cur; cur = window.__kikori.flatParent(cur)) {
       const role = (cur.getAttribute("role") ?? "").trim().toLowerCase();
       if ((role === "dialog" || role === "alertdialog") && cur.getAttribute("aria-modal") === "true") {
         dialog = cur;
@@ -1443,7 +1443,7 @@ function describeTrap(loop: number[]): { activatable: boolean; stateful: boolean
     if (el instanceof HTMLInputElement) return !["button", "submit", "reset", "image"].includes(el.type);
     if (el instanceof HTMLTextAreaElement || el instanceof HTMLSelectElement || (el as HTMLElement).isContentEditable) return true;
     // ページ全体のスクロールは、End キーを押して確かめている。ここでは、その内側の領域を見る。
-    for (let box: Element | null = el; box && box !== document.documentElement; box = box.parentElement) if (scrolls(box)) return true;
+    for (let box: Element | null = el; box && box !== document.documentElement; box = window.__kikori.flatParent(box)) if (scrolls(box)) return true;
     return false;
   });
   return { activatable, stateful, accesskey: document.querySelector("[accesskey]") !== null };
@@ -1611,14 +1611,7 @@ async function walkBackward(page: Page, steps: number): Promise<{ walked: boolea
         break;
       }
       if (!el || el === document.body || el === document.documentElement) return { done: true as const };
-      const up = (node: Element): Element | null => {
-        if (node.parentElement) return node.parentElement;
-        const parent = node.parentNode;
-        if (parent instanceof ShadowRoot) return parent.host;
-        // iframe の中の文書のてっぺんからは、しまう側の iframe 要素へ出る。
-        const doc = node.ownerDocument;
-        return doc && doc !== document ? (doc.defaultView?.frameElement ?? null) : null;
-      };
+      const up = (node: Element): Element | null => window.__kikori.pageParent(node) as Element | null;
       const own = (hit: Element): boolean => {
         if (hit === el || el!.contains(hit) || hit.contains(el!)) return true;
         for (let cur: Element | null = el; cur; cur = up(cur)) if (cur === hit) return true;
@@ -2992,7 +2985,7 @@ function inspectFocus(): FocusState {
     let fringe = false;
     let text: "text" | "overhang" | null = null;
     const anchor = anchorFor(hit);
-    for (let cur: Element | null = hit; cur && !cur.contains(anchor); cur = cur.parentElement) {
+    for (let cur: Element | null = hit; cur && !kikori.flatContains(cur, anchor); cur = flatParent(cur)) {
       const cs = getComputedStyle(cur);
       opacity *= Number(cs.opacity);
       if (box) continue;
@@ -3243,7 +3236,7 @@ function collectStatic(clickSelectors: string[]): StaticReport {
   const NATIVE = 'a[*|href], button, input, select, textarea, summary, [contenteditable]:not([contenteditable="false" i])';
 
   const usable = (el: Element): boolean =>
-    kikori.isVisible(el) && el.getAttribute("aria-disabled") !== "true" && kikori.flatClosest(el, "[inert], [aria-hidden='true']") === null;
+    kikori.isVisible(el) && el.getAttribute("aria-disabled") !== "true" && !kikori.isUnexposed(el);
   /**
    * tabindex の値。HTML の整数の読み取りと同じく、先頭の空白と符号のあとの数字だけを読む ("0abc" は 0、"+1" と "1.5" は 1)。
    * 数字で始まらない値 (""、"abc") は、属性がないのと同じで null。
@@ -3296,13 +3289,7 @@ function collectStatic(clickSelectors: string[]): StaticReport {
     if (group.getAttribute("role") === "menu") return true;
     return tabbable(group) || Array.from(group.querySelectorAll(`[tabindex], ${NATIVE}`)).some((other) => other !== el && tabbable(other) && usable(other));
   };
-  /** 祖先へたどる。slot に差し込まれた要素は slot へ、Shadow DOM の最上位の要素は、その host へ進む。 */
-  const up = (node: Element): Element | null => {
-    if (node.assignedSlot) return node.assignedSlot;
-    if (node.parentElement) return node.parentElement;
-    const parent = node.parentNode;
-    return parent instanceof ShadowRoot ? parent.host : null;
-  };
+  const up = kikori.flatParent;
   const candidates = Array.from(document.querySelectorAll(STANDALONE_ROLES.map((r) => `[role="${r}"]`).join(",")))
     // roving tabindex の項目として認めるのは、負の tabindex が付いたものだけ。tabindex のない項目は、スクリプトからもフォーカスできない。
     .filter((el) => usable(el) && !tabbable(el) && !(focusable(el) && inManagedGroup(el)));
@@ -3339,7 +3326,7 @@ function collectStatic(clickSelectors: string[]): StaticReport {
     // 役割を付けた label が指す欄に、Tab キーで届く。画面から隠した欄を label で見せる作り (ファイルの選択、切り替えスイッチなど) では、欄がフォーカスを受ける。
     // 欄は 1px に縮めて隠すことが多いので、見えているかは問わず、描かれているかだけを見る。
     const control = el instanceof HTMLLabelElement ? el.control : null;
-    if (control && tabbable(control) && !control.matches(":disabled") && control.checkVisibility({ visibilityProperty: true }) && kikori.flatClosest(control, "[inert]") === null) {
+    if (control && tabbable(control) && !control.matches(":disabled") && control.checkVisibility({ visibilityProperty: true }) && !kikori.isInert(control)) {
       unreachableRoles.push({ ...kikori.describe(el), doubt: "labelled-control", descendant: kikori.selector(control) });
       continue;
     }

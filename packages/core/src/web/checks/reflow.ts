@@ -678,37 +678,19 @@ function collectOverflow(): OverflowReport {
   const clippedBy = pageScroller ? null : hides(overflowOf(html)) ? "html" : hides(overflowOf(body)) ? "body" : null;
 
   /**
-   * contain: paint (strict と content も paint を含む) の箱か。この箱は、中身を overflow: clip と同じく両方の向きで切り取り、
-   * 中身ははみ出してもページを広げない (CSS Containment の paint containment)。
-   * 箱を作らない要素、inline の要素、セル以外の表の内部の要素、ルビの要素には効かない。
-   * https://www.w3.org/TR/css-contain-2/#paint-containment
-   */
-  const paintContained = (el: Element): boolean => {
-    const style = getComputedStyle(el);
-    // content-visibility の auto と hidden も、paint containment をかける。計算値の contain には現れない。
-    if (!/\b(paint|strict|content)\b/.test(style.contain) && !/^(auto|hidden)$/.test(style.contentVisibility ?? "")) return false;
-    return !/^(inline|contents|none|ruby|ruby-base|ruby-text|ruby-base-container|ruby-text-container)$|^table-(row|row-group|header-group|footer-group|column|column-group)$/.test(style.display);
-  };
-  /**
    * 祖先のどこかで、調べる向きが切られているか、スクロールできるなら、ページ全体には影響しない ("overflow" を返す)。
    * overflow の祖先がなく、contain: paint の祖先だけが切り取るときは "paint" を返す。ページは広げないが、切り取られた部分は見えないので、要確認にする。
-   * overflow: hidden か clip で切り取られた文字は、文字の切れの検査 (helpers.ts の isClipped) が拾う。contain: paint で切り取られた文字は、そこで拾わないので、ここで拾う。
+   * overflow: hidden か clip で切り取られた文字は、文字の切れの検査 (boxes.ts の isClipped) が拾う。contain: paint で切り取られた文字は、そこで拾わないので、ここで拾う。
    */
-  /** 親をたどる。shadow root の直下の要素は、その host へ進む。 */
-  const up = (el: Element): Element | null => {
-    if (el.parentElement) return el.parentElement;
-    const parent = el.parentNode;
-    return parent instanceof ShadowRoot ? parent.host : null;
-  };
   const containedByAncestor = (el: Element): "overflow" | "paint" | null => {
     let paint = false;
-    for (let cur = up(el); cur && cur !== body && cur !== html; cur = up(cur)) {
+    for (let cur = kikori.flatParent(el); cur && cur !== body && cur !== html; cur = kikori.flatParent(cur)) {
       // ページのスクロール元である殻は、中のはみ出しをページから切り離さない。
       if (cur === pageShell) continue;
       // display: contents の要素は箱を持たないので、overflow の指定があっても、はみ出しを切りもスクロールさせもしない (CSS Display)。
       if (getComputedStyle(cur).display === "contents") continue;
       if (overflowOf(cur) !== "visible") return "overflow";
-      if (paintContained(cur)) paint = true;
+      if (kikori.paintContains(getComputedStyle(cur))) paint = true;
     }
     return paint ? "paint" : null;
   };
@@ -748,49 +730,9 @@ function collectOverflow(): OverflowReport {
     }
     return left === Infinity ? null : new DOMRect(left, top, right - left, bottom - top);
   };
-  /**
-   * 要素の文字が、切り取られて見えないか。スクリーンリーダー向けに隠した文字 (a11yproject の visually-hidden など) は、
-   * 1px の箱の外へ続いても見えないので、はみ出した文字として示さない。次のどれかにあたれば、切り取ったとみなす。
-   * - 要素か祖先の clip (絶対配置の要素に効く) が、1px 以下の範囲しか残さない
-   * - 要素か祖先の clip-path: inset() が、1px 以下の範囲しか残さない
-   * - 要素か祖先が overflow: hidden か clip で、その箱が 1px 以下
-   * 1px の箱でも、何も切り取らなければ、文字は見えるので除かない。
-   */
-  const textClippedAway = (el: Element): boolean => {
-    const length = (value: string, base: number): number | null => {
-      const number = parseFloat(value);
-      if (Number.isNaN(number)) return null;
-      return value.trim().endsWith("%") ? (number / 100) * base : number;
-    };
-    const clipping = (value: string): boolean => value === "hidden" || value === "clip";
-    for (let cur: Element | null = el; cur && cur !== html; cur = up(cur)) {
-      const style = getComputedStyle(cur);
-      // display: contents の要素は箱を持たない。overflow、clip、clip-path は効かないので、切り取りに数えない。
-      if (style.display === "contents") continue;
-      const box = cur.getBoundingClientRect();
-      if (style.display !== "inline" && ((clipping(style.overflowX) && box.width <= 1) || (clipping(style.overflowY) && box.height <= 1))) return true;
-      // clip: rect(上, 右, 下, 左)。右と下は左上からの位置で、auto は箱の端を表す。
-      const rect = /^rect\((.*)\)$/.exec(style.clip);
-      if (rect && (style.position === "absolute" || style.position === "fixed")) {
-        const [top, right, bottom, left] = rect[1]!.split(/\s*,\s*|\s+/).map((part) => (part === "auto" ? null : parseFloat(part)));
-        if ((right ?? box.width) - (left ?? 0) <= 1 || (bottom ?? box.height) - (top ?? 0) <= 1) return true;
-      }
-      // clip-path: inset(上 右 下 左 round ...)。値の数が少ないときは、margin と同じ規則で補う。
-      const inset = /^inset\(([^)]*)\)$/.exec(style.clipPath);
-      if (inset) {
-        const [top = "0", right = top, bottom = top, left = right] = inset[1]!.split(/\s+round\s+/)[0]!.trim().split(/\s+/);
-        const t = length(top, box.height);
-        const r = length(right, box.width);
-        const b = length(bottom, box.height);
-        const l = length(left, box.width);
-        if (t !== null && r !== null && b !== null && l !== null && (box.width - l - r <= 1 || box.height - t - b <= 1)) return true;
-      }
-    }
-    return false;
-  };
   /** 画面に固定した箱の中にあるか。固定した箱は、ページのスクロールの幅を広げない (CSS Overflow の scrollable overflow に入らない)。 */
   const insideFixed = (el: Element): boolean => {
-    for (let cur: Element | null = el; cur && cur !== html; cur = up(cur)) {
+    for (let cur: Element | null = el; cur && cur !== html; cur = kikori.flatParent(cur)) {
       // ページのスクロール元である殻の中身は、殻とともにスクロールする。殻やその外側が position: fixed でも、中のはみ出しをページのスクロールから外さない。
       if (cur === pageShell) break;
       // display: contents の要素は箱を持たないので、position: fixed の指定があっても、固定した箱にならない。
@@ -823,13 +765,13 @@ function collectOverflow(): OverflowReport {
       });
     }
     const box = el.getBoundingClientRect();
-    const text = overflowOfRect(box) || textClippedAway(el) ? null : ownTextRect(el);
+    const text = overflowOfRect(box) || kikori.cutAway(el) ? null : ownTextRect(el);
     const rect = text && overflowOfRect(text) ? text : box;
     if (!overflowOfRect(rect)) continue;
     const contained = containedByAncestor(el);
     if (contained === "overflow") continue;
     candidates.set(el, rect);
-    if (contained === "paint" || (rect === text && paintContained(el))) paintClipped.add(el);
+    if (contained === "paint" || (rect === text && kikori.paintContains(getComputedStyle(el)))) paintClipped.add(el);
     }
   }
 

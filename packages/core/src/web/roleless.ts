@@ -258,7 +258,7 @@ function rolelessIn({ selectors, clicks, roots }: { selectors: string[]; clicks:
       if (!(el instanceof HTMLElement || el instanceof SVGElement) || el.tabIndex < 0) return false;
       if (!NO_ROLE.has((el.getAttribute("role") ?? "").trim().toLowerCase())) return false;
       if (el.matches(NATIVE) || el.querySelector(NATIVE) !== null || passesFocus(el) || scrolls(el)) return false;
-      if (!kikori.isVisible(el) || el.closest("[inert], [aria-hidden='true']") !== null) return false;
+      if (!kikori.isVisible(el) || kikori.isUnexposed(el)) return false;
       if (scopes && !scopes.some((scope) => scope.contains(el))) return false;
       return candidates.has(el) || handlerAbove(el) !== null;
     });
