@@ -1,3 +1,4 @@
+import { documentUrl, screenUrl } from "./pageUrls.js";
 import { createHash } from "node:crypto";
 import type { EvidenceRef } from "../summary.js";
 
@@ -48,15 +49,8 @@ export function assignEvidenceIds(criterion: string, evidence: Record<string, un
 const MAX_REMEMBERED = 50;
 const remembered = new Map<string, Map<string, EvidenceRef>>();
 
-const keyOf = (url: string): string => {
-  try {
-    const parsed = new URL(url);
-    parsed.hash = "";
-    return parsed.href;
-  } catch {
-    return url;
-  }
-};
+/** SPA の画面 (#/a と #/b) は中身が違うので、別の URL として覚える。 */
+const keyOf = (url: string): string => screenUrl(url) ?? documentUrl(url);
 
 /** 集めた材料の ID を、URL と達成基準ごとに覚える。同じ達成基準を集め直したら、古い ID は捨てる。 */
 export function rememberEvidence(url: string, criterion: string, refs: EvidenceRef[]): void {

@@ -1,3 +1,4 @@
+import { sameDocument } from "./pageUrls.js";
 import type { Page } from "playwright";
 import { criterion } from "../criteria.js";
 import { tr } from "../i18n.js";
@@ -101,7 +102,7 @@ export async function probeTimeLimits(options: Omit<PageOptions, "viewport" | "b
       await holdNavigations(page, {
         blockWrites: true,
         onAttempt: (attempt) => {
-          const declared = refreshes.find((each) => sameUrl(each.url, attempt.url));
+          const declared = refreshes.find((each) => sameDocument(each.url, attempt.url));
           add({ kind: "navigation", detail: attempt.url }, declared && declared.seconds <= reaching ? declared.seconds : reaching);
         },
       });
@@ -124,19 +125,6 @@ export async function probeTimeLimits(options: Omit<PageOptions, "viewport" | "b
       return { events, advancedSeconds: now, ...(dropped > 0 ? { dropped } : {}), ...(scanCut ? { scanCut } : {}) };
     },
   );
-}
-
-/** フラグメントを除いて、2 つの URL が同じかを比べる。 */
-function sameUrl(a: string, b: string): boolean {
-  try {
-    const left = new URL(a);
-    const right = new URL(b);
-    left.hash = "";
-    right.hash = "";
-    return left.href === right.href;
-  } catch {
-    return a === b;
-  }
 }
 
 /** ブラウザ側で実行する。meta refresh の秒数と行き先を読む。行き先がなければ、いまの文書を読み込み直す (HTML の shared declarative refresh steps)。 */

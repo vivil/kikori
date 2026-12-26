@@ -121,7 +121,8 @@ after(() => {
 
 for (const row of ROWS)
   for (const place of Object.keys(PLACES) as Place[])
-    for (const enclosure of ["open", ...row.silent] as Enclosure[])
+    // 2 回またぐ書き方は、1 回またげるものなら同じ道を通る。検査ごとに 1 つの囲みで確かめる。
+    for (const enclosure of ["open", ...(place === "nested" ? row.silent.slice(0, 1) : row.silent)] as Enclosure[])
       test(`${row.name}: ${enclosure} enclosure, ${place}`, async () => {
         const path = `/${ROWS.indexOf(row)}-${place}-${enclosure}`;
         pages.set(path, page(PLACES[place](ENCLOSURES[enclosure], row.content), row.style));

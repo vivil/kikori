@@ -1,3 +1,4 @@
+import { documentUrl } from "./pageUrls.js";
 import type { NameSource, ReadOptions } from "./readers.js";
 import { publishUrls } from "./redact.js";
 import type { CDPSession, Page } from "playwright";
@@ -719,7 +720,7 @@ export async function collectEvidence(options: EvidenceOptions): Promise<Evidenc
     // ログイン状態を読み込んでいるときは、リンク先を取りにいかない。
     let titleComparison: Record<string, unknown> = {};
     if (wanted.includes("2.4.2") && !getWebSettings().storageState) {
-      const here = page.url().split("#")[0]!;
+      const here = documentUrl(page.url());
       const others = await readTitles(sameSiteLinks(raw.links, here), new URL(here).origin);
       if (others.length > 0) {
         const shared = sharedTitles([{ url: here, title: squeeze(raw.title) }, ...others]).find((group) => group.urls.includes(here));
@@ -1255,7 +1256,7 @@ async function readTitles(urls: string[], origin: string): Promise<{ url: string
   for (const url of urls) {
     const found = await withPage({ url, viewport: { width: 1280, height: 720 } }, async (page) => {
       if (new URL(page.url()).origin !== origin) return null;
-      return { url: page.url().split("#")[0]!, title: squeeze(await page.title()) };
+      return { url: documentUrl(page.url()), title: squeeze(await page.title()) };
     }).catch(() => null);
     // withPage が付ける注記 (notes) は、タイトルの比較には要らない。
     if (found) result.push({ url: found.url, title: found.title });
@@ -1443,7 +1444,7 @@ function collectRaw(language: "ja" | "en") {
       };
     });
 
-  const backgroundElements = visible<HTMLElement>("body *", 3000).filter((el) => /url\(/.test(getComputedStyle(el).backgroundImage));
+  const backgroundElements = kikori.queryAll<HTMLElement>("*", document.body ?? document.documentElement).filter((el) => /url\(/.test(getComputedStyle(el).backgroundImage) && kikori.isVisible(el));
   const backgroundImages = backgroundElements.slice(0, LIST_CAP).map((el) => ({ selector: kikori.selector(el), text: clean(kikori.shownWords(el), 40) }));
 
   // 長い文は、頭と末尾を残して縮める。ブロックの切れ目で、文がどこで終わり、次がどこから始まるかを読めるようにする。
@@ -1733,7 +1734,7 @@ function collectRaw(language: "ja" | "en") {
     // href がない、または href が javascript: のリンクは、スクリプトで移動する。行き先は、あとで処理の文字から読む。
     const scripted = rawHref === null || /^\s*javascript:/i.test(rawHref);
     try {
-      if (rawHref && !scripted) url = new URL(rawHref, document.baseURI).href.split("#")[0]!;
+      if (rawHref && !scripted) url = window.__kikoriUrls.documentUrl(new URL(rawHref, document.baseURI).href);
     } catch {
       url = null;
     }

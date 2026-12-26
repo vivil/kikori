@@ -7,7 +7,7 @@ import { holdNavigations, withPage } from "../page.js";
 import { probePseudoHeadings } from "../pseudoHeadings.js";
 import { hasPurposeTargets, probePurpose } from "../purpose.js";
 import { isExperimental } from "../settings.js";
-import { unexamined } from "../unexamined.js";
+import { partly, unexamined } from "../unexamined.js";
 import { watchStreams } from "../streams.js";
 import { probeSensory, sensoryCutNote, sensoryFindings } from "../sensory.js";
 import { probeWriting, writingCriteria } from "../writing.js";
@@ -706,14 +706,10 @@ export async function checkPresentation(options: PresentationOptions): Promise<C
     // 有効にしていない実験的な検査だけが調べる範囲のうち、このページにあるもの。達成基準の一覧で、補足になる。
     const gaps = [
       // 1.4.8 の 5 つの条件のうち、機械で見ているのは、両端揃え、行の高さ、行の長さだけ。残りは補足に残す。
-      {
-        id: "1.4.8",
-        feature: "presentation",
-        what: tr(
+      ...partly("presentation", ["1.4.8"], tr(
           "1.4.8 のうち、両端揃え、行の高さ、行の長さだけを調べました。前景と背景の色を利用者が選べるか、段落の間隔が行の間隔の 1.5 倍以上にできるか、200% に拡大したときに横へスクロールせずに読めるかは、調べていません。",
           "For 1.4.8, only justified text, line height and line length were looked at. Whether users can select the foreground and background colors, whether paragraph spacing can be at least 1.5 times the line spacing, and whether text resized to 200% can be read without scrolling horizontally were not looked at.",
-        ),
-      },
+        )),
       // media は、収録済みの動画と音声では字幕などを調べ、生配信かどうかも確かめる。1.2.4 と 1.2.9 は、生配信だけが対象になる。
       ...(report.hasMediaElements
         ? [
@@ -723,33 +719,17 @@ export async function checkPresentation(options: PresentationOptions): Promise<C
         : []),
       // media を有効にしていても、この呼び出しで media に false が渡されたときは、調べていない。そのことを補足に残す。
       ...(report.hasMediaElements && isExperimental("media") && !looksAtMedia
-        ? ["1.2.1", "1.2.2", "1.2.3", "1.2.4", "1.2.5", "1.2.8", "1.2.9"].map((id) => ({
-            id,
-            feature: "media",
-            what: tr("media に false が指定されたため、動画と音声は調べていません。", "media was set to false, so video and audio were not looked at."),
-          }))
+        ? partly("media", ["1.2.1", "1.2.2", "1.2.3", "1.2.4", "1.2.5", "1.2.8", "1.2.9"], tr("media に false が指定されたため、動画と音声は調べていません。", "media was set to false, so video and audio were not looked at."))
         : []),
       // 1.4.2 は、この文書の video と audio で調べる。iframe の中の自動再生は、どの検査も見ていないので、補足に残す。
       ...(report.hasTopLevelMedia && report.hasFrame
-        ? [
-            {
-              id: "1.4.2",
-              feature: "presentation",
-              what: tr("iframe の中で自動で再生される音は、調べていません。", "Sound that plays automatically inside iframes was not looked at."),
-            },
-          ]
+        ? partly("presentation", ["1.4.2"], tr("iframe の中で自動で再生される音は、調べていません。", "Sound that plays automatically inside iframes was not looked at."))
         : []),
       ...(report.hiddenPurposeFields > 0
-        ? [
-            {
-              id: "1.3.5",
-              feature: "presentation",
-              what: tr(
+        ? partly("presentation", ["1.3.5"], tr(
                 `利用者自身の情報を入力する欄に見えて autocomplete 属性のない欄が、ほかに ${report.hiddenPurposeFields} 個あります。読み込んだときに見えていなかったので、指摘にはしていません。閉じたダイアログや、あとの段階で現れる欄なら、表示した状態で確かめてください。`,
                 `${report.hiddenPurposeFields} more fields look like fields for the user's own information and have no autocomplete attribute. They were not visible at load, so they are not reported. If they appear later, in a dialog or a further step, check them once they are shown.`,
-              ),
-            },
-          ]
+              ))
         : []),
       ...(report.hasSubmittableForms
         ? unexamined("form-errors", ["3.3.1", "3.3.3", "3.3.4", "3.3.6", "4.1.3"], "フォームを送信したときのエラーの示し方は、調べていません。", "How errors are shown when a form is submitted was not looked at.")
@@ -961,6 +941,11 @@ type LooseText = "text" | "unread" | false;
 /** ブラウザ側で実行する。外側の変数は参照できない。 */
 function collectStatic(minTarget: number): StaticReport {
   const kikori = window.__kikori;
+  const { union, crowds, circleReaches, centerOf, countLines, overlapX, overlapY, cuesField } = window.__kikoriGeometry;
+  const rectOf = (parts: DOMRect[]): DOMRect => {
+    const { left, top, width, height } = union(parts)!;
+    return new DOMRect(left, top, width, height);
+  };
   const INTERACTIVE =
     'a[href], button, input:not([type="hidden"]), select, textarea, summary, [role="button"], [role="link"], [role="checkbox"], [role="radio"], [role="switch"], [role="tab"], [role="menuitem"], [tabindex]:not([tabindex="-1"])';
 
@@ -1127,13 +1112,7 @@ function collectStatic(minTarget: number): StaticReport {
     if (!(el instanceof HTMLAnchorElement) && !(el instanceof SVGAElement)) return null;
     const raw = (el.getAttribute("href") ?? "").trim();
     if (raw === "" || raw === "#" || /^javascript:/i.test(raw)) return null;
-    if (el instanceof HTMLAnchorElement) return el.href;
-    // SVG の a の href は SVGAnimatedString なので、文書の基準 URL で解決する。
-    try {
-      return new URL(el.href.baseVal, document.baseURI).href;
-    } catch {
-      return null;
-    }
+    return kikori.hrefOf(el);
   };
 
   /**
@@ -1283,9 +1262,7 @@ function collectStatic(minTarget: number): StaticReport {
     const parts = atomicBoxes(el);
     if (parts.length === 0) return own;
     if (own.width > 0 || own.height > 0) parts.push(own);
-    const left = Math.min(...parts.map((part) => part.left));
-    const top = Math.min(...parts.map((part) => part.top));
-    return new DOMRect(left, top, Math.max(...parts.map((part) => part.right)) - left, Math.max(...parts.map((part) => part.bottom)) - top);
+    return rectOf(parts);
   };
 
   /**
@@ -1424,9 +1401,7 @@ function collectStatic(minTarget: number): StaticReport {
     if (label) {
       const parts = [occupied(el), occupied(label)].filter((part): part is DOMRect => part !== null);
       if (parts.length === 0) continue;
-      const left = Math.min(...parts.map((part) => part.left));
-      const top = Math.min(...parts.map((part) => part.top));
-      rect = new DOMRect(left, top, Math.max(...parts.map((part) => part.right)) - left, Math.max(...parts.map((part) => part.bottom)) - top);
+      rect = rectOf(parts);
       whole = rect;
     } else if (!kikori.isVisible(el) || kikori.hiddenByClip(el)) {
       continue;
@@ -1455,13 +1430,6 @@ function collectStatic(minTarget: number): StaticReport {
   // 小ささの判定は、aria-disabled のものも含める。間隔の相手は有効なターゲット (placed) のままだが、
   // 無効な部品自身が有効な隣と近ければ、不適合にはせず要確認にする (doubt: "inactive")。
   const undersized = targets.filter(({ inline, size }) => !inline && (size.width < MIN || size.height < MIN));
-  const center = (rect: DOMRect): { x: number; y: number } => ({ x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 });
-  /** 円の中心から矩形までの距離が、円の半径より短いか */
-  const reaches = (c: { x: number; y: number }, rect: DOMRect): boolean => {
-    const dx = Math.max(rect.left - c.x, 0, c.x - rect.right);
-    const dy = Math.max(rect.top - c.y, 0, c.y - rect.bottom);
-    return Math.hypot(dx, dy) < MIN / 2;
-  };
   /** 円が重なってはいけない範囲。折り返した inline のリンクは、全体を囲む箱が最後の行の空きまで含むので、行ごとの矩形にする。 */
   const areas = new Map<Element, DOMRect[]>();
   const areasOf = (el: Element, rect: DOMRect): DOMRect[] => {
@@ -1483,17 +1451,9 @@ function collectStatic(minTarget: number): StaticReport {
   /** 文章の中のリンクとだけ間隔が足りないターゲットと、そのリンク */
   const inlineNeighbours = new Map<Element, Element>();
   const crowded = undersized.filter((target) => {
-    const c = center(target.size);
-    const byTarget = placed.some((other) => {
-      if (!apart(other.el, target.el)) return false;
-      if (other.rect.width < MIN || other.rect.height < MIN) {
-        const o = center(other.rect);
-        return Math.hypot(c.x - o.x, c.y - o.y) < MIN;
-      }
-      return reaches(c, other.rect) && areasOf(other.el, other.rect).some((area) => reaches(c, area));
-    });
+    const byTarget = placed.some((other) => apart(other.el, target.el) && crowds(target.size, other.rect, areasOf(other.el, other.rect), MIN));
     if (byTarget) return true;
-    const inline = inlineFragments.find((other) => apart(other.el, target.el) && other.rects.some((rect) => reaches(c, rect)));
+    const inline = inlineFragments.find((other) => apart(other.el, target.el) && circleReaches(centerOf(target.size), other.rects, MIN));
     if (!inline) return false;
     inlineNeighbours.set(target.el, inline.el);
     return true;
@@ -1623,14 +1583,7 @@ function collectStatic(minTarget: number): StaticReport {
         if (rect.width > 0 && rect.height > 0) positions.push(vertical ? rect.left + rect.width / 2 : rect.top + rect.height / 2);
       }
     }
-    positions.sort((a, b) => a - b);
-    let lines = 0;
-    let last = -Infinity;
-    for (const position of positions) {
-      if (position - last > lineHeight / 2) lines++;
-      last = position;
-    }
-    return lines;
+    return countLines(positions, lineHeight);
   };
 
   const textBlocks: TextBlock[] = [];
@@ -1837,7 +1790,6 @@ function collectStatic(minTarget: number): StaticReport {
       return false;
     };
     const shownText = (el: Element | null): boolean => el instanceof HTMLElement && kikori.isVisible(el) && !tuckedAway(el) && kikori.shownWords(el).trim() !== "";
-    const overlap = (a1: number, a2: number, b1: number, b2: number): number => Math.min(a2, b2) - Math.max(a1, b1);
     const fieldBoxes = inputFields.filter((el) => kikori.isVisible(el)).map((el) => ({ el, rect: el.getBoundingClientRect() }));
     const holdsField = (el: Element): boolean => fieldBoxes.some((other) => kikori.flatContains(el, other.el));
 
@@ -1851,7 +1803,7 @@ function collectStatic(minTarget: number): StaticReport {
         grew = false;
         for (const other of fieldBoxes) {
           const o = other.rect;
-          if (members.has(other.el) || overlap(o.top, o.bottom, box.top, box.bottom) <= Math.min(o.height, box.height) / 2) continue;
+          if (members.has(other.el) || overlapY(o, box) <= Math.min(o.height, box.height) / 2) continue;
           const before = o.right <= left + 2 && left - o.right <= RUN_GAP_PX;
           const after = o.left >= right - 2 && o.left - right <= RUN_GAP_PX;
           if (!before && !after) continue;
@@ -1912,7 +1864,7 @@ function collectStatic(minTarget: number): StaticReport {
         for (const head of table ? kikori.flatQuery(table, "th, [role='columnheader']") : []) {
           if (kikori.flatClosest(head, TABLE) !== table || kikori.flatClosest(head, ROW) === row || /^row/.test(head.getAttribute("scope") ?? "") || holdsField(head)) continue;
           const h = head.getBoundingClientRect();
-          if (h.bottom <= box.top + 2 && overlap(h.left, h.right, column.left, column.right) > 0 && shownText(head)) return true;
+          if (h.bottom <= box.top + 2 && overlapX(h, column) > 0 && shownText(head)) return true;
         }
       }
       const dd = kikori.flatClosest(field, "dd");
@@ -1925,7 +1877,7 @@ function collectStatic(minTarget: number): StaticReport {
       if (group) {
         const names = [group.matches("fieldset") ? group.querySelector(":scope > legend") : null, ...kikori.referencedBy(group, "aria-labelledby")];
         const inside = fieldBoxes.filter((other) => kikori.flatContains(group, other.el));
-        if (names.some(shownText) && inside.every(({ rect: o }) => overlap(o.top, o.bottom, box.top, box.bottom) > 0)) return true;
+        if (names.some(shownText) && inside.every(({ rect: o }) => overlapY(o, box) > 0)) return true;
       }
       return false;
     };
@@ -1941,28 +1893,7 @@ function collectStatic(minTarget: number): StaticReport {
         if (kikori.flatContains(field, item.el)) return false;
         // 見出しは、フォームの欄がひとつだけのときに数える。
         if (item.heading && !alone) return false;
-        const r = item.rect;
-        const sameRow = overlap(r.top, r.bottom, box.top, box.bottom) > 0;
-        // アイコンは、同じ行で、欄に重なるか、すぐ隣にあるものだけを数える。
-        if (item.kind === "icon") return sameRow && r.left < box.right + ICON_PX && r.right > box.left - ICON_PX;
-        const sameColumn = overlap(r.left, r.right, box.left, box.right) > 0;
-        const horizontal = sameRow && (r.right <= box.left + 2 || r.left >= box.right - 2);
-        const vertical = !horizontal && sameColumn && (r.bottom <= box.top + 2 || r.top >= box.bottom - 2);
-        if (!horizontal && !vertical) return false;
-        // ボタンは、同じ行で隣にあるものだけを数える。フォームの下の送信ボタンは、どの欄のことかを示さない。
-        if (item.kind === "button" && !horizontal) return false;
-        // 横の距離は、隣り合う欄のまとまりの端から測る。
-        const gap = horizontal ? Math.max(r.left - runRight, runLeft - r.right, 0) : Math.max(r.top - box.bottom, box.top - r.bottom);
-        if (gap > NEAR_PX) return false;
-        // 文章と欄を合わせた範囲。この中に、まとまりの外の欄があれば、文章はその欄のものとみなす。
-        const left = Math.min(r.left, box.left);
-        const top = Math.min(r.top, box.top);
-        const right = Math.max(r.right, box.right);
-        const bottom = Math.max(r.bottom, box.bottom);
-        return !others.some(({ rect: o }) => {
-          if (horizontal) return o.left >= Math.min(r.right, box.right) - 2 && o.right <= Math.max(r.left, box.left) + 2 && overlap(o.top, o.bottom, top, bottom) > 0;
-          return o.top >= Math.min(r.bottom, box.bottom) - 2 && o.bottom <= Math.max(r.top, box.top) + 2 && overlap(o.left, o.right, left, right) > 0;
-        });
+        return cuesField(item.rect, item.kind, box, { left: runLeft, right: runRight }, others.map(({ rect }) => rect), { nearPx: NEAR_PX, iconPx: ICON_PX });
       });
       if (cued) continue;
       const placeholder = (input.placeholder || field.getAttribute("aria-placeholder") || "").replace(/\s+/g, " ").trim().slice(0, 80);

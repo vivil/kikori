@@ -37,6 +37,7 @@ const CLIPPED: Case[] = [
   ["1px box that hides its text", 'style="position:absolute;overflow:hidden;width:1px;height:1px"', text, false],
   ["own 1px box that hides its text", "", '<span id="t" style="position:absolute;overflow:hidden;width:1px;height:1px">Some words</span>', false],
   ["zero-height box that shows its text, inside a narrow one", 'style="overflow:hidden;width:40px;height:20px;white-space:nowrap"', `<div style="height:0">${text}</div>`, true],
+  ["1px box that hides its text, inside a narrow one", 'style="position:relative;overflow:hidden;width:40px;height:20px;white-space:nowrap"', `<div style="position:absolute;overflow:hidden;width:1px;height:1px">${text}</div>`, false],
   ["positioned out of a static box", 'style="overflow:hidden;width:40px;height:20px"', '<span id="t" style="position:absolute;white-space:nowrap">Some words</span>', false],
   ["positioned inside a containing block", 'style="position:relative;overflow:hidden;width:40px;height:20px"', '<span id="t" style="position:absolute;white-space:nowrap">Some words</span>', true],
 ];

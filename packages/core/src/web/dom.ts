@@ -43,6 +43,10 @@ export interface KikoriDom {
    * iframe の中の要素は別の realm のもので、instanceof は常に false になる。iframe の中も扱うときは、flatParent ではなくこれを使う。
    */
   pageParent(node: Node): Node | null;
+  /** リンクの行き先の URL。リンクでないか、URL として読めなければ null。SVG の a の href は文字列ではないので、文書の基準 URL で解決する。 */
+  hrefOf(el: Element): string | null;
+  /** 画面の点でいちばん手前にある要素。開いた shadow root の中までたどる。document.elementFromPoint は、いちばん外側のホストを返す。 */
+  hitAt(x: number, y: number): Element | null;
 }
 
 export function installDom(): void {
@@ -177,6 +181,20 @@ export function installDom(): void {
     }
   };
 
+  const hrefOf = (el: Element): string | null => {
+    if (el instanceof HTMLAnchorElement || el instanceof HTMLAreaElement) return el.href;
+    return el instanceof SVGAElement ? (URL.parse(el.href.baseVal, document.baseURI)?.href ?? null) : null;
+  };
+  const hitAt = (x: number, y: number): Element | null => {
+    let hit = document.elementFromPoint(x, y);
+    while (hit?.shadowRoot) {
+      const inner = hit.shadowRoot.elementFromPoint(x, y);
+      // 中に何もない点では、外側の要素が返ることがある。外へ戻ると、同じところを回り続ける。
+      if (!inner || inner === hit || !(hit.shadowRoot.contains(inner) || hit.contains(inner))) break;
+      hit = inner;
+    }
+    return hit;
+  };
   const pageParent = (node: Node): Node | null => {
     if (node.nodeType === Node.ELEMENT_NODE) {
       const el = node as Element;
@@ -207,6 +225,8 @@ export function installDom(): void {
     flatClosest,
     flatContains,
     pageParent,
+    hrefOf,
+    hitAt,
   };
   window.__kikori = dom as unknown as typeof window.__kikori;
 }

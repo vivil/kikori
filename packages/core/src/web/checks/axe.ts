@@ -8,7 +8,7 @@ import { failure } from "../../findings.js";
 import { summarize, type CheckResult, type Finding } from "../../types.js";
 import { isExperimental } from "../settings.js";
 import { publishUrls } from "../redact.js";
-import { unexamined } from "../unexamined.js";
+import { partly, unexamined } from "../unexamined.js";
 
 /**
  * axe のルールが対象外だったときに、達成基準も対象外と言えるもの。ルールの対象の範囲が、達成基準の対象の範囲と同じ場合に限る。
@@ -333,14 +333,10 @@ export async function checkAxe(options: AxeOptions): Promise<CheckResult> {
       ...(facts.openers > 0 ? unexamined("states", ["2.4.3", "4.1.2"], "押すと現れる内容は、調べていません。", "Content that appears when a control is pressed was not looked at.") : []),
       // 独自の command を持つボタンは、states も押さない。states を有効にしているかによらず伝える。
       ...(facts.ownCommands > 0
-        ? ["2.4.3", "4.1.2"].map((id) => ({
-            id,
-            feature: "axe",
-            what: tr(
+        ? partly("axe", ["2.4.3", "4.1.2"], tr(
               `独自の command を持つボタンが ${facts.ownCommands} 個あります。何をするかはページのスクリプトで決まるので、押していません。何かが開くなら、その内容は調べていません。`,
               `${facts.ownCommands} button(s) run a command of the page's own. What it does depends on the page's script, so they were not pressed. If something opens, its content was not looked at.`,
-            ),
-          }))
+            ))
         : []),
       ...(facts.framesSharingName > 0
         ? unexamined("extra-reviews", ["4.1.2"], "同じ名前を持つ iframe の中身の違いは、調べていません。", "Whether iframes that share a name differ in content was not looked at.")

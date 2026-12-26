@@ -1,7 +1,8 @@
+import { Scope } from "./scope.js";
 import type { Page } from "playwright";
 import { criterion } from "../criteria.js";
 import { tr } from "../i18n.js";
-import type { Finding } from "../types.js";
+import type { Finding, Unexamined } from "../types.js";
 import { DEFAULT_DEADLINE_MS, deadlineLength, freezeNetwork, holdNavigations, lengthOf, outOfTime, withDeadline, withPage, type PageOptions } from "./page.js";
 
 /**
@@ -295,6 +296,7 @@ async function attemptOn(page: Page, plan: FormPlan, attempt: Attempt): Promise<
 export interface FormsVerdict {
   findings: Finding[];
   checked: string[];
+  unexamined?: Unexamined[];
   needsJudgment: string[];
   notes: string[];
 }
@@ -465,12 +467,24 @@ export function judgeForms(report: FormsReport): FormsVerdict {
     // エラーが出たら、文面が誤りと直し方を伝えているかを判断させる。
     if (sawError) for (const id of ["3.3.1", "3.3.3"]) needs.add(id);
   }
-  // 時間を使い切って試さなかった送信があるときは、調べた範囲に問題がなかったとは言えない。調べた達成基準として挙げない。
-  // 終えられなかった試行があれば、そのときのエラーの示し方 (3.3.1) と、読み上げられるか (4.1.3) は確かめていない。
-  // 欄が多くて、先頭の欄にだけ値を入れたフォームも、残りの欄のエラーの示し方は確かめていない。
-  const fieldsCut = report.forms.some((form) => form.fieldsTotal !== undefined);
-  if (failed.length > 0 || unpressed.length > 0 || fieldsCut) for (const id of ["3.3.1", "4.1.3"]) checked.delete(id);
-  return { findings, checked: report.outOfTime ? [] : [...checked].sort(), needsJudgment: [...needs].sort(), notes };
+  const scope = new Scope("form_errors");
+  scope.checked(...[...checked].sort());
+  // エラーの示し方 (3.3.1) と、読み上げられるか (4.1.3) は、試さなかった送信や、値を入れなかった欄の分を確かめていない。
+  const tried = report.forms.length;
+  const total = tried + report.skipped;
+  if (report.skipped > 0) {
+    scope.missed(
+      ["3.3.1", "4.1.3"],
+      tr(`送信を試したフォームは ${total} 件のうち ${tried} 件です。残りのフォームで誤りがどう示されるかは、確かめていません。`, `Submitting was tried on ${tried} of ${total} forms. How errors are shown in the others was not checked.`),
+    );
+  }
+  if (report.forms.some((form) => form.fieldsTotal !== undefined)) {
+    scope.missed(["3.3.1", "4.1.3"], tr(`欄の多いフォームで値を入れたのは、先頭の ${MAX_FIELDS} 個の欄だけです。`, `In forms with many fields, only the first ${MAX_FIELDS} fields were filled.`));
+  }
+  if (failed.length > 0 || unpressed.length > 0 || report.outOfTime) {
+    scope.missed(["3.3.1", "4.1.3"], tr("終えられなかった送信の試行があります。そのときのエラーの示し方は、確かめていません。", "Some submission attempts did not finish. How errors are shown in those cases was not checked."));
+  }
+  return { findings, ...scope.result(), needsJudgment: [...needs].sort(), notes };
 }
 
 /** ブラウザ側で実行する。試すフォームと、その欄を決める。 */

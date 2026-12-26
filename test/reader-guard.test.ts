@@ -38,6 +38,29 @@ const FORBIDDEN_BOXES: [string, RegExp][] = [
   ["color alpha", /\^rgba\\\(/g],
 ];
 
+const FORBIDDEN_URLS: [string, RegExp][] = [
+  ["dropping a fragment by hand", /split\("#"\)\[0\]|\.hash = ""|replace\(\/#/g],
+];
+const FORBIDDEN_WAITS: [string, RegExp][] = [
+  // 動いているものだけを選ぶ条件は、終わりのあるなしやスクロール連動の扱いを、検査ごとに変えないために 1 か所に置く。
+  ["choosing running animations by hand", /getAnimations\(\)\s*\.(?:filter|some)/g],
+  ["waiting for two frames by hand", /requestAnimationFrame\(\(\) => requestAnimationFrame/g],
+];
+const FORBIDDEN_GEOMETRY: [string, RegExp][] = [
+  ["perimeter area", /4 \* \w+ \+ 4 \* \w+/g],
+];
+
+const FORBIDDEN_SCOPES: [string, RegExp][] = [
+  // 見ていない所の記録と、確かめた達成基準の一覧は、一緒に決まるようにする。
+  ["recording an unexamined part by hand", /\bfeature: "[a-z_]+"/g],
+  ["dropping checked criteria by hand", /\bchecked: \w+(?:\.\w+)* \? \[\]/g],
+];
+
+const FORBIDDEN_COLORS: [string, RegExp][] = [
+  // 相対輝度の式。Node 側は pixels.ts の luminance、ページの中は boxes.ts の luminance を使う。
+  ["relative luminance", /\b0?\.2126\b/g],
+];
+
 /** 読む関数そのものを置くファイル */
 const READERS = new Set(["readers.ts", "helpers.ts", "dom.ts"]);
 
@@ -78,6 +101,11 @@ const GUARDS = [
   { name: "checks read text and names only through readers.ts", patterns: FORBIDDEN, owners: READERS, allowed: ALLOWED, use: "read text and names with window.__kikori (readers.ts)" },
   { name: "checks cross shadow roots and slots only through dom.ts", patterns: FORBIDDEN_WALKS, owners: new Set(["dom.ts"]), allowed: ALLOWED_WALKS, use: "walk the page with window.__kikori (dom.ts)" },
   { name: "checks decide what is hidden, cut or inert only through boxes.ts", patterns: FORBIDDEN_BOXES, owners: new Set(["boxes.ts"]), allowed: ALLOWED_BOXES, use: "ask window.__kikori (boxes.ts)" },
+  { name: "luminance is computed only in pixels.ts and boxes.ts", patterns: FORBIDDEN_COLORS, owners: new Set(["pixels.ts", "boxes.ts"]), allowed: [], use: "use luminance of pixels.ts or window.__kikori" },
+  { name: "URLs are compared only with pageUrls.ts", patterns: FORBIDDEN_URLS, owners: new Set(["pageUrls.ts"]), allowed: [], use: "use documentUrl, screenUrl or urlKey" },
+  { name: "what was not examined is recorded only with scope.ts", patterns: FORBIDDEN_SCOPES, owners: new Set(["scope.ts", "unexamined.ts"]), allowed: [], use: "use Scope.missed" },
+  { name: "waiting for a page to settle is written only in settle.ts", patterns: FORBIDDEN_WAITS, owners: new Set(["settle.ts"]), allowed: [], use: "use window.__kikoriSettle" },
+  { name: "focus areas are computed only in geometry.ts", patterns: FORBIDDEN_GEOMETRY, owners: new Set(["geometry.ts"]), allowed: [], use: "use window.__kikoriGeometry" },
 ];
 for (const { name, patterns, owners, allowed, use } of GUARDS)
   test(name, () => {

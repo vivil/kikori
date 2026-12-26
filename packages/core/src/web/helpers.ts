@@ -152,19 +152,13 @@ export function installHelpers(): void {
   };
 
   /** 要素が直接持つテキストノードだけを囲む矩形 */
+  const { union, overlapsBy } = window.__kikoriGeometry;
   const textRect = (el: Element): DOMRect | null => {
     const lines = textLines(el);
     if (lines.length === 0) return null;
-    const left = Math.min(...lines.map((r) => r.left));
-    const top = Math.min(...lines.map((r) => r.top));
-    const right = Math.max(...lines.map((r) => r.right));
-    const bottom = Math.max(...lines.map((r) => r.bottom));
-    return new DOMRect(left, top, right - left, bottom - top);
+    const { left, top, width, height } = union(lines)!;
+    return new DOMRect(left, top, width, height);
   };
-
-  /** 2 つの矩形が、縦にも横にも 2px を超えて重なるか */
-  const overlaps = (a: DOMRect, b: DOMRect): boolean =>
-    Math.min(a.right, b.right) - Math.max(a.left, b.left) > 2 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 2;
 
   /**
    * 要素が、行の中に並ぶ箱 (流れに沿った display: inline の要素) だけを通って入っている、いちばん近いブロックコンテナー。
@@ -240,7 +234,7 @@ export function installHelpers(): void {
         if (!a) continue;
         for (let j = i + 1; j < els.length; j++) {
           const b = rects[j];
-          if (!b || !overlaps(a, b)) continue;
+          if (!b || !overlapsBy(a, b, 2)) continue;
           const ea = els[i]!;
           const eb = els[j]!;
           if (flatContains(ea, eb) || flatContains(eb, ea)) continue;
@@ -250,7 +244,7 @@ export function installHelpers(): void {
           // 折り返した要素をまとめた矩形は、ほかの行の文字まで覆う。実際に重なるかは、行ごとの矩形で比べる。
           // 片方だけを切り取る箱があれば、その外へ出た部分は比べない。両方が入っている箱の中の重なりは、スクロールすれば見える。
           const linesB = drawn(j, eb, ea);
-          if (!drawn(i, ea, eb).some((la) => linesB.some((lb) => overlaps(la, lb)))) continue;
+          if (!drawn(i, ea, eb).some((la) => linesB.some((lb) => overlapsBy(la, lb, 2)))) continue;
           pairs.push(`${i}:${j}`);
         }
       }

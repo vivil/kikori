@@ -1,3 +1,4 @@
+import { patternOf, screenUrl, tidyUrl, urlKey } from "./pageUrls.js";
 import { tr } from "../i18n.js";
 import { publishUrls } from "./redact.js";
 import { assertAllowedUrl, CheckTimeoutError, ErrorPageError, DEFAULT_DEADLINE_MS, deadlineLength, lengthOf, outOfTime, withDeadline, withPage } from "./page.js";
@@ -55,8 +56,6 @@ const MAX_RULES = 500;
 export const MAX_ROBOTS_LINES = 5000;
 const EXAMPLES = 3;
 
-/** 広告や計測のためのクエリ。ページの内容を変えないので、同じページとみなす。 */
-const TRACKING = /^(utm_[a-z0-9_]+|gclid|fbclid|msclkid|yclid|mc_cid|mc_eid|_ga)$/i;
 const SKIP_EXTENSIONS = /\.(pdf|zip|png|jpe?g|gif|svg|webp|avif|ico|mp4|webm|mp3|wav|csv|xlsx?|docx?|pptx?|xml|json|txt|css|js)$/i;
 /**
  * 開くだけで状態が変わりそうな URL や、リンクの名前の語。
@@ -81,61 +80,10 @@ function cautionFor(path: string, name: string): boolean {
   return [path, decoded].some((each) => CAUTION.test(urlWords(each).toLowerCase())) || CAUTION.test(name.toLowerCase());
 }
 
-/** SPA の画面を指すフラグメントか。#/ や #! で始まるものは、画面の指定とみなす。 */
-const isRoute = (hash: string): boolean => hash.startsWith("#/") || hash.startsWith("#!");
-
-/** 開くときに使う形にそろえる。画面の指定でないフラグメントを落とす。URL として読めなければ null。 */
-export function cleanUrl(href: string): string | null {
-  try {
-    const url = new URL(href);
-    if (!isRoute(url.hash)) url.hash = "";
-    return url.href;
-  } catch {
-    return null;
-  }
-}
-
-/** 候補として見せる形にそろえる。開くときの形から、計測用のクエリも落とす。 */
-function tidyUrl(href: string): string | null {
-  const cleaned = cleanUrl(href);
-  if (!cleaned) return null;
-  const url = new URL(cleaned);
-  for (const name of [...new Set(url.searchParams.keys())]) if (TRACKING.test(name)) url.searchParams.delete(name);
-  return url.href;
-}
-
-/**
- * 同じページを同じ文字列にそろえた、見分けるための鍵。
- * 末尾のスラッシュ、計測用のクエリ、クエリの並び順、画面の指定でないフラグメントの違いを無視する。
- */
-export function urlKey(href: string): string {
-  const url = new URL(href);
-  if (!isRoute(url.hash)) url.hash = "";
-  if (url.pathname.length > 1 && url.pathname.endsWith("/")) url.pathname = url.pathname.slice(0, -1);
-  const kept = [...url.searchParams.entries()].filter(([name]) => !TRACKING.test(name));
-  kept.sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
-  url.search = "";
-  for (const [name, value] of kept) url.searchParams.append(name, value);
-  return url.href;
-}
-
 /** http から https に上がっただけで、ほかは同じ URL か。 */
 export function onlySchemeUpgraded(requestedKey: string, finalKey: string): boolean {
   if (!requestedKey.startsWith("http://") || !finalKey.startsWith("https://")) return false;
   return `https://${requestedKey.slice("http://".length)}` === finalKey;
-}
-
-/** パスの形。数字だけの部分、UUID、長い 16 進の並びを {id} に、クエリの値を {…} に置き換える。 */
-export function patternOf(href: string): string {
-  const url = new URL(href);
-  const ID = /^(\d+|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|[0-9a-f]{16,}|\d{4}-\d{2}-\d{2})$/i;
-  const path = url.pathname
-    .split("/")
-    .map((part) => (ID.test(part) ? "{id}" : part))
-    .join("/");
-  const names = [...new Set([...url.searchParams.keys()].filter((name) => !TRACKING.test(name)))].sort();
-  const query = names.length > 0 ? `?${names.map((name) => `${name}={…}`).join("&")}` : "";
-  return `${path}${query}${isRoute(url.hash) ? url.hash : ""}`;
 }
 
 /** 候補を、パスの形ごとにまとめる。 */
@@ -759,7 +707,7 @@ async function collectWithin(options: CollectOptions): Promise<Collected> {
   }
   // 候補は、利用者が次に検査する URL を選ぶためのもの。出口で値を残す。
   publishUrls([...found.values()]);
-  return { start: cleanUrl(start.href) ?? start.href, candidates: [...found.values()], truncated, crawled, ...(rejected.length > 0 ? { rejected } : {}), notes };
+  return { start: screenUrl(start.href) ?? start.href, candidates: [...found.values()], truncated, crawled, ...(rejected.length > 0 ? { rejected } : {}), notes };
 }
 
 /**

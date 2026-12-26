@@ -1,3 +1,5 @@
+import { pageSettled } from "./settle.js";
+import { sameDocument } from "./pageUrls.js";
 import type { Page, Request } from "playwright";
 import { snap } from "./record.js";
 import { criterion, type Level, type WcagVersion } from "../criteria.js";
@@ -209,19 +211,6 @@ async function probeWithin(options: StatesOptions): Promise<StatesReport> {
   };
 }
 
-const sameDocument = (before: string, after: string): boolean => {
-  const strip = (href: string): string => {
-    try {
-      const url = new URL(href);
-      url.hash = "";
-      return url.href;
-    } catch {
-      return href;
-    }
-  };
-  return strip(before) === strip(after);
-};
-
 async function openOne(page: Page, widget: Widget, options: { frozen: boolean; keyboard: boolean; level: Level; wcag: WcagVersion }): Promise<StateReport> {
   const base: StateReport = { ...widget, outcome: "could-not-press", stateChanged: null, revealed: [], requests: [], findings: [] };
   const startUrl = page.url();
@@ -319,10 +308,10 @@ async function openOne(page: Page, widget: Widget, options: { frozen: boolean; k
     .catch(() => false);
   if (!pressed) return base;
 
-  let settled = await settleAfterPress(page);
+  let settled = await pageSettled(page, STABLE_TIMEOUT_MS);
   const read = (): Promise<AfterState | null> => page.evaluate(readAfter, { selector: widget.selector, maxRevealed: MAX_REVEALED }).catch(() => null);
   // 押したときの処理が、タイマーや読み込みで内容を遅らせていれば、現れるまで待つ。
-  if (settled && !navigated && hold.attempts.length === movesBefore && (await awaitLateContent(page, read, () => requests.size > 0))) settled = await settleAfterPress(page);
+  if (settled && !navigated && hold.attempts.length === movesBefore && (await awaitLateContent(page, read, () => requests.size > 0))) settled = await pageSettled(page, STABLE_TIMEOUT_MS);
   // 待っても落ち着かなかったときは、残りのアニメーションを終わりまで進める。それでも動くものが残れば、色の指摘を要確認に下げる。
   const stillMoving = settled ? false : await finishAnimations(page);
   if (!settled) await page.waitForTimeout(120);
@@ -508,30 +497,6 @@ async function pressSwitches(page: Page, roots: string[]): Promise<{ reports: Sw
   return { reports, notPressed };
 }
 
-/**
- * 押したあと、アニメーションが終わり、ページの大きさと要素の数が落ち着くまで待つ。STABLE_TIMEOUT_MS で落ち着かなければ false を返す。
- */
-async function settleAfterPress(page: Page): Promise<boolean> {
-  const deadline = Date.now() + STABLE_TIMEOUT_MS;
-  let last = "";
-  while (Date.now() < deadline) {
-    await page.waitForTimeout(120);
-    const now = await page
-      .evaluate(() => {
-        const running = document.getAnimations().filter((animation) => {
-          const iterations = animation.effect?.getComputedTiming().iterations;
-          return animation.playState === "running" && iterations !== Infinity;
-        }).length;
-        const root = document.documentElement;
-        return `${running}|${root.scrollWidth}x${root.scrollHeight}|${document.querySelectorAll("*").length}`;
-      })
-      .catch(() => "moving");
-    if (now === last && now.startsWith("0|")) return true;
-    last = now;
-  }
-  return false;
-}
-
 /** 押したあと、遅れて現れる内容を待つ時間の上限 (ミリ秒) */
 const LATE_CONTENT_MS = 1000;
 
@@ -561,8 +526,7 @@ async function animatedAround(page: Page, roots: string[]): Promise<boolean> {
       const kikori = window.__kikori;
       const els = selectors.map((selector) => kikori.find(selector)).filter((el): el is Element => el !== null);
       const containsDeep = kikori.flatContains;
-      return document.getAnimations().some((animation) => {
-        if (animation.playState !== "running") return false;
+      return window.__kikoriSettle.running("any").some((animation) => {
         const target = (animation.effect as KeyframeEffect | null)?.target;
         return target instanceof Element && els.some((root) => containsDeep(root, target) || containsDeep(target, root));
       });
@@ -577,16 +541,14 @@ async function animatedAround(page: Page, roots: string[]): Promise<boolean> {
 async function finishAnimations(page: Page): Promise<boolean> {
   return page
     .evaluate(() => {
-      const finite = (): Animation[] =>
-        document.getAnimations().filter((animation) => animation.playState === "running" && animation.effect?.getComputedTiming().iterations !== Infinity);
-      for (const animation of finite()) {
+      for (const animation of window.__kikoriSettle.running("ending")) {
         try {
           animation.finish();
         } catch {
           // 終わりのないものなどは、進められない。
         }
       }
-      return finite().length > 0;
+      return window.__kikoriSettle.running("ending").length > 0;
     })
     .catch(() => true);
 }

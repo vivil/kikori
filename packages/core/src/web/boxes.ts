@@ -32,6 +32,8 @@ export interface KikoriBoxes {
   paintsOver(cover: Element, target: Element): boolean;
   /** 色の不透明度。0 から 1。読めない書き方は 1 とする。 */
   alphaOf(color: string): number;
+  /** 相対輝度 (WCAG の定義)。成分は 0 から 255 で、端数もある。Node 側の pixels.ts と同じ式を、ページの中で使う。 */
+  luminance(r: number, g: number, b: number): number;
   /** 固定配置の要素の包含ブロックになるか。transform などを持つ要素は、絶対配置と固定配置の両方の包含ブロックになる (CSS Transforms、Filter Effects、CSS Containment)。 */
   holdsFixed(style: CSSStyleDeclaration): boolean;
   /**
@@ -118,6 +120,11 @@ export function installBoxes(): void {
 
   const alphaOf = (color: string): number =>
     color === "transparent" ? 0 : Number(/^rgba\(.*,\s*([\d.]+)\)$/.exec(color)?.[1] ?? /\/\s*([\d.]+)\)$/.exec(color)?.[1] ?? 1);
+
+  const luminance = (r: number, g: number, b: number): number => {
+    const linear = (value: number): number => (value / 255 <= 0.04045 ? value / 255 / 12.92 : ((value / 255 + 0.055) / 1.055) ** 2.4);
+    return 0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b);
+  };
 
   const paintsOver = (cover: Element, target: Element): boolean => {
     let opacity = 1;
@@ -346,6 +353,6 @@ export function installBoxes(): void {
     return false;
   };
 
-  const boxes: KikoriBoxes = { isVisible, isInert, isUnexposed, paintsOver, alphaOf, holdsFixed, paintContains, cutAway, clippers, isClipped, hiddenByClip, visiblePart, textHiddenByClip };
+  const boxes: KikoriBoxes = { isVisible, isInert, isUnexposed, paintsOver, alphaOf, luminance, holdsFixed, paintContains, cutAway, clippers, isClipped, hiddenByClip, visiblePart, textHiddenByClip };
   Object.assign(window.__kikori, boxes);
 }

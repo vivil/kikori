@@ -28,6 +28,15 @@ for (const name of ["rv-focus-offset.html", "rv-focus-offset-motion.html"]) {
   });
 }
 
+test("2.4.7: 離れた場所で 2 つの色が点滅し続けていても、フォーカス表示のない要素は不適合、離れた表示のある要素は要確認にする", async () => {
+  // 点滅の状態と撮る時刻の組み合わせで結果が変わらないことを、何度か続けて確かめる。
+  for (let i = 0; i < 5; i++) {
+    const result = await checkKeyboardFocus({ url: fixture("focus-blinking.html") });
+    assert.deepEqual(severities(of(result, "2.4.7", "#nothing")), ["fail"], `${i + 1} 回目`);
+    assert.deepEqual(severities(of(result, "2.4.7", "#offset")), ["review"], `${i + 1} 回目`);
+  }
+});
+
 test("2.4.12: 何も描かない要素が重なっているだけなら要確認、半透明で暗くする要素が重なれば不適合にする", async () => {
   const result = await checkKeyboardFocus({ url: fixture("rv-focus-cover.html") });
   const clear = of(result, "2.4.12", "#clear");

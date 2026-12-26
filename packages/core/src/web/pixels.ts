@@ -125,6 +125,22 @@ export function changedOutsideMotion(a: Bitmap, b: Bitmap, moving: [Bitmap, Bitm
 }
 
 /**
+ * フォーカスがあるときだけ変わる画素があるか。フォーカスのない画像どうしではどれも同じで、フォーカスのある画像では、どれもそれと違う画素を探す。
+ * 動き続ける部分は、フォーカスのない画像の間でも変わるので当たらない。フォーカスがある間だけ動く表示は、どの画像でも違って見えるので当たる。
+ * 画像の大きさがそろわなければ、変わったとみなす。
+ */
+export function changedWhenFocused(focused: Bitmap[], blurred: Bitmap[]): boolean {
+  const [still, ...others] = blurred;
+  if (!still || focused.length === 0) return false;
+  if ([...others, ...focused].some((image) => image.width !== still.width || image.height !== still.height)) return true;
+  for (let i = 0; i < still.data.length; i += 4) {
+    const same = (image: Bitmap): boolean => image.data[i] === still.data[i] && image.data[i + 1] === still.data[i + 1] && image.data[i + 2] === still.data[i + 2];
+    if (!focused.some(same) && others.every(same)) return true;
+  }
+  return false;
+}
+
+/**
  * 2 枚の画像を升目に区切って比べ、変化した升目をつながりごとにまとめて返す。
  * tolerance は、色の成分ごとに見逃す差の大きさ。圧縮や描画のゆらぎを拾わないためのもの。
  */
@@ -187,8 +203,12 @@ const LINEAR = Float64Array.from({ length: 256 }, (_, value) => {
   return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
 });
 
-function luminance(data: Uint8Array, i: number): number {
-  return 0.2126 * LINEAR[data[i]!]! + 0.7152 * LINEAR[data[i + 1]!]! + 0.0722 * LINEAR[data[i + 2]!]!;
+/** 相対輝度 (WCAG の定義)。成分は 0 から 255。 */
+export const luminance = (r: number, g: number, b: number): number => 0.2126 * LINEAR[r]! + 0.7152 * LINEAR[g]! + 0.0722 * LINEAR[b]!;
+
+/** 画像の、バイト位置 i から始まる画素の相対輝度。 */
+export function luminanceAt(data: Uint8Array, i: number): number {
+  return luminance(data[i]!, data[i + 1]!, data[i + 2]!);
 }
 
 /**
@@ -213,8 +233,8 @@ export function measureChange(a: Bitmap, b: Bitmap, ratio = 3, ink?: readonly [n
     const i = p * 4;
     if (a.data[i] === b.data[i] && a.data[i + 1] === b.data[i + 1] && a.data[i + 2] === b.data[i + 2]) continue;
     changed++;
-    const la = luminance(a.data, i);
-    const lb = luminance(b.data, i);
+    const la = luminanceAt(a.data, i);
+    const lb = luminanceAt(b.data, i);
     const contrast = (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05);
     if (contrast > maxContrast) maxContrast = contrast;
     if (contrast >= ratio) {
@@ -224,7 +244,7 @@ export function measureChange(a: Bitmap, b: Bitmap, ratio = 3, ink?: readonly [n
       kind[p] = 1;
     }
   }
-  const inkLuminance = ink ? luminance(Uint8Array.from(ink), 0) : null;
+  const inkLuminance = ink ? luminanceAt(Uint8Array.from(ink), 0) : null;
   let fringe = 0;
   let inked = 0;
   for (let y = 0; y < height; y++) {
@@ -244,7 +264,7 @@ export function measureChange(a: Bitmap, b: Bitmap, ratio = 3, ink?: readonly [n
       if (!touches) continue;
       fringe++;
       if (inkLuminance === null) continue;
-      const lb = luminance(b.data, (y * width + x) * 4);
+      const lb = luminanceAt(b.data, (y * width + x) * 4);
       if ((Math.max(inkLuminance, lb) + 0.05) / (Math.min(inkLuminance, lb) + 0.05) >= ratio) inked++;
     }
   }

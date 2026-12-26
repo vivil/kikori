@@ -1,3 +1,5 @@
+import { Scope } from "../scope.js";
+import { sameDocument } from "../pageUrls.js";
 import { tr } from "../../i18n.js";
 import { collectNotices, type FieldNotice } from "../notice.js";
 import { snap } from "../record.js";
@@ -14,7 +16,7 @@ import type { ElementInfo } from "../helpers.js";
 import { collectListeners } from "../listeners.js";
 import { changesWhenIdle, takeEffects, trackEffects, type EffectReport } from "../causes.js";
 import { attemptedMove, movedOnBlur, pageAttemptedMove } from "./focusMoves.js";
-import { decodePng } from "../pixels.js";
+import { decodePng, luminanceAt } from "../pixels.js";
 
 export interface InteractionOptions {
   url: string;
@@ -143,6 +145,7 @@ export async function checkInteraction(options: InteractionOptions): Promise<Che
     const findings: Finding[] = [];
     const notes: string[] = [];
     const checked: string[] = [];
+    const scope = new Scope("interaction");
     const inapplicable: string[] = [];
     const needsJudgment: string[] = [];
     /** 有効にしていない実験的な検査だけが調べる範囲。達成基準の一覧で、補足になる。 */
@@ -762,6 +765,15 @@ export async function checkInteraction(options: InteractionOptions): Promise<Che
         dragTargets.push(...probed.found);
         // 上限で試さなかった候補や、押せなかった候補が残るときは、ドラッグで操作する要素を見落としうるので、確かめたことにしない。
         if (probed.truncated || probed.unexamined > 0) draggingExamined = false;
+        if (probed.unwatched > 0) {
+          scope.missed(
+            ["2.5.7"],
+            tr(
+              `押したまま動かした要素のうち ${probed.unwatched} 個は、まわりの要素が多いため、一部の要素だけが動くかを見ました。`,
+              `For ${probed.unwatched} of the elements that were pressed and moved, there were too many elements around them, so only some were watched for movement.`,
+            ),
+          );
+        }
         if (probed.truncated) {
           notes.push(
             tr(
@@ -827,16 +839,16 @@ export async function checkInteraction(options: InteractionOptions): Promise<Che
       } else checked.push("2.5.4");
     }
 
+    scope.checked(...checked);
     const result: CheckResult = {
       check: "interaction",
       url: options.url,
       viewport,
       summary: summarize(findings),
       findings,
-      checked,
+      ...scope.result(gaps),
       inapplicable,
       needsJudgment,
-      ...(gaps.length > 0 ? { unexamined: gaps } : {}),
       data: { hoverContentFound: hover?.found ?? 0, formControls: report.formControls, liveRegions: report.liveRegions },
       ...(notes.length > 0 ? { notes } : {}),
     };
@@ -1304,12 +1316,7 @@ async function probeHover(page: Page): Promise<{ findings: Finding[]; found: num
         const pointed = candidates.find((el) => referenced.some((ref) => el.contains(ref) || ref.contains(el)));
         if (pointed) return pointed;
         const own = trigger.getBoundingClientRect();
-        const gap = (el: Element): number => {
-          const rect = el.getBoundingClientRect();
-          const dx = Math.max(0, rect.left - own.right, own.left - rect.right);
-          const dy = Math.max(0, rect.top - own.bottom, own.top - rect.bottom);
-          return Math.hypot(dx, dy);
-        };
+        const gap = (el: Element): number => window.__kikoriGeometry.gapBetween(el.getBoundingClientRect(), own);
         return candidates.reduce((best, el) => (gap(el) < gap(best) ? el : best));
       },
       /** appeared で選んだ、いま試している内容 */
@@ -1318,16 +1325,6 @@ async function probeHover(page: Page): Promise<{ findings: Finding[]; found: num
       within(node: Node | null, el: Element): boolean {
         const start = node instanceof Element ? node : node && window.__kikori.textOwner(node);
         return start !== null && window.__kikori.flatContains(el, start);
-      },
-      /** その点でいちばん上にある要素。開いた shadow root の中までたどる。 */
-      hit(x: number, y: number): Element | null {
-        let el = document.elementFromPoint(x, y);
-        while (el?.shadowRoot) {
-          const inner = el.shadowRoot.elementFromPoint(x, y);
-          if (!inner || inner === el) break;
-          el = inner;
-        }
-        return el;
       },
       /** 要素の矩形のうち、画面に入っている部分。入っていなければ null。 */
       onScreen(el: Element): { left: number; top: number; right: number; bottom: number } | null {
@@ -1343,7 +1340,7 @@ async function probeHover(page: Page): Promise<{ findings: Finding[]; found: num
         const fractions = [0.5, 0.3, 0.7, 0.1, 0.9];
         const grid = fractions.flatMap((fx) => fractions.map((fy) => ({ x: box.left + (box.right - box.left) * fx, y: box.top + (box.bottom - box.top) * fy })));
         grid.sort((a, b) => Math.hypot(a.x - first.x, a.y - first.y) - Math.hypot(b.x - first.x, b.y - first.y));
-        return [first, ...grid].find((p) => store.within(store.hit(p.x, p.y), el)) ?? null;
+        return [first, ...grid].find((p) => store.within(window.__kikori.hitAt(p.x, p.y), el)) ?? null;
       },
       /** 部品にポインタを載せる点。中心が覆われていれば、部品の見えている別の点を使う。 */
       triggerPoint(i: number): { x: number; y: number } | null {
@@ -1371,9 +1368,7 @@ async function probeHover(page: Page): Promise<{ findings: Finding[]; found: num
         if (!c) return none;
         const t = store.onScreen(trigger) ?? { left: start.x, top: start.y, right: start.x, bottom: start.y };
         // 部品と内容のあいだのすき間 (px)。接していれば 0。
-        const tb = trigger.getBoundingClientRect();
-        const cb = content.getBoundingClientRect();
-        const gap = Math.hypot(Math.max(0, cb.left - tb.right, tb.left - cb.right), Math.max(0, cb.top - tb.bottom, tb.top - cb.bottom));
+        const gap = window.__kikoriGeometry.gapBetween(trigger.getBoundingClientRect(), content.getBoundingClientRect());
         const inset = (lo: number, hi: number, v: number, pad: number): number => (hi - lo < pad * 2 ? (lo + hi) / 2 : Math.min(Math.max(v, lo + pad), hi - pad));
         const pad = Math.min(8, (c.right - c.left) / 4, (c.bottom - c.top) / 4);
         const nearest = { x: inset(c.left, c.right, start.x, pad), y: inset(c.top, c.bottom, start.y, pad) };
@@ -1799,7 +1794,7 @@ async function readSensors(page: Page): Promise<string[] | null> {
  * 離したあとに起きるクリックは、ページに届く前に止める。
  * https://www.w3.org/WAI/WCAG22/Understanding/dragging-movements.html
  */
-async function probeDragging(page: Page, candidates: Map<string, string[]>): Promise<{ found: DragTarget[]; truncated: boolean; controls: number; unexamined: number }> {
+async function probeDragging(page: Page, candidates: Map<string, string[]>): Promise<{ found: DragTarget[]; truncated: boolean; controls: number; unexamined: number; unwatched: number }> {
   const found: DragTarget[] = [];
   let tried = 0;
   let truncated = false;
@@ -1807,6 +1802,8 @@ async function probeDragging(page: Page, candidates: Map<string, string[]>): Pro
   let controls = 0;
   /** 別の要素に隠れているなどで、押せなかった数 */
   let unexamined = 0;
+  /** まわりの要素が多く、一部だけを見張って、動くものが見つからなかった数 */
+  let unwatched = 0;
   /** 見張っている要素の中心の位置。描画を待ってから測る。 */
   const measure = (): Promise<[number, number][]> =>
     page.evaluate(async () => {
@@ -1870,12 +1867,13 @@ async function probeDragging(page: Page, candidates: Map<string, string[]>): Pro
         el.scrollIntoView({ block: "center", inline: "center", behavior: "instant" });
         // 要素そのもの、中の要素、隣の要素を見張る。つまみの隣にある目盛りのように、位置を表すものが別の要素のこともある。
         const siblings = Array.from(el.parentElement?.children ?? []).filter((other) => other !== el);
-        (window as unknown as { __kikoriDrag?: Element[] }).__kikoriDrag = [el, ...Array.from(el.querySelectorAll("*")).slice(0, 40), ...siblings.slice(0, 10)];
-        return "ready";
+        const inner = Array.from(el.querySelectorAll("*"));
+        (window as unknown as { __kikoriDrag?: Element[] }).__kikoriDrag = [el, ...inner.slice(0, 200), ...siblings.slice(0, 100)];
+        return inner.length > 200 || siblings.length > 100 ? "partial" : "ready";
       }, selector);
       if (state === "control") controls++;
       if (state === "unresolved") unexamined++;
-      if (state !== "ready") continue;
+      if (state !== "ready" && state !== "partial") continue;
       const start = await page.evaluate(async () => {
         await new Promise<void>((resolve) => {
           const timer = setTimeout(resolve, 100);
@@ -1981,7 +1979,11 @@ async function probeDragging(page: Page, candidates: Map<string, string[]>): Pro
         if (!stirred && start.outside) await page.mouse.move(start.outside[0], start.outside[1]);
         await page.mouse.up();
       }
-      if (moved < 0) continue;
+      if (moved < 0) {
+        // 見張っていない要素が動いたのかもしれない。
+        if (state === "partial") unwatched++;
+        continue;
+      }
       const movedSelector = await page.evaluate((index) => {
         const el = (window as unknown as { __kikoriDrag?: Element[] }).__kikoriDrag?.[index];
         return el ? window.__kikori.selector(el) : null;
@@ -1992,7 +1994,7 @@ async function probeDragging(page: Page, candidates: Map<string, string[]>): Pro
     await page.mouse.move(0, 0).catch(() => undefined);
     await page.evaluate(() => delete (window as unknown as { __kikoriDrag?: Element[] }).__kikoriDrag).catch(() => undefined);
   }
-  return { found, truncated, controls, unexamined };
+  return { found, truncated, controls, unexamined, unwatched };
 }
 
 /**
@@ -2615,7 +2617,7 @@ async function probeInputs(page: Page, hold: NavigationHold, popupCount: () => n
         ),
         details: { text: target.info.text, trigger: "unknown", ...(last || left ? { movedTo: last?.url ?? page.url() } : { opened: true }) },
       });
-    } else if (!explained && urlOnFocus.split("#")[0] !== urlBefore.split("#")[0] && !(await changesAlone("url", urlEffects))) {
+    } else if (!explained && !sameDocument(urlOnFocus, urlBefore) && !(await changesAlone("url", urlEffects))) {
       // 文書は替わらずに、URL だけが変わった (history.pushState など)。値は、まだ変えていなかった。
       findings.push({
         sc: SC.onFocus,
@@ -2627,7 +2629,7 @@ async function probeInputs(page: Page, hold: NavigationHold, popupCount: () => n
         ),
         details: { text: target.info.text, trigger: "focus-url", url: urlOnFocus },
       });
-    } else if (!explained && page.url().split("#")[0] !== urlOnFocus.split("#")[0] && !(await changesAlone("url", await takeEffects(page, "url")))) {
+    } else if (!explained && !sameDocument(page.url(), urlOnFocus) && !(await changesAlone("url", await takeEffects(page, "url")))) {
       findings.push({
         sc: SC.onInput,
         severity: "review",
@@ -2905,14 +2907,10 @@ async function contrastAround(page: Page, selector: string): Promise<number | nu
   }, selector);
   if (!clip) return null;
   const bitmap = decodePng(await page.screenshot({ clip, animations: "disabled", caret: "hide" }));
-  const channel = (value: number): number => {
-    const s = value / 255;
-    return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
-  };
   let darkest = 1;
   let lightest = 0;
   for (let i = 0; i < bitmap.data.length; i += 4) {
-    const luminance = 0.2126 * channel(bitmap.data[i]!) + 0.7152 * channel(bitmap.data[i + 1]!) + 0.0722 * channel(bitmap.data[i + 2]!);
+    const luminance = luminanceAt(bitmap.data, i);
     if (luminance < darkest) darkest = luminance;
     if (luminance > lightest) lightest = luminance;
   }
@@ -2929,15 +2927,8 @@ function collectStatic(): StaticReport {
     const alpha = m[4] === undefined ? 1 : m[4].endsWith("%") ? parseFloat(m[4]) / 100 : parseFloat(m[4]);
     return [Number(m[1]), Number(m[2]), Number(m[3]), alpha];
   };
-  const luminance = ([r, g, b]: [number, number, number, number]): number => {
-    const channel = (v: number): number => {
-      const s = v / 255;
-      return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
-    };
-    return 0.2126 * channel(r) + 0.7152 * channel(g) + 0.0722 * channel(b);
-  };
   const ratio = (a: [number, number, number, number], b: [number, number, number, number]): number => {
-    const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x) as [number, number];
+    const [hi, lo] = [kikori.luminance(a[0], a[1], a[2]), kikori.luminance(b[0], b[1], b[2])].sort((x, y) => y - x) as [number, number];
     return (hi + 0.05) / (lo + 0.05);
   };
   /** 透明でない背景を持つ、いちばん近い祖先の色。半透明や画像の背景は判定できないので null を返す。 */
