@@ -253,19 +253,8 @@ export function installHelpers(): void {
     return { text: parts.join("").replace(/\s+/g, " ").trim(), unread };
   };
 
-  const holdsSecret = (el: Element): boolean => {
-    if (!(el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement || el instanceof HTMLSelectElement)) return false;
-    if (el.type === "password") return true;
-    // 「パスワードを表示」で文字の欄に変えたものや、API キーの設定欄は、欄の名前で見分ける。
-    // redact.ts の namesSecret より狭い。文字の欄の state や code や session は、州名や商品の番号のような、ふつうの値のことが多い。
-    if (!(el instanceof HTMLSelectElement) && !/^(?:submit|button|reset|image|checkbox|radio|range|color|file)$/.test(el.type)) {
-      const words = (name: string): string => ` ${name.replace(/([a-z\d])([A-Z])/g, "$1 $2").toLowerCase().replace(/[^a-z\d]+/g, " ")} `;
-      const SECRET_FIELD = /(?:password|passwd|passphrase|passcode|secret|token|(?:api|access|private|secret) ?key) | (?:pwd|jwt|otp|csrf|xsrf|credentials?|pass phrase) /;
-      if ([el.getAttribute("name"), el.id].some((name) => SECRET_FIELD.test(words(name ?? "")))) return true;
-    }
-    const tokens = (el.getAttribute("autocomplete") ?? "").toLowerCase().split(/\s+/);
-    return tokens.some((token) => ["current-password", "new-password", "one-time-code", "cc-number", "cc-csc", "cc-exp", "cc-exp-month", "cc-exp-year"].includes(token));
-  };
+  // 秘密の決まりは secrets.ts に集めてある。
+  const holdsSecret = (el: Element): boolean => window.__kikoriSecrets!.holdsSecret(el);
 
   const tabStopsLeft = (reached: Element[]): Element[] => {
     const seen = new Set(reached);

@@ -18,7 +18,7 @@ Replace real tokens, cookies and personal data with made-up values.
 These are examples of what to report:
 
 - a tool argument or a page makes kikori open a host or a file outside the range set at startup, in a way not listed under [Limits of the restriction](#limits-of-the-restriction)
-- a value described under [Values that are masked](#values-that-are-masked) appears in a result
+- a value listed as always replaced in [Values left out of the result](../README.md#values-left-out-of-the-result) appears in a result
 - a page runs code on the computer that runs kikori
 - on a device, a check reaches the open tabs or cookies of the browser
 
@@ -73,13 +73,13 @@ Results may be sent to a model, so kikori replaces values that may be secret wit
 
 - query values whose names suggest a secret, such as `token`
 - the values of password fields
-- cookie values of the login state that the page shows, except short ones
+- values of the login state whose names suggest a secret, such as `sid`
 
-The full list is in [Values left out of the result](../README.md#values-left-out-of-the-result).
+The full list is in [Values left out of the result](../README.md#values-left-out-of-the-result). It has two parts. Values that are always replaced are known from where they come from, and one of them in a result is a vulnerability. Values that are replaced when recognised depend on how they look. Report a missed one as an ordinary issue.
 
 **Masking lowers the chance of a leak. It does not catch every secret.** The following are not masked:
 
-- a secret written as ordinary text, in the path of a URL, or under an ordinary name
+- a secret that is not in a field or in the login state, when it is written as ordinary text, in the path of a URL, or under an ordinary name
 - short values that cannot be told apart from ordinary words and numbers
 - values in the URL that you passed to the tool
 - anything visible in a screenshot, and anything in a trace

@@ -486,21 +486,29 @@ There are two severities.
 
 ### Values left out of the result
 
-Results may be sent to a model, so values that may be secret are replaced with `***` and a number, such as `https://example.com/next?session=***1`. The same number stands for the same value within one result, and `notes` says when something was replaced. The following values are replaced in the result, in errors, in progress notifications and in `manifest.json`.
+Results may be sent to a model, so values that may be secret are replaced with `***` and a number, such as `https://example.com/next?session=***1`. The same number stands for the same value within one result, and `notes` says when something was replaced. This applies to the result, errors, progress notifications and `manifest.json`.
 
+**Always replaced.** These values are known from where they come from. If one appears in a result, it is a bug.
+
+- Values of password fields, one-time code and card fields, and text fields whose `name` or `id` suggests a secret, such as `password`, `api_key` or `access_token`, wherever they appear. A password field that a "show password" button has turned into a text field counts too, and so do fields in iframes that kikori was allowed to load.
+- What input fields and text areas hold, in the HTML that axe quotes.
 - Query and fragment values whose name suggests a secret, such as `token`, `sig`, `code` or `state`, and JWTs.
 - A password in a URL (`https://name:password@host/`), and a user name there that looks like an access token: 16 characters or more, with letters and digits.
 - Query values of a page that a form or a script moved to. A form puts what its fields hold into the address.
-- What input fields and text areas hold, in the HTML that axe quotes, and values of password fields and CSRF tokens wherever they appear.
-- The value of a text field whose `name` or `id` suggests a secret, such as `password`, `api_key` or `access_token`. This covers a password field that a "show password" button has turned into a text field.
-- Cookies and local storage values of the login state (`--storage-state`), when the page shows them. Short values that look like settings are left as they are. When a value is the URL of a page, only the parts of it that may be secret are replaced, so that the URLs of the site stay readable.
-- Values of `data-` attributes whose name suggests a secret, in the HTML that axe quotes.
+- Values of 8 characters or more in the login state (`--storage-state`) whose name suggests a secret, such as `sid` or `refresh_token`, wherever they appear. The value may be a cookie, an item of local storage, or a part of JSON or of a URL kept there.
 
-Values read from fields and from the login state are also found when they are escaped for HTML or a URL, and when a long text was cut off in the middle of them. A part shorter than 8 characters (16 for the login state), or a part that is a single ordinary word, is left as it is.
+They are found however they are written: escaped for HTML, a URL or JSON, up to five times over. Values shorter than 6 characters cannot be told apart from ordinary words, and are not searched for outside their own place. A value shorter than 12 characters is not searched for when it is joined to other letters without a space.
+
+**Replaced when recognised.** These depend on how a name or a value looks. Some are missed, and an ordinary value is sometimes replaced.
+
+- Other parts of the login state that look randomly made, such as a token in the path of a URL, and other values of 16 characters or more that are not a URL or JSON. The URLs of the site stay readable.
+- Values of hidden fields, of `meta` elements, and of `data-` attributes in the HTML that axe quotes, when their name suggests a secret.
+- Text fields where only the label suggests a secret, when the value looks randomly made.
+- A part of a value above that was cut off. A part of 8 characters or more with letters and digits is replaced. A part of an ordinary phrase is replaced only from 16 characters, where the text was cut.
 
 Values in the URL you passed are kept, and so are ordinary query values of links written in the page, such as `?page=2`, because they are needed to tell destinations apart. A link whose value was replaced cannot be opened as written in the result; take the address from the page itself.
 
-This lowers the chance of a leak but does not remove it. A secret written as ordinary text, in the path of a URL, or under an ordinary name is not recognised, and nothing is hidden in screenshots and traces.
+This lowers the chance of a leak but does not remove it. A secret that is not in a field or in the login state is not recognised when it is written as ordinary text, in the path of a URL, or under an ordinary name. Nothing is hidden in screenshots and traces.
 
 ## How the checks work, and their limits
 

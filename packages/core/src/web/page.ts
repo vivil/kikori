@@ -10,9 +10,11 @@ import type {
   BrowserContextOptions,
   Page,
   WebSocketRoute,
+  Frame,
 } from "playwright";
 import { installHelpers, type ElementInfo } from "./helpers.js";
 import { installReaders } from "./readers.js";
+import { installSecretRules } from "./secrets.js";
 import {
   filterStorageState,
   readStorageState,
@@ -454,6 +456,7 @@ async function settle(page: Page, timeout: number): Promise<void> {
           .catch(() => undefined);
         continue;
       }
+      await page.evaluate(installSecretRules);
       await page.evaluate(installHelpers);
       await page.evaluate(installReaders);
       return;
@@ -631,6 +634,18 @@ declare global {
     __kikoriHolding?: boolean;
   }
 }
+
+/** 出口で伏せるために、ページと、読み込みを許した iframe の中の秘密の値を読む。 */
+async function collectPageSecrets(page: Page): Promise<void> {
+  const read = async (frame: Frame): Promise<void> => {
+    if (frame !== page.mainFrame()) await frame.evaluate(installSecretRules);
+    registerPageSecrets(await frame.evaluate(readPageSecrets));
+  };
+  // 答えない iframe があっても、検査を止めない。
+  const late = new Promise<void>((resolve) => setTimeout(resolve, FRAME_SECRETS_MS).unref());
+  await Promise.all(page.frames().slice(0, 50).map((frame) => (frame === page.mainFrame() ? read(frame).catch(() => undefined) : Promise.race([read(frame).catch(() => undefined), late]))));
+}
+const FRAME_SECRETS_MS = 2000;
 
 /**
  * 移動の原因を知るためと、ほかのウィンドウへの送信を見張るために、検査が置くイベントの処理。ページに登録された処理を数えるときは、これを除く。
@@ -1800,7 +1815,7 @@ async function openAndRun<T>(
         if (viewer) throw new NotHtmlPageError(page.url(), contentType, options.check, undefined);
       }
       // 出口で伏せるために、ページにある秘密の値を読んでおく。kikori が欄に値を入れる前に読む。
-      if (isRedacting()) registerPageSecrets(await page.evaluate(readPageSecrets).catch(() => []));
+      if (isRedacting()) await collectPageSecrets(page);
       result = await inCheck(options.check, options.url, async () => {
         // 記録を残しているときは、検査が手を加える前の画面を残す。
         await snap(page, "loaded", { description: "The page as loaded, before the check changed anything", fullPage: getPlatform().capturesBeyondViewport });
