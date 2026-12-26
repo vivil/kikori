@@ -290,8 +290,8 @@ function pickHoverTargets({ max, properties }: { max: number; properties: string
   // 見えないものと、操作できないものには、ポインタを載せない。
   const kikori = window.__kikori;
   const shown = (el: Element): boolean => kikori.isVisible(el) && !kikori.hiddenByClip(el) && !kikori.isInert(el);
-  const interactive = new Set(document.querySelectorAll("a[href], button, [role='button'], [role='menuitem'], [role='tab'], summary, [tabindex]:not([tabindex='-1'])"));
-  const all = [...(document.body ?? document.documentElement).querySelectorAll("*")].filter(shown);
+  const interactive = new Set(kikori.queryAll("a[href], button, [role='button'], [role='menuitem'], [role='tab'], summary, [tabindex]:not([tabindex='-1'])"));
+  const all = kikori.queryAll("*", document.body ?? document.documentElement).filter(shown);
   const declared = all.filter(declares);
   watch.targets = [...new Set([...declared.filter((el) => interactive.has(el)), ...declared, ...all.filter((el) => interactive.has(el))])].slice(0, max);
   return watch.targets.length;

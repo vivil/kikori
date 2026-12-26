@@ -585,6 +585,13 @@ function planForms({ limit, maxFields }: { limit: number; maxFields: number }): 
       }),
     });
   }
+  // shadow root の中に置かれたフォームも試さない。欄の状態を読み取れないのは同じなので、黙って捨てずに数える。
+  for (const form of kikori.queryAll<HTMLFormElement>("form")) {
+    if (!(form.getRootNode() instanceof ShadowRoot)) continue;
+    if (!kikori.flatQuery(form, FIELD).some((el) => kikori.isVisible(el) && !el.matches(":disabled"))) continue;
+    skipped++;
+    skippedCustom++;
+  }
   return { plans, skipped, skippedCustom };
 }
 

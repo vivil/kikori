@@ -40,7 +40,9 @@ interface SmallTarget extends ElementInfo {
    * clipped: 要素の箱は基準を満たすが、祖先の overflow: hidden か clip、または contain: paint に切り取られて、見えている部分が足りない。
    * pseudo-element: 疑似要素で広げた範囲は基準を満たすが、その範囲のすべてが押せると確かめられなかった。
    */
-  doubt?: "user-agent-control" | "equivalent" | "inline-neighbour" | "clipped" | "pseudo-element" | "inline" | "inactive";
+  doubt?: "user-agent-control" | "equivalent" | "inline-neighbour" | "clipped" | "pseudo-element" | "inline" | "inactive" | "component";
+  /** doubt が component のとき、その部品を含むカスタム要素のセレクタ */
+  component?: string;
   /** doubt が equivalent のとき、同じ機能とみられる部品のセレクタ */
   equivalent?: string;
   /** doubt が inline-neighbour のとき、近くにある文章の中のリンクのセレクタ */
@@ -814,8 +816,8 @@ function targetException(sc: Finding["sc"], target: SmallTarget, need: number): 
           )
         : target.doubt === "pseudo-element"
         ? tr(
-            `押せる範囲が ${size} で、${need} × ${need}px に届きません。ただし、絶対配置の疑似要素 (::before か ::after) が、押せる範囲を広げているとみられます。広げた範囲が ${need} × ${need}px に届き、そのすべてが押せるかを確かめられませんでした (画面の外にある、ほかの要素に覆われている、transform がかかっている、位置を読めないなど)。広げた範囲を押して、この部品が動くか確認してください。`,
-            `The target is ${size}, smaller than ${need} × ${need}px. An absolutely positioned pseudo-element (::before or ::after) seems to enlarge the area that can be pressed, though. Whether the enlarged area reaches ${need} × ${need}px and all of it can be pressed could not be confirmed (it is off screen, covered by another element, transformed, or its position could not be read). Press the enlarged area and check that it activates this control.`,
+            `押せる範囲が ${size} で、${need} × ${need}px に届きません。ただし、絶対配置の疑似要素 (::before か ::after) か中の要素が、押せる範囲を広げているとみられます。広げた範囲が ${need} × ${need}px に届き、そのすべてが押せるかを確かめられませんでした (画面の外にある、ほかの要素に覆われている、transform がかかっている、位置を読めないなど)。広げた範囲を押して、この部品が動くか確認してください。`,
+            `The target is ${size}, smaller than ${need} × ${need}px. An absolutely positioned pseudo-element (::before or ::after) or inner element seems to enlarge the area that can be pressed, though. Whether the enlarged area reaches ${need} × ${need}px and all of it can be pressed could not be confirmed (it is off screen, covered by another element, transformed, or its position could not be read). Press the enlarged area and check that it activates this control.`,
           )
         : target.doubt === "inline"
         ? tr(
@@ -826,6 +828,11 @@ function targetException(sc: Finding["sc"], target: SmallTarget, need: number): 
         ? tr(
             `押せる範囲が ${size} で、${need} × ${need}px に届きません。中心に置いた直径 ${need}px の円が、文章の中のリンク (${target.neighbour ?? "不明"}) に重なります。ほかのターゲットとの間隔は足りています。文章の中のリンクを、間隔を測る相手に数えるかは、達成基準の書き方から決めきれません。押し間違えのおそれがないか確認してください。`,
             `The target is ${size}, smaller than ${need} × ${need}px. A circle of ${need}px diameter centred on it overlaps a link inside a sentence (${target.neighbour ?? "unknown"}). It is spaced well enough from other targets. Whether a link inside a sentence counts as a neighbour for the spacing exception cannot be settled from the wording of the criterion, so check that the two are not easily mistaken for each other.`,
+          )
+        : target.doubt === "component"
+        ? tr(
+            `押せる範囲が ${size} で、${need} × ${need}px に届きません。ただし、部品 (${target.component ?? "不明"}) の中にあり、部品の全体は届いています。部品のどこを押しても働くなら、大きさは足りています。部品の端を押して確認してください。`,
+            `The target is ${size}, smaller than ${need} × ${need}px. It is inside a component (${target.component ?? "unknown"}) that is large enough as a whole, though. If pressing anywhere on the component works, it is large enough. Press near the edge of the component to check.`,
           )
         : target.doubt === "inactive"
         ? tr(
@@ -848,6 +855,7 @@ function targetException(sc: Finding["sc"], target: SmallTarget, need: number): 
       doubt: target.doubt,
       ...(target.equivalent ? { equivalent: target.equivalent } : {}),
       ...(target.neighbour ? { neighbour: target.neighbour } : {}),
+      ...(target.component ? { component: target.component } : {}),
     },
   };
 }
@@ -1244,7 +1252,7 @@ function collectStatic(minTarget: number): StaticReport {
   const atomicBoxes = (el: Element): DOMRect[] => {
     if (getComputedStyle(el).display !== "inline") return [];
     const boxes: DOMRect[] = [];
-    for (const node of el.querySelectorAll("*")) {
+    for (const node of kikori.flatQuery(el, "*")) {
       if (node instanceof SVGElement && node.ownerSVGElement) continue;
       const style = getComputedStyle(node);
       if (style.display === "none" || style.display === "contents") continue;
@@ -1307,6 +1315,16 @@ function collectStatic(minTarget: number): StaticReport {
     let unknown = false;
     const viewportWidth = document.documentElement.clientWidth;
     const viewportHeight = document.documentElement.clientHeight;
+    const extend = (shown: DOMRect): void => {
+      // 要素の箱と離れているか、一部だけ重なる疑似要素は、合わせた範囲のすべてが押せるとは言えない。
+      const covers = shown.left <= own.left + 1 && shown.top <= own.top + 1 && shown.right >= own.right - 1 && shown.bottom >= own.bottom - 1;
+      if (!covers) sure = false;
+      if (shown.left < left - 0.5 || shown.top < top - 0.5 || shown.right > right + 0.5 || shown.bottom > bottom + 0.5) grown = true;
+      left = Math.min(left, shown.left);
+      top = Math.min(top, shown.top);
+      right = Math.max(right, shown.right);
+      bottom = Math.max(bottom, shown.bottom);
+    };
     for (const which of ["::before", "::after"]) {
       const style = getComputedStyle(el, which);
       if (style.content === "none" || style.content === "normal" || style.display === "none") continue;
@@ -1354,15 +1372,16 @@ function collectStatic(minTarget: number): StaticReport {
       const box = new DOMRect(base.left + x + px(style.marginLeft), base.top + y + px(style.marginTop), width, height);
       // 祖先に切り取られて見えない部分は押せない。
       const shown = kikori.visiblePart(el, box, { position: style.position, start: el });
-      if (!shown) continue;
-      // 要素の箱と離れているか、一部だけ重なる疑似要素は、合わせた範囲のすべてが押せるとは言えない。
-      const covers = shown.left <= own.left + 1 && shown.top <= own.top + 1 && shown.right >= own.right - 1 && shown.bottom >= own.bottom - 1;
-      if (!covers) sure = false;
-      if (shown.left < left - 0.5 || shown.top < top - 0.5 || shown.right > right + 0.5 || shown.bottom > bottom + 0.5) grown = true;
-      left = Math.min(left, shown.left);
-      top = Math.min(top, shown.top);
-      right = Math.max(right, shown.right);
-      bottom = Math.max(bottom, shown.bottom);
+      if (shown) extend(shown);
+    }
+    // 絶対配置の要素を中に置いて、見た目より広く押せるようにする書き方もある。箱の場所は、疑似要素と違い、そのまま測れる。
+    for (const child of kikori.flatQuery(el, "*").slice(0, 100)) {
+      const style = getComputedStyle(child);
+      if ((style.position !== "absolute" && style.position !== "fixed") || style.pointerEvents === "none" || style.visibility !== "visible") continue;
+      const box = child.getBoundingClientRect();
+      const shown = box.width > 0 && box.height > 0 ? kikori.visiblePart(child, box) : null;
+      // 広げないものは数えない。通知の数のように、角に重ねた小さい飾りだけでは、押せる範囲は決まらない。
+      if (shown && (shown.width > own.width + 0.5 || shown.height > own.height + 0.5)) extend(shown);
     }
     if (!grown) return unknown ? { rect: own, sure: false, unknown } : null;
     const rect = new DOMRect(left, top, right - left, bottom - top);
@@ -1375,8 +1394,8 @@ function collectStatic(minTarget: number): StaticReport {
           sure = false;
           break;
         }
-        const hit = document.elementFromPoint(px, py);
-        if (!hit || (hit !== el && !el.contains(hit))) sure = false;
+        const hit = kikori.hitAt(px, py);
+        if (!hit || !kikori.flatContains(el, hit)) sure = false;
       }
     }
     return { rect, sure: sure && !unknown, unknown };
@@ -1389,7 +1408,7 @@ function collectStatic(minTarget: number): StaticReport {
    * 間隔を測る相手としては、これまでどおり rect を使う。
    */
   const targets: { el: Element; rect: DOMRect; whole: DOMRect; inline: boolean; unread: boolean; enhanced: "exempt" | "unsure" | false; hit: PseudoHit | null; size: DOMRect; inactive: boolean }[] = [];
-  for (const el of document.querySelectorAll(INTERACTIVE)) {
+  for (const el of kikori.queryAll(INTERACTIVE)) {
     // :disabled は、disabled 属性に加え、無効な fieldset の中の部品にも当たる (HTML)。pointer-events: none は、ポインターの対象にならない (CSS UI)。
     if (el.matches(":disabled") || kikori.isUnexposed(el)) continue;
     if (getComputedStyle(el).pointerEvents === "none") continue;
@@ -1441,7 +1460,7 @@ function collectStatic(minTarget: number): StaticReport {
     }
     return known;
   };
-  const apart = (a: Element, b: Element): boolean => a !== b && !a.contains(b) && !b.contains(a);
+  const apart = (a: Element, b: Element): boolean => !kikori.flatContains(a, b) && !kikori.flatContains(b, a);
   // 文章の中のリンクは、それ自身は例外にあたるが、ほかのターゲットにとっては、円が重なってはいけない相手になる。
   // 折り返したリンクは、全体を囲む箱が行の間の広い範囲を含むので、行ごとの矩形 (getClientRects) で測る。
   // 文章の中のリンクを相手に数えるかは、解説の書き方からは決めきれないので、その相手だけで間隔が足りないものは要確認にする。
@@ -1471,11 +1490,6 @@ function collectStatic(minTarget: number): StaticReport {
     }
     return key;
   };
-  let known: Element[] | undefined;
-  const shadowControls = (): Element[] =>
-    (known ??= kikori
-      .queryAll(INTERACTIVE)
-      .filter((el) => el.getRootNode() instanceof ShadowRoot && kikori.isVisible(el) && !kikori.hiddenByClip(el) && !el.matches(":disabled") && !kikori.isUnexposed(el) && !kikori.flatClosest(el, "[aria-disabled='true']") && getComputedStyle(el).pointerEvents !== "none"));
   const indexes = new Map<string, { byHref: Map<string, Element[]>; byName: Map<string, Element[]> }>();
   const indexFor = (need: number, spacing: boolean): { byHref: Map<string, Element[]>; byName: Map<string, Element[]> } => {
     const id = `${need}:${spacing}`;
@@ -1492,15 +1506,6 @@ function collectStatic(minTarget: number): StaticReport {
       if (inactive) continue;
       const meets = (spacing ? inline : enhanced === "exempt") || (size.width >= need && size.height >= need) || (spacing && !crowdedSet.has(el));
       if (!meets) continue;
-      const href = destination(el);
-      if (href !== null) add(index.byHref, href, el);
-      const key = nameKey(el);
-      if (key !== "") add(index.byName, key, el);
-    }
-    // 開いた shadow root の中の大きい部品。中の部品そのものの大きさは、ここでは判定しないので、同じ機能の候補にだけ使う。
-    for (const el of shadowControls()) {
-      const { width, height } = el.getBoundingClientRect();
-      if (width < need || height < need) continue;
       const href = destination(el);
       if (href !== null) add(index.byHref, href, el);
       const key = nameKey(el);
@@ -1535,18 +1540,31 @@ function collectStatic(minTarget: number): StaticReport {
    */
   const pseudo = (hit: PseudoHit | null, need: number): Pick<SmallTarget, "doubt"> | undefined =>
     hit && !hit.sure && (hit.unknown || (hit.rect.width >= need && hit.rect.height >= need)) ? { doubt: "pseudo-element" } : undefined;
+  /**
+   * 部品 (カスタム要素) の shadow root の中にある、入力欄か、ただ 1 つのターゲットで、部品の箱は基準を満たすもの。
+   * 入力欄を囲む枠のように、まわりを押しても中の部品が働く作りが多い (delegatesFocus や、ホストに付けた処理)。どこまでが押せるかは、外から決めきれない。
+   */
+  const component = (el: Element, need: number): Pick<SmallTarget, "doubt" | "component"> | undefined => {
+    for (let host = kikori.ownerOf(el.getRootNode()); host; host = kikori.ownerOf(host.getRootNode())) {
+      // 入力欄の枠には、消すボタンなども並ぶ。枠を押すと欄に入れるかは、それでも決めきれない。
+      if (!el.matches("input, select, textarea") && targets.some((other) => other.el !== el && other.el !== host && !kikori.flatContains(other.el, el) && kikori.flatContains(host, other.el))) return undefined;
+      const box = kikori.visiblePart(host, host.getBoundingClientRect());
+      if (box && box.width >= need && box.height >= need) return { doubt: "component", component: kikori.selector(host) };
+    }
+    return undefined;
+  };
   const smallTargets: SmallTarget[] = [];
   const crowdedTargets: SmallTarget[] = [];
   // 例外を調べる間だけ、比べるための入れ物がページにある。途中で失敗しても、finally で必ず外す。
   try {
     for (const { el, size, whole, hit, enhanced, inactive } of smallCandidates) {
-      const doubt = (inactive ? { doubt: "inactive" as const } : undefined) ?? exception(el, size, minTarget, false) ?? pseudo(hit, minTarget) ?? clipped(whole, minTarget) ?? (enhanced === "unsure" ? { doubt: "inline" as const } : undefined);
+      const doubt = (inactive ? { doubt: "inactive" as const } : undefined) ?? exception(el, size, minTarget, false) ?? pseudo(hit, minTarget) ?? clipped(whole, minTarget) ?? component(el, minTarget) ?? (enhanced === "unsure" ? { doubt: "inline" as const } : undefined);
       smallTargets.push({ ...kikori.describe(el), width: Math.round(size.width), height: Math.round(size.height), ...doubt });
     }
     for (const { el, size, whole, hit, unread, inactive } of crowded) {
       const neighbour = inlineNeighbours.get(el);
       const doubt =
-        (inactive ? { doubt: "inactive" as const } : undefined) ?? exception(el, size, MIN, true) ?? pseudo(hit, MIN) ?? clipped(whole, MIN) ?? (unread ? { doubt: "inline" as const } : undefined) ?? (neighbour ? { doubt: "inline-neighbour" as const, neighbour: kikori.selector(neighbour) } : undefined);
+        (inactive ? { doubt: "inactive" as const } : undefined) ?? exception(el, size, MIN, true) ?? pseudo(hit, MIN) ?? clipped(whole, MIN) ?? component(el, MIN) ?? (unread ? { doubt: "inline" as const } : undefined) ?? (neighbour ? { doubt: "inline-neighbour" as const, neighbour: kikori.selector(neighbour) } : undefined);
       crowdedTargets.push({ ...kikori.describe(el), width: Math.round(size.width), height: Math.round(size.height), ...doubt });
     }
   } finally {
@@ -1678,7 +1696,7 @@ function collectStatic(minTarget: number): StaticReport {
   ];
   /** camelCase の境目に空白を入れる。userTel を user Tel として、語の区切りで見るため。eMail のように、境目で切ると語が分かれるものもあるので、元の綴りも並べて見る。 */
   const words = (value: string): string => value.replace(/([a-z])([A-Z])/g, "$1 $2");
-  const fields = Array.from(document.querySelectorAll<HTMLInputElement>("input, select, textarea")).filter(
+  const fields = kikori.queryAll<HTMLInputElement>("input, select, textarea").filter(
     (el) => !["hidden", "submit", "button", "reset", "image", "file", "checkbox", "radio", "range", "color", "search"].includes(el.type),
   );
   const missingAutocomplete: (ElementInfo & { hint: string })[] = [];
@@ -1724,7 +1742,7 @@ function collectStatic(minTarget: number): StaticReport {
   // tel と password の欄は、どんな文字も受け付ける。数字のキーボードを出すために tel を使う例もあるので、比べない。
   const GROUP_OF_TYPE: Record<string, string> = { email: "E-mail", url: "URL" };
   const mismatchedAutocomplete: (ElementInfo & { type: string; autocomplete: string })[] = [];
-  for (const field of document.querySelectorAll<HTMLInputElement>("input[autocomplete]")) {
+  for (const field of kikori.queryAll<HTMLInputElement>("input[autocomplete]")) {
     const group = GROUP_OF_TYPE[field.type];
     if (!group || field.disabled || !kikori.isVisible(field)) continue;
     const tokens = (field.getAttribute("autocomplete") ?? "").toLowerCase().trim().split(/\s+/);
@@ -1903,12 +1921,10 @@ function collectStatic(minTarget: number): StaticReport {
     if (cut) placeholderUnexamined = allHinted.length;
   }
   const hasInputFields = inputFields.length > 0;
-  const hasNativeFields = document.querySelector("input:not([type='hidden']), select, textarea, [contenteditable]") !== null;
+  const hasNativeFields = anyIn("input:not([type='hidden']), select, textarea, [contenteditable]");
   // 1.3.5 は、利用者の情報を入力する欄で調べる。ボタン、チェックボックス、ラジオボタン、ファイルや色を選ぶ欄、無効な欄、contenteditable は数えない。
-  const hasVisibleNativeFields = Array.from(
-    document.querySelectorAll<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>(
+  const hasVisibleNativeFields = kikori.queryAll<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>(
       "input:not([type]), input[type='text'], input[type='email'], input[type='tel'], input[type='url'], input[type='password'], input[type='number'], input[type='date'], input[type='month'], select, textarea",
-    ),
   ).some((el) => !el.disabled && kikori.isVisible(el));
   // role で作った欄 (role="textbox" など) も、入力を受け付ける部品として数える。
   const hasFormControls = hasNativeFields || hasInputFields;
@@ -1916,7 +1932,7 @@ function collectStatic(minTarget: number): StaticReport {
   // form-errors が試すフォームの条件に合わせる (forms.ts の planForms)。欄のないフォームと、送信ボタンのないフォームは、試さない。
   const FORM_FIELD = 'input:not([type="hidden"]):not([type="submit"]):not([type="button"]):not([type="reset"]):not([type="image"]), select, textarea';
   const FORM_SUBMIT = 'button:not([type="button"]):not([type="reset"]), input[type="submit"], input[type="image"]';
-  const hasSubmittableForms = Array.from(document.querySelectorAll("form")).some(
+  const hasSubmittableForms = kikori.queryAll("form").some(
     (form) =>
       Array.from(form.querySelectorAll<HTMLInputElement>(FORM_FIELD)).some((el) => kikori.isVisible(el) && !el.disabled) &&
       Array.from(form.querySelectorAll<HTMLElement>(FORM_SUBMIT)).some((el) => kikori.isVisible(el)),
