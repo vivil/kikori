@@ -1,6 +1,6 @@
 {
-  "generated": "2026-12-24",
-  "kikori": "0.14.1",
+  "generated": "2026-12-26",
+  "kikori": "0.14.2",
   "axeCore": "4.14.1",
   "experimental": [
     "media",
@@ -13,7 +13,7 @@
   "optional": [
     "states"
   ],
-  "jobs": 2,
+  "jobs": 3,
   "cases": [
     {
       "id": "1.4.4-fail-clipped-recipe-cards",
@@ -37,7 +37,7 @@
           "axe",
           "reflow"
         ],
-        "seconds": 16.1,
+        "seconds": 15.2,
         "finding": {
           "severity": "review",
           "selector": "#main > ul > li:nth-of-type(1) > p",
@@ -51,7 +51,7 @@
           "axe",
           "reflow"
         ],
-        "seconds": 30.4,
+        "seconds": 29.4,
         "finding": {
           "severity": "review",
           "selector": "#main > ul > li:nth-of-type(1) > p",
@@ -81,7 +81,7 @@
           "axe",
           "reflow"
         ],
-        "seconds": 13.2,
+        "seconds": 12.5,
         "finding": {
           "severity": "fail",
           "selector": "body > header > a",
@@ -95,7 +95,7 @@
           "axe",
           "reflow"
         ],
-        "seconds": 27.9,
+        "seconds": 26.9,
         "finding": {
           "severity": "fail",
           "selector": "body > header > a",
@@ -128,7 +128,7 @@
           "axe",
           "reflow"
         ],
-        "seconds": 12.1,
+        "seconds": 12,
         "finding": {
           "severity": "fail",
           "selector": "meta[name=\"viewport\"]",
@@ -142,7 +142,7 @@
           "axe",
           "reflow"
         ],
-        "seconds": 27.1,
+        "seconds": 26.4,
         "finding": {
           "severity": "fail",
           "selector": "meta[name=\"viewport\"]",
@@ -172,7 +172,7 @@
           "axe",
           "reflow"
         ],
-        "seconds": 15.5
+        "seconds": 14.8
       },
       "experimental": {
         "status": "no_issue_found",
@@ -181,7 +181,7 @@
           "axe",
           "reflow"
         ],
-        "seconds": 30.6
+        "seconds": 29.4
       }
     },
     {
@@ -206,7 +206,7 @@
           "axe",
           "reflow"
         ],
-        "seconds": 12
+        "seconds": 11.6
       },
       "experimental": {
         "status": "no_issue_found",
@@ -215,7 +215,7 @@
           "axe",
           "reflow"
         ],
-        "seconds": 26.8
+        "seconds": 26.2
       }
     },
     {
@@ -240,7 +240,7 @@
           "axe",
           "reflow"
         ],
-        "seconds": 15.6
+        "seconds": 15.1
       },
       "experimental": {
         "status": "no_issue_found",
@@ -249,7 +249,7 @@
           "axe",
           "reflow"
         ],
-        "seconds": 31.9
+        "seconds": 31.5
       }
     },
     {
@@ -273,7 +273,7 @@
         "checkedBy": [
           "reflow"
         ],
-        "seconds": 13.9,
+        "seconds": 12.9,
         "finding": {
           "severity": "review",
           "selector": "#main > h1",
@@ -286,7 +286,7 @@
         "checkedBy": [
           "reflow"
         ],
-        "seconds": 28.8,
+        "seconds": 27.6,
         "finding": {
           "severity": "review",
           "selector": "#main > h1",
@@ -315,7 +315,7 @@
         "checkedBy": [
           "reflow"
         ],
-        "seconds": 17.8,
+        "seconds": 16.1,
         "finding": {
           "severity": "review",
           "selector": "#main > div > section > div > h2",
@@ -328,7 +328,7 @@
         "checkedBy": [
           "reflow"
         ],
-        "seconds": 32.3,
+        "seconds": 31,
         "finding": {
           "severity": "review",
           "selector": "#main > div > section > div > h2",
@@ -357,7 +357,7 @@
         "checkedBy": [
           "reflow"
         ],
-        "seconds": 14.8,
+        "seconds": 12.8,
         "finding": {
           "severity": "fail",
           "selector": "#main > h1",
@@ -370,7 +370,7 @@
         "checkedBy": [
           "reflow"
         ],
-        "seconds": 28.4,
+        "seconds": 27.5,
         "finding": {
           "severity": "fail",
           "selector": "#main > h1",
@@ -399,7 +399,7 @@
         "checkedBy": [
           "reflow"
         ],
-        "seconds": 14.5
+        "seconds": 11.7
       },
       "experimental": {
         "status": "no_issue_found",
@@ -407,7 +407,7 @@
         "checkedBy": [
           "reflow"
         ],
-        "seconds": 27.7
+        "seconds": 26.7
       }
     },
     {
@@ -431,7 +431,7 @@
         "checkedBy": [
           "reflow"
         ],
-        "seconds": 14.1
+        "seconds": 12
       },
       "experimental": {
         "status": "no_issue_found",
@@ -439,7 +439,7 @@
         "checkedBy": [
           "reflow"
         ],
-        "seconds": 27.5
+        "seconds": 26.6
       }
     },
     {
@@ -463,7 +463,7 @@
         "checkedBy": [
           "reflow"
         ],
-        "seconds": 15.1,
+        "seconds": 13,
         "finding": {
           "severity": "review",
           "selector": "#menu-btn",
@@ -476,7 +476,7 @@
         "checkedBy": [
           "reflow"
         ],
-        "seconds": 28.9,
+        "seconds": 27.5,
         "finding": {
           "severity": "review",
           "selector": "#menu-btn",
@@ -505,7 +505,7 @@
         "checkedBy": [
           "text_spacing"
         ],
-        "seconds": 18.1,
+        "seconds": 14.9,
         "finding": {
           "severity": "fail",
           "selector": "#main > ul > li:nth-of-type(1) > p:nth-of-type(1)",
@@ -518,7 +518,7 @@
         "checkedBy": [
           "text_spacing"
         ],
-        "seconds": 31.5,
+        "seconds": 29.8,
         "finding": {
           "severity": "fail",
           "selector": "#main > ul > li:nth-of-type(1) > p:nth-of-type(1)",
@@ -547,7 +547,7 @@
         "checkedBy": [
           "text_spacing"
         ],
-        "seconds": 15.4,
+        "seconds": 13.2,
         "finding": {
           "severity": "fail",
           "selector": "#main > ul > li:nth-of-type(1) > p:nth-of-type(2)",
@@ -560,7 +560,7 @@
         "checkedBy": [
           "text_spacing"
         ],
-        "seconds": 29.3,
+        "seconds": 28.3,
         "finding": {
           "severity": "fail",
           "selector": "#main > ul > li:nth-of-type(1) > p:nth-of-type(2)",
@@ -590,7 +590,7 @@
         "checkedBy": [
           "text_spacing"
         ],
-        "seconds": 15.5,
+        "seconds": 13.4,
         "finding": {
           "severity": "fail",
           "selector": "#t2",
@@ -603,7 +603,7 @@
         "checkedBy": [
           "text_spacing"
         ],
-        "seconds": 31.1,
+        "seconds": 29.7,
         "finding": {
           "severity": "fail",
           "selector": "#t2",
@@ -632,7 +632,7 @@
         "checkedBy": [
           "text_spacing"
         ],
-        "seconds": 15.8
+        "seconds": 14.8
       },
       "experimental": {
         "status": "no_issue_found",
@@ -640,7 +640,7 @@
         "checkedBy": [
           "text_spacing"
         ],
-        "seconds": 30.8
+        "seconds": 29.9
       }
     },
     {
@@ -664,7 +664,7 @@
         "checkedBy": [
           "text_spacing"
         ],
-        "seconds": 15.2
+        "seconds": 14.2
       },
       "experimental": {
         "status": "no_issue_found",
@@ -672,7 +672,7 @@
         "checkedBy": [
           "text_spacing"
         ],
-        "seconds": 29.7
+        "seconds": 29.2
       }
     },
     {
@@ -696,7 +696,7 @@
         "checkedBy": [
           "text_spacing"
         ],
-        "seconds": 12
+        "seconds": 11.4
       },
       "experimental": {
         "status": "no_issue_found",
@@ -704,7 +704,7 @@
         "checkedBy": [
           "text_spacing"
         ],
-        "seconds": 26.8
+        "seconds": 26.3
       }
     },
     {
@@ -728,7 +728,7 @@
         "checkedBy": [
           "interaction"
         ],
-        "seconds": 37.3,
+        "seconds": 36.1,
         "finding": {
           "severity": "review",
           "selector": "#calc > div:nth-of-type(1) > div > span > button",
@@ -741,7 +741,7 @@
         "checkedBy": [
           "interaction"
         ],
-        "seconds": 53.4,
+        "seconds": 53.1,
         "finding": {
           "severity": "review",
           "selector": "#calc > div:nth-of-type(1) > div > span > button",
@@ -770,7 +770,7 @@
         "checkedBy": [
           "interaction"
         ],
-        "seconds": 33,
+        "seconds": 31.6,
         "finding": {
           "severity": "fail",
           "selector": "#calc > div:nth-of-type(1) > div > span > button",
@@ -783,7 +783,7 @@
         "checkedBy": [
           "interaction"
         ],
-        "seconds": 49.3,
+        "seconds": 48.5,
         "finding": {
           "severity": "fail",
           "selector": "#calc > div:nth-of-type(1) > div > span > button",
@@ -812,7 +812,7 @@
         "checkedBy": [
           "interaction"
         ],
-        "seconds": 34.4,
+        "seconds": 31.2,
         "finding": {
           "severity": "fail",
           "selector": "#calc > div:nth-of-type(1) > div > span > button",
@@ -825,7 +825,7 @@
         "checkedBy": [
           "interaction"
         ],
-        "seconds": 48.9,
+        "seconds": 48.3,
         "finding": {
           "severity": "fail",
           "selector": "#calc > div:nth-of-type(1) > div > span > button",
@@ -854,7 +854,7 @@
         "checkedBy": [
           "interaction"
         ],
-        "seconds": 29.4
+        "seconds": 27.3
       },
       "experimental": {
         "status": "no_issue_found",
@@ -862,7 +862,7 @@
         "checkedBy": [
           "interaction"
         ],
-        "seconds": 44.6
+        "seconds": 43.2
       }
     },
     {
@@ -886,7 +886,7 @@
         "checkedBy": [
           "interaction"
         ],
-        "seconds": 12.5
+        "seconds": 11.8
       },
       "experimental": {
         "status": "no_issue_found",
@@ -894,7 +894,7 @@
         "checkedBy": [
           "interaction"
         ],
-        "seconds": 27.4
+        "seconds": 26.7
       }
     },
     {
@@ -918,7 +918,7 @@
         "checkedBy": [
           "interaction"
         ],
-        "seconds": 30.8
+        "seconds": 30.5
       },
       "experimental": {
         "status": "no_issue_found",
@@ -926,7 +926,7 @@
         "checkedBy": [
           "interaction"
         ],
-        "seconds": 47.8
+        "seconds": 46.6
       }
     },
     {
@@ -950,7 +950,7 @@
         "checkedBy": [
           "keyboard_focus"
         ],
-        "seconds": 13.4,
+        "seconds": 12.9,
         "finding": {
           "severity": "fail",
           "selector": "#main > ul > li:nth-of-type(1) > div",
@@ -963,7 +963,7 @@
         "checkedBy": [
           "keyboard_focus"
         ],
-        "seconds": 28.8,
+        "seconds": 27.6,
         "finding": {
           "severity": "fail",
           "selector": "#main > ul > li:nth-of-type(1) > div",
@@ -993,7 +993,7 @@
           "keyboard_focus",
           "interaction"
         ],
-        "seconds": 34.9,
+        "seconds": 34.6,
         "finding": {
           "severity": "review",
           "selector": "body > header > nav > ul > li:nth-of-type(1) > a",
@@ -1007,7 +1007,7 @@
           "keyboard_focus",
           "interaction"
         ],
-        "seconds": 50.5,
+        "seconds": 49.3,
         "finding": {
           "severity": "review",
           "selector": "body > header > nav > ul > li:nth-of-type(1) > a",
@@ -1036,7 +1036,7 @@
         "checkedBy": [
           "keyboard_focus"
         ],
-        "seconds": 13.7,
+        "seconds": 13.2,
         "finding": {
           "severity": "fail",
           "selector": "#main > ul > li:nth-of-type(1) > button",
@@ -1049,7 +1049,7 @@
         "checkedBy": [
           "keyboard_focus"
         ],
-        "seconds": 29,
+        "seconds": 28.1,
         "finding": {
           "severity": "fail",
           "selector": "#main > ul > li:nth-of-type(1) > button",
@@ -1078,7 +1078,7 @@
         "checkedBy": [
           "keyboard_focus"
         ],
-        "seconds": 13.6
+        "seconds": 13.3
       },
       "experimental": {
         "status": "no_issue_found",
@@ -1086,7 +1086,7 @@
         "checkedBy": [
           "keyboard_focus"
         ],
-        "seconds": 28.9
+        "seconds": 28.1
       }
     },
     {
@@ -1110,7 +1110,7 @@
         "checkedBy": [
           "keyboard_focus"
         ],
-        "seconds": 15.7
+        "seconds": 14.7
       },
       "experimental": {
         "status": "no_issue_found",
@@ -1118,7 +1118,7 @@
         "checkedBy": [
           "keyboard_focus"
         ],
-        "seconds": 31
+        "seconds": 29.7
       }
     },
     {
@@ -1142,7 +1142,7 @@
         "checkedBy": [
           "keyboard_focus"
         ],
-        "seconds": 29.7
+        "seconds": 28.5
       },
       "experimental": {
         "status": "no_issue_found",
@@ -1150,7 +1150,7 @@
         "checkedBy": [
           "keyboard_focus"
         ],
-        "seconds": 44.4
+        "seconds": 43.8
       }
     },
     {
@@ -1174,7 +1174,7 @@
         "checkedBy": [
           "keyboard_focus"
         ],
-        "seconds": 19.6,
+        "seconds": 18.3,
         "finding": {
           "severity": "review",
           "selector": "#chatmsg",
@@ -1187,7 +1187,7 @@
         "checkedBy": [
           "keyboard_focus"
         ],
-        "seconds": 35.5,
+        "seconds": 34,
         "finding": {
           "severity": "review",
           "selector": "#chatmsg",
@@ -1216,7 +1216,7 @@
         "checkedBy": [
           "keyboard_focus"
         ],
-        "seconds": 18,
+        "seconds": 15.8,
         "finding": {
           "severity": "review",
           "selector": "#code",
@@ -1229,7 +1229,7 @@
         "checkedBy": [
           "keyboard_focus"
         ],
-        "seconds": 31.7,
+        "seconds": 30.6,
         "finding": {
           "severity": "review",
           "selector": "#code",
@@ -1258,7 +1258,7 @@
         "checkedBy": [
           "keyboard_focus"
         ],
-        "seconds": 19.2,
+        "seconds": 17.1,
         "finding": {
           "severity": "review",
           "selector": "#plans > button:nth-of-type(1)",
@@ -1271,7 +1271,7 @@
         "checkedBy": [
           "keyboard_focus"
         ],
-        "seconds": 32.9,
+        "seconds": 32,
         "finding": {
           "severity": "review",
           "selector": "#plans > button:nth-of-type(1)",
@@ -1300,7 +1300,7 @@
         "checkedBy": [
           "keyboard_focus"
         ],
-        "seconds": 16.9,
+        "seconds": 14.4,
         "finding": {
           "severity": "review",
           "selector": "#code",
@@ -1313,7 +1313,7 @@
         "checkedBy": [
           "keyboard_focus"
         ],
-        "seconds": 30.6,
+        "seconds": 29.5,
         "finding": {
           "severity": "review",
           "selector": "#code",
@@ -1342,7 +1342,7 @@
         "checkedBy": [
           "keyboard_focus"
         ],
-        "seconds": 14.4
+        "seconds": 13
       },
       "experimental": {
         "status": "no_issue_found",
@@ -1350,7 +1350,7 @@
         "checkedBy": [
           "keyboard_focus"
         ],
-        "seconds": 29.3
+        "seconds": 28.7
       }
     },
     {
@@ -1374,7 +1374,7 @@
         "checkedBy": [
           "keyboard_focus"
         ],
-        "seconds": 18
+        "seconds": 15.4
       },
       "experimental": {
         "status": "no_issue_found",
@@ -1382,7 +1382,7 @@
         "checkedBy": [
           "keyboard_focus"
         ],
-        "seconds": 30.9
+        "seconds": 30.4
       }
     },
     {
@@ -1406,7 +1406,7 @@
         "checkedBy": [
           "interaction"
         ],
-        "seconds": 20.6,
+        "seconds": 17.7,
         "finding": {
           "severity": "review",
           "selector": "html",
@@ -1419,7 +1419,7 @@
         "checkedBy": [
           "interaction"
         ],
-        "seconds": 34.2,
+        "seconds": 33.6,
         "finding": {
           "severity": "review",
           "selector": "html",
@@ -1448,7 +1448,7 @@
         "checkedBy": [
           "interaction"
         ],
-        "seconds": 17.8,
+        "seconds": 15.7,
         "finding": {
           "severity": "review",
           "selector": "html",
@@ -1462,7 +1462,7 @@
           "interaction",
           "extra_reviews"
         ],
-        "seconds": 32.6,
+        "seconds": 31,
         "finding": {
           "severity": "review",
           "selector": "html",
@@ -1491,7 +1491,7 @@
         "checkedBy": [
           "interaction"
         ],
-        "seconds": 14.4,
+        "seconds": 12.8,
         "finding": {
           "severity": "review",
           "selector": "html",
@@ -1504,7 +1504,7 @@
         "checkedBy": [
           "interaction"
         ],
-        "seconds": 28.9,
+        "seconds": 28.2,
         "finding": {
           "severity": "review",
           "selector": "html",
@@ -1533,7 +1533,7 @@
         "checkedBy": [
           "interaction"
         ],
-        "seconds": 22.1,
+        "seconds": 19.1,
         "finding": {
           "severity": "review",
           "selector": "html",
@@ -1546,7 +1546,7 @@
         "checkedBy": [
           "interaction"
         ],
-        "seconds": 36,
+        "seconds": 34.8,
         "finding": {
           "severity": "review",
           "selector": "html",
@@ -1575,7 +1575,7 @@
         "checkedBy": [
           "interaction"
         ],
-        "seconds": 16.2
+        "seconds": 13.1
       },
       "experimental": {
         "status": "no_issue_found",
@@ -1583,7 +1583,7 @@
         "checkedBy": [
           "interaction"
         ],
-        "seconds": 28.8
+        "seconds": 27.7
       }
     },
     {
@@ -1607,7 +1607,7 @@
         "checkedBy": [
           "interaction"
         ],
-        "seconds": 17.9
+        "seconds": 14.8
       },
       "experimental": {
         "status": "no_issue_found",
@@ -1615,7 +1615,7 @@
         "checkedBy": [
           "interaction"
         ],
-        "seconds": 32.5
+        "seconds": 31.2
       }
     },
     {
@@ -1639,7 +1639,7 @@
         "checkedBy": [
           "presentation"
         ],
-        "seconds": 22.6,
+        "seconds": 19.2,
         "finding": {
           "severity": "review",
           "selector": "#slides",
@@ -1652,7 +1652,7 @@
         "checkedBy": [
           "presentation"
         ],
-        "seconds": 31,
+        "seconds": 29.8,
         "finding": {
           "severity": "review",
           "selector": "#slides",
@@ -1681,7 +1681,7 @@
         "checkedBy": [
           "presentation"
         ],
-        "seconds": 13.8,
+        "seconds": 11.5,
         "finding": {
           "severity": "review",
           "selector": "#tb > tr:nth-of-type(1) > td:nth-of-type(1)",
@@ -1695,7 +1695,7 @@
           "presentation",
           "extra_reviews"
         ],
-        "seconds": 24.1,
+        "seconds": 23.3,
         "finding": {
           "severity": "review",
           "selector": "#tb > tr:nth-of-type(1) > td:nth-of-type(1)",
@@ -1724,7 +1724,7 @@
         "checkedBy": [
           "presentation"
         ],
-        "seconds": 14.4,
+        "seconds": 11.6,
         "finding": {
           "severity": "review",
           "selector": "#main > div > p",
@@ -1737,7 +1737,7 @@
         "checkedBy": [
           "presentation"
         ],
-        "seconds": 27,
+        "seconds": 26.4,
         "finding": {
           "severity": "review",
           "selector": "#main > div > p",
@@ -1766,7 +1766,7 @@
         "checkedBy": [
           "presentation"
         ],
-        "seconds": 18.6
+        "seconds": 16
       },
       "experimental": {
         "status": "no_issue_found",
@@ -1774,7 +1774,7 @@
         "checkedBy": [
           "presentation"
         ],
-        "seconds": 31.8
+        "seconds": 30.7
       }
     },
     {
@@ -1798,7 +1798,7 @@
         "checkedBy": [
           "presentation"
         ],
-        "seconds": 19.1,
+        "seconds": 16.1,
         "finding": {
           "severity": "review",
           "selector": "#slides",
@@ -1811,7 +1811,7 @@
         "checkedBy": [
           "presentation"
         ],
-        "seconds": 31.7,
+        "seconds": 34.8,
         "finding": {
           "severity": "review",
           "selector": "#slides",
@@ -1840,7 +1840,7 @@
         "checkedBy": [
           "presentation"
         ],
-        "seconds": 15,
+        "seconds": 12.6,
         "finding": {
           "severity": "review",
           "selector": "#tb > tr:nth-of-type(2) > td:nth-of-type(1)",
@@ -1854,7 +1854,7 @@
           "presentation",
           "extra_reviews"
         ],
-        "seconds": 24.8,
+        "seconds": 24,
         "finding": {
           "severity": "review",
           "selector": "#tb > tr:nth-of-type(2) > td:nth-of-type(1)",
@@ -1886,7 +1886,7 @@
         "checkedBy": [
           "keyboard_focus"
         ],
-        "seconds": 20.5,
+        "seconds": 16.8,
         "finding": {
           "severity": "review",
           "selector": "#exp",
@@ -1899,7 +1899,7 @@
         "checkedBy": [
           "keyboard_focus"
         ],
-        "seconds": 34.6,
+        "seconds": 33.4,
         "finding": {
           "severity": "review",
           "selector": "#exp",
@@ -1928,7 +1928,7 @@
         "checkedBy": [
           "keyboard_focus"
         ],
-        "seconds": 18.1
+        "seconds": 15
       },
       "experimental": {
         "status": "review",
@@ -1937,7 +1937,7 @@
           "keyboard_focus",
           "states"
         ],
-        "seconds": 31.7,
+        "seconds": 30.8,
         "finding": {
           "severity": "review",
           "selector": "#dlg",
@@ -1966,7 +1966,7 @@
         "checkedBy": [
           "keyboard_focus"
         ],
-        "seconds": 21.1,
+        "seconds": 18.2,
         "finding": {
           "severity": "review",
           "selector": "#email",
@@ -1979,7 +1979,7 @@
         "checkedBy": [
           "keyboard_focus"
         ],
-        "seconds": 35.3,
+        "seconds": 34.6,
         "finding": {
           "severity": "review",
           "selector": "#email",
@@ -2008,7 +2008,7 @@
         "checkedBy": [
           "keyboard_focus"
         ],
-        "seconds": 17.9
+        "seconds": 14.8
       },
       "experimental": {
         "status": "no_issue_found",
@@ -2016,7 +2016,7 @@
         "checkedBy": [
           "keyboard_focus"
         ],
-        "seconds": 31.4
+        "seconds": 30.5
       }
     },
     {
@@ -2040,7 +2040,7 @@
         "checkedBy": [
           "keyboard_focus"
         ],
-        "seconds": 17.2
+        "seconds": 13.9
       },
       "experimental": {
         "status": "no_issue_found",
@@ -2048,7 +2048,7 @@
         "checkedBy": [
           "keyboard_focus"
         ],
-        "seconds": 30.8
+        "seconds": 30
       }
     },
     {
@@ -2072,7 +2072,7 @@
         "checkedBy": [
           "keyboard_focus"
         ],
-        "seconds": 19,
+        "seconds": 15.5,
         "finding": {
           "severity": "review",
           "selector": "#main > div > aside > p:nth-of-type(1) > a",
@@ -2085,7 +2085,7 @@
         "checkedBy": [
           "keyboard_focus"
         ],
-        "seconds": 33.2,
+        "seconds": 32.1,
         "finding": {
           "severity": "review",
           "selector": "#main > div > aside > p:nth-of-type(1) > a",
@@ -2114,7 +2114,7 @@
         "checkedBy": [
           "keyboard_focus"
         ],
-        "seconds": 17.6,
+        "seconds": 15.7,
         "finding": {
           "severity": "fail",
           "selector": "#main > ul > li:nth-of-type(1) > span:nth-of-type(2)",
@@ -2127,7 +2127,7 @@
         "checkedBy": [
           "keyboard_focus"
         ],
-        "seconds": 31,
+        "seconds": 30.5,
         "finding": {
           "severity": "fail",
           "selector": "#main > ul > li:nth-of-type(1) > span:nth-of-type(2)",
@@ -2156,7 +2156,7 @@
         "checkedBy": [
           "keyboard_focus"
         ],
-        "seconds": 19.3,
+        "seconds": 17.1,
         "finding": {
           "severity": "fail",
           "selector": "#main > ul > li:nth-of-type(1) > div:nth-of-type(2) > button:nth-of-type(1)",
@@ -2169,7 +2169,7 @@
         "checkedBy": [
           "keyboard_focus"
         ],
-        "seconds": 32.7,
+        "seconds": 32.2,
         "finding": {
           "severity": "fail",
           "selector": "#main > ul > li:nth-of-type(1) > div:nth-of-type(2) > button:nth-of-type(1)",
@@ -2198,7 +2198,7 @@
         "checkedBy": [
           "keyboard_focus"
         ],
-        "seconds": 22.6,
+        "seconds": 20.5,
         "finding": {
           "severity": "fail",
           "selector": "body > header > a",
@@ -2211,7 +2211,7 @@
         "checkedBy": [
           "keyboard_focus"
         ],
-        "seconds": 35.9,
+        "seconds": 35.3,
         "finding": {
           "severity": "fail",
           "selector": "body > header > a",
@@ -2240,7 +2240,7 @@
         "checkedBy": [
           "keyboard_focus"
         ],
-        "seconds": 16
+        "seconds": 14.7
       },
       "experimental": {
         "status": "no_issue_found",
@@ -2248,7 +2248,7 @@
         "checkedBy": [
           "keyboard_focus"
         ],
-        "seconds": 30.3
+        "seconds": 29.6
       }
     },
     {
@@ -2272,7 +2272,7 @@
         "checkedBy": [
           "keyboard_focus"
         ],
-        "seconds": 17.7
+        "seconds": 16.5
       },
       "experimental": {
         "status": "no_issue_found",
@@ -2280,7 +2280,7 @@
         "checkedBy": [
           "keyboard_focus"
         ],
-        "seconds": 32
+        "seconds": 31
       }
     },
     {
@@ -2304,7 +2304,7 @@
         "checkedBy": [
           "keyboard_focus"
         ],
-        "seconds": 14.7
+        "seconds": 13.3
       },
       "experimental": {
         "status": "no_issue_found",
@@ -2312,7 +2312,7 @@
         "checkedBy": [
           "keyboard_focus"
         ],
-        "seconds": 28.8
+        "seconds": 27.8
       }
     },
     {
@@ -2336,7 +2336,7 @@
         "checkedBy": [
           "keyboard_focus"
         ],
-        "seconds": 28.5,
+        "seconds": 25.2,
         "finding": {
           "severity": "fail",
           "selector": "#main > ul > li:nth-of-type(8) > button",
@@ -2349,7 +2349,7 @@
         "checkedBy": [
           "keyboard_focus"
         ],
-        "seconds": 41.3,
+        "seconds": 39.8,
         "finding": {
           "severity": "fail",
           "selector": "#main > ul > li:nth-of-type(8) > button",
@@ -2378,7 +2378,7 @@
         "checkedBy": [
           "keyboard_focus"
         ],
-        "seconds": 19.3,
+        "seconds": 16.3,
         "finding": {
           "severity": "fail",
           "selector": "#main > div > section:nth-of-type(2) > ul > li:nth-of-type(1) > label > input",
@@ -2391,7 +2391,7 @@
         "checkedBy": [
           "keyboard_focus"
         ],
-        "seconds": 32.3,
+        "seconds": 31.1,
         "finding": {
           "severity": "fail",
           "selector": "#main > div > section:nth-of-type(2) > ul > li:nth-of-type(1) > label > input",
@@ -2420,7 +2420,7 @@
         "checkedBy": [
           "keyboard_focus"
         ],
-        "seconds": 29.5,
+        "seconds": 26.6,
         "finding": {
           "severity": "fail",
           "selector": "#main > ul > li:nth-of-type(16) > button",
@@ -2433,7 +2433,7 @@
         "checkedBy": [
           "keyboard_focus"
         ],
-        "seconds": 42.6,
+        "seconds": 41.2,
         "finding": {
           "severity": "fail",
           "selector": "#main > ul > li:nth-of-type(16) > button",
@@ -2462,7 +2462,7 @@
         "checkedBy": [
           "keyboard_focus"
         ],
-        "seconds": 28.3
+        "seconds": 25.7
       },
       "experimental": {
         "status": "no_issue_found",
@@ -2470,7 +2470,7 @@
         "checkedBy": [
           "keyboard_focus"
         ],
-        "seconds": 41.2
+        "seconds": 39.7
       }
     },
     {
@@ -2494,7 +2494,7 @@
         "checkedBy": [
           "keyboard_focus"
         ],
-        "seconds": 22.5
+        "seconds": 19.3
       },
       "experimental": {
         "status": "no_issue_found",
@@ -2502,7 +2502,7 @@
         "checkedBy": [
           "keyboard_focus"
         ],
-        "seconds": 34.7
+        "seconds": 33.4
       }
     },
     {
@@ -2526,7 +2526,7 @@
         "checkedBy": [
           "keyboard_focus"
         ],
-        "seconds": 18.5
+        "seconds": 16.5
       },
       "experimental": {
         "status": "no_issue_found",
@@ -2534,7 +2534,7 @@
         "checkedBy": [
           "keyboard_focus"
         ],
-        "seconds": 32.2
+        "seconds": 31.3
       }
     },
     {
@@ -2558,7 +2558,7 @@
         "checkedBy": [
           "interaction"
         ],
-        "seconds": 14.5,
+        "seconds": 13.5,
         "finding": {
           "severity": "review",
           "selector": "#plan",
@@ -2571,7 +2571,7 @@
         "checkedBy": [
           "interaction"
         ],
-        "seconds": 29.2,
+        "seconds": 28.5,
         "finding": {
           "severity": "review",
           "selector": "#plan",
@@ -2600,7 +2600,7 @@
         "checkedBy": [
           "interaction"
         ],
-        "seconds": 14.4,
+        "seconds": 12.8,
         "finding": {
           "severity": "review",
           "selector": "#frame",
@@ -2613,7 +2613,7 @@
         "checkedBy": [
           "interaction"
         ],
-        "seconds": 28.6,
+        "seconds": 28,
         "finding": {
           "severity": "review",
           "selector": "#frame",
@@ -2642,7 +2642,7 @@
         "checkedBy": [
           "interaction"
         ],
-        "seconds": 19.4,
+        "seconds": 17.9,
         "finding": {
           "severity": "review",
           "selector": "#notes > li:nth-of-type(1) > article",
@@ -2655,7 +2655,7 @@
         "checkedBy": [
           "interaction"
         ],
-        "seconds": 33.8,
+        "seconds": 33.4,
         "finding": {
           "severity": "review",
           "selector": "#notes > li:nth-of-type(1) > article",
@@ -2684,7 +2684,7 @@
         "checkedBy": [
           "interaction"
         ],
-        "seconds": 16.3,
+        "seconds": 15.3,
         "finding": {
           "severity": "review",
           "selector": "#plan",
@@ -2697,7 +2697,7 @@
         "checkedBy": [
           "interaction"
         ],
-        "seconds": 30.8,
+        "seconds": 30.1,
         "finding": {
           "severity": "review",
           "selector": "#plan",
@@ -2726,7 +2726,7 @@
         "checkedBy": [
           "interaction"
         ],
-        "seconds": 15.3,
+        "seconds": 14.2,
         "finding": {
           "severity": "review",
           "selector": "#frame",
@@ -2739,7 +2739,7 @@
         "checkedBy": [
           "interaction"
         ],
-        "seconds": 30,
+        "seconds": 29.3,
         "finding": {
           "severity": "review",
           "selector": "#frame",
@@ -2768,7 +2768,7 @@
         "checkedBy": [
           "interaction"
         ],
-        "seconds": 21.8,
+        "seconds": 20.3,
         "finding": {
           "severity": "review",
           "selector": "#notes > li:nth-of-type(1) > article",
@@ -2781,7 +2781,7 @@
         "checkedBy": [
           "interaction"
         ],
-        "seconds": 36,
+        "seconds": 35.4,
         "finding": {
           "severity": "review",
           "selector": "#notes > li:nth-of-type(1) > article",
@@ -2810,7 +2810,7 @@
         "checkedBy": [
           "interaction"
         ],
-        "seconds": 14.8,
+        "seconds": 13.8,
         "finding": {
           "severity": "review",
           "selector": "#tb > tr:nth-of-type(1) > td:nth-of-type(3) > button",
@@ -2823,7 +2823,7 @@
         "checkedBy": [
           "interaction"
         ],
-        "seconds": 29.5,
+        "seconds": 29.1,
         "finding": {
           "severity": "review",
           "selector": "#tb > tr:nth-of-type(1) > td:nth-of-type(3) > button",
@@ -2852,7 +2852,7 @@
         "checkedBy": [
           "interaction"
         ],
-        "seconds": 13.5,
+        "seconds": 12.1,
         "finding": {
           "severity": "review",
           "selector": "#place",
@@ -2865,7 +2865,7 @@
         "checkedBy": [
           "interaction"
         ],
-        "seconds": 27.7,
+        "seconds": 27.3,
         "finding": {
           "severity": "review",
           "selector": "#place",
@@ -2894,7 +2894,7 @@
         "checkedBy": [
           "interaction"
         ],
-        "seconds": 14,
+        "seconds": 12.2,
         "finding": {
           "severity": "review",
           "selector": "#send",
@@ -2907,7 +2907,7 @@
         "checkedBy": [
           "interaction"
         ],
-        "seconds": 27.9,
+        "seconds": 27.8,
         "finding": {
           "severity": "review",
           "selector": "#send",
@@ -2936,7 +2936,7 @@
         "checkedBy": [
           "interaction"
         ],
-        "seconds": 16.6,
+        "seconds": 13.1,
         "finding": {
           "severity": "review",
           "selector": "#peek",
@@ -2949,7 +2949,7 @@
         "checkedBy": [
           "interaction"
         ],
-        "seconds": 30.4,
+        "seconds": 30.3,
         "finding": {
           "severity": "review",
           "selector": "#peek",
@@ -2978,7 +2978,7 @@
         "checkedBy": [
           "interaction"
         ],
-        "seconds": 19.2,
+        "seconds": 16,
         "finding": {
           "severity": "review",
           "selector": "#main > div > button:nth-of-type(1)",
@@ -2991,7 +2991,7 @@
         "checkedBy": [
           "interaction"
         ],
-        "seconds": 31.7,
+        "seconds": 31.5,
         "finding": {
           "severity": "review",
           "selector": "#main > div > button:nth-of-type(1)",
@@ -3020,7 +3020,7 @@
         "checkedBy": [
           "interaction"
         ],
-        "seconds": 16.3,
+        "seconds": 13.8,
         "finding": {
           "severity": "review",
           "selector": "#tb > tr:nth-of-type(1) > td:nth-of-type(3) > button",
@@ -3033,7 +3033,7 @@
         "checkedBy": [
           "interaction"
         ],
-        "seconds": 29.7,
+        "seconds": 29,
         "finding": {
           "severity": "review",
           "selector": "#tb > tr:nth-of-type(1) > td:nth-of-type(3) > button",
@@ -3062,7 +3062,7 @@
         "checkedBy": [
           "interaction"
         ],
-        "seconds": 19.3,
+        "seconds": 17.1,
         "finding": {
           "severity": "review",
           "selector": "#c0",
@@ -3075,7 +3075,7 @@
         "checkedBy": [
           "interaction"
         ],
-        "seconds": 32.6,
+        "seconds": 32.1,
         "finding": {
           "severity": "review",
           "selector": "#c0",
@@ -3104,7 +3104,7 @@
         "checkedBy": [
           "interaction"
         ],
-        "seconds": 22.6,
+        "seconds": 21.3,
         "finding": {
           "severity": "review",
           "selector": "#pl > li:nth-of-type(1) > span:nth-of-type(1)",
@@ -3117,7 +3117,7 @@
         "checkedBy": [
           "interaction"
         ],
-        "seconds": 37.2,
+        "seconds": 36.3,
         "finding": {
           "severity": "review",
           "selector": "#pl > li:nth-of-type(1) > span:nth-of-type(1)",
@@ -3146,7 +3146,7 @@
         "checkedBy": [
           "interaction"
         ],
-        "seconds": 13,
+        "seconds": 12.2,
         "finding": {
           "severity": "review",
           "selector": "#thumb",
@@ -3159,7 +3159,7 @@
         "checkedBy": [
           "interaction"
         ],
-        "seconds": 28,
+        "seconds": 27.2,
         "finding": {
           "severity": "review",
           "selector": "#thumb",
@@ -3188,7 +3188,7 @@
         "checkedBy": [
           "interaction"
         ],
-        "seconds": 21.2
+        "seconds": 19.4
       },
       "experimental": {
         "status": "no_issue_found",
@@ -3196,7 +3196,7 @@
         "checkedBy": [
           "interaction"
         ],
-        "seconds": 35.2
+        "seconds": 34.4
       }
     },
     {
@@ -3220,7 +3220,7 @@
         "checkedBy": [
           "interaction"
         ],
-        "seconds": 29.3,
+        "seconds": 27.6,
         "finding": {
           "severity": "review",
           "selector": "#pl > li:nth-of-type(1) > span:nth-of-type(1)",
@@ -3233,7 +3233,7 @@
         "checkedBy": [
           "interaction"
         ],
-        "seconds": 43.8,
+        "seconds": 42.7,
         "finding": {
           "severity": "review",
           "selector": "#pl > li:nth-of-type(1) > span:nth-of-type(1)",
@@ -3262,7 +3262,7 @@
         "checkedBy": [
           "interaction"
         ],
-        "seconds": 14.1,
+        "seconds": 13.1,
         "finding": {
           "severity": "review",
           "selector": "#thumb",
@@ -3275,7 +3275,7 @@
         "checkedBy": [
           "interaction"
         ],
-        "seconds": 28.8,
+        "seconds": 28.1,
         "finding": {
           "severity": "review",
           "selector": "#thumb",
@@ -3305,7 +3305,7 @@
           "axe",
           "presentation"
         ],
-        "seconds": 20.1,
+        "seconds": 19.2,
         "finding": {
           "severity": "fail",
           "selector": "a[aria-label=\"Page 1\"]",
@@ -3319,7 +3319,7 @@
           "axe",
           "presentation"
         ],
-        "seconds": 34.9,
+        "seconds": 34.1,
         "finding": {
           "severity": "fail",
           "selector": "a[aria-label=\"Page 1\"]",
@@ -3349,7 +3349,7 @@
           "axe",
           "presentation"
         ],
-        "seconds": 14.5,
+        "seconds": 13.8,
         "finding": {
           "severity": "fail",
           "selector": "#s1",
@@ -3363,7 +3363,7 @@
           "axe",
           "presentation"
         ],
-        "seconds": 30.1,
+        "seconds": 29.6,
         "finding": {
           "severity": "fail",
           "selector": "#s1",
@@ -3393,7 +3393,7 @@
           "axe",
           "presentation"
         ],
-        "seconds": 17.2,
+        "seconds": 16.1,
         "finding": {
           "severity": "fail",
           "selector": "button[aria-label=\"Bold\"]",
@@ -3407,7 +3407,7 @@
           "axe",
           "presentation"
         ],
-        "seconds": 31.5,
+        "seconds": 31,
         "finding": {
           "severity": "fail",
           "selector": "button[aria-label=\"Bold\"]",
@@ -3437,7 +3437,7 @@
           "axe",
           "presentation"
         ],
-        "seconds": 16.4
+        "seconds": 15.6
       },
       "experimental": {
         "status": "no_issue_found",
@@ -3446,7 +3446,7 @@
           "axe",
           "presentation"
         ],
-        "seconds": 31.2
+        "seconds": 30.9
       }
     },
     {
@@ -3471,7 +3471,7 @@
           "axe",
           "presentation"
         ],
-        "seconds": 14.8
+        "seconds": 13.7
       },
       "experimental": {
         "status": "no_issue_found",
@@ -3480,7 +3480,7 @@
           "axe",
           "presentation"
         ],
-        "seconds": 30.3
+        "seconds": 29.6
       }
     },
     {
@@ -3505,7 +3505,7 @@
           "axe",
           "presentation"
         ],
-        "seconds": 17.4
+        "seconds": 15.9
       },
       "experimental": {
         "status": "no_issue_found",
@@ -3514,7 +3514,7 @@
           "axe",
           "presentation"
         ],
-        "seconds": 31.9
+        "seconds": 31.3
       }
     },
     {
@@ -3538,7 +3538,7 @@
         "checkedBy": [
           "keyboard_focus"
         ],
-        "seconds": 15.6,
+        "seconds": 14.1,
         "finding": {
           "severity": "fail",
           "selector": "#which",
@@ -3551,7 +3551,7 @@
         "checkedBy": [
           "keyboard_focus"
         ],
-        "seconds": 31.1,
+        "seconds": 30.1,
         "finding": {
           "severity": "fail",
           "selector": "#which",
@@ -3580,7 +3580,7 @@
         "checkedBy": [
           "keyboard_focus"
         ],
-        "seconds": 14.8,
+        "seconds": 13.6,
         "finding": {
           "severity": "fail",
           "selector": "#ec",
@@ -3593,7 +3593,7 @@
         "checkedBy": [
           "keyboard_focus"
         ],
-        "seconds": 33.3,
+        "seconds": 32.2,
         "finding": {
           "severity": "fail",
           "selector": "#ec",
@@ -3622,7 +3622,7 @@
         "checkedBy": [
           "keyboard_focus"
         ],
-        "seconds": 14.8,
+        "seconds": 13.8,
         "finding": {
           "severity": "review",
           "selector": "#main > nav > ul > li:nth-of-type(2) > a",
@@ -3635,7 +3635,7 @@
         "checkedBy": [
           "keyboard_focus"
         ],
-        "seconds": 29.7,
+        "seconds": 28.7,
         "finding": {
           "severity": "review",
           "selector": "#main > nav > ul > li:nth-of-type(2) > a",
@@ -3664,7 +3664,7 @@
         "checkedBy": [
           "keyboard_focus"
         ],
-        "seconds": 15.1
+        "seconds": 13.8
       },
       "experimental": {
         "status": "no_issue_found",
@@ -3672,7 +3672,7 @@
         "checkedBy": [
           "keyboard_focus"
         ],
-        "seconds": 31.1
+        "seconds": 29.3
       }
     },
     {
@@ -3696,7 +3696,7 @@
         "checkedBy": [
           "keyboard_focus"
         ],
-        "seconds": 15.8
+        "seconds": 14.7
       },
       "experimental": {
         "status": "no_issue_found",
@@ -3704,7 +3704,7 @@
         "checkedBy": [
           "keyboard_focus"
         ],
-        "seconds": 32.6
+        "seconds": 31.4
       }
     },
     {
@@ -3728,7 +3728,7 @@
         "checkedBy": [
           "keyboard_focus"
         ],
-        "seconds": 15.3
+        "seconds": 14.3
       },
       "experimental": {
         "status": "no_issue_found",
@@ -3736,7 +3736,7 @@
         "checkedBy": [
           "keyboard_focus"
         ],
-        "seconds": 31.4
+        "seconds": 30.4
       }
     },
     {
@@ -3760,11 +3760,11 @@
         "checkedBy": [
           "interaction"
         ],
-        "seconds": 13.1,
+        "seconds": 12.3,
         "finding": {
           "severity": "review",
           "selector": "#store",
-          "message": "Merely changing the value tried to move the page to http://127.0.0.1:42151/cases/3-2-2/fail-country-select-reloads-page.html?store=ie. kikori found no text before or near the field that could tell users about the change beforehand (the field's own short label, short names of links and buttons, and ordinary options are not counted). Check whether the page gives such a notice anywhere else (technique G13). If there is none, run this when a submit button is pressed, or tell users beforehand that the change will happen."
+          "message": "Merely changing the value tried to move the page to http://127.0.0.1:38059/cases/3-2-2/fail-country-select-reloads-page.html?store=ie. kikori found no text before or near the field that could tell users about the change beforehand (the field's own short label, short names of links and buttons, and ordinary options are not counted). Check whether the page gives such a notice anywhere else (technique G13). If there is none, run this when a submit button is pressed, or tell users beforehand that the change will happen."
         }
       },
       "experimental": {
@@ -3773,11 +3773,11 @@
         "checkedBy": [
           "interaction"
         ],
-        "seconds": 27.8,
+        "seconds": 27.5,
         "finding": {
           "severity": "review",
           "selector": "#store",
-          "message": "Merely changing the value tried to move the page to http://127.0.0.1:42151/cases/3-2-2/fail-country-select-reloads-page.html?store=ie. kikori found no text before or near the field that could tell users about the change beforehand (the field's own short label, short names of links and buttons, and ordinary options are not counted). Check whether the page gives such a notice anywhere else (technique G13). If there is none, run this when a submit button is pressed, or tell users beforehand that the change will happen."
+          "message": "Merely changing the value tried to move the page to http://127.0.0.1:38059/cases/3-2-2/fail-country-select-reloads-page.html?store=ie. kikori found no text before or near the field that could tell users about the change beforehand (the field's own short label, short names of links and buttons, and ordinary options are not counted). Check whether the page gives such a notice anywhere else (technique G13). If there is none, run this when a submit button is pressed, or tell users beforehand that the change will happen."
         }
       }
     },
@@ -3802,7 +3802,7 @@
         "checkedBy": [
           "interaction"
         ],
-        "seconds": 18.3,
+        "seconds": 17.4,
         "finding": {
           "severity": "review",
           "selector": "#f > fieldset > label:nth-of-type(1) > input",
@@ -3815,7 +3815,7 @@
         "checkedBy": [
           "interaction"
         ],
-        "seconds": 33.6,
+        "seconds": 33.5,
         "finding": {
           "severity": "review",
           "selector": "#f > fieldset > label:nth-of-type(1) > input",
@@ -3844,7 +3844,7 @@
         "checkedBy": [
           "interaction"
         ],
-        "seconds": 14.3,
+        "seconds": 13.6,
         "finding": {
           "severity": "review",
           "selector": "#cv",
@@ -3857,7 +3857,7 @@
         "checkedBy": [
           "interaction"
         ],
-        "seconds": 32.9,
+        "seconds": 32.7,
         "finding": {
           "severity": "review",
           "selector": "#cv",
@@ -3886,11 +3886,11 @@
         "checkedBy": [
           "interaction"
         ],
-        "seconds": 13.4,
+        "seconds": 12.4,
         "finding": {
           "severity": "review",
           "selector": "#store",
-          "message": "Merely changing the value tried to move the page to http://127.0.0.1:42151/cases/3-2-2/pass-country-select-advised-beforehand.html?store=ie. The field has this description tied to it: \"Choosing a different country reloads this page with that country's prices and delivery options.\". If it tells users beforehand what changing the value does, this conforms. If not, run this when a submit button is pressed."
+          "message": "Merely changing the value tried to move the page to http://127.0.0.1:38059/cases/3-2-2/pass-country-select-advised-beforehand.html?store=ie. The field has this description tied to it: \"Choosing a different country reloads this page with that country's prices and delivery options.\". If it tells users beforehand what changing the value does, this conforms. If not, run this when a submit button is pressed."
         }
       },
       "experimental": {
@@ -3899,11 +3899,11 @@
         "checkedBy": [
           "interaction"
         ],
-        "seconds": 28.2,
+        "seconds": 27.9,
         "finding": {
           "severity": "review",
           "selector": "#store",
-          "message": "Merely changing the value tried to move the page to http://127.0.0.1:42151/cases/3-2-2/pass-country-select-advised-beforehand.html?store=ie. The field has this description tied to it: \"Choosing a different country reloads this page with that country's prices and delivery options.\". If it tells users beforehand what changing the value does, this conforms. If not, run this when a submit button is pressed."
+          "message": "Merely changing the value tried to move the page to http://127.0.0.1:38059/cases/3-2-2/pass-country-select-advised-beforehand.html?store=ie. The field has this description tied to it: \"Choosing a different country reloads this page with that country's prices and delivery options.\". If it tells users beforehand what changing the value does, this conforms. If not, run this when a submit button is pressed."
         }
       }
     },
@@ -3928,7 +3928,7 @@
         "checkedBy": [
           "interaction"
         ],
-        "seconds": 13.7
+        "seconds": 12.8
       },
       "experimental": {
         "status": "no_issue_found",
@@ -3936,7 +3936,7 @@
         "checkedBy": [
           "interaction"
         ],
-        "seconds": 31.4
+        "seconds": 30.6
       }
     },
     {
@@ -3960,7 +3960,7 @@
         "checkedBy": [
           "interaction"
         ],
-        "seconds": 12.1
+        "seconds": 11.5
       },
       "experimental": {
         "status": "no_issue_found",
@@ -3968,7 +3968,7 @@
         "checkedBy": [
           "interaction"
         ],
-        "seconds": 27.4
+        "seconds": 26.7
       }
     },
     {
@@ -3992,7 +3992,7 @@
         "checkedBy": [
           "interaction"
         ],
-        "seconds": 14.7,
+        "seconds": 13.8,
         "finding": {
           "severity": "review",
           "selector": "#sum",
@@ -4005,7 +4005,7 @@
         "checkedBy": [
           "interaction"
         ],
-        "seconds": 31.4,
+        "seconds": 30.7,
         "finding": {
           "severity": "review",
           "selector": "#sum",
@@ -4034,7 +4034,7 @@
         "checkedBy": [
           "interaction"
         ],
-        "seconds": 15.8,
+        "seconds": 15.2,
         "finding": {
           "severity": "review",
           "selector": "#c2",
@@ -4047,7 +4047,7 @@
         "checkedBy": [
           "interaction"
         ],
-        "seconds": 32.7,
+        "seconds": 32.3,
         "finding": {
           "severity": "review",
           "selector": "#c2",
@@ -4076,7 +4076,7 @@
         "checkedBy": [
           "interaction"
         ],
-        "seconds": 14.3,
+        "seconds": 14,
         "finding": {
           "severity": "review",
           "selector": "#pw",
@@ -4089,7 +4089,7 @@
         "checkedBy": [
           "interaction"
         ],
-        "seconds": 31.1,
+        "seconds": 30.9,
         "finding": {
           "severity": "review",
           "selector": "#pw",
@@ -4116,13 +4116,13 @@
         "status": "not_checked",
         "outcome": "not_checked",
         "checkedBy": [],
-        "seconds": 13.2
+        "seconds": 12.9
       },
       "experimental": {
         "status": "not_checked",
         "outcome": "not_checked",
         "checkedBy": [],
-        "seconds": 30
+        "seconds": 29.9
       }
     },
     {
@@ -4146,7 +4146,7 @@
         "checkedBy": [
           "interaction"
         ],
-        "seconds": 14.5
+        "seconds": 13.7
       },
       "experimental": {
         "status": "no_issue_found",
@@ -4154,7 +4154,7 @@
         "checkedBy": [
           "interaction"
         ],
-        "seconds": 31
+        "seconds": 31.2
       }
     },
     {
@@ -4176,13 +4176,13 @@
         "status": "not_checked",
         "outcome": "not_checked",
         "checkedBy": [],
-        "seconds": 16.6
+        "seconds": 15.7
       },
       "experimental": {
         "status": "not_checked",
         "outcome": "not_checked",
         "checkedBy": [],
-        "seconds": 32.9
+        "seconds": 33.3
       }
     },
     {
@@ -4207,7 +4207,7 @@
         "status": "not_checked",
         "outcome": "not_checked",
         "checkedBy": [],
-        "seconds": 12.4
+        "seconds": 11.6
       },
       "experimental": {
         "status": "review",
@@ -4245,7 +4245,7 @@
         "status": "not_checked",
         "outcome": "not_checked",
         "checkedBy": [],
-        "seconds": 12.3
+        "seconds": 11.7
       },
       "experimental": {
         "status": "review",
@@ -4253,7 +4253,7 @@
         "checkedBy": [
           "form_errors"
         ],
-        "seconds": 28.8,
+        "seconds": 28.9,
         "finding": {
           "severity": "review",
           "selector": "#name",
@@ -4280,7 +4280,7 @@
         "status": "not_checked",
         "outcome": "not_checked",
         "checkedBy": [],
-        "seconds": 12.5
+        "seconds": 12
       },
       "experimental": {
         "status": "review",
@@ -4288,7 +4288,7 @@
         "checkedBy": [
           "form_errors"
         ],
-        "seconds": 28.9,
+        "seconds": 28.8,
         "finding": {
           "severity": "review",
           "selector": "#email",
@@ -4315,7 +4315,7 @@
         "status": "not_checked",
         "outcome": "not_checked",
         "checkedBy": [],
-        "seconds": 12.4
+        "seconds": 11.8
       },
       "experimental": {
         "status": "needs_judgment",
@@ -4323,7 +4323,7 @@
         "checkedBy": [
           "form_errors"
         ],
-        "seconds": 28.7
+        "seconds": 28.6
       }
     },
     {
@@ -4345,7 +4345,7 @@
         "status": "not_checked",
         "outcome": "not_checked",
         "checkedBy": [],
-        "seconds": 12.7
+        "seconds": 11.9
       },
       "experimental": {
         "status": "review",
@@ -4353,7 +4353,7 @@
         "checkedBy": [
           "form_errors"
         ],
-        "seconds": 29.3,
+        "seconds": 28.7,
         "finding": {
           "severity": "review",
           "selector": "#guests",
@@ -4380,7 +4380,7 @@
         "status": "not_checked",
         "outcome": "not_checked",
         "checkedBy": [],
-        "seconds": 12.7
+        "seconds": 12
       },
       "experimental": {
         "status": "needs_judgment",
@@ -4388,7 +4388,7 @@
         "checkedBy": [
           "form_errors"
         ],
-        "seconds": 29.4
+        "seconds": 28.8
       }
     },
     {
@@ -4410,13 +4410,13 @@
         "status": "not_checked",
         "outcome": "not_checked",
         "checkedBy": [],
-        "seconds": 11.5
+        "seconds": 10.8
       },
       "experimental": {
         "status": "needs_judgment",
         "outcome": "judgment",
         "checkedBy": [],
-        "seconds": 27.6
+        "seconds": 26.7
       }
     },
     {
@@ -4438,13 +4438,13 @@
         "status": "not_checked",
         "outcome": "not_checked",
         "checkedBy": [],
-        "seconds": 11.5
+        "seconds": 10.7
       },
       "experimental": {
         "status": "needs_judgment",
         "outcome": "judgment",
         "checkedBy": [],
-        "seconds": 28.3
+        "seconds": 27.3
       }
     },
     {
@@ -4466,13 +4466,13 @@
         "status": "not_checked",
         "outcome": "not_checked",
         "checkedBy": [],
-        "seconds": 13.1
+        "seconds": 11.9
       },
       "experimental": {
         "status": "needs_judgment",
         "outcome": "judgment",
         "checkedBy": [],
-        "seconds": 28.1
+        "seconds": 27.8
       }
     },
     {
@@ -4494,13 +4494,13 @@
         "status": "not_checked",
         "outcome": "not_checked",
         "checkedBy": [],
-        "seconds": 12.1
+        "seconds": 11.6
       },
       "experimental": {
         "status": "needs_judgment",
         "outcome": "judgment",
         "checkedBy": [],
-        "seconds": 28.7
+        "seconds": 28.4
       }
     },
     {
@@ -4522,13 +4522,13 @@
         "status": "not_checked",
         "outcome": "not_checked",
         "checkedBy": [],
-        "seconds": 11.2
+        "seconds": 10.7
       },
       "experimental": {
         "status": "needs_judgment",
         "outcome": "judgment",
         "checkedBy": [],
-        "seconds": 27.9
+        "seconds": 27.1
       }
     },
     {
@@ -4550,13 +4550,13 @@
         "status": "not_checked",
         "outcome": "not_checked",
         "checkedBy": [],
-        "seconds": 12.3
+        "seconds": 11.4
       },
       "experimental": {
         "status": "needs_judgment",
         "outcome": "judgment",
         "checkedBy": [],
-        "seconds": 28.4
+        "seconds": 27.8
       }
     },
     {
@@ -4578,13 +4578,13 @@
         "status": "needs_judgment",
         "outcome": "judgment",
         "checkedBy": [],
-        "seconds": 12.6
+        "seconds": 11.5
       },
       "experimental": {
         "status": "needs_judgment",
         "outcome": "judgment",
         "checkedBy": [],
-        "seconds": 28.4
+        "seconds": 28.2
       }
     },
     {
@@ -4606,13 +4606,13 @@
         "status": "needs_judgment",
         "outcome": "judgment",
         "checkedBy": [],
-        "seconds": 11.8
+        "seconds": 10.5
       },
       "experimental": {
         "status": "needs_judgment",
         "outcome": "judgment",
         "checkedBy": [],
-        "seconds": 25.8
+        "seconds": 25.4
       }
     },
     {
@@ -4634,13 +4634,13 @@
         "status": "needs_judgment",
         "outcome": "judgment",
         "checkedBy": [],
-        "seconds": 13.7
+        "seconds": 12.8
       },
       "experimental": {
         "status": "needs_judgment",
         "outcome": "judgment",
         "checkedBy": [],
-        "seconds": 28.8
+        "seconds": 28.7
       }
     },
     {
@@ -4662,13 +4662,13 @@
         "status": "not_checked",
         "outcome": "not_checked",
         "checkedBy": [],
-        "seconds": 12.2
+        "seconds": 11.6
       },
       "experimental": {
         "status": "needs_judgment",
         "outcome": "judgment",
         "checkedBy": [],
-        "seconds": 28.7
+        "seconds": 28.5
       }
     },
     {
@@ -4690,13 +4690,13 @@
         "status": "needs_judgment",
         "outcome": "judgment",
         "checkedBy": [],
-        "seconds": 11.2
+        "seconds": 10.8
       },
       "experimental": {
         "status": "needs_judgment",
         "outcome": "judgment",
         "checkedBy": [],
-        "seconds": 25.8
+        "seconds": 25.6
       }
     },
     {
@@ -4718,13 +4718,13 @@
         "status": "needs_judgment",
         "outcome": "judgment",
         "checkedBy": [],
-        "seconds": 13.7
+        "seconds": 12.9
       },
       "experimental": {
         "status": "needs_judgment",
         "outcome": "judgment",
         "checkedBy": [],
-        "seconds": 28.6
+        "seconds": 28.8
       }
     },
     {
@@ -4748,7 +4748,7 @@
         "checkedBy": [
           "interaction"
         ],
-        "seconds": 11.6,
+        "seconds": 10.6,
         "finding": {
           "severity": "review",
           "selector": "#msg",
@@ -4761,7 +4761,7 @@
         "checkedBy": [
           "interaction"
         ],
-        "seconds": 25.7,
+        "seconds": 26.1,
         "finding": {
           "severity": "review",
           "selector": "#msg",
@@ -4790,7 +4790,7 @@
         "checkedBy": [
           "interaction"
         ],
-        "seconds": 10.3,
+        "seconds": 9.5,
         "finding": {
           "severity": "review",
           "selector": "#msg",
@@ -4803,7 +4803,7 @@
         "checkedBy": [
           "interaction"
         ],
-        "seconds": 24.7,
+        "seconds": 24.8,
         "finding": {
           "severity": "review",
           "selector": "#msg",
@@ -4830,7 +4830,7 @@
         "status": "needs_judgment",
         "outcome": "judgment",
         "checkedBy": [],
-        "seconds": 11
+        "seconds": 10.1
       },
       "experimental": {
         "status": "review",
@@ -4838,7 +4838,7 @@
         "checkedBy": [
           "form_errors"
         ],
-        "seconds": 26.1,
+        "seconds": 26.2,
         "finding": {
           "severity": "review",
           "selector": "#count",
@@ -4865,7 +4865,7 @@
         "status": "needs_judgment",
         "outcome": "judgment",
         "checkedBy": [],
-        "seconds": 11.6
+        "seconds": 10.5
       },
       "experimental": {
         "status": "needs_judgment",
@@ -4893,7 +4893,7 @@
         "status": "needs_judgment",
         "outcome": "judgment",
         "checkedBy": [],
-        "seconds": 11.6
+        "seconds": 10.2
       },
       "experimental": {
         "status": "needs_judgment",
@@ -4901,7 +4901,7 @@
         "checkedBy": [
           "form_errors"
         ],
-        "seconds": 26.7
+        "seconds": 26.3
       }
     },
     {
@@ -4923,13 +4923,13 @@
         "status": "needs_judgment",
         "outcome": "judgment",
         "checkedBy": [],
-        "seconds": 12.6
+        "seconds": 11.4
       },
       "experimental": {
         "status": "needs_judgment",
         "outcome": "judgment",
         "checkedBy": [],
-        "seconds": 28.7
+        "seconds": 28.1
       }
     },
     {
@@ -4951,7 +4951,7 @@
         "status": "needs_judgment",
         "outcome": "judgment",
         "checkedBy": [],
-        "seconds": 11.6
+        "seconds": 10.2
       },
       "experimental": {
         "status": "needs_judgment",
@@ -4959,7 +4959,7 @@
         "checkedBy": [
           "form_errors"
         ],
-        "seconds": 26.7
+        "seconds": 26
       }
     },
     {
@@ -4981,7 +4981,7 @@
         "status": "not_checked",
         "outcome": "not_checked",
         "checkedBy": [],
-        "seconds": 12.2
+        "seconds": 11
       },
       "experimental": {
         "status": "review",
@@ -4989,7 +4989,7 @@
         "checkedBy": [
           "time_limits"
         ],
-        "seconds": 25.3,
+        "seconds": 24.9,
         "finding": {
           "severity": "review",
           "selector": "#warn",
@@ -5016,7 +5016,7 @@
         "status": "not_checked",
         "outcome": "not_checked",
         "checkedBy": [],
-        "seconds": 10.3
+        "seconds": 9.8
       },
       "experimental": {
         "status": "review",
@@ -5024,11 +5024,11 @@
         "checkedBy": [
           "time_limits"
         ],
-        "seconds": 24.7,
+        "seconds": 24.8,
         "finding": {
           "severity": "review",
           "selector": "html",
-          "message": "Within 10 seconds of loading, a script moves the page to http://127.0.0.1:42151/cases/2-2-1/fail-script-redirect-after-10-seconds.html?page=new. If this is a time limit, a way to turn it off, adjust it or extend it is required."
+          "message": "Within 10 seconds of loading, a script moves the page to http://127.0.0.1:38059/cases/2-2-1/fail-script-redirect-after-10-seconds.html?page=new. If this is a time limit, a way to turn it off, adjust it or extend it is required."
         }
       }
     },
@@ -5051,7 +5051,7 @@
         "status": "not_checked",
         "outcome": "not_checked",
         "checkedBy": [],
-        "seconds": 13.5
+        "seconds": 12.5
       },
       "experimental": {
         "status": "review",
@@ -5059,7 +5059,7 @@
         "checkedBy": [
           "time_limits"
         ],
-        "seconds": 28.4,
+        "seconds": 28.5,
         "finding": {
           "severity": "review",
           "selector": "#out",
@@ -5086,13 +5086,13 @@
         "status": "not_checked",
         "outcome": "not_checked",
         "checkedBy": [],
-        "seconds": 11.4
+        "seconds": 10.5
       },
       "experimental": {
         "status": "not_checked",
         "outcome": "not_checked",
         "checkedBy": [],
-        "seconds": 24.3
+        "seconds": 24.2
       }
     },
     {
@@ -5114,7 +5114,7 @@
         "status": "not_checked",
         "outcome": "not_checked",
         "checkedBy": [],
-        "seconds": 13
+        "seconds": 12.7
       },
       "experimental": {
         "status": "review",
@@ -5122,7 +5122,7 @@
         "checkedBy": [
           "time_limits"
         ],
-        "seconds": 28.4,
+        "seconds": 28.6,
         "finding": {
           "severity": "review",
           "selector": "#warn",
@@ -5149,13 +5149,13 @@
         "status": "not_checked",
         "outcome": "not_checked",
         "checkedBy": [],
-        "seconds": 13
+        "seconds": 12.6
       },
       "experimental": {
         "status": "not_checked",
         "outcome": "not_checked",
         "checkedBy": [],
-        "seconds": 28.3
+        "seconds": 28.4
       }
     },
     {
@@ -5177,13 +5177,13 @@
         "status": "not_checked",
         "outcome": "not_checked",
         "checkedBy": [],
-        "seconds": 12.8
+        "seconds": 11.4
       },
       "experimental": {
         "status": "not_checked",
         "outcome": "not_checked",
         "checkedBy": [],
-        "seconds": 26.6
+        "seconds": 26.5
       }
     },
     {
@@ -5220,7 +5220,7 @@
         "checkedBy": [
           "interaction"
         ],
-        "seconds": 56.8,
+        "seconds": 56.7,
         "finding": {
           "severity": "fail",
           "selector": "#fx",
@@ -5249,7 +5249,7 @@
         "checkedBy": [
           "interaction"
         ],
-        "seconds": 13.2,
+        "seconds": 11.8,
         "finding": {
           "severity": "fail",
           "selector": "#fx",
@@ -5262,7 +5262,7 @@
         "checkedBy": [
           "interaction"
         ],
-        "seconds": 26.6,
+        "seconds": 27.3,
         "finding": {
           "severity": "fail",
           "selector": "#fx",
@@ -5291,11 +5291,11 @@
         "checkedBy": [
           "interaction"
         ],
-        "seconds": 11,
+        "seconds": 10.1,
         "finding": {
           "severity": "fail",
           "selector": "#fx",
-          "message": "The frames drawn on screen show an area of 87040 square pixels flashing 4 times within one second. That is more than three times a second, over an area well above the threshold (21824 square pixels). Reduce it to three flashes or fewer, or make the area smaller."
+          "message": "The frames drawn on screen show an area of 87040 square pixels flashing 5 times within one second. That is more than three times a second, over an area well above the threshold (21824 square pixels). Reduce it to three flashes or fewer, or make the area smaller."
         }
       },
       "experimental": {
@@ -5304,7 +5304,7 @@
         "checkedBy": [
           "interaction"
         ],
-        "seconds": 26.9,
+        "seconds": 27.1,
         "finding": {
           "severity": "fail",
           "selector": "#fx",
@@ -5331,13 +5331,13 @@
         "status": "needs_judgment",
         "outcome": "judgment",
         "checkedBy": [],
-        "seconds": 11.9
+        "seconds": 10.8
       },
       "experimental": {
         "status": "needs_judgment",
         "outcome": "judgment",
         "checkedBy": [],
-        "seconds": 57.2
+        "seconds": 56.2
       }
     },
     {
@@ -5361,7 +5361,7 @@
         "checkedBy": [
           "interaction"
         ],
-        "seconds": 13.3
+        "seconds": 11.6
       },
       "experimental": {
         "status": "no_issue_found",
@@ -5369,7 +5369,7 @@
         "checkedBy": [
           "interaction"
         ],
-        "seconds": 27.2
+        "seconds": 26.5
       }
     },
     {
@@ -5393,7 +5393,7 @@
         "checkedBy": [
           "interaction"
         ],
-        "seconds": 11.7
+        "seconds": 11.2
       },
       "experimental": {
         "status": "no_issue_found",
@@ -5401,7 +5401,7 @@
         "checkedBy": [
           "interaction"
         ],
-        "seconds": 26.2
+        "seconds": 25.4
       }
     },
     {
@@ -5423,7 +5423,7 @@
         "status": "not_checked",
         "outcome": "not_checked",
         "checkedBy": [],
-        "seconds": 12.1
+        "seconds": 11.4
       },
       "experimental": {
         "status": "review",
@@ -5431,7 +5431,7 @@
         "checkedBy": [
           "interaction"
         ],
-        "seconds": 31.1,
+        "seconds": 29.9,
         "finding": {
           "severity": "review",
           "selector": "body > main > ul > li:nth-of-type(1) > a",
@@ -5458,13 +5458,13 @@
         "status": "not_checked",
         "outcome": "not_checked",
         "checkedBy": [],
-        "seconds": 10
+        "seconds": 9.6
       },
       "experimental": {
         "status": "not_checked",
         "outcome": "not_checked",
         "checkedBy": [],
-        "seconds": 25.8
+        "seconds": 25.3
       }
     },
     {
@@ -5486,7 +5486,7 @@
         "status": "not_checked",
         "outcome": "not_checked",
         "checkedBy": [],
-        "seconds": 13.2
+        "seconds": 12.8
       },
       "experimental": {
         "status": "review",
@@ -5494,7 +5494,7 @@
         "checkedBy": [
           "interaction"
         ],
-        "seconds": 35.2,
+        "seconds": 34.2,
         "finding": {
           "severity": "review",
           "selector": "body > main > div:nth-of-type(2)",
@@ -5521,13 +5521,13 @@
         "status": "not_checked",
         "outcome": "not_checked",
         "checkedBy": [],
-        "seconds": 11.3
+        "seconds": 10.6
       },
       "experimental": {
         "status": "not_checked",
         "outcome": "not_checked",
         "checkedBy": [],
-        "seconds": 30.3
+        "seconds": 29.6
       }
     },
     {
@@ -5555,7 +5555,7 @@
         "status": "not_checked",
         "outcome": "not_checked",
         "checkedBy": [],
-        "seconds": 28
+        "seconds": 26.9
       }
     },
     {
@@ -5577,13 +5577,13 @@
         "status": "not_checked",
         "outcome": "not_checked",
         "checkedBy": [],
-        "seconds": 9.1
+        "seconds": 9
       },
       "experimental": {
         "status": "not_checked",
         "outcome": "not_checked",
         "checkedBy": [],
-        "seconds": 25.9
+        "seconds": 25.2
       }
     },
     {
@@ -5605,7 +5605,7 @@
         "status": "not_checked",
         "outcome": "not_checked",
         "checkedBy": [],
-        "seconds": 13.3
+        "seconds": 13.1
       },
       "experimental": {
         "status": "review",
@@ -5613,7 +5613,7 @@
         "checkedBy": [
           "interaction"
         ],
-        "seconds": 36.4,
+        "seconds": 34.2,
         "finding": {
           "severity": "review",
           "selector": "body > main > div:nth-of-type(2)",
@@ -5645,7 +5645,7 @@
           "axe",
           "presentation"
         ],
-        "seconds": 9.5,
+        "seconds": 9.6,
         "finding": {
           "severity": "fail",
           "selector": "body > main > audio",
@@ -5659,7 +5659,7 @@
           "axe",
           "presentation"
         ],
-        "seconds": 25.8,
+        "seconds": 23.6,
         "finding": {
           "severity": "fail",
           "selector": "body > main > audio",
@@ -5686,13 +5686,13 @@
         "status": "not_checked",
         "outcome": "not_checked",
         "checkedBy": [],
-        "seconds": 9.9
+        "seconds": 9.2
       },
       "experimental": {
         "status": "not_checked",
         "outcome": "not_checked",
         "checkedBy": [],
-        "seconds": 25.1
+        "seconds": 24
       }
     },
     {
@@ -5719,7 +5719,7 @@
           "axe",
           "presentation"
         ],
-        "seconds": 9.8,
+        "seconds": 9.3,
         "finding": {
           "severity": "fail",
           "selector": "body > main > audio",
@@ -5733,7 +5733,7 @@
           "axe",
           "presentation"
         ],
-        "seconds": 24.5,
+        "seconds": 23.7,
         "finding": {
           "severity": "fail",
           "selector": "body > main > audio",
@@ -5760,13 +5760,13 @@
         "status": "not_checked",
         "outcome": "not_checked",
         "checkedBy": [],
-        "seconds": 10.7
+        "seconds": 10.2
       },
       "experimental": {
         "status": "not_checked",
         "outcome": "not_checked",
         "checkedBy": [],
-        "seconds": 26.1
+        "seconds": 24.6
       }
     },
     {
@@ -5791,7 +5791,7 @@
           "axe",
           "presentation"
         ],
-        "seconds": 10
+        "seconds": 9.6
       },
       "experimental": {
         "status": "no_issue_found",
@@ -5800,7 +5800,7 @@
           "axe",
           "presentation"
         ],
-        "seconds": 25.4
+        "seconds": 24
       }
     },
     {
@@ -5825,7 +5825,7 @@
           "axe",
           "presentation"
         ],
-        "seconds": 9.9
+        "seconds": 9.2
       },
       "experimental": {
         "status": "no_issue_found",
@@ -5834,7 +5834,7 @@
           "axe",
           "presentation"
         ],
-        "seconds": 25.2
+        "seconds": 23.8
       }
     },
     {
@@ -5858,7 +5858,7 @@
         "checkedBy": [
           "presentation"
         ],
-        "seconds": 10.8
+        "seconds": 9.9
       },
       "experimental": {
         "status": "no_issue_found",
@@ -5866,7 +5866,7 @@
         "checkedBy": [
           "presentation"
         ],
-        "seconds": 26.1
+        "seconds": 24.5
       }
     },
     {
@@ -5888,13 +5888,13 @@
         "status": "not_checked",
         "outcome": "not_checked",
         "checkedBy": [],
-        "seconds": 10.4
+        "seconds": 10
       },
       "experimental": {
         "status": "not_checked",
         "outcome": "not_checked",
         "checkedBy": [],
-        "seconds": 26.3
+        "seconds": 24.5
       }
     },
     {
@@ -5918,7 +5918,7 @@
         "checkedBy": [
           "axe"
         ],
-        "seconds": 10.5
+        "seconds": 10.3
       },
       "experimental": {
         "status": "fail",
@@ -5927,7 +5927,7 @@
           "axe",
           "states"
         ],
-        "seconds": 27.1,
+        "seconds": 25.5,
         "finding": {
           "severity": "fail",
           "selector": "#close",
@@ -5956,7 +5956,7 @@
         "checkedBy": [
           "axe"
         ],
-        "seconds": 10.2
+        "seconds": 9.7
       },
       "experimental": {
         "status": "review",
@@ -5965,7 +5965,7 @@
           "axe",
           "states"
         ],
-        "seconds": 25.8,
+        "seconds": 24.9,
         "finding": {
           "severity": "review",
           "selector": "#menu > div:nth-of-type(1)",
@@ -5994,7 +5994,7 @@
         "checkedBy": [
           "axe"
         ],
-        "seconds": 10.2
+        "seconds": 9.6
       },
       "experimental": {
         "status": "review",
@@ -6003,7 +6003,7 @@
           "axe",
           "states"
         ],
-        "seconds": 26.8,
+        "seconds": 25.7,
         "finding": {
           "severity": "review",
           "selector": "#panel > div:nth-of-type(1) > button",
@@ -6032,7 +6032,7 @@
         "checkedBy": [
           "axe"
         ],
-        "seconds": 10.7
+        "seconds": 10.2
       },
       "experimental": {
         "status": "no_issue_found",
@@ -6040,7 +6040,7 @@
         "checkedBy": [
           "axe"
         ],
-        "seconds": 27.2
+        "seconds": 25.5
       }
     },
     {
@@ -6064,7 +6064,7 @@
         "checkedBy": [
           "axe"
         ],
-        "seconds": 10.3
+        "seconds": 9.7
       },
       "experimental": {
         "status": "no_issue_found",
@@ -6072,7 +6072,7 @@
         "checkedBy": [
           "axe"
         ],
-        "seconds": 26.3
+        "seconds": 24.7
       }
     },
     {
@@ -6096,7 +6096,7 @@
         "checkedBy": [
           "axe"
         ],
-        "seconds": 10.2
+        "seconds": 9.7
       },
       "experimental": {
         "status": "no_issue_found",
@@ -6104,7 +6104,7 @@
         "checkedBy": [
           "axe"
         ],
-        "seconds": 27.3
+        "seconds": 25.5
       }
     },
     {
@@ -6126,13 +6126,13 @@
         "status": "needs_judgment",
         "outcome": "judgment",
         "checkedBy": [],
-        "seconds": 10
+        "seconds": 9.5
       },
       "experimental": {
         "status": "needs_judgment",
         "outcome": "judgment",
         "checkedBy": [],
-        "seconds": 25.4
+        "seconds": 23.9
       }
     },
     {
@@ -6154,7 +6154,7 @@
         "status": "needs_judgment",
         "outcome": "judgment",
         "checkedBy": [],
-        "seconds": 9.7
+        "seconds": 9.3
       },
       "experimental": {
         "status": "review",
@@ -6162,7 +6162,7 @@
         "checkedBy": [
           "ja_reading"
         ],
-        "seconds": 25.6,
+        "seconds": 23.7,
         "finding": {
           "severity": "review",
           "selector": "body > main > h2:nth-of-type(1)",
@@ -6190,7 +6190,7 @@
         "status": "needs_judgment",
         "outcome": "judgment",
         "checkedBy": [],
-        "seconds": 9.8
+        "seconds": 9.4
       },
       "experimental": {
         "status": "review",
@@ -6198,7 +6198,7 @@
         "checkedBy": [
           "ja_reading"
         ],
-        "seconds": 25.5,
+        "seconds": 24.1,
         "finding": {
           "severity": "review",
           "selector": "body > main > div > h2",
@@ -6225,13 +6225,13 @@
         "status": "needs_judgment",
         "outcome": "judgment",
         "checkedBy": [],
-        "seconds": 9.7
+        "seconds": 9.3
       },
       "experimental": {
         "status": "needs_judgment",
         "outcome": "judgment",
         "checkedBy": [],
-        "seconds": 25
+        "seconds": 24
       }
     },
     {
@@ -6253,13 +6253,13 @@
         "status": "needs_judgment",
         "outcome": "judgment",
         "checkedBy": [],
-        "seconds": 9.7
+        "seconds": 9.2
       },
       "experimental": {
         "status": "needs_judgment",
         "outcome": "judgment",
         "checkedBy": [],
-        "seconds": 24.8
+        "seconds": 24
       }
     },
     {
@@ -6281,13 +6281,13 @@
         "status": "needs_judgment",
         "outcome": "judgment",
         "checkedBy": [],
-        "seconds": 9.4
+        "seconds": 9.1
       },
       "experimental": {
         "status": "needs_judgment",
         "outcome": "judgment",
         "checkedBy": [],
-        "seconds": 24.7
+        "seconds": 23.9
       }
     },
     {
@@ -6309,13 +6309,13 @@
         "status": "needs_judgment",
         "outcome": "judgment",
         "checkedBy": [],
-        "seconds": 9.4
+        "seconds": 9
       },
       "experimental": {
         "status": "needs_judgment",
         "outcome": "judgment",
         "checkedBy": [],
-        "seconds": 24.9
+        "seconds": 24.1
       }
     }
   ],
@@ -7776,13 +7776,13 @@
   "timing": {
     "kikori": {
       "pages": 174,
-      "median": 14.3,
-      "max": 37.3
+      "median": 12.9,
+      "max": 36.1
     },
     "experimental": {
       "pages": 174,
-      "median": 29.3,
-      "max": 57.2
+      "median": 28.8,
+      "max": 56.7
     }
   }
 }

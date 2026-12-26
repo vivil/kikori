@@ -2,7 +2,7 @@
 
 How axe-core on its own and kikori compare with the expected outcomes of the [W3C ACT Rules test cases](https://www.w3.org/WAI/standards-guidelines/act/rules/).
 
-- Results for kikori 0.14.1 and axe-core 4.14.1 on 2026-12-24
+- Results for kikori 0.14.2 and axe-core 4.14.1 on 2026-12-26
 - Source: https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases.json (1211 test cases)
 - Reproduce: `npm run benchmark:act`. The raw numbers are in [act-results.json](act-results.json).
 
@@ -49,7 +49,7 @@ The columns of automatic checks are fully automatic and anyone can reproduce the
 - A model's judgment is not a deterministic computation. The same model given the same material can answer differently from one run to the next, and another model or another day will give different numbers. Read the columns with a model's judgment as the result of one measurement, not as a verdict on the rules.
 - The automatic checks decide what can be decided mechanically, and anyone can reproduce those columns. What needs a judgment is left to the judgment, and "cannot judge" is a proper answer there: it stays a review item.
 - The model gave a reason with each answer. The reasons are stored with the answers, and each false alarm is listed below with its reason.
-- The rules were judged on 2026-12-24 from the material of kikori 0.14.0. The automatic columns were measured with kikori 0.14.1, whose material can differ.
+- The rules were judged on 2026-12-24 from the material of kikori 0.14.0. The automatic columns were measured with kikori 0.14.2, whose material can differ.
 - The judgments are in [act-judgments.json](act-judgments.json), and `scripts/act-judge-sheet.mjs` prepares the same material for another model or a person.
 - The judgment costs some precision: the judged columns have 1 false alarm more than the automatic ones. Treat a judged failure as a finding to confirm, not a verdict.
 - On the two rules about links with identical names, where deciding whether two destinations serve the same purpose is itself a judgment, the judgment reported 10 of the 14 expected failures and flagged 4 for review, with 0 false alarms.

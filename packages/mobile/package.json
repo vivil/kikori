@@ -1,6 +1,6 @@
 {
   "name": "kikori-mobile",
-  "version": "0.13.1",
+  "version": "0.13.2",
   "mcpName": "io.github.vivil/kikori-mobile",
   "description": "Kikori for mobile: an accessibility MCP server that audits pages against WCAG 2.2 and 2.1 on Android",
   "keywords": [
