@@ -27,6 +27,7 @@ export async function checkFormErrors(options: FormErrorsOptions): Promise<Check
     summary: summarize(verdict.findings),
     findings: verdict.findings,
     checked: verdict.checked,
+    ...(verdict.unexamined ? { unexamined: verdict.unexamined } : {}),
     ...(verdict.needsJudgment.length > 0 ? { needsJudgment: verdict.needsJudgment } : {}),
     data: { forms: report.forms },
     ...(notes.length > 0 ? { notes } : {}),

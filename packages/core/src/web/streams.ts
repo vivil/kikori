@@ -1,3 +1,4 @@
+import { documentUrl } from "./pageUrls.js";
 import type { Page } from "playwright";
 
 /**
@@ -192,15 +193,13 @@ const MAX_MEDIA_RESPONSES = 200;
 /** 最後まで届いたメディアの応答の場所 */
 const ended = new WeakMap<Page, Set<string>>();
 
-const withoutHash = (url: string): string => url.replace(/#.*$/, "");
-
 /**
  * メディアの応答が、最後まで届いたかを返す。届いていれば、終わりのあるファイル。watchStreams を呼んでいたページでだけ分かる。
  * 届いていないことは、ライブ配信の手がかりにならない。
  * 長さを知らせない応答では、ブラウザが先読みを途中で止めるので、収録済みのファイルでも応答が終わらない。
  */
 export function mediaResponseEnded(page: Page, url: string): boolean {
-  return ended.get(page)?.has(withoutHash(url)) ?? false;
+  return ended.get(page)?.has(documentUrl(url)) ?? false;
 }
 
 const collected = new WeakMap<Page, Promise<StreamManifest | null>[]>();
@@ -229,7 +228,7 @@ export function watchStreams(page: Page): void {
         if (!previous) break;
         first = previous;
       }
-      const key = withoutHash(first.url());
+      const key = documentUrl(first.url());
       void response
         .finished()
         .then((error) => {

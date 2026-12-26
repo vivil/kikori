@@ -1,7 +1,8 @@
+import { Scope } from "./scope.js";
 import type { Page } from "playwright";
 import { criterion } from "../criteria.js";
 import { tr } from "../i18n.js";
-import type { Finding } from "../types.js";
+import type { Finding, Unexamined } from "../types.js";
 import { DEFAULT_DEADLINE_MS, deadlineLength, freezeNetwork, holdNavigations, lengthOf, outOfTime, withDeadline, withPage, type PageOptions } from "./page.js";
 
 /**
@@ -295,6 +296,7 @@ async function attemptOn(page: Page, plan: FormPlan, attempt: Attempt): Promise<
 export interface FormsVerdict {
   findings: Finding[];
   checked: string[];
+  unexamined?: Unexamined[];
   needsJudgment: string[];
   notes: string[];
 }
@@ -465,12 +467,24 @@ export function judgeForms(report: FormsReport): FormsVerdict {
     // エラーが出たら、文面が誤りと直し方を伝えているかを判断させる。
     if (sawError) for (const id of ["3.3.1", "3.3.3"]) needs.add(id);
   }
-  // 時間を使い切って試さなかった送信があるときは、調べた範囲に問題がなかったとは言えない。調べた達成基準として挙げない。
-  // 終えられなかった試行があれば、そのときのエラーの示し方 (3.3.1) と、読み上げられるか (4.1.3) は確かめていない。
-  // 欄が多くて、先頭の欄にだけ値を入れたフォームも、残りの欄のエラーの示し方は確かめていない。
-  const fieldsCut = report.forms.some((form) => form.fieldsTotal !== undefined);
-  if (failed.length > 0 || unpressed.length > 0 || fieldsCut) for (const id of ["3.3.1", "4.1.3"]) checked.delete(id);
-  return { findings, checked: report.outOfTime ? [] : [...checked].sort(), needsJudgment: [...needs].sort(), notes };
+  const scope = new Scope("form_errors");
+  scope.checked(...[...checked].sort());
+  // エラーの示し方 (3.3.1) と、読み上げられるか (4.1.3) は、試さなかった送信や、値を入れなかった欄の分を確かめていない。
+  const tried = report.forms.length;
+  const total = tried + report.skipped;
+  if (report.skipped > 0) {
+    scope.missed(
+      ["3.3.1", "4.1.3"],
+      tr(`送信を試したフォームは ${total} 件のうち ${tried} 件です。残りのフォームで誤りがどう示されるかは、確かめていません。`, `Submitting was tried on ${tried} of ${total} forms. How errors are shown in the others was not checked.`),
+    );
+  }
+  if (report.forms.some((form) => form.fieldsTotal !== undefined)) {
+    scope.missed(["3.3.1", "4.1.3"], tr(`欄の多いフォームで値を入れたのは、先頭の ${MAX_FIELDS} 個の欄だけです。`, `In forms with many fields, only the first ${MAX_FIELDS} fields were filled.`));
+  }
+  if (failed.length > 0 || unpressed.length > 0 || report.outOfTime) {
+    scope.missed(["3.3.1", "4.1.3"], tr("終えられなかった送信の試行があります。そのときのエラーの示し方は、確かめていません。", "Some submission attempts did not finish. How errors are shown in those cases was not checked."));
+  }
+  return { findings, ...scope.result(), needsJudgment: [...needs].sort(), notes };
 }
 
 /** ブラウザ側で実行する。試すフォームと、その欄を決める。 */
@@ -491,12 +505,7 @@ function planForms({ limit, maxFields }: { limit: number; maxFields: number }): 
       Array.from(document.querySelectorAll<T>(selector)).filter((el) => (el as unknown as { form?: HTMLFormElement | null }).form === form);
     // shadow root の中だけを探す。フォームの子孫 (light DOM) は、上の owned で、属するフォームを確かめて集める。
     // 子孫から探すと、form 属性で別のフォームに属する部品まで拾ってしまう。
-    const shadowRootsIn = (root: ParentNode): ShadowRoot[] => {
-      const found: ShadowRoot[] = [];
-      for (const el of root.querySelectorAll("*")) if (el.shadowRoot) found.push(el.shadowRoot, ...shadowRootsIn(el.shadowRoot));
-      return found;
-    };
-    const shadowRoots = shadowRootsIn(form);
+    const shadowRoots = kikori.openRoots(form);
     // shadow root の中の入力欄は、フォームに属さない (form の値は null)。ブラウザの検証も送信の内容も、それらを含まない。
     const shadowFields = shadowRoots
       .flatMap((root) => Array.from(root.querySelectorAll(FIELD)))
@@ -570,6 +579,13 @@ function planForms({ limit, maxFields }: { limit: number; maxFields: number }): 
         };
       }),
     });
+  }
+  // shadow root の中に置かれたフォームも試さない。欄の状態を読み取れないのは同じなので、黙って捨てずに数える。
+  for (const form of kikori.queryAll<HTMLFormElement>("form")) {
+    if (!(form.getRootNode() instanceof ShadowRoot)) continue;
+    if (!kikori.flatQuery(form, FIELD).some((el) => kikori.isVisible(el) && !el.matches(":disabled"))) continue;
+    skipped++;
+    skippedCustom++;
   }
   return { plans, skipped, skippedCustom };
 }
@@ -718,7 +734,7 @@ function watchForm(selector: string): void {
   );
   // MutationObserver は shadow root の中を知らせない。部品が自分の中に書くエラーを見落とさないよう、開いた shadow root ごとに監視する。
   const page = document.body ?? document.documentElement;
-  for (const root of [page, ...kikori.queryAll("*", page).flatMap((el) => el.shadowRoot ?? [])]) {
+  for (const root of [page, ...kikori.openRoots(page)]) {
     state.observer.observe(root, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ["hidden", "class", "style", "aria-hidden"] });
   }
   window.__kikoriForm = state;
@@ -799,14 +815,14 @@ function readForm({ selector, submitter, own }: { selector: string; submitter: s
   /** 候補のうち、イベントの処理が変えたとは分からないもの。値は、変わった回数。 */
   const uncaused = new Map<Element, number>();
   for (const node of state.changed) {
-    const el = node instanceof Element ? node : node instanceof ShadowRoot ? node.host : kikori.textOwner(node);
+    const el = kikori.ownerOf(node);
     if (!el || !el.isConnected || el === document.body || el === form) continue;
     if (/^(SCRIPT|STYLE|TEMPLATE|INPUT|SELECT|TEXTAREA|OPTION)$/.test(el.tagName)) continue;
     candidates.add(el);
     if (!state.caused.has(node)) uncaused.set(el, Math.max(uncaused.get(el) ?? 0, state.uncaused.get(node) ?? 0));
   }
   for (const node of state.caused) {
-    const el = node instanceof Element ? node : node instanceof ShadowRoot ? node.host : kikori.textOwner(node);
+    const el = kikori.ownerOf(node);
     if (el) uncaused.delete(el);
   }
   // 欄を含む囲みとフォームの属性が変わったときは、その中で、隠れていたのに見えるようになった文字の要素を候補にする。

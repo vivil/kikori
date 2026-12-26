@@ -108,9 +108,9 @@ test("2.5.7: ボタンは押さず、動かなかった要素は外で離して�
   // カーソルの形と touch-action がドラッグを示すボタンは、試す。
   const found = dragging(result.findings);
   assert.deepEqual(found.map((f) => [f.selector, f.severity, f.details?.["moved"]]), [["#grip", "review", "#grip"]]);
-  // 試さなかった部品と、押せなかった要素は、結果に書く。
+  // 試さなかった部品は補足に、押せなかった要素は確かめていない範囲に書く。
   assert.ok((result.notes ?? []).some((note) => /ボタンやリンクなど 2 個/.test(note)));
-  assert.ok((result.notes ?? []).some((note) => /1 個は、別の要素に隠れている/.test(note)));
+  assert.ok((result.unexamined ?? []).some((each) => each.id === "2.5.7" && /1 個は、別の要素に隠れている/.test(each.what)));
   // 押せなかった要素はドラッグで操作するかもしれないので、2.5.7 は確かめたことにしない。
   assert.ok(!result.checked.includes("2.5.7"));
 });

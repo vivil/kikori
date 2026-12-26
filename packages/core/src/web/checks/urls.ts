@@ -1,3 +1,4 @@
+import { screenUrl, urlKey } from "../pageUrls.js";
 import { inVersion, type Level, type WcagVersion } from "../../criteria.js";
 import { tr } from "../../i18n.js";
 import type { CheckResult, Finding } from "../../types.js";
@@ -16,12 +17,10 @@ import {
   withDeadline,
 } from "../page.js";
 import {
-  cleanUrl,
   collectSiteUrls,
   groupCandidates,
   LIST_UP_TO,
   onlySchemeUpgraded,
-  urlKey,
   type Candidate,
   type CandidateGroup,
   type Rejected,
@@ -221,7 +220,7 @@ export async function auditUrls(
   // 開く前に、すべての URL が開いてよい範囲にあることを確かめる。1 つでも外れていれば、何も開かない。
   const targets = mergeTargets(
     options.urls.map((raw) => {
-      const url = cleanUrl(assertAllowedUrl(raw).href) ?? raw;
+      const url = screenUrl(assertAllowedUrl(raw).href) ?? raw;
       return { url, key: urlKey(url) };
     }),
   );

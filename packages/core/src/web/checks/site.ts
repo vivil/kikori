@@ -1,3 +1,4 @@
+import { documentUrl } from "../pageUrls.js";
 import { tr } from "../../i18n.js";
 import { auditPageLoweringUrlChanges, countInVersion, holdVerdict, limitToLevel, summarizeCriteria, type CriterionRow, type CriterionStatus, type IncompleteCheck, type Judgment, type Verdict } from "./audit.js";
 import { publishUrls } from "../redact.js";
@@ -485,8 +486,7 @@ function searchedTerms(href: string, fields: SearchField[]): { name: string; ter
 
 /** フラグメントと末尾のスラッシュの違いを無視して、同じページを同じ文字列にそろえる。 */
 function normalize(href: string): string {
-  const url = new URL(href);
-  url.hash = "";
+  const url = new URL(documentUrl(href));
   if (url.pathname.length > 1 && url.pathname.endsWith("/")) url.pathname = url.pathname.slice(0, -1);
   return url.href;
 }
@@ -496,15 +496,7 @@ function normalize(href: string): string {
  * 「Contact」が index.html#contact を指すナビゲーションで、フラグメントを消すと「Home」と同じ行き先になり、項目の並びを取り違えるためである。
  */
 function normalizeKeepingFragment(href: string): string {
-  const url = new URL(href);
-  const hash = url.hash;
-  return `${normalize(href)}${hash}`;
-}
-
-/** フラグメントを除く。フラグメントを残した行き先を、ほかの記録と比べるときに使う。 */
-function withoutFragment(href: string): string {
-  const at = href.indexOf("#");
-  return at < 0 ? href : href.slice(0, at);
+  return `${normalize(href)}${new URL(href).hash}`;
 }
 
 export async function takeSnapshot(options: { url: string; waitForSelector?: string | undefined; waitMs?: number | undefined }): Promise<PageSnapshot> {
@@ -861,7 +853,7 @@ export function comparePages(pages: PageSnapshot[]): CheckResult {
     const links = nav.links.filter((l) => l.name !== "");
     const numbered = links.filter((l) => /^\d+$/.test(l.name)).length;
     // ナビゲーションのリンクはフラグメントを残しているので、除いてから URL の形を見る。
-    const paged = nav.links.filter((l) => /[?&](page|paged|pg)=\d+(&|$)|\/page\/\d+\/?$/i.test(withoutFragment(l.href))).length;
+    const paged = nav.links.filter((l) => /[?&](page|paged|pg)=\d+(&|$)|\/page\/\d+\/?$/i.test(documentUrl(l.href))).length;
     return (numbered >= 2 && numbered * 2 >= links.length) || (paged >= 2 && paged * 2 >= nav.links.length);
   };
   for (const page of pages) {
@@ -1048,7 +1040,7 @@ export function comparePages(pages: PageSnapshot[]): CheckResult {
       const link = page.repeatedLinks.find((l) => l.href === href);
       if (link?.region !== undefined) return link.region;
       // ナビゲーションのリンクはフラグメントを残しているので、除いてから比べる。
-      const nav = page.navs.find((n) => n.named && n.links.some((l) => withoutFragment(l.href) === href));
+      const nav = page.navs.find((n) => n.named && n.links.some((l) => documentUrl(l.href) === href));
       return nav ? `nav:${nav.key}` : "";
     };
     /**

@@ -15,7 +15,7 @@ import {
   withDeadline,
 } from "../page.js";
 import { lowerToReview } from "../../findings.js";
-import { urlKey } from "../siteScope.js";
+import { urlKey } from "../pageUrls.js";
 import { checkAxe } from "./axe.js";
 import { checkKeyboardFocus } from "./focus.js";
 import { checkFormErrors } from "./formErrors.js";

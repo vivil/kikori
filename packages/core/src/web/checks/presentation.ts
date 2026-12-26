@@ -7,7 +7,7 @@ import { holdNavigations, withPage } from "../page.js";
 import { probePseudoHeadings } from "../pseudoHeadings.js";
 import { hasPurposeTargets, probePurpose } from "../purpose.js";
 import { isExperimental } from "../settings.js";
-import { unexamined } from "../unexamined.js";
+import { partly, unexamined } from "../unexamined.js";
 import { watchStreams } from "../streams.js";
 import { probeSensory, sensoryCutNote, sensoryFindings } from "../sensory.js";
 import { probeWriting, writingCriteria } from "../writing.js";
@@ -40,7 +40,9 @@ interface SmallTarget extends ElementInfo {
    * clipped: 要素の箱は基準を満たすが、祖先の overflow: hidden か clip、または contain: paint に切り取られて、見えている部分が足りない。
    * pseudo-element: 疑似要素で広げた範囲は基準を満たすが、その範囲のすべてが押せると確かめられなかった。
    */
-  doubt?: "user-agent-control" | "equivalent" | "inline-neighbour" | "clipped" | "pseudo-element" | "inline" | "inactive";
+  doubt?: "user-agent-control" | "equivalent" | "inline-neighbour" | "clipped" | "pseudo-element" | "inline" | "inactive" | "component";
+  /** doubt が component のとき、その部品を含むカスタム要素のセレクタ */
+  component?: string;
   /** doubt が equivalent のとき、同じ機能とみられる部品のセレクタ */
   equivalent?: string;
   /** doubt が inline-neighbour のとき、近くにある文章の中のリンクのセレクタ */
@@ -171,12 +173,8 @@ const MEDIA_WAIT_MS = 5000;
  * 自動で再生し、音を消していないメディアのうち、失敗も終わりもしていない読み込みの途中のものを、長さなどの情報が届くか失敗するまで待つ。上限は limit ミリ秒。
  */
 async function waitForAutoplayMedia(limit: number): Promise<void> {
-  const roots: (Document | ShadowRoot)[] = [document];
-  for (let i = 0; i < roots.length; i++) {
-    for (const el of roots[i]!.querySelectorAll("*")) if (el.shadowRoot) roots.push(el.shadowRoot);
-  }
-  const pending = roots
-    .flatMap((root) => Array.from(root.querySelectorAll<HTMLMediaElement>("video[autoplay], audio[autoplay]")))
+  const pending = window.__kikori
+    .queryAll<HTMLMediaElement>("video[autoplay], audio[autoplay]")
     .filter((m) => !m.muted && m.error === null && m.networkState !== HTMLMediaElement.NETWORK_NO_SOURCE && m.readyState < HTMLMediaElement.HAVE_METADATA);
   if (pending.length === 0) return;
   const settled = (m: HTMLMediaElement): Promise<void> =>
@@ -706,14 +704,10 @@ export async function checkPresentation(options: PresentationOptions): Promise<C
     // 有効にしていない実験的な検査だけが調べる範囲のうち、このページにあるもの。達成基準の一覧で、補足になる。
     const gaps = [
       // 1.4.8 の 5 つの条件のうち、機械で見ているのは、両端揃え、行の高さ、行の長さだけ。残りは補足に残す。
-      {
-        id: "1.4.8",
-        feature: "presentation",
-        what: tr(
+      ...partly("presentation", ["1.4.8"], tr(
           "1.4.8 のうち、両端揃え、行の高さ、行の長さだけを調べました。前景と背景の色を利用者が選べるか、段落の間隔が行の間隔の 1.5 倍以上にできるか、200% に拡大したときに横へスクロールせずに読めるかは、調べていません。",
           "For 1.4.8, only justified text, line height and line length were looked at. Whether users can select the foreground and background colors, whether paragraph spacing can be at least 1.5 times the line spacing, and whether text resized to 200% can be read without scrolling horizontally were not looked at.",
-        ),
-      },
+        )),
       // media は、収録済みの動画と音声では字幕などを調べ、生配信かどうかも確かめる。1.2.4 と 1.2.9 は、生配信だけが対象になる。
       ...(report.hasMediaElements
         ? [
@@ -723,33 +717,17 @@ export async function checkPresentation(options: PresentationOptions): Promise<C
         : []),
       // media を有効にしていても、この呼び出しで media に false が渡されたときは、調べていない。そのことを補足に残す。
       ...(report.hasMediaElements && isExperimental("media") && !looksAtMedia
-        ? ["1.2.1", "1.2.2", "1.2.3", "1.2.4", "1.2.5", "1.2.8", "1.2.9"].map((id) => ({
-            id,
-            feature: "media",
-            what: tr("media に false が指定されたため、動画と音声は調べていません。", "media was set to false, so video and audio were not looked at."),
-          }))
+        ? partly("media", ["1.2.1", "1.2.2", "1.2.3", "1.2.4", "1.2.5", "1.2.8", "1.2.9"], tr("media に false が指定されたため、動画と音声は調べていません。", "media was set to false, so video and audio were not looked at."))
         : []),
       // 1.4.2 は、この文書の video と audio で調べる。iframe の中の自動再生は、どの検査も見ていないので、補足に残す。
       ...(report.hasTopLevelMedia && report.hasFrame
-        ? [
-            {
-              id: "1.4.2",
-              feature: "presentation",
-              what: tr("iframe の中で自動で再生される音は、調べていません。", "Sound that plays automatically inside iframes was not looked at."),
-            },
-          ]
+        ? partly("presentation", ["1.4.2"], tr("iframe の中で自動で再生される音は、調べていません。", "Sound that plays automatically inside iframes was not looked at."))
         : []),
       ...(report.hiddenPurposeFields > 0
-        ? [
-            {
-              id: "1.3.5",
-              feature: "presentation",
-              what: tr(
+        ? partly("presentation", ["1.3.5"], tr(
                 `利用者自身の情報を入力する欄に見えて autocomplete 属性のない欄が、ほかに ${report.hiddenPurposeFields} 個あります。読み込んだときに見えていなかったので、指摘にはしていません。閉じたダイアログや、あとの段階で現れる欄なら、表示した状態で確かめてください。`,
                 `${report.hiddenPurposeFields} more fields look like fields for the user's own information and have no autocomplete attribute. They were not visible at load, so they are not reported. If they appear later, in a dialog or a further step, check them once they are shown.`,
-              ),
-            },
-          ]
+              ))
         : []),
       ...(report.hasSubmittableForms
         ? unexamined("form-errors", ["3.3.1", "3.3.3", "3.3.4", "3.3.6", "4.1.3"], "フォームを送信したときのエラーの示し方は、調べていません。", "How errors are shown when a form is submitted was not looked at.")
@@ -834,8 +812,8 @@ function targetException(sc: Finding["sc"], target: SmallTarget, need: number): 
           )
         : target.doubt === "pseudo-element"
         ? tr(
-            `押せる範囲が ${size} で、${need} × ${need}px に届きません。ただし、絶対配置の疑似要素 (::before か ::after) が、押せる範囲を広げているとみられます。広げた範囲が ${need} × ${need}px に届き、そのすべてが押せるかを確かめられませんでした (画面の外にある、ほかの要素に覆われている、transform がかかっている、位置を読めないなど)。広げた範囲を押して、この部品が動くか確認してください。`,
-            `The target is ${size}, smaller than ${need} × ${need}px. An absolutely positioned pseudo-element (::before or ::after) seems to enlarge the area that can be pressed, though. Whether the enlarged area reaches ${need} × ${need}px and all of it can be pressed could not be confirmed (it is off screen, covered by another element, transformed, or its position could not be read). Press the enlarged area and check that it activates this control.`,
+            `押せる範囲が ${size} で、${need} × ${need}px に届きません。ただし、絶対配置の疑似要素 (::before か ::after) か中の要素が、押せる範囲を広げているとみられます。広げた範囲が ${need} × ${need}px に届き、そのすべてが押せるかを確かめられませんでした (画面の外にある、ほかの要素に覆われている、transform がかかっている、位置を読めないなど)。広げた範囲を押して、この部品が動くか確認してください。`,
+            `The target is ${size}, smaller than ${need} × ${need}px. An absolutely positioned pseudo-element (::before or ::after) or inner element seems to enlarge the area that can be pressed, though. Whether the enlarged area reaches ${need} × ${need}px and all of it can be pressed could not be confirmed (it is off screen, covered by another element, transformed, or its position could not be read). Press the enlarged area and check that it activates this control.`,
           )
         : target.doubt === "inline"
         ? tr(
@@ -846,6 +824,11 @@ function targetException(sc: Finding["sc"], target: SmallTarget, need: number): 
         ? tr(
             `押せる範囲が ${size} で、${need} × ${need}px に届きません。中心に置いた直径 ${need}px の円が、文章の中のリンク (${target.neighbour ?? "不明"}) に重なります。ほかのターゲットとの間隔は足りています。文章の中のリンクを、間隔を測る相手に数えるかは、達成基準の書き方から決めきれません。押し間違えのおそれがないか確認してください。`,
             `The target is ${size}, smaller than ${need} × ${need}px. A circle of ${need}px diameter centred on it overlaps a link inside a sentence (${target.neighbour ?? "unknown"}). It is spaced well enough from other targets. Whether a link inside a sentence counts as a neighbour for the spacing exception cannot be settled from the wording of the criterion, so check that the two are not easily mistaken for each other.`,
+          )
+        : target.doubt === "component"
+        ? tr(
+            `押せる範囲が ${size} で、${need} × ${need}px に届きません。ただし、部品 (${target.component ?? "不明"}) の中にあり、部品の全体は届いています。部品のどこを押しても働くなら、大きさは足りています。部品の端を押して確認してください。`,
+            `The target is ${size}, smaller than ${need} × ${need}px. It is inside a component (${target.component ?? "unknown"}) that is large enough as a whole, though. If pressing anywhere on the component works, it is large enough. Press near the edge of the component to check.`,
           )
         : target.doubt === "inactive"
         ? tr(
@@ -868,6 +851,7 @@ function targetException(sc: Finding["sc"], target: SmallTarget, need: number): 
       doubt: target.doubt,
       ...(target.equivalent ? { equivalent: target.equivalent } : {}),
       ...(target.neighbour ? { neighbour: target.neighbour } : {}),
+      ...(target.component ? { component: target.component } : {}),
     },
   };
 }
@@ -961,6 +945,11 @@ type LooseText = "text" | "unread" | false;
 /** ブラウザ側で実行する。外側の変数は参照できない。 */
 function collectStatic(minTarget: number): StaticReport {
   const kikori = window.__kikori;
+  const { union, crowds, circleReaches, centerOf, countLines, overlapX, overlapY, cuesField } = window.__kikoriGeometry;
+  const rectOf = (parts: DOMRect[]): DOMRect => {
+    const { left, top, width, height } = union(parts)!;
+    return new DOMRect(left, top, width, height);
+  };
   const INTERACTIVE =
     'a[href], button, input:not([type="hidden"]), select, textarea, summary, [role="button"], [role="link"], [role="checkbox"], [role="radio"], [role="switch"], [role="tab"], [role="menuitem"], [tabindex]:not([tabindex="-1"])';
 
@@ -999,6 +988,36 @@ function collectStatic(minTarget: number): StaticReport {
       return null;
     };
     return visit(box) ?? (unread ? "unread" : null);
+  };
+  const INLINE_LEVEL = /^inline-(block|flex|grid)$/;
+  /** 画像、部品、埋め込みなど、文字のほかに何かを描く要素 */
+  const REPLACED = "img, svg, video, canvas, iframe, object, embed, audio, input, button, select, textarea";
+  /** parent が描くものが、only のほかにないか。見えないものは数えない。 */
+  const holdsOnly = (parent: Element, only: Element): boolean =>
+    kikori.flatChildren(parent).every((node) => {
+      if (node === only) return true;
+      if (node instanceof Text) return node.data.trim() === "";
+      if (!(node instanceof Element)) return true;
+      if (getComputedStyle(node).display !== "contents" && (!kikori.isVisible(node) || kikori.hiddenByClip(node))) return true;
+      return !node.matches(`${INTERACTIVE}, ${REPLACED}`) && holdsOnly(node, only);
+    });
+  /**
+   * 文の並びの中で、このターゲットの代わりに行に並ぶ箱。
+   * 部品のホスト (:host { display: inline-block }) や span など、inline-block、inline-flex、inline-grid の箱がこのターゲットだけを包んでいれば、いちばん外側のその箱。なければ自身。
+   */
+  const placedBoxes = new Map<Element, Element>();
+  const placedBox = (el: Element): Element => {
+    let found = placedBoxes.get(el);
+    if (!found) {
+      found = el;
+      let inner = el;
+      for (let cur = kikori.flatParent(el); cur && cur !== document.body && holdsOnly(cur, inner); cur = kikori.flatParent(cur)) {
+        if (INLINE_LEVEL.test(getComputedStyle(cur).display)) found = cur;
+        inner = cur;
+      }
+      placedBoxes.set(el, found);
+    }
+    return found;
   };
   const inSentence = (el: Element): LooseText => {
     const box = lineBox(el);
@@ -1127,67 +1146,7 @@ function collectStatic(minTarget: number): StaticReport {
     if (!(el instanceof HTMLAnchorElement) && !(el instanceof SVGAElement)) return null;
     const raw = (el.getAttribute("href") ?? "").trim();
     if (raw === "" || raw === "#" || /^javascript:/i.test(raw)) return null;
-    if (el instanceof HTMLAnchorElement) return el.href;
-    // SVG の a の href は SVGAnimatedString なので、文書の基準 URL で解決する。
-    try {
-      return new URL(el.href.baseVal, document.baseURI).href;
-    } catch {
-      return null;
-    }
-  };
-
-  /**
-   * 押せる範囲として数える、要素の矩形。場所を占めていなければ null。
-   * hidden の入力欄は (0, 0) に幅 0 の矩形を返し、画面の外に出した入力欄や、1px に縮めて切り取った入力欄は、遠く離れた矩形を返す。
-   * これをラベルの矩形とまとめると、間にある広い範囲を押せる範囲と見誤る。
-   * 透明にした入力欄は、押せるので含める (見た目を作り変えたチェックボックスなど)。
-   */
-  const isClippingValue = (value: string): boolean => value === "hidden" || value === "clip";
-  /**
-   * 見えないように切り取った要素か。スクリーンリーダー向けに隠したスキップリンク (Bootstrap の .sr-only など) は、
-   * 画面に押せる範囲がないので、ターゲットにも、隣の部品にも数えない。フォーカスを受けると見えるものは、見えている間だけが対象になる。
-   * 次のどれかにあたれば、切り取ったとみなす。
-   * - 要素の箱が、どちらかの向きで 1px 以下 (helpers.ts の isClipped が除く、1px の箱と同じ考え方)
-   * - 要素か祖先の clip (絶対配置の要素に効く) が、1px 以下の範囲しか残さない
-   * - 要素か祖先の clip-path: inset() が、1px 以下の範囲しか残さない
-   * - 祖先が overflow: hidden か clip で、その箱が 1px 以下
-   */
-  const clippedAway = (node: Element): boolean => {
-    const own = node.getBoundingClientRect();
-    if (own.width <= 1 || own.height <= 1) return true;
-    /** 長さの指定を px に直す。% は基準の長さに対する割合。読めなければ null。 */
-    const length = (value: string, base: number): number | null => {
-      const number = parseFloat(value);
-      if (Number.isNaN(number)) return null;
-      return value.trim().endsWith("%") ? (number / 100) * base : number;
-    };
-    for (let cur: Element | null = node; cur; cur = cur.parentElement) {
-      const style = getComputedStyle(cur);
-      // display: contents の要素は箱を持たない。overflow、clip、clip-path は効かないので、切り取りに数えない (CSS Display)。
-      if (style.display === "contents") continue;
-      const box = cur.getBoundingClientRect();
-      if (cur !== node && style.display !== "inline" && ((isClippingValue(style.overflowX) && box.width <= 1) || (isClippingValue(style.overflowY) && box.height <= 1))) return true;
-      // clip: rect(上, 右, 下, 左)。右と下は左上からの位置で、auto は箱の端を表す。
-      const rect = /^rect\((.*)\)$/.exec(style.clip);
-      if (rect && (style.position === "absolute" || style.position === "fixed")) {
-        const [top, right, bottom, left] = rect[1]!.split(/\s*,\s*|\s+/).map((part) => (part === "auto" ? null : parseFloat(part)));
-        const width = (right ?? box.width) - (left ?? 0);
-        const height = (bottom ?? box.height) - (top ?? 0);
-        if (width <= 1 || height <= 1) return true;
-      }
-      // clip-path: inset(上 右 下 左 round ...)。値の数が少ないときは、margin と同じ規則で補う。
-      const inset = /^inset\(([^)]*)\)$/.exec(style.clipPath);
-      if (inset) {
-        const parts = inset[1]!.split(/\s+round\s+/)[0]!.trim().split(/\s+/);
-        const [top = "0", right = top, bottom = top, left = right] = parts;
-        const t = length(top, box.height);
-        const r = length(right, box.width);
-        const b = length(bottom, box.height);
-        const l = length(left, box.width);
-        if (t !== null && r !== null && b !== null && l !== null && (box.width - l - r <= 1 || box.height - t - b <= 1)) return true;
-      }
-    }
-    return false;
+    return kikori.hrefOf(el);
   };
 
   /**
@@ -1202,87 +1161,30 @@ function collectStatic(minTarget: number): StaticReport {
   const topReachable = verticalFlow && (flow.writingMode === "sideways-lr") !== (flow.direction === "rtl");
   const offDocument = (rect: DOMRect): boolean => (!leftReachable && rect.right + window.scrollX <= 0) || (!topReachable && rect.bottom + window.scrollY <= 0);
 
-  /** 包含ブロックを作るか。transform などを持つ要素は、絶対配置と固定配置の両方の包含ブロックになる。 */
-  const holdsFixed = (style: CSSStyleDeclaration): boolean =>
-    style.transform !== "none" ||
-    style.perspective !== "none" ||
-    style.filter !== "none" ||
-    (style.backdropFilter ?? "none") !== "none" ||
-    /paint|layout|strict|content/.test(style.contain) ||
-    /^(auto|hidden)$/.test(style.contentVisibility ?? "") ||
-    /transform|perspective|filter/.test(style.willChange);
   /**
-   * 祖先の overflow: hidden か clip、または contain: paint に切り取られずに残る部分。1px 以下しか残らなければ null。
-   * 祖先の外にはみ出した部分は描かれず、ポインターも届かないので、押せる範囲に入らない (Understanding 2.5.8 は、押せる範囲を測る)。
-   * スライドを overflow: hidden のトラックに並べるカルーセルで、見えていないスライドのリンクがこれにあたる。
-   * - 切り取るのは、その向きの overflow が hidden か clip の祖先と、その向きの overflow が visible で contain: paint の祖先の、padding の箱。
-   * - 絶対配置の要素は、包含ブロックの外側の祖先にだけ切り取られる。固定配置の要素も同じで、transform などがなければビューポートが包含ブロックになる。
-   * - auto か scroll の祖先の中は、スクロールすれば届くので、その向きでは、そこから外側の祖先で切り取らない。
-   * - html の overflow は、ビューポートに移る。html が visible なら、body の overflow もビューポートに移るので、どちらでも切り取らない。
-   * 見落とした包含ブロックがあれば、切り取らずに数える。これは変更の前と同じ扱いになる。
+   * 押せる範囲として数える、要素の矩形。場所を占めていなければ null。
+   * hidden の入力欄は (0, 0) に幅 0 の矩形を返し、画面の外に出した入力欄や、1px に縮めて切り取った入力欄は、遠く離れた矩形を返す。
+   * これをラベルの矩形とまとめると、間にある広い範囲を押せる範囲と見誤る。
+   * 透明にした入力欄は、押せるので含める (見た目を作り変えたチェックボックスなど)。
+   * inline のラベルは、中に置いた inline-block の箱も押せるので、ターゲットと同じ測り方をする。
    */
-  /**
-   * contain: paint (strict と content も paint を含む) の箱か。この箱は、中身を両方の向きで、overflow: clip と同じく padding の箱で切り取る。
-   * inline の要素、セル以外の表の内部の要素、ルビの要素には効かない (CSS Containment の paint containment)。
-   * https://www.w3.org/TR/css-contain-2/#paint-containment
-   */
-  const paintContains = (style: CSSStyleDeclaration): boolean =>
-    // content-visibility の auto と hidden も、paint containment をかける (CSS Containment の content-visibility)。計算値の contain には現れない。
-    (/\b(paint|strict|content)\b/.test(style.contain) || /^(auto|hidden)$/.test(style.contentVisibility ?? "")) &&
-    !/^(inline|contents|none|ruby|ruby-base|ruby-text|ruby-base-container|ruby-text-container)$|^table-(row|row-group|header-group|footer-group|column|column-group)$/.test(style.display);
-  const rootOverflowVisible = (() => {
-    const root = getComputedStyle(document.documentElement);
-    return root.overflowX === "visible" && root.overflowY === "visible";
-  })();
-  const visiblePart = (node: Element, rect: DOMRect, from?: { position: string; start: Element }): DOMRect | null => {
-    let { left, top, right, bottom } = rect;
-    let clipX = true;
-    let clipY = true;
-    // 疑似要素の範囲は、疑似要素の position で、その要素自身から切り取りを調べる。
-    let position = from?.position ?? getComputedStyle(node).position;
-    for (let cur = from ? from.start : node.parentElement; cur && (clipX || clipY); cur = cur.parentElement) {
-      if (cur === document.documentElement || (cur === document.body && rootOverflowVisible)) break;
-      const style = getComputedStyle(cur);
-      // display: contents の要素は箱を持たないので、包含ブロックにも、切り取る箱にもならない。position も効かない。
-      if (style.display === "contents") continue;
-      // 絶対配置と固定配置の要素は、包含ブロックに着くまで、間の祖先に切り取られない。
-      if (position === "absolute" && style.position === "static" && !holdsFixed(style)) continue;
-      if (position === "fixed" && !holdsFixed(style)) continue;
-      position = style.position;
-      if (style.display === "inline") continue;
-      const box = cur.getBoundingClientRect();
-      // padding の箱は、枠の内側。拡大や縮小のかかった祖先では、枠の太さも同じ割合で変わる。
-      // offsetWidth と offsetHeight は整数に丸めた値なので、端数のある大きさの箱では比が 1 から少しずれる。そのずれは拡大とみなさない。
-      const html = cur instanceof HTMLElement ? cur : null;
-      const scaleOf = (rendered: number, layout: number | undefined): number => {
-        const scale = layout ? rendered / layout : 1;
-        return Math.abs(scale - 1) < 0.02 ? 1 : scale;
-      };
-      const scaleX = scaleOf(box.width, html?.offsetWidth);
-      const scaleY = scaleOf(box.height, html?.offsetHeight);
-      // contain: paint の箱は、overflow が visible の向きでも、中身を padding の箱で切り取る。auto か scroll の向きでは、スクロールで届く。
-      const paint = paintContains(style);
-      if (clipX && (isClippingValue(style.overflowX) || (paint && style.overflowX === "visible"))) {
-        left = Math.max(left, box.left + parseFloat(style.borderLeftWidth) * scaleX);
-        right = Math.min(right, box.right - parseFloat(style.borderRightWidth) * scaleX);
-      } else if (style.overflowX === "auto" || style.overflowX === "scroll") clipX = false;
-      if (clipY && (isClippingValue(style.overflowY) || (paint && style.overflowY === "visible"))) {
-        top = Math.max(top, box.top + parseFloat(style.borderTopWidth) * scaleY);
-        bottom = Math.min(bottom, box.bottom - parseFloat(style.borderBottomWidth) * scaleY);
-      } else if (style.overflowY === "auto" || style.overflowY === "scroll") clipY = false;
-      if (right - left <= 1 || bottom - top <= 1) return null;
-    }
-    return left === rect.left && top === rect.top && right === rect.right && bottom === rect.bottom ? rect : new DOMRect(left, top, right - left, bottom - top);
-  };
-
   const occupied = (node: Element): DOMRect | null => {
-    const rect = node.getBoundingClientRect();
+    const rect = targetBox(node);
     if (rect.width <= 1 || rect.height <= 1) return null;
-    if (clippedAway(node)) return null;
+    if (kikori.hiddenByClip(node)) return null;
     if (getComputedStyle(node).visibility !== "visible") return null;
     if (typeof node.checkVisibility === "function" && !node.checkVisibility({ visibilityProperty: true })) return null;
     if (offDocument(rect)) return null;
-    return visiblePart(node, rect);
+    return kikori.visiblePart(node, rect);
+  };
+  /**
+   * 部品と、結び付いたラベルを合わせた、押せる範囲。場所を占めるものがなければ null。
+   * ラベルが 2 つ以上あれば、合わせると need に届く最初のものを選ぶ (小さい印のラベルと、文字のラベルがあるときなど)。届くものがなければ、最初のラベルで測る。
+   * すべてをまとめないのは、離れた所にあるラベルとの間の、押せない範囲まで数えないため。
+   */
+  const labelledArea = (own: DOMRect | null, labels: readonly Element[], need: number): DOMRect | null => {
+    const areas = labels.map((label) => [own, occupied(label)].filter((part): part is DOMRect => part !== null)).filter((parts) => parts.length > 0).map(rectOf);
+    return areas.find((area) => area.width >= need && area.height >= need) ?? areas[0] ?? own;
   };
 
   /**
@@ -1293,7 +1195,6 @@ function collectStatic(minTarget: number): StaticReport {
    * 行の高さは、行を作る祖先の line-height で、端数のずれに 1px の余裕をみる。normal は書体によって変わるので、文字の大きさの 1.2 倍と、同じ行の並びにある文章の文字の高さの、大きいほうにする。
    * 描かれた行の高さと比べないのは、高い inline-block がその行を自分で高くするため。縦書きでは、行の高さは横の幅にあたる。
    */
-  const INLINE_LEVEL = /^inline-(block|flex|grid)$/;
   const LINK = 'a[href], [role="link"]';
   /**
    * ボタンが、文の途中か、文の終わりのすぐあとにあるか (脚注のボタンや、用語の説明を開くボタンなど)。
@@ -1304,7 +1205,8 @@ function collectStatic(minTarget: number): StaticReport {
    */
   const besideSentence = (el: Element): boolean => {
     if (!el.matches("button, [role='button'], input[type='button']")) return false;
-    const box = lineBox(el);
+    const placed = placedBox(el);
+    const box = lineBox(placed);
     if (!box) return false;
     let before = "";
     let after = "";
@@ -1313,7 +1215,7 @@ function collectStatic(minTarget: number): StaticReport {
     const visit = (parent: Element): void => {
       for (const node of kikori.flatChildren(parent)) {
         if (ended) return;
-        if (node === el) passed = true;
+        if (node === placed) passed = true;
         else if (node instanceof Text) {
           if (passed) after += node.data;
           else before += node.data;
@@ -1328,14 +1230,9 @@ function collectStatic(minTarget: number): StaticReport {
     if (after.trim() === "") return /[.!?。．｡！？।॥؟۔።]["'”’)\]」』）]*\s*$/.test(before);
     return /[.!?]["'”’)\]]*(?:\s|$)|[。．｡！？।॥؟۔።\u0E00-\u0EFF]/.test(`${before}\u0000${after}`.replace(/\0/g, " "));
   };
-  const inLine = (el: Element, rect: DOMRect): LooseText | "unsure" => {
-    const display = getComputedStyle(el).display;
-    if (display === "inline") return inSentence(el);
-    // 24px に届くボタンは、例外を考えなくてよい。隣との間隔では、ふつうの部品として数える。
-    if (INLINE_LEVEL.test(display) && (rect.width < 24 || rect.height < 24) && besideSentence(el)) return "unsure";
-    const text = inSentence(el);
-    if (!INLINE_LEVEL.test(display) || !el.matches(LINK) || !text) return false;
-    const box = lineBox(el);
+  /** 行に並ぶ箱 (placedBox) が、行の高さに収まるか。 */
+  const fitsLine = (placed: Element, rect: DOMRect): boolean => {
+    const box = lineBox(placed);
     if (!box) return false;
     const style = getComputedStyle(box);
     const vertical = style.writingMode.startsWith("vertical") || style.writingMode.startsWith("sideways");
@@ -1350,7 +1247,17 @@ function collectStatic(minTarget: number): StaticReport {
       }
     }
     if (!lineHeight) return false;
-    return (vertical ? rect.width : rect.height) <= lineHeight + 1 && text;
+    return (vertical ? rect.width : rect.height) <= lineHeight + 1;
+  };
+  const inLine = (el: Element, rect: DOMRect): LooseText | "unsure" => {
+    const placed = placedBox(el);
+    const display = getComputedStyle(placed).display;
+    if (display === "inline") return inSentence(placed);
+    if (!INLINE_LEVEL.test(display)) return false;
+    // 24px に届くボタンは、例外を考えなくてよい。隣との間隔では、ふつうの部品として数える。
+    if ((rect.width < 24 || rect.height < 24) && besideSentence(el)) return "unsure";
+    const text = el.matches(LINK) && inSentence(placed);
+    return text && fitsLine(placed, placed === el ? rect : placed.getBoundingClientRect()) && text;
   };
 
   /**
@@ -1362,18 +1269,21 @@ function collectStatic(minTarget: number): StaticReport {
    * 入力欄に結び付いたラベルの文字は、その欄の名前で、欄を囲む文ではないので、文章に数えない。
    */
   const inSentenceEnhanced = (el: Element): "exempt" | "unsure" | false => {
-    const display = getComputedStyle(el).display;
+    const placed = placedBox(el);
+    const display = getComputedStyle(placed).display;
     if (display === "inline") {
-      const text = inSentence(el);
+      const text = inSentence(placed);
       return text === "text" ? "exempt" : text === "unread" && "unsure";
     }
     if (!INLINE_LEVEL.test(display)) return false;
-    const box = lineBox(el);
+    const box = lineBox(placed);
     if (!box) return false;
     const labels = Array.from((el as HTMLInputElement).labels ?? []);
-    const found = labels.length > 0 ? looseTextIn(box, labels) : inSentence(el);
+    const found = labels.length > 0 ? looseTextIn(box, labels) : inSentence(placed);
     if (!found) return false;
-    return el.matches(LINK) && found !== "unread" ? "exempt" : "unsure";
+    // ターゲットを包む箱が行より高ければ、文の中に置いたカードのような部品かもしれない。
+    const wrapped = placed !== el && !fitsLine(placed, placed.getBoundingClientRect());
+    return el.matches(LINK) && found !== "unread" && !wrapped ? "exempt" : "unsure";
   };
 
   /**
@@ -1382,11 +1292,10 @@ function collectStatic(minTarget: number): StaticReport {
    * 置き換え要素 (img、svg など) と、inline でない要素の箱を集める。svg の中の図形、絶対配置と固定配置のもの、見えないもの、
    * pointer-events: none のもの (押しても下の要素に届く) は含めない。
    */
-  const REPLACED = "img, svg, video, canvas, iframe, object, embed, audio, input, button, select, textarea";
   const atomicBoxes = (el: Element): DOMRect[] => {
     if (getComputedStyle(el).display !== "inline") return [];
     const boxes: DOMRect[] = [];
-    for (const node of el.querySelectorAll("*")) {
+    for (const node of kikori.flatQuery(el, "*")) {
       if (node instanceof SVGElement && node.ownerSVGElement) continue;
       const style = getComputedStyle(node);
       if (style.display === "none" || style.display === "contents") continue;
@@ -1404,9 +1313,7 @@ function collectStatic(minTarget: number): StaticReport {
     const parts = atomicBoxes(el);
     if (parts.length === 0) return own;
     if (own.width > 0 || own.height > 0) parts.push(own);
-    const left = Math.min(...parts.map((part) => part.left));
-    const top = Math.min(...parts.map((part) => part.top));
-    return new DOMRect(left, top, Math.max(...parts.map((part) => part.right)) - left, Math.max(...parts.map((part) => part.bottom)) - top);
+    return rectOf(parts);
   };
 
   /**
@@ -1451,6 +1358,16 @@ function collectStatic(minTarget: number): StaticReport {
     let unknown = false;
     const viewportWidth = document.documentElement.clientWidth;
     const viewportHeight = document.documentElement.clientHeight;
+    const extend = (shown: DOMRect): void => {
+      // 要素の箱と離れているか、一部だけ重なる疑似要素は、合わせた範囲のすべてが押せるとは言えない。
+      const covers = shown.left <= own.left + 1 && shown.top <= own.top + 1 && shown.right >= own.right - 1 && shown.bottom >= own.bottom - 1;
+      if (!covers) sure = false;
+      if (shown.left < left - 0.5 || shown.top < top - 0.5 || shown.right > right + 0.5 || shown.bottom > bottom + 0.5) grown = true;
+      left = Math.min(left, shown.left);
+      top = Math.min(top, shown.top);
+      right = Math.max(right, shown.right);
+      bottom = Math.max(bottom, shown.bottom);
+    };
     for (const which of ["::before", "::after"]) {
       const style = getComputedStyle(el, which);
       if (style.content === "none" || style.content === "normal" || style.display === "none") continue;
@@ -1458,11 +1375,11 @@ function collectStatic(minTarget: number): StaticReport {
       if (style.pointerEvents === "none" || style.visibility !== "visible") continue;
       // 包含ブロックは、absolute なら、その要素から外へたどって最初に位置を決めた祖先、fixed なら transform などを持つ祖先。なければ画面。
       let holder: Element | null = null;
-      for (let cur: Element | null = el; cur && cur !== document.documentElement; cur = cur.parentElement) {
+      for (let cur: Element | null = el; cur && cur !== document.documentElement; cur = kikori.flatParent(cur)) {
         const held = getComputedStyle(cur);
         // display: contents の要素は箱を持たないので、包含ブロックにならない。
         if (held.display === "contents") continue;
-        if (holdsFixed(held) || (style.position === "absolute" && held.position !== "static")) {
+        if (kikori.holdsFixed(held) || (style.position === "absolute" && held.position !== "static")) {
           holder = cur;
           break;
         }
@@ -1497,16 +1414,17 @@ function collectStatic(minTarget: number): StaticReport {
       if (style.transform !== "none") sure = false;
       const box = new DOMRect(base.left + x + px(style.marginLeft), base.top + y + px(style.marginTop), width, height);
       // 祖先に切り取られて見えない部分は押せない。
-      const shown = visiblePart(el, box, { position: style.position, start: el });
-      if (!shown) continue;
-      // 要素の箱と離れているか、一部だけ重なる疑似要素は、合わせた範囲のすべてが押せるとは言えない。
-      const covers = shown.left <= own.left + 1 && shown.top <= own.top + 1 && shown.right >= own.right - 1 && shown.bottom >= own.bottom - 1;
-      if (!covers) sure = false;
-      if (shown.left < left - 0.5 || shown.top < top - 0.5 || shown.right > right + 0.5 || shown.bottom > bottom + 0.5) grown = true;
-      left = Math.min(left, shown.left);
-      top = Math.min(top, shown.top);
-      right = Math.max(right, shown.right);
-      bottom = Math.max(bottom, shown.bottom);
+      const shown = kikori.visiblePart(el, box, { position: style.position, start: el });
+      if (shown) extend(shown);
+    }
+    // 絶対配置の要素を中に置いて、見た目より広く押せるようにする書き方もある。箱の場所は、疑似要素と違い、そのまま測れる。
+    for (const child of kikori.flatQuery(el, "*").slice(0, 100)) {
+      const style = getComputedStyle(child);
+      if ((style.position !== "absolute" && style.position !== "fixed") || style.pointerEvents === "none" || style.visibility !== "visible") continue;
+      const box = child.getBoundingClientRect();
+      const shown = box.width > 0 && box.height > 0 ? kikori.visiblePart(child, box) : null;
+      // 広げないものは数えない。通知の数のように、角に重ねた小さい飾りだけでは、押せる範囲は決まらない。
+      if (shown && (shown.width > own.width + 0.5 || shown.height > own.height + 0.5)) extend(shown);
     }
     if (!grown) return unknown ? { rect: own, sure: false, unknown } : null;
     const rect = new DOMRect(left, top, right - left, bottom - top);
@@ -1519,8 +1437,8 @@ function collectStatic(minTarget: number): StaticReport {
           sure = false;
           break;
         }
-        const hit = document.elementFromPoint(px, py);
-        if (!hit || (hit !== el && !el.contains(hit))) sure = false;
+        const hit = kikori.hitAt(px, py);
+        if (!hit || !kikori.flatContains(el, hit)) sure = false;
       }
     }
     return { rect, sure: sure && !unknown, unknown };
@@ -1533,28 +1451,26 @@ function collectStatic(minTarget: number): StaticReport {
    * 間隔を測る相手としては、これまでどおり rect を使う。
    */
   const targets: { el: Element; rect: DOMRect; whole: DOMRect; inline: boolean; unread: boolean; enhanced: "exempt" | "unsure" | false; hit: PseudoHit | null; size: DOMRect; inactive: boolean }[] = [];
-  for (const el of document.querySelectorAll(INTERACTIVE)) {
+  for (const el of kikori.queryAll(INTERACTIVE)) {
     // :disabled は、disabled 属性に加え、無効な fieldset の中の部品にも当たる (HTML)。pointer-events: none は、ポインターの対象にならない (CSS UI)。
-    if (el.matches(":disabled") || el.closest("[inert], [aria-hidden='true']")) continue;
+    if (el.matches(":disabled") || kikori.isUnexposed(el)) continue;
     if (getComputedStyle(el).pointerEvents === "none") continue;
     if (scrollOnly(el)) continue;
     let rect: DOMRect | null;
     let whole: DOMRect;
     // ラベルと結び付いた入力欄は、ラベルも押せる範囲に含まれる。入力欄とラベルのうち、場所を占めているものだけをまとめる。
-    const label = (el as HTMLInputElement).labels?.[0];
-    if (label) {
-      const parts = [occupied(el), occupied(label)].filter((part): part is DOMRect => part !== null);
-      if (parts.length === 0) continue;
-      const left = Math.min(...parts.map((part) => part.left));
-      const top = Math.min(...parts.map((part) => part.top));
-      rect = new DOMRect(left, top, Math.max(...parts.map((part) => part.right)) - left, Math.max(...parts.map((part) => part.bottom)) - top);
+    const labels = Array.from((el as HTMLInputElement).labels ?? []);
+    if (labels.length > 0) {
+      const area = labelledArea(occupied(el), labels, minTarget);
+      if (!area) continue;
+      rect = area;
       whole = rect;
-    } else if (!kikori.isVisible(el) || clippedAway(el)) {
+    } else if (!kikori.isVisible(el) || kikori.hiddenByClip(el)) {
       continue;
     } else {
       whole = targetBox(el);
       if (offDocument(whole)) continue;
-      rect = visiblePart(el, whole);
+      rect = kikori.visiblePart(el, whole);
       if (!rect) continue;
     }
     if (rect.width <= 0 || rect.height <= 0) continue;
@@ -1562,7 +1478,7 @@ function collectStatic(minTarget: number): StaticReport {
     // 文章の中に置かれたリンクは、達成基準の例外にあたる。
     // inline は 2.5.8 の Inline の例外、enhanced は 2.5.5 の Inline の例外にあたるか。
     // aria-disabled はクリックを止めないこともある。不適合にはせず、間隔を測る隣にも数えない。
-    const inactive = el.getAttribute("aria-disabled") === "true" || el.closest("[aria-disabled='true']") !== null;
+    const inactive = kikori.flatClosest(el, "[aria-disabled='true']") !== null;
     const line = inLine(el, whole);
     targets.push({ el, rect, whole, inline: line === "text", unread: line === "unread" || line === "unsure", enhanced: inSentenceEnhanced(el), hit, size: hit?.sure ? hit.rect : rect, inactive });
   }
@@ -1576,45 +1492,30 @@ function collectStatic(minTarget: number): StaticReport {
   // 小ささの判定は、aria-disabled のものも含める。間隔の相手は有効なターゲット (placed) のままだが、
   // 無効な部品自身が有効な隣と近ければ、不適合にはせず要確認にする (doubt: "inactive")。
   const undersized = targets.filter(({ inline, size }) => !inline && (size.width < MIN || size.height < MIN));
-  const center = (rect: DOMRect): { x: number; y: number } => ({ x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 });
-  /** 円の中心から矩形までの距離が、円の半径より短いか */
-  const reaches = (c: { x: number; y: number }, rect: DOMRect): boolean => {
-    const dx = Math.max(rect.left - c.x, 0, c.x - rect.right);
-    const dy = Math.max(rect.top - c.y, 0, c.y - rect.bottom);
-    return Math.hypot(dx, dy) < MIN / 2;
-  };
   /** 円が重なってはいけない範囲。折り返した inline のリンクは、全体を囲む箱が最後の行の空きまで含むので、行ごとの矩形にする。 */
   const areas = new Map<Element, DOMRect[]>();
   const areasOf = (el: Element, rect: DOMRect): DOMRect[] => {
     let known = areas.get(el);
     if (!known) {
       const lines = getComputedStyle(el).display === "inline" ? Array.from(el.getClientRects()).filter((line) => line.width > 0 && line.height > 0) : [];
-      known = lines.length > 1 ? [...lines, ...atomicBoxes(el)].filter((line) => line.width > 0 && line.height > 0).flatMap((line) => visiblePart(el, line) ?? []) : [rect];
+      known = lines.length > 1 ? [...lines, ...atomicBoxes(el)].filter((line) => line.width > 0 && line.height > 0).flatMap((line) => kikori.visiblePart(el, line) ?? []) : [rect];
       areas.set(el, known);
     }
     return known;
   };
-  const apart = (a: Element, b: Element): boolean => a !== b && !a.contains(b) && !b.contains(a);
+  const apart = (a: Element, b: Element): boolean => !kikori.flatContains(a, b) && !kikori.flatContains(b, a);
   // 文章の中のリンクは、それ自身は例外にあたるが、ほかのターゲットにとっては、円が重なってはいけない相手になる。
   // 折り返したリンクは、全体を囲む箱が行の間の広い範囲を含むので、行ごとの矩形 (getClientRects) で測る。
   // 文章の中のリンクを相手に数えるかは、解説の書き方からは決めきれないので、その相手だけで間隔が足りないものは要確認にする。
   const inlineFragments = targets
     .filter(({ inline, unread, inactive }) => (inline || unread) && !inactive)
-    .map(({ el }) => ({ el, rects: [...el.getClientRects(), ...atomicBoxes(el)].filter((rect) => rect.width > 0 && rect.height > 0).flatMap((rect) => visiblePart(el, rect) ?? []) }));
+    .map(({ el }) => ({ el, rects: [...el.getClientRects(), ...atomicBoxes(el)].filter((rect) => rect.width > 0 && rect.height > 0).flatMap((rect) => kikori.visiblePart(el, rect) ?? []) }));
   /** 文章の中のリンクとだけ間隔が足りないターゲットと、そのリンク */
   const inlineNeighbours = new Map<Element, Element>();
   const crowded = undersized.filter((target) => {
-    const c = center(target.size);
-    const byTarget = placed.some((other) => {
-      if (!apart(other.el, target.el)) return false;
-      if (other.rect.width < MIN || other.rect.height < MIN) {
-        const o = center(other.rect);
-        return Math.hypot(c.x - o.x, c.y - o.y) < MIN;
-      }
-      return reaches(c, other.rect) && areasOf(other.el, other.rect).some((area) => reaches(c, area));
-    });
+    const byTarget = placed.some((other) => apart(other.el, target.el) && crowds(target.size, other.rect, areasOf(other.el, other.rect), MIN));
     if (byTarget) return true;
-    const inline = inlineFragments.find((other) => apart(other.el, target.el) && other.rects.some((rect) => reaches(c, rect)));
+    const inline = inlineFragments.find((other) => apart(other.el, target.el) && circleReaches(centerOf(target.size), other.rects, MIN));
     if (!inline) return false;
     inlineNeighbours.set(target.el, inline.el);
     return true;
@@ -1632,11 +1533,6 @@ function collectStatic(minTarget: number): StaticReport {
     }
     return key;
   };
-  let known: Element[] | undefined;
-  const shadowControls = (): Element[] =>
-    (known ??= kikori
-      .queryAll(INTERACTIVE)
-      .filter((el) => el.getRootNode() instanceof ShadowRoot && kikori.isVisible(el) && !clippedAway(el) && !el.matches(":disabled") && !kikori.flatClosest(el, "[inert], [aria-hidden='true'], [aria-disabled='true']") && getComputedStyle(el).pointerEvents !== "none"));
   const indexes = new Map<string, { byHref: Map<string, Element[]>; byName: Map<string, Element[]> }>();
   const indexFor = (need: number, spacing: boolean): { byHref: Map<string, Element[]>; byName: Map<string, Element[]> } => {
     const id = `${need}:${spacing}`;
@@ -1653,15 +1549,6 @@ function collectStatic(minTarget: number): StaticReport {
       if (inactive) continue;
       const meets = (spacing ? inline : enhanced === "exempt") || (size.width >= need && size.height >= need) || (spacing && !crowdedSet.has(el));
       if (!meets) continue;
-      const href = destination(el);
-      if (href !== null) add(index.byHref, href, el);
-      const key = nameKey(el);
-      if (key !== "") add(index.byName, key, el);
-    }
-    // 開いた shadow root の中の大きい部品。中の部品そのものの大きさは、ここでは判定しないので、同じ機能の候補にだけ使う。
-    for (const el of shadowControls()) {
-      const { width, height } = el.getBoundingClientRect();
-      if (width < need || height < need) continue;
       const href = destination(el);
       if (href !== null) add(index.byHref, href, el);
       const key = nameKey(el);
@@ -1696,18 +1583,40 @@ function collectStatic(minTarget: number): StaticReport {
    */
   const pseudo = (hit: PseudoHit | null, need: number): Pick<SmallTarget, "doubt"> | undefined =>
     hit && !hit.sure && (hit.unknown || (hit.rect.width >= need && hit.rect.height >= need)) ? { doubt: "pseudo-element" } : undefined;
+  /**
+   * 部品が自分の shadow root に置いた要素か。入れ子の部品の中も含む。slot で受けた要素は、使う側が置いたものなので、含めない。
+   */
+  const madeBy = (host: Element, el: Element): boolean => {
+    for (let owner = kikori.ownerOf(el.getRootNode()); owner; owner = kikori.ownerOf(owner.getRootNode())) if (owner === host) return true;
+    return false;
+  };
+  /**
+   * 部品 (カスタム要素) の shadow root の中にある、入力欄か、ただ 1 つのターゲットで、部品の箱は基準を満たすもの。
+   * 入力欄を囲む枠のように、まわりを押しても中の部品が働く作りが多い (delegatesFocus や、ホストに付けた処理)。どこまでが押せるかは、外から決めきれない。
+   */
+  const component = (el: Element, need: number): Pick<SmallTarget, "doubt" | "component"> | undefined => {
+    for (let host = kikori.ownerOf(el.getRootNode()); host; host = kikori.ownerOf(host.getRootNode())) {
+      // 入力欄の枠には、消すボタンなども並ぶ。枠を押すと欄に入れるかは、それでも決めきれない。
+      if (!el.matches("input, select, textarea") && targets.some((other) => other.el !== el && !kikori.flatContains(other.el, el) && madeBy(host, other.el))) return undefined;
+      // フォームの部品として登録したカスタム要素 (formAssociated) は、label と結び付く。ラベルを押すと、部品が押される (HTML)。結び付いていなければ、control は別の要素か null になる。
+      const labels = Array.from((host.getRootNode() as Document | ShadowRoot).querySelectorAll("label")).filter((each) => each.control === host);
+      const box = labelledArea(kikori.visiblePart(host, host.getBoundingClientRect()), labels, need);
+      if (box && box.width >= need && box.height >= need) return { doubt: "component", component: kikori.selector(host) };
+    }
+    return undefined;
+  };
   const smallTargets: SmallTarget[] = [];
   const crowdedTargets: SmallTarget[] = [];
   // 例外を調べる間だけ、比べるための入れ物がページにある。途中で失敗しても、finally で必ず外す。
   try {
     for (const { el, size, whole, hit, enhanced, inactive } of smallCandidates) {
-      const doubt = (inactive ? { doubt: "inactive" as const } : undefined) ?? exception(el, size, minTarget, false) ?? pseudo(hit, minTarget) ?? clipped(whole, minTarget) ?? (enhanced === "unsure" ? { doubt: "inline" as const } : undefined);
+      const doubt = (inactive ? { doubt: "inactive" as const } : undefined) ?? exception(el, size, minTarget, false) ?? pseudo(hit, minTarget) ?? clipped(whole, minTarget) ?? component(el, minTarget) ?? (enhanced === "unsure" ? { doubt: "inline" as const } : undefined);
       smallTargets.push({ ...kikori.describe(el), width: Math.round(size.width), height: Math.round(size.height), ...doubt });
     }
     for (const { el, size, whole, hit, unread, inactive } of crowded) {
       const neighbour = inlineNeighbours.get(el);
       const doubt =
-        (inactive ? { doubt: "inactive" as const } : undefined) ?? exception(el, size, MIN, true) ?? pseudo(hit, MIN) ?? clipped(whole, MIN) ?? (unread ? { doubt: "inline" as const } : undefined) ?? (neighbour ? { doubt: "inline-neighbour" as const, neighbour: kikori.selector(neighbour) } : undefined);
+        (inactive ? { doubt: "inactive" as const } : undefined) ?? exception(el, size, MIN, true) ?? pseudo(hit, MIN) ?? clipped(whole, MIN) ?? component(el, MIN) ?? (unread ? { doubt: "inline" as const } : undefined) ?? (neighbour ? { doubt: "inline-neighbour" as const, neighbour: kikori.selector(neighbour) } : undefined);
       crowdedTargets.push({ ...kikori.describe(el), width: Math.round(size.width), height: Math.round(size.height), ...doubt });
     }
   } finally {
@@ -1744,14 +1653,7 @@ function collectStatic(minTarget: number): StaticReport {
         if (rect.width > 0 && rect.height > 0) positions.push(vertical ? rect.left + rect.width / 2 : rect.top + rect.height / 2);
       }
     }
-    positions.sort((a, b) => a - b);
-    let lines = 0;
-    let last = -Infinity;
-    for (const position of positions) {
-      if (position - last > lineHeight / 2) lines++;
-      last = position;
-    }
-    return lines;
+    return countLines(positions, lineHeight);
   };
 
   const textBlocks: TextBlock[] = [];
@@ -1812,10 +1714,7 @@ function collectStatic(minTarget: number): StaticReport {
   // 音を止める手段になりうる要素。リンクやフォームは、スクリプトがなくても、音のないページへ移す手段になりうる。
   const CONTROLS = "a[href], area[href], button, input:not([type='hidden']), select, textarea, summary, form, iframe, frame, object, embed, [role='button'], [tabindex]";
   // 動画、音声、埋め込み、操作部品は、部品の開いた shadow root の中にも置かれる。文書と、開いた shadow root のすべてを見る。
-  const openRoots: (Document | ShadowRoot)[] = [document];
-  for (let i = 0; i < openRoots.length; i++) {
-    for (const el of openRoots[i]!.querySelectorAll("*")) if (el.shadowRoot) openRoots.push(el.shadowRoot);
-  }
+  const openRoots: (Document | ShadowRoot)[] = [document, ...kikori.openRoots()];
   const anyIn = (selector: string): boolean => openRoots.some((root) => root.querySelector(selector) !== null);
   const pageHasButtons = anyIn(CONTROLS);
   const pageHasScripts = document.querySelector("script") !== null || Array.from(document.querySelectorAll("*")).some((el) => el.getAttributeNames().some((name) => name.startsWith("on")));
@@ -1846,7 +1745,7 @@ function collectStatic(minTarget: number): StaticReport {
   ];
   /** camelCase の境目に空白を入れる。userTel を user Tel として、語の区切りで見るため。eMail のように、境目で切ると語が分かれるものもあるので、元の綴りも並べて見る。 */
   const words = (value: string): string => value.replace(/([a-z])([A-Z])/g, "$1 $2");
-  const fields = Array.from(document.querySelectorAll<HTMLInputElement>("input, select, textarea")).filter(
+  const fields = kikori.queryAll<HTMLInputElement>("input, select, textarea").filter(
     (el) => !["hidden", "submit", "button", "reset", "image", "file", "checkbox", "radio", "range", "color", "search"].includes(el.type),
   );
   const missingAutocomplete: (ElementInfo & { hint: string })[] = [];
@@ -1892,7 +1791,7 @@ function collectStatic(minTarget: number): StaticReport {
   // tel と password の欄は、どんな文字も受け付ける。数字のキーボードを出すために tel を使う例もあるので、比べない。
   const GROUP_OF_TYPE: Record<string, string> = { email: "E-mail", url: "URL" };
   const mismatchedAutocomplete: (ElementInfo & { type: string; autocomplete: string })[] = [];
-  for (const field of document.querySelectorAll<HTMLInputElement>("input[autocomplete]")) {
+  for (const field of kikori.queryAll<HTMLInputElement>("input[autocomplete]")) {
     const group = GROUP_OF_TYPE[field.type];
     if (!group || field.disabled || !kikori.isVisible(field)) continue;
     const tokens = (field.getAttribute("autocomplete") ?? "").toLowerCase().trim().split(/\s+/);
@@ -1958,7 +1857,6 @@ function collectStatic(minTarget: number): StaticReport {
       return false;
     };
     const shownText = (el: Element | null): boolean => el instanceof HTMLElement && kikori.isVisible(el) && !tuckedAway(el) && kikori.shownWords(el).trim() !== "";
-    const overlap = (a1: number, a2: number, b1: number, b2: number): number => Math.min(a2, b2) - Math.max(a1, b1);
     const fieldBoxes = inputFields.filter((el) => kikori.isVisible(el)).map((el) => ({ el, rect: el.getBoundingClientRect() }));
     const holdsField = (el: Element): boolean => fieldBoxes.some((other) => kikori.flatContains(el, other.el));
 
@@ -1972,7 +1870,7 @@ function collectStatic(minTarget: number): StaticReport {
         grew = false;
         for (const other of fieldBoxes) {
           const o = other.rect;
-          if (members.has(other.el) || overlap(o.top, o.bottom, box.top, box.bottom) <= Math.min(o.height, box.height) / 2) continue;
+          if (members.has(other.el) || overlapY(o, box) <= Math.min(o.height, box.height) / 2) continue;
           const before = o.right <= left + 2 && left - o.right <= RUN_GAP_PX;
           const after = o.left >= right - 2 && o.left - right <= RUN_GAP_PX;
           if (!before && !after) continue;
@@ -2033,7 +1931,7 @@ function collectStatic(minTarget: number): StaticReport {
         for (const head of table ? kikori.flatQuery(table, "th, [role='columnheader']") : []) {
           if (kikori.flatClosest(head, TABLE) !== table || kikori.flatClosest(head, ROW) === row || /^row/.test(head.getAttribute("scope") ?? "") || holdsField(head)) continue;
           const h = head.getBoundingClientRect();
-          if (h.bottom <= box.top + 2 && overlap(h.left, h.right, column.left, column.right) > 0 && shownText(head)) return true;
+          if (h.bottom <= box.top + 2 && overlapX(h, column) > 0 && shownText(head)) return true;
         }
       }
       const dd = kikori.flatClosest(field, "dd");
@@ -2046,7 +1944,7 @@ function collectStatic(minTarget: number): StaticReport {
       if (group) {
         const names = [group.matches("fieldset") ? group.querySelector(":scope > legend") : null, ...kikori.referencedBy(group, "aria-labelledby")];
         const inside = fieldBoxes.filter((other) => kikori.flatContains(group, other.el));
-        if (names.some(shownText) && inside.every(({ rect: o }) => overlap(o.top, o.bottom, box.top, box.bottom) > 0)) return true;
+        if (names.some(shownText) && inside.every(({ rect: o }) => overlapY(o, box) > 0)) return true;
       }
       return false;
     };
@@ -2062,28 +1960,7 @@ function collectStatic(minTarget: number): StaticReport {
         if (kikori.flatContains(field, item.el)) return false;
         // 見出しは、フォームの欄がひとつだけのときに数える。
         if (item.heading && !alone) return false;
-        const r = item.rect;
-        const sameRow = overlap(r.top, r.bottom, box.top, box.bottom) > 0;
-        // アイコンは、同じ行で、欄に重なるか、すぐ隣にあるものだけを数える。
-        if (item.kind === "icon") return sameRow && r.left < box.right + ICON_PX && r.right > box.left - ICON_PX;
-        const sameColumn = overlap(r.left, r.right, box.left, box.right) > 0;
-        const horizontal = sameRow && (r.right <= box.left + 2 || r.left >= box.right - 2);
-        const vertical = !horizontal && sameColumn && (r.bottom <= box.top + 2 || r.top >= box.bottom - 2);
-        if (!horizontal && !vertical) return false;
-        // ボタンは、同じ行で隣にあるものだけを数える。フォームの下の送信ボタンは、どの欄のことかを示さない。
-        if (item.kind === "button" && !horizontal) return false;
-        // 横の距離は、隣り合う欄のまとまりの端から測る。
-        const gap = horizontal ? Math.max(r.left - runRight, runLeft - r.right, 0) : Math.max(r.top - box.bottom, box.top - r.bottom);
-        if (gap > NEAR_PX) return false;
-        // 文章と欄を合わせた範囲。この中に、まとまりの外の欄があれば、文章はその欄のものとみなす。
-        const left = Math.min(r.left, box.left);
-        const top = Math.min(r.top, box.top);
-        const right = Math.max(r.right, box.right);
-        const bottom = Math.max(r.bottom, box.bottom);
-        return !others.some(({ rect: o }) => {
-          if (horizontal) return o.left >= Math.min(r.right, box.right) - 2 && o.right <= Math.max(r.left, box.left) + 2 && overlap(o.top, o.bottom, top, bottom) > 0;
-          return o.top >= Math.min(r.bottom, box.bottom) - 2 && o.bottom <= Math.max(r.top, box.top) + 2 && overlap(o.left, o.right, left, right) > 0;
-        });
+        return cuesField(item.rect, item.kind, box, { left: runLeft, right: runRight }, others.map(({ rect }) => rect), { nearPx: NEAR_PX, iconPx: ICON_PX });
       });
       if (cued) continue;
       const placeholder = (input.placeholder || field.getAttribute("aria-placeholder") || "").replace(/\s+/g, " ").trim().slice(0, 80);
@@ -2093,12 +1970,10 @@ function collectStatic(minTarget: number): StaticReport {
     if (cut) placeholderUnexamined = allHinted.length;
   }
   const hasInputFields = inputFields.length > 0;
-  const hasNativeFields = document.querySelector("input:not([type='hidden']), select, textarea, [contenteditable]") !== null;
+  const hasNativeFields = anyIn("input:not([type='hidden']), select, textarea, [contenteditable]");
   // 1.3.5 は、利用者の情報を入力する欄で調べる。ボタン、チェックボックス、ラジオボタン、ファイルや色を選ぶ欄、無効な欄、contenteditable は数えない。
-  const hasVisibleNativeFields = Array.from(
-    document.querySelectorAll<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>(
+  const hasVisibleNativeFields = kikori.queryAll<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>(
       "input:not([type]), input[type='text'], input[type='email'], input[type='tel'], input[type='url'], input[type='password'], input[type='number'], input[type='date'], input[type='month'], select, textarea",
-    ),
   ).some((el) => !el.disabled && kikori.isVisible(el));
   // role で作った欄 (role="textbox" など) も、入力を受け付ける部品として数える。
   const hasFormControls = hasNativeFields || hasInputFields;
@@ -2106,7 +1981,7 @@ function collectStatic(minTarget: number): StaticReport {
   // form-errors が試すフォームの条件に合わせる (forms.ts の planForms)。欄のないフォームと、送信ボタンのないフォームは、試さない。
   const FORM_FIELD = 'input:not([type="hidden"]):not([type="submit"]):not([type="button"]):not([type="reset"]):not([type="image"]), select, textarea';
   const FORM_SUBMIT = 'button:not([type="button"]):not([type="reset"]), input[type="submit"], input[type="image"]';
-  const hasSubmittableForms = Array.from(document.querySelectorAll("form")).some(
+  const hasSubmittableForms = kikori.queryAll("form").some(
     (form) =>
       Array.from(form.querySelectorAll<HTMLInputElement>(FORM_FIELD)).some((el) => kikori.isVisible(el) && !el.disabled) &&
       Array.from(form.querySelectorAll<HTMLElement>(FORM_SUBMIT)).some((el) => kikori.isVisible(el)),
@@ -2123,13 +1998,13 @@ function collectStatic(minTarget: number): StaticReport {
  */
 function locateMotion(input: { regions: Region[]; declared: string[] }): (ElementInfo & { tag: string; region: Region; index: number })[] {
   const kikori = window.__kikori;
-  const declared = input.declared.map((selector) => document.querySelector(selector)).filter((el): el is Element => el !== null);
+  const declared = input.declared.map((selector) => kikori.find(selector)).filter((el): el is Element => el !== null);
   const found = new Map<Element, { region: Region; index: number }>();
   for (const [index, region] of input.regions.entries()) {
-    const el = document.elementFromPoint(region.x + region.width / 2, region.y + region.height / 2);
+    const el = kikori.hitAt(region.x + region.width / 2, region.y + region.height / 2);
     if (!el || el === document.documentElement || el === document.body) continue;
-    if (declared.some((known) => known.contains(el) || el.contains(known))) continue;
-    if ([...found.keys()].some((known) => known.contains(el) || el.contains(known))) continue;
+    if (declared.some((known) => kikori.flatContains(known, el) || kikori.flatContains(el, known))) continue;
+    if ([...found.keys()].some((known) => kikori.flatContains(known, el) || kikori.flatContains(el, known))) continue;
     found.set(el, { region, index });
   }
   return Array.from(found, ([el, at]) => ({ ...kikori.describe(el), tag: el.tagName.toLowerCase(), ...at }));
@@ -2139,8 +2014,7 @@ function locateMotion(input: { regions: Region[]; declared: string[] }): (Elemen
 function collectMoving(): MovingElement[] {
   const kikori = window.__kikori;
   const found = new Map<Element, number | null>();
-  for (const animation of document.getAnimations()) {
-    if (animation.playState !== "running") continue;
+  for (const animation of window.__kikoriSettle.running("any")) {
     const effect = animation.effect;
     if (!(effect instanceof KeyframeEffect) || !effect.target) continue;
     const timing = effect.getComputedTiming();

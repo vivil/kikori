@@ -12,8 +12,8 @@ import type {
   WebSocketRoute,
   Frame,
 } from "playwright";
-import { installHelpers, type ElementInfo } from "./helpers.js";
-import { installReaders } from "./readers.js";
+import type { ElementInfo } from "./helpers.js";
+import { installPageTools } from "./pageTools.js";
 import { installSecretRules } from "./secrets.js";
 import {
   filterStorageState,
@@ -456,9 +456,7 @@ async function settle(page: Page, timeout: number): Promise<void> {
           .catch(() => undefined);
         continue;
       }
-      await page.evaluate(installSecretRules);
-      await page.evaluate(installHelpers);
-      await page.evaluate(installReaders);
+      await installPageTools(page);
       return;
     } catch (error) {
       // 移動の途中で問い合わせると失敗する。移動が終わってからやり直す。

@@ -1,5 +1,5 @@
 import type { CDPSession, Page } from "playwright";
-import { decodePng, type Bitmap } from "./pixels.js";
+import { decodePng, luminance, luminanceAt, type Bitmap } from "./pixels.js";
 
 /**
  * 速い明滅を、2 つの方法で測る。
@@ -100,15 +100,6 @@ declare global {
   interface Window {
     __kikoriFlash?: { groups: { element: Element; animations: Animation[]; base: number[]; local: number[]; original: number[] }[]; paused: Animation[] };
   }
-}
-
-/** 相対輝度 (WCAG の定義) */
-function luminance(r: number, g: number, b: number): number {
-  const channel = (value: number): number => {
-    const c = value / 255;
-    return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
-  };
-  return 0.2126 * channel(r) + 0.7152 * channel(g) + 0.0722 * channel(b);
 }
 
 /**
@@ -261,7 +252,7 @@ export function analyseFrames(frames: Bitmap[], cycleMs: number, scale = 1, cycl
   const saturated = new Uint8Array(pixels);
   // コマごとの画素の値は、配列に持たず、必要なときにコマから求め直す。コマの数だけ画素ごとの配列を持つと、メモリーを大きく使う。
   // 求め直した値は、32 ビットの浮動小数点数に丸めて、配列に持っていたときと同じ値にする。
-  const lumAt = (frame: Bitmap, i: number): number => Math.fround(luminance(frame.data[i * 4]!, frame.data[i * 4 + 1]!, frame.data[i * 4 + 2]!));
+  const lumAt = (frame: Bitmap, i: number): number => Math.fround(luminanceAt(frame.data, i * 4));
   const redAt = (frame: Bitmap, i: number): number => Math.fround((Math.max(0, frame.data[i * 4]! - frame.data[i * 4 + 1]! - frame.data[i * 4 + 2]!) / 255) * 320);
   for (const frame of frames) {
     for (let i = 0; i < pixels; i++) {
@@ -552,9 +543,9 @@ function prepareFlashes({ limit, maxCycleMs }: { limit: number; maxCycleMs: numb
     return generated ? "static" : null;
   };
   const byElement = new Map<Element, { animation: Animation; cycleMs: number; localCycleMs: number; cycles: number | null; base: number; outside: "animated" | "static" | null }[]>();
-  for (const animation of document.getAnimations()) {
+  for (const animation of window.__kikoriSettle.running("any")) {
     const effect = animation.effect;
-    if (animation.playState !== "running" || !(effect instanceof KeyframeEffect) || !effect.target) continue;
+    if (!(effect instanceof KeyframeEffect) || !effect.target) continue;
     const timing = effect.getComputedTiming();
     const duration = Number(timing.duration);
     if (!(duration > 0)) continue;
@@ -605,11 +596,9 @@ function prepareFlashes({ limit, maxCycleMs }: { limit: number; maxCycleMs: numb
   const groups = ranked.slice(0, limit).map((entry) => [entry.element, entry.list, entry.wide, entry.order] as const);
   const skipped = ranked.slice(limit).map((entry) => ({ selector: kikori.selector(entry.element), cycleMs: entry.cycleMs }));
   const paused: Animation[] = [];
-  for (const animation of document.getAnimations()) {
-    if (animation.playState === "running") {
-      animation.pause();
-      paused.push(animation);
-    }
+  for (const animation of window.__kikoriSettle.running("any")) {
+    animation.pause();
+    paused.push(animation);
   }
   window.__kikoriFlash = { groups: groups.map(([element, list]) => ({ element, animations: list.map((each) => each.animation), base: list.map((each) => each.base), local: list.map((each) => each.localCycleMs), original: list.map((each) => Number(each.animation.currentTime ?? 0)) })), paused };
   const targets = groups.map(([el, list, wide, order]) => ({
@@ -665,7 +654,7 @@ async function stepFlash({ index, fraction, cycleMs }: { index: number; fraction
     animation.currentTime = group.base[i]! + (group.local[i] ?? cycleMs) * fraction;
   });
   // 動かした先の見た目が描かれるのを待つ。
-  await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+  await window.__kikoriSettle.painted();
 }
 
 /** ブラウザ側で実行する。止めたアニメーションを、元どおり動かす。hold に番号を挙げた対象のものは、止めたままにする。 */
@@ -841,7 +830,7 @@ export function analyseSamples(samples: FlashSample[], scale = 1): Omit<SampledF
       const r = data[i * 4]!;
       const g = data[i * 4 + 1]!;
       const b = data[i * 4 + 2]!;
-      const lum = 0.2126 * LINEAR[r]! + 0.7152 * LINEAR[g]! + 0.0722 * LINEAR[b]!;
+      const lum = luminance(r, g, b);
       const redness = (Math.max(0, r - g - b) / 255) * 320;
       if (lum < low[i]!) low[i] = lum;
       if (lum > high[i]!) high[i] = lum;
@@ -895,7 +884,7 @@ export function analyseSamples(samples: FlashSample[], scale = 1): Omit<SampledF
     return best;
   };
 
-  const lumAt = (data: Bitmap["data"], i: number): number => 0.2126 * LINEAR[data[i * 4]!]! + 0.7152 * LINEAR[data[i * 4 + 1]!]! + 0.0722 * LINEAR[data[i * 4 + 2]!]!;
+  const lumAt = (data: Bitmap["data"], i: number): number => luminanceAt(data, i * 4);
   const rednessAt = (data: Bitmap["data"], i: number): number => (Math.max(0, data[i * 4]! - data[i * 4 + 1]! - data[i * 4 + 2]!) / 255) * 320;
 
   type Candidate = { slot: number; mask: Uint8Array; x: number; y: number };
@@ -1052,7 +1041,7 @@ export async function sampleFlashes(page: Page): Promise<SampledFlash | null> {
   const measured = analyseSamples(samples, first.bitmap.width / viewport.width);
   const point = measured.point;
   const selector = measured.verdict === "below" || !point ? null : await page.evaluate(({ x, y }) => {
-    const el = document.elementFromPoint(x, y);
+    const el = window.__kikori.hitAt(x, y);
     return el ? window.__kikori.selector(el) : null;
   }, point);
   return { ...measured, selector };
