@@ -57,6 +57,30 @@ Text on the page and the accessible names of elements are read by one set of fun
 
 Both run inside the page. `pageTools.ts` installs them with the other shared functions, in the order in which they depend on each other.
 
+### Comparing screenshots
+
+**Where:** `packages/core/src/web/pixels.ts`
+
+Relative luminance and the comparison of two screenshots are written here. A page may be moving while it is compared, so a change counts only when it is absent from every shot without focus and present in every shot with it. The functions take plain pixel data and are tested without a browser.
+
+### Distances and areas
+
+**Where:** `packages/core/src/web/geometry.ts`
+
+A check collects the boxes of elements in the page. Whether two targets are too close, how large a focus indicator has to be, and whether text belongs to a field are then calculated here. The calculations do not read the page, so good and bad examples at the exact limit are tested without a browser.
+
+### Addresses and waiting
+
+**Where:** `packages/core/src/web/pageUrls.ts` and `settle.ts`
+
+`pageUrls.ts` decides whether two URLs are the same document or the same screen. A route such as `#/settings` is a screen of its own, and a link to a heading is not. `settle.ts` waits for a layout or an animation to come to rest, and always has a limit.
+
+### What was not looked at
+
+**Where:** `packages/core/src/web/scope.ts`
+
+A check that stops at a limit records which criteria it could not finish. Those criteria then leave the list of what was checked, and the result says why. Doing both in one call keeps a check from counting as finished what it only started.
+
 ### What caused a change
 
 **Where:** `packages/core/src/web/causes.ts`
@@ -86,10 +110,17 @@ Checks work with real URLs and HTML. Values that may be secret are masked at the
 | `test/reader-table.test.ts` | Ways of writing text × checks: each gives the same result as plain HTML |
 | `test/enclosure-table.test.ts` | A table of kinds of enclosure by check. An element that is cut off or inert is treated the same in every check |
 | `test/boxes.test.ts` | The rules of `boxes.ts`, one by one |
+| `test/pixels.test.ts` | Screenshot comparison on small made-up images, including moving ones |
+| `test/geometry.test.ts` | Distances and areas on both sides of each limit |
+| `test/page-urls.test.ts` | Which addresses are the same document and which are the same screen |
+| `test/scope.test.ts` | A criterion that was cut short is not in the list of what was checked |
+| `test/shadow-targets.test.ts` | Controls and fields inside components, in pairs of good and bad examples |
 | `test/cause-table.test.ts` | Kinds of cause × checks: only changes caused by the action are blamed on it |
 | `test/output-boundary.test.ts` | Kinds of secret × tools: none of the listed values appears in a response |
 
 When a bug of one of these kinds is found, add a row or a column to its table first, and then fix the shared mechanism. That fixes the other checks too.
+
+Other tests are named after the check they call, such as `reflow.test.ts` or `focus-visible.test.ts`. Where `<check>.test.ts` tests the check as a tool, `<check>-cases.test.ts` holds the pages that were once judged wrongly. Functions that several test files use are in `test/helpers/`.
 
 ## Adding or changing a check
 
