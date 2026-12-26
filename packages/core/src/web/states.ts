@@ -321,18 +321,45 @@ async function openOne(page: Page, widget: Widget, options: { frozen: boolean; k
   const byPress = (await takeEffects(page, "url")).some((each) => each.from !== null);
   const urlChanged = !sameDocument(startUrl, page.url());
   if (navigated || moves.some((each) => each.trigger !== null) || (urlChanged && byPress)) return { ...base, outcome: "navigated", requests: sent };
-  let after = await read();
-  // 押した処理とのつながりが見えない要素は、自分から消えないかを見てから数える。消えたものを除いて読み直す。
-  if (after && after.revealed.length > 0 && (await page.evaluate(watchUncaused, IDLE_WATCH_MS).catch(() => false))) after = await read();
+  const after = await read();
   // 読み取れないのは、ページが入れ替わったとき。
   if (!after) return { ...base, outcome: "navigated", requests: sent };
   // 原因の分からない移動は、内容が開いていれば、押したこととは別にページが始めたものとみなす。何も開いていなければ、押した結果とみなす。
-  const opened = after.stateChanged === true || after.revealed.length > 0;
-  if (!opened && (moves.length > 0 || urlChanged)) return { ...base, outcome: "navigated", requests: sent };
-  if (!opened) return { ...base, outcome: "no-change", stateChanged: after.stateChanged, requests: sent };
+  const isOpen = (): boolean => after.stateChanged === true || after.revealed.length > 0;
+  if (!isOpen() && (moves.length > 0 || urlChanged)) return { ...base, outcome: "navigated", requests: sent };
+  const noChange = (): StateReport => ({ ...base, outcome: "no-change", stateChanged: after.stateChanged, requests: sent });
+  if (!isOpen()) return noChange();
 
+  /** 現れた内容の中だけに、axe と、役割のない部品の確認をかける。もともと見えていた部分の指摘を、重ねて出さない。 */
+  const look = async (roots: string[]) => {
+    // 落ち着くのを待つときは、終わりのないアニメーション (点滅するバッジなど) を数えない。現れた内容やその祖先で動いているものがあれば、色は動いている途中で測ることになる。
+    const moving = stillMoving || (await animatedAround(page, roots));
+    const axe = await runAxe(page, { level: options.level, wcag: options.wcag, include: roots }).catch(() => null);
+    // axe の WCAG のルールは、役割のない操作部品 (失敗例 F59) を見つけない。
+    return { moving, axe, roleless: await findRolelessControls(page, roots).catch(() => null) };
+  };
+  // 押したこととは別に、自分から出たり消えたりする要素があれば除く。すぐに閉じる通知などを見落とさないよう、待つ前に調べておく。
+  await page.evaluate(watchRepeats, after.revealed.length).catch(() => undefined);
   await snap(page, "opened", { description: `After pressing ${widget.selector} (${widget.name})`, selector: widget.selector });
-  const report: StateReport = { ...base, outcome: "opened", stateChanged: after.stateChanged, revealed: after.revealed, requests: sent };
+  const looks = after.revealed.length > 0 ? [await look(after.revealed.map((root) => root.selector))] : [];
+  const found = looks.flatMap(({ axe, roleless }) => [...(axe?.findings ?? []), ...(roleless?.findings ?? [])]);
+  const repeats = await page.evaluate(readRepeats, { limitMs: IDLE_WATCH_MS, selectors: found.map((each) => each.selector) }).catch(() => null);
+  if (repeats && repeats.roots.length > 0) {
+    const own = new Set(repeats.roots);
+    const inside = new Set(repeats.inside);
+    for (const { axe, roleless } of looks) for (const each of [axe, roleless]) if (each) each.findings = each.findings.filter((finding) => !inside.has(finding.selector));
+    const kept = after.revealed.filter((root) => !own.has(root.selector));
+    // 除いた要素の陰で、まだ読んでいなかった内容があれば、それも調べる。
+    const again = await read();
+    const added = (again?.revealed ?? []).filter((root) => !kept.some((known) => known.selector === root.selector)).slice(0, MAX_REVEALED - kept.length);
+    if (added.length > 0) looks.push(await look(added.map((root) => root.selector)));
+    after.revealedTotal += added.length - (after.revealed.length - kept.length);
+    after.revealed = [...kept, ...added];
+    after.stateChanged = after.stateChanged === true ? true : (again?.stateChanged ?? after.stateChanged);
+    if (after.dialog === null || repeats.dialog) after.dialog = again?.dialog ?? null;
+    if (!isOpen()) return noChange();
+  }
+  const report: StateReport = { ...base, outcome: "opened", stateChanged: after.stateChanged, revealed: after.revealed, requests: sent, findings: [] };
   // 開いた状態で調べた検査の補足と、失敗して調べられなかったこと。黙って捨てない。
   const checkNotes: string[] = [];
   const who = widget.name || widget.selector;
@@ -355,30 +382,27 @@ async function openOne(page: Page, widget: Widget, options: { frozen: boolean; k
   }
   if (after.revealed.length > 0) {
     const failed: string[] = [];
-    // 落ち着くのを待つときは、終わりのないアニメーション (点滅するバッジなど) を数えない。現れた内容やその祖先で動いているものがあれば、色は動いている途中で測ることになる。
-    const moving = stillMoving || (await animatedAround(page, after.revealed.map((root) => root.selector)));
-    // 現れた内容の中だけに axe をかける。もともと見えていた部分の指摘を、重ねて出さない。
-    const axe = await runAxe(page, { level: options.level, wcag: options.wcag, include: after.revealed.map((root) => root.selector) }).catch(() => null);
-    if (axe) {
-      // 動いている途中の色で測った不適合は、確かとは言えない。1.4.3 と 1.4.6 と 1.4.11 の不適合を要確認にする。
-      const COLOUR = ["1.4.3", "1.4.6", "1.4.11"];
-      report.findings = moving ? axe.findings.map((finding) => (COLOUR.includes(finding.sc.id) && finding.severity === "fail" ? lowerToReview(finding) : finding)) : axe.findings;
-      if (moving && axe.findings.some((finding) => COLOUR.includes(finding.sc.id) && finding.severity === "fail")) {
-        checkNotes.push(
-          tr(
-            `「${who}」を押したあと、アニメーションが終わらないまま色を測りました。色の不適合は、要確認にしています。`,
-            `After pressing "${who}", the colours were measured while animations were still running, so colour failures are reported for review.`,
-          ),
-        );
-      }
-      checkNotes.push(...axe.notes);
-    } else failed.push("axe");
-    // axe の WCAG のルールは、役割のない操作部品 (失敗例 F59) を見つけない。
-    const roleless = await findRolelessControls(page, after.revealed.map((root) => root.selector)).catch(() => null);
-    if (roleless) {
-      report.findings.push(...roleless.findings);
-      checkNotes.push(...roleless.notes);
-    } else failed.push(tr("役割のない部品の確認", "the check for controls without a role"));
+    const COLOUR = ["1.4.3", "1.4.6", "1.4.11"];
+    for (const { moving, axe, roleless } of looks) {
+      if (axe) {
+        // 動いている途中の色で測った不適合は、確かとは言えない。1.4.3 と 1.4.6 と 1.4.11 の不適合を要確認にする。
+        const unsure = (finding: Finding): boolean => moving && COLOUR.includes(finding.sc.id) && finding.severity === "fail";
+        report.findings.push(...axe.findings.map((finding) => (unsure(finding) ? lowerToReview(finding) : finding)));
+        if (axe.findings.some(unsure)) {
+          checkNotes.push(
+            tr(
+              `「${who}」を押したあと、アニメーションが終わらないまま色を測りました。色の不適合は、要確認にしています。`,
+              `After pressing "${who}", the colours were measured while animations were still running, so colour failures are reported for review.`,
+            ),
+          );
+        }
+        checkNotes.push(...axe.notes);
+      } else failed.push("axe");
+      if (roleless) {
+        report.findings.push(...roleless.findings);
+        checkNotes.push(...roleless.notes);
+      } else failed.push(tr("役割のない部品の確認", "the check for controls without a role"));
+    }
     const pressedSwitches = await pressSwitches(page, after.revealed.map((root) => root.selector)).catch(() => null);
     if (pressedSwitches === null) failed.push(tr("切り替えスイッチの確認", "the switch check"));
     else {
@@ -985,10 +1009,12 @@ interface BeforeState {
   targetOpen: boolean | null;
   /** 押す前に印を付けたあとの、書き換えの記録 */
   log: ChangeLog;
-  /** 押したこととは別に、自分から出たり消えたりする要素。現れた内容に数えない */
-  itself: WeakSet<Element>;
-  /** 最後に読んだ、現れた内容のいちばん外側の要素 */
+  /** 最後に読んだ、現れた内容のいちばん外側の要素と、ダイアログ */
   roots: Element[];
+  dialog: Element | null;
+  /** 現れたあと、消えないか、また現れないかを見ている要素。gone は、見えなくなった時刻。back は、また現れた要素で、これがあれば、現れた内容に数えない。has は、その要素か、作り直されて同じ場所に来たものか。same は、数を除いた文字も、始めに見たときと同じか */
+  watched: { el: Element; selector: string; gone: number | null; back: Element | null; has(el: Element): boolean; same(el: Element): boolean }[];
+  watching: number;
 }
 
 /** ブラウザ側で実行する。押す前に、見えている要素と、部品の状態を覚える。 */
@@ -1019,32 +1045,85 @@ function markBefore(input: { selector: string; name: string }): "marked" | "miss
     detailsOpen: details ? details.open : null,
     targetOpen: target ? kikori.isVisible(target) : null,
     log: window.__kikoriCauses!.watchChanges(document, { childList: true, attributes: true }),
-    itself: new WeakSet(),
     roots: [],
+    dialog: null,
+    watched: [],
+    watching: 0,
   };
   (window as unknown as { __kikoriState: BeforeState }).__kikoriState = state;
   return "marked";
 }
 
 /**
- * ブラウザ側で実行する。readAfter が集めた要素のうち、イベントを受けずに現れたものを見張り、自分から消えたものを、押した結果から除く。除いたら true を返す。
- * タイマーで出たり消えたりする広告などが、たまたま押した直後に現れることがあるため。読み込みのあとに現れた内容も、イベントとのつながりは見えないが、消えないので残る。
+ * ブラウザ側で実行する。現れた内容が、押したこととは別に、自分から出たり消えたりしていないかを見始める。
+ * 「押したこととのつながりが見えない」だけでは除かない。フレームワークの更新や通信を通って現れた内容も、つながりが見えないため。
+ * 何も押していないのに、消えてからまた現れたものだけを、押した結果ではないとする (readRepeats)。
  */
-async function watchUncaused(limitMs: number): Promise<boolean> {
+function watchRepeats(count: number): void {
   const state = (window as unknown as { __kikoriState?: BeforeState }).__kikoriState;
-  if (!state) return false;
-  const suspects = new Set(state.roots.filter(state.log.onlyUncaused));
-  let dropped = false;
-  for (const until = performance.now() + limitMs; suspects.size > 0 && performance.now() < until; ) {
-    await new Promise((resolve) => setTimeout(resolve, 30));
-    for (const el of suspects) {
-      if (window.__kikori.isVisible(el)) continue;
-      suspects.delete(el);
-      state.itself.add(el);
-      dropped = true;
+  if (!state) return;
+  const kikori = window.__kikori;
+  // 原因の分からない書き換えが 1 つもないページと、押した処理が変えたか加えたと分かる要素では、見る必要がない。
+  if (state.log.uncaused.size === 0) return;
+  state.watched = state.roots.slice(0, count).filter((el) => !state.log.caused.has(el)).map((el) => {
+    // また現れたかは、数を除いた文字も同じことで見分ける。場所や入れ物だけでは、消えた通知のあとに、別の内容が同じ場所や入れ物に来たものと取り違える。
+    const selector = kikori.selector(el);
+    const words = (one: Element): string => kikori.shownWords(one).replace(/\d+/g, "#").trim();
+    const text = words(el);
+    const same = (other: Element): boolean => words(other) === text;
+    return { el, selector, gone: null, back: null, same, has: (other) => other === el || (!el.isConnected && kikori.selector(other) === selector && same(other)) };
+  });
+  const look = (): void => {
+    for (const each of state.watched) {
+      if (each.back) continue;
+      let now: Element | null = kikori.isVisible(each.el) ? each.el : null;
+      // 作り直された要素を探す。押す前から見えていた要素が、詰めて同じ場所に来たものは除く。
+      if (!now && !each.el.isConnected) {
+        const same = kikori.find(each.selector);
+        if (same && each.has(same) && !state.visible.has(same) && kikori.isVisible(same)) now = same;
+      }
+      if (!now) each.gone ??= performance.now();
+      else if (each.gone !== null && each.same(now)) each.back = now;
     }
-  }
-  return dropped;
+  };
+  state.watching = window.setInterval(look, 30);
+}
+
+/**
+ * ブラウザ側で実行する。watchRepeats の結果を返す。見えたままの要素は、limitMs の間に消えなければ、消えた要素は、そのあと limitMs の間に現れなければ、押して現れた内容とする。
+ * inside は、selectors のうち、除く要素の中にあるもの。
+ */
+async function readRepeats(input: { limitMs: number; selectors: string[] }): Promise<{ roots: string[]; inside: string[]; dialog: boolean }> {
+  const state = (window as unknown as { __kikoriState?: BeforeState }).__kikoriState;
+  if (!state) return { roots: [], inside: [], dialog: false };
+  const kikori = window.__kikori;
+  state.log.stop();
+  const from = performance.now();
+  type Watched = BeforeState["watched"][number];
+  const holder = (el: Element | null): Watched | undefined => {
+    for (let cur = el; cur; cur = kikori.flatParent(cur)) {
+      const found = state.watched.find((each) => each.has(cur!));
+      if (found) return found;
+    }
+    return undefined;
+  };
+  // どの要素の中の指摘かは、その要素が見えているうちに調べる。作り直される要素は、待ち終えたときに消えていることがある。
+  const holders = new Map<string, Watched | undefined>();
+  const place = (): void => {
+    for (const selector of input.selectors) {
+      const el = holders.has(selector) ? null : kikori.find(selector);
+      if (el) holders.set(selector, holder(el));
+    }
+  };
+  const waiting = (): boolean => {
+    const now = performance.now();
+    if (state.watched.some((each) => !each.back && now < (each.gone ?? from) + input.limitMs)) return true;
+    return holders.size < new Set(input.selectors).size && state.watched.some((each) => each.back && !each.el.isConnected) && now < from + 2 * input.limitMs;
+  };
+  for (place(); waiting(); place()) await new Promise((resolve) => setTimeout(resolve, 30));
+  window.clearInterval(state.watching);
+  const own = state.watched.filter((each) => each.back !== null);
+  return { roots: own.map((each) => each.selector), inside: input.selectors.filter((selector) => holders.get(selector)?.back), dialog: Boolean(holder(state.dialog)?.back) };
 }
 
 interface AfterState {
@@ -1092,12 +1171,12 @@ function readAfter(input: { selector: string; maxRevealed: number }): AfterState
     // 新しく現れた要素の中にあるものは、外側の要素に含める。現れたカスタム要素の shadow root の中身も、ホストの側で数える。
     const parent = kikori.flatParent(el);
     if (parent && fresh.has(parent)) continue;
-    if (before.itself.has(el)) continue;
+    if (before.watched.some((each) => each.back && each.has(el))) continue;
     const rect = el.getBoundingClientRect();
     if (rect.width * rect.height < 64) continue;
     roots.push(el);
   }
-  before.roots = roots;
+  if (before.watched.length === 0) before.roots = roots;
   const revealedTotal = roots.length;
   const revealed = roots.slice(0, input.maxRevealed).map((el) => ({
     selector: kikori.selector(el),
@@ -1113,6 +1192,7 @@ function readAfter(input: { selector: string; maxRevealed: number }): AfterState
     if (dialogEl && kikori.isVisible(dialogEl)) break;
     dialogEl = null;
   }
+  if (before.watched.length === 0) before.dialog = dialogEl;
   let dialog: AfterState["dialog"] = null;
   if (dialogEl) {
     let native = false;

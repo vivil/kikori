@@ -3,9 +3,11 @@ import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { after, before, test } from "node:test";
 import { configure, getSettings } from "../src/config.js";
+import { checkExtraReviews } from "../packages/core/src/web/checks/extraReviews.js";
 import { checkFormErrors } from "../packages/core/src/web/checks/formErrors.js";
 import { checkInteraction } from "../packages/core/src/web/checks/interaction.js";
 import { checkKeyboardFocus } from "../packages/core/src/web/checks/focus.js";
+import { checkPresentation } from "../packages/core/src/web/checks/presentation.js";
 import { checkReflow } from "../packages/core/src/web/checks/reflow.js";
 import { probeForms } from "../packages/core/src/web/forms.js";
 import { findInteractionMotion } from "../packages/core/src/web/interaction-motion.js";
@@ -229,6 +231,15 @@ test("2.1.4: a page that changes while keys are pressed", async (t) => {
   await t.test("handler", async () => assert.deepEqual(await keys(serve("key-handler", `${log}<script>addEventListener("keydown", (e) => { if (e.key === "j") document.getElementById("log").textContent = "Next " + performance.now(); });</script>`)), { keys: [["j"]] }));
   await t.test("delayed", async () => assert.deepEqual(await keys(serve("key-delayed", `${log}<script>addEventListener("keydown", (e) => { if (e.key === "j") setTimeout(() => { document.getElementById("log").textContent = "Next " + performance.now(); }, 120); });</script>`)), { keys: [["j"]] }));
   await t.test("handler that writes inside a component", async () => assert.deepEqual(await keys(serve("key-shadow", `<x-log><template shadowrootmode="open"><p>Ready</p></template></x-log><script>addEventListener("keydown", (e) => { if (e.key === "j") document.querySelector("x-log").shadowRoot.querySelector("p").textContent = "Next " + performance.now(); });</script>`)), { keys: [["j"]] }));
+  await t.test("handler beside a clock, in the page and inside a component", async () => {
+    const press = `addEventListener("keydown", (e) => { if (e.key === "j") document.getElementById("log").textContent = "Next " + performance.now(); });`;
+    const clock = (where: string): string => `let n = 0; setInterval(() => { ${where}.textContent = String(++n); }, 80);`;
+    assert.deepEqual(await keys(serve("key-clock", `${log}<p id="t">0</p><script>${press}${clock(`document.getElementById("t")`)}</script>`)), { keys: [["j"]] });
+    const part = `<x-clock><template shadowrootmode="open"><span>0</span></template></x-clock>`;
+    const inside = clock(`document.querySelector("x-clock").shadowRoot.querySelector("span")`);
+    assert.deepEqual(await keys(serve("key-shadow-clock", `${log}${part}<script>${press}${inside}</script>`)), { keys: [["j"]] });
+    assert.deepEqual(await keys(serve("key-only-clock", `${log}${part}<script>${inside}</script>`)), { keys: [] });
+  });
   await t.test("chance", async () => {
     // キーの処理ではないところが、あるキーの直後に 1 回だけ書き換える。
     const url = serve("key-chance", `${log}<script>let hit = false, done = false; addEventListener("keydown", (e) => { if (e.key === "j") hit = true; }); setInterval(() => { if (hit && !done) { done = true; document.getElementById("log").textContent = "News"; } }, 1);</script>`);
@@ -242,6 +253,10 @@ test("3.2.2: what a field is blamed for", async (t) => {
   await t.test("handler", async () => assert.deepEqual(await input(serve("scene-handler", `${fields}<script>let n = 0; document.getElementById("two").addEventListener("change", () => { document.getElementById("h").textContent = "Prices of " + ++n; });</script>`)), ["3.2.2 review #two"]));
   await t.test("delayed", async () => assert.deepEqual(await input(serve("scene-delayed", `${fields}<script>let n = 0; document.getElementById("one").addEventListener("change", () => setTimeout(() => { document.getElementById("h").textContent = "Prices of " + ++n; }, 600));</script>`)), ["3.2.2 review #one"]));
   await t.test("ticker", async () => assert.deepEqual(await input(serve("scene-ticker", `${fields}<script>let n = 0; setInterval(() => { document.getElementById("h").textContent = "Offer " + ++n; document.title = "(" + n + ") Shop"; history.replaceState(null, "", "?n=" + n); }, 90);</script>`)), []));
+  await t.test("handler that writes a heading inside a component", async () =>
+    assert.deepEqual(await input(serve("scene-shadow", `<x-h><template shadowrootmode="open"><h1>Prices</h1></template></x-h>${fields.replace('<h1 id="h">Prices</h1>', "")}<script>let n = 0; document.getElementById("two").addEventListener("change", () => { document.querySelector("x-h").shadowRoot.querySelector("h1").textContent = "Prices of " + ++n; });</script>`)), ["3.2.2 review #two"]));
+  await t.test("ticker in a heading inside a component", async () =>
+    assert.deepEqual(await input(serve("scene-shadow-ticker", `<x-h><template shadowrootmode="open"><h1>Prices</h1></template></x-h>${fields.replace('<h1 id="h">Prices</h1>', "")}<script>let n = 0; setInterval(() => { document.querySelector("x-h").shadowRoot.querySelector("h1").textContent = "Offer " + ++n; }, 90);</script>`)), []));
   await t.test("a window opened late by the handler", async () =>
     assert.deepEqual(await input(serve("window-delayed", `${fields}<script>document.getElementById("one").addEventListener("change", () => setTimeout(() => window.open("/other"), 300));</script>`)), ["3.2.2 review #one"]));
 });
@@ -263,6 +278,12 @@ test("3.3.1: text that changes after sending", async (t) => {
     const result = await checkFormErrors({ url });
     assert.equal(result.checked?.includes("4.1.3"), false);
   });
+  await t.test("a new element far from the form", async () =>
+    assert.deepEqual(await appeared(serve("form-append", `${html}<script>${submit(`const p = document.createElement("p"); p.textContent = "Enter your name"; document.body.append(p);`)}</script>`)), { outcome: "handled-by-script", texts: ["Enter your name"] }));
+  await t.test("an error in a component that is added late", async () =>
+    assert.deepEqual(await appeared(serve("form-late-part", `${html}<script>${submit(`const x = document.createElement("x-e"); x.attachShadow({ mode: "open" }).innerHTML = "<p id=e></p>"; document.body.append(x); setTimeout(() => { x.shadowRoot.getElementById("e").textContent = "Enter your name"; }, 100);`)}</script>`)), { outcome: "handled-by-script", texts: ["Enter your name"] }));
+  await t.test("a clock inside the form", async () =>
+    assert.deepEqual(await appeared(serve("form-clock", `${html.replace("</form>", '<p id="in">0</p></form>')}<script>${submit("")} let n = 0; setInterval(() => { document.getElementById("in").textContent = "Clock " + ++n; }, 60);</script>`)), { outcome: "handled-by-script", texts: [] }));
   await t.test("chance", async () => {
     const url = serve("form-chance", `${html}<script>${submit("window.sent = true;")} setInterval(() => { if (window.sent) { window.sent = false; document.getElementById("clock").textContent = "New offer"; } }, 1);</script>`);
     assert.deepEqual(await appeared(url), { outcome: "handled-by-script", texts: [] });
@@ -288,11 +309,47 @@ test("states: what pressing a control opened", async (t) => {
   await t.test("fetched", async () => assert.deepEqual(await opened(serve("open-fetched", `${html}${click(`await fetch("/data"); await new Promise((r) => setTimeout(r, 400)); ${open}`)}</script>`)), right));
   await t.test("ticker", async () => assert.deepEqual(await opened(serve("open-ticker", `${html}${click(open)} setInterval(() => { const ad = document.getElementById("ad"); ad.hidden = !ad.hidden; }, 130);</script>`)), right));
   await t.test("slow ticker", async () => assert.deepEqual(await opened(serve("open-slow-ticker", `${html}${click(open)} setInterval(() => { const ad = document.getElementById("ad"); ad.hidden = !ad.hidden; }, 600);</script>`)), right));
-  await t.test("an offer that a timer shows right after the press", async () => {
-    // 必ず押した直後に現れ、0.9 秒後にひとりでに消える。
-    const offer = `let at = 0; two.addEventListener("click", () => { at = performance.now(); }); setInterval(() => { document.getElementById("ad").hidden = at === 0 || performance.now() > at + 900; }, 1);`;
-    assert.deepEqual(await opened(serve("open-offer", `${html}${click(open)} ${offer}</script>`)), right);
-  });
+  // 次の行の広告は、必ず押した直後に現れ、押したこととは別に、消えては現れる。
+  const bad = (id: string): string => `<div id="${id}" tabindex="0" onclick="window.x = 1">Undo</div>`;
+  const offer = `<script>{ const ad = document.getElementById("ad"); ad.innerHTML = '${bad("bad-ad")}'; let at = 0; document.getElementById("two").addEventListener("click", () => { at = performance.now(); }); setInterval(() => { ad.hidden = at === 0 || (performance.now() - at) % 900 > 600; }, 5); }</script>`;
+  const full = async (url: string): Promise<unknown> => {
+    const [state] = (await probeStates({ url, level: "AA", wcag: "2.2" })).states;
+    return { outcome: state?.outcome, revealed: state?.revealed.map((each) => each.selector), findings: state?.findings.map((f) => `${f.sc.id} ${f.severity} ${f.selector}`) };
+  };
+  const clean = { outcome: "opened", revealed: ["#panel"], findings: [] };
+  await t.test("an offer that comes and goes right after the press", async () => assert.deepEqual(await full(serve("open-offer", `${html}${click(open)}</script>${offer}`)), clean));
+  await t.test("the offer, and a press that also changes the body", async () => assert.deepEqual(await full(serve("open-offer-body", `${html}${click(`document.body.classList.add("menu-open"); ${open}`)}</script>${offer}`)), clean));
+  await t.test("the offer, and a press that adds its panel to the body", async () =>
+    assert.deepEqual(await full(serve("open-offer-portal", `<p><button id="two" aria-expanded="false">Details</button></p><div id="ad" hidden style="height: 40px"></div>${click(`const p = document.createElement("div"); p.id = "panel"; p.style.height = "40px"; p.textContent = "Panel text"; document.body.append(p);`)}</script>${offer}`)), clean));
+  await t.test("the offer, and a panel that the press shows late", async () => assert.deepEqual(await full(serve("open-offer-late", `${html.replace("Panel text", bad("bad"))}${click(`setTimeout(() => { ${open} }, 700);`)}</script>${offer}`)), { ...clean, findings: ["4.1.2 fail #bad"] }));
+  await t.test("an offer that is made anew each time", async () =>
+    assert.deepEqual(await full(serve("open-offer-anew", `${html.replace('<div id="ad" hidden style="height: 40px">Timed offer</div>', "")}${click(open)} let at = 0; two.addEventListener("click", () => { at = performance.now(); }); setInterval(() => { const on = at > 0 && (performance.now() - at) % 900 < 600, ad = document.getElementById("ad"); if (on && !ad) document.body.insertAdjacentHTML("beforeend", '<div id="ad" style="height: 40px">${bad("bad-ad")}</div>'); if (!on) ad?.remove(); }, 5);</script>`)), clean));
+  await t.test("an offer that is made anew many times, and a panel shown through a message channel", async () =>
+    assert.deepEqual(await full(serve("open-offer-many", `${html.replace('<div id="ad" hidden style="height: 40px">Timed offer</div>', "")}${click(`const c = new MessageChannel(); c.port1.onmessage = () => { document.getElementById("panel").hidden = false; }; c.port2.postMessage(1);`)} let at = 0; two.addEventListener("click", () => { at = performance.now(); }); setInterval(() => { const on = at > 0 && (performance.now() - at) % 700 < 600, ad = document.getElementById("ad"); if (on && !ad) document.body.insertAdjacentHTML("beforeend", '<div id="ad" style="height: 40px">${bad("bad-ad")}</div>'); if (!on) ad?.remove(); }, 5);</script>`)), clean));
+  await t.test("two offers that take turns", async () =>
+    assert.deepEqual(await full(serve("open-offers", `${html}<div id="ad2" hidden style="height: 40px">Second offer</div>${click(open)} let at = 0; two.addEventListener("click", () => { at = performance.now(); }); setInterval(() => { const turn = (performance.now() - at) % 1000; document.getElementById("ad").hidden = at === 0 || turn > 500; document.getElementById("ad2").hidden = at === 0 || turn <= 500; }, 5);</script>`)), clean));
+  await t.test("an offer inside a component", async () =>
+    assert.deepEqual(await full(serve("open-offer-shadow", `${html}<x-ad><template shadowrootmode="open"><div id="in" hidden style="height: 40px">${bad("bad-in")}</div></template></x-ad>${click(open)} let at = 0; two.addEventListener("click", () => { at = performance.now(); }); const inner = document.querySelector("x-ad").shadowRoot.getElementById("in"); setInterval(() => { inner.hidden = at === 0 || (performance.now() - at) % 900 > 600; }, 5);</script>`)), clean));
+  // 押して現れ、すぐに自分から閉じる通知。押したこととのつながりが見えなくても、中の不適合を見落とさない。
+  const toast = `<p><button id="two" aria-expanded="false">Details</button></p><p id="clock">0</p><div id="panel" hidden style="height: 40px">${bad("bad")}</div><script>let n = 0; setInterval(() => { document.getElementById("clock").textContent = String(++n); document.body.dataset.n = String(n); }, 100); const show = () => { const p = document.getElementById("panel"); p.hidden = false; setTimeout(() => { p.hidden = true; }, 1000); };</script>`;
+  const caught = { outcome: "opened", revealed: ["#panel"], findings: ["4.1.2 fail #bad"] };
+  for (const [name, act] of [
+    ["directly", "show();"],
+    ["through a message channel", "const c = new MessageChannel(); c.port1.onmessage = show; c.port2.postMessage(1);"],
+    ["through postMessage", `addEventListener("message", show, { once: true }); postMessage(1, "*");`],
+    ["through a broadcast channel", `const a = window.a = new BroadcastChannel("k"), b = window.b = new BroadcastChannel("k"); b.onmessage = show; a.postMessage(1);`],
+    ["through a worker", `const w = window.w = new Worker(URL.createObjectURL(new Blob(["postMessage(1)"]))); w.onmessage = show;`],
+    ["when an animation ends", `two.animate([{ opacity: 0.9 }, { opacity: 1 }], 50).onfinish = show;`],
+    ["when an observer notices", `new IntersectionObserver((seen, o) => { o.disconnect(); show(); }).observe(two);`],
+  ] as const) await t.test(`a notice shown ${name} that closes by itself`, async () => assert.deepEqual(await full(serve(`open-toast-${name.replaceAll(" ", "-")}`, `${toast}${click(act)}</script>`)), caught));
+  await t.test("a panel that a sibling's attribute shows, inside a part that a timer changes", async () =>
+    assert.deepEqual(await full(serve("open-sibling", `<style>#panel { display: none; height: 40px } #two[aria-expanded="true"] + #panel { display: block }</style><section id="wrap"><button id="two" aria-expanded="false">Details</button><div id="panel">${bad("bad")}</div></section>${click(`two.setAttribute("aria-expanded", "true"); setTimeout(() => two.setAttribute("aria-expanded", "false"), 1000);`)} let n = 0; setInterval(() => { document.getElementById("wrap").dataset.t = String(++n); }, 100);</script>`)), caught));
+  await t.test("a popover that closes by itself, inside a part that a timer changes", async () =>
+    assert.deepEqual(await full(serve("open-popover", `<section id="wrap"><button id="two" popovertarget="panel">Details</button><div id="panel" popover style="height: 40px">${bad("bad")}</div></section><script>const pop = document.getElementById("panel"); pop.addEventListener("toggle", (e) => { if (e.newState === "open") setTimeout(() => pop.hidePopover(), 1000); }); let n = 0; setInterval(() => { document.getElementById("wrap").dataset.t = String(++n); }, 100);</script>`)), caught));
+  for (const [name, box] of [["its place", "Fixed text"], ["the same empty box", ""]] as const) await t.test(`a notice that is removed, and another part that comes to ${name}`, async () =>
+    assert.deepEqual(await full(serve(`open-moved-${box.length}`, `<p><button id="two" aria-expanded="false">Details</button></p><p id="clock">0</p><main><p>${box}</p></main>${click(`const c = new MessageChannel(); c.port1.onmessage = () => { const n = document.createElement("div"); n.style.height = "40px"; n.innerHTML = '${bad("bad")}'; document.querySelector("main p").after(n); setTimeout(() => n.remove(), 900); setTimeout(() => { document.querySelector("main p").insertAdjacentHTML("afterend", '<div style="height: 40px">Other news</div>'); }, 1100); }; c.port2.postMessage(1);`)} let n = 0; setInterval(() => { document.getElementById("clock").textContent = String(++n); }, 100);</script>`)), { ...caught, revealed: [box ? "body > main > div" : "body > main"] }));
+  await t.test("a panel that the press opens and a timer blinks", async () =>
+    assert.deepEqual(await full(serve("open-blink", `${html}<p id="clock">0</p>${click(`${open} let on = true; setInterval(() => { on = !on; document.getElementById("panel").hidden = !on; }, 500);`)} let n = 0; setInterval(() => { document.getElementById("clock").textContent = String(++n); document.body.dataset.n = String(n); }, 100);</script>`)), clean));
   await t.test("ticker beside a control that does nothing", async () => assert.deepEqual(await opened(serve("open-ticker-beside-a-control-that-does-nothing", `${html}${click("")} setInterval(() => { const ad = document.getElementById("ad"); ad.hidden = !ad.hidden; }, 130);</script>`)), { outcome: "no-change", revealed: [] }));
   await t.test("the page moves by itself", async () => assert.deepEqual(await opened(serve("open-moves", `${html}${click(open)} ${chance(`location.href = "/other";`)}</script>`)), right));
 });
@@ -336,4 +393,27 @@ test("2.3.3: elements that a timer keeps creating while the pointer moves", asyn
 test("2.2.1: a dialog that opens on a timer is dated by when it opened", async () => {
   const url = serve("time-dialog", `<p>Page</p><script>setTimeout(() => alert("Your session is about to end"), 25000);</script>`);
   assert.deepEqual((await probeTimeLimits({ url })).events.map((each) => [each.kind, each.withinSeconds]), [["dialog", 30]]);
+});
+
+test("2.2.2: text and slides that change by themselves inside a component", { timeout: 120_000 }, async (t) => {
+  const part = (inner: string): string => `<h1>News</h1><p>Other text stays.</p><x-part></x-part><script>customElements.define("x-part", class extends HTMLElement { connectedCallback() { const s = this.attachShadow({ mode: "open" }); ${inner} } });</script>`;
+  await t.test("ticker", async () => {
+    const result = await checkExtraReviews({ url: serve("part-ticker", part(`s.innerHTML = "<p id=msg>Headline 1</p>"; let i = 1; setInterval(() => { s.getElementById("msg").textContent = "Headline " + ++i; }, 800);`)) });
+    assert.deepEqual(of(result, "2.2.2"), ["2.2.2 review body > x-part >> #msg"]);
+    assert.equal((result.data as { symbolKeysTried: number }).symbolKeysTried, 0);
+  });
+  await t.test("ticker in a component that is added late", async () => {
+    const url = serve("part-late", `<h1>News</h1><p>Other text stays.</p><script>setTimeout(() => { const x = document.createElement("x-late"), s = x.attachShadow({ mode: "open" }); s.innerHTML = "<p id=msg>Headline 1</p>"; document.body.append(x); let i = 1; setInterval(() => { s.getElementById("msg").textContent = "Headline " + ++i; }, 800); }, 2500);</script>`);
+    assert.deepEqual(of(await checkExtraReviews({ url }), "2.2.2"), ["2.2.2 review body > x-late >> #msg"]);
+  });
+  await t.test("carousel", async () => {
+    const slides = (act: string): string => part(`s.innerHTML = "<div id=slides><div>Slide 1</div><div hidden>Slide 2</div><div hidden>Slide 3</div></div>"; const all = s.querySelectorAll("#slides > div"); let i = 0; ${act}`);
+    const found = async (url: string): Promise<string[]> => of(await checkPresentation({ url }), "2.2.2");
+    assert.deepEqual(await found(serve("part-carousel", slides(`setInterval(() => { all[i].hidden = true; i = (i + 1) % 3; all[i].hidden = false; }, 2200);`))), ["2.2.2 review body > x-part >> #slides"]);
+    assert.deepEqual(await found(serve("part-still", slides(""))), []);
+  });
+  await t.test("slides directly under the shadow root", async () => {
+    const url = serve("part-bare", part(`s.innerHTML = "<div>Slide 1</div><div hidden>Slide 2</div>"; const all = s.querySelectorAll("div"); let i = 0; setInterval(() => { all[i].hidden = true; i = 1 - i; all[i].hidden = false; }, 2200);`));
+    assert.equal(of(await checkPresentation({ url }), "2.2.2").length, 1);
+  });
 });

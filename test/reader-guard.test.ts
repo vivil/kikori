@@ -104,12 +104,6 @@ const ALLOWED_WAITS: typeof ALLOWED = [
   { file: "checks/textSpacing.ts", what: "choosing running animations by hand", count: 1, why: "動いているかを問わず、すべて止める" },
 ];
 
-const ALLOWED_CAUSES: typeof ALLOWED = [
-  { file: "timing.ts", what: "watching changes by hand", count: 1, why: "何も操作しないで見張るので、原因のイベントがない" },
-  { file: "checks/extraReviews.ts", what: "watching changes by hand", count: 2, why: "同じ理由" },
-  { file: "checks/presentation.ts", what: "watching changes by hand", count: 1, why: "同じ理由" },
-];
-
 /** コメントを除く。文字列の中の // (URL) を残すため、行の途中のコメントは、前が空白のときだけ除く。 */
 const withoutComments = (source: string): string => source.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|\s)\/\/.*$/gm, "$1");
 
@@ -125,7 +119,7 @@ const GUARDS = [
   { name: "luminance is computed only in pixels.ts and boxes.ts", patterns: FORBIDDEN_COLORS, owners: new Set(["pixels.ts", "boxes.ts"]), allowed: [], use: "use luminance of pixels.ts or window.__kikori" },
   { name: "URLs are compared only with pageUrls.ts", patterns: FORBIDDEN_URLS, owners: new Set(["pageUrls.ts"]), allowed: [], use: "use documentUrl, screenUrl or urlKey" },
   { name: "what was not examined is recorded only with scope.ts", patterns: FORBIDDEN_SCOPES, owners: new Set(["scope.ts", "unexamined.ts"]), allowed: [], use: "use Scope.missed" },
-  { name: "what changed the page is recorded only in causes.ts", patterns: FORBIDDEN_CAUSES, owners: new Set(["causes.ts"]), allowed: ALLOWED_CAUSES, use: "use window.__kikoriCauses.watchChanges" },
+  { name: "what changed the page is recorded only in causes.ts", patterns: FORBIDDEN_CAUSES, owners: new Set(["causes.ts"]), allowed: [], use: "use window.__kikoriCauses.watchChanges" },
   { name: "waiting for a page to settle is written only in settle.ts", patterns: FORBIDDEN_WAITS, owners: new Set(["settle.ts"]), allowed: ALLOWED_WAITS, use: "use window.__kikoriSettle" },
   { name: "focus areas are computed only in geometry.ts", patterns: FORBIDDEN_GEOMETRY, owners: new Set(["geometry.ts"]), allowed: [], use: "use window.__kikoriGeometry" },
 ];
