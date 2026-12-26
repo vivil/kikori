@@ -1166,9 +1166,10 @@ function collectStatic(minTarget: number): StaticReport {
    * hidden の入力欄は (0, 0) に幅 0 の矩形を返し、画面の外に出した入力欄や、1px に縮めて切り取った入力欄は、遠く離れた矩形を返す。
    * これをラベルの矩形とまとめると、間にある広い範囲を押せる範囲と見誤る。
    * 透明にした入力欄は、押せるので含める (見た目を作り変えたチェックボックスなど)。
+   * inline のラベルは、中に置いた inline-block の箱も押せるので、ターゲットと同じ測り方をする。
    */
   const occupied = (node: Element): DOMRect | null => {
-    const rect = node.getBoundingClientRect();
+    const rect = targetBox(node);
     if (rect.width <= 1 || rect.height <= 1) return null;
     if (kikori.hiddenByClip(node)) return null;
     if (getComputedStyle(node).visibility !== "visible") return null;

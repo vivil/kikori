@@ -14,6 +14,8 @@ const part = (id: string, inside: string, attributes = "", light = ""): string =
   `<x-part id="${id}" ${attributes}><template shadowrootmode="open">${inside}</template>${light}</x-part>`;
 const small = (id: string): string => `<button id="${id}" type="button" aria-label="${id}" style="${SMALL}"></button>`;
 const TOUCH = '<button id="a" type="button" style="width:80px;height:20px;padding:0;border:0;display:block">Save<span style="position:absolute;top:50%;left:0;right:0;height:48px;transform:translateY(-50%)"></span></button>';
+const PAINTED = (height: number): string =>
+  `<label><input id="a" type="checkbox" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)"><span style="display:inline-block;width:120px;height:${height}px">Subscribe</span></label>`;
 const INLINE = 'style="display:inline-block"';
 const NEXT = '<button id="next" type="button" style="height:44px;width:60px">Save</button>';
 const TOGGLE_ROW = `<div style="display:flex;align-items:center"><label for="host" style="display:inline-flex;align-items:center;height:44px;padding:0 12px">Notify me</label><x-toggle id="host"></x-toggle>${NEXT}</div>`;
@@ -48,6 +50,9 @@ const PAGES: Record<string, string> = {
   // 角に重ねた件数の印は、押せる範囲を広げたことにしない。
   badge: small("a").replace("></button>", '><span style="position:absolute;width:10px;height:10px;top:-5px;left:10px;background:red"></span></button>').replace("style=\"", "style=\"position:relative;"),
   // フォームの部品として登録したカスタム要素は、外の label を押しても働く。登録していなければ、label は働かない。
+  paintedLabel: PAINTED(56),
+  paintedLabelInside: part("host", PAINTED(56)),
+  paintedLabelSmall: PAINTED(30),
   labelled: `${TOGGLE_ROW}${toggle(true)}`,
   labelledWrap: `<div style="display:flex"><label style="display:inline-flex;align-items:center;height:44px"><x-toggle></x-toggle> Notify me</label>${NEXT}</div>${toggle(true)}`,
   labelledInVain: `${TOGGLE_ROW}${toggle(false)}`,
@@ -115,6 +120,11 @@ test("2.5.5 / 2.5.8: 文の中に置いた部品は、文の中かもしれな�
   assert.deepEqual(await targets("inlineButton"), ["2.5.5 review a inline"]);
   assert.deepEqual(await targets("inlineCard"), ["2.5.5 review a component"]);
   assert.deepEqual(await targets("inlineToolbar"), BAD);
+});
+test("2.5.5: 入力欄を隠して inline-block の箱を描いたラベルは、箱の大きさで測る", async () => {
+  assert.deepEqual(await targets("paintedLabel"), []);
+  assert.deepEqual(await targets("paintedLabelInside"), []);
+  assert.deepEqual(await targets("paintedLabelSmall"), ["2.5.5 fail a"]);
 });
 test("2.5.5 / 2.5.8: aria-disabled は、ホストや slot の外側にあっても効く", async () => {
   assert.deepEqual(await targets("hostDisabled"), ["2.5.5 fail b", "2.5.5 review a inactive", "2.5.8 review a inactive"]);
