@@ -228,6 +228,7 @@ test("2.1.4: a page that changes while keys are pressed", async (t) => {
   const log = `<p id="log">Ready</p>`;
   await t.test("handler", async () => assert.deepEqual(await keys(serve("key-handler", `${log}<script>addEventListener("keydown", (e) => { if (e.key === "j") document.getElementById("log").textContent = "Next " + performance.now(); });</script>`)), { keys: [["j"]] }));
   await t.test("delayed", async () => assert.deepEqual(await keys(serve("key-delayed", `${log}<script>addEventListener("keydown", (e) => { if (e.key === "j") setTimeout(() => { document.getElementById("log").textContent = "Next " + performance.now(); }, 120); });</script>`)), { keys: [["j"]] }));
+  await t.test("handler that writes inside a component", async () => assert.deepEqual(await keys(serve("key-shadow", `<x-log><template shadowrootmode="open"><p>Ready</p></template></x-log><script>addEventListener("keydown", (e) => { if (e.key === "j") document.querySelector("x-log").shadowRoot.querySelector("p").textContent = "Next " + performance.now(); });</script>`)), { keys: [["j"]] }));
   await t.test("chance", async () => {
     // キーの処理ではないところが、あるキーの直後に 1 回だけ書き換える。
     const url = serve("key-chance", `${log}<script>let hit = false, done = false; addEventListener("keydown", (e) => { if (e.key === "j") hit = true; }); setInterval(() => { if (hit && !done) { done = true; document.getElementById("log").textContent = "News"; } }, 1);</script>`);
@@ -286,6 +287,13 @@ test("states: what pressing a control opened", async (t) => {
   await t.test("delayed", async () => assert.deepEqual(await opened(serve("open-delayed", `${html}${click(`setTimeout(() => { ${open} }, 600);`)}</script>`)), right));
   await t.test("fetched", async () => assert.deepEqual(await opened(serve("open-fetched", `${html}${click(`await fetch("/data"); await new Promise((r) => setTimeout(r, 400)); ${open}`)}</script>`)), right));
   await t.test("ticker", async () => assert.deepEqual(await opened(serve("open-ticker", `${html}${click(open)} setInterval(() => { const ad = document.getElementById("ad"); ad.hidden = !ad.hidden; }, 130);</script>`)), right));
+  await t.test("slow ticker", async () => assert.deepEqual(await opened(serve("open-slow-ticker", `${html}${click(open)} setInterval(() => { const ad = document.getElementById("ad"); ad.hidden = !ad.hidden; }, 600);</script>`)), right));
+  await t.test("an offer that a timer shows right after the press", async () => {
+    // 必ず押した直後に現れ、0.9 秒後にひとりでに消える。
+    const offer = `let at = 0; two.addEventListener("click", () => { at = performance.now(); }); setInterval(() => { document.getElementById("ad").hidden = at === 0 || performance.now() > at + 900; }, 1);`;
+    assert.deepEqual(await opened(serve("open-offer", `${html}${click(open)} ${offer}</script>`)), right);
+  });
+  await t.test("ticker beside a control that does nothing", async () => assert.deepEqual(await opened(serve("open-ticker-beside-a-control-that-does-nothing", `${html}${click("")} setInterval(() => { const ad = document.getElementById("ad"); ad.hidden = !ad.hidden; }, 130);</script>`)), { outcome: "no-change", revealed: [] }));
   await t.test("the page moves by itself", async () => assert.deepEqual(await opened(serve("open-moves", `${html}${click(open)} ${chance(`location.href = "/other";`)}</script>`)), right));
 });
 

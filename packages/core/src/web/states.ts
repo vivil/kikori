@@ -9,7 +9,7 @@ import { SC, type Finding } from "../types.js";
 import { runAxe } from "./checks/axe.js";
 import { findRolelessControls } from "./roleless.js";
 import { RISKY_ACTION_NAME, STATE_TOGGLE_NAME } from "./riskyLinks.js";
-import { takeEffects, trackEffects } from "./causes.js";
+import { IDLE_WATCH_MS, takeEffects, trackCauses, trackEffects, type ChangeLog } from "./causes.js";
 import { CheckTimeoutError, closeWebSockets, DEFAULT_DEADLINE_MS, deadlineLength, freezeNetwork, getPlatform, holdNavigations, lengthOf, outOfTime, withDeadline, withPage, type PageOptions } from "./page.js";
 import { getWebSettings } from "./settings.js";
 
@@ -282,6 +282,7 @@ async function openOne(page: Page, widget: Widget, options: { frozen: boolean; k
     void popup.close().catch(() => undefined);
   });
 
+  await trackCauses(page);
   const marked = await page.evaluate(markBefore, { selector: widget.selector, name: widget.name });
   if (marked === "missing") return base;
   if (marked === "different") {
@@ -320,7 +321,9 @@ async function openOne(page: Page, widget: Widget, options: { frozen: boolean; k
   const byPress = (await takeEffects(page, "url")).some((each) => each.from !== null);
   const urlChanged = !sameDocument(startUrl, page.url());
   if (navigated || moves.some((each) => each.trigger !== null) || (urlChanged && byPress)) return { ...base, outcome: "navigated", requests: sent };
-  const after = await read();
+  let after = await read();
+  // 押した処理とのつながりが見えない要素は、自分から消えないかを見てから数える。消えたものを除いて読み直す。
+  if (after && after.revealed.length > 0 && (await page.evaluate(watchUncaused, IDLE_WATCH_MS).catch(() => false))) after = await read();
   // 読み取れないのは、ページが入れ替わったとき。
   if (!after) return { ...base, outcome: "navigated", requests: sent };
   // 原因の分からない移動は、内容が開いていれば、押したこととは別にページが始めたものとみなす。何も開いていなければ、押した結果とみなす。
@@ -980,6 +983,12 @@ interface BeforeState {
   selected: string | null;
   detailsOpen: boolean | null;
   targetOpen: boolean | null;
+  /** 押す前に印を付けたあとの、書き換えの記録 */
+  log: ChangeLog;
+  /** 押したこととは別に、自分から出たり消えたりする要素。現れた内容に数えない */
+  itself: WeakSet<Element>;
+  /** 最後に読んだ、現れた内容のいちばん外側の要素 */
+  roots: Element[];
 }
 
 /** ブラウザ側で実行する。押す前に、見えている要素と、部品の状態を覚える。 */
@@ -1009,9 +1018,33 @@ function markBefore(input: { selector: string; name: string }): "marked" | "miss
     selected: trigger.getAttribute("aria-selected"),
     detailsOpen: details ? details.open : null,
     targetOpen: target ? kikori.isVisible(target) : null,
+    log: window.__kikoriCauses!.watchChanges(document, { childList: true, attributes: true }),
+    itself: new WeakSet(),
+    roots: [],
   };
   (window as unknown as { __kikoriState: BeforeState }).__kikoriState = state;
   return "marked";
+}
+
+/**
+ * ブラウザ側で実行する。readAfter が集めた要素のうち、イベントを受けずに現れたものを見張り、自分から消えたものを、押した結果から除く。除いたら true を返す。
+ * タイマーで出たり消えたりする広告などが、たまたま押した直後に現れることがあるため。読み込みのあとに現れた内容も、イベントとのつながりは見えないが、消えないので残る。
+ */
+async function watchUncaused(limitMs: number): Promise<boolean> {
+  const state = (window as unknown as { __kikoriState?: BeforeState }).__kikoriState;
+  if (!state) return false;
+  const suspects = new Set(state.roots.filter(state.log.onlyUncaused));
+  let dropped = false;
+  for (const until = performance.now() + limitMs; suspects.size > 0 && performance.now() < until; ) {
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    for (const el of suspects) {
+      if (window.__kikori.isVisible(el)) continue;
+      suspects.delete(el);
+      state.itself.add(el);
+      dropped = true;
+    }
+  }
+  return dropped;
 }
 
 interface AfterState {
@@ -1059,10 +1092,12 @@ function readAfter(input: { selector: string; maxRevealed: number }): AfterState
     // 新しく現れた要素の中にあるものは、外側の要素に含める。現れたカスタム要素の shadow root の中身も、ホストの側で数える。
     const parent = kikori.flatParent(el);
     if (parent && fresh.has(parent)) continue;
+    if (before.itself.has(el)) continue;
     const rect = el.getBoundingClientRect();
     if (rect.width * rect.height < 64) continue;
     roots.push(el);
   }
+  before.roots = roots;
   const revealedTotal = roots.length;
   const revealed = roots.slice(0, input.maxRevealed).map((el) => ({
     selector: kikori.selector(el),

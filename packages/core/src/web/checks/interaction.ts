@@ -14,7 +14,7 @@ import { failOrReview, failure } from "../../findings.js";
 import { SC, summarize, type CheckResult, type Finding, type Unexamined } from "../../types.js";
 import type { ElementInfo } from "../helpers.js";
 import { collectListeners } from "../listeners.js";
-import { changesWhenIdle, takeEffects, trackEffects, type EffectReport } from "../causes.js";
+import { changesWhenIdle, takeEffects, trackCauses, trackEffects, type ChangeLog, type EffectReport } from "../causes.js";
 import { attemptedMove, movedOnBlur, pageAttemptedMove } from "./focusMoves.js";
 import { decodePng, luminanceAt } from "../pixels.js";
 
@@ -996,7 +996,7 @@ function probePaste(selectors: string[]): (boolean | null)[] {
 interface KeyWatch {
   keys: string[];
   unknown: number;
-  observer: MutationObserver | null;
+  log: ChangeLog | null;
 }
 
 declare global {
@@ -1018,29 +1018,22 @@ export async function probeCharacterKeys(page: Page, navigations: NavigationAtte
   // 要求の段階で止めた移動は、何の処理が始めたのかが分からないので、これまでどおり数える。
   const byKey = (each: NavigationAttempt): boolean => each.held === "request" || (each.trigger !== null && KEY_EVENTS.has(each.trigger));
   // タイマーなどで勝手に書き換わるページでは、DOM の変化をキーの影響と区別できない。
+  await trackCauses(page);
   const idle = await page.evaluate(async () => {
     (document.activeElement as HTMLElement | null)?.blur();
     let count = 0;
-    const observer = new MutationObserver((records) => (count += records.length));
-    observer.observe(document.documentElement, { subtree: true, childList: true, attributes: true, characterData: true });
+    const log = window.__kikoriCauses!.watchChanges(document, { childList: true, attributes: true, characterData: true }, (records) => (count += records.length));
     await new Promise((resolve) => setTimeout(resolve, 300));
-    observer.disconnect();
+    log.stop();
     return count;
   });
   await page.evaluate((watchDom) => {
-    const state: KeyWatch = { keys: [], unknown: 0, observer: null };
+    const state: KeyWatch = { keys: [], unknown: 0, log: null };
     if (watchDom) {
-      state.observer = new MutationObserver((records) => {
-        // 書き換えの記録は、キーの処理のすぐあとに届く。どのキーの処理が書き換えたかを、ここで読む。
-        const from = window.__kikoriCauses?.current() ?? null;
+      // どのキーの処理が書き換えたかを、起きたその場で読む。
+      state.log = window.__kikoriCauses!.watchChanges(document, { childList: true, attributes: true, characterData: true }, (records, from) => {
         if (from === null) state.unknown += records.length;
         else if (from.key !== null) state.keys.push(from.key);
-      });
-      state.observer.observe(document.documentElement, {
-        subtree: true,
-        childList: true,
-        attributes: true,
-        characterData: true,
       });
     }
     window.__kikoriKeys = state;
@@ -1135,7 +1128,7 @@ export async function probeCharacterKeys(page: Page, navigations: NavigationAtte
     // ページが移ったあとは、外す相手がないので、失敗しても構わない。
     await page
       .evaluate(() => {
-        window.__kikoriKeys?.observer?.disconnect();
+        window.__kikoriKeys?.log?.stop();
         delete window.__kikoriKeys;
       })
       .catch(() => undefined);

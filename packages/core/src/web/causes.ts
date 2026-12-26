@@ -31,6 +31,25 @@ export interface KikoriCauses {
   delayedMs(): number;
   /** フォーカスを受けた処理が、タイマーで仕事を遅らせた要素 */
   delayedOnFocus: Set<Element>;
+  /**
+   * root とその中の開いた shadow root の書き換えを、起こしたイベントと一緒に記録し始める。
+   * 書き換えの記録は、変えた処理のすぐあとに届くので、原因のイベントをそこで読める。検査ごとに MutationObserver を書かず、これを使う。
+   */
+  watchChanges(root: Node & ParentNode, options: MutationObserverInit, onRecords?: (records: MutationRecord[], from: Cause | null) => void): ChangeLog;
+}
+
+/** 書き換えの記録 */
+export interface ChangeLog {
+  /** イベントの処理が変えたか加えたと分かるもの */
+  caused: Set<Node>;
+  /** 原因の分からない変化が起きた回数 */
+  uncaused: Map<Node, number>;
+  /**
+   * 要素かその祖先が変わったことに、イベントとのつながりが見えないか。1 つでもイベントの処理が変えていれば false。
+   * 何も変わっていなければ (隣の要素の属性で現れるなど)、分からないので false。
+   */
+  onlyUncaused(el: Element): boolean;
+  stop(): void;
 }
 
 /** 起きた変化。from は、変化を起こした処理が受けていたイベント。分からなければ null。 */
@@ -152,7 +171,29 @@ function installCauses(): void {
     if (!from || typeof callback !== "function" || performance.now() - from.at > DELAY_MS) return frame.call(window, callback);
     return frame.call(window, (time) => run(from, callback as (...a: unknown[]) => unknown, undefined, [time]));
   };
-  window.__kikoriCauses = { current, delayedMs, delayedOnFocus };
+  const watchChanges: KikoriCauses["watchChanges"] = (root, options, onRecords) => {
+    const caused = new Set<Node>();
+    const uncaused = new Map<Node, number>();
+    const observer = new MutationObserver((records) => {
+      const from = current();
+      for (const node of new Set<Node>(records.flatMap((record) => [record.target, ...record.addedNodes]))) {
+        if (from) caused.add(node);
+        else uncaused.set(node, (uncaused.get(node) ?? 0) + 1);
+      }
+      onRecords?.(records, from);
+    });
+    for (const each of [root, ...window.__kikori.openRoots(root)]) observer.observe(each, { subtree: true, ...options });
+    const onlyUncaused = (el: Element): boolean => {
+      let found = false;
+      for (let cur: Element | null = el; cur; cur = window.__kikori.flatParent(cur)) {
+        if (caused.has(cur)) return false;
+        found ||= uncaused.has(cur);
+      }
+      return found;
+    };
+    return { caused, uncaused, onlyUncaused, stop: () => observer.disconnect() };
+  };
+  window.__kikoriCauses = { current, delayedMs, delayedOnFocus, watchChanges };
 }
 
 /** 変化の原因を記録し始める。文書が替わったら、もう一度呼ぶ。 */

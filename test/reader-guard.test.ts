@@ -55,6 +55,11 @@ const FORBIDDEN_GEOMETRY: [string, RegExp][] = [
   ["perimeter area", /4 \* \w+ \+ 4 \* \w+/g],
 ];
 
+const FORBIDDEN_CAUSES: [string, RegExp][] = [
+  // 書き換えと、それを起こしたイベントの記録。causes.ts の watchChanges を使う。
+  ["watching changes by hand", /\bnew (?:window\.)?MutationObserver\b/g],
+];
+
 const FORBIDDEN_SCOPES: [string, RegExp][] = [
   // 見ていない所の記録と、確かめた達成基準の一覧は、一緒に決まるようにする。
   ["recording an unexamined part by hand", /\bfeature: "[a-z_]+"/g],
@@ -99,6 +104,12 @@ const ALLOWED_WAITS: typeof ALLOWED = [
   { file: "checks/textSpacing.ts", what: "choosing running animations by hand", count: 1, why: "動いているかを問わず、すべて止める" },
 ];
 
+const ALLOWED_CAUSES: typeof ALLOWED = [
+  { file: "timing.ts", what: "watching changes by hand", count: 1, why: "何も操作しないで見張るので、原因のイベントがない" },
+  { file: "checks/extraReviews.ts", what: "watching changes by hand", count: 2, why: "同じ理由" },
+  { file: "checks/presentation.ts", what: "watching changes by hand", count: 1, why: "同じ理由" },
+];
+
 /** コメントを除く。文字列の中の // (URL) を残すため、行の途中のコメントは、前が空白のときだけ除く。 */
 const withoutComments = (source: string): string => source.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|\s)\/\/.*$/gm, "$1");
 
@@ -114,6 +125,7 @@ const GUARDS = [
   { name: "luminance is computed only in pixels.ts and boxes.ts", patterns: FORBIDDEN_COLORS, owners: new Set(["pixels.ts", "boxes.ts"]), allowed: [], use: "use luminance of pixels.ts or window.__kikori" },
   { name: "URLs are compared only with pageUrls.ts", patterns: FORBIDDEN_URLS, owners: new Set(["pageUrls.ts"]), allowed: [], use: "use documentUrl, screenUrl or urlKey" },
   { name: "what was not examined is recorded only with scope.ts", patterns: FORBIDDEN_SCOPES, owners: new Set(["scope.ts", "unexamined.ts"]), allowed: [], use: "use Scope.missed" },
+  { name: "what changed the page is recorded only in causes.ts", patterns: FORBIDDEN_CAUSES, owners: new Set(["causes.ts"]), allowed: ALLOWED_CAUSES, use: "use window.__kikoriCauses.watchChanges" },
   { name: "waiting for a page to settle is written only in settle.ts", patterns: FORBIDDEN_WAITS, owners: new Set(["settle.ts"]), allowed: ALLOWED_WAITS, use: "use window.__kikoriSettle" },
   { name: "focus areas are computed only in geometry.ts", patterns: FORBIDDEN_GEOMETRY, owners: new Set(["geometry.ts"]), allowed: [], use: "use window.__kikoriGeometry" },
 ];
@@ -143,6 +155,10 @@ test("the guard is not fooled by line breaks or loops", () => {
   assert.deepEqual([...count("for (const each of document.getAnimations()) {", FORBIDDEN_WAITS)], [["choosing running animations by hand", 1]]);
   assert.deepEqual([...count("el.closest(\"[aria-disabled='true']\")", FORBIDDEN_BOXES)], [["[aria-disabled] by closest", 1]]);
   assert.deepEqual([...count("if (el.shadowRoot) roots.push(el.shadowRoot); document.elementFromPoint(1, 1)", FORBIDDEN_WALKS)], [["collecting shadow roots", 1], ["element at a point", 1]]);
+});
+
+test("the guard notices a hand-written change watcher", () => {
+  assert.deepEqual([...count("const seen = new MutationObserver((records) => {", FORBIDDEN_CAUSES)], [["watching changes by hand", 1]]);
 });
 
 test("the guard notices hand-written walks and visibility rules", () => {
