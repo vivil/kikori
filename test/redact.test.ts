@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { namesSecret, publishUrls, redact, redactBody, registerPageSecrets, registerSecrets, registerStorageState, withRedaction } from "../packages/core/src/web/redact.js";
+import { publishUrls, redact, redactBody, registerPageSecrets, registerSecrets, registerStorageState, withRedaction } from "../packages/core/src/web/redact.js";
+import { isSecret } from "../packages/core/src/web/secrets.js";
 
 /** 番号の付き方には触れずに比べるため、*** のあとの番号を外す。 */
 const masked = (text: string, { args = {}, published = [] as string[] } = {}): Promise<string> =>
@@ -15,6 +16,10 @@ test("伏せ方の表: URL の値", async () => {
     ["値のない名前と、クエリのない URL は変えない", "https://a.test/n?debug https://a.test/b/ https://a.test/c?x=", "https://a.test/n?debug https://a.test/b/ https://a.test/c?x="],
     ["文の句読点と括弧は、値に含めない", "Moved to (https://a.test/n?q=ab).", "Moved to (https://a.test/n?q=***)."],
     ["続く日本語の文を巻き込まない", "https://a.test/n?q=abへ移動した。次に進む", "https://a.test/n?q=***へ移動した。次に進む"],
+    ["秘密らしい名前でも、文の句読点と括弧は、値に含めない", "Moved to (https://a.test/n?token=ab).", "Moved to (https://a.test/n?token=***)."],
+    ["秘密らしい名前でも、続く日本語の文を巻き込まない", "（https://a.test/n?token=ab）を参照 https://a.test/n?token=abへ移動した。次に進む", "（https://a.test/n?token=***）を参照 https://a.test/n?token=***へ移動した。次に進む"],
+    ["符号で入れ子にしても、続く日本語の文を巻き込まない", "https://a.test/go?next=https%3A%2F%2Fa.test%2Fcb%3Ftoken%3Dabへ移動した。", "https://a.test/go?next=***へ移動した。"],
+    ["引用符で囲んだ URL は、引用符まで", '<a href="/n?token=a)b;c">x</a> <a href="https://a.test/n?token=ab秘密.">x</a>', '<a href="/n?token=***">x</a> <a href="https://a.test/n?token=***">x</a>'],
     ["値の中の括弧は、値の一部", "https://a.test/n?q=f(ab) end", "https://a.test/n?q=*** end"],
     ["フラグメントのトークン", "https://a.test/n#access_token=abc&lang=en", "https://a.test/n#access_token=***&lang=en", { published: ["https://a.test/n#lang=en"] }],
     ["ただの見出しへのフラグメント", "https://a.test/n#section-2", "https://a.test/n#section-2"],
@@ -25,7 +30,7 @@ test("伏せ方の表: URL の値", async () => {
     ["利用者名の位置のトークン", "https://ghp_abcdefgh12345678@a.test/n https://ghp_abcdefgh12345678:x@a.test/n", "https://***@a.test/n https://***:***@a.test/n"],
     ["ふつうの利用者名は残す", "https://taro@a.test/n https://taro.yamada.staff@a.test/n", "https://taro@a.test/n https://taro.yamada.staff@a.test/n"],
     ["パスの中のセッションの値", "https://a.test/n;jsessionid=AB12?x=", "https://a.test/n;jsessionid=***?x="],
-    ["入れ子の URL の中のトークン", "/go?to=https%3A%2F%2Fb.test%2F%3Ftoken%3Dabc&page=2", "/go?to=***&page=2"],
+    ["入れ子の URL の中のトークン", "/go?to=https%3A%2F%2Fb.test%2F%3Ftoken%3Dabc&page=2", "/go?to=https%3A%2F%2Fb.test%2F%3Ftoken%3D***&page=2"],
     ["相対 URL は、秘密らしい名前だけ", "/n?page=2&sig=abc", "/n?page=2&sig=***"],
     ["JWT は、名前によらない", "text eyJhbGciOiJI.eyJzdWIiOiIx.c2ln end", "text *** end"],
     ["渡した URL の値は残す", "https://a.test/n?token=abc&other=d", "https://a.test/n?token=abc&other=***", { args: { url: "https://a.test/n?token=abc" } }],
@@ -54,8 +59,8 @@ test("伏せ方の表: HTML の断片", async () => {
 });
 
 test("秘密らしい名前と、よくある別の名前を見分ける", () => {
-  for (const name of ["token", "accessToken", "X-Amz-Signature", "csrf_token", "api_key", "code", "state", "PHPSESSID", "privatekey", "secretkey", "awssecretkey", "passphrase", "pass_phrase", "authtoken", "clientSecret", "clientsecret", "userpassword"]) assert.ok(namesSecret(name), name);
-  for (const name of ["page", "country_code", "sort_key", "keyword", "author", "postcode", "q", "lang", "design", "maxtokens", "secretary", "monkey", "phrase", "passkeys_help"]) assert.ok(!namesSecret(name), name);
+  for (const name of ["token", "accessToken", "X-Amz-Signature", "csrf_token", "api_key", "code", "state", "PHPSESSID", "privatekey", "secretkey", "awssecretkey", "passphrase", "pass_phrase", "authtoken", "clientSecret", "clientsecret", "userpassword"]) assert.ok(isSecret("url", name, ""), name);
+  for (const name of ["page", "country_code", "sort_key", "keyword", "author", "postcode", "q", "lang", "design", "maxtokens", "secretary", "monkey", "phrase", "passkeys_help"]) assert.ok(!isSecret("url", name, ""), name);
 });
 
 test("同じ値には同じ番号、違う値には違う番号を付ける", async () => {
@@ -110,7 +115,8 @@ test("上限で切れた秘密の値も伏せる。ふつうの語は伏せな�
     ["空白を含む値", phrase, "Your phrase correct horse canary batte", "Your phrase ***"],
     ["空白を含む値の後ろ", phrase, "Start … canary battery staple tail", "Start …*** tail"],
     ["符号の途中", "Canary12/Secret=99", "/s?q=Canary12%2", "/s?q=***"],
-    ["文の途中では、一部だけでは伏せない", short, "Zq7canaryc is a prefix", "Zq7canaryc is a prefix"],
+    ["でたらめな値は、文の途中の一部でも伏せる", short, "Zq7canaryc is a prefix", "*** is a prefix"],
+    ["語をつないだ値は、文の途中の一部だけでは伏せない", "garden42-welcome-party", "The garden42-welcome is open", "The garden42-welcome is open"],
     ["値の始まりが、ふつうの 1 語", "password123456", "Enter your password", "Enter your password"],
     ["短すぎる部分", short, "Your key Zq7can", "Your key Zq7can"],
   ];
@@ -130,7 +136,7 @@ test("ログイン済みの状態にあるページの URL では、同じサイ
   assert.equal(await after([`https://www.example.com/cb?ticket=${token}`], `Ticket ${token}`), "Ticket ***");
   assert.equal(await after([`https://www.example.com/reset/${token}`], `/reset/${token}`), "/reset/***");
   assert.equal(await after([`https://www.example.com/login?next=https%3A%2F%2Fwww.example.com%2Fhome%3Fsid%3D${token}`], `${token} https://www.example.com/home`), "*** https://www.example.com/home");
-  // 「/」で始まる base64 の値は、URL の経路とみなさない。
+  // 「/」で始まる base64 の値でも、値は残さない。
   assert.equal(await after(["/9j4AAQSkZJRgABAQAAAQ/abc12345678901234567"], "x /9j4AAQSkZJRgABAQAAAQ/abc12345678901234567 y"), "x *** y");
   // 日付のように、ふつうの字で始まる値の前の部分は伏せない。
   assert.equal(await after(["2026-12-24T14:10:30.000Z"], "Updated 2026-12-24"), "Updated 2026-12-24");

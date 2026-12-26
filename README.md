@@ -486,21 +486,29 @@ There are two severities.
 
 ### Values left out of the result
 
-Results may be sent to a model, so values that may be secret are replaced with `***` and a number, such as `https://example.com/next?session=***1`. The same number stands for the same value within one result, and `notes` says when something was replaced. The following values are replaced in the result, in errors, in progress notifications and in `manifest.json`.
+Results may be sent to a model, so values that may be secret are replaced with `***` and a number, such as `https://example.com/next?session=***1`. The same number stands for the same value within one result, and `notes` says when something was replaced. This applies to the result, errors, progress notifications and `manifest.json`.
 
+**Always replaced.** These values are known from where they come from. If one appears in a result, it is a bug.
+
+- Values of password fields, one-time code and card fields, and text fields whose `name` or `id` suggests a secret, such as `password`, `api_key` or `access_token`, wherever they appear. A password field that a "show password" button has turned into a text field counts too, and so do fields in iframes that kikori was allowed to load.
+- What input fields and text areas hold, in the HTML that axe quotes.
 - Query and fragment values whose name suggests a secret, such as `token`, `sig`, `code` or `state`, and JWTs.
 - A password in a URL (`https://name:password@host/`), and a user name there that looks like an access token: 16 characters or more, with letters and digits.
 - Query values of a page that a form or a script moved to. A form puts what its fields hold into the address.
-- What input fields and text areas hold, in the HTML that axe quotes, and values of password fields and CSRF tokens wherever they appear.
-- The value of a text field whose `name` or `id` suggests a secret, such as `password`, `api_key` or `access_token`. This covers a password field that a "show password" button has turned into a text field.
-- Cookies and local storage values of the login state (`--storage-state`), when the page shows them. Short values that look like settings are left as they are. When a value is the URL of a page, only the parts of it that may be secret are replaced, so that the URLs of the site stay readable.
-- Values of `data-` attributes whose name suggests a secret, in the HTML that axe quotes.
+- Values of 8 characters or more in the login state (`--storage-state`) whose name suggests a secret, such as `sid` or `refresh_token`, wherever they appear. The value may be a cookie, an item of local storage, or a part of JSON or of a URL kept there.
 
-Values read from fields and from the login state are also found when they are escaped for HTML or a URL, and when a long text was cut off in the middle of them. A part shorter than 8 characters (16 for the login state), or a part that is a single ordinary word, is left as it is.
+They are found however they are written: escaped for HTML, a URL or JSON, up to five times over. Values shorter than 6 characters cannot be told apart from ordinary words, and are not searched for outside their own place. A value shorter than 12 characters is not searched for when it is joined to other letters without a space.
+
+**Replaced when recognised.** These depend on how a name or a value looks. Some are missed, and an ordinary value is sometimes replaced.
+
+- Other parts of the login state that look randomly made, such as a token in the path of a URL, and other values of 16 characters or more that are not a URL or JSON. The URLs of the site stay readable.
+- Values of hidden fields, of `meta` elements, and of `data-` attributes in the HTML that axe quotes, when their name suggests a secret.
+- Text fields where only the label suggests a secret, when the value looks randomly made.
+- A part of a value above that was cut off. A part of 8 characters or more with letters and digits is replaced. A part of an ordinary phrase is replaced only from 16 characters, where the text was cut.
 
 Values in the URL you passed are kept, and so are ordinary query values of links written in the page, such as `?page=2`, because they are needed to tell destinations apart. A link whose value was replaced cannot be opened as written in the result; take the address from the page itself.
 
-This lowers the chance of a leak but does not remove it. A secret written as ordinary text, in the path of a URL, or under an ordinary name is not recognised, and nothing is hidden in screenshots and traces.
+This lowers the chance of a leak but does not remove it. A secret that is not in a field or in the login state is not recognised when it is written as ordinary text, in the path of a URL, or under an ordinary name. Nothing is hidden in screenshots and traces.
 
 ## How the checks work, and their limits
 
@@ -586,7 +594,7 @@ This lowers the chance of a leak but does not remove it. A secret written as ord
   - Text drawn in an image or shown in an iframe cannot be read. When an image near the field is large enough to hold a sentence, or the page has a visible iframe or a closed shadow root, the finding says that this text was not read. The same goes for a sentence in a read-only field near it, whose value is never copied into the result because such fields often show keys.
   - When nothing is found, kikori moves focus to the field and looks once more, for text that appears on focus. If there is still nothing, the finding says so with `noticeCandidates: 0`. It stays a review item, because a notice can stand where kikori does not look, for example after the next heading, in the footer, or in an ordinary option.
 - For 1.4.13, the content checked for each trigger is the one the trigger points to with `aria-describedby`, `aria-controls`, `aria-details` or `aria-owns`, or else the new content nearest to it. When more than 8 hover contents are found, the rest are not checked, a note says so, and 1.4.13 is not counted as checked.
-- For 1.4.13, the pointer is moved across the shared edge of the control and the content to a point of the content that is on screen and not covered by another element. If the content disappears, two L-shaped paths are tried, and last a single jump. It is a failure only when the content disappears on every path. Content kept only by the jump, content with no point where the pointer can rest, and content that does not appear again are review items (`reason` is `jump-only`, `gap`, `no-point` or `not-shown-again`). One word hidden from assistive technology, such as `arrow_forward`, may be a picture drawn by an icon font, so it is a review item too (`icon-name`).
+- For 1.4.13, the pointer is moved across the shared edge of the control and the content to a point of the content that is on screen and not covered by another element. If the content disappears, two L-shaped paths are tried, and last a single jump. It is a failure only when the content disappears on every path. Content kept only by the jump, content with no point where the pointer can rest, and content that does not appear again are review items (`reason` is `jump-only`, `gap`, `no-point` or `not-shown-again`). One word hidden from assistive technology, such as `arrow_forward` or `arrow-right`, also when a CSS pseudo-element draws it, may be a picture drawn by an icon font, so it is a review item too (`icon-name`).
 - Violations of axe-core rules tagged experimental (such as `td-has-header`, `table-fake-caption`, `css-orientation-lock` and `p-as-heading`) are review items, marked `experimental`.
 - For 2.4.4 and 2.4.9, a link named with `aria-labelledby` gets its name as accname 1.2 computes it: the `aria-label` of the referenced element, else its content with image alternatives and without hidden parts. When the name may be inaccurate, the result is a review item (`uncertain: ["labelledby"]`).
 - For 3.2.3, navigation that looks like pagination is not compared. A `nav` named with `aria-labelledby` takes its name from all the referenced elements. Unnamed `nav` elements are paired by the links they share; when the pairing is unclear, the result is a review item (`doubt: "unmatched-navigation"`).

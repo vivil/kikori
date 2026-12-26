@@ -27,6 +27,8 @@ const ALLOWED: { file: string; what: string; count: number; why: string }[] = [
   { file: "closedRoots.ts", what: "nodeValue", count: 2, why: "CDP が返す DOM の写しで、ページの要素ではない" },
   { file: "page.ts", what: "getElementById", count: 1, why: "XML を表示するブラウザの画面かを、決まった id で見分ける" },
   { file: "checks/axe.ts", what: "getElementById", count: 1, why: "XML を表示するブラウザの画面かを、決まった id で見分ける" },
+  { file: "secrets.ts", what: "textContent", count: 2, why: "共通の関数を入れていないフレームの中でも、欄のラベルを読む" },
+  { file: "secrets.ts", what: "getElementById", count: 1, why: "同じ理由。欄と同じ shadow root の中から探す" },
   { file: "pointerOnly.ts", what: "getElementById", count: 1, why: "操作の対象を探すだけで、文字を読まない" },
   { file: "checks/extraReviews.ts", what: "textContent", count: 1, why: "フレームの中には、共通の関数を入れていない" },
   { file: "checks/extraReviews.ts", what: "innerText", count: 1, why: "フレームの中には、共通の関数を入れていない" },

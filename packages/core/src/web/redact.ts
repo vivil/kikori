@@ -1,5 +1,6 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { tr } from "../i18n.js";
+import { isSecret, isTokenUser, depthsOf, endOf, secretParts, SecretSet, startOf, toPlain, type Plain, type SecretRules } from "./secrets.js";
 
 /**
  * 結果の出口で、秘密の値を伏せる。
@@ -7,6 +8,7 @@ import { tr } from "../i18n.js";
  * ツールの応答、エラーの文、進み具合の知らせ、残す目録は、どれもここを通ってから外へ出る (tools.ts と record.ts)。
  * 検査は、URL や HTML をそのまま扱ってよい。同じ URL かの比較や、材料の ID の計算は、伏せる前の値で行う。
  * 新しい検査が URL を文に入れても、何も書かずに伏せられるよう、既定を「伏せる」にする。
+ * 何を秘密とみなすかと、値の探し方は、secrets.ts に集めてある。ここには、結果のどこを見るかだけを書く。
  *
  * URL のクエリの値の扱いは、次の順で決める。
  * 1. 呼び出し側が渡した URL にある値は、残す。もう呼び出し側にあり、結果をどのページのものか決めるのにも要る。
@@ -23,20 +25,9 @@ interface Redaction {
   givenText: string;
   /** ページに書かれた行き先の「名前=値」 */
   published: Set<string>;
-  /** 値そのものを見つけたら伏せるもの (Cookie、パスワードの欄の値など) と、その探し方 */
-  secrets: Map<string, SecretPattern>;
+  /** 値そのものを見つけたら伏せるもの (Cookie、パスワードの欄の値など) */
+  secrets: SecretSet;
   masks: Map<string, string>;
-}
-
-/** 秘密の値を文の中から探す正規表現 */
-interface SecretPattern {
-  /** 値のうち、どう書き換えても形の変わらない部分。これがない文は、探すまでもない。 */
-  hint: string;
-  whole: RegExp;
-  /** 文の終わりで切れた、値の前の部分 */
-  cutEnd: { hint: string; pattern: RegExp } | null;
-  /** 途中を省いた文の、「…」のあとに残った、値の後ろの部分 */
-  cutStart: { hint: string; pattern: RegExp } | null;
 }
 
 const active = new AsyncLocalStorage<Redaction>();
@@ -53,33 +44,32 @@ const decoded = (text: string): string => {
 
 /** 文の中の絶対 URL。ブラウザが返す URL は ASCII だけなので、ASCII で切る。続く日本語の文を巻き込まないためである。 */
 const ABSOLUTE_URL = /\b(?:https?|wss?|file):\/\/[!#-&(-;=?-~]+/gi;
-/** 相対 URL や、HTML とスクリプトの中のクエリの「名前=値」 */
-const LOOSE_PAIR = /([?&;]|#(?:[!/](?:[^\s"'<>=?&;#]*\/)?)?)([\w.[\]%-]+)=(?!\*\*\*\d)([^\s"'<>&#;)\\]+)/g;
+/** 相対 URL や、HTML とスクリプトの中のクエリの「名前=」。値の中にも URL が入るので、値は PAIR_VALUE で別に読む。 */
+const PAIR_NAME = /([?&;]|#(?:[!/](?:[^\s"'<>=?&;#]*\/)?)?)([\w.[\]%-]+)=/g;
+const PAIR_VALUE = /[^\s"'<>&#;)\\]*/y;
+/** スキームのある URL や、引用符で囲んだ URL の中の値。「;」や「)」も値に入る。 */
+const URL_PAIR_VALUE = /[^\s"'<>&#]*/y;
 const JWT = /\beyJ[\w-]{8,}\.[\w-]{8,}(?:\.[\w-]*)?/g;
-const MASKED = /^\*\*\*\d+$/;
+/** URL の中の「利用者名@」と「利用者名:パスワード@」 */
+const CREDENTIALS = /:\/\/([^\s/@:?#"'<>]*)(?::([^\s/@"'<>]*))?@/g;
+/** 伏せたあとの値。続く句読点は、値の一部とみなさない。 */
+const MASKED = /^\*\*\*\d+[^\w%]*$/;
 
-/** 名前のどこかの語がこれなら、秘密の値とみなす */
-const SECRET_WORDS = new Set(["token", "secret", "password", "passwd", "pwd", "passcode", "signature", "sig", "jwt", "apikey", "csrf", "xsrf", "otp", "credential", "credentials", "sid", "sessionid", "jsessionid", "phpsessid", "auth", "authorization", "ticket", "nonce", "session"]);
-/** 名前の全体がこれなら、秘密の値とみなす。country_code や sort_key のような、よくある別の名前を巻き込まない。 */
-const SECRET_NAMES = new Set(["code", "state", "key", "pass", "accesskey", "accesstoken", "authcode"]);
-
-/** 名前から、値が秘密らしいかを決める。大文字の手前と記号を、語の切れ目にする (accessToken、X-Amz-Signature)。 */
-export function namesSecret(name: string): boolean {
-  const words = decoded(name)
-    .replace(/([a-z\d])([A-Z])/g, "$1 $2")
-    .toLowerCase()
-    .split(/[^a-z\d]+/)
-    .filter(Boolean);
-  if (words.some((word) => SECRET_WORDS.has(word)) || SECRET_NAMES.has(words.join(""))) return true;
-  // 区切りのない名前 (privatekey、clientsecret、authtoken) は、語の終わりで見分ける。tokens (maxtokens など) は数のことが多いので、数えない。
-  if (words.some((word) => /(?:password|passwd|passphrase|passcode|secret|token|(?:api|access|private|secret)key)$/.test(word))) return true;
-  return words.some((word, i) => (word === "key" && ["api", "access", "private", "secret"].includes(words[i - 1] ?? "")) || (word === "phrase" && words[i - 1] === "pass"));
-}
-
-/** data 属性の名前。data-state や data-key は、表示の状態や一覧の番号のことが多いので、名前の全体で決める語は数えない。 */
-const namesSecretData = (name: string): boolean => !SECRET_NAMES.has(name.replace(/-/g, "")) && namesSecret(name);
+/** URL の「名前=値」の名前が、秘密の値のものか */
+const namesSecret = (name: string): boolean => isSecret("url", name, "");
 
 const pairOf = (name: string, value: string): string => `${decoded(name)}=${decoded(value)}`;
+
+/** URL の「@」の前にある秘密の値。パスワードと、アクセストークンらしい利用者名。URL をそのまま見るときも、符号を戻して見るときも、これで決める。 */
+const credentialsIn = (text: string): { from: number; value: string; all: string }[] =>
+  [...text.matchAll(CREDENTIALS)].flatMap((match) => {
+    const [all, user = "", password = ""] = match;
+    const from = match.index + 3;
+    return [
+      ...(isTokenUser(user) ? [{ from, value: user, all }] : []),
+      ...(password !== "" && !MASKED.test(password) ? [{ from: from + user.length + 1, value: password, all }] : []),
+    ];
+  });
 
 /** 文の終わりの句読点や、文が開いた括弧の閉じ括弧を、URL から外す。 */
 function trimUrl(raw: string): string {
@@ -98,6 +88,45 @@ function trimUrl(raw: string): string {
     extra[last]!--;
   }
   return raw.slice(0, end);
+}
+
+/** 名前が秘密らしい「名前=値」。「?to=https://…?token=…」のような、値の中のものも見つける。 */
+function namedIn(plain: Plain, source: string): { from: number; name: string; value: string }[] {
+  const { text } = plain;
+  const found: { from: number; name: string; value: string }[] = [];
+  let done = 0;
+  // 名前の手前にある、URL の始まりの区切りと「://」を、文の始めから順に追う。
+  const marks = [...text.matchAll(/[\s"'<>]|:\/\//g)];
+  let seen = 0;
+  let opening = "";
+  let absolute = false;
+  for (const match of text.matchAll(PAIR_NAME)) {
+    const [all, lead, name = ""] = match;
+    for (; seen < marks.length && marks[seen]!.index < match.index; seen++) {
+      absolute = marks[seen]![0] === "://";
+      if (!absolute) opening = marks[seen]![0];
+    }
+    const from = match.index + all.length;
+    // もう伏せると決めた値の中は、見なくてよい。
+    if (match.index < done || !namesSecret(name)) continue;
+    URL_PAIR_VALUE.lastIndex = PAIR_VALUE.lastIndex = from;
+    let value = URL_PAIR_VALUE.exec(text)![0];
+    const after = text[from + value.length] ?? "";
+    // 引用符で囲んだ URL と、文字列の全体が相対 URL のものは、終わりが決まっている。
+    const enclosed = opening === "" ? !absolute && after === "" : /["']/.test(opening) && after === opening;
+    // 文の中の URL は、続く日本語の文と、終わりの句読点を外す。
+    if (!enclosed && absolute) {
+      let end = 0;
+      while (end < value.length && !(value[end]! > "~" && source[startOf(plain, from + end)] === value[end])) end++;
+      if (end > 0) value = trimUrl(value.slice(0, end));
+    } else if (!enclosed) value = PAIR_VALUE.exec(text)![0];
+    // 「/page;jsessionid=…/next?a=1」のように経路の途中に置いた値は、経路の区切りで終わる。
+    if (lead === ";" && /^(?:jsessionid|sid|phpsessid)$/i.test(name)) value = value.replace(/[/?;].*$/s, "");
+    if (value === "" || MASKED.test(value)) continue;
+    found.push({ from, name, value });
+    done = from + value.length;
+  }
+  return found;
 }
 
 /** URL のクエリと、クエリの形をしたフラグメントを「名前=値」に分ける。 */
@@ -124,7 +153,14 @@ export function withRedaction<T>(args: unknown, run: () => Promise<T>): Promise<
   };
   visit(args);
   const given = new Set(texts.flatMap((text) => [...urlsIn(text), ...(URL.canParse(text) ? [text, new URL(text).href] : [])]).flatMap(pairsIn));
-  return active.run({ given, givenText: texts.join("\n"), published: new Set(), secrets: new Map(), masks: new Map() }, run);
+  // 渡した URL の中に符号で入っている URL の値も、もう呼び出し側にある。
+  const layers: string[] = [];
+  for (const source of texts)
+    for (const plain of depthsOf(source)) {
+      layers.push(plain.text);
+      for (const { name, value } of namedIn(plain, source)) given.add(pairOf(name, value));
+    }
+  return active.run({ given, givenText: [...texts, ...layers].join("\n"), published: new Set(), secrets: new SecretSet(), masks: new Map() }, run);
 }
 
 /** 伏せるための値を集めているか。検査の関数を直接呼んだときは集めない。 */
@@ -149,81 +185,38 @@ export function publishUrls(source: unknown): void {
   visit(source, true);
 }
 
-/** これより短い値は、ふつうの語や数と見分けられないので、値そのものを探しては伏せない。 */
-const MIN_SECRET = 6;
-
-/** 途中で切れた値を伏せる、いちばん短い長さ。Cookie などの値は、日付のようなふつうの字で始まることがあるので、長くする。 */
-const MIN_CUT = 8;
-const MIN_STORED_CUT = 16;
-
-/** 値そのものが結果のどこに出ても伏せるものを届ける。 */
-export function registerSecrets(values: Iterable<string>, minCut = MIN_CUT): void {
+/** 値そのものが結果のどこに出ても伏せるものを届ける。stored は、ログイン済みの状態から読んだ値か。 */
+export function registerSecrets(values: Iterable<string>, stored = false): void {
   const redaction = active.getStore();
   if (!redaction) return;
-  for (const value of values) {
-    const trimmed = value.trim();
-    if (trimmed.length >= MIN_SECRET && !redaction.givenText.includes(trimmed) && !redaction.secrets.has(trimmed)) redaction.secrets.set(trimmed, secretPattern(trimmed, minCut));
-  }
-}
-
-/** 区切りのない英数字の長い並びか UUID。URL の経路では、ページの名前ではなく、トークンのことが多い。 */
-const TOKEN_SEGMENT = /^(?=.*\d)(?=.*[a-z])(?:[a-z\d]{16,}|[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12})$/i;
-
-/**
- * 値が URL なら、その中の秘密らしい部分だけを返す。URL でなければ null。
- * 戻り先のページの URL などを丸ごと伏せる値にすると、同じサイトの URL がどれも伏せられ、どのページの結果か分からなくなる。
- */
-function secretsInUrl(value: string): string[] | null {
-  const url = decoded(value).trim().replace(/^"(.*)"$/, "$1");
-  if (!/^https?:\/\/[^\s]+$/i.test(url)) {
-    // 経路だけの値。「/」で始まる base64 などの値と見分けられないときは、URL とみなさない。
-    if (!/^(?:\/[\w.~-]+)+\/?(?:[?#][^\s]*)?$/.test(url) || url.split(/[/?#]/).some((part) => TOKEN_SEGMENT.test(part))) return null;
-  }
-  const [address = ""] = url.split(/[?#]/);
-  const password = /^https?:\/\/[^/@:]*:([^/@]+)@/i.exec(address)?.[1];
-  const pairs = pairsIn(url).map((pair) => [pair.slice(0, pair.indexOf("=")), pair.slice(pair.indexOf("=") + 1)] as const);
-  return [
-    ...(password ? [password] : []),
-    ...address.split("/").filter((part) => TOKEN_SEGMENT.test(part)),
-    ...pairs.flatMap(([name, inner]) => secretsInUrl(inner) ?? (inner.length >= 16 || (inner.length >= 8 && namesSecret(name)) ? [inner] : [])),
-  ];
+  for (const value of values) if (value.trim() !== "" && !redaction.givenText.includes(value.trim())) redaction.secrets.add(value, stored);
 }
 
 /** ログイン済みの状態から、伏せる値を選ぶ。theme=dark のような設定の値で、ページのふつうの語を伏せないようにする。 */
 export function registerStorageState(state: { cookies?: unknown; origins?: unknown }): void {
   if (!active.getStore()) return;
-  const secret = (name: string, value: string): boolean => value.length >= 16 || (value.length >= 8 && namesSecret(name));
-  const values: string[] = [];
-  const take = (entry: unknown): void => {
-    if (isRecord(entry) && typeof entry.name === "string" && typeof entry.value === "string" && secret(entry.name, entry.value)) values.push(...(secretsInUrl(entry.value) ?? [entry.value, decoded(entry.value)]));
-  };
-  if (Array.isArray(state.cookies)) state.cookies.forEach(take);
-  if (Array.isArray(state.origins)) for (const origin of state.origins) if (isRecord(origin) && Array.isArray(origin.localStorage)) origin.localStorage.forEach(take);
-  registerSecrets(values, MIN_STORED_CUT);
+  const entries = [state.cookies, ...(Array.isArray(state.origins) ? state.origins.map((origin) => (isRecord(origin) ? origin.localStorage : null)) : [])].flatMap((each) => (Array.isArray(each) ? (each as unknown[]) : []));
+  registerSecrets(
+    entries.flatMap((entry) => (isRecord(entry) && typeof entry.name === "string" && typeof entry.value === "string" ? secretParts("stored", entry.name, entry.value) : [])),
+    true,
+  );
 }
 
-/** ブラウザ側で実行する。外側の変数は参照できない。ページにある秘密の値 (パスワードの欄、CSRF のトークンなど) を読む。 */
-export function readPageSecrets(): { name: string; value: string; sure: boolean }[] {
-  const kikori = window.__kikori;
-  const found: { name: string; value: string; sure: boolean }[] = [];
-  for (const el of kikori.queryAll<HTMLInputElement>("input, textarea")) {
-    if (!el.value) continue;
-    const sure = kikori.holdsSecret(el);
-    if (sure || el.type === "hidden") found.push({ name: el.name || el.id, value: el.value, sure });
-  }
-  for (const meta of document.querySelectorAll<HTMLMetaElement>("meta[name][content]")) found.push({ name: meta.name, value: meta.content, sure: false });
-  // 隠し欄が多いページでも、確かに秘密と言える値を、上限で落とさない。
-  return [...found.filter((each) => each.sure), ...found.filter((each) => !each.sure)].slice(0, 500);
+/** installSecretRules を入れた文書で実行する。外側の変数は参照できない。ページにある秘密の値 (パスワードの欄、CSRF のトークンなど) を読む。 */
+export function readPageSecrets(): ReturnType<SecretRules["valuesIn"]> {
+  // iframe の中には、共通の関数を入れていない。
+  const all = (window as Partial<Window>).__kikori?.queryAll("input, textarea, meta[name][content]");
+  return window.__kikoriSecrets!.valuesIn(all);
 }
 
 /** readPageSecrets で読んだ値のうち、秘密と言えるものを届ける。 */
-export function registerPageSecrets(found: { name: string; value: string; sure: boolean }[]): void {
-  registerSecrets(found.flatMap((each) => (each.sure ? [each.value] : each.value.length >= 8 && namesSecret(each.name) ? (secretsInUrl(each.value) ?? [each.value]) : [])));
+export function registerPageSecrets(found: ReturnType<SecretRules["valuesIn"]>): void {
+  registerSecrets(found.flatMap((each) => (each.sure ? [each.value] : secretParts("hidden", each.name, each.value))));
 }
 
 function mask(redaction: Redaction, value: string): string {
   if (value === "" || MASKED.test(value)) return value;
-  const key = decoded(value);
+  const key = toPlain(value).text.trim();
   const known = redaction.masks.get(key);
   if (known) return known;
   const made = `***${redaction.masks.size + 1}`;
@@ -231,8 +224,34 @@ function mask(redaction: Redaction, value: string): string {
   return made;
 }
 
-/** 値の中に、秘密らしい名前のクエリを持つ URL が入っているか (redirect=https%3A%2F%2F…%3Ftoken%3D… など)。 */
-const nestsSecret = (value: string): boolean => [...decoded(value).matchAll(LOOSE_PAIR)].some((match) => namesSecret(match[2]!) && !MASKED.test(match[3]!));
+/** 名前が秘密らしい「名前=値」、URL の「@」の前、JWT を、どの書き方で書かれていても伏せる (スクリプトの中の \u0026token=… など)。 */
+function maskNamed(redaction: Redaction, source: string): string {
+  let result = source;
+  for (let again = /[=@%&\\]|eyJ/.test(source); again; ) {
+    again = false;
+    for (const plain of depthsOf(result)) {
+      const { text } = plain;
+      const found: { from: number; value: string }[] = [];
+      for (const { from, name, value } of namedIn(plain, result)) if (!redaction.given.has(pairOf(name, value))) found.push({ from, value });
+      for (const { from, value, all } of credentialsIn(text)) if (!redaction.givenText.includes(all)) found.push({ from, value });
+      for (const match of text.matchAll(JWT)) if (!redaction.givenText.includes(match[0])) found.push({ from: match.index, value: match[0] });
+      let out = "";
+      let done = 0;
+      for (const { from, value } of found.sort((a, b) => a.from - b.from)) {
+        const start = startOf(plain, from);
+        if (start < done || MASKED.test(value)) continue;
+        out += result.slice(done, start) + mask(redaction, value);
+        done = endOf(plain, from + value.length - 1);
+      }
+      if (done === 0) continue;
+      // 置き換えると位置がずれるので、始めの深さからやり直す。伏せた所は、もう当てはまらない。
+      result = out + result.slice(done);
+      again = true;
+      break;
+    }
+  }
+  return result;
+}
 
 function maskPairs(redaction: Redaction, query: string, strict: boolean): string {
   return query
@@ -244,15 +263,12 @@ function maskPairs(redaction: Redaction, query: string, strict: boolean): string
       const pair = pairOf(name, value);
       if (redaction.given.has(pair)) return part;
       // 「=」のない長い並びは、名前ではなく、値だけを置いたもの (?eyJ… など) とみなす。
-      if (eq < 0) return part.length >= 16 && (strict ? !redaction.published.has(pair) : /\d/.test(part) && /[a-z]/i.test(part)) ? mask(redaction, part) : part;
-      if (value !== "" && (namesSecret(name) || nestsSecret(value) || (strict && !redaction.published.has(pair)))) return `${name}=${mask(redaction, value)}`;
+      if (eq < 0) return part.length >= 16 && (strict ? !redaction.published.has(pair) : isTokenUser(part)) ? mask(redaction, part) : part;
+      if (value !== "" && (namesSecret(name) || (strict && !redaction.published.has(pair)))) return `${name}=${mask(redaction, value)}`;
       return part;
     })
     .join("&");
 }
-
-/** URL の利用者名の位置に置いた、アクセストークンらしい長い並び。ふつうの利用者名は残す。 */
-const looksLikeToken = (user: string): boolean => user.length >= 16 && /\d/.test(user) && /[a-z]/i.test(user);
 
 function maskUrl(redaction: Redaction, url: string, strict: boolean): string {
   const hashAt = url.indexOf("#");
@@ -260,10 +276,8 @@ function maskUrl(redaction: Redaction, url: string, strict: boolean): string {
   const hash = hashAt < 0 ? null : url.slice(hashAt + 1);
   const queryAt = before.indexOf("?");
   let address = queryAt < 0 ? before : before.slice(0, queryAt);
+  for (const { from, value, all } of credentialsIn(address).reverse()) if (!redaction.givenText.includes(all)) address = `${address.slice(0, from)}${mask(redaction, value)}${address.slice(from + value.length)}`;
   address = address
-    .replace(/^([a-z]+:\/\/)([^/@:]*)(?::([^/@]*))?@/i, (all, scheme: string, user: string, password: string | undefined) =>
-      redaction.givenText.includes(all) ? all : `${scheme}${looksLikeToken(user) ? mask(redaction, user) : user}${password === undefined ? "" : `:${mask(redaction, password)}`}@`,
-    )
     .replace(/;(jsessionid|sid|phpsessid)=([^/;]+)/gi, (all, name: string, value: string) => (redaction.givenText.includes(all) ? all : `;${name}=${mask(redaction, value)}`));
   const query = queryAt < 0 ? "" : `?${maskPairs(redaction, before.slice(queryAt + 1), strict)}`;
   let fragment = "";
@@ -302,7 +316,7 @@ function maskMarkup(redaction: Redaction, html: string): string {
       const hidden = (name: string, value: string): boolean => {
         if (lower === "input" && (name === "value" || name === "aria-valuetext")) return !AUTHORED_VALUE.test(attribute("type"));
         if (lower === "meta" && name === "content") return namesSecret(attribute("name") || attribute("property"));
-        return name.startsWith("data-") && value.length >= 8 && (/token|secret|passw|csrf|xsrf|signature|jwt|api-?key/.test(name) || (namesSecretData(name.slice(5)) && /\d/.test(value) && /[a-z]/i.test(value)));
+        return name.startsWith("data-") && isSecret("data", name.slice(5), value);
       };
       return `<${tag}${attributes.replace(ATTRIBUTE, (whole, space: string, name: string, equals: string, value: string) => {
         const [open, inner, close] = quoted(value);
@@ -312,90 +326,20 @@ function maskMarkup(redaction: Redaction, html: string): string {
     .replace(/(<textarea\b(?:[^<>"']|"[^"]*"|'[^']*')*>)([^<]+)/gi, (_all, open: string, text: string) => `${open}${text.trim() === "" ? text : mask(redaction, text)}`);
 }
 
-const escaped = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-
-/** 1 文字が、HTML や URL の中で取りうる書き方。値の全体を 1 通りに書き換えて探すと、書き方が混ざった文を見落とす。 */
-function spellings(char: string): string {
-  if (/[A-Za-z0-9]/.test(char)) return char;
-  if (/\s/.test(char)) return "(?:\\s+|\\+|%20|%0[aAdD]|&nbsp;)";
-  const named: Record<string, string> = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&apos;" };
-  const code = char.codePointAt(0)!;
-  let bytes = "";
-  try {
-    // encodeURIComponent が変えない記号 (! ' ( ) * など) も、フォームの送信では符号になる。
-    const encoded = encodeURIComponent(char);
-    bytes = (encoded === char ? `%${code.toString(16).padStart(2, "0")}` : encoded).replace(/[a-f]/gi, (hex) => `[${hex.toLowerCase()}${hex.toUpperCase()}]`);
-  } catch {
-    // 対のないサロゲートは、符号にできない。
-  }
-  // 「&」は、「&amp;」を先に試す。先に「&」だけに当たると、続きが合わなくなる。
-  return `(?:${[named[char] ?? "", `&#0*${code};`, `&#[xX]0*${code.toString(16).replace(/[a-f]/g, (hex) => `[${hex}${hex.toUpperCase()}]`)};`, bytes, escaped(char)].filter(Boolean).join("|")})`;
-}
-
-const longestRun = (chars: string[]): string => (chars.join("").match(/[A-Za-z0-9]+/g) ?? []).reduce((best, each) => (each.length > best.length ? each : best), "");
-
-// URL の中では、%20 のような符号の最後の字が英数字なので、符号の直後も語の始まりとみなす。
-const WORD_START = "(?<=^|[^A-Za-z0-9]|%[0-9A-Fa-f]{2})";
-/** 切れた文を伏せるために見る長さ。これより長く残った値は、先頭の 16 文字で見つかる。 */
-const MAX_CUT = 200;
-
-/** 切れて残った部分が、ふつうの語ではなく、値の一部と言えるか。password のような 1 語は、ページのふつうの語のことがある。 */
-const tellsApart = (part: string[]): boolean => part.length >= 16 || (/[a-z]/i.test(part.join("")) && /[^a-z]/i.test(part.join("")));
-
-function secretPattern(secret: string, minCut: number): SecretPattern {
-  const chars = [...secret.replace(/\s+/g, " ")];
-  const each = chars.slice(0, MAX_CUT).map(spellings);
-  const all = chars.length > MAX_CUT ? chars.map(spellings).join("") : each.join("");
-  // 長い値は、途中で切って文の中に載せることがある。先頭が合えば、続きの字の並びごと伏せる。
-  const long = chars.length >= 24 && !/\s/.test(secret) ? `|${each.slice(0, 16).join("")}[\\w.+/=%~-]*` : "";
-  const least = (parts: string[]): number => {
-    for (let n = minCut; n < Math.min(parts.length, MAX_CUT); n++) if (tellsApart(parts.slice(0, n))) return n;
-    return 0;
-  };
-  const head = least(chars);
-  const reversed = [...chars].reverse();
-  const tail = least(reversed);
-  const tailEach = reversed.slice(0, MAX_CUT).map(spellings);
-  return {
-    hint: longestRun(chars.length >= 24 ? chars.slice(0, 16) : chars),
-    whole: new RegExp(`${WORD_START}(?:${all}${long})(?![A-Za-z0-9])`, "g"),
-    cutEnd: head
-      ? { hint: longestRun(chars.slice(0, head)), pattern: new RegExp(`${WORD_START}${each.slice(0, head).join("")}${each.slice(head).reduceRight((rest, one) => `(?:${one}${rest})?`, "")}(?:%[0-9A-Fa-f]?|&[#a-z0-9]*)?(?=\\s*(?:$|…))`, "g") }
-      : null,
-    cutStart: tail
-      ? { hint: longestRun(reversed.slice(0, tail).reverse()), pattern: new RegExp(`(?<=…\\s*)${tailEach.slice(tail).reduceRight((rest, one) => `(?:${rest}${one})?`, "")}${tailEach.slice(0, tail).reverse().join("")}(?![A-Za-z0-9])`, "g") }
-      : null,
-  };
-}
-
-function maskSecrets(redaction: Redaction, text: string): string {
-  let result = text;
-  for (const [secret, { hint, whole, cutEnd, cutStart }] of [...redaction.secrets].sort(([a], [b]) => b.length - a.length)) {
-    if (result.includes(hint)) result = result.replace(whole, () => mask(redaction, secret));
-    if (cutEnd && result.includes(cutEnd.hint)) result = result.replace(cutEnd.pattern, () => mask(redaction, secret));
-    if (cutStart && result.includes("…") && result.includes(cutStart.hint)) result = result.replace(cutStart.pattern, () => mask(redaction, secret));
-  }
-  return result;
-}
-
 function redactText(redaction: Redaction, text: string): string {
   let result = text;
   // HTML の断片にある URL は、ページに書かれたもの。欄の値が入る移動先とは違うので、名前が秘密らしい値だけを伏せる。
   const markup = /^\s*<[a-z!]/i.test(text);
   if (text.includes("<")) result = maskMarkup(redaction, result);
+  // URL として先に読むと、書き方の途中で切って、残りが URL と分からなくなることがある。
+  result = maskNamed(redaction, result);
   if (/:\/\//.test(result)) {
     result = result.replace(ABSOLUTE_URL, (raw) => {
       const url = trimUrl(raw);
       return `${maskUrl(redaction, url, !markup)}${raw.slice(url.length)}`;
     });
   }
-  if (result.includes("=")) {
-    result = result.replace(LOOSE_PAIR, (all, lead: string, name: string, value: string) =>
-      !MASKED.test(value) && (namesSecret(name) || nestsSecret(value)) && !redaction.given.has(pairOf(name, value)) ? `${lead}${name}=${mask(redaction, value)}` : all,
-    );
-  }
-  if (result.includes("eyJ")) result = result.replace(JWT, (token) => (redaction.givenText.includes(token) ? token : mask(redaction, token)));
-  return redaction.secrets.size > 0 ? maskSecrets(redaction, result) : result;
+  return redaction.secrets.mask(result, (value) => mask(redaction, value));
 }
 
 /** 外へ出す値の中の文字列を、すべて伏せた写しを返す。元の値は変えない。 */

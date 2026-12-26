@@ -54,6 +54,13 @@ const SECRET = {
   slash: "canaryslash/3a=b7",
   slashEscaped: "canaryslash%2f3a%3db7",
   cookie: "canarycookie-5d6e7f8091a2b3c4",
+  nested: "v1.canary-Kq82LmPz0aa4",
+  invite: "sk_canary_1234567890abcdef",
+  framedPassword: "canaryframed-3c5d",
+  labelled: "canary9Kq2mXr7Tz4Lp",
+  labelledBy: "canary4Wn8sBv3Hy6Jd",
+  jsonText: "canaryjson\\u00269c1d",
+  accessKey: "AKIACANARY99887766",
 } as const;
 type Kind = keyof typeof SECRET;
 
@@ -113,6 +120,16 @@ const PAGES: Record<string, string> = {
      <img src="x.png" data-msg="canaryamp&amp;9c1d" data-session="${SECRET.dataSession}">
      <h2>${"word ".repeat(11)}${SECRET.phrase} tail</h2><p><a href="/doc?q=canaryphrase+horse+staple">${"word ".repeat(12)}${SECRET.phrase} tail</a></p><p><a href="/doc?q=${SECRET.slashEscaped}">Read more</a></p>`,
   ),
+  "/framed": html("Framed sign-in", `<p>Shown ${SECRET.framedPassword} here.</p><iframe title="Sign in" src="/inner"></iframe>`),
+  "/inner": html("Sign in", `<input type="password" aria-label="Password" value="${SECRET.framedPassword}">`),
+  "/labelled": html(
+    "Labelled fields",
+    `<form><label>Access token <input value="${SECRET.labelled}" aria-invalid="true" aria-describedby="e1"></label><span id="e1">Wrong format</span></form><h2>Your token ${SECRET.labelled}</h2>
+     <span id="k1">API key</span><input aria-labelledby="k1" value="${SECRET.labelledBy}"><h2>Your key ${SECRET.labelledBy}</h2>
+     <label>Support ticket <input value="a1b2c3d4e5f6g7h8"></label><h2>Your ticket a1b2c3d4e5f6g7h8</h2>
+     <input type="password" aria-label="Password" value="canaryjson&amp;9c1d"><p>${SECRET.jsonText}</p><button data-access-key="${SECRET.accessKey}"></button>`,
+  ),
+  "/stored": html("Stored values", `<h2>Refresh ${SECRET.nested}</h2><p><a href="/doc/${SECRET.invite}">Invite ${SECRET.invite}</a></p><p><a href="/doc?page=2">Read more</a></p>`),
   "/focus-get": html(
     "Focus submits",
     `<form action="/next" method="get" id="f"><input type="hidden" name="session" value="${SECRET.formSession}"><input type="hidden" name="person" value="${SECRET.formName}">
@@ -218,6 +235,9 @@ const ROWS: { page: string; tool: string; args?: Record<string, unknown>; seen: 
   { page: "/settings", tool: "audit_page", args: { motion: false }, seen: [/"criteria"/] },
   { page: "/escaped", tool: "check_axe", seen: [/data-msg=\\"\*\*\*/, /data-session=\\"\*\*\*/] },
   { page: "/escaped", tool: "collect_evidence", args: { criteria: ["2.4.4", "2.4.6", "3.1.1"] }, seen: [/doc\?q=\*\*\*/, /word \*\*\*/] },
+  { page: "/framed", tool: "collect_evidence", args: { criteria: ["3.1.1"] }, seen: [/Shown \*\*\*\d+ here/] },
+  { page: "/labelled", tool: "collect_evidence", args: { criteria: ["2.4.6", "3.1.1", "3.3.1"] }, seen: [/Your token \*\*\*/, /Your key \*\*\*/, /Your ticket a1b2c3d4e5f6g7h8/, /"valueWithheld": true/] },
+  { page: "/labelled", tool: "check_axe", seen: [/data-access-key=\\"\*\*\*/] },
   { page: "/focus-get", tool: "check_keyboard_focus", seen: [/next\?session=\*\*\*\d+&person=\*\*\*/] },
   { page: "/focus-get", tool: "check_interaction", seen: [/next\?session=\*\*\*/] },
   { page: "/change-get", tool: "check_interaction", seen: [/next\?session=\*\*\*/, /"movedTo"/] },
@@ -268,6 +288,30 @@ test("出口は、ログイン済みの状態にページの URL があっても
     const { body } = await call("collect_evidence", { url: `${base}/static`, criteria: ["2.4.4"] }, signedIn);
     assert.equal((JSON.parse(body) as { url: string }).url, `${base}/static`);
     assert.ok(body.includes(`"${base}/doc?page=2"`));
+  } finally {
+    await signedIn.close();
+  }
+});
+
+test("出口の表: ログイン済みの状態の JSON と URL の中のトークンも返さず、同じサイトの URL は残す", async () => {
+  const state = path.join(dir, "nested.json");
+  const localStorage = [
+    { name: "auth", value: JSON.stringify({ user: { name: "Taro" }, refresh_token: SECRET.nested }) },
+    { name: "invite", value: `${base}/#/invite/${SECRET.invite}` },
+    { name: "lastSearch", value: `${base}/products?q=red+shoes` },
+  ];
+  writeFileSync(state, JSON.stringify({ cookies: [], origins: [{ origin: base, localStorage }] }));
+  const signedIn = await connect(["--storage-state", state]);
+  try {
+    for (const tool of ["collect_evidence", "audit_page"]) {
+      const { text, body } = await call(tool, { url: `${base}/stored`, ...(tool === "collect_evidence" ? { criteria: ["2.4.4", "2.4.6"] } : {}) }, signedIn);
+      assert.deepEqual(leaked(text), [], tool);
+      assert.equal((JSON.parse(body) as { url: string }).url, `${base}/stored`);
+      if (tool === "collect_evidence") {
+        assert.match(text, /Refresh \*\*\*\d/);
+        assert.ok(body.includes(`"${base}/doc?page=2"`));
+      }
+    }
   } finally {
     await signedIn.close();
   }

@@ -3,6 +3,7 @@ import { after, before, test } from "node:test";
 import { chromium, type Browser, type Page } from "playwright";
 import { installHelpers } from "../packages/core/src/web/helpers.js";
 import { installReaders } from "../packages/core/src/web/readers.js";
+import { installSecretRules } from "../packages/core/src/web/secrets.js";
 
 /**
  * accessibleName が返す名前を、Chromium が支援技術に渡す名前と比べる。
@@ -64,6 +65,7 @@ test("names match what Chromium exposes", async (t) => {
       await page.setContent("<!doctype html><title>x</title>");
       // setHTMLUnsafe は、宣言型の shadow root を組み立てる。
       await page.evaluate((source) => (document.body as unknown as { setHTMLUnsafe(html: string): void }).setHTMLUnsafe(source), html);
+      await page.evaluate(installSecretRules);
       await page.evaluate(installHelpers);
       await page.evaluate(installReaders);
       const { result } = await cdp.send("Runtime.evaluate", { expression: 'document.getElementById("t")' });
@@ -79,6 +81,7 @@ test("names tell why they are uncertain, and never carry a secret", async () => 
   const read = async (html: string, values = true): Promise<{ name: string; from: string; doubts: string[] }> => {
     await page.setContent("<!doctype html><title>x</title>");
     await page.evaluate((source) => (document.body as unknown as { setHTMLUnsafe(html: string): void }).setHTMLUnsafe(source), html);
+    await page.evaluate(installSecretRules);
     await page.evaluate(installHelpers);
     await page.evaluate(installReaders);
     return page.evaluate((withValues) => window.__kikori.accessibleName(document.getElementById("t")!, { values: withValues }), values);

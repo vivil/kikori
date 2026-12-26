@@ -1595,14 +1595,28 @@ async function probeHover(page: Page): Promise<{ findings: Finding[]; found: num
     const icon = await page.evaluate((selector) => {
       const kikori = window.__kikori;
       const content = window.__kikoriFind!(selector);
-      // アイコンの書体は、「arrow_forward」のような語を 1 つの絵として描く。支援技術から隠した 1 語は、語なのか絵なのかを決められない。
-      if (!content || !/^[a-z0-9]+(?:_[a-z0-9]+)*$/.test(kikori.squeeze(kikori.shownWords(content)))) return false;
-      return [content, ...kikori.queryAll("*", content)].every((el) => ![...el.childNodes].some((node) => node instanceof Text && node.data.trim() !== "") || kikori.flatClosest(el, "[aria-hidden='true']") !== null);
+      if (!content) return null;
+      const words = [kikori.shownWords(content)];
+      for (const el of [content, ...kikori.queryAll("*", content)]) {
+        let own = [...el.childNodes].some((node) => node instanceof Text && node.data.trim() !== "");
+        // アイコンの書体は、疑似要素に書いた語も絵として描く。
+        for (const which of ["::before", "::after"]) {
+          const style = getComputedStyle(el, which);
+          const drawn = style.display === "none" ? null : /^"((?:[^"\\]|\\.)*)"/.exec(style.content)?.[1];
+          if (!drawn || !/[\p{L}\p{N}]/u.test(drawn)) continue;
+          words.push(drawn);
+          own = true;
+        }
+        if (own && kikori.flatClosest(el, "[aria-hidden='true']") === null) return null;
+      }
+      // アイコンの書体は、「arrow_forward」や「arrow-right」のような語を 1 つの絵として描く。支援技術から隠した 1 語は、語なのか絵なのかを決められない。
+      const word = kikori.squeeze(words.join(" "));
+      return /^[a-z0-9]+(?:[_-][a-z0-9]+)*$/.test(word) ? word : null;
     }, probe.content.selector);
     const iconMessage = (what: "moved" | "time"): string =>
       what === "moved"
-        ? tr(`ホバーで現れる「${probe.content.text}」(${probe.content.selector}) が、ポインタを載せようとすると消えます。支援技術から隠した 1 語なので、アイコンの書体が描く飾りの絵かもしれません。飾りなら問題ありません。語として読める内容なら、ポインタを載せても表示が続くようにしてください。`, `"${probe.content.text}" shown on hover (${probe.content.selector}) disappears when the pointer moves onto it. It is one word hidden from assistive technology, so it may be a decorative picture drawn by an icon font. Decoration is fine. If it is read as a word, keep it visible while the pointer is over it.`)
-        : tr(`ホバーで現れる「${probe.content.text}」(${probe.content.selector}) が、ポインタを載せたままでも消えます。支援技術から隠した 1 語なので、アイコンの書体が描く飾りの絵かもしれません。飾りなら問題ありません。語として読める内容なら、ポインタを外すまで表示が続くようにしてください。`, `"${probe.content.text}" shown on hover (${probe.content.selector}) disappears while the pointer is still over it. It is one word hidden from assistive technology, so it may be a decorative picture drawn by an icon font. Decoration is fine. If it is read as a word, keep it visible until the pointer leaves.`);
+        ? tr(`ホバーで現れる「${icon}」(${probe.content.selector}) が、ポインタを載せようとすると消えます。支援技術から隠した 1 語なので、アイコンの書体が描く飾りの絵かもしれません。飾りなら問題ありません。語として読める内容なら、ポインタを載せても表示が続くようにしてください。`, `"${icon}" shown on hover (${probe.content.selector}) disappears when the pointer moves onto it. It is one word hidden from assistive technology, so it may be a decorative picture drawn by an icon font. Decoration is fine. If it is read as a word, keep it visible while the pointer is over it.`)
+        : tr(`ホバーで現れる「${icon}」(${probe.content.selector}) が、ポインタを載せたままでも消えます。支援技術から隠した 1 語なので、アイコンの書体が描く飾りの絵かもしれません。飾りなら問題ありません。語として読める内容なら、ポインタを外すまで表示が続くようにしてください。`, `"${icon}" shown on hover (${probe.content.selector}) disappears while the pointer is still over it. It is one word hidden from assistive technology, so it may be a decorative picture drawn by an icon font. Decoration is fine. If it is read as a word, keep it visible until the pointer leaves.`);
     /** ひとりでに現れるかを見た結果。まだ見ていなければ null。 */
     let alone: boolean | null = null;
     /** ひとりでに現れる内容なら、以後は候補から外す。指摘にする前に呼ぶ。ポインタは部品から外れる。 */
@@ -1724,7 +1738,7 @@ async function probeHover(page: Page): Promise<{ findings: Finding[]; found: num
                     `ホバーで現れる内容 (${sel}) が、ポインタを載せようとすると消えました。部品に載せ直しても内容が現れなかったため、別の経路は試していません。ポインタを内容の上へ移しても表示が続くかを確認してください。`,
                     `Content shown on hover (${sel}) disappeared when the pointer moved toward it. It did not appear again when the pointer returned to the control, so no other path was tried. Check that the content stays visible while the pointer moves onto it.`,
                   ),
-        details: { content: sel, text: probe.content.text, ...(reason === null ? {} : { reason }), ...(reason === "gap" ? { gapPx } : {}) },
+        details: { content: sel, text: reason === "icon-name" ? icon : probe.content.text, ...(reason === null ? {} : { reason }), ...(reason === "gap" ? { gapPx } : {}) },
       })));
       continue;
     }
@@ -1757,7 +1771,7 @@ async function probeHover(page: Page): Promise<{ findings: Finding[]; found: num
           severity: "review",
           selector: probe.trigger.selector,
           message: iconMessage("time"),
-          details: { content: probe.content.selector, text: probe.content.text, vanishedAfterMs: vanishedAfter, reason: "icon-name" },
+          details: { content: probe.content.selector, text: icon, vanishedAfterMs: vanishedAfter, reason: "icon-name" },
         });
         continue;
       }
