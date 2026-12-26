@@ -57,6 +57,8 @@ export interface ReadOptions {
 }
 
 export interface KikoriReaders {
+  /** 数を # に置き換える。数だけが変わる文字 (「残り 5 秒」など) を、同じものとして比べるときに使う。 */
+  gist(text: string): string;
   /** 空白をまとめ、前後の空白を除く。 */
   squeeze(value: string | null | undefined, max?: number): string;
   /** 描かれる木 (flat tree) の、root の下のすべての要素と文字を、並び順に返す。root は含まない。 */
@@ -118,6 +120,7 @@ export function installReaders(): void {
   const AUTHOR_NAMED = "nav, main, aside, header, footer, section, article, search, form, iframe, dialog, fieldset, table, ul, ol, dl, input, select, textarea, video, audio, img, canvas, object, embed, area";
   const AUTHOR_NAMED_ROLES = /^(navigation|main|complementary|banner|contentinfo|region|article|search|form|dialog|alertdialog|group|radiogroup|table|grid|treegrid|list|listbox|menu|menubar|tablist|tabpanel|toolbar|tree|textbox|searchbox|combobox|spinbutton|slider|scrollbar|progressbar|meter|img|application|document|feed|figure|log|status|alert|timer|marquee|math|note)$/;
 
+  const gist = (text: string): string => text.replace(/\d+/g, "#");
   const squeeze = (value: string | null | undefined, max = Infinity): string => (value ?? "").replace(/\s+/g, " ").trim().slice(0, max);
 
   const flatNodes = (root: Node): Node[] => {
@@ -433,6 +436,6 @@ export function installReaders(): void {
     };
   };
 
-  const readers: KikoriReaders = { squeeze, flatNodes, wordsOf, ownWords, flatQuery, shownWords, contentText, referencedBy, referencedNodeText, referencedText, isImage, imageName, namedByAria, ariaName, labelWords, accessibleName, nameOf, callName, langOwner, blockFinder };
+  const readers: KikoriReaders = { gist, squeeze, flatNodes, wordsOf, ownWords, flatQuery, shownWords, contentText, referencedBy, referencedNodeText, referencedText, isImage, imageName, namedByAria, ariaName, labelWords, accessibleName, nameOf, callName, langOwner, blockFinder };
   Object.assign(kikori, readers);
 }

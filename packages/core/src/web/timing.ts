@@ -253,7 +253,7 @@ function watchNotices(limit: number): void {
     if (!candidate(el)) return;
     // 同じ知らせを、外側と内側の要素で二重に数えない。同じ要素でも、文面が変われば別の知らせとして記録する。
     // ライブリージョンは、同じ要素に予告と時間切れを続けて出すことがある。カウントダウンのように数だけが変わるものは、同じ知らせとする。
-    const gist = text.replace(/\d+/g, "#");
+    const gist = window.__kikori.gist(text);
     for (const seen of state.seen) if ((seen.el.contains(el) || el.contains(seen.el)) && (seen.text.includes(gist) || gist.includes(seen.text))) return;
     state.seen.push({ el, text: gist });
     state.found.push({ detail: text.slice(0, 200), selector: kikori.selector(el) });

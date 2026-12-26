@@ -8,6 +8,8 @@ import { checkFormErrors } from "../packages/core/src/web/checks/formErrors.js";
 import { checkInteraction } from "../packages/core/src/web/checks/interaction.js";
 import { checkKeyboardFocus } from "../packages/core/src/web/checks/focus.js";
 import { checkPresentation } from "../packages/core/src/web/checks/presentation.js";
+import { trackCauses } from "../packages/core/src/web/causes.js";
+import { withPage } from "../packages/core/src/web/page.js";
 import { checkReflow } from "../packages/core/src/web/checks/reflow.js";
 import { probeForms } from "../packages/core/src/web/forms.js";
 import { findInteractionMotion } from "../packages/core/src/web/interaction-motion.js";
@@ -257,8 +259,45 @@ test("3.2.2: what a field is blamed for", async (t) => {
     assert.deepEqual(await input(serve("scene-shadow", `<x-h><template shadowrootmode="open"><h1>Prices</h1></template></x-h>${fields.replace('<h1 id="h">Prices</h1>', "")}<script>let n = 0; document.getElementById("two").addEventListener("change", () => { document.querySelector("x-h").shadowRoot.querySelector("h1").textContent = "Prices of " + ++n; });</script>`)), ["3.2.2 review #two"]));
   await t.test("ticker in a heading inside a component", async () =>
     assert.deepEqual(await input(serve("scene-shadow-ticker", `<x-h><template shadowrootmode="open"><h1>Prices</h1></template></x-h>${fields.replace('<h1 id="h">Prices</h1>', "")}<script>let n = 0; setInterval(() => { document.querySelector("x-h").shadowRoot.querySelector("h1").textContent = "Offer " + ++n; }, 90);</script>`)), []));
+  const plain = fields.replace('<h1 id="h">Prices</h1>', "");
+  const part = `<x-h><template shadowrootmode="open"><h1>Prices</h1></template></x-h>`;
+  await t.test("handler that writes the first of two headings, before a component with another", async () =>
+    assert.deepEqual(await input(serve("scene-first-handler", `${fields}${part}<script>let n = 0; document.getElementById("two").addEventListener("change", () => { document.getElementById("h").textContent = "Prices of " + ++n; });</script>`)), ["3.2.2 review #two"]));
+  await t.test("ticker in the first of two headings, before a component with another", async () =>
+    assert.deepEqual(await input(serve("scene-first-page-ticker", `${fields}${part}<script>let n = 0; setInterval(() => { document.getElementById("h").textContent = "Offer " + ++n; }, 90);</script>`)), []));
+  await t.test("ticker in the first of two headings, inside a component", async () =>
+    assert.deepEqual(await input(serve("scene-first-ticker", `${part}${fields}<script>let n = 0; setInterval(() => { document.querySelector("x-h").shadowRoot.querySelector("h1").textContent = "Offer " + ++n; }, 90);</script>`)), []));
+  await t.test("ticker in a heading inside a component that is added late", async () =>
+    assert.deepEqual(await input(serve("scene-late-ticker", `${plain}<script>setTimeout(() => { const x = document.createElement("x-h"), s = x.attachShadow({ mode: "open" }); s.innerHTML = "<h1>Prices</h1>"; document.body.prepend(x); let n = 0; setInterval(() => { s.querySelector("h1").textContent = "Offer " + ++n; }, 90); }, 50);</script>`)), []));
+  await t.test("a heading inside a component that a timer takes away and puts back", async () =>
+    assert.deepEqual(await input(serve("scene-away", `<div id="slot">${part}</div>${plain}<script>const slot = document.getElementById("slot"), x = slot.firstElementChild; setInterval(() => { if (x.isConnected) x.remove(); else slot.append(x); }, 150);</script>`)), []));
   await t.test("a window opened late by the handler", async () =>
     assert.deepEqual(await input(serve("window-delayed", `${fields}<script>document.getElementById("one").addEventListener("change", () => setTimeout(() => window.open("/other"), 300));</script>`)), ["3.2.2 review #one"]));
+});
+
+test("the record of changes: a component that is taken away and put back", async () => {
+  const url = serve("changes", `<div id="slot"><x-a><template shadowrootmode="open"><p>0</p></template></x-a></div>`);
+  const seen = await withPage({ url, viewport: { width: 800, height: 600 }, check: "test" }, async (page) => {
+    await trackCauses(page);
+    return {
+      steps: await page.evaluate(async () => {
+        const starts: Node[] = [];
+        let records = 0;
+        const log = window.__kikoriCauses!.watchChanges(document, { childList: true, characterData: true }, (all) => (records += all.length), (root) => starts.push(root));
+        const part = document.querySelector("x-a")!;
+        const step = async (act: () => void): Promise<number[]> => {
+          records = 0;
+          act();
+          await new Promise((resolve) => setTimeout(resolve, 0));
+          return [log.roots.size, starts.length, records];
+        };
+        const write = (): void => void (part.shadowRoot!.querySelector("p")!.firstChild!.nodeValue = String(Math.random()));
+        return [await step(write), await step(() => part.remove()), await step(() => document.getElementById("slot")!.append(part)), await step(write)];
+      }),
+    };
+  });
+  // 見ている木の数、見始めた回数、届いた記録の数。
+  assert.deepEqual(seen.steps, [[2, 2, 1], [1, 2, 1], [2, 2, 1], [2, 2, 1]]);
 });
 
 test("3.3.1: text that changes after sending", async (t) => {
@@ -309,27 +348,34 @@ test("states: what pressing a control opened", async (t) => {
   await t.test("fetched", async () => assert.deepEqual(await opened(serve("open-fetched", `${html}${click(`await fetch("/data"); await new Promise((r) => setTimeout(r, 400)); ${open}`)}</script>`)), right));
   await t.test("ticker", async () => assert.deepEqual(await opened(serve("open-ticker", `${html}${click(open)} setInterval(() => { const ad = document.getElementById("ad"); ad.hidden = !ad.hidden; }, 130);</script>`)), right));
   await t.test("slow ticker", async () => assert.deepEqual(await opened(serve("open-slow-ticker", `${html}${click(open)} setInterval(() => { const ad = document.getElementById("ad"); ad.hidden = !ad.hidden; }, 600);</script>`)), right));
-  // 次の行の広告は、必ず押した直後に現れ、押したこととは別に、消えては現れる。
+  // 次の行の広告は、押したこととは別に、消えては現れる。
   const bad = (id: string): string => `<div id="${id}" tabindex="0" onclick="window.x = 1">Undo</div>`;
-  const offer = `<script>{ const ad = document.getElementById("ad"); ad.innerHTML = '${bad("bad-ad")}'; let at = 0; document.getElementById("two").addEventListener("click", () => { at = performance.now(); }); setInterval(() => { ad.hidden = at === 0 || (performance.now() - at) % 900 > 600; }, 5); }</script>`;
+  // ページは、計画、押す、押さずに見張る、押し直す、の順に開かれる。押す回 (偶数回め) では、必ず押した直後に現れるようにする。押さない回では、始めから出入りする。
+  const turns = (set: string): string => `<script>{ const set = (on) => { ${set} }; let at = LOAD % 2 ? 0 : Infinity; document.getElementById("two").addEventListener("click", () => { if (at) at = performance.now(); }); setInterval(() => { if (at === Infinity) return; set((performance.now() - at) % 900 < 600); }, 5); }</script>`;
+  const offer = `<script>document.getElementById("ad").innerHTML = '${bad("bad-ad")}';</script>${turns(`document.getElementById("ad").hidden = !on;`)}`;
   const full = async (url: string): Promise<unknown> => {
     const [state] = (await probeStates({ url, level: "AA", wcag: "2.2" })).states;
     return { outcome: state?.outcome, revealed: state?.revealed.map((each) => each.selector), findings: state?.findings.map((f) => `${f.sc.id} ${f.severity} ${f.selector}`) };
   };
   const clean = { outcome: "opened", revealed: ["#panel"], findings: [] };
-  await t.test("an offer that comes and goes right after the press", async () => assert.deepEqual(await full(serve("open-offer", `${html}${click(open)}</script>${offer}`)), clean));
+  const noAd = html.replace('<div id="ad" hidden style="height: 40px">Timed offer</div>', "");
+  const viaChannel = (act: string): string => `const c = new MessageChannel(); c.port1.onmessage = () => { ${act} }; c.port2.postMessage(1);`;
+  await t.test("an offer that comes and goes", async () => assert.deepEqual(await full(serve("open-offer", `${html}${click(open)}</script>${offer}`)), clean));
   await t.test("the offer, and a press that also changes the body", async () => assert.deepEqual(await full(serve("open-offer-body", `${html}${click(`document.body.classList.add("menu-open"); ${open}`)}</script>${offer}`)), clean));
   await t.test("the offer, and a press that adds its panel to the body", async () =>
     assert.deepEqual(await full(serve("open-offer-portal", `<p><button id="two" aria-expanded="false">Details</button></p><div id="ad" hidden style="height: 40px"></div>${click(`const p = document.createElement("div"); p.id = "panel"; p.style.height = "40px"; p.textContent = "Panel text"; document.body.append(p);`)}</script>${offer}`)), clean));
-  await t.test("the offer, and a panel that the press shows late", async () => assert.deepEqual(await full(serve("open-offer-late", `${html.replace("Panel text", bad("bad"))}${click(`setTimeout(() => { ${open} }, 700);`)}</script>${offer}`)), { ...clean, findings: ["4.1.2 fail #bad"] }));
-  await t.test("an offer that is made anew each time", async () =>
-    assert.deepEqual(await full(serve("open-offer-anew", `${html.replace('<div id="ad" hidden style="height: 40px">Timed offer</div>', "")}${click(open)} let at = 0; two.addEventListener("click", () => { at = performance.now(); }); setInterval(() => { const on = at > 0 && (performance.now() - at) % 900 < 600, ad = document.getElementById("ad"); if (on && !ad) document.body.insertAdjacentHTML("beforeend", '<div id="ad" style="height: 40px">${bad("bad-ad")}</div>'); if (!on) ad?.remove(); }, 5);</script>`)), clean));
-  await t.test("an offer that is made anew many times, and a panel shown through a message channel", async () =>
-    assert.deepEqual(await full(serve("open-offer-many", `${html.replace('<div id="ad" hidden style="height: 40px">Timed offer</div>', "")}${click(`const c = new MessageChannel(); c.port1.onmessage = () => { document.getElementById("panel").hidden = false; }; c.port2.postMessage(1);`)} let at = 0; two.addEventListener("click", () => { at = performance.now(); }); setInterval(() => { const on = at > 0 && (performance.now() - at) % 700 < 600, ad = document.getElementById("ad"); if (on && !ad) document.body.insertAdjacentHTML("beforeend", '<div id="ad" style="height: 40px">${bad("bad-ad")}</div>'); if (!on) ad?.remove(); }, 5);</script>`)), clean));
+  await t.test("the offer, and a failing panel shown through a message channel", async () => assert.deepEqual(await full(serve("open-offer-late", `${html.replace("Panel text", bad("bad"))}${click(viaChannel(open))}</script>${offer}`)), { ...clean, findings: ["4.1.2 fail #bad"] }));
+  await t.test("an offer that is made anew each time, with another number", async () =>
+    assert.deepEqual(await full(serve("open-offer-anew", `${noAd}${click(open)}</script>${turns(`const ad = document.getElementById("ad"); if (on && !ad) document.body.insertAdjacentHTML("beforeend", '<div id="ad" style="height: 40px">${bad("bad-ad")} ' + (window.n = (window.n ?? 0) + 1) + ' left</div>'); if (!on) ad?.remove();`)}`)), clean));
   await t.test("two offers that take turns", async () =>
-    assert.deepEqual(await full(serve("open-offers", `${html}<div id="ad2" hidden style="height: 40px">Second offer</div>${click(open)} let at = 0; two.addEventListener("click", () => { at = performance.now(); }); setInterval(() => { const turn = (performance.now() - at) % 1000; document.getElementById("ad").hidden = at === 0 || turn > 500; document.getElementById("ad2").hidden = at === 0 || turn <= 500; }, 5);</script>`)), clean));
-  await t.test("an offer inside a component", async () =>
-    assert.deepEqual(await full(serve("open-offer-shadow", `${html}<x-ad><template shadowrootmode="open"><div id="in" hidden style="height: 40px">${bad("bad-in")}</div></template></x-ad>${click(open)} let at = 0; two.addEventListener("click", () => { at = performance.now(); }); const inner = document.querySelector("x-ad").shadowRoot.getElementById("in"); setInterval(() => { inner.hidden = at === 0 || (performance.now() - at) % 900 > 600; }, 5);</script>`)), clean));
+    assert.deepEqual(await full(serve("open-offers", `${html}<div id="ad2" hidden style="height: 40px">Second offer</div>${click(open)}</script>${turns(`document.getElementById("ad").hidden = !on; document.getElementById("ad2").hidden = on;`)}`)), clean));
+  await t.test("an offer inside a component, with failures that axe finds", async () =>
+    assert.deepEqual(await full(serve("open-offer-shadow", `${html}<x-ad><template shadowrootmode="open"><div id="in" hidden style="height: 40px">Offer ${bad("bad-in")}<button style="width: 40px; height: 40px"></button></div></template></x-ad>${click(open)}</script>${turns(`document.querySelector("x-ad").shadowRoot.getElementById("in").hidden = !on;`)}`)), clean));
+  await t.test("an offer that is a dialog", async () => {
+    const url = serve("open-offer-dialog", `${noAd}<div id="ad" role="dialog" aria-label="Offer" hidden style="height: 40px">Offer</div>${click(open)}</script>${turns(`document.getElementById("ad").hidden = !on;`)}`);
+    const [state] = (await probeStates({ url, level: "AA", wcag: "2.2" })).states;
+    assert.deepEqual([state?.revealed.map((each) => each.selector), state?.dialog], [["#panel"], undefined]);
+  });
   // 押して現れ、すぐに自分から閉じる通知。押したこととのつながりが見えなくても、中の不適合を見落とさない。
   const toast = `<p><button id="two" aria-expanded="false">Details</button></p><p id="clock">0</p><div id="panel" hidden style="height: 40px">${bad("bad")}</div><script>let n = 0; setInterval(() => { document.getElementById("clock").textContent = String(++n); document.body.dataset.n = String(n); }, 100); const show = () => { const p = document.getElementById("panel"); p.hidden = false; setTimeout(() => { p.hidden = true; }, 1000); };</script>`;
   const caught = { outcome: "opened", revealed: ["#panel"], findings: ["4.1.2 fail #bad"] };
@@ -348,8 +394,33 @@ test("states: what pressing a control opened", async (t) => {
     assert.deepEqual(await full(serve("open-popover", `<section id="wrap"><button id="two" popovertarget="panel">Details</button><div id="panel" popover style="height: 40px">${bad("bad")}</div></section><script>const pop = document.getElementById("panel"); pop.addEventListener("toggle", (e) => { if (e.newState === "open") setTimeout(() => pop.hidePopover(), 1000); }); let n = 0; setInterval(() => { document.getElementById("wrap").dataset.t = String(++n); }, 100);</script>`)), caught));
   for (const [name, box] of [["its place", "Fixed text"], ["the same empty box", ""]] as const) await t.test(`a notice that is removed, and another part that comes to ${name}`, async () =>
     assert.deepEqual(await full(serve(`open-moved-${box.length}`, `<p><button id="two" aria-expanded="false">Details</button></p><p id="clock">0</p><main><p>${box}</p></main>${click(`const c = new MessageChannel(); c.port1.onmessage = () => { const n = document.createElement("div"); n.style.height = "40px"; n.innerHTML = '${bad("bad")}'; document.querySelector("main p").after(n); setTimeout(() => n.remove(), 900); setTimeout(() => { document.querySelector("main p").insertAdjacentHTML("afterend", '<div style="height: 40px">Other news</div>'); }, 1100); }; c.port2.postMessage(1);`)} let n = 0; setInterval(() => { document.getElementById("clock").textContent = String(++n); }, 100);</script>`)), { ...caught, revealed: [box ? "body > main > div" : "body > main"] }));
-  await t.test("a panel that the press opens and a timer blinks", async () =>
-    assert.deepEqual(await full(serve("open-blink", `${html}<p id="clock">0</p>${click(`${open} let on = true; setInterval(() => { on = !on; document.getElementById("panel").hidden = !on; }, 500);`)} let n = 0; setInterval(() => { document.getElementById("clock").textContent = String(++n); document.body.dataset.n = String(n); }, 100);</script>`)), clean));
+  // 押して始まる出入り。押さなければ起きないので、つながりが見えなくても、開いた内容に数える。
+  const clock = `<p id="clock">0</p><script>let n = 0; setInterval(() => { document.getElementById("clock").textContent = String(++n); document.body.dataset.n = String(n); }, 100);</script>`;
+  const card = (text: string): string => `<div style="width: 90px; height: 50px">${text}${bad("bad")}</div>`;
+  for (const [name, body, act] of [
+    ["a panel that blinks", `<div id="panel" hidden style="height: 40px">${bad("bad")}</div>`, `let on = true; const p = document.getElementById("panel"); p.hidden = false; setInterval(() => { on = !on; p.hidden = !on; }, 500);`],
+    ["a panel that a parent's class shows and that blinks", `<style>#panel { display: none; height: 40px } .open #panel { display: block }</style><div id="wrap">News<div id="panel">${bad("bad")}</div></div>`, `document.getElementById("wrap").classList.add("open"); const start = performance.now(); setInterval(() => { document.getElementById("panel").style.visibility = (performance.now() - start) % 1200 < 900 ? "visible" : "hidden"; }, 20);`],
+    ["the same notice twice with another number", `<div id="panel"></div>`, viaChannel(`const p = document.getElementById("panel"); p.innerHTML = '${card("Step 1 saved")}'; setTimeout(() => { p.innerHTML = ""; }, 750); setTimeout(() => { p.innerHTML = '${card("Step 2 saved")}'; }, 950);`)],
+    ["two slides that take turns", `<div id="panel"></div>`, viaChannel(`let i = 0; const p = document.getElementById("panel"), show = () => { p.innerHTML = '${card("Slide #")}'.replace("#", String(++i % 2)); }; show(); setInterval(() => { p.innerHTML = ""; setTimeout(show, 100); }, 700);`)],
+  ] as const) await t.test(`the press starts ${name}`, async () => assert.deepEqual(await full(serve(`open-starts-${name.replaceAll(/\W/g, "-")}`, `<p><button id="two" aria-expanded="false">Details</button></p>${body}${clock}${click(act)}</script>`)), caught));
+  // 押さない回では、同じ場所に別のものが出入りしている。押して現れたものまで、除かない。
+  const image = `<img width="40" height="40" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==">`;
+  for (const [name, idle, act, finding] of [
+    ["the same part, which the handler itself shows", bad("bad"), open, "4.1.2 fail #bad"],
+    ["the same place with other words", "Offer", viaChannel(`document.getElementById("panel").innerHTML = '${bad("bad")}'; ${open}`), "4.1.2 fail #bad"],
+    ["the same place without words", "", viaChannel(`document.getElementById("panel").innerHTML = '${image}'; ${open}`), "1.1.1 fail img"],
+  ] as const) await t.test(`a page that shows and hides by itself ${name}`, async () =>
+    assert.deepEqual(await full(serve(`open-shared-${name.length}`, `<p><button id="two" aria-expanded="false">Details</button></p><div id="panel" hidden style="height: 40px">${idle}</div>${clock}${click(act)}</script><script>if (LOAD % 2) setInterval(() => { const p = document.getElementById("panel"); p.hidden = !p.hidden; }, 300);</script>`)), { ...caught, findings: [finding] }));
+  // 押し直したときに、前と違うものが現れる。
+  const idle = (...ids: string[]): string => `<script>if (LOAD % 2) setInterval(() => { for (const id of ${JSON.stringify(ids)}) { const e = document.getElementById(id); e.hidden = !e.hidden; } }, 300);</script>`;
+  await t.test("an offer, and other content in its place when the control is pressed again", async () =>
+    assert.deepEqual(await full(serve("open-again-other", `<p><button id="two" aria-expanded="false">Details</button></p><div id="panel" hidden style="height: 40px">Offer</div>${clock}${click(viaChannel(`if (LOAD > 2) document.getElementById("panel").innerHTML = '${bad("bad")}'; ${open}`))}</script>${idle("panel")}`)), caught));
+  await t.test("another offer when the control is pressed again", async () =>
+    assert.deepEqual(await full(serve("open-again-offer", `${html}<div id="ad2" hidden style="height: 40px">Second offer</div>${clock}${click(`${open} ${viaChannel(`document.getElementById(LOAD === 2 ? "ad" : "ad2").hidden = false;`)}`)}</script>${idle("ad", "ad2")}`)), clean));
+  await t.test("an offer, and a control that is gone when the page is opened again", async () =>
+    assert.deepEqual(await full(serve("open-again-gone", `${html}${clock}${click(`${open} ${viaChannel(`document.getElementById("ad").hidden = false;`)}`)} if (LOAD > 3) two.remove();</script>${idle("ad")}`)), { ...clean, revealed: ["#panel", "#ad"] }));
+  await t.test("a loading sign that the page also showed once by itself", async () =>
+    assert.deepEqual(await full(serve("open-loading", `<p><button id="two" aria-expanded="false">Details</button></p><div id="panel" style="height: 40px">Loading ${bad("bad")}</div>${clock}${click(viaChannel(`document.getElementById("panel").hidden = false;`))} setTimeout(() => { document.getElementById("panel").hidden = true; }, LOAD % 2 ? 900 : 0);</script>`)), caught));
   await t.test("ticker beside a control that does nothing", async () => assert.deepEqual(await opened(serve("open-ticker-beside-a-control-that-does-nothing", `${html}${click("")} setInterval(() => { const ad = document.getElementById("ad"); ad.hidden = !ad.hidden; }, 130);</script>`)), { outcome: "no-change", revealed: [] }));
   await t.test("the page moves by itself", async () => assert.deepEqual(await opened(serve("open-moves", `${html}${click(open)} ${chance(`location.href = "/other";`)}</script>`)), right));
 });
@@ -409,7 +480,10 @@ test("2.2.2: text and slides that change by themselves inside a component", { ti
   await t.test("carousel", async () => {
     const slides = (act: string): string => part(`s.innerHTML = "<div id=slides><div>Slide 1</div><div hidden>Slide 2</div><div hidden>Slide 3</div></div>"; const all = s.querySelectorAll("#slides > div"); let i = 0; ${act}`);
     const found = async (url: string): Promise<string[]> => of(await checkPresentation({ url }), "2.2.2");
-    assert.deepEqual(await found(serve("part-carousel", slides(`setInterval(() => { all[i].hidden = true; i = (i + 1) % 3; all[i].hidden = false; }, 2200);`))), ["2.2.2 review body > x-part >> #slides"]);
+    const moving = await found(serve("part-carousel", slides(`setInterval(() => { all[i].hidden = true; i = (i + 1) % 3; all[i].hidden = false; }, 2200);`)));
+    // 機械が遅いと、切り替わりが撮り比べの間に重なり、その 1 枚を指すことがある。どちらでも、この部分の指摘が 1 件だけ出る。
+    assert.equal(moving.length, 1);
+    assert.match(moving[0]!, /^2\.2\.2 review body > x-part >> #slides( |$)/);
     assert.deepEqual(await found(serve("part-still", slides(""))), []);
   });
   await t.test("slides directly under the shadow root", async () => {

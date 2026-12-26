@@ -66,6 +66,11 @@ const FORBIDDEN_SCOPES: [string, RegExp][] = [
   ["dropping checked criteria by hand", /\bchecked: \w+(?:\.\w+)* \? \[\]/g],
 ];
 
+const FORBIDDEN_GIST: [string, RegExp][] = [
+  // 数だけが変わる文字を、同じものとして比べる。readers.ts の gist を使う。
+  ["hiding numbers by hand", /replace(?:All)?\(\/\\d\+?\/g, "#"\)/g],
+];
+
 const FORBIDDEN_COLORS: [string, RegExp][] = [
   // 相対輝度の式。Node 側は pixels.ts の luminance、ページの中は boxes.ts の luminance を使う。
   ["relative luminance", /\b0?\.2126\b/g],
@@ -116,6 +121,7 @@ const GUARDS = [
   { name: "checks read text and names only through readers.ts", patterns: FORBIDDEN, owners: READERS, allowed: ALLOWED, use: "read text and names with window.__kikori (readers.ts)" },
   { name: "checks cross shadow roots and slots only through dom.ts", patterns: FORBIDDEN_WALKS, owners: new Set(["dom.ts"]), allowed: ALLOWED_WALKS, use: "walk the page with window.__kikori (dom.ts)" },
   { name: "checks decide what is hidden, cut or inert only through boxes.ts", patterns: FORBIDDEN_BOXES, owners: new Set(["boxes.ts"]), allowed: ALLOWED_BOXES, use: "ask window.__kikori (boxes.ts)" },
+  { name: "texts are compared without their numbers only through readers.ts", patterns: FORBIDDEN_GIST, owners: READERS, allowed: [], use: "use window.__kikori.gist" },
   { name: "luminance is computed only in pixels.ts and boxes.ts", patterns: FORBIDDEN_COLORS, owners: new Set(["pixels.ts", "boxes.ts"]), allowed: [], use: "use luminance of pixels.ts or window.__kikori" },
   { name: "URLs are compared only with pageUrls.ts", patterns: FORBIDDEN_URLS, owners: new Set(["pageUrls.ts"]), allowed: [], use: "use documentUrl, screenUrl or urlKey" },
   { name: "what was not examined is recorded only with scope.ts", patterns: FORBIDDEN_SCOPES, owners: new Set(["scope.ts", "unexamined.ts"]), allowed: [], use: "use Scope.missed" },
@@ -153,6 +159,10 @@ test("the guard is not fooled by line breaks or loops", () => {
 
 test("the guard notices a hand-written change watcher", () => {
   assert.deepEqual([...count("const seen = new MutationObserver((records) => {", FORBIDDEN_CAUSES)], [["watching changes by hand", 1]]);
+});
+
+test("the guard notices numbers that are hidden by hand", () => {
+  assert.deepEqual([...count('text.replace(/\\d+/g, "#")', FORBIDDEN_GIST)], [["hiding numbers by hand", 1]]);
 });
 
 test("the guard notices hand-written walks and visibility rules", () => {

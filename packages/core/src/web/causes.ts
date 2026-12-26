@@ -45,7 +45,7 @@ export interface ChangeLog {
   caused: Set<Node>;
   /** 原因の分からない変化が起きた回数 */
   uncaused: Map<Node, number>;
-  /** 見ている木。始めに渡した root が先頭で、そのあとに開いた shadow root が続く */
+  /** 見ている木のうち、いまページにあるもの。始めに渡した root が先頭で、そのあとに開いた shadow root が続く */
   roots: Set<Node & ParentNode>;
   /** root と、その中の開いた shadow root も見る。すでに見ているものは、重ねて見ない */
   follow(root: Node & ParentNode): void;
@@ -175,19 +175,23 @@ function installCauses(): void {
     const caused = new Set<Node>();
     const uncaused = new Map<Node, number>();
     const roots = new Set<Node & ParentNode>();
+    const known = new WeakSet<Node>();
     const observer = new MutationObserver((records) => {
       const from = current();
       for (const node of new Set<Node>(records.flatMap((record) => [record.target, ...record.addedNodes]))) {
         if (from) caused.add(node);
         else uncaused.set(node, (uncaused.get(node) ?? 0) + 1);
       }
+      // 部品を外したときは、その shadow root を数えない。戻したときは、下でまた加わる。
+      if (records.some((record) => record.removedNodes.length > 0)) for (const each of roots) if (each !== root && !each.isConnected) roots.delete(each);
       // 部品をあとから加えたときは、その shadow root の中の書き換えも見る。
       for (const record of records) for (const node of record.addedNodes) if (node instanceof Element) for (const inner of window.__kikori.openRoots(node)) watch(inner);
       onRecords?.(records, from);
     });
     const watch = (each: Node & ParentNode): void => {
-      if (roots.has(each)) return;
       roots.add(each);
+      if (known.has(each)) return;
+      known.add(each);
       observer.observe(each, { subtree: true, ...options });
       onRoot?.(each);
     };
@@ -223,14 +227,12 @@ function installEffects(): void {
   if ("navigation" in window) EventTarget.prototype.addEventListener.call(navigation, "currententrychange", () => add({ kind: "url", url: location.href }));
 
   let title = document.title.trim();
-  let roots: Iterable<ParentNode> = [document, ...window.__kikori.openRoots()];
   // 書き換えのたびに読むので、ページの全体はたどらない。h1 のある木が 2 つ以上あるときだけ、ページの順で最初のものを選ぶ。
   const headingNow = (): string => {
-    const tops = [...roots].flatMap((root) => root.querySelector("h1") ?? []);
+    const tops = [...changes.roots].flatMap((root) => root.querySelector("h1") ?? []);
     return window.__kikori.squeeze(window.__kikori.wordsOf(tops.length > 1 ? window.__kikori.queryAll("h1")[0] : tops[0]));
   };
-  let heading = headingNow();
-  roots = causes.watchChanges(document, { childList: true, characterData: true, attributes: true }, () => {
+  const changes = causes.watchChanges(document, { childList: true, characterData: true, attributes: true }, () => {
     // 記録はイベントの処理のすぐあとに届くので、add の中でも原因のイベントを読める。
     const now = document.title.trim();
     if (now !== title) {
@@ -242,7 +244,9 @@ function installEffects(): void {
       heading = top;
       add({ kind: "heading" });
     }
-  }).roots;
+  });
+  // 記録が届くのは、この処理が終わったあとなので、始めの見出しは、見始めてから読む。
+  let heading = headingNow();
 
   const open = window.open;
   window.open = function (this: Window, ...args: Parameters<typeof window.open>): ReturnType<typeof window.open> {
