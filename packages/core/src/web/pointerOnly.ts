@@ -179,30 +179,8 @@ function pointerOnlyIn({ pointer, reaches, delegated }: { pointer: string[]; rea
   const REACH_ATTRS = ["onclick", "onkeydown", "onkeyup", "onkeypress"];
   // 押すと、ブラウザが自分で何かをする要素。処理がなくても、キーボードで動く。
   const HAS_DEFAULT_ACTION = "a[href], area[href], input, select, textarea, summary, label, option, audio[controls], video[controls], [contenteditable]:not([contenteditable='false'])";
-  /**
-   * 処理を集めたときのセレクタを、要素に戻す。shadow root の中の要素のセレクタは " >> " で木をつなぐので、ホストの shadow root をたどって解決する。
-   * 閉じた shadow root の中の要素は、たどれないので null になる。
-   */
-  const find = (selector: string): Element | null => {
-    const parts = selector.split(" >> ");
-    try {
-      if (parts.length === 1) return document.querySelector(selector);
-      let found: Element | null = null;
-      for (let i = 0; i < parts.length; i++) {
-        const scope: Document | ShadowRoot | null = found ? found.shadowRoot : document;
-        if (!scope) return null;
-        // shadow root の中の道筋は根に結び付いていないので、同じ形の別の要素に当たりうる。セレクタが一致する要素だけを選び、なければ解決できないとする。
-        const want = parts.slice(0, i + 1).join(" >> ");
-        const matches: Element[] = Array.from(scope.querySelectorAll(parts[i]!));
-        found = matches.find((m) => kikori.selector(m) === want) ?? null;
-        if (!found) return null;
-      }
-      return found;
-    } catch {
-      // セレクターとして読めないものは飛ばす。
-      return null;
-    }
-  };
+  // 閉じた shadow root の中の要素や、セレクタとして使えない文字列 (document、window など) は null になる。
+  const { find } = kikori;
   /** 解決できなかった、shadow root の中の要素のセレクタ */
   const unresolved: string[] = [];
   const resolve = (selectors: string[]): Set<Element> => {

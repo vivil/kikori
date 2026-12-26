@@ -1142,54 +1142,6 @@ function collectStatic(minTarget: number): StaticReport {
    * これをラベルの矩形とまとめると、間にある広い範囲を押せる範囲と見誤る。
    * 透明にした入力欄は、押せるので含める (見た目を作り変えたチェックボックスなど)。
    */
-  const isClippingValue = (value: string): boolean => value === "hidden" || value === "clip";
-  /**
-   * 見えないように切り取った要素か。スクリーンリーダー向けに隠したスキップリンク (Bootstrap の .sr-only など) は、
-   * 画面に押せる範囲がないので、ターゲットにも、隣の部品にも数えない。フォーカスを受けると見えるものは、見えている間だけが対象になる。
-   * 次のどれかにあたれば、切り取ったとみなす。
-   * - 要素の箱が、どちらかの向きで 1px 以下 (helpers.ts の isClipped が除く、1px の箱と同じ考え方)
-   * - 要素か祖先の clip (絶対配置の要素に効く) が、1px 以下の範囲しか残さない
-   * - 要素か祖先の clip-path: inset() が、1px 以下の範囲しか残さない
-   * - 祖先が overflow: hidden か clip で、その箱が 1px 以下
-   */
-  const clippedAway = (node: Element): boolean => {
-    const own = node.getBoundingClientRect();
-    if (own.width <= 1 || own.height <= 1) return true;
-    /** 長さの指定を px に直す。% は基準の長さに対する割合。読めなければ null。 */
-    const length = (value: string, base: number): number | null => {
-      const number = parseFloat(value);
-      if (Number.isNaN(number)) return null;
-      return value.trim().endsWith("%") ? (number / 100) * base : number;
-    };
-    for (let cur: Element | null = node; cur; cur = cur.parentElement) {
-      const style = getComputedStyle(cur);
-      // display: contents の要素は箱を持たない。overflow、clip、clip-path は効かないので、切り取りに数えない (CSS Display)。
-      if (style.display === "contents") continue;
-      const box = cur.getBoundingClientRect();
-      if (cur !== node && style.display !== "inline" && ((isClippingValue(style.overflowX) && box.width <= 1) || (isClippingValue(style.overflowY) && box.height <= 1))) return true;
-      // clip: rect(上, 右, 下, 左)。右と下は左上からの位置で、auto は箱の端を表す。
-      const rect = /^rect\((.*)\)$/.exec(style.clip);
-      if (rect && (style.position === "absolute" || style.position === "fixed")) {
-        const [top, right, bottom, left] = rect[1]!.split(/\s*,\s*|\s+/).map((part) => (part === "auto" ? null : parseFloat(part)));
-        const width = (right ?? box.width) - (left ?? 0);
-        const height = (bottom ?? box.height) - (top ?? 0);
-        if (width <= 1 || height <= 1) return true;
-      }
-      // clip-path: inset(上 右 下 左 round ...)。値の数が少ないときは、margin と同じ規則で補う。
-      const inset = /^inset\(([^)]*)\)$/.exec(style.clipPath);
-      if (inset) {
-        const parts = inset[1]!.split(/\s+round\s+/)[0]!.trim().split(/\s+/);
-        const [top = "0", right = top, bottom = top, left = right] = parts;
-        const t = length(top, box.height);
-        const r = length(right, box.width);
-        const b = length(bottom, box.height);
-        const l = length(left, box.width);
-        if (t !== null && r !== null && b !== null && l !== null && (box.width - l - r <= 1 || box.height - t - b <= 1)) return true;
-      }
-    }
-    return false;
-  };
-
   /**
    * 文書の左端または上端より外に出ているか。スクロールしても届かないので、押せる範囲がない。
    * スキップリンクを left: -9999px で外に出す書き方 (WebAIM など) は、フォーカスを受けて戻るまで、ターゲットにも隣の部品にも数えない。
@@ -1202,87 +1154,14 @@ function collectStatic(minTarget: number): StaticReport {
   const topReachable = verticalFlow && (flow.writingMode === "sideways-lr") !== (flow.direction === "rtl");
   const offDocument = (rect: DOMRect): boolean => (!leftReachable && rect.right + window.scrollX <= 0) || (!topReachable && rect.bottom + window.scrollY <= 0);
 
-  /** 包含ブロックを作るか。transform などを持つ要素は、絶対配置と固定配置の両方の包含ブロックになる。 */
-  const holdsFixed = (style: CSSStyleDeclaration): boolean =>
-    style.transform !== "none" ||
-    style.perspective !== "none" ||
-    style.filter !== "none" ||
-    (style.backdropFilter ?? "none") !== "none" ||
-    /paint|layout|strict|content/.test(style.contain) ||
-    /^(auto|hidden)$/.test(style.contentVisibility ?? "") ||
-    /transform|perspective|filter/.test(style.willChange);
-  /**
-   * 祖先の overflow: hidden か clip、または contain: paint に切り取られずに残る部分。1px 以下しか残らなければ null。
-   * 祖先の外にはみ出した部分は描かれず、ポインターも届かないので、押せる範囲に入らない (Understanding 2.5.8 は、押せる範囲を測る)。
-   * スライドを overflow: hidden のトラックに並べるカルーセルで、見えていないスライドのリンクがこれにあたる。
-   * - 切り取るのは、その向きの overflow が hidden か clip の祖先と、その向きの overflow が visible で contain: paint の祖先の、padding の箱。
-   * - 絶対配置の要素は、包含ブロックの外側の祖先にだけ切り取られる。固定配置の要素も同じで、transform などがなければビューポートが包含ブロックになる。
-   * - auto か scroll の祖先の中は、スクロールすれば届くので、その向きでは、そこから外側の祖先で切り取らない。
-   * - html の overflow は、ビューポートに移る。html が visible なら、body の overflow もビューポートに移るので、どちらでも切り取らない。
-   * 見落とした包含ブロックがあれば、切り取らずに数える。これは変更の前と同じ扱いになる。
-   */
-  /**
-   * contain: paint (strict と content も paint を含む) の箱か。この箱は、中身を両方の向きで、overflow: clip と同じく padding の箱で切り取る。
-   * inline の要素、セル以外の表の内部の要素、ルビの要素には効かない (CSS Containment の paint containment)。
-   * https://www.w3.org/TR/css-contain-2/#paint-containment
-   */
-  const paintContains = (style: CSSStyleDeclaration): boolean =>
-    // content-visibility の auto と hidden も、paint containment をかける (CSS Containment の content-visibility)。計算値の contain には現れない。
-    (/\b(paint|strict|content)\b/.test(style.contain) || /^(auto|hidden)$/.test(style.contentVisibility ?? "")) &&
-    !/^(inline|contents|none|ruby|ruby-base|ruby-text|ruby-base-container|ruby-text-container)$|^table-(row|row-group|header-group|footer-group|column|column-group)$/.test(style.display);
-  const rootOverflowVisible = (() => {
-    const root = getComputedStyle(document.documentElement);
-    return root.overflowX === "visible" && root.overflowY === "visible";
-  })();
-  const visiblePart = (node: Element, rect: DOMRect, from?: { position: string; start: Element }): DOMRect | null => {
-    let { left, top, right, bottom } = rect;
-    let clipX = true;
-    let clipY = true;
-    // 疑似要素の範囲は、疑似要素の position で、その要素自身から切り取りを調べる。
-    let position = from?.position ?? getComputedStyle(node).position;
-    for (let cur = from ? from.start : node.parentElement; cur && (clipX || clipY); cur = cur.parentElement) {
-      if (cur === document.documentElement || (cur === document.body && rootOverflowVisible)) break;
-      const style = getComputedStyle(cur);
-      // display: contents の要素は箱を持たないので、包含ブロックにも、切り取る箱にもならない。position も効かない。
-      if (style.display === "contents") continue;
-      // 絶対配置と固定配置の要素は、包含ブロックに着くまで、間の祖先に切り取られない。
-      if (position === "absolute" && style.position === "static" && !holdsFixed(style)) continue;
-      if (position === "fixed" && !holdsFixed(style)) continue;
-      position = style.position;
-      if (style.display === "inline") continue;
-      const box = cur.getBoundingClientRect();
-      // padding の箱は、枠の内側。拡大や縮小のかかった祖先では、枠の太さも同じ割合で変わる。
-      // offsetWidth と offsetHeight は整数に丸めた値なので、端数のある大きさの箱では比が 1 から少しずれる。そのずれは拡大とみなさない。
-      const html = cur instanceof HTMLElement ? cur : null;
-      const scaleOf = (rendered: number, layout: number | undefined): number => {
-        const scale = layout ? rendered / layout : 1;
-        return Math.abs(scale - 1) < 0.02 ? 1 : scale;
-      };
-      const scaleX = scaleOf(box.width, html?.offsetWidth);
-      const scaleY = scaleOf(box.height, html?.offsetHeight);
-      // contain: paint の箱は、overflow が visible の向きでも、中身を padding の箱で切り取る。auto か scroll の向きでは、スクロールで届く。
-      const paint = paintContains(style);
-      if (clipX && (isClippingValue(style.overflowX) || (paint && style.overflowX === "visible"))) {
-        left = Math.max(left, box.left + parseFloat(style.borderLeftWidth) * scaleX);
-        right = Math.min(right, box.right - parseFloat(style.borderRightWidth) * scaleX);
-      } else if (style.overflowX === "auto" || style.overflowX === "scroll") clipX = false;
-      if (clipY && (isClippingValue(style.overflowY) || (paint && style.overflowY === "visible"))) {
-        top = Math.max(top, box.top + parseFloat(style.borderTopWidth) * scaleY);
-        bottom = Math.min(bottom, box.bottom - parseFloat(style.borderBottomWidth) * scaleY);
-      } else if (style.overflowY === "auto" || style.overflowY === "scroll") clipY = false;
-      if (right - left <= 1 || bottom - top <= 1) return null;
-    }
-    return left === rect.left && top === rect.top && right === rect.right && bottom === rect.bottom ? rect : new DOMRect(left, top, right - left, bottom - top);
-  };
-
   const occupied = (node: Element): DOMRect | null => {
     const rect = node.getBoundingClientRect();
     if (rect.width <= 1 || rect.height <= 1) return null;
-    if (clippedAway(node)) return null;
+    if (kikori.hiddenByClip(node)) return null;
     if (getComputedStyle(node).visibility !== "visible") return null;
     if (typeof node.checkVisibility === "function" && !node.checkVisibility({ visibilityProperty: true })) return null;
     if (offDocument(rect)) return null;
-    return visiblePart(node, rect);
+    return kikori.visiblePart(node, rect);
   };
 
   /**
@@ -1462,7 +1341,7 @@ function collectStatic(minTarget: number): StaticReport {
         const held = getComputedStyle(cur);
         // display: contents の要素は箱を持たないので、包含ブロックにならない。
         if (held.display === "contents") continue;
-        if (holdsFixed(held) || (style.position === "absolute" && held.position !== "static")) {
+        if (kikori.holdsFixed(held) || (style.position === "absolute" && held.position !== "static")) {
           holder = cur;
           break;
         }
@@ -1497,7 +1376,7 @@ function collectStatic(minTarget: number): StaticReport {
       if (style.transform !== "none") sure = false;
       const box = new DOMRect(base.left + x + px(style.marginLeft), base.top + y + px(style.marginTop), width, height);
       // 祖先に切り取られて見えない部分は押せない。
-      const shown = visiblePart(el, box, { position: style.position, start: el });
+      const shown = kikori.visiblePart(el, box, { position: style.position, start: el });
       if (!shown) continue;
       // 要素の箱と離れているか、一部だけ重なる疑似要素は、合わせた範囲のすべてが押せるとは言えない。
       const covers = shown.left <= own.left + 1 && shown.top <= own.top + 1 && shown.right >= own.right - 1 && shown.bottom >= own.bottom - 1;
@@ -1549,12 +1428,12 @@ function collectStatic(minTarget: number): StaticReport {
       const top = Math.min(...parts.map((part) => part.top));
       rect = new DOMRect(left, top, Math.max(...parts.map((part) => part.right)) - left, Math.max(...parts.map((part) => part.bottom)) - top);
       whole = rect;
-    } else if (!kikori.isVisible(el) || clippedAway(el)) {
+    } else if (!kikori.isVisible(el) || kikori.hiddenByClip(el)) {
       continue;
     } else {
       whole = targetBox(el);
       if (offDocument(whole)) continue;
-      rect = visiblePart(el, whole);
+      rect = kikori.visiblePart(el, whole);
       if (!rect) continue;
     }
     if (rect.width <= 0 || rect.height <= 0) continue;
@@ -1589,7 +1468,7 @@ function collectStatic(minTarget: number): StaticReport {
     let known = areas.get(el);
     if (!known) {
       const lines = getComputedStyle(el).display === "inline" ? Array.from(el.getClientRects()).filter((line) => line.width > 0 && line.height > 0) : [];
-      known = lines.length > 1 ? [...lines, ...atomicBoxes(el)].filter((line) => line.width > 0 && line.height > 0).flatMap((line) => visiblePart(el, line) ?? []) : [rect];
+      known = lines.length > 1 ? [...lines, ...atomicBoxes(el)].filter((line) => line.width > 0 && line.height > 0).flatMap((line) => kikori.visiblePart(el, line) ?? []) : [rect];
       areas.set(el, known);
     }
     return known;
@@ -1600,7 +1479,7 @@ function collectStatic(minTarget: number): StaticReport {
   // 文章の中のリンクを相手に数えるかは、解説の書き方からは決めきれないので、その相手だけで間隔が足りないものは要確認にする。
   const inlineFragments = targets
     .filter(({ inline, unread, inactive }) => (inline || unread) && !inactive)
-    .map(({ el }) => ({ el, rects: [...el.getClientRects(), ...atomicBoxes(el)].filter((rect) => rect.width > 0 && rect.height > 0).flatMap((rect) => visiblePart(el, rect) ?? []) }));
+    .map(({ el }) => ({ el, rects: [...el.getClientRects(), ...atomicBoxes(el)].filter((rect) => rect.width > 0 && rect.height > 0).flatMap((rect) => kikori.visiblePart(el, rect) ?? []) }));
   /** 文章の中のリンクとだけ間隔が足りないターゲットと、そのリンク */
   const inlineNeighbours = new Map<Element, Element>();
   const crowded = undersized.filter((target) => {
@@ -1636,7 +1515,7 @@ function collectStatic(minTarget: number): StaticReport {
   const shadowControls = (): Element[] =>
     (known ??= kikori
       .queryAll(INTERACTIVE)
-      .filter((el) => el.getRootNode() instanceof ShadowRoot && kikori.isVisible(el) && !clippedAway(el) && !el.matches(":disabled") && !kikori.flatClosest(el, "[inert], [aria-hidden='true'], [aria-disabled='true']") && getComputedStyle(el).pointerEvents !== "none"));
+      .filter((el) => el.getRootNode() instanceof ShadowRoot && kikori.isVisible(el) && !kikori.hiddenByClip(el) && !el.matches(":disabled") && !kikori.flatClosest(el, "[inert], [aria-hidden='true'], [aria-disabled='true']") && getComputedStyle(el).pointerEvents !== "none"));
   const indexes = new Map<string, { byHref: Map<string, Element[]>; byName: Map<string, Element[]> }>();
   const indexFor = (need: number, spacing: boolean): { byHref: Map<string, Element[]>; byName: Map<string, Element[]> } => {
     const id = `${need}:${spacing}`;

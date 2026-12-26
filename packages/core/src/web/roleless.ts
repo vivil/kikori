@@ -216,29 +216,8 @@ function rolelessIn({ selectors, clicks, roots }: { selectors: string[]; clicks:
   const kikori = window.__kikori;
   const NATIVE = "a[href], button, input, select, textarea, summary, details, label, option, audio[controls], video[controls], [contenteditable]:not([contenteditable='false'])";
   const NO_ROLE = new Set(["", "generic", "presentation", "none"]);
-  /**
-   * 処理を集めたときのセレクタを、要素に戻す。shadow root の中の要素のセレクタは " >> " で木をつなぐので、ホストの shadow root をたどって解決する。
-   * light DOM の同じ形の要素に当てないためである。閉じた shadow root の中の要素や、セレクタとして使えない文字列 (document、window など) は null になる。
-   */
-  const find = (selector: string): Element | null => {
-    const parts = selector.split(" >> ");
-    try {
-      if (parts.length === 1) return document.querySelector(selector);
-      let found: Element | null = null;
-      for (let i = 0; i < parts.length; i++) {
-        const scope: Document | ShadowRoot | null = found ? found.shadowRoot : document;
-        if (!scope) return null;
-        // shadow root の中の道筋は根に結び付いていないので、同じ形の別の要素に当たりうる。セレクタが一致する要素だけを選び、なければ解決できないとする。
-        const want = parts.slice(0, i + 1).join(" >> ");
-        const matches: Element[] = Array.from(scope.querySelectorAll(parts[i]!));
-        found = matches.find((m) => kikori.selector(m) === want) ?? null;
-        if (!found) return null;
-      }
-      return found;
-    } catch {
-      return null;
-    }
-  };
+  // 閉じた shadow root の中の要素や、セレクタとして使えない文字列 (document、window など) は null になる。
+  const { find } = kikori;
   const candidates = new Set<Element>(document.querySelectorAll("[onclick], [onkeydown], [onkeyup], [onkeypress]"));
   for (const selector of selectors) {
     const el = find(selector);

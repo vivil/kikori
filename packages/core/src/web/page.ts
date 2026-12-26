@@ -12,6 +12,8 @@ import type {
   WebSocketRoute,
   Frame,
 } from "playwright";
+import { installBoxes } from "./boxes.js";
+import { installDom } from "./dom.js";
 import { installHelpers, type ElementInfo } from "./helpers.js";
 import { installReaders } from "./readers.js";
 import { installSecretRules } from "./secrets.js";
@@ -457,6 +459,8 @@ async function settle(page: Page, timeout: number): Promise<void> {
         continue;
       }
       await page.evaluate(installSecretRules);
+      await page.evaluate(installDom);
+      await page.evaluate(installBoxes);
       await page.evaluate(installHelpers);
       await page.evaluate(installReaders);
       return;

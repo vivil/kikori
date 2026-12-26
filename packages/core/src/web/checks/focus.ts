@@ -2811,8 +2811,7 @@ function inspectFocus(): FocusState {
   let rotated = false;
   // 祖先は平らな木でたどる。slot に差し込まれた要素は slot へ、Shadow DOM の最上位の要素は host へ進む。
   // host が固定 (fixed か sticky) なら、shadow root の中の要素も画面に固定される。
-  const flatParent = (node: Element): Element | null =>
-    node.assignedSlot ?? node.parentElement ?? (node.parentNode instanceof ShadowRoot ? node.parentNode.host : null);
+  const { flatParent } = kikori;
   for (let cur: Element | null = el; cur; cur = flatParent(cur)) {
     const cs = getComputedStyle(cur);
     if (cs.position === "fixed" || cs.position === "sticky") pinned = true;
@@ -2888,7 +2887,6 @@ function inspectFocus(): FocusState {
     const [from, to] = lineBand(top, bottom, style.lineHeight);
     return (y >= top && y < from) || (y > to && y <= bottom);
   };
-  const alpha = (color: string): number => (color === "transparent" ? 0 : Number(/^rgba\(.*,\s*([\d.]+)\)$/.exec(color)?.[1] ?? /\/\s*([\d.]+)\)$/.exec(color)?.[1] ?? 1));
   /**
    * cur の箱が、点 (x, y) で、フォーカス中の要素より手前に出ているか。elementsFromPoint は、手前から順に要素を返す。
    * above: 手前にある。below: 後ろにある。absent: 点の上に箱も内容もない (子だけが、はみ出して重なっている)。
@@ -2955,7 +2953,7 @@ function inspectFocus(): FocusState {
   const pseudoAt = (cur: Element, pseudo: "::before" | "::after", x: number, y: number): "box" | "text" | "unsure" | null => {
     const cs = getComputedStyle(cur, pseudo);
     if (cs.content === "none" || cs.content === "normal" || cs.display === "none") return null;
-    const plain = alpha(cs.backgroundColor) === 0 && cs.backgroundImage === "none" && cs.boxShadow === "none" && cs.filter === "none" && (cs.backdropFilter || "none") === "none" && ["top", "right", "bottom", "left"].every((side) => parseFloat(cs.getPropertyValue(`border-${side}-width`)) === 0);
+    const plain = kikori.alphaOf(cs.backgroundColor) === 0 && cs.backgroundImage === "none" && cs.boxShadow === "none" && cs.filter === "none" && (cs.backdropFilter || "none") === "none" && ["top", "right", "bottom", "left"].every((side) => parseFloat(cs.getPropertyValue(`border-${side}-width`)) === 0);
     if (plain && cs.display === "inline" && cs.position === "static" && !/url\(|gradient\(|image/.test(cs.content)) return "text";
     const owner = getComputedStyle(cur);
     // cur を基準に置いた箱は、使われた値から矩形を求められる。移動だけの transform は足し、ほかの変形があれば、位置は分からないとする。
@@ -3010,7 +3008,7 @@ function inspectFocus(): FocusState {
         // 箱の外まで描くのは、影とフィルターだけ。届いているかは分からない。
         if (effects) paintsBox();
       } else {
-        const background = alpha(cs.backgroundColor) > 0 || cs.backgroundImage !== "none" || cs.boxShadow !== "none";
+        const background = kikori.alphaOf(cs.backgroundColor) > 0 || cs.backgroundImage !== "none" || cs.boxShadow !== "none";
         const rect = cur.getBoundingClientRect();
         const sides = [
           ["top", y - rect.top],
@@ -3018,7 +3016,7 @@ function inspectFocus(): FocusState {
           ["left", x - rect.left],
           ["right", rect.right - x],
         ] as const;
-        const border = sides.some(([side, distance]) => cs.getPropertyValue(`border-${side}-style`) !== "none" && parseFloat(cs.getPropertyValue(`border-${side}-width`)) > distance && alpha(cs.getPropertyValue(`border-${side}-color`)) > 0);
+        const border = sides.some(([side, distance]) => cs.getPropertyValue(`border-${side}-style`) !== "none" && parseFloat(cs.getPropertyValue(`border-${side}-width`)) > distance && kikori.alphaOf(cs.getPropertyValue(`border-${side}-color`)) > 0);
         if (cur instanceof SVGElement || cur.matches("img, picture, video, canvas, iframe, object, embed, input, select, textarea, button, meter, progress")) paintsBox();
         else if (cs.filter !== "none" || (cs.backdropFilter || "none") !== "none") paintsBox();
         else if ((background || border) && !backgroundBehind(cur, anchor)) paintsBox();
@@ -3072,7 +3070,7 @@ function inspectFocus(): FocusState {
     // 中の小さいアイコンに当たっても、それを包む箱が欄の内容まで塗っていれば、余白に収まっているとは言えない。
     const draws = (cur: Element): boolean => {
       const cs = getComputedStyle(cur);
-      return alpha(cs.backgroundColor) > 0 || cs.backgroundImage !== "none" || cs.boxShadow !== "none" || cs.filter !== "none" || (cs.backdropFilter || "none") !== "none" || ["top", "right", "bottom", "left"].some((side) => parseFloat(cs.getPropertyValue(`border-${side}-width`)) > 0);
+      return kikori.alphaOf(cs.backgroundColor) > 0 || cs.backgroundImage !== "none" || cs.boxShadow !== "none" || cs.filter !== "none" || (cs.backdropFilter || "none") !== "none" || ["top", "right", "bottom", "left"].some((side) => parseFloat(cs.getPropertyValue(`border-${side}-width`)) > 0);
     };
     return chain.every((cur, i) => (i > 0 && !draws(cur)) || fits(cur)) ? "padding" : null;
   };
