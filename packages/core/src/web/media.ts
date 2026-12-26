@@ -471,7 +471,7 @@ export async function seekMedia(page: Page, selector: string, fraction: number):
           setTimeout(resolve, 1000);
         });
       }
-      await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+      await window.__kikoriSettle.painted();
       return true;
     },
     { selector, fraction },
@@ -530,7 +530,7 @@ async function collectMedia({ limit, only, maxEmbeds }: { limit: number; only: s
   /** メディアの近くにある、書き起こしや代替らしいリンクと文章を探す。 */
   const alternativesNear = (el: Element): { alternatives: MediaAlternative[]; textAfter: string; textBefore: string; textHiddenFromAssistiveTech?: string } => {
     const container = window.__kikori.flatClosest(el, "figure, article, section, li, td, main") ?? window.__kikori.flatParent(el) ?? document.body;
-    const { flatChildren, flatClosest, flatContains, flatParent, flatQuery, referencedBy, shownWords, wordsOf } = window.__kikori;
+    const { hrefOf, flatChildren, flatClosest, flatContains, flatParent, flatQuery, referencedBy, shownWords, wordsOf } = window.__kikori;
     const found: MediaAlternative[] = [];
     const seen = new Set<Element>();
     const add = (node: Element, text: string, href: string | null): void => {
@@ -541,7 +541,7 @@ async function collectMedia({ limit, only, maxEmbeds }: { limit: number; only: s
     // aria-describedby と aria-details で結びつけた内容は、位置にかかわらず代替の候補にする。
     for (const attribute of ["aria-describedby", "aria-details"]) {
       for (const target of referencedBy(el, attribute)) {
-        add(target, wordsOf(target), target instanceof HTMLAnchorElement ? target.href : target instanceof SVGAElement ? URL.parse(target.href.baseVal, document.baseURI)?.href ?? null : null);
+        add(target, wordsOf(target), hrefOf(target));
       }
     }
     for (const link of flatQuery<HTMLAnchorElement>(container, "a[href]")) {

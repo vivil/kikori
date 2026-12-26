@@ -207,7 +207,7 @@ function watchMotion({ properties, minDurationMs, phase }: { properties: string[
   /** 操作していない間にアニメーションが始まった要素 */
   const spontaneous = new WeakSet<Element>();
   const pinned = (el: Element): boolean => {
-    for (let node: Element | null = el; node; node = node.parentElement) {
+    for (let node: Element | null = el; node; node = window.__kikori.flatParent(node)) {
       const position = getComputedStyle(node).position;
       if (position === "fixed" || position === "sticky") return true;
     }
@@ -287,12 +287,11 @@ function pickHoverTargets({ max, properties }: { max: number; properties: string
       return (durations[index % durations.length] ?? 0) > 0 && (property === "all" || hyphenated.includes(property));
     });
   };
-  const shown = (el: Element): boolean => {
-    const box = el.getBoundingClientRect();
-    return box.width > 0 && box.height > 0 && getComputedStyle(el).visibility === "visible";
-  };
-  const interactive = new Set(document.querySelectorAll("a[href], button, [role='button'], [role='menuitem'], [role='tab'], summary, [tabindex]:not([tabindex='-1'])"));
-  const all = [...(document.body ?? document.documentElement).querySelectorAll("*")].filter(shown);
+  // 見えないものと、操作できないものには、ポインタを載せない。
+  const kikori = window.__kikori;
+  const shown = (el: Element): boolean => kikori.isVisible(el) && !kikori.hiddenByClip(el) && !kikori.isInert(el);
+  const interactive = new Set(kikori.queryAll("a[href], button, [role='button'], [role='menuitem'], [role='tab'], summary, [tabindex]:not([tabindex='-1'])"));
+  const all = kikori.queryAll("*", document.body ?? document.documentElement).filter(shown);
   const declared = all.filter(declares);
   watch.targets = [...new Set([...declared.filter((el) => interactive.has(el)), ...declared, ...all.filter((el) => interactive.has(el))])].slice(0, max);
   return watch.targets.length;

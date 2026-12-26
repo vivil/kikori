@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>A lamp that blinks between two colors, away from the buttons</title>
+<style>
+body { margin: 40px; font: 16px sans-serif; }
+button { outline: none; }
+#offset:focus { outline: 2px solid #000; outline-offset: 10px; }
+#lamp { position: absolute; left: 500px; top: 300px; width: 60px; height: 60px; background: #00f; }
+</style>
+</head>
+<body>
+<p><button id="offset">Offset outline</button></p>
+<p><button id="nothing">No indicator</button></p>
+<div id="lamp"></div>
+<script>let on = false; setInterval(() => { on = !on; document.getElementById("lamp").style.background = on ? "#f00" : "#00f"; }, 40);</script>
+</body>
+</html>

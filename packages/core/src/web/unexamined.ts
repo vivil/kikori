@@ -16,3 +16,8 @@ export function unexamined(feature: Experimental, ids: string[], ja: string, en:
       : tr(`${ja}実験的な検査 ${feature} を有効にすると調べます (${option})。`, `${en} The experimental check ${feature} looks at this (${option}).`);
   return ids.map((id) => ({ id, feature, what }));
 }
+
+/** 確かめた達成基準のうち、条件の一部だけを見ていないことを補足する。調べた所の結果は残すので、checked からは外さない (外すときは Scope.missed)。 */
+export function partly(check: string, ids: string[], what: string): Unexamined[] {
+  return ids.map((id) => ({ id, feature: check, what }));
+}

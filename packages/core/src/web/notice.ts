@@ -40,8 +40,7 @@ export function collectNotices({ marks, closedShadow }: { marks: string[]; close
   const HEADING = "h1, h2, h3, h4, h5, h6, [role='heading']";
   const IMAGE = "img, area, svg, [role='img']";
   const LANDMARK = "main, header, footer, nav, aside, article, section, form, [role='main' i], [role='banner' i], [role='contentinfo' i], [role='navigation' i], [role='complementary' i], [role='region' i], [role='search' i]";
-  /** 画面の並びでの親。slot に入った要素は slot、shadow root の直下の要素はホスト。 */
-  const parentOf = (el: Element): Element | null => el.assignedSlot ?? kikori.textOwner(el);
+  const parentOf = kikori.flatParent;
   const chains = new Map<Element, Set<Element>>();
   /** 要素自身から外側へ順に並べた、先祖の集まり */
   const chain = (el: Element): Set<Element> => {

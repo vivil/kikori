@@ -179,30 +179,8 @@ function pointerOnlyIn({ pointer, reaches, delegated }: { pointer: string[]; rea
   const REACH_ATTRS = ["onclick", "onkeydown", "onkeyup", "onkeypress"];
   // 押すと、ブラウザが自分で何かをする要素。処理がなくても、キーボードで動く。
   const HAS_DEFAULT_ACTION = "a[href], area[href], input, select, textarea, summary, label, option, audio[controls], video[controls], [contenteditable]:not([contenteditable='false'])";
-  /**
-   * 処理を集めたときのセレクタを、要素に戻す。shadow root の中の要素のセレクタは " >> " で木をつなぐので、ホストの shadow root をたどって解決する。
-   * 閉じた shadow root の中の要素は、たどれないので null になる。
-   */
-  const find = (selector: string): Element | null => {
-    const parts = selector.split(" >> ");
-    try {
-      if (parts.length === 1) return document.querySelector(selector);
-      let found: Element | null = null;
-      for (let i = 0; i < parts.length; i++) {
-        const scope: Document | ShadowRoot | null = found ? found.shadowRoot : document;
-        if (!scope) return null;
-        // shadow root の中の道筋は根に結び付いていないので、同じ形の別の要素に当たりうる。セレクタが一致する要素だけを選び、なければ解決できないとする。
-        const want = parts.slice(0, i + 1).join(" >> ");
-        const matches: Element[] = Array.from(scope.querySelectorAll(parts[i]!));
-        found = matches.find((m) => kikori.selector(m) === want) ?? null;
-        if (!found) return null;
-      }
-      return found;
-    } catch {
-      // セレクターとして読めないものは飛ばす。
-      return null;
-    }
-  };
+  // 閉じた shadow root の中の要素や、セレクタとして使えない文字列 (document、window など) は null になる。
+  const { find } = kikori;
   /** 解決できなかった、shadow root の中の要素のセレクタ */
   const unresolved: string[] = [];
   const resolve = (selectors: string[]): Set<Element> => {
@@ -255,7 +233,7 @@ function pointerOnlyIn({ pointer, reaches, delegated }: { pointer: string[]; rea
   const out: { info: ElementInfo; events: string[]; elsewhere: string | null; control: boolean }[] = [];
   for (const el of withPointer) {
     if (!(el instanceof HTMLElement) || el === document.body || el === document.documentElement) continue;
-    if (el.tabIndex < 0 || el.matches(":disabled") || !kikori.isVisible(el)) continue;
+    if (el.tabIndex < 0 || el.matches(":disabled") || kikori.isInert(el) || !kikori.isVisible(el)) continue;
     if (withReach.has(el) || el.matches(HAS_DEFAULT_ACTION) || invokes(el)) continue;
     // フォームを送信する、または入力を戻すボタンは、押すとブラウザが動かす。
     if (el instanceof HTMLButtonElement && el.form !== null && el.type !== "button") continue;
@@ -265,8 +243,7 @@ function pointerOnlyIn({ pointer, reaches, delegated }: { pointer: string[]; rea
     let elsewhere: string | null = null;
     // キーとクリックのイベントは、shadow の境界を越えて伝わる。slot に入れた要素からは slot とその祖先へ、
     // shadow root の中の要素からはホストへと、イベントが通る道 (平らな木) をたどる。
-    const up = (node: Element): Element | null => node.assignedSlot ?? node.parentElement ?? (node.getRootNode() instanceof ShadowRoot ? (node.getRootNode() as ShadowRoot).host : null);
-    for (let cur = up(el); cur; cur = up(cur)) {
+    for (let cur = kikori.flatParent(el); cur; cur = kikori.flatParent(cur)) {
       if (withReach.has(cur)) {
         elsewhere = kikori.selector(cur);
         break;

@@ -1,3 +1,4 @@
+import { Scope } from "../scope.js";
 import { criterion } from "../../criteria.js";
 import { tr } from "../../i18n.js";
 import { failure } from "../../findings.js";
@@ -94,7 +95,13 @@ export async function checkLinkPurpose(options: LinkPurposeOptions): Promise<Che
     const reviewOnly = judged.filter((each) => !failing.includes(each));
     const reported = new Set([...failing.slice(0, MAX_REPORTED), ...reviewOnly.slice(0, MAX_REPORTED)]);
     for (const each of judged) if (reported.has(each)) findings.push(...each.findings);
+    const scope = new Scope("link_purpose");
+    scope.checked("2.4.4", "2.4.9");
     if (report.truncated) {
+      scope.missed(
+        ["2.4.4", "2.4.9"],
+        tr(`リンクが多いため、link_purpose は先頭の ${MAX_LINKS} 件だけを調べました。残りのリンクは見ていません。`, `There were too many links, so link_purpose looked at the first ${MAX_LINKS} only. The other links were not looked at.`),
+      );
       notes.push(
         tr(
           `リンクが多いため、先頭の ${MAX_LINKS} 件だけを調べました。残りのリンクは見ていないので、2.4.4 と 2.4.9 は確かめたことにしていません。`,
@@ -122,8 +129,7 @@ export async function checkLinkPurpose(options: LinkPurposeOptions): Promise<Che
       summary: summarize(findings),
       findings,
       // 決まった文言以外のリンクは、ここでは決めない。該当しないとはしない。
-      // 上限で打ち切ったときは、見ていないリンクが残るので、確かめたことにしない。
-      checked: report.truncated ? [] : ["2.4.4", "2.4.9"],
+      ...scope.result(),
       data: { applicable: report.applicable, examined: report.examined, generic: report.links.length },
       ...(notes.length > 0 ? { notes } : {}),
     };
@@ -241,7 +247,7 @@ function collectLinkFacts({ pattern, flags, maxLinks, mechanisms }: { pattern: s
     const area = el.localName === "area";
     const modal = document.querySelector(":modal");
     if (modal && !containsAcross(modal, el)) return false;
-    if (closestAcross(el, "[inert], [aria-hidden='true']")) return false;
+    if (kikori.isUnexposed(el)) return false;
     for (let node: Element | null = el; node && node !== document.documentElement; node = parentOf(node)) {
       const style = getComputedStyle(node);
       // area 自身は箱を持たず、ブラウザが display を none にすることがある。祖先が隠していれば外す。
@@ -602,33 +608,13 @@ function collectLinkFacts({ pattern, flags, maxLinks, mechanisms }: { pattern: s
   const underHeading = new Map<Element, { text: string; unread: boolean; facts: LinkFact[] }>();
   /** 見出しの下のリンクの行き先。href のないリンク (role="link" など) は、要素ごとに別の行き先とみなす */
   const destinationOf = new Map<LinkFact, string>();
-  /** リンクの行き先の URL。SVG の a の href は SVGAnimatedString なので、baseVal を文書の基準 URL で解決する。解決できなければ空にする。 */
-  const hrefOf = (link: Element): string => {
-    if (link instanceof HTMLAnchorElement || link instanceof HTMLAreaElement) return link.href;
-    if (link instanceof SVGAElement) {
-      try {
-        return new URL(link.href.baseVal, document.baseURI).href;
-      } catch {
-        return "";
-      }
-    }
-    return "";
-  };
-  const withoutHash = (href: string): string => {
-    try {
-      const url = new URL(href);
-      url.hash = "";
-      return url.href;
-    } catch {
-      return href;
-    }
-  };
+  const { documentUrl } = window.__kikoriUrls;
   /**
    * 行き先を比べる形。同じ文書の中のリンクは、フラグメントが指す場所が行き先なので、フラグメントを残す。
    * 別の文書へのリンクは、フラグメントを落とす。/report と /report#summary は、同じ文書を指す。
    */
-  const thisDocument = withoutHash(document.URL);
-  const destination = (href: string): string => (withoutHash(href) === thisDocument ? href : withoutHash(href));
+  const thisDocument = documentUrl(document.URL);
+  const destination = (href: string): string => (documentUrl(href) === thisDocument ? href : documentUrl(href));
   const truncated = candidates.length > maxLinks;
   const links: LinkFact[] = [];
   let applicable = truncated;
@@ -694,7 +680,7 @@ function collectLinkFacts({ pattern, flags, maxLinks, mechanisms }: { pattern: s
         const under = underHeading.get(heading);
         if (under) under.facts.push(fact);
         else underHeading.set(heading, { text: text.text, unread: !addsContext(text.text, named.name), facts: [fact] });
-        const href = hrefOf(link);
+        const href = (window.__kikori.hrefOf(link) ?? "");
         destinationOf.set(fact, href ? destination(href) : `element:${fact.selector}`);
       }
     }

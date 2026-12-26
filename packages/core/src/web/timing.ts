@@ -1,3 +1,4 @@
+import { sameDocument } from "./pageUrls.js";
 import type { Page } from "playwright";
 import { criterion } from "../criteria.js";
 import { tr } from "../i18n.js";
@@ -101,7 +102,7 @@ export async function probeTimeLimits(options: Omit<PageOptions, "viewport" | "b
       await holdNavigations(page, {
         blockWrites: true,
         onAttempt: (attempt) => {
-          const declared = refreshes.find((each) => sameUrl(each.url, attempt.url));
+          const declared = refreshes.find((each) => sameDocument(each.url, attempt.url));
           add({ kind: "navigation", detail: attempt.url }, declared && declared.seconds <= reaching ? declared.seconds : reaching);
         },
       });
@@ -124,19 +125,6 @@ export async function probeTimeLimits(options: Omit<PageOptions, "viewport" | "b
       return { events, advancedSeconds: now, ...(dropped > 0 ? { dropped } : {}), ...(scanCut ? { scanCut } : {}) };
     },
   );
-}
-
-/** フラグメントを除いて、2 つの URL が同じかを比べる。 */
-function sameUrl(a: string, b: string): boolean {
-  try {
-    const left = new URL(a);
-    const right = new URL(b);
-    left.hash = "";
-    right.hash = "";
-    return left.href === right.href;
-  } catch {
-    return a === b;
-  }
 }
 
 /** ブラウザ側で実行する。meta refresh の秒数と行き先を読む。行き先がなければ、いまの文書を読み込み直す (HTML の shared declarative refresh steps)。 */
@@ -270,16 +258,7 @@ function watchNotices(limit: number): void {
     state.seen.push({ el, text: gist });
     state.found.push({ detail: text.slice(0, 200), selector: kikori.selector(el) });
   };
-  // 囲んでいるダイアログや role="alert" を、shadow root のホストを越えて探す。
-  const closestNotice = (el: Element): Element | null => {
-    for (let cur: Element | null = el; cur; ) {
-      const hit = cur.closest(NOTICE);
-      if (hit) return hit;
-      const root = cur.getRootNode();
-      cur = root instanceof ShadowRoot ? root.host : null;
-    }
-    return null;
-  };
+  const closestNotice = (el: Element): Element | null => kikori.flatClosest(el, NOTICE);
   // 変わった要素と、それを囲む知らせの要素を読み、変わった要素の下 (開いた shadow root の中を含む) を探し直す。
   // 大きな祖先の class が切り替わって、中の知らせが見えるようになる作りがある。
   // 既存の role="alert" に子要素として入った文は、囲む要素の文の変化として、文面を問わず記録する。

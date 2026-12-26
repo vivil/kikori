@@ -1,3 +1,5 @@
+import { Scope } from "../scope.js";
+import { LAYOUT_LIMIT_MS, layoutSettled } from "../settle.js";
 import type { Page } from "playwright";
 import { tr } from "../../i18n.js";
 import { snap } from "../record.js";
@@ -80,7 +82,7 @@ export async function checkReflow(options: ReflowOptions): Promise<CheckResult> 
 
     // 1.4.4: 200% に拡大した状態 (幅 640px) で、文字が切れていないか。もとから切れているものも含めて拾う。
     await page.setViewportSize({ width: BASELINE.width / 2, height: BASELINE.height / 2 });
-    const settledZoomed = await settleLayout(page);
+    const settledZoomed = await layoutSettled(page);
     await snap(page, "zoom-200", { description: "The page at 200% zoom (640px wide)", criteria: ["1.4.4"], fullPage: true });
     const zoomed = await page.evaluate(() => window.__kikori.measureText());
     const sizesZoomed = await page.evaluate(fontSizes);
@@ -93,7 +95,7 @@ export async function checkReflow(options: ReflowOptions): Promise<CheckResult> 
     const lostZoomed = await lostByWidth(page, vanishedZoomed, { width: BASELINE.width / 2, height: BASELINE.height / 2 });
 
     await page.setViewportSize(viewport);
-    const settled = await settleLayout(page);
+    const settled = await layoutSettled(page);
 
     await snap(page, `width-${viewport.width}`, { description: `The page at ${viewport.width}px wide`, criteria: ["1.4.10"], fullPage: true });
     const after = await page.evaluate(() => window.__kikori.measureText());
@@ -192,8 +194,8 @@ export async function checkReflow(options: ReflowOptions): Promise<CheckResult> 
           severity: "review",
           selector: el.selector,
           message: tr(
-            `${at}${side.ja}に ${el.overflowPx}px はみ出し、ページに${way.ja}スクロールが発生しています。ただし、幅を変えたあと ${SETTLE_LIMIT / 1000} 秒待っても、ページの大きさが変わり続けていました。配置が落ち着いたあとも、はみ出すか確認してください。`,
-            `Overflows the ${side.en} edge by ${el.overflowPx}px ${at} and makes the page scroll ${way.en}. The size of the page was still changing ${SETTLE_LIMIT / 1000} seconds after the resize, though. Check whether it still overflows once the layout settles.`,
+            `${at}${side.ja}に ${el.overflowPx}px はみ出し、ページに${way.ja}スクロールが発生しています。ただし、幅を変えたあと ${LAYOUT_LIMIT_MS / 1000} 秒待っても、ページの大きさが変わり続けていました。配置が落ち着いたあとも、はみ出すか確認してください。`,
+            `Overflows the ${side.en} edge by ${el.overflowPx}px ${at} and makes the page scroll ${way.en}. The size of the page was still changing ${LAYOUT_LIMIT_MS / 1000} seconds after the resize, though. Check whether it still overflows once the layout settles.`,
           ),
           details: { ...details, doubt: "unsettled" },
         } satisfies Finding;
@@ -427,8 +429,8 @@ export async function checkReflow(options: ReflowOptions): Promise<CheckResult> 
       const widths = [...(settledZoomed ? [] : [BASELINE.width / 2]), ...(settled ? [] : [viewport.width])].join(tr("px と ", "px and "));
       notes.push(
         tr(
-          `幅 ${widths}px では、幅を変えたあと ${SETTLE_LIMIT / 1000} 秒待っても、ページの大きさが変わり続けていました。その幅の測定は、動いている途中の配置を測ったかもしれません。`,
-          `At ${widths}px wide, the size of the page was still changing ${SETTLE_LIMIT / 1000} seconds after the resize. The measurements at that width may have caught the layout while it moved.`,
+          `幅 ${widths}px では、幅を変えたあと ${LAYOUT_LIMIT_MS / 1000} 秒待っても、ページの大きさが変わり続けていました。その幅の測定は、動いている途中の配置を測ったかもしれません。`,
+          `At ${widths}px wide, the size of the page was still changing ${LAYOUT_LIMIT_MS / 1000} seconds after the resize. The measurements at that width may have caught the layout while it moved.`,
         ),
       );
     }
@@ -436,26 +438,25 @@ export async function checkReflow(options: ReflowOptions): Promise<CheckResult> 
       notes.push(tr(`文字が切れた要素は ${newlyClipped.length} 件あり、先頭の ${MAX_REPORTED} 件だけを報告しています。`, `${newlyClipped.length} elements have clipped text; only the first ${MAX_REPORTED} are reported.`));
     }
 
+    const scope = new Scope("reflow");
+    scope.checked("1.4.4", "1.4.10");
+    // 打ち切ったことを、達成基準の補足に残す。ほかの検査 (axe の meta-viewport など) が同じ達成基準を見ていても、補足のない「問題なし」にしない。
+    if (textTruncated) {
+      scope.missed(
+        ["1.4.4", "1.4.10"],
+        tr(
+        `文字を持つ要素が多いため、reflow は先頭の ${TEXT_LIMIT} 件だけを調べました。残りの要素の文字が切れたり見えなくなったりしないかは、確かめていません。`,
+        `There were too many elements with text, so reflow looked at the first ${TEXT_LIMIT} only. Whether the text of the rest is clipped or disappears was not checked.`,
+      ),
+      );
+    }
     return {
       check: "reflow",
       url: options.url,
       viewport,
       summary: summarize(findings),
       findings,
-      checked: textTruncated ? [] : ["1.4.4", "1.4.10"],
-      // 打ち切ったことを、達成基準の補足に残す。ほかの検査 (axe の meta-viewport など) が同じ達成基準を見ていても、補足のない「問題なし」にしない。
-      ...(textTruncated
-        ? {
-            unexamined: ["1.4.4", "1.4.10"].map((id) => ({
-              id,
-              feature: "reflow",
-              what: tr(
-                `文字を持つ要素が多いため、reflow は先頭の ${TEXT_LIMIT} 件だけを調べました。残りの要素の文字が切れたり見えなくなったりしないかは、確かめていません。`,
-                `There were too many elements with text, so reflow looked at the first ${TEXT_LIMIT} only. Whether the text of the rest is clipped or disappears was not checked.`,
-              ),
-            })),
-          }
-        : {}),
+      ...scope.result(),
       data: {
         viewportWidth: report.viewportWidth,
         documentScrollWidth: report.documentScrollWidth,
@@ -465,55 +466,6 @@ export async function checkReflow(options: ReflowOptions): Promise<CheckResult> 
       ...(notes.length > 0 ? { notes } : {}),
     };
   });
-}
-
-/** 幅を変えたあと、配置が落ち着くのを待つ上限 (ms) */
-const SETTLE_LIMIT = 3000;
-/** ページの大きさが、この長さ (ms) 変わらなければ、落ち着いたとみなす。リサイズの処理を 500ms ほど遅らせるページも待てる長さにする。 */
-const SETTLE_QUIET = 600;
-
-/**
- * 幅を変えたあと、配置が落ち着くのを待つ。落ち着けば true、上限まで待っても変わり続けていれば false。
- * 幅の遷移 (transition) や、リサイズの処理を遅らせて (debounce) 配置し直すスクリプトは、すぐには終わらない。
- * 途中の配置を測ると、落ち着いたあとはスクロールしないページを、不適合にしてしまう。
- * - 終わりのあるアニメーションと遷移が終わるのを待つ。
- * - 文書の大きさ (scrollWidth、scrollHeight) が、SETTLE_QUIET の間変わらなくなるまで待つ。
- */
-async function settleLayout(page: Page): Promise<boolean> {
-  const started = Date.now();
-  await page.waitForTimeout(200);
-  await page
-    .evaluate(async (limit) => {
-      const running = document.getAnimations().filter((animation) => {
-        try {
-          const end = animation.effect?.getComputedTiming().endTime;
-          return animation.playState === "running" && typeof end === "number" && Number.isFinite(end);
-        } catch {
-          return false;
-        }
-      });
-      await Promise.race([Promise.all(running.map((animation) => animation.finished.catch(() => undefined))), new Promise((resolve) => setTimeout(resolve, limit))]);
-    }, SETTLE_LIMIT - 200)
-    .catch(() => undefined);
-  // 長いアニメーションを待ちきったあとも、大きさが変わらないかを確かめる時間は残す。
-  const deadline = Math.max(started + SETTLE_LIMIT, Date.now() + SETTLE_QUIET + 200);
-  let last = "";
-  let since = Date.now();
-  while (Date.now() < deadline) {
-    const size = await page
-      .evaluate(() => {
-        const html = document.documentElement;
-        const body = document.body;
-        return [html.scrollWidth, html.scrollHeight, body?.scrollWidth ?? 0, body?.scrollHeight ?? 0].join(",");
-      })
-      .catch(() => "");
-    if (size !== last) {
-      last = size;
-      since = Date.now();
-    } else if (Date.now() - since >= SETTLE_QUIET) return true;
-    await page.waitForTimeout(100);
-  }
-  return false;
 }
 
 /** ブラウザ側で実行する。collectText で集めた要素の文字の大きさ (px) を、同じ並びで返す。 */
@@ -559,7 +511,7 @@ async function lostByWidth(page: Page, vanished: number[], narrow: { width: numb
   if (lost.texts.length === 0) return lost;
   const measure = async (size: { width: number; height: number }): Promise<boolean[]> => {
     await page.setViewportSize(size);
-    await settleLayout(page);
+    await layoutSettled(page);
     return (await page.evaluate(() => window.__kikori.measureText())).map((each) => each.visible);
   };
   const wide = await measure(BASELINE);
@@ -656,10 +608,8 @@ function collectOverflow(): OverflowReport {
   const documentClipped = hides(overflowOf(html)) || hides(overflowOf(body));
   const shells: Element[] = [];
   if (!bodyIsPage && documentClipped) {
-    const look: ParentNode[] = [body];
-    for (let i = 0; i < look.length; i++) {
-      for (const el of look[i]!.querySelectorAll("*")) {
-        if (el.shadowRoot) look.push(el.shadowRoot);
+    for (const scope of [body, ...kikori.openRoots(body)]) {
+      for (const el of scope.querySelectorAll("*")) {
         if (el.closest("dialog, [role='dialog'], [role='alertdialog']")) continue;
         const value = overflowOf(el);
         if (value !== "auto" && value !== "scroll") continue;
@@ -678,37 +628,19 @@ function collectOverflow(): OverflowReport {
   const clippedBy = pageScroller ? null : hides(overflowOf(html)) ? "html" : hides(overflowOf(body)) ? "body" : null;
 
   /**
-   * contain: paint (strict と content も paint を含む) の箱か。この箱は、中身を overflow: clip と同じく両方の向きで切り取り、
-   * 中身ははみ出してもページを広げない (CSS Containment の paint containment)。
-   * 箱を作らない要素、inline の要素、セル以外の表の内部の要素、ルビの要素には効かない。
-   * https://www.w3.org/TR/css-contain-2/#paint-containment
-   */
-  const paintContained = (el: Element): boolean => {
-    const style = getComputedStyle(el);
-    // content-visibility の auto と hidden も、paint containment をかける。計算値の contain には現れない。
-    if (!/\b(paint|strict|content)\b/.test(style.contain) && !/^(auto|hidden)$/.test(style.contentVisibility ?? "")) return false;
-    return !/^(inline|contents|none|ruby|ruby-base|ruby-text|ruby-base-container|ruby-text-container)$|^table-(row|row-group|header-group|footer-group|column|column-group)$/.test(style.display);
-  };
-  /**
    * 祖先のどこかで、調べる向きが切られているか、スクロールできるなら、ページ全体には影響しない ("overflow" を返す)。
    * overflow の祖先がなく、contain: paint の祖先だけが切り取るときは "paint" を返す。ページは広げないが、切り取られた部分は見えないので、要確認にする。
-   * overflow: hidden か clip で切り取られた文字は、文字の切れの検査 (helpers.ts の isClipped) が拾う。contain: paint で切り取られた文字は、そこで拾わないので、ここで拾う。
+   * overflow: hidden か clip で切り取られた文字は、文字の切れの検査 (boxes.ts の isClipped) が拾う。contain: paint で切り取られた文字は、そこで拾わないので、ここで拾う。
    */
-  /** 親をたどる。shadow root の直下の要素は、その host へ進む。 */
-  const up = (el: Element): Element | null => {
-    if (el.parentElement) return el.parentElement;
-    const parent = el.parentNode;
-    return parent instanceof ShadowRoot ? parent.host : null;
-  };
   const containedByAncestor = (el: Element): "overflow" | "paint" | null => {
     let paint = false;
-    for (let cur = up(el); cur && cur !== body && cur !== html; cur = up(cur)) {
+    for (let cur = kikori.flatParent(el); cur && cur !== body && cur !== html; cur = kikori.flatParent(cur)) {
       // ページのスクロール元である殻は、中のはみ出しをページから切り離さない。
       if (cur === pageShell) continue;
       // display: contents の要素は箱を持たないので、overflow の指定があっても、はみ出しを切りもスクロールさせもしない (CSS Display)。
       if (getComputedStyle(cur).display === "contents") continue;
       if (overflowOf(cur) !== "visible") return "overflow";
-      if (paintContained(cur)) paint = true;
+      if (kikori.paintContains(getComputedStyle(cur))) paint = true;
     }
     return paint ? "paint" : null;
   };
@@ -748,49 +680,9 @@ function collectOverflow(): OverflowReport {
     }
     return left === Infinity ? null : new DOMRect(left, top, right - left, bottom - top);
   };
-  /**
-   * 要素の文字が、切り取られて見えないか。スクリーンリーダー向けに隠した文字 (a11yproject の visually-hidden など) は、
-   * 1px の箱の外へ続いても見えないので、はみ出した文字として示さない。次のどれかにあたれば、切り取ったとみなす。
-   * - 要素か祖先の clip (絶対配置の要素に効く) が、1px 以下の範囲しか残さない
-   * - 要素か祖先の clip-path: inset() が、1px 以下の範囲しか残さない
-   * - 要素か祖先が overflow: hidden か clip で、その箱が 1px 以下
-   * 1px の箱でも、何も切り取らなければ、文字は見えるので除かない。
-   */
-  const textClippedAway = (el: Element): boolean => {
-    const length = (value: string, base: number): number | null => {
-      const number = parseFloat(value);
-      if (Number.isNaN(number)) return null;
-      return value.trim().endsWith("%") ? (number / 100) * base : number;
-    };
-    const clipping = (value: string): boolean => value === "hidden" || value === "clip";
-    for (let cur: Element | null = el; cur && cur !== html; cur = up(cur)) {
-      const style = getComputedStyle(cur);
-      // display: contents の要素は箱を持たない。overflow、clip、clip-path は効かないので、切り取りに数えない。
-      if (style.display === "contents") continue;
-      const box = cur.getBoundingClientRect();
-      if (style.display !== "inline" && ((clipping(style.overflowX) && box.width <= 1) || (clipping(style.overflowY) && box.height <= 1))) return true;
-      // clip: rect(上, 右, 下, 左)。右と下は左上からの位置で、auto は箱の端を表す。
-      const rect = /^rect\((.*)\)$/.exec(style.clip);
-      if (rect && (style.position === "absolute" || style.position === "fixed")) {
-        const [top, right, bottom, left] = rect[1]!.split(/\s*,\s*|\s+/).map((part) => (part === "auto" ? null : parseFloat(part)));
-        if ((right ?? box.width) - (left ?? 0) <= 1 || (bottom ?? box.height) - (top ?? 0) <= 1) return true;
-      }
-      // clip-path: inset(上 右 下 左 round ...)。値の数が少ないときは、margin と同じ規則で補う。
-      const inset = /^inset\(([^)]*)\)$/.exec(style.clipPath);
-      if (inset) {
-        const [top = "0", right = top, bottom = top, left = right] = inset[1]!.split(/\s+round\s+/)[0]!.trim().split(/\s+/);
-        const t = length(top, box.height);
-        const r = length(right, box.width);
-        const b = length(bottom, box.height);
-        const l = length(left, box.width);
-        if (t !== null && r !== null && b !== null && l !== null && (box.width - l - r <= 1 || box.height - t - b <= 1)) return true;
-      }
-    }
-    return false;
-  };
   /** 画面に固定した箱の中にあるか。固定した箱は、ページのスクロールの幅を広げない (CSS Overflow の scrollable overflow に入らない)。 */
   const insideFixed = (el: Element): boolean => {
-    for (let cur: Element | null = el; cur && cur !== html; cur = up(cur)) {
+    for (let cur: Element | null = el; cur && cur !== html; cur = kikori.flatParent(cur)) {
       // ページのスクロール元である殻の中身は、殻とともにスクロールする。殻やその外側が position: fixed でも、中のはみ出しをページのスクロールから外さない。
       if (cur === pageShell) break;
       // display: contents の要素は箱を持たないので、position: fixed の指定があっても、固定した箱にならない。
@@ -806,10 +698,8 @@ function collectOverflow(): OverflowReport {
   const paintClipped = new Set<Element>();
   const scrollRegions: ScrollRegion[] = [];
   // 開いた shadow root の中も見る。閉じた shadow root は host の外から中の要素を特定できない。
-  const scopes: ParentNode[] = [body];
-  for (let scopeIndex = 0; scopeIndex < scopes.length; scopeIndex++) {
-    for (const el of scopes[scopeIndex]!.querySelectorAll("*")) {
-    if (el.shadowRoot) scopes.push(el.shadowRoot);
+  for (const scope of [body, ...kikori.openRoots(body)]) {
+    for (const el of scope.querySelectorAll("*")) {
     if (!kikori.isVisible(el)) continue;
     const scrolls = overflowOf(el) === "auto" || overflowOf(el) === "scroll";
     const scrollSize = vertical ? el.scrollHeight : el.scrollWidth;
@@ -823,13 +713,13 @@ function collectOverflow(): OverflowReport {
       });
     }
     const box = el.getBoundingClientRect();
-    const text = overflowOfRect(box) || textClippedAway(el) ? null : ownTextRect(el);
+    const text = overflowOfRect(box) || kikori.cutAway(el) ? null : ownTextRect(el);
     const rect = text && overflowOfRect(text) ? text : box;
     if (!overflowOfRect(rect)) continue;
     const contained = containedByAncestor(el);
     if (contained === "overflow") continue;
     candidates.set(el, rect);
-    if (contained === "paint" || (rect === text && paintContained(el))) paintClipped.add(el);
+    if (contained === "paint" || (rect === text && kikori.paintContains(getComputedStyle(el)))) paintClipped.add(el);
     }
   }
 

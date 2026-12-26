@@ -1,3 +1,4 @@
+import { sameDocument } from "../pageUrls.js";
 import { tr } from "../../i18n.js";
 import { failOrReview, failure } from "../../findings.js";
 import { SC, type Finding } from "../../types.js";
@@ -9,7 +10,7 @@ const historyMove = (to: string): boolean => /^history\.(back|go)\(/.test(to);
 /** 止めた移動を、文の途中に置く形で述べる。行き先がいまのページなら、読み込み直しと述べる。 */
 export function attemptedMove(to: string, from: string): string {
   if (historyMove(to)) return tr(`${to} で前のページへ戻ろうとしました (行き先は分かりません)`, `tried to go back with ${to} (the destination is not known)`);
-  return to.split("#")[0] === from.split("#")[0]
+  return sameDocument(to, from)
     ? tr("ページを読み込み直そうとしました", "tried to reload the page")
     : tr(`ページが ${to} へ移動しようとしました`, `tried to move the page to ${to}`);
 }
@@ -17,7 +18,7 @@ export function attemptedMove(to: string, from: string): string {
 /** 止めた移動を、ページを主語にして述べる。原因の操作を決められないときに使う。 */
 export function pageAttemptedMove(to: string, from: string): string {
   if (historyMove(to)) return tr(`ページが ${to} で前のページへ戻ろうとしました (行き先は分かりません)`, `the page tried to go back with ${to} (the destination is not known)`);
-  return to.split("#")[0] === from.split("#")[0]
+  return sameDocument(to, from)
     ? tr("ページを読み込み直そうとしました", "the page tried to reload")
     : tr(`ページが ${to} へ移動しようとしました`, `the page tried to move to ${to}`);
 }

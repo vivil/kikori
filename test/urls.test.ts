@@ -27,9 +27,8 @@ import {
   onlySchemeUpgraded,
   parseRobots,
   parseSitemap,
-  patternOf,
-  urlKey,
 } from "../packages/core/src/web/siteScope.js";
+import { patternOf, urlKey } from "../packages/core/src/web/pageUrls.js";
 
 let server: Server;
 let other: Server;

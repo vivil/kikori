@@ -1,3 +1,4 @@
+import { documentUrl } from "./pageUrls.js";
 import type { NameSource, ReadOptions } from "./readers.js";
 import { publishUrls } from "./redact.js";
 import type { CDPSession, Page } from "playwright";
@@ -719,7 +720,7 @@ export async function collectEvidence(options: EvidenceOptions): Promise<Evidenc
     // ログイン状態を読み込んでいるときは、リンク先を取りにいかない。
     let titleComparison: Record<string, unknown> = {};
     if (wanted.includes("2.4.2") && !getWebSettings().storageState) {
-      const here = page.url().split("#")[0]!;
+      const here = documentUrl(page.url());
       const others = await readTitles(sameSiteLinks(raw.links, here), new URL(here).origin);
       if (others.length > 0) {
         const shared = sharedTitles([{ url: here, title: squeeze(raw.title) }, ...others]).find((group) => group.urls.includes(here));
@@ -1255,7 +1256,7 @@ async function readTitles(urls: string[], origin: string): Promise<{ url: string
   for (const url of urls) {
     const found = await withPage({ url, viewport: { width: 1280, height: 720 } }, async (page) => {
       if (new URL(page.url()).origin !== origin) return null;
-      return { url: page.url().split("#")[0]!, title: squeeze(await page.title()) };
+      return { url: documentUrl(page.url()), title: squeeze(await page.title()) };
     }).catch(() => null);
     // withPage が付ける注記 (notes) は、タイトルの比較には要らない。
     if (found) result.push({ url: found.url, title: found.title });
@@ -1443,7 +1444,7 @@ function collectRaw(language: "ja" | "en") {
       };
     });
 
-  const backgroundElements = visible<HTMLElement>("body *", 3000).filter((el) => /url\(/.test(getComputedStyle(el).backgroundImage));
+  const backgroundElements = kikori.queryAll<HTMLElement>("*", document.body ?? document.documentElement).filter((el) => /url\(/.test(getComputedStyle(el).backgroundImage) && kikori.isVisible(el));
   const backgroundImages = backgroundElements.slice(0, LIST_CAP).map((el) => ({ selector: kikori.selector(el), text: clean(kikori.shownWords(el), 40) }));
 
   // 長い文は、頭と末尾を残して縮める。ブロックの切れ目で、文がどこで終わり、次がどこから始まるかを読めるようにする。
@@ -1733,7 +1734,7 @@ function collectRaw(language: "ja" | "en") {
     // href がない、または href が javascript: のリンクは、スクリプトで移動する。行き先は、あとで処理の文字から読む。
     const scripted = rawHref === null || /^\s*javascript:/i.test(rawHref);
     try {
-      if (rawHref && !scripted) url = new URL(rawHref, document.baseURI).href.split("#")[0]!;
+      if (rawHref && !scripted) url = window.__kikoriUrls.documentUrl(new URL(rawHref, document.baseURI).href);
     } catch {
       url = null;
     }
@@ -1802,79 +1803,6 @@ function collectRaw(language: "ja" | "en") {
     }
     return clean(text, 160);
   };
-  /**
-   * 切り抜きで、文字が見えなくなっているか。sr-only や visually-hidden のクラスは、1px の箱と overflow: hidden、
-   * clip: rect(0 0 0 0)、clip-path: inset(50%) で、支援技術には読ませたまま画面から消す (WCAG の技術 C7)。
-   * isVisible は箱の大きさが 0 でないかだけを見るので、こうした文字を見えているものとして扱う。
-   * 要素の箱ではなく、中の文字の範囲の矩形を、祖先の切り抜きと重ねて、残る幅か高さが 1px 以下なら見えないとする。
-   */
-  const clippedAway = (el: Element): boolean => {
-    const range = document.createRange();
-    range.selectNodeContents(el);
-    let left = Infinity;
-    let top = Infinity;
-    let right = -Infinity;
-    let bottom = -Infinity;
-    for (const r of range.getClientRects()) {
-      if (r.width === 0 || r.height === 0) continue;
-      left = Math.min(left, r.left);
-      top = Math.min(top, r.top);
-      right = Math.max(right, r.right);
-      bottom = Math.max(bottom, r.bottom);
-    }
-    // 文字の矩形がないものは、ここでは決めない (箱のない要素は isVisible が見る)。
-    if (left === Infinity) return false;
-    /** 長さを px で読む。% は基準の長さに対する割合。読めないものは 0 とする。 */
-    const length = (value: string, basis: number): number => {
-      const match = /^(-?[\d.]+)(px|%)?$/.exec(value.trim());
-      if (!match) return 0;
-      return match[2] === "%" ? (Number(match[1]) * basis) / 100 : Number(match[1]);
-    };
-    /** overflow で切り抜く祖先を、飛ばして外へ出る要素の間か。absolute は位置の基準になる祖先まで、fixed は最上位まで、祖先の overflow で切られない。 */
-    let escaping: "none" | "absolute" | "fixed" = "none";
-    for (let cur: Element | null = el; cur; cur = kikori.flatParent(cur)) {
-      const style = getComputedStyle(cur);
-      if (style.display === "contents") continue;
-      const box = cur.getBoundingClientRect();
-      if (escaping === "absolute" && style.position !== "static") escaping = "none";
-      // overflow は、その要素を位置の基準にする子孫だけを切る (CSS Overflow 3、CSS 2.2 の 11.1.1)。
-      // 見るのは hidden と clip だけ。auto と scroll の外にある文字は、利用者がスクロールすれば見える。
-      // html と body の overflow は、ビューポートに移って、その箱では切らない。
-      if (escaping === "none" && cur !== document.body && cur !== document.documentElement) {
-        if (/^(hidden|clip)$/.test(style.overflowX)) {
-          left = Math.max(left, box.left);
-          right = Math.min(right, box.right);
-        }
-        if (/^(hidden|clip)$/.test(style.overflowY)) {
-          top = Math.max(top, box.top);
-          bottom = Math.min(bottom, box.bottom);
-        }
-      }
-      // clip は、absolute か fixed の要素だけに効き、その要素と中身を切る (CSS 2.2 の 11.1.2)。auto の辺は切らない。
-      const rect = /^rect\(([^)]*)\)$/.exec(style.clip);
-      if (rect && (style.position === "absolute" || style.position === "fixed")) {
-        const [t, r, b, l] = rect[1]!.split(/[\s,]+/);
-        if (t && t !== "auto") top = Math.max(top, box.top + length(t, box.height));
-        if (r && r !== "auto") right = Math.min(right, box.left + length(r, box.width));
-        if (b && b !== "auto") bottom = Math.min(bottom, box.top + length(b, box.height));
-        if (l && l !== "auto") left = Math.max(left, box.left + length(l, box.width));
-      }
-      // clip-path: inset() は、要素と中身を、外側の箱から内へ切る (CSS Masking 1)。round の角は見ない。
-      const inset = /^inset\(([^)]*)\)/.exec(style.clipPath);
-      if (inset) {
-        const values = inset[1]!.split(/\s+round\s+/)[0]!.trim().split(/\s+/);
-        const [t = "0", r = t, b = t, l = r] = values;
-        top = Math.max(top, box.top + length(t, box.height));
-        right = Math.min(right, box.right - length(r, box.width));
-        bottom = Math.min(bottom, box.bottom - length(b, box.height));
-        left = Math.max(left, box.left + length(l, box.width));
-      }
-      if (right - left <= 1 || bottom - top <= 1) return true;
-      if (style.position === "fixed") escaping = "fixed";
-      else if (style.position === "absolute" && escaping !== "fixed") escaping = "absolute";
-    }
-    return false;
-  };
   const sightCache = new Map<Element, boolean>();
   /**
    * 画面を見ている人に、文字が見えないか。position で画面の外へ飛ばした文章と、切り抜いて消した文章は、描かれる文字には残る。
@@ -1884,7 +1812,7 @@ function collectRaw(language: "ja" | "en") {
     const known = sightCache.get(el);
     if (known !== undefined) return known;
     const rect = el.getBoundingClientRect();
-    const hidden = rect.bottom + scrollY < 0 || rect.right + scrollX < 0 || clippedAway(el);
+    const hidden = rect.bottom + scrollY < 0 || rect.right + scrollX < 0 || kikori.textHiddenByClip(el);
     sightCache.set(el, hidden);
     return hidden;
   };

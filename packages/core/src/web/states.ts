@@ -1,3 +1,5 @@
+import { pageSettled } from "./settle.js";
+import { sameDocument } from "./pageUrls.js";
 import type { Page, Request } from "playwright";
 import { snap } from "./record.js";
 import { criterion, type Level, type WcagVersion } from "../criteria.js";
@@ -209,19 +211,6 @@ async function probeWithin(options: StatesOptions): Promise<StatesReport> {
   };
 }
 
-const sameDocument = (before: string, after: string): boolean => {
-  const strip = (href: string): string => {
-    try {
-      const url = new URL(href);
-      url.hash = "";
-      return url.href;
-    } catch {
-      return href;
-    }
-  };
-  return strip(before) === strip(after);
-};
-
 async function openOne(page: Page, widget: Widget, options: { frozen: boolean; keyboard: boolean; level: Level; wcag: WcagVersion }): Promise<StateReport> {
   const base: StateReport = { ...widget, outcome: "could-not-press", stateChanged: null, revealed: [], requests: [], findings: [] };
   const startUrl = page.url();
@@ -319,10 +308,10 @@ async function openOne(page: Page, widget: Widget, options: { frozen: boolean; k
     .catch(() => false);
   if (!pressed) return base;
 
-  let settled = await settleAfterPress(page);
+  let settled = await pageSettled(page, STABLE_TIMEOUT_MS);
   const read = (): Promise<AfterState | null> => page.evaluate(readAfter, { selector: widget.selector, maxRevealed: MAX_REVEALED }).catch(() => null);
   // 押したときの処理が、タイマーや読み込みで内容を遅らせていれば、現れるまで待つ。
-  if (settled && !navigated && hold.attempts.length === movesBefore && (await awaitLateContent(page, read, () => requests.size > 0))) settled = await settleAfterPress(page);
+  if (settled && !navigated && hold.attempts.length === movesBefore && (await awaitLateContent(page, read, () => requests.size > 0))) settled = await pageSettled(page, STABLE_TIMEOUT_MS);
   // 待っても落ち着かなかったときは、残りのアニメーションを終わりまで進める。それでも動くものが残れば、色の指摘を要確認に下げる。
   const stillMoving = settled ? false : await finishAnimations(page);
   if (!settled) await page.waitForTimeout(120);
@@ -508,30 +497,6 @@ async function pressSwitches(page: Page, roots: string[]): Promise<{ reports: Sw
   return { reports, notPressed };
 }
 
-/**
- * 押したあと、アニメーションが終わり、ページの大きさと要素の数が落ち着くまで待つ。STABLE_TIMEOUT_MS で落ち着かなければ false を返す。
- */
-async function settleAfterPress(page: Page): Promise<boolean> {
-  const deadline = Date.now() + STABLE_TIMEOUT_MS;
-  let last = "";
-  while (Date.now() < deadline) {
-    await page.waitForTimeout(120);
-    const now = await page
-      .evaluate(() => {
-        const running = document.getAnimations().filter((animation) => {
-          const iterations = animation.effect?.getComputedTiming().iterations;
-          return animation.playState === "running" && iterations !== Infinity;
-        }).length;
-        const root = document.documentElement;
-        return `${running}|${root.scrollWidth}x${root.scrollHeight}|${document.querySelectorAll("*").length}`;
-      })
-      .catch(() => "moving");
-    if (now === last && now.startsWith("0|")) return true;
-    last = now;
-  }
-  return false;
-}
-
 /** 押したあと、遅れて現れる内容を待つ時間の上限 (ミリ秒) */
 const LATE_CONTENT_MS = 1000;
 
@@ -560,17 +525,8 @@ async function animatedAround(page: Page, roots: string[]): Promise<boolean> {
     .evaluate((selectors) => {
       const kikori = window.__kikori;
       const els = selectors.map((selector) => kikori.find(selector)).filter((el): el is Element => el !== null);
-      const parentOf = (el: Element): Element | null => {
-        if (el.parentElement) return el.parentElement;
-        const parent = el.parentNode;
-        return parent && parent.nodeType === 11 && "host" in parent ? (parent as ShadowRoot).host : null;
-      };
-      const containsDeep = (outer: Element, el: Element): boolean => {
-        for (let cur: Element | null = el; cur; cur = parentOf(cur)) if (cur === outer) return true;
-        return false;
-      };
-      return document.getAnimations().some((animation) => {
-        if (animation.playState !== "running") return false;
+      const containsDeep = kikori.flatContains;
+      return window.__kikoriSettle.running("any").some((animation) => {
         const target = (animation.effect as KeyframeEffect | null)?.target;
         return target instanceof Element && els.some((root) => containsDeep(root, target) || containsDeep(target, root));
       });
@@ -585,16 +541,14 @@ async function animatedAround(page: Page, roots: string[]): Promise<boolean> {
 async function finishAnimations(page: Page): Promise<boolean> {
   return page
     .evaluate(() => {
-      const finite = (): Animation[] =>
-        document.getAnimations().filter((animation) => animation.playState === "running" && animation.effect?.getComputedTiming().iterations !== Infinity);
-      for (const animation of finite()) {
+      for (const animation of window.__kikoriSettle.running("ending")) {
         try {
           animation.finish();
         } catch {
           // 終わりのないものなどは、進められない。
         }
       }
-      return finite().length > 0;
+      return window.__kikoriSettle.running("ending").length > 0;
     })
     .catch(() => true);
 }
@@ -612,19 +566,7 @@ async function tabThrough(page: Page, dialog: string): Promise<boolean | null> {
       .evaluate((selector) => {
         const kikori = window.__kikori;
         const root = kikori.find(selector);
-        // iframe の中の要素は、別の realm のもの。instanceof は常に false になるので、nodeType で見る。
-        const up = (node: Node): Node | null => {
-          if (node.nodeType === 1) {
-            const el = node as Element;
-            if (el.assignedSlot) return el.assignedSlot;
-            if (el.parentElement) return el.parentElement;
-          }
-          const parent = node.parentNode;
-          if (!parent) return null;
-          if (parent.nodeType === 11 && "host" in parent) return (parent as ShadowRoot).host;
-          if (parent.nodeType === 9) return (parent as Document).defaultView?.frameElement ?? null;
-          return null;
-        };
+        const up = window.__kikori.pageParent;
         const inside = (el: Element): boolean => {
           if (!root) return false;
           for (let cur: Node | null = el; cur; cur = up(cur)) if (cur === root) return true;
@@ -1089,16 +1031,7 @@ function readAfter(input: { selector: string; maxRevealed: number }): AfterState
 
   // markBefore と同じく、id の参照は、要素がある木 (文書か shadow root) の中で解決する。
   const byId = kikori.byId;
-  // shadow root をまたいで親をたどる。shadow root の一番上の要素の parentElement は null になる。
-  const parentOf = (el: Element): Element | null => {
-    if (el.parentElement) return el.parentElement;
-    const parent = el.parentNode;
-    return parent && parent.nodeType === 11 && "host" in parent ? (parent as ShadowRoot).host : null;
-  };
-  const containsDeep = (outer: Element, el: Element): boolean => {
-    for (let cur: Element | null = el; cur; cur = parentOf(cur)) if (cur === outer) return true;
-    return false;
-  };
+  const containsDeep = kikori.flatContains;
 
   let stateChanged: boolean | null = null;
   if (trigger) {
@@ -1124,7 +1057,7 @@ function readAfter(input: { selector: string; maxRevealed: number }): AfterState
     // 押した部品の中 (その shadow root の中を含む) で入れ替わったアイコンなどは、現れた内容として数えない。
     if (trigger && containsDeep(trigger, el)) continue;
     // 新しく現れた要素の中にあるものは、外側の要素に含める。現れたカスタム要素の shadow root の中身も、ホストの側で数える。
-    const parent = parentOf(el);
+    const parent = kikori.flatParent(el);
     if (parent && fresh.has(parent)) continue;
     const rect = el.getBoundingClientRect();
     if (rect.width * rect.height < 64) continue;
@@ -1181,19 +1114,7 @@ function readAfter(input: { selector: string; maxRevealed: number }): AfterState
       }
       break;
     }
-    // iframe の中の要素は、別の realm のもの。instanceof は常に false になるので、nodeType で見る。
-    const up = (node: Node): Node | null => {
-      if (node.nodeType === 1) {
-        const el = node as Element;
-        if (el.assignedSlot) return el.assignedSlot;
-        if (el.parentElement) return el.parentElement;
-      }
-      const parent = node.parentNode;
-      if (!parent) return null;
-      if (parent.nodeType === 11 && "host" in parent) return (parent as ShadowRoot).host;
-      if (parent.nodeType === 9) return (parent as Document).defaultView?.frameElement ?? null;
-      return null;
-    };
+    const up = window.__kikori.pageParent;
     let focusInside = false;
     if (active && active !== document.body) {
       for (let cur: Node | null = active; cur; cur = up(cur)) {
@@ -1238,19 +1159,7 @@ function readClosed(input: { dialog: string; trigger: string }): { closed: boole
     }
     break;
   }
-  // iframe の中の要素は、別の realm のもの。instanceof は常に false になるので、nodeType で見る。
-  const up = (node: Node): Node | null => {
-    if (node.nodeType === 1) {
-      const el = node as Element;
-      if (el.assignedSlot) return el.assignedSlot;
-      if (el.parentElement) return el.parentElement;
-    }
-    const parent = node.parentNode;
-    if (!parent) return null;
-    if (parent.nodeType === 11 && "host" in parent) return (parent as ShadowRoot).host;
-    if (parent.nodeType === 9) return (parent as Document).defaultView?.frameElement ?? null;
-    return null;
-  };
+  const up = window.__kikori.pageParent;
   let focusOnTrigger = false;
   if (trigger && active) {
     for (let cur: Node | null = active; cur; cur = up(cur)) {
