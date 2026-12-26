@@ -1,0 +1,13 @@
+{
+  "picture": "切り株の年輪で表したグラフ。内側から、{{list}}。",
+  "group": "年輪を選ぶ",
+  "replay": "アニメーションをもう一度見る",
+  "items": {
+    "axe": "axe-core 単体",
+    "kikori": "kikori の自動検査",
+    "withJudgment": "モデルの判断を足す",
+    "experimentalWithJudgment": "実験的な検査も足す"
+  },
+  "count": "{{expected}} 件中 {{found}} 件",
+  "note": "W3C の ACT Rules で、正解が不適合の {{expected}} 件のうち、不適合と報告した割合 (濃い色) と、要確認と指摘した割合 (薄い色) です。kikori {{kikori}} で計測しました。モデルの判断は、Claude が 1 回だけ行いました。実験的な検査は、既定では無効です。"
+}

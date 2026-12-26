@@ -1,0 +1,50 @@
+{
+  "title": "kikori を\n追加する",
+  "steps": {
+    "add": "コマンドを実行する",
+    "ask": "検証を頼む",
+    "fix": "修正を頼む"
+  },
+  "prompt": "http://localhost:3000/ を kikori で検証して。",
+  "fix": "指摘には、不適合の場所と理由が書かれています。続けて、次のように頼めます。",
+  "when": "そのほかの設定",
+  "hosts": {
+    "title": "localhost 以外を検証する",
+    "body": "既定では localhost だけを開きます。ほかのホストは、名前で許可します。指定すると既定の一覧は使われなくなるので、localhost も検証するときは並べて書きます。"
+  },
+  "record": {
+    "title": "画面の記録を残す",
+    "body": "ページごとに、スクリーンショットと結果の目録を保存します。保存先は、手元のフォルダだけです。",
+    "items": [
+      "<code>--keep-record-scope all</code> を付けると、すべてのページを残します。既定では、不適合か要確認があるページだけです。",
+      "<code>--keep-record-trace</code> を付けると、ページを操作する検査の Playwright の trace も残します。",
+      "スクリーンショットには、個人の情報も含めて、画面の内容がそのまま写ります。共有する前に確認してください。",
+      "ログイン済みのページの trace には、Cookie など、ログインに使う情報が入ります。人に渡さないでください。"
+    ]
+  },
+  "android": {
+    "title": "Android の実機で検証する (実験的)",
+    "body": "adb でつないだ端末のブラウザで検査を動かす、kikori-mobile があります。リフローとキーボードの検査、複数のページの検証は、まだ使えません。ネイティブアプリの画面も調べません。",
+    "items": [
+      "端末で USB デバッグかワイヤレスデバッグを有効にし、<code>adb devices</code> に <code>device</code> と表示されることを確認します。",
+      "<code>--browser</code> には、Chrome など Chromium 系のブラウザのパッケージ名を書きます。"
+    ]
+  },
+  "requires": "Node.js は、22 系なら 22.24.0 以上、24 系なら 24.24.0 以上、26 系以降なら 26.15.1 以上が必要です。ブラウザは、初回に自動でダウンロードします。",
+  "fixPrompts": [
+    "見つかった問題を直して、もう一度 kikori で検証して。",
+    "人の確認が必要な項目を理由と一緒に一覧にして。"
+  ],
+  "whenNote": "コマンドは Claude Code の例です。ほかのエージェントでも、kikori の後ろに同じ指定を付けます。",
+  "options": {
+    "title": "起動時のオプション",
+    "items": [
+      "<code>--lang ja</code>: 結果に使う言語を決めます (<code>ja</code> か <code>en</code>)。",
+      "<code>--allow-frame-host</code>: ページの中の iframe が読み込んでよいホストを許可します。",
+      "<code>--storage-state</code>: ログイン済みの状態を保存したファイルを使って、ページを開きます。",
+      "<code>--file-root</code>: <code>file</code> の URL で開いてよいフォルダを決めます。",
+      "<code>--no-file</code>: <code>file</code> の URL を開きません。",
+      "<code>--no-auto-install</code>: ブラウザを自動ではダウンロードしません。"
+    ]
+  }
+}

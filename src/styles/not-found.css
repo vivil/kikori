@@ -1,0 +1,171 @@
+/* The not-found page */
+.lost-page {
+  --bg: var(--sun-bg);
+  --fg: var(--sun-fg);
+  display: grid;
+  justify-items: center;
+  gap: 1.25rem;
+  padding: 2rem 1.25rem 4rem;
+  background: var(--bg);
+  color: var(--fg);
+  text-align: center;
+}
+
+.lost-page h1 {
+  color: var(--sun-title);
+  font-size: 1.75rem;
+}
+
+html:lang(en) .lost-page h1 {
+  font-size: 1.75rem;
+}
+
+@media (min-width: 40rem) {
+  .lost-page h1,
+  html:lang(en) .lost-page h1 {
+    font-size: 2.6rem;
+  }
+}
+
+.lost-page__actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 0.75rem 1.75rem;
+}
+
+.lost__bark {
+  fill: #8a5a30;
+}
+
+.lost__face {
+  fill: #fbf3e2;
+}
+
+.lost__pith {
+  fill: #4a2e17;
+}
+
+.lost {
+  width: min(100%, 34rem);
+  height: auto;
+  overflow: visible;
+}
+
+.lost__digit {
+  font-weight: 800;
+  font-size: 230px;
+  fill: var(--sun-title);
+}
+
+.lost__ring {
+  fill: none;
+  stroke: #8a5a30;
+  stroke-width: 7;
+}
+
+.lost__handle {
+  fill: none;
+  stroke: #a9753f;
+  stroke-width: 14;
+  stroke-linecap: round;
+}
+
+.lost__head {
+  fill: #2f5d73;
+  stroke: var(--sun-title);
+  stroke-width: 3;
+  stroke-linejoin: round;
+}
+
+.lost__chip {
+  fill: #c99a5b;
+  opacity: 0;
+}
+
+/* The swing: the axe comes down fast and stops dead; the stump takes the blow; chips fly. */
+.lost__axe {
+  transform-box: view-box;
+  transform-origin: 478px 38px;
+  animation: swing 420ms cubic-bezier(0.5, 0, 0.9, 0.4) 250ms both;
+}
+
+.lost__stump {
+  transform-box: view-box;
+  animation: thud 260ms ease-out 670ms both;
+}
+
+.lost__chip--a {
+  animation: chip-a 520ms ease-out 670ms forwards;
+}
+
+.lost__chip--b {
+  animation: chip-b 560ms ease-out 670ms forwards;
+}
+
+.lost__chip--c {
+  animation: chip-c 480ms ease-out 670ms forwards;
+}
+
+@keyframes swing {
+  from {
+    transform: rotate(58deg);
+  }
+  to {
+    transform: none;
+  }
+}
+
+@keyframes thud {
+  0% {
+    transform: none;
+  }
+  35% {
+    transform: translate(-3px, 5px);
+  }
+  100% {
+    transform: none;
+  }
+}
+
+@keyframes chip-a {
+  0% {
+    opacity: 1;
+    transform: none;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(74px, -58px) rotate(160deg);
+  }
+}
+
+@keyframes chip-b {
+  0% {
+    opacity: 1;
+    transform: none;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-30px, -84px) rotate(-120deg);
+  }
+}
+
+@keyframes chip-c {
+  0% {
+    opacity: 1;
+    transform: none;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(92px, 6px) rotate(90deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lost__axe,
+  .lost__stump,
+  .lost__chip {
+    animation: none;
+  }
+}

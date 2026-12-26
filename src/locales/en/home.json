@@ -1,0 +1,13 @@
+{
+  "title": "KIKORI |MCP",
+  "lead": "An MCP server that looks for WCAG 2.2 failures by operating the page in a real browser.",
+  "rings": "Share found on |the W3C test cases",
+  "pile": {
+    "heading": "Example results for |{{criteria}} success criteria",
+    "lead": "WCAG 2.2 has {{criteria}} success criteria at levels A and AA. kikori returns a status for each of them."
+  },
+  "unknown": {
+    "heading": "Criteria that a tool |cannot decide",
+    "body": "Your agent looks at the evidence first and judges these criteria. A person checks the ones it cannot decide."
+  }
+}

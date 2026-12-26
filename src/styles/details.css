@@ -1,0 +1,272 @@
+/* Tables, and the page with the measurements in full. */
+.scroll {
+  overflow-x: auto;
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  color: inherit;
+  line-height: 1.55;
+}
+
+.table caption {
+  padding-bottom: 0.5rem;
+  color: inherit;
+  font-weight: 800;
+  text-align: start;
+  white-space: normal;
+}
+
+.table :is(th, td) {
+  padding: 0.6rem 0.75rem 0.6rem 0;
+  border: 0;
+  border-bottom: 1px solid color-mix(in srgb, currentColor 40%, transparent);
+  background: none;
+  color: inherit;
+  text-align: start;
+  vertical-align: top;
+}
+
+.table thead :is(th, td) {
+  border-bottom: 3px solid currentColor;
+  color: inherit;
+  font-size: 0.9375rem;
+  font-weight: 800;
+  vertical-align: bottom;
+}
+
+.table tbody th {
+  font-weight: 800;
+}
+
+.table--numbers :is(td, thead th:not(:first-child)) {
+  font-variant-numeric: tabular-nums;
+  text-align: end;
+}
+
+.table .task,
+.alarms h4 span {
+  display: block;
+  font-weight: 400;
+}
+
+/* A success criterion where kikori with the experimental checks missed a page or raised a false alarm. */
+.table .is-weak > th {
+  box-shadow: inset 4px 0 0 var(--accent);
+  padding-inline-start: 0.75rem;
+}
+
+/*
+ * A table that stacks: each row becomes a block, its name on top, and each value has its column name beside it. The
+ * column names stay in the markup for screen readers. The rules are written twice because a media query cannot be shared.
+ */
+@media (max-width: 47.99rem) {
+  .table--narrow,
+  .table--narrow :is(caption, tbody, tr, tbody th) {
+    display: block;
+  }
+
+  .table--narrow thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .table--narrow tbody tr {
+    padding-block: 0.75rem;
+    border-top: 1px solid color-mix(in srgb, currentColor 40%, transparent);
+  }
+
+  .table--narrow tbody :is(th, td) {
+    padding: 0.15rem 0;
+    border: 0;
+  }
+
+  .table--narrow td {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 0 1rem;
+  }
+
+  .table--narrow td::before {
+    content: attr(data-label);
+  }
+
+  .table--narrow td > span {
+    margin-inline-start: auto;
+    text-align: end;
+  }
+
+  .table--narrow .is-weak > th {
+    padding-inline-start: 0.75rem;
+  }
+}
+
+@media (max-width: 63.99rem) {
+  .table--wide,
+  .table--wide :is(caption, tbody, tr, tbody th) {
+    display: block;
+  }
+
+  .table--wide thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .table--wide tbody tr {
+    padding-block: 0.75rem;
+    border-top: 1px solid color-mix(in srgb, currentColor 40%, transparent);
+  }
+
+  .table--wide tbody :is(th, td) {
+    padding: 0.15rem 0;
+    border: 0;
+  }
+
+  .table--wide td {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 0 1rem;
+  }
+
+  .table--wide td::before {
+    content: attr(data-label);
+  }
+
+  .table--wide td > span {
+    margin-inline-start: auto;
+    text-align: end;
+  }
+
+  .table--wide .is-weak > th {
+    padding-inline-start: 0.75rem;
+  }
+}
+
+.contents-title {
+  font-family: inherit;
+  font-size: 1rem;
+  font-weight: 800;
+}
+
+html:lang(en) .contents-title {
+  font-size: 1rem;
+}
+
+.contents {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 1.75rem;
+  padding: 0;
+  list-style: none;
+}
+
+.contents a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+}
+
+.totals {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(16rem, 100%), 1fr));
+  gap: 1.25rem 2.5rem;
+}
+
+.totals > div {
+  padding-inline-start: 1rem;
+  border-inline-start: 4px solid var(--accent);
+}
+
+.totals dd {
+  font-size: 1.5rem;
+  font-weight: 800;
+}
+
+.alarms {
+  display: grid;
+  gap: 1.5rem;
+  padding: 0;
+  list-style: none;
+}
+
+.alarms > li {
+  padding-top: 1rem;
+  border-top: 1px solid currentColor;
+}
+
+.alarms dl {
+  display: grid;
+  grid-template-columns: minmax(8rem, 12rem) 1fr;
+  gap: 0.4rem 1.5rem;
+  margin-top: 0.75rem;
+}
+
+.alarms dt,
+.alarms .reason__case {
+  font-weight: 800;
+}
+
+.alarms dd {
+  max-width: 44rem;
+  overflow-wrap: anywhere;
+}
+
+.alarms :is(.case, .reason__case) {
+  display: block;
+}
+
+.alarms .reason + .reason {
+  margin-top: 0.75rem;
+}
+
+/* The reason the model gave, quoted as it was written. */
+.alarms blockquote {
+  margin: 0;
+  padding-inline-start: 0.75rem;
+  border-inline-start: 4px solid currentColor;
+}
+
+@media (max-width: 40rem) {
+  .alarms dl {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .alarms dd {
+    margin-bottom: 0.5rem;
+  }
+}
+
+/* A table of short numbers that keeps its columns beside each other on a phone too. */
+.table--compact {
+  min-width: 21rem;
+  max-width: 48rem;
+  table-layout: fixed;
+  font-size: 0.875rem;
+}
+
+.table--compact :is(th, td) {
+  padding-inline: 0 0.25rem;
+}
+
+.table--compact thead th {
+  font-size: 0.75rem;
+  line-height: 1.35;
+}
+
+.table--compact thead th:first-child {
+  width: 30%;
+}
+
+.table .is-total > :is(th, td) {
+  border-top: 2px solid currentColor;
+  font-weight: 800;
+}

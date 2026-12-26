@@ -1,0 +1,50 @@
+{
+  "title": "Add kikori",
+  "steps": {
+    "add": "Run the command",
+    "ask": "Ask for an audit",
+    "fix": "Ask for the fixes"
+  },
+  "prompt": "Audit http://localhost:3000/ with kikori.",
+  "fix": "Each finding says where the failure is and why. You can go on with prompts like these.",
+  "when": "Other settings",
+  "hosts": {
+    "title": "Audit something other than localhost",
+    "body": "By default kikori opens only localhost. Allow other hosts by name. This replaces the default list, so name localhost as well if you still need it."
+  },
+  "record": {
+    "title": "Keep a record",
+    "body": "Saves the screenshots, and a list of the results, for each page. The files stay on your machine.",
+    "items": [
+      "<code>--keep-record-scope all</code> keeps every page. By default only pages with a failure or something to review are kept.",
+      "<code>--keep-record-trace</code> also saves a Playwright trace of the checks that operate the page.",
+      "Screenshots show the page as it was, personal information included. Check them before you share them.",
+      "A trace from a signed-in page holds what was used to sign in, such as cookies. Do not hand it to anyone."
+    ]
+  },
+  "android": {
+    "title": "Audit on an Android device (experimental)",
+    "body": "kikori-mobile runs the checks in the browser of a device connected through adb. Reflow, keyboard checks and auditing several pages are not available there yet, and it does not look at native apps.",
+    "items": [
+      "Turn on USB or wireless debugging on the device, and check that <code>adb devices</code> shows <code>device</code>.",
+      "<code>--browser</code> takes the package name of a Chromium browser, such as Chrome."
+    ]
+  },
+  "requires": "Node.js 22.24.0 or later on the 22 line, 24.24.0 or later on the 24 line, or 26.15.1 or later. The browser is downloaded on first use.",
+  "fixPrompts": [
+    "Fix the problems you found, then audit the page with kikori again.",
+    "List what a person needs to check, with the reasons."
+  ],
+  "whenNote": "The commands are for Claude Code. With another agent, put the same options after kikori.",
+  "options": {
+    "title": "Startup options",
+    "items": [
+      "<code>--lang ja</code>: the language of the results (<code>ja</code> or <code>en</code>).",
+      "<code>--allow-frame-host</code>: allows a host that iframes in the page may load.",
+      "<code>--storage-state</code>: opens pages with a saved signed-in state.",
+      "<code>--file-root</code>: the folder that <code>file</code> URLs may be opened from.",
+      "<code>--no-file</code>: refuses <code>file</code> URLs.",
+      "<code>--no-auto-install</code>: does not download the browser by itself."
+    ]
+  }
+}

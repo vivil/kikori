@@ -1,33 +1,32 @@
 import react from "@vitejs/plugin-react";
-import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
 import { defineConfig, type Plugin } from "vite";
-import { shells } from "./scripts/pages.mjs";
+import { withHead } from "./scripts/head.mjs";
+import { entries, notFoundEntries } from "./scripts/pages.mjs";
 
-// The text that describes the shared image names the benchmark numbers the image shows. They are
-// written into the HTML from src/data/act.json, so that no number is typed by hand: {{surfaced.axe}}
-// becomes the share of expected failures that the column `axe` reported or flagged for review.
-const numbers = (): Plugin => ({
-  name: "kikori-numbers",
-  transformIndexHtml(html) {
-    const { columns } = JSON.parse(readFileSync(resolve(import.meta.dirname, "src/data/act.json"), "utf8")) as { columns: Record<string, { recall: number; surfaced: number }> };
-    return html.replace(/\{\{(recall|surfaced)\.(\w+)\}\}/g, (_, kind: "recall" | "surfaced", key: string) => {
-      const column = columns[key];
-      if (!column) throw new Error(`src/data/act.json has no column ${key}`);
-      return column[kind].toFixed(1);
-    });
+/**
+ * Every page is made from index.html. The build renders them in scripts/prerender.mjs. The development server
+ * has no build, so this answers a page's address with index.html filled in for that page, and any other
+ * address without a file with the not-found page.
+ */
+const pages = (): Plugin => ({
+  name: "kikori-pages",
+  apply: "serve",
+  transformIndexHtml: {
+    order: "pre",
+    handler(html, { originalUrl = "/" }) {
+      const path = new URL(originalUrl, "http://localhost").pathname.replace(/index\.html$/, "");
+      const page = entries().find((each) => new URL(each.address).pathname === path);
+      const lost = notFoundEntries().find((each) => each.locale === (path.startsWith("/ja/") ? "ja" : "en"))!;
+      return withHead(html, page ?? lost);
+    },
   },
 });
 
 // The site is served from https://kikori.dev/. Asset paths are relative, so the same build also
 // works at any other address, such as the preview addresses Cloudflare Pages gives each build.
-export default defineConfig({
-  base: "./",
-  plugins: [react(), numbers()],
-  build: {
-    rollupOptions: {
-      // Every page in scripts/pages.mjs, and the not-found pages.
-      input: Object.fromEntries(shells().map((shell) => [shell.replace(/\.html$/, "").replace(/\W+/g, "-"), resolve(import.meta.dirname, shell)])),
-    },
-  },
-});
+export default defineConfig(({ command }) => ({
+  base: command === "build" ? "./" : "/",
+  plugins: [react(), pages()],
+  // The prerender reads the manifest to tell the browser early which files a page needs.
+  build: { manifest: true },
+}));

@@ -1,0 +1,160 @@
+/* The stump: bark, the pale face of the cut wood, four growth rings and the cut of the axe. The colours stay in both themes. */
+.rings {
+  display: block;
+  width: 100%;
+  max-width: 32rem;
+  height: auto;
+  margin-inline: auto;
+}
+
+.rings__bark,
+.rings__cut {
+  fill: #8a5a30;
+}
+
+.rings__face {
+  fill: #fbf3e2;
+}
+
+.rings__pith {
+  fill: #4a2e17;
+}
+
+.rings__track {
+  fill: none;
+  stroke: #e7d6b6;
+  stroke-width: 24;
+}
+
+.rings__arc {
+  fill: none;
+  stroke-width: 24;
+  stroke-linecap: round;
+}
+
+.rings__arc--axe,
+.choice__dot--axe {
+  --hue: #2f5d73;
+}
+
+.rings__arc--kikori,
+.choice__dot--kikori {
+  --hue: #4e6b2a;
+}
+
+.rings__arc--withJudgment,
+.choice__dot--withJudgment {
+  --hue: #b5651d;
+}
+
+.rings__arc--experimentalWithJudgment,
+.choice__dot--experimentalWithJudgment {
+  --hue: #7b3f61;
+}
+
+.rings__arc {
+  stroke: var(--hue);
+}
+
+/* The part that was only flagged for review: the ring's own colour, thinned towards the cut wood. */
+.rings__arc--soft {
+  stroke-opacity: 0.42;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .rings__arc {
+    animation: grow 900ms cubic-bezier(0.2, 0.7, 0.2, 1) calc(var(--order) * 130ms + 100ms) both;
+  }
+
+  .rings__cut {
+    animation: strike 240ms cubic-bezier(0.3, 1.5, 0.5, 1) 1300ms both;
+  }
+
+  /* Out of sight, the rings wait at their start. */
+  .rings--waiting :is(.rings__arc, .rings__cut) {
+    animation-play-state: paused;
+    animation-delay: 0s;
+  }
+}
+
+@media print {
+  .rings :is(.rings__arc, .rings__cut) {
+    animation: none;
+  }
+}
+
+@keyframes grow {
+  from {
+    stroke-dashoffset: var(--v);
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes strike {
+  from {
+    opacity: 0;
+    transform: translate(46px, -52px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.big {
+  display: grid;
+}
+
+.big__number {
+  color: var(--accent);
+  font-size: 4.25rem;
+}
+
+.big__label {
+  font-size: 1.125rem;
+  font-weight: 800;
+}
+
+@media (min-width: 40rem) {
+  .big__number {
+    font-size: 7rem;
+  }
+}
+
+.choices {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.5rem;
+}
+
+.choice {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 3.5rem;
+  padding: 0.4rem 0.6rem;
+  border: 2px solid var(--fg);
+  border-radius: 6px;
+  background: transparent;
+  font-size: 0.9375rem;
+  font-weight: 800;
+  line-height: 1.35;
+  text-align: start;
+}
+
+.choice[aria-pressed="true"] {
+  background: var(--fg);
+  color: var(--ink);
+}
+
+.choice__dot {
+  flex: none;
+  width: 1rem;
+  height: 1rem;
+  border: 2px solid #fbf3e2;
+  border-radius: 50%;
+  outline: 1px solid #2a1708;
+  background: var(--hue);
+}

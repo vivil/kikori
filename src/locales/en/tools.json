@@ -1,0 +1,139 @@
+{
+  "title": "What kikori\nchecks",
+  "tool": "Tool: ",
+  "close": "Close",
+  "criteria": "Success criteria: ",
+  "moves": [
+    {
+      "title": "Reflow",
+      "body": "Narrows the page to 320px and looks for sideways scrolling and cut-off text.",
+      "tool": "check_reflow",
+      "criteria": "1.4.4, 1.4.10",
+      "detail": "Also shows the page as if zoomed to 200%, to find text that is clipped or does not grow."
+    },
+    {
+      "title": "Text spacing",
+      "body": "Adds space between lines and letters and looks for clipped or overlapping text.",
+      "tool": "check_text_spacing",
+      "criteria": "1.4.12",
+      "detail": "Compares the text before and after the spacing is widened."
+    },
+    {
+      "title": "Keyboard use",
+      "body": "Moves through the page with Tab and looks for focus that is invisible, hidden or trapped.",
+      "tool": "check_keyboard_focus",
+      "criteria": "2.1.1, 2.1.2, 2.4.3, 2.4.7, 2.4.11, 2.4.12, 2.4.13, 3.2.1, 4.1.2",
+      "detail": "Also moves back with Shift+Tab, and finds elements that react to a click or a key but have no role."
+    },
+    {
+      "title": "Hover and input",
+      "body": "Tries content on hover, single-key shortcuts and what happens on input.",
+      "tool": "check_interaction",
+      "criteria": "1.4.11, 1.4.13, 2.1.1, 2.1.4, 2.2.4, 2.3.1, 2.5.1, 2.5.2, 2.5.4, 2.5.7, 3.2.1, 3.2.2, 3.2.5, 3.3.8, 3.3.9, 4.1.3",
+      "detail": "Also looks at dragging, pointer and motion input, contrast of field boundaries, flashes, new windows, sign-in and status messages."
+    },
+    {
+      "title": "Moving content",
+      "body": "Looks for movement that has not stopped five seconds after the page opened.",
+      "tool": "check_presentation",
+      "criteria": "1.3.1, 1.3.3, 1.3.5, 1.4.2, 1.4.8, 2.2.2, 2.5.5, 2.5.8, 3.1.1, 3.1.2, 3.3.2",
+      "detail": "Also looks at target size, text layout, autoplaying sound, autocomplete, instructions that rely on position or colour, text that only looks like a heading, and lang attributes."
+    },
+    {
+      "title": "Comparing pages",
+      "body": "Looks for menus, names and help links that differ between pages.",
+      "tool": "audit_site",
+      "criteria": "all of WCAG 2.2 or 2.1",
+      "detail": "Audits several pages and compares them."
+    }
+  ],
+  "one": {
+    "heading": "The tool that runs |every check",
+    "body": "Runs every check at once, axe-core included.",
+    "others": {
+      "title": "The other tools",
+      "items": [
+        {
+          "tool": "check_axe",
+          "body": "Runs axe-core only: text alternatives, contrast, labels, ARIA, language and more."
+        },
+        {
+          "tool": "check_link_purpose",
+          "body": "Finds links that do not say where they go, such as \"click here\" (2.4.4, 2.4.9)."
+        },
+        {
+          "tool": "collect_evidence",
+          "body": "Returns the question, what counts as a failure, the evidence and a screenshot."
+        },
+        {
+          "tool": "capture_screenshot",
+          "body": "Takes a closer look at the page or one element."
+        }
+      ]
+    },
+    "experimental": {
+      "title": "Turn on the experimental checks",
+      "body": "They are off by default. Name the ones you want when you add kikori.",
+      "after": "Some of them only point at places for a person to check.",
+      "items": [
+        {
+          "name": "media",
+          "label": "video and audio"
+        },
+        {
+          "name": "form-errors",
+          "label": "form errors"
+        },
+        {
+          "name": "time-limits",
+          "label": "time limits"
+        },
+        {
+          "name": "interaction-motion",
+          "label": "motion started by an action"
+        },
+        {
+          "name": "ja-reading",
+          "label": "how Japanese text is read aloud"
+        },
+        {
+          "name": "extra-reviews",
+          "label": "patterns the default checks do not look at"
+        },
+        {
+          "name": "site-scope",
+          "label": "a tool that audits only the URLs you choose"
+        }
+      ]
+    },
+    "states": {
+      "title": "Check menus and dialogs that open on a press",
+      "body": "This presses parts of the page, so it runs only when you start kikori with <code>--states</code>. It adds the tool <code>check_states</code>, and <code>audit_page</code> runs it too."
+    }
+  },
+  "axe": {
+    "heading": "How it differs from |axe-core",
+    "lead": "axe-core is a testing engine made by Deque Systems. kikori runs axe-core and adds checks that operate the page.",
+    "reads": {
+      "heading": "Checked with axe-core",
+      "items": [
+        "Text alternatives",
+        "Contrast",
+        "Labels",
+        "ARIA",
+        "Page language"
+      ]
+    },
+    "moves": {
+      "heading": "Checked by operating the page",
+      "items": [
+        "Page width",
+        "Text spacing",
+        "The Tab key",
+        "The pointer",
+        "Typing"
+      ]
+    },
+    "marks": "axe and axe-core are trademarks of Deque Systems, Inc. kikori uses the open-source axe-core engine under the Mozilla Public License 2.0."
+  }
+}

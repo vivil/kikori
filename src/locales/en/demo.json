@@ -1,0 +1,35 @@
+{
+  "group": "Operate the sample page",
+  "note": "This is a sample page, and the findings are shortened samples too.",
+  "page": {
+    "name": "Forest Library",
+    "body": "Story time is every Saturday at 2 pm. Please book a place first, at the desk or by phone.",
+    "hours": "Mon–Fri 10 am – 7 pm  Sat–Sun 10 – 5",
+    "book": "Book",
+    "way": "Find us",
+    "tip": "Up to 3 per person",
+    "focus": "Focus is here"
+  },
+  "ops": {
+    "narrow": {
+      "label": "Narrow the page",
+      "result": "1.4.10 Reflow: fail",
+      "why": "At 320px wide, the opening hours run off the right edge."
+    },
+    "widen": {
+      "label": "Widen the text",
+      "result": "1.4.12 Text Spacing: fail",
+      "why": "With more space between lines and letters, the text is cut off."
+    },
+    "tab": {
+      "label": "Press Tab",
+      "result": "2.4.7 Focus Visible: fail",
+      "why": "The link takes focus, and nothing about it changes."
+    },
+    "hover": {
+      "label": "Hover",
+      "result": "1.4.13 Content on Hover or Focus: fail",
+      "why": "The tip disappears when the pointer moves onto it."
+    }
+  }
+}

@@ -1,0 +1,30 @@
+{
+  "home": {
+    "title": "kikori: an MCP server that audits WCAG by operating the page",
+    "description": "Open-source MCP server for WCAG 2.2 audits. kikori runs axe-core in a real browser, adds checks that operate the page, and hands the rest to your agent."
+  },
+  "tools": {
+    "title": "MCP tools for WCAG checks | kikori",
+    "description": "The MCP tools kikori provides: a whole-page audit, axe-core, and single checks for reflow, text spacing and keyboard focus, with the WCAG criteria each covers."
+  },
+  "example": {
+    "title": "What an audit returns | kikori",
+    "description": "What kikori returned for a W3C demo page built with accessibility barriers, and for its fixed version: a status per success criterion, findings and evidence."
+  },
+  "results": {
+    "title": "Measurements: kikori compared with axe-core alone | kikori",
+    "description": "How much kikori finds on the W3C ACT Rules test cases and on our own test pages that have to be operated, compared with axe-core alone, and whether an audit finishes and repeats on live pages."
+  },
+  "start": {
+    "title": "Add kikori to Claude Code or another MCP client | kikori",
+    "description": "How to add kikori to Claude Code or another MCP client. It takes one command and a current release of Node.js 22, 24 or 26."
+  },
+  "details": {
+    "title": "kikori's measurements in full: every table and every miss | kikori",
+    "description": "The full tables behind kikori's results: the ACT Rules test cases, our own test pages by success criterion, live pages, tokens used, and the false alarms one by one."
+  },
+  "not-found": {
+    "title": "Page not found | kikori"
+  },
+  "image": "The words \"KIKORI MCP\" beside a drawing of a tree stump. Its four growth rings show the share of expected failures reported or flagged for review ({{axe}}%, {{kikori}}%, {{withJudgment}}%, {{experimentalWithJudgment}}%)."
+}
