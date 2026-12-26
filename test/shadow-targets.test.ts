@@ -14,6 +14,9 @@ const part = (id: string, inside: string, attributes = "", light = ""): string =
   `<x-part id="${id}" ${attributes}><template shadowrootmode="open">${inside}</template>${light}</x-part>`;
 const small = (id: string): string => `<button id="${id}" type="button" aria-label="${id}" style="${SMALL}"></button>`;
 const TOUCH = '<button id="a" type="button" style="width:80px;height:20px;padding:0;border:0;display:block">Save<span style="position:absolute;top:50%;left:0;right:0;height:48px;transform:translateY(-50%)"></span></button>';
+const MARK_LABEL = '<label for="host" style="display:inline-flex;width:16px;height:16px;font-size:8px">!</label>';
+const ITEMS = (item: (id: string) => string): string => `<ul><li>${item("a")}</li><li>${item("b")}</li></ul>`;
+const SMALL_LINK = (id: string): string => `<a id="${id}" href="/${id}" style="display:inline-block;width:16px;height:16px;font-size:12px">${id}</a>`;
 const PAINTED = (height: number): string =>
   `<label><input id="a" type="checkbox" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)"><span style="display:inline-block;width:120px;height:${height}px">Subscribe</span></label>`;
 const INLINE = 'style="display:inline-block"';
@@ -55,6 +58,14 @@ const PAGES: Record<string, string> = {
   paintedLabelSmall: PAINTED(30),
   labelled: `${TOGGLE_ROW}${toggle(true)}`,
   labelledWrap: `<div style="display:flex"><label style="display:inline-flex;align-items:center;height:44px"><x-toggle></x-toggle> Notify me</label>${NEXT}</div>${toggle(true)}`,
+  labelledTwice: `${MARK_LABEL}${TOGGLE_ROW}${toggle(true)}`,
+  labelledTwiceLight: `${MARK_LABEL}<div style="display:flex"><input id="host" type="checkbox"><label for="host" style="height:44px;width:120px">Notify me</label></div>`,
+  labelledTwiceSmall: `${MARK_LABEL}<div style="display:flex"><input id="host" type="checkbox"><label for="host" style="height:20px;width:120px">Notify me</label></div>`,
+  // inline-block の箱で包んでも、包まないときと同じに扱う。
+  itemLinks: ITEMS((id) => `Read ${SMALL_LINK(id)} now`),
+  itemLinksWrapped: ITEMS((id) => `Read <span ${INLINE}>${SMALL_LINK(id)}</span> now`),
+  itemButtons: ITEMS((id) => `Alpha ${small(id)}`),
+  itemButtonsWrapped: ITEMS((id) => `Alpha <span ${INLINE}>${small(id)}</span>`),
   labelledInVain: `${TOGGLE_ROW}${toggle(false)}`,
   // 部品のホストが inline-block でも、文の中のリンクは文の中にある。
   inlineHost: `<p>Read ${part("one", '<style>a{color:blue}</style><a id="a" href="/a">A</a>', INLINE)}${part("two", '<a id="b" href="/b">B</a>', INLINE)} before you go on.</p>`,
@@ -120,6 +131,16 @@ test("2.5.5 / 2.5.8: 文の中に置いた部品は、文の中かもしれな�
   assert.deepEqual(await targets("inlineButton"), ["2.5.5 review a inline"]);
   assert.deepEqual(await targets("inlineCard"), ["2.5.5 review a component"]);
   assert.deepEqual(await targets("inlineToolbar"), BAD);
+});
+test("2.5.5: ラベルが 2 つあれば、どちらかが基準に届くかで測る", async () => {
+  assert.deepEqual(await targets("labelledTwice"), ["2.5.5 review a component", "2.5.8 review a component"]);
+  assert.deepEqual(await targets("labelledTwiceLight"), []);
+  assert.equal((await targets("labelledTwiceSmall")).filter((each) => each.startsWith("2.5.5")).length, 1);
+});
+test("2.5.5 / 2.5.8: inline-block の箱で包んだターゲットは、包まないときと同じ結果になる", async () => {
+  assert.deepEqual(await targets("itemLinksWrapped"), await targets("itemLinks"));
+  assert.deepEqual(await targets("itemButtons"), ["2.5.5 review a inline", "2.5.5 review b inline"]);
+  assert.deepEqual(await targets("itemButtonsWrapped"), await targets("itemButtons"));
 });
 test("2.5.5: 入力欄を隠して inline-block の箱を描いたラベルは、箱の大きさで測る", async () => {
   assert.deepEqual(await targets("paintedLabel"), []);

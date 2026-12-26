@@ -1177,6 +1177,15 @@ function collectStatic(minTarget: number): StaticReport {
     if (offDocument(rect)) return null;
     return kikori.visiblePart(node, rect);
   };
+  /**
+   * 部品と、結び付いたラベルを合わせた、押せる範囲。場所を占めるものがなければ null。
+   * ラベルが 2 つ以上あれば、合わせると need に届く最初のものを選ぶ (小さい印のラベルと、文字のラベルがあるときなど)。届くものがなければ、最初のラベルで測る。
+   * すべてをまとめないのは、離れた所にあるラベルとの間の、押せない範囲まで数えないため。
+   */
+  const labelledArea = (own: DOMRect | null, labels: readonly Element[], need: number): DOMRect | null => {
+    const areas = labels.map((label) => [own, occupied(label)].filter((part): part is DOMRect => part !== null)).filter((parts) => parts.length > 0).map(rectOf);
+    return areas.find((area) => area.width >= need && area.height >= need) ?? areas[0] ?? own;
+  };
 
   /**
    * Inline の例外にあたるか。Understanding 2.5.8 は、文章の中にあるか、大きさが文章の行の高さで決まるものを Inline とし、display の値は問わない。
@@ -1450,11 +1459,11 @@ function collectStatic(minTarget: number): StaticReport {
     let rect: DOMRect | null;
     let whole: DOMRect;
     // ラベルと結び付いた入力欄は、ラベルも押せる範囲に含まれる。入力欄とラベルのうち、場所を占めているものだけをまとめる。
-    const label = (el as HTMLInputElement).labels?.[0];
-    if (label) {
-      const parts = [occupied(el), occupied(label)].filter((part): part is DOMRect => part !== null);
-      if (parts.length === 0) continue;
-      rect = rectOf(parts);
+    const labels = Array.from((el as HTMLInputElement).labels ?? []);
+    if (labels.length > 0) {
+      const area = labelledArea(occupied(el), labels, minTarget);
+      if (!area) continue;
+      rect = area;
       whole = rect;
     } else if (!kikori.isVisible(el) || kikori.hiddenByClip(el)) {
       continue;
@@ -1590,9 +1599,8 @@ function collectStatic(minTarget: number): StaticReport {
       // 入力欄の枠には、消すボタンなども並ぶ。枠を押すと欄に入れるかは、それでも決めきれない。
       if (!el.matches("input, select, textarea") && targets.some((other) => other.el !== el && !kikori.flatContains(other.el, el) && madeBy(host, other.el))) return undefined;
       // フォームの部品として登録したカスタム要素 (formAssociated) は、label と結び付く。ラベルを押すと、部品が押される (HTML)。結び付いていなければ、control は別の要素か null になる。
-      const label = Array.from((host.getRootNode() as Document | ShadowRoot).querySelectorAll("label")).find((each) => each.control === host);
-      const parts = [kikori.visiblePart(host, host.getBoundingClientRect()), label ? occupied(label) : null].filter((part): part is DOMRect => part !== null);
-      const box = parts.length > 0 ? rectOf(parts) : null;
+      const labels = Array.from((host.getRootNode() as Document | ShadowRoot).querySelectorAll("label")).filter((each) => each.control === host);
+      const box = labelledArea(kikori.visiblePart(host, host.getBoundingClientRect()), labels, need);
       if (box && box.width >= need && box.height >= need) return { doubt: "component", component: kikori.selector(host) };
     }
     return undefined;

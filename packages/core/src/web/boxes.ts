@@ -289,12 +289,14 @@ export function installBoxes(): void {
       const scaleX = scaleOf(box.width, html?.offsetWidth);
       const scaleY = scaleOf(box.height, html?.offsetHeight);
       if (clipX && cutsX(style)) {
-        left = Math.max(left, box.left + parseFloat(style.borderLeftWidth) * scaleX);
-        right = Math.min(right, box.right - parseFloat(style.borderRightWidth) * scaleX);
+        const margin = clipMargin(style, style.overflowX) * scaleX;
+        left = Math.max(left, box.left + parseFloat(style.borderLeftWidth) * scaleX - margin);
+        right = Math.min(right, box.right - parseFloat(style.borderRightWidth) * scaleX + margin);
       } else if (style.overflowX === "auto" || style.overflowX === "scroll") clipX = false;
       if (clipY && cutsY(style)) {
-        top = Math.max(top, box.top + parseFloat(style.borderTopWidth) * scaleY);
-        bottom = Math.min(bottom, box.bottom - parseFloat(style.borderBottomWidth) * scaleY);
+        const margin = clipMargin(style, style.overflowY) * scaleY;
+        top = Math.max(top, box.top + parseFloat(style.borderTopWidth) * scaleY - margin);
+        bottom = Math.min(bottom, box.bottom - parseFloat(style.borderBottomWidth) * scaleY + margin);
       } else if (style.overflowY === "auto" || style.overflowY === "scroll") clipY = false;
       if (right - left <= 1 || bottom - top <= 1) return null;
       if (!clipX && !clipY) break;
@@ -322,12 +324,14 @@ export function installBoxes(): void {
     for (const { el: cur, style } of boxesAround(el, null)) {
       const box = cur.getBoundingClientRect();
       if (cutsX(style)) {
-        left = Math.max(left, box.left);
-        right = Math.min(right, box.right);
+        const margin = clipMargin(style, style.overflowX);
+        left = Math.max(left, box.left - margin);
+        right = Math.min(right, box.right + margin);
       }
       if (cutsY(style)) {
-        top = Math.max(top, box.top);
-        bottom = Math.min(bottom, box.bottom);
+        const margin = clipMargin(style, style.overflowY);
+        top = Math.max(top, box.top - margin);
+        bottom = Math.min(bottom, box.bottom + margin);
       }
     }
     // clip と clip-path は、位置の基準によらず、子孫をすべて切る。

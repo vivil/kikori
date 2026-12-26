@@ -73,6 +73,12 @@ const VISIBLE: Case[] = [
   ["no box of its own", "", '<span id="t" style="display:contents">Some words</span>', true],
 ];
 
+const TEXT_HIDDEN: Case[] = [
+  ["empty clipping box", 'style="overflow:hidden;width:0;height:0"', text, true],
+  ["overflow-clip-margin shows the text outside an empty box", 'style="overflow:clip;overflow-clip-margin:40px;width:1px;height:1px;white-space:nowrap"', text, false],
+  ["overflow-clip-margin has no effect on hidden", 'style="overflow:hidden;overflow-clip-margin:40px;width:1px;height:1px;white-space:nowrap"', text, true],
+];
+
 const RULES: [string, Case[], () => boolean][] = [
   ["isClipped", CLIPPED, () => {
     const el = window.__kikori.find("#t")!;
@@ -81,6 +87,7 @@ const RULES: [string, Case[], () => boolean][] = [
     return window.__kikori.isClipped(el, range.getBoundingClientRect());
   }],
   ["hiddenByClip", HIDDEN, () => window.__kikori.hiddenByClip(window.__kikori.find("#t")!)],
+  ["textHiddenByClip", TEXT_HIDDEN, () => window.__kikori.textHiddenByClip(window.__kikori.find("#t")!)],
   ["isInert", INERT, () => window.__kikori.isInert(window.__kikori.find("#t")!)],
   ["isVisible", VISIBLE, () => window.__kikori.isVisible(window.__kikori.find("#t")!)],
 ];
@@ -123,6 +130,7 @@ test("visiblePart keeps what the ancestors leave, and scrolling reaches the rest
     assert.deepEqual(await part('style="overflow:hidden;width:60px;box-sizing:border-box;border:5px solid"', place), [50, 30]);
     assert.deepEqual(await part('style="overflow:auto;width:60px;height:10px"', place), [100, 30]);
     assert.deepEqual(await part('style="contain:paint;width:60px"', place), [60, 30]);
+    assert.deepEqual(await part('style="overflow:clip;overflow-clip-margin:10px;width:60px;height:10px"', place), [70, 20]);
     assert.equal(await part('style="overflow:hidden;width:60px;height:0"', place), null);
   }
 });
