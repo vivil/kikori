@@ -197,6 +197,11 @@ test("1.4.13: content that hides by itself", async (t) => {
     const url = serve("hover-ticker", `${html}<script>const tip = document.getElementById("tip"), two = document.getElementById("two"); const go = () => { tip.hidden = false; setTimeout(() => { tip.hidden = true; setTimeout(go, 650); }, 950); }; const wait = setInterval(() => { if (two.matches(":hover")) { clearInterval(wait); setTimeout(go, 100); } }, 1);</script>`);
     assert.deepEqual(await hover(url), []);
   });
+  await t.test("dodging notice", async () => {
+    // ポインタが載ると逃げて、0.45 秒後にひとりでに戻る通知。部品へのホバーが見せたものではない。
+    const url = serve("hover-dodge", `${html}<script>const tip = document.getElementById("tip"), two = document.getElementById("two"); tip.addEventListener("mouseenter", () => { tip.hidden = true; setTimeout(() => { tip.hidden = false; }, 450); }); const wait = setInterval(() => { if (two.matches(":hover")) { clearInterval(wait); setTimeout(() => { tip.hidden = false; }, 100); } }, 1);</script>`);
+    assert.deepEqual(await hover(url), []);
+  });
 });
 
 test("2.1.1: hover content that focus shows as late as hover does", async () => {

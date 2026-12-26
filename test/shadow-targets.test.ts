@@ -14,6 +14,17 @@ const part = (id: string, inside: string, attributes = "", light = ""): string =
   `<x-part id="${id}" ${attributes}><template shadowrootmode="open">${inside}</template>${light}</x-part>`;
 const small = (id: string): string => `<button id="${id}" type="button" aria-label="${id}" style="${SMALL}"></button>`;
 const TOUCH = '<button id="a" type="button" style="width:80px;height:20px;padding:0;border:0;display:block">Save<span style="position:absolute;top:50%;left:0;right:0;height:48px;transform:translateY(-50%)"></span></button>';
+const INLINE = 'style="display:inline-block"';
+const NEXT = '<button id="next" type="button" style="height:44px;width:60px">Save</button>';
+const TOGGLE_ROW = `<div style="display:flex;align-items:center"><label for="host" style="display:inline-flex;align-items:center;height:44px;padding:0 12px">Notify me</label><x-toggle id="host"></x-toggle>${NEXT}</div>`;
+const toggle = (associated: boolean): string =>
+  `<script>customElements.define("x-toggle", class extends HTMLElement {
+    static formAssociated = ${associated};
+    constructor() {
+      super();
+      this.attachShadow({ mode: "open", delegatesFocus: true }).innerHTML = '<style>:host{display:inline-flex}input{appearance:none;width:18px;height:18px;margin:0;border:2px solid}</style><input id="a" type="checkbox">';
+    }
+  })</script>`;
 const PAGES: Record<string, string> = {
   // 悪い例。小さいボタンが隣り合う。light DOM と、1 つの部品の中と、隣り合う部品の中。
   light: small("a") + small("b"),
@@ -36,6 +47,22 @@ const PAGES: Record<string, string> = {
   touchLight: `<div style="position:relative;margin:20px;width:80px">${TOUCH}</div>`,
   // 角に重ねた件数の印は、押せる範囲を広げたことにしない。
   badge: small("a").replace("></button>", '><span style="position:absolute;width:10px;height:10px;top:-5px;left:10px;background:red"></span></button>').replace("style=\"", "style=\"position:relative;"),
+  // フォームの部品として登録したカスタム要素は、外の label を押しても働く。登録していなければ、label は働かない。
+  labelled: `${TOGGLE_ROW}${toggle(true)}`,
+  labelledWrap: `<div style="display:flex"><label style="display:inline-flex;align-items:center;height:44px"><x-toggle></x-toggle> Notify me</label>${NEXT}</div>${toggle(true)}`,
+  labelledInVain: `${TOGGLE_ROW}${toggle(false)}`,
+  // 部品のホストが inline-block でも、文の中のリンクは文の中にある。
+  inlineHost: `<p>Read ${part("one", '<style>a{color:blue}</style><a id="a" href="/a">A</a>', INLINE)}${part("two", '<a id="b" href="/b">B</a>', INLINE)} before you go on.</p>`,
+  inlineSpan: '<p>Read <span style="display:inline-block"><a id="a" href="/a">A</a></span><span style="display:inline-block"><a id="b" href="/b">B</a></span> before you go on.</p>',
+  inlineButton: `<p>Read the privacy notice ${part("one", small("a"), INLINE)} before you go on. Thank you.</p>`,
+  // 文と同じ行に置いたカード。中のリンクは、文の中にあるとは言い切れない。
+  inlineCard: `<p>Our picks ${part("one", '<a id="a" href="/a">A</a>', 'style="display:inline-block;width:200px;height:120px;border:1px solid"')} for this week.</p>`,
+  // 文の中でも、ほかの文字や部品を持つ箱は、リンクだけの箱ではない。
+  inlineToolbar: `<p>Tools: ${part("one", small("a") + small("b"), 'style="display:inline-block;font-size:0"')} for this page</p>`,
+  hostDisabled: `<div style="display:flex">${part("one", small("a"), 'aria-disabled="true" style="font-size:0"')}${part("two", small("b"), 'style="font-size:0"')}</div>`,
+  slotDisabled: part("host", '<div aria-disabled="true"><slot></slot></div>', "", small("a")),
+  // 見出しの行のどこを押しても開く部品。中身のリンクは、使う側が slot に入れたもの。
+  accordion: part("host", `<div style="height:48px">Summary ${small("a")}</div><slot></slot>`, 'style="display:block;width:300px"', '<a id="b" href="/b" style="display:block;height:48px">Read more</a>'),
   hidden: part("host", `<div style="display:none">${small("a")}${small("b")}</div>`),
   disabled: part("host", small("a").replace("<button", "<button disabled") + small("b").replace("<button", "<button disabled")),
   email: part("host", '<label>Email <input id="a" type="email" name="email"></label>'),
@@ -69,7 +96,7 @@ const BAD = ["2.5.5 fail a", "2.5.5 fail b", "2.5.8 fail a", "2.5.8 fail b"];
 for (const name of ["light", "inside", "beside"]) {
   test(`2.5.5 / 2.5.8: 隣り合う小さいボタンは、置き場所が ${name} でも不適合`, async () => assert.deepEqual(await targets(name), BAD));
 }
-for (const name of ["large", "touch", "touchLight", "slotted", "sentence", "hidden", "disabled"]) {
+for (const name of ["large", "touch", "touchLight", "slotted", "sentence", "inlineHost", "inlineSpan", "hidden", "disabled"]) {
   test(`2.5.5 / 2.5.8: 良い例 ${name} には、指摘が出ない`, async () => assert.deepEqual(await targets(name), []));
 }
 test("2.5.8: 部品の中でも、間隔が足りれば指摘しない。44px に届かないことは 2.5.5 で伝える", async () => {
@@ -78,6 +105,23 @@ test("2.5.8: 部品の中でも、間隔が足りれば指摘しない。44px �
 test("2.5.5: 部品の全体が基準に届くときは、不適合とせず要確認にする", async () => {
   assert.deepEqual(await targets("framed"), ["2.5.5 review a component"]);
   assert.deepEqual(await targets("clearable"), ["2.5.5 review a component"]);
+});
+test("2.5.5 / 2.5.8: 部品に結び付いた label があれば、不適合とせず要確認にする", async () => {
+  assert.deepEqual(await targets("labelled"), ["2.5.5 review a component", "2.5.8 review a component"]);
+  assert.deepEqual(await targets("labelledWrap"), ["2.5.5 review a component"]);
+  assert.deepEqual(await targets("labelledInVain"), ["2.5.5 fail a", "2.5.8 fail a"]);
+});
+test("2.5.5 / 2.5.8: 文の中に置いた部品は、文の中かもしれないボタンやカードを要確認にし、複数の部品を持つものは不適合にする", async () => {
+  assert.deepEqual(await targets("inlineButton"), ["2.5.5 review a inline"]);
+  assert.deepEqual(await targets("inlineCard"), ["2.5.5 review a component"]);
+  assert.deepEqual(await targets("inlineToolbar"), BAD);
+});
+test("2.5.5 / 2.5.8: aria-disabled は、ホストや slot の外側にあっても効く", async () => {
+  assert.deepEqual(await targets("hostDisabled"), ["2.5.5 fail b", "2.5.5 review a inactive", "2.5.8 review a inactive"]);
+  assert.deepEqual(await targets("slotDisabled"), ["2.5.5 review a inactive"]);
+});
+test("2.5.5: slot で受けた部品は、部品の中のターゲットに数えない", async () => {
+  assert.deepEqual(await targets("accordion"), ["2.5.5 review a component"]);
 });
 test("2.5.5: 角に重ねた小さい印は、押せる範囲を広げたとみなさない", async () => {
   assert.deepEqual(await targets("badge"), ["2.5.5 fail a"]);

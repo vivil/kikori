@@ -608,10 +608,8 @@ function collectOverflow(): OverflowReport {
   const documentClipped = hides(overflowOf(html)) || hides(overflowOf(body));
   const shells: Element[] = [];
   if (!bodyIsPage && documentClipped) {
-    const look: ParentNode[] = [body];
-    for (let i = 0; i < look.length; i++) {
-      for (const el of look[i]!.querySelectorAll("*")) {
-        if (el.shadowRoot) look.push(el.shadowRoot);
+    for (const scope of [body, ...kikori.openRoots(body)]) {
+      for (const el of scope.querySelectorAll("*")) {
         if (el.closest("dialog, [role='dialog'], [role='alertdialog']")) continue;
         const value = overflowOf(el);
         if (value !== "auto" && value !== "scroll") continue;
@@ -700,10 +698,8 @@ function collectOverflow(): OverflowReport {
   const paintClipped = new Set<Element>();
   const scrollRegions: ScrollRegion[] = [];
   // 開いた shadow root の中も見る。閉じた shadow root は host の外から中の要素を特定できない。
-  const scopes: ParentNode[] = [body];
-  for (let scopeIndex = 0; scopeIndex < scopes.length; scopeIndex++) {
-    for (const el of scopes[scopeIndex]!.querySelectorAll("*")) {
-    if (el.shadowRoot) scopes.push(el.shadowRoot);
+  for (const scope of [body, ...kikori.openRoots(body)]) {
+    for (const el of scope.querySelectorAll("*")) {
     if (!kikori.isVisible(el)) continue;
     const scrolls = overflowOf(el) === "auto" || overflowOf(el) === "scroll";
     const scrollSize = vertical ? el.scrollHeight : el.scrollWidth;

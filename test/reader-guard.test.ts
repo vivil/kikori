@@ -25,12 +25,17 @@ const FORBIDDEN_WALKS: [string, RegExp][] = [
   // slot と shadow root のホストへ出る処理。dom.ts の flatParent、flatClosest、flatContains、pageParent を使う。
   ["assignedSlot", /\bassignedSlot\b/g],
   ["shadow host", /\bShadowRoot\b[^\n]*\.host\b/g],
+  // 開いた shadow root を集める処理と、画面の点にある要素。dom.ts の openRoots、queryAll、hitAt を使う。
+  ["collecting shadow roots", /\.push\(\w+\.shadowRoot\b/g],
+  ["element at a point", /\bdocument\.elementFromPoint\b/g],
   // " >> " でつないだセレクタを要素に戻す処理。dom.ts の find を使う。
   ["split selector", /split\(["'`] >> ["'`]\)/g],
 ];
 const FORBIDDEN_BOXES: [string, RegExp][] = [
   // inert の中か。closest は slot の外へ出ない。boxes.ts の isInert、isUnexposed を使う。
   ["[inert]", /\[inert\b/g],
+  // aria-disabled の中か。closest は slot の外へ出ない。dom.ts の flatClosest を使う。
+  ["[aria-disabled] by closest", /\.closest\(\s*["'`][^"`)]*\[aria-disabled/g],
   // clip、clip-path、contain: paint の切り取り。boxes.ts の cutAway、hiddenByClip、visiblePart、paintContains を使う。
   ["clip shape", /\^(?:rect|inset)\\\(/g],
   ["paint containment", /\bpaint\|/g],
@@ -43,8 +48,8 @@ const FORBIDDEN_URLS: [string, RegExp][] = [
 ];
 const FORBIDDEN_WAITS: [string, RegExp][] = [
   // 動いているものだけを選ぶ条件は、終わりのあるなしやスクロール連動の扱いを、検査ごとに変えないために 1 か所に置く。
-  ["choosing running animations by hand", /getAnimations\(\)\s*\.(?:filter|some)/g],
-  ["waiting for two frames by hand", /requestAnimationFrame\(\(\) => requestAnimationFrame/g],
+  ["choosing running animations by hand", /\bgetAnimations\(/g],
+  ["waiting for two frames by hand", /requestAnimationFrame\(\s*\(\)\s*=>\s*\{?\s*(?:window\.)?requestAnimationFrame/g],
 ];
 const FORBIDDEN_GEOMETRY: [string, RegExp][] = [
   ["perimeter area", /4 \* \w+ \+ 4 \* \w+/g],
@@ -89,6 +94,11 @@ const ALLOWED_WALKS: typeof ALLOWED = [
 ];
 const ALLOWED_BOXES: typeof ALLOWED = [{ file: "checks/extraReviews.ts", what: "[inert]", count: 1, why: "フレームの中には、共通の関数を入れていない" }];
 
+const ALLOWED_WAITS: typeof ALLOWED = [
+  { file: "interaction-motion.ts", what: "choosing running animations by hand", count: 1, why: "コマごとに、新しく作られたものを、終わったものも含めて記録する" },
+  { file: "checks/textSpacing.ts", what: "choosing running animations by hand", count: 1, why: "動いているかを問わず、すべて止める" },
+];
+
 /** コメントを除く。文字列の中の // (URL) を残すため、行の途中のコメントは、前が空白のときだけ除く。 */
 const withoutComments = (source: string): string => source.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|\s)\/\/.*$/gm, "$1");
 
@@ -104,7 +114,7 @@ const GUARDS = [
   { name: "luminance is computed only in pixels.ts and boxes.ts", patterns: FORBIDDEN_COLORS, owners: new Set(["pixels.ts", "boxes.ts"]), allowed: [], use: "use luminance of pixels.ts or window.__kikori" },
   { name: "URLs are compared only with pageUrls.ts", patterns: FORBIDDEN_URLS, owners: new Set(["pageUrls.ts"]), allowed: [], use: "use documentUrl, screenUrl or urlKey" },
   { name: "what was not examined is recorded only with scope.ts", patterns: FORBIDDEN_SCOPES, owners: new Set(["scope.ts", "unexamined.ts"]), allowed: [], use: "use Scope.missed" },
-  { name: "waiting for a page to settle is written only in settle.ts", patterns: FORBIDDEN_WAITS, owners: new Set(["settle.ts"]), allowed: [], use: "use window.__kikoriSettle" },
+  { name: "waiting for a page to settle is written only in settle.ts", patterns: FORBIDDEN_WAITS, owners: new Set(["settle.ts"]), allowed: ALLOWED_WAITS, use: "use window.__kikoriSettle" },
   { name: "focus areas are computed only in geometry.ts", patterns: FORBIDDEN_GEOMETRY, owners: new Set(["geometry.ts"]), allowed: [], use: "use window.__kikoriGeometry" },
 ];
 for (const { name, patterns, owners, allowed, use } of GUARDS)
@@ -126,6 +136,13 @@ for (const { name, patterns, owners, allowed, use } of GUARDS)
 test("the guard notices direct reads and ignores comments", () => {
   assert.deepEqual([...count("const a = el.textContent; // innerText\n/* nodeValue */ el.getAttribute(\"aria-labelledby\");")], [["textContent", 1], ["aria-labelledby", 1]]);
   assert.deepEqual([...count('const url = "https://example.com/innerText";')], [["innerText", 1]]);
+});
+
+test("the guard is not fooled by line breaks or loops", () => {
+  assert.deepEqual([...count("requestAnimationFrame(() =>\n  requestAnimationFrame(() => {", FORBIDDEN_WAITS)], [["waiting for two frames by hand", 1]]);
+  assert.deepEqual([...count("for (const each of document.getAnimations()) {", FORBIDDEN_WAITS)], [["choosing running animations by hand", 1]]);
+  assert.deepEqual([...count("el.closest(\"[aria-disabled='true']\")", FORBIDDEN_BOXES)], [["[aria-disabled] by closest", 1]]);
+  assert.deepEqual([...count("if (el.shadowRoot) roots.push(el.shadowRoot); document.elementFromPoint(1, 1)", FORBIDDEN_WALKS)], [["collecting shadow roots", 1], ["element at a point", 1]]);
 });
 
 test("the guard notices hand-written walks and visibility rules", () => {

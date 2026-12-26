@@ -505,12 +505,7 @@ function planForms({ limit, maxFields }: { limit: number; maxFields: number }): 
       Array.from(document.querySelectorAll<T>(selector)).filter((el) => (el as unknown as { form?: HTMLFormElement | null }).form === form);
     // shadow root の中だけを探す。フォームの子孫 (light DOM) は、上の owned で、属するフォームを確かめて集める。
     // 子孫から探すと、form 属性で別のフォームに属する部品まで拾ってしまう。
-    const shadowRootsIn = (root: ParentNode): ShadowRoot[] => {
-      const found: ShadowRoot[] = [];
-      for (const el of root.querySelectorAll("*")) if (el.shadowRoot) found.push(el.shadowRoot, ...shadowRootsIn(el.shadowRoot));
-      return found;
-    };
-    const shadowRoots = shadowRootsIn(form);
+    const shadowRoots = kikori.openRoots(form);
     // shadow root の中の入力欄は、フォームに属さない (form の値は null)。ブラウザの検証も送信の内容も、それらを含まない。
     const shadowFields = shadowRoots
       .flatMap((root) => Array.from(root.querySelectorAll(FIELD)))
@@ -739,7 +734,7 @@ function watchForm(selector: string): void {
   );
   // MutationObserver は shadow root の中を知らせない。部品が自分の中に書くエラーを見落とさないよう、開いた shadow root ごとに監視する。
   const page = document.body ?? document.documentElement;
-  for (const root of [page, ...kikori.queryAll("*", page).flatMap((el) => el.shadowRoot ?? [])]) {
+  for (const root of [page, ...kikori.openRoots(page)]) {
     state.observer.observe(root, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ["hidden", "class", "style", "aria-hidden"] });
   }
   window.__kikoriForm = state;

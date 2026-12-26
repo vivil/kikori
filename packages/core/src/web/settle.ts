@@ -12,8 +12,8 @@ export interface SettleTools {
    * スクロールに連動するものは、時間では進まないので、ending にも endless にも入れない。
    */
   running(kind: "ending" | "endless" | "any"): Animation[];
-  /** 変えた見た目が描かれるのを待つ */
-  painted(): Promise<void>;
+  /** 変えた見た目が描かれるのを待つ。描画が止まっているページのために、limitMs で切り上げられる。 */
+  painted(limitMs?: number): Promise<void>;
 }
 
 declare global {
@@ -33,7 +33,11 @@ export function installSettle(): void {
         return typeof end === "number" && (Number.isFinite(end) ? kind === "ending" : kind === "endless");
       });
     },
-    painted: () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))),
+    painted: (limitMs) =>
+      new Promise((resolve) => {
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
+        if (limitMs !== undefined) setTimeout(resolve, limitMs);
+      }),
   };
 }
 

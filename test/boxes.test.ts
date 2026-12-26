@@ -39,12 +39,17 @@ const CLIPPED: Case[] = [
   ["zero-height box that shows its text, inside a narrow one", 'style="overflow:hidden;width:40px;height:20px;white-space:nowrap"', `<div style="height:0">${text}</div>`, true],
   ["1px box that hides its text, inside a narrow one", 'style="position:relative;overflow:hidden;width:40px;height:20px;white-space:nowrap"', `<div style="position:absolute;overflow:hidden;width:1px;height:1px">${text}</div>`, false],
   ["positioned out of a static box", 'style="overflow:hidden;width:40px;height:20px"', '<span id="t" style="position:absolute;white-space:nowrap">Some words</span>', false],
+  ["paint containment alone, which reflow reports on its own", 'style="contain:paint;width:40px;height:20px;white-space:nowrap"', text, false],
+  ["paint containment on an empty box hides its text", 'style="contain:paint;width:0;height:0"', text, false],
+  ["overflow-clip-margin leaves room outside the box", 'style="overflow:clip;overflow-clip-margin:100px;width:40px;height:20px;white-space:nowrap"', text, false],
   ["positioned inside a containing block", 'style="position:relative;overflow:hidden;width:40px;height:20px"', '<span id="t" style="position:absolute;white-space:nowrap">Some words</span>', true],
 ];
 const HIDDEN: Case[] = [
   ["ordinary box", 'style="overflow:hidden;width:200px;height:40px"', text, false],
   ["empty clipping box", 'style="overflow:hidden;width:0;height:0"', text, true],
   ["empty box that does not clip", 'style="width:0;height:0"', text, false],
+  ["empty box with paint containment", 'style="contain:paint;width:0;height:0"', text, true],
+  ["fixed, and held by a transformed empty box", 'style="transform:translateX(0);overflow:hidden;width:0;height:0"', '<span id="t" style="position:fixed">Some words</span>', true],
   ["clip to nothing", 'style="position:absolute;clip:rect(0,0,0,0)"', text, true],
   ["clip without positioning has no effect", 'style="clip:rect(0,0,0,0)"', text, false],
   ["clip-path inset to nothing", 'style="clip-path:inset(50%)"', text, true],

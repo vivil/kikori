@@ -764,7 +764,6 @@ export async function checkInteraction(options: InteractionOptions): Promise<Che
         const probed = await probeDragging(page, dragCandidates);
         dragTargets.push(...probed.found);
         // 上限で試さなかった候補や、押せなかった候補が残るときは、ドラッグで操作する要素を見落としうるので、確かめたことにしない。
-        if (probed.truncated || probed.unexamined > 0) draggingExamined = false;
         if (probed.unwatched > 0) {
           scope.missed(
             ["2.5.7"],
@@ -775,10 +774,11 @@ export async function checkInteraction(options: InteractionOptions): Promise<Che
           );
         }
         if (probed.truncated) {
-          notes.push(
+          scope.missed(
+            ["2.5.7"],
             tr(
-              `押したまま動かして試したのは、先頭の ${MAX_DRAG_TARGETS} 個の要素だけです。残りは試していないので、2.5.7 は確かめたことにしていません。`,
-              `Pressing and moving was tried on the first ${MAX_DRAG_TARGETS} elements only. The rest were not tried, so 2.5.7 is not counted as checked.`,
+              `押したまま動かして試したのは、先頭の ${MAX_DRAG_TARGETS} 個の要素だけです。残りは試していません。`,
+              `Pressing and moving was tried on the first ${MAX_DRAG_TARGETS} elements only. The rest were not tried.`,
             ),
           );
         }
@@ -791,10 +791,11 @@ export async function checkInteraction(options: InteractionOptions): Promise<Che
           );
         }
         if (probed.unexamined > 0) {
-          notes.push(
+          scope.missed(
+            ["2.5.7"],
             tr(
-              `押したときの処理を持つ要素のうち ${probed.unexamined} 個は、別の要素に隠れているなどで押せなかったので、ドラッグで操作するかを確かめていません。そのため、2.5.7 は確かめたことにしていません。`,
-              `${probed.unexamined} elements that listen for the down event could not be pressed, for example because another element covers them, so whether they are operated by dragging was not checked. So 2.5.7 is not counted as checked.`,
+              `押したときの処理を持つ要素のうち ${probed.unexamined} 個は、別の要素に隠れているなどで押せなかったので、ドラッグで操作するかを確かめていません。`,
+              `${probed.unexamined} elements that listen for the down event could not be pressed, for example because another element covers them, so whether they are operated by dragging was not checked.`,
             ),
           );
         }
@@ -1807,15 +1808,7 @@ async function probeDragging(page: Page, candidates: Map<string, string[]>): Pro
   /** 見張っている要素の中心の位置。描画を待ってから測る。 */
   const measure = (): Promise<[number, number][]> =>
     page.evaluate(async () => {
-      await new Promise<void>((resolve) => {
-        const timer = setTimeout(resolve, 100);
-        requestAnimationFrame(() =>
-          requestAnimationFrame(() => {
-            clearTimeout(timer);
-            resolve();
-          }),
-        );
-      });
+      await window.__kikoriSettle.painted(100);
       const tracked = (window as unknown as { __kikoriDrag?: Element[] }).__kikoriDrag ?? [];
       return tracked.map((el): [number, number] => {
         const rect = el.getBoundingClientRect();
@@ -1875,13 +1868,7 @@ async function probeDragging(page: Page, candidates: Map<string, string[]>): Pro
       if (state === "unresolved") unexamined++;
       if (state !== "ready" && state !== "partial") continue;
       const start = await page.evaluate(async () => {
-        await new Promise<void>((resolve) => {
-          const timer = setTimeout(resolve, 100);
-          requestAnimationFrame(() => {
-            clearTimeout(timer);
-            resolve();
-          });
-        });
+        await window.__kikoriSettle.painted(100);
         const el = (window as unknown as { __kikoriDrag?: Element[] }).__kikoriDrag?.[0];
         if (!el) return null;
         const rect = el.getBoundingClientRect();
@@ -2895,7 +2882,7 @@ async function contrastAround(page: Page, selector: string): Promise<number | nu
     // 欄の全体が画面に入っていなければ、測らない。
     if (rect.width <= 0 || rect.height <= 0 || rect.left < 0 || rect.top < 0 || rect.right > vw || rect.bottom > vh) return null;
     // 欄が別の要素に覆われていれば、写るのは欄ではない。
-    const hit = document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2);
+    const hit = window.__kikori.hitAt(rect.left + rect.width / 2, rect.top + rect.height / 2);
     if (hit !== el) return null;
     const top = rect.top - Math.max(72, rect.height * 3);
     const bottom = rect.bottom + Math.max(24, rect.height);
@@ -3190,15 +3177,7 @@ function collectStatic(): StaticReport {
   const FORM_CONTROLS = "select, input:not([type='hidden']):not([type='submit']):not([type='button']):not([type='reset']):not([type='image']):not([type='file']), textarea";
   const CUSTOM_CONTROLS =
     "[role='textbox'], [role='searchbox'], [role='combobox'], [role='listbox'], [role='spinbutton'], [role='slider'], [role='checkbox'], [role='radio'], [role='switch'], [role='menuitemcheckbox'], [role='menuitemradio'], [contenteditable='true'], [contenteditable='']";
-  const shadowRoots: ShadowRoot[] = [];
-  const collectRoots = (root: Document | ShadowRoot): void => {
-    for (const el of root.querySelectorAll("*")) {
-      if (!el.shadowRoot) continue;
-      shadowRoots.push(el.shadowRoot);
-      collectRoots(el.shadowRoot);
-    }
-  };
-  collectRoots(document);
+  const shadowRoots = kikori.openRoots();
   const inShadowRoots = shadowRoots.flatMap((root) => Array.from(root.querySelectorAll(`${FORM_CONTROLS}, ${CUSTOM_CONTROLS}`)));
 
   const LIVE = "[role='status'], [role='alert'], [role='log'], [aria-live]:not([aria-live='off']), output";

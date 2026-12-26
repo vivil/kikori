@@ -57,13 +57,13 @@ describe("実験的な機能を有効にしたとき: flashes, media", () => {
 test("H-23: 押したまま動かす操作を先頭の 8 個だけで試したときは、2.5.7 を確かめたことにしない", async () => {
   const result = await checkInteraction({ url: fixture("a5h-drag-many.html") });
   assert.ok(!result.checked.includes("2.5.7"));
-  assert.match(notes(result), /先頭の 8 個の要素だけです。.*2\.5\.7 は確かめたことにしていません/);
+  assert.match(JSON.stringify(result.unexamined), /先頭の 8 個の要素だけです。/);
 });
 
 test("H-23: 別の要素に覆われて押せなかった候補があるときは、2.5.7 を確かめたことにしない", async () => {
   const result = await checkInteraction({ url: fixture("a5h-drag-covered.html") });
   assert.ok(!result.checked.includes("2.5.7"));
-  assert.match(notes(result), /1 個は、別の要素に隠れているなどで押せなかった.*2\.5\.7 は確かめたことにしていません/);
+  assert.match(JSON.stringify(result.unexamined), /1 個は、別の要素に隠れているなどで押せなかった/);
 });
 
 // --- H-24: リスナーを上限で切ったときは、補足に書き、ポインタの達成基準を確かめたことにしない ---

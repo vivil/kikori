@@ -156,6 +156,12 @@ export function installBoxes(): void {
     (/\b(paint|strict|content)\b/.test(style.contain) || /^(auto|hidden)$/.test(style.contentVisibility ?? "")) &&
     !/^(inline|contents|none|ruby|ruby-base|ruby-text|ruby-base-container|ruby-text-container)$|^table-(row|row-group|header-group|footer-group|column|column-group)$/.test(style.display);
 
+  /** この向きで、箱が中身を切り取るか。contain: paint の箱は、overflow が visible の向きでも切り取る。auto と scroll の向きは、スクロールで届くので含めない。 */
+  const cutsX = (style: CSSStyleDeclaration): boolean => isClipping(style.overflowX) || (style.overflowX === "visible" && paintContains(style));
+  const cutsY = (style: CSSStyleDeclaration): boolean => isClipping(style.overflowY) || (style.overflowY === "visible" && paintContains(style));
+  /** 切り取る箱の外側に、描いてよい余白 (CSS Overflow 4 の overflow-clip-margin)。hidden には効かない。 */
+  const clipMargin = (style: CSSStyleDeclaration, overflow: string): number => (overflow === "hidden" ? 0 : Number(/([\d.]+)px/.exec(style.getPropertyValue("overflow-clip-margin"))?.[1] ?? 0));
+
   /**
    * start から外へ、切り取りうる箱を順に返す。position は、start の内側にある要素の position で、なければ start 自身から始める。
    * - 絶対配置の要素は、位置を決めた祖先 (position が static でないか、transform などを持つ祖先) に着くまで、間の祖先に切り取られない。
@@ -187,6 +193,7 @@ export function installBoxes(): void {
   };
 
   const isClipped = (el: Element, rect: DOMRect): boolean => crossesClip(el, rect) && !cutAway(el);
+  /** overflow で切り取る箱から、はみ出しているか。contain: paint だけが切り取る箱は、reflow.ts が別の理由 (paintClipped) で要確認にするので、ここでは数えない。 */
   const crossesClip = (el: Element, rect: DOMRect): boolean => {
     let checkX = true;
     let checkY = true;
@@ -201,11 +208,13 @@ export function installBoxes(): void {
         continue;
       }
       if (checkX) {
-        if (isClipping(style.overflowX) && (rect.right > box.right + 1 || rect.left < box.left - 1)) return true;
+        const slack = 1 + clipMargin(style, style.overflowX);
+        if (isClipping(style.overflowX) && (rect.right > box.right + slack || rect.left < box.left - slack)) return true;
         if (isScrolling(style.overflowX)) checkX = false;
       }
       if (checkY) {
-        if (isClipping(style.overflowY) && (rect.bottom > box.bottom + 1 || rect.top < box.top - 1)) return true;
+        const slack = 1 + clipMargin(style, style.overflowY);
+        if (isClipping(style.overflowY) && (rect.bottom > box.bottom + slack || rect.top < box.top - slack)) return true;
         if (isScrolling(style.overflowY)) checkY = false;
       }
       if (!checkX && !checkY) return false;
@@ -240,7 +249,7 @@ export function installBoxes(): void {
   const cutAway = (node: Element): boolean => {
     for (const { el: cur, style } of boxesAround(node, null)) {
       const box = cur.getBoundingClientRect();
-      if ((isClipping(style.overflowX) && box.width <= 1) || (isClipping(style.overflowY) && box.height <= 1)) return true;
+      if ((cutsX(style) && box.width + clipMargin(style, style.overflowX) <= 1) || (cutsY(style) && box.height + clipMargin(style, style.overflowY) <= 1)) return true;
     }
     for (let cur: Element | null = node; cur; cur = flatParent(cur)) {
       const style = getComputedStyle(cur);
@@ -279,13 +288,11 @@ export function installBoxes(): void {
       };
       const scaleX = scaleOf(box.width, html?.offsetWidth);
       const scaleY = scaleOf(box.height, html?.offsetHeight);
-      // contain: paint の箱は、overflow が visible の向きでも、中身を padding の箱で切り取る。auto か scroll の向きでは、スクロールで届く。
-      const paint = paintContains(style);
-      if (clipX && (isClipping(style.overflowX) || (paint && style.overflowX === "visible"))) {
+      if (clipX && cutsX(style)) {
         left = Math.max(left, box.left + parseFloat(style.borderLeftWidth) * scaleX);
         right = Math.min(right, box.right - parseFloat(style.borderRightWidth) * scaleX);
       } else if (style.overflowX === "auto" || style.overflowX === "scroll") clipX = false;
-      if (clipY && (isClipping(style.overflowY) || (paint && style.overflowY === "visible"))) {
+      if (clipY && cutsY(style)) {
         top = Math.max(top, box.top + parseFloat(style.borderTopWidth) * scaleY);
         bottom = Math.min(bottom, box.bottom - parseFloat(style.borderBottomWidth) * scaleY);
       } else if (style.overflowY === "auto" || style.overflowY === "scroll") clipY = false;
@@ -311,26 +318,23 @@ export function installBoxes(): void {
     }
     // 文字の矩形がないものは、ここでは決めない (箱のない要素は isVisible が見る)。
     if (left === Infinity) return false;
-    /** overflow で切り抜く祖先を、飛ばして外へ出る要素の間か。absolute は位置の基準になる祖先まで、fixed は最上位まで、祖先の overflow で切られない。 */
-    let escaping: "none" | "absolute" | "fixed" = "none";
+    // 見るのは切り取る向きだけ。auto と scroll の外にある文字は、利用者がスクロールすれば見える。
+    for (const { el: cur, style } of boxesAround(el, null)) {
+      const box = cur.getBoundingClientRect();
+      if (cutsX(style)) {
+        left = Math.max(left, box.left);
+        right = Math.min(right, box.right);
+      }
+      if (cutsY(style)) {
+        top = Math.max(top, box.top);
+        bottom = Math.min(bottom, box.bottom);
+      }
+    }
+    // clip と clip-path は、位置の基準によらず、子孫をすべて切る。
     for (let cur: Element | null = el; cur; cur = flatParent(cur)) {
       const style = getComputedStyle(cur);
       if (style.display === "contents") continue;
       const box = cur.getBoundingClientRect();
-      if (escaping === "absolute" && style.position !== "static") escaping = "none";
-      // overflow は、その要素を位置の基準にする子孫だけを切る (CSS Overflow 3、CSS 2.2 の 11.1.1)。
-      // 見るのは hidden と clip だけ。auto と scroll の外にある文字は、利用者がスクロールすれば見える。
-      // html と body の overflow は、ビューポートに移って、その箱では切らない。
-      if (escaping === "none" && cur !== document.body && cur !== document.documentElement) {
-        if (/^(hidden|clip)$/.test(style.overflowX)) {
-          left = Math.max(left, box.left);
-          right = Math.min(right, box.right);
-        }
-        if (/^(hidden|clip)$/.test(style.overflowY)) {
-          top = Math.max(top, box.top);
-          bottom = Math.min(bottom, box.bottom);
-        }
-      }
       const rect = clipRectOf(style);
       if (rect) {
         const [t, r, b, l] = rect;
@@ -346,11 +350,8 @@ export function installBoxes(): void {
         bottom = Math.min(bottom, box.bottom - (inset[2] ?? 0));
         left = Math.max(left, box.left + (inset[3] ?? 0));
       }
-      if (right - left <= 1 || bottom - top <= 1) return true;
-      if (style.position === "fixed") escaping = "fixed";
-      else if (style.position === "absolute" && escaping !== "fixed") escaping = "absolute";
     }
-    return false;
+    return right - left <= 1 || bottom - top <= 1;
   };
 
   const boxes: KikoriBoxes = { isVisible, isInert, isUnexposed, paintsOver, alphaOf, luminance, holdsFixed, paintContains, cutAway, clippers, isClipped, hiddenByClip, visiblePart, textHiddenByClip };

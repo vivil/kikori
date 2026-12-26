@@ -1548,14 +1548,7 @@ async function hasPinnedOnTop(page: Page): Promise<boolean> {
       const rect = el.getBoundingClientRect();
       return rect.width >= vw * 0.5 && rect.height > 0 && rect.height < vh * 0.6 && rect.top < vh * 0.5;
     };
-    const scopes: ParentNode[] = [document.body ?? document.documentElement];
-    for (let i = 0; i < scopes.length; i++) {
-      for (const el of scopes[i]!.querySelectorAll("*")) {
-        if (el.shadowRoot) scopes.push(el.shadowRoot);
-        if (pinned(el)) return true;
-      }
-    }
-    return false;
+    return window.__kikori.queryAll("*", document.body ?? document.documentElement).some(pinned);
   });
 }
 
@@ -3171,15 +3164,8 @@ function collectStatic(clickSelectors: string[]): StaticReport {
     .filter((el) => usable(el) && !tabbable(el) && !(focusable(el) && inManagedGroup(el)));
   /** el の子孫のうち、Tab キーで届き、使える最初の要素。開いた Shadow DOM の中も探す。 */
   const tabbableInside = (el: Element): Element | null => {
-    const roots: (Element | ShadowRoot)[] = [el];
-    if (el.shadowRoot) roots.push(el.shadowRoot);
-    for (let i = 0; i < roots.length; i++) {
-      for (const node of roots[i]!.querySelectorAll("*")) {
-        if (node.shadowRoot) roots.push(node.shadowRoot);
-        if (node.matches(`[tabindex], ${NATIVE}`) && !node.matches(":disabled") && tabbable(node) && usable(node)) return node;
-      }
-    }
-    return null;
+    const inside = [el, ...kikori.openRoots(el)].flatMap((root) => Array.from(root.querySelectorAll(`[tabindex], ${NATIVE}`)));
+    return inside.find((node) => !node.matches(":disabled") && tabbable(node) && usable(node)) ?? null;
   };
   /** 文字を入力する欄か。WAI-ARIA 1.1 の combobox は、中のこの欄がフォーカスを受ける。 */
   const TEXT_ENTRY = 'input:not([type]), input[type="text" i], input[type="search" i], input[type="email" i], input[type="tel" i], input[type="url" i], [role="textbox"], [role="searchbox"]';

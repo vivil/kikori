@@ -543,9 +543,9 @@ function prepareFlashes({ limit, maxCycleMs }: { limit: number; maxCycleMs: numb
     return generated ? "static" : null;
   };
   const byElement = new Map<Element, { animation: Animation; cycleMs: number; localCycleMs: number; cycles: number | null; base: number; outside: "animated" | "static" | null }[]>();
-  for (const animation of document.getAnimations()) {
+  for (const animation of window.__kikoriSettle.running("any")) {
     const effect = animation.effect;
-    if (animation.playState !== "running" || !(effect instanceof KeyframeEffect) || !effect.target) continue;
+    if (!(effect instanceof KeyframeEffect) || !effect.target) continue;
     const timing = effect.getComputedTiming();
     const duration = Number(timing.duration);
     if (!(duration > 0)) continue;
@@ -596,11 +596,9 @@ function prepareFlashes({ limit, maxCycleMs }: { limit: number; maxCycleMs: numb
   const groups = ranked.slice(0, limit).map((entry) => [entry.element, entry.list, entry.wide, entry.order] as const);
   const skipped = ranked.slice(limit).map((entry) => ({ selector: kikori.selector(entry.element), cycleMs: entry.cycleMs }));
   const paused: Animation[] = [];
-  for (const animation of document.getAnimations()) {
-    if (animation.playState === "running") {
-      animation.pause();
-      paused.push(animation);
-    }
+  for (const animation of window.__kikoriSettle.running("any")) {
+    animation.pause();
+    paused.push(animation);
   }
   window.__kikoriFlash = { groups: groups.map(([element, list]) => ({ element, animations: list.map((each) => each.animation), base: list.map((each) => each.base), local: list.map((each) => each.localCycleMs), original: list.map((each) => Number(each.animation.currentTime ?? 0)) })), paused };
   const targets = groups.map(([el, list, wide, order]) => ({
@@ -1043,7 +1041,7 @@ export async function sampleFlashes(page: Page): Promise<SampledFlash | null> {
   const measured = analyseSamples(samples, first.bitmap.width / viewport.width);
   const point = measured.point;
   const selector = measured.verdict === "below" || !point ? null : await page.evaluate(({ x, y }) => {
-    const el = document.elementFromPoint(x, y);
+    const el = window.__kikori.hitAt(x, y);
     return el ? window.__kikori.selector(el) : null;
   }, point);
   return { ...measured, selector };

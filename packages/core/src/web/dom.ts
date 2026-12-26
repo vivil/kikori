@@ -16,6 +16,8 @@ export interface KikoriDom {
    * document.querySelectorAll は shadow root をまたがない (DOM の仕様)。
    */
   queryAll<T extends Element>(selector: string, root?: ParentNode): T[];
+  /** root の中の、開いた shadow root をすべて返す。入れ子のものも含む。root 自身がホストなら、その shadow root も含む。 */
+  openRoots(root?: ParentNode): ShadowRoot[];
   /**
    * selector() が返した文字列を要素に戻す。shadow root をまたぐ " >> " は CSS のセレクタではないので、
    * document.querySelector では解決できない。木ごとに、その木の中のセレクタで探す。
@@ -163,6 +165,10 @@ export function installDom(): void {
     return found;
   };
 
+  const openRoots = (root: ParentNode = document): ShadowRoot[] => {
+    const own = root instanceof Element ? root.shadowRoot : null;
+    return [...(own ? [own, ...openRoots(own)] : []), ...queryAll("*", root).flatMap((el) => el.shadowRoot ?? [])];
+  };
   const find = (wanted: string): Element | null => {
     const parts = wanted.split(" >> ");
     try {
@@ -216,6 +222,7 @@ export function installDom(): void {
       return root instanceof ShadowRoot || root instanceof Document ? root.getElementById(id) : document.getElementById(id);
     },
     queryAll,
+    openRoots,
     find,
     flatChildren,
     textNodes,
