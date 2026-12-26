@@ -83,6 +83,30 @@ if (act) {
     columns: Object.fromEntries(Object.keys(source.overall).map((key) => [key, column(key)])),
     falseAlarms,
   });
+  // How many of the expected failures each tool reported or flagged, by rule and by WCAG guideline. A rule that maps to
+  // several success criteria is counted under the first of them. In files of their own: only two pages show them.
+  const COLUMNS = ["axe", "kikori", "judged", "judgedExperimental"];
+  const spotted = (cases, key) => cases.filter((each) => ["failed", "cantTell"].includes(each[key])).length;
+  const rules = source.rules
+    .map(({ id, name, criteria, cases }) => {
+      const expected = cases.filter((each) => each.expected === "failed");
+      return { id, name, criteria, expected: expected.length, found: Object.fromEntries(COLUMNS.map((key) => [outcomeKeys[key], spotted(expected, key)])) };
+    })
+    .filter((rule) => rule.expected > 0);
+  const byNumber = (a, b) => a.localeCompare(b, "en", { numeric: true });
+  const guidelineOf = (rule) => rule.criteria[0].split(".").slice(0, 2).join(".");
+  const guidelines = [...new Set(rules.map(guidelineOf))].sort(byNumber).map((id) => {
+    const own = rules.filter((rule) => guidelineOf(rule) === id);
+    const sum = (value) => own.reduce((total, rule) => total + value(rule), 0);
+    return { id, expected: sum((rule) => rule.expected), found: Object.fromEntries(COLUMNS.map((key) => [outcomeKeys[key], sum((rule) => rule.found[outcomeKeys[key]])])) };
+  });
+  for (const key of COLUMNS) {
+    const total = guidelines.reduce((sum, each) => sum + each.found[outcomeKeys[key]], 0);
+    const overall = source.overall[{ judged: "withJudgment", judgedExperimental: "experimentalWithJudgment" }[key] ?? key];
+    if (total !== overall.found + overall.flagged) throw new Error(`the rules add up to ${total} for ${key}, the overall result says ${overall.found + overall.flagged}`);
+  }
+  write("act-guidelines.json", guidelines);
+  write("act-rules.json", rules.sort((a, b) => byNumber(a.criteria[0], b.criteria[0])));
 }
 
 const sites = option("--sites");
@@ -123,6 +147,7 @@ if (example) {
   const load = (name) => read(path.join(example, name));
   const kikori = option("--kikori");
   const out = { generated: new Date().toISOString().slice(0, 10), kikori };
+  const statuses = { ...out };
   for (const lang of ["en", "ja"]) {
     const before = load(`audit-before-${lang}.json`);
     const after = load(`audit-after-${lang}.json`);
@@ -132,6 +157,13 @@ if (example) {
     const strip = ({ check: _check, ...finding }) => finding;
     out.coreVersion = before.audit.coreVersion;
     out.urls = { before: before.audit.url, after: after.audit.url };
+    // The status of every criterion on both pages, in the order kikori returns them. The woodpile shows these.
+    statuses[lang] = before.audit.criteria.map((row) => {
+      const fixed = after.audit.criteria.find((each) => each.id === row.id);
+      if (!fixed) throw new Error(`audit-after-${lang}.json has no criterion ${row.id}`);
+      const { id, name, level } = row;
+      return { id, name, level, before: { status: row.status, fail: row.fail }, after: { status: fixed.status, fail: fixed.fail } };
+    });
     out[lang] = {
       target: before.audit.target,
       // Each language was audited on its own, so each page shows its own time.
@@ -180,6 +212,8 @@ if (example) {
     };
   }
   write("example.json", out);
+  // In a file of its own, because the home page needs only this part.
+  write("statuses.json", statuses);
 }
 
 const tokens = option("--tokens");
@@ -264,17 +298,18 @@ if (operated) {
         columns: Object.fromEntries(TOOLS.map((tool) => [tool, counts(entry[tool])])),
       };
     }),
-    cases: source.cases.map((entry) => ({
-      id: entry.id,
-      criterion: entry.criterion,
-      expected: entry.expected,
-      title: entry.title,
-      file: entry.file,
-      basis: entry.basis,
-      disputed: entry.disputed || null,
-      outcomes: Object.fromEntries(TOOLS.map((tool) => [tool, entry[tool].outcome])),
-    })),
   });
+  // Every test page, in a file of its own: only the page with the full measurements loads it.
+  write("operated-cases.json", source.cases.map((entry) => ({
+    id: entry.id,
+    criterion: entry.criterion,
+    expected: entry.expected,
+    title: entry.title,
+    file: entry.file,
+    basis: entry.basis,
+    disputed: entry.disputed || null,
+    outcomes: Object.fromEntries(TOOLS.map((tool) => [tool, entry[tool].outcome])),
+  })));
   const target = new URL("../public/benchmarks/operated/", import.meta.url);
   rmSync(target, { recursive: true, force: true });
   cpSync(path.join(operated, "benchmarks/operated"), target, { recursive: true });

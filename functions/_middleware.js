@@ -16,14 +16,25 @@ function wantsMarkdown(accept) {
   return markdown > 0 && markdown >= quality("text/html");
 }
 
-// Pages that moved. The page on keeping a record was at /evidence/ until kikori 0.12.0 renamed the option.
-const MOVED = { "/evidence": "/record/", "/ja/evidence": "/ja/record/" };
+// Pages that moved. What kikori does to a page is on tools/ now, and keeping a record is a part of start/. That one was
+// at /evidence/ until kikori 0.12.0 renamed the option, and at /record/ after that. How kikori differs from axe-core
+// was at /axe/ and is a part of tools/. The part goes last, after any query.
+const MOVED = {
+  "/how": ["/tools/"],
+  "/ja/how": ["/ja/tools/"],
+  "/record": ["/start/", "#record"],
+  "/ja/record": ["/ja/start/", "#record"],
+  "/axe": ["/tools/", "#axe"],
+  "/ja/axe": ["/ja/tools/", "#axe"],
+  "/evidence": ["/start/", "#record"],
+  "/ja/evidence": ["/ja/start/", "#record"],
+};
 
 export async function onRequest(context) {
   const { request, env, next } = context;
   const url = new URL(request.url);
   const moved = MOVED[url.pathname.replace(/\/(index\.html)?$/, "")];
-  if (moved) return Response.redirect(new URL(moved + url.search, url).href, 301);
+  if (moved) return Response.redirect(new URL(moved[0] + url.search + (moved[1] ?? ""), url).href, 301);
   const isPage = url.pathname.endsWith("/") || url.pathname.endsWith("/index.html");
   if (!isPage || (request.method !== "GET" && request.method !== "HEAD")) return next();
 

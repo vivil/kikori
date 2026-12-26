@@ -1,0 +1,29 @@
+{
+  "title": "検証結果の例",
+  "lead": "W3C のデモページを検証した結果です。丸太を押すと、その項目の状態を表示します。",
+  "finding": {
+    "heading": "指摘の例"
+  },
+  "table": "{{criteria}} 項目を表で見る",
+  "failed": {
+    "title": "不適合の項目と、指摘の例",
+    "fixed": "改善後のページでは、{{status}}"
+  },
+  "json": {
+    "title": "返ったデータ (JSON)",
+    "body": "計測した値も付くので、エージェントはすぐにその要素を直せます。",
+    "label": "audit_page が返した指摘の 1 件"
+  },
+  "evidence": {
+    "title": "判断材料の例",
+    "body": "この文字が見出しとして働いているかどうかを、kikori は決めません。答える問い、不適合や「決められない」と答える条件、集めた材料を返します。長い注記は省いています。",
+    "label": "collect_evidence が返した 1 項目"
+  },
+  "conditions": {
+    "title": "検証の条件",
+    "body": "W3C の Before and After Demonstration のトップページ 2 つを、WCAG 2.2 のレベル AA で検証しました。使ったのは kikori {{version}} の既定の検査だけで、検証した日は {{date}} です。1 ページに約 {{seconds}} 秒かかりました。",
+    "before": "改善前のページ (英語)",
+    "after": "改善後のページ (英語)",
+    "host": "kikori は既定では localhost だけを開くので、追加するときにホストを許可しました。"
+  }
+}

@@ -1,0 +1,63 @@
+{
+  "title": "Measurements",
+  "lead": "On our own test pages, which have to be operated, axe-core alone found {{axe}}% of the failures and kikori found {{kikori}}%.",
+  "bars": {
+    "title": "Share of the failures found",
+    "axe": "axe-core alone",
+    "kikori": "kikori's automatic checks",
+    "experimental": "Plus the experimental checks"
+  },
+  "of": "{{found}} of {{all}}",
+  "barsNote": "Of the {{all}} pages that should fail, the share reported as a failure (dark) or flagged for review (pale). No model's judgment was added here. These pages were chosen because they cannot be judged without operating them, so this says nothing about axe-core on other pages.",
+  "rings": "The W3C |test cases",
+  "live": {
+    "heading": "Runs on live pages",
+    "note": "Measured on these {{pages}} pages. Other pages can give other results.",
+    "completed": "audits finished, {{runs}} runs on each of {{pages}} pages",
+    "unstable": "pages whose result changed between runs",
+    "median": "to audit one page (median)",
+    "cost": "for one request in Claude Code (median, demo page before the fixes)",
+    "seconds": "{{value}} s",
+    "pages": "{{value}}"
+  },
+  "method": {
+    "title": "How it was measured",
+    "body": "kikori {{kikori}} and axe-core {{axeCore}}. Accuracy on {{actDate}}, live pages on {{date}}. We wrote the test pages ourselves, and fixed the expected outcomes before running kikori."
+  },
+  "alarms": {
+    "title": "False alarms",
+    "body": "Test cases reported as failures although W3C does not count them as such. On our own pages that have to be operated, kikori raised {{operated}}.",
+    "kikori": "kikori's automatic checks: {{found}}",
+    "judged": "Plus a model's judgment: {{found}} (1.1.1 Non-text Content)",
+    "judgedWhy": "A photo of fireworks is hidden from screen readers. The model answered fail, because the page gives its information nowhere else. This W3C rule looks only at names that reach users, so a hidden photo is outside it.",
+    "axe": "axe-core alone: {{found}} (3.1.1 Language of Page)",
+    "axeWhy": "The document is XML, not HTML. axe-core examined the HTML that the browser makes to show XML, and reported that it names no language. kikori does not run axe-core on that view."
+  },
+  "details": "Every table, and the pages that were missed",
+  "guidelines": {
+    "title": "W3C test cases by guideline",
+    "body": "Expected is the number of test cases that W3C says should fail. The four columns after it show how many of them were reported as failures or flagged for review. A rule that belongs to several guidelines is counted in the first.",
+    "columns": {
+      "guideline": "WCAG guideline",
+      "expected": "Expected",
+      "axe": "axe-core",
+      "kikori": "Automatic checks",
+      "withJudgment": "Plus judgment",
+      "experimentalWithJudgment": "Plus experimental"
+    },
+    "names": {
+      "1-1": "Text alternatives",
+      "1-2": "Video and audio",
+      "1-3": "Adaptable",
+      "1-4": "Distinguishable",
+      "2-1": "Keyboard",
+      "2-2": "Enough time",
+      "2-4": "Navigable",
+      "2-5": "Input modalities",
+      "3-1": "Readable",
+      "3-3": "Input assistance",
+      "4-1": "Compatible"
+    },
+    "total": "Total"
+  }
+}

@@ -1,0 +1,291 @@
+{
+  "title": "Measurements in full",
+  "lead": "Every table behind the numbers on the results page, how they were measured, and where kikori was wrong.",
+  "measured": "Accuracy measured with kikori {{version}}: the automatic checks on {{date}}, the model's judgments on {{judged}}.",
+  "contents": "On this page",
+  "act": {
+    "heading": "Accuracy on the W3C ACT Rules test cases",
+    "lead": "W3C publishes test cases with the outcome each one should have. {{testcases}} of them, from {{rules}} rules, were run. {{expected}} are expected to fail.",
+    "caption": "Results on the ACT Rules test cases",
+    "columns": {
+      "axe": "axe-core alone",
+      "kikori": "kikori, automatic checks",
+      "withJudgment": "kikori with a model's judgment",
+      "experimental": "With experimental checks, automatic",
+      "experimentalWithJudgment": "With experimental checks and a model's judgment"
+    },
+    "rows": {
+      "found": "Reported as failing",
+      "flagged": "Only flagged",
+      "missed": "Missed",
+      "falseAlarms": "False alarms",
+      "recall": "Share reported",
+      "surfaced": "Share reported or flagged",
+      "precision": "Share of reports that were right"
+    },
+    "notes": [
+      "The columns of automatic checks can be reproduced by anyone with npm run benchmark:act.",
+      "The columns with a model's judgment come from Claude, which judged each rule once with the expected outcomes hidden. Another model, or the same model on another day, gives different numbers. Read them as one measurement.",
+      "The model judged every rule that needs its judgment ({{judgedRules}} of the {{rules}}) once, on {{judged}}, with the expected outcomes hidden, and its reasons are recorded. The material was the one kikori {{materialChecked}} gives for each rule, with the screenshot that collect_evidence takes of each page. A failing answer names the material it relies on by ID, and the benchmark hands it to kikori as a caller would; an answer with an ID that kikori does not find in the page's material counts as flagged for review. Of the 65 failing answers, kikori found the material of 62. The other three also named the frames captured from a video, which kikori did not find again when it ran the audit, so they count as flagged. The automatic checks were run with kikori {{kikori}} on {{actDate}}. The model did not judge again for {{kikori}}: the material of these rules was collected with both versions and is the same. The guidance that goes with the material for 1.4.5 changed in 0.14.1, so the answers for that criterion were given under the earlier guidance.",
+      "The experimental checks are off by default.",
+      "The outcomes of the default automatic checks are published as an ACT implementation report at https://kikori.dev/act-implementation-report.json. The results with a model's judgment or with the experimental checks are not part of that report."
+    ],
+    "alarms": {
+      "heading": "The false alarms, one by one",
+      "lead": "A false alarm is a test case that ACT expects to pass, or to be outside the rule, and that was reported as a failure. kikori's automatic checks have {{automatic}}.",
+      "labels": {
+        "cases": "Test cases",
+        "page": "On the page",
+        "expects": "What ACT expects",
+        "answer": "The model's answer",
+        "result": "axe-core's result",
+        "reason": "The model's reason",
+        "cause": "Where the difference comes from",
+        "counted": "Counted in"
+      },
+      "expected": {
+        "passed": "expected to pass",
+        "inapplicable": "expected to be outside the rule"
+      },
+      "answer": "Failure",
+      "counted": {
+        "both": "Both columns with a model's judgment",
+        "last": "Only the column with the experimental checks",
+        "axe": "Only the column for axe-core alone",
+        "other": "Other columns"
+      },
+      "rules": {
+        "b5c3f8": {
+          "page": "An XML document whose root is a math element with lang=\"en\". It is not an HTML page.",
+          "expects": "Outside the rule. The rule applies to the html element of an HTML page, and this document has none.",
+          "cause": "The browser. Chromium shows an XML document without a stylesheet in its own viewer, an HTML tree that has no lang attribute, and axe-core tests that tree. kikori recognises the viewer and does not run axe-core on it, so kikori's own columns do not report this page."
+        },
+        "b20e66": {
+          "page": "Two elements with role=\"link\", each with the text \"Link text\". Clicking either one opens the same page.",
+          "expects": "A pass. The rule tests whether links that share a name lead to the same thing, and these two do.",
+          "cause": "Not the material. It gives the text of both links and shows that they go to the same place, and the model read that correctly. The difference is in the question. kikori's guide for 2.4.9 also asks whether the text of a link, on its own, says where the link goes, and \"Link text\" does not. The ACT rule tests only whether links with the same name are equivalent, so a placeholder used twice for the same destination passes it. The guide was not narrowed to fit this ACT page: a link whose text names nothing does not tell its purpose from the link text alone, which is what 2.4.9 asks."
+        },
+        "qt1vmo": {
+          "page": "One photo of fireworks with alt=\"fireworks\" and aria-hidden=\"true\". It is the only content on the page.",
+          "expects": "Outside the rule. The rule tests whether the name that reaches assistive technology describes the image, and this image has none, because it is hidden.",
+          "cause": "Not the material. It says the image is hidden and keeps its alt text apart from its name, and the model read both correctly. The difference is in the question. kikori's guide judges success criterion 1.1.1 as a whole: an image that conveys information fails when it is hidden from assistive technology and the same information is not given elsewhere. The ACT rule tests only whether exposed names are descriptive. kikori's guide was deliberately not narrowed to fit this ACT page, because a page that hides its only informative image from screen readers does not give that information to their users."
+        }
+      },
+      "once": "Each rule was judged once. Another run can give other answers.",
+      "confirm": "Treat a failure that comes from the model's judgment as a finding to confirm.",
+      "leadAxe_one": "axe-core on its own has one, listed last. It does not come from a judgment.",
+      "leadAxe_other": "axe-core on its own has {{count}}, listed last. They do not come from a judgment.",
+      "leadSame": "The model's judgment adds {{alarms}}, with or without the experimental checks.",
+      "leadMore": "The model's judgment adds {{alarms}}, and {{all}} when the experimental checks are on.",
+      "leadReasons": "Each one is listed with the reason the model gave for its answer. The reason is quoted as the model wrote it, in English, and has not been corrected, so it can say something that is not true of the page. For the false alarms that have been examined, the list also says what is on the page, what ACT expects and where the difference comes from."
+    },
+    "byRule": {
+      "title": "Results by rule",
+      "body": "Only rules with test cases that should fail are listed. The numbers count those reported as failures or flagged for review.",
+      "rule": "Rule",
+      "criteria": "Success criteria",
+      "expected": "Expected"
+    }
+  },
+  "operated": {
+    "heading": "Accuracy on our own test pages that have to be operated",
+    "lead": "The ACT Rules test cases can mostly be answered by reading the HTML. So {{pages}} more test pages were written, each of which has to be resized, tabbed through, hovered, submitted or left alone for a while before it shows whether it meets one success criterion. {{fail}} are expected to fail their criterion and {{pass}} to pass it.",
+    "axeNote": "kikori runs axe-core as part of its own audit. So the axe-core column shows what the same audit finds without the checks that operate the page, and the difference between the columns is what operating the page adds. These pages were chosen because they cannot be judged without operating them, so axe-core finding almost nothing here says nothing about how axe-core does on other pages.",
+    "caption": "Results on our own test pages that have to be operated",
+    "tools": {
+      "axe": "axe-core alone",
+      "kikori": "kikori",
+      "experimental": "kikori + experimental checks"
+    },
+    "columns": {
+      "reported": "Reported as failing",
+      "surfaced": "Reported or flagged",
+      "judgment": "Asks for a judgment",
+      "notChecked": "Not checked",
+      "missed": "Missed",
+      "falseAlarms": "False alarms"
+    },
+    "count": "{{pages}} ({{share}}%)",
+    "base": "Shares are of the {{fail}} pages expected to fail, except false alarms, which are of the {{pass}} pages expected to pass.",
+    "notes": [
+      "The pages were written for this measurement from the text of WCAG 2.2, by AI agents that were not shown kikori's code. The expected outcomes were fixed before kikori was run on them. They are still made by the same project as kikori, so this is weaker evidence than the ACT Rules, which a W3C group maintains.",
+      "{{disputed}} pages whose expected outcome reviewers can disagree on are listed with the reason, but left out of the counts.",
+      "Flagged means the tool pointed at the place and left the decision to a person. Asking for a judgment means kikori returned the criterion as needs_judgment. The model's judgment was not measured here.",
+      "Not checked means kikori returned the criterion as not_checked: it did not look, or could not look at all of the page, and says so. These pages count as neither found nor missed. Up to the measurement of kikori 0.12.0, this page counted them as missed, so the two numbers of missed pages cannot be compared."
+    ],
+    "byCriterion": {
+      "heading": "By success criterion",
+      "lead": "Pages expected to fail that each tool reported or flagged. Missed pages and false alarms are those of kikori with the experimental checks, in bold where there are any. A page that is neither found nor missed is one where kikori asked for a judgment or did not check the criterion.",
+      "caption": "Results by success criterion",
+      "criterion": "Success criterion",
+      "level": "Level",
+      "fail": "Expected to fail",
+      "missed": "Missed",
+      "falseAlarms": "False alarms",
+      "found": "{{found}} / {{all}}"
+    },
+    "issues": {
+      "heading": "Missed pages and false alarms",
+      "lead": "The {{pages}} pages where kikori, with or without the experimental checks, missed an expected failure, reported a failure on a page expected to pass, or stopped with an error.",
+      "caption": "Pages that kikori missed or reported wrongly"
+    },
+    "disputed": {
+      "heading": "Disputed pages",
+      "lead": "The {{pages}} pages whose expected outcome reviewers can disagree on. They are not counted.",
+      "reason": "Why it is disputed",
+      "about": {
+        "fail": "{{criterion}}, expected to fail",
+        "pass": "{{criterion}}, expected to pass"
+      }
+    },
+    "pages": {
+      "heading": "Every page",
+      "lead": "Each test page can be opened. The expected outcome of every page, with the reason, is in two lists (JSON).",
+      "columns": [
+        "Page",
+        "Expected",
+        "axe-core alone",
+        "kikori",
+        "kikori + experimental checks"
+      ],
+      "expected": {
+        "fail": "Fails",
+        "pass": "Passes"
+      },
+      "outcomes": {
+        "fail": "Reported",
+        "review": "Flagged",
+        "judgment": "Asks for a judgment",
+        "not_checked": "Not checked",
+        "none": "Nothing",
+        "error": "Error"
+      },
+      "verdicts": {
+        "missed": "missed",
+        "falseAlarm": "false alarm"
+      },
+      "disputed": "disputed, not counted",
+      "manifests": {
+        "default": "Pages for the default checks",
+        "experimental": "Pages for the experimental checks"
+      },
+      "summary_one": "{{id}} {{name}}: {{count}} page",
+      "summary_other": "{{id}} {{name}}: {{count}} pages",
+      "summaryIssues": ", {{issues}} missed or reported wrongly"
+    },
+    "measured": "Measured on {{date}} with kikori {{kikori}} and axe-core {{axe}}.",
+    "names": {
+      "1-3-2": "Meaningful Sequence",
+      "1-4-2": "Audio Control",
+      "1-4-4": "Resize Text",
+      "1-4-10": "Reflow",
+      "1-4-12": "Text Spacing",
+      "1-4-13": "Content on Hover or Focus",
+      "2-1-1": "Keyboard",
+      "2-1-2": "No Keyboard Trap",
+      "2-1-4": "Character Key Shortcuts",
+      "2-2-1": "Timing Adjustable",
+      "2-2-2": "Pause, Stop, Hide",
+      "2-3-1": "Three Flashes or Below Threshold",
+      "2-3-3": "Animation from Interactions",
+      "2-4-3": "Focus Order",
+      "2-4-7": "Focus Visible",
+      "2-4-11": "Focus Not Obscured (Minimum)",
+      "2-5-1": "Pointer Gestures",
+      "2-5-2": "Pointer Cancellation",
+      "2-5-7": "Dragging Movements",
+      "2-5-8": "Target Size (Minimum)",
+      "3-2-1": "On Focus",
+      "3-2-2": "On Input",
+      "3-3-1": "Error Identification",
+      "3-3-3": "Error Suggestion",
+      "3-3-4": "Error Prevention (Legal, Financial, Data)",
+      "3-3-8": "Accessible Authentication (Minimum)",
+      "4-1-2": "Name, Role, Value",
+      "4-1-3": "Status Messages"
+    }
+  },
+  "live": {
+    "heading": "Runs on live pages",
+    "lead": "audit_page was run {{runs}} times on each of {{pages}} pages: pages that W3C publishes to be tested, and this website. This shows whether an audit finishes and gives the same result each time. It does not measure accuracy.",
+    "totals": {
+      "completed": "Audits that finished",
+      "unfinished": "Pages where a check could not finish",
+      "unstable": "Pages where a status differed between runs",
+      "median": "Time for one audit, median over the pages",
+      "slowest": "Slowest single audit",
+      "memory": "Peak memory, kikori and the browser together"
+    },
+    "of": "{{done}} of {{all}}",
+    "pages": "{{pages}}",
+    "seconds": "{{value}} s",
+    "groups": {
+      "bad": "W3C Before and After Demonstration",
+      "apg": "ARIA Authoring Practices Guide examples",
+      "site": "kikori.dev"
+    },
+    "groupNotes": {
+      "bad": "The same four pages, once with accessibility barriers built in on purpose and once with them fixed.",
+      "apg": "Working examples of interactive components, each with scripted keyboard and pointer behaviour.",
+      "site": "This website, in English and Japanese."
+    },
+    "versions": {
+      "before": "before the fixes",
+      "after": "after the fixes"
+    },
+    "columns": [
+      "Page",
+      "Audits that finished",
+      "Median time (s)",
+      "Slowest (s)",
+      "Peak memory",
+      "Same result every run"
+    ],
+    "yes": "Yes",
+    "no": "No",
+    "machine": "Measured with kikori {{version}} on {{date}}, with Chromium {{chromium}} and Node.js {{node}}, on a Linux machine with {{cpus}} CPUs and {{memoryGb}} GB of memory. The times include the network and change from run to run."
+  },
+  "tokens": {
+    "heading": "Tokens used in Claude Code",
+    "lead": "What it costs an agent to run an audit. Claude Code was asked to audit one page with kikori, {{runs}} times for each case, in a new session each time. The middle value is shown, with the lowest and the highest after it.",
+    "caption": "Tokens, turns and time for one audit of one page in Claude Code",
+    "columns": [
+      "Page and task",
+      "Input tokens",
+      "Output tokens",
+      "Turns",
+      "Time",
+      "Cost at list price"
+    ],
+    "pages": {
+      "before": "Page before the fixes",
+      "after": "Page after the fixes"
+    },
+    "tasks": {
+      "checks": "automatic checks, then a report",
+      "whole": "the whole audit, with the agent's judgment"
+    },
+    "range": "{{median}} ({{min}} to {{max}})",
+    "seconds": "{{value}} s",
+    "notes": [
+      "Input tokens count everything the model read over the session. Each turn reads the conversation so far again, so most of them are read from the cache, which is billed at a lower rate.",
+      "In these sessions, about 33,000 of the input tokens in each turn were Claude Code's own instructions and tools, as set up on the machine that measured. They are there before kikori is involved, and differ from one setup to another.",
+      "What audit_page and collect_evidence return for these pages is larger than Claude Code reads in one piece. Claude Code saves it to a file, and the agent reads the parts it needs. The agent was allowed to read files and run commands for that.",
+      "The model decides how far to go. claude-sonnet-5-6 went on to collect evidence in all six sessions where it was asked only for the automatic checks and a report. Each time it also judged some of the criteria and passed the judgments back to kikori. The rows for that task include this work. The model of the earlier measurements, claude-sonnet-5-5, stopped at the report: in three sessions run for comparison, with kikori 0.13.0, it used 253,000 to 357,000 input tokens.",
+      "An agent does not work the same way twice, so the numbers move from run to run.",
+      "The cost is what Claude Code reported at the model's list price."
+    ],
+    "measured": "Measured with kikori {{kikori}}, Claude Code {{claudeCode}} and the model {{model}} on {{date}}. The pages are the two home pages of the W3C Before and After Demonstration.",
+    "notAgain": "This was measured with kikori {{kikori}} and was not measured again for {{current}}."
+  },
+  "limits": {
+    "heading": "What these numbers do not say",
+    "items": [
+      "They do not say that a page with no reported failure conforms to WCAG. Many criteria need a person, and kikori marks them as such.",
+      "Most ACT test cases can be answered by reading a page's markup. Few of them need the page to be operated. So the checks in which kikori operates the page, such as reflow, text spacing and hover content, are hardly exercised by this benchmark. They are measured on separate pages, in the section on our own test pages.",
+      "The live pages are a small set chosen because they are published to be tested. Other pages can behave differently, take longer or need more memory.",
+      "The numbers belong to the version and the day they were measured, which each section names. The accuracy and the runs on live pages are measured again for each release. The token table is not always: it says which version it was measured with."
+    ]
+  },
+  "back": "Back to the short version"
+}

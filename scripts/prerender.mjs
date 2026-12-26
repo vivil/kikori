@@ -1,26 +1,42 @@
-// Writes the rendered page into the built HTML files, so that the content is there before any
-// script runs. The browser then attaches the interactive parts to that HTML.
-import { readFileSync, rmSync, writeFileSync } from "node:fs";
-import { NOT_FOUND, SITE, entries } from "./pages.mjs";
-import { sitemap } from "./sitemap.mjs";
+// Makes the published pages from the built index.html: fills in the head of each page, writes the rendered
+// page into it, so that the content is there before any script runs, and tells the browser which files the
+// page needs. The browser then attaches the interactive parts to that HTML.
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import TurndownService from "turndown";
 import { gfm } from "turndown-plugin-gfm";
 import { build } from "vite";
+import { metaOf, withHead } from "./head.mjs";
+import { SITE, entries, notFoundEntries, textOf } from "./pages.mjs";
+import { sitemap } from "./sitemap.mjs";
 
 const root = new URL("../", import.meta.url);
-const out = new URL("dist-ssr/", root);
+const dist = new URL("dist/", root);
+const ssr = new URL("dist-ssr/", root);
 
 await build({
   logLevel: "warn",
-  build: { ssr: "src/entry-server.tsx", outDir: "dist-ssr", emptyOutDir: true, rollupOptions: { input: "src/entry-server.tsx" } },
+  build: { ssr: "src/entry-server.tsx", outDir: "dist-ssr", emptyOutDir: true, manifest: false },
 });
-const { render, nameOf, LINKS } = await import(new URL("entry-server.js", out).href);
+const { render, themeScript, LINKS } = await import(new URL("entry-server.js", ssr).href);
 
-// The pages come from scripts/pages.mjs, the one list that the sitemap, the Vite inputs and the font subsets share.
-const PAGES = [
-  ...entries().map((each) => ({ ...each, file: `dist/${each.shell}` })),
-  ...NOT_FOUND.map((each) => ({ locale: each.locale, key: "not-found", file: `dist/${each.shell}` })),
-];
+const template = readFileSync(new URL("index.html", dist), "utf8");
+const manifest = JSON.parse(readFileSync(new URL(".vite/manifest.json", dist), "utf8"));
+
+/** The script files of the page's component and text, with what they import, that index.html does not name already. */
+function preloads({ locale, key }) {
+  const files = new Set();
+  const add = (name) => {
+    const chunk = manifest[name];
+    if (!chunk) throw new Error(`the build manifest has no ${name}`);
+    if (files.has(chunk.file)) return;
+    files.add(chunk.file);
+    chunk.imports?.forEach(add);
+  };
+  add(`src/pages/${key === "not-found" ? "NotFound" : key[0].toUpperCase() + key.slice(1)}.tsx`);
+  for (const name of textOf(key)) add(`src/locales/${locale}/${name}.json`);
+  return [...files].filter((file) => !template.includes(file)).map((file) => `<link rel="modulepreload" crossorigin href="./${file}" />`);
+}
+
 // Each page is also written as Markdown, next to its HTML (index.md beside index.html), for agents and
 // other programs that read text. It holds what is inside <main>: the header, the footer and anything
 // hidden from assistive technology are left out. functions/_middleware.js serves it when a request
@@ -37,35 +53,26 @@ turndown.addRule("figure", {
   filter: (node) => node.nodeName.toLowerCase() === "svg" && node.getAttribute("role") === "img",
   replacement: (_, node) => `\n\n_${node.getAttribute("aria-label")}_\n\n`,
 });
-// The parts of a comparison row sit side by side on the page. In text they need something between them.
 // The task under the name of a page in the token table is on a line of its own on the page. In text it follows a colon.
 turndown.addRule("task", {
   filter: (node) => node.nodeName === "SPAN" && node.getAttribute("class") === "task",
   replacement: (content) => `: ${content.trim()}`,
-});
-const ROW_PARTS = { log__label: ": ", log__value: " / ", log__split: " / ", glance__label: ": ", glance__value: " / ", glance__caption: " ", can__label: ": ", hero__link: " / " };
-turndown.addRule("row-part", {
-  filter: (node) => node.nodeName === "SPAN" && node.getAttribute("class") in ROW_PARTS,
-  replacement: (content, node) => content.trim() + ROW_PARTS[node.getAttribute("class")],
 });
 // Links are written in full, so that they still work when the text is read away from the site.
 turndown.addRule("link", {
   filter: (node) => node.nodeName === "A" && node.getAttribute("href"),
   replacement: (content, node, options) => (content.trim() ? `[${content.trim()}](${new URL(node.getAttribute("href"), options.base).href})` : ""),
 });
-const metaOf = (html, pattern) => (html.match(pattern)?.[1] ?? "").replace(/&amp;/g, "&");
+const pageName = (locale, key) => metaOf(locale, key).title.replace(/ \| kikori$/, "");
 
-function writeMarkdown({ locale, file, address, html, rendered }) {
-  const main = rendered.match(/<main[^>]*>([\s\S]*)<\/main>/)?.[1];
+function writeMarkdown({ locale, key, file, address, markdown }, text) {
+  const main = text.match(/<main[^>]*>([\s\S]*)<\/main>/)?.[1];
   if (!main) throw new Error(`${file} has no <main>`);
   turndown.options.base = address;
-  const title = metaOf(html, /<title>(.*?)<\/title>/);
-  const description = metaOf(html, /<meta name="description" content="(.*?)"/);
-  const body = turndown.turndown(main).replace(/ \/ *$/gm, "").replace(/\n{3,}/g, "\n\n").trim();
-  const target = file.replace(/index\.html$/, "index.md");
-  writeFileSync(new URL(target, root), `<!-- ${address} -->\n\n${body}\n`);
-  console.log(`wrote ${target}`);
-  return { locale, title: title.replace(/ \| kikori$/, ""), description, markdown: `${address}index.md` };
+  // The characters that only steer line breaks (src/i18n.ts) have no use in Markdown.
+  const body = turndown.turndown(main).replace(/\u00a0/g, " ").replace(/\u2060/g, "").replace(/\n{3,}/g, "\n\n").trim();
+  writeFileSync(new URL(file.replace(/index\.html$/, "index.md"), dist), `<!-- ${address} -->\n\n${body}\n`);
+  return { locale, title: pageName(locale, key), description: metaOf(locale, key).description, markdown };
 }
 
 function llmsTxt(pages) {
@@ -77,11 +84,12 @@ function llmsTxt(pages) {
 // Structured data, written into the head of each page as JSON-LD. It says only what the site itself says:
 // the home pages describe the website and the software, the other pages say where they sit in the site.
 // There are no ratings and no reviews, because there are none to report.
-function structuredData({ locale, key, address, alternates }, description) {
-  const home = alternates[locale].replace(/[^/]+\/$/, "");
+function structuredData({ locale, key, address, alternates }) {
+  const { description } = metaOf(locale, key);
   if (key !== "home") {
+    const home = entries().find((each) => each.key === "home" && each.locale === locale).address;
     const crumb = (position, name, item) => ({ "@type": "ListItem", position, name, item });
-    return { "@context": "https://schema.org", "@type": "BreadcrumbList", itemListElement: [crumb(1, nameOf(locale, "home"), home), crumb(2, nameOf(locale, key), address)] };
+    return { "@context": "https://schema.org", "@type": "BreadcrumbList", itemListElement: [crumb(1, "kikori", home), crumb(2, pageName(locale, key), address)] };
   }
   return {
     "@context": "https://schema.org",
@@ -107,30 +115,31 @@ function structuredData({ locale, key, address, alternates }, description) {
 // "<" is written as an escape, so that nothing in the text can end the script element.
 const jsonLd = (data) => `<script type="application/ld+json">${JSON.stringify(data).replace(/</g, "\\u003c")}</script>`;
 
+const marker = '<div id="root"></div>';
+if (!template.includes(marker)) throw new Error(`dist/index.html has no ${marker}`);
+
 const markdownPages = [];
-for (const page of PAGES) {
+for (const page of [...entries(), ...notFoundEntries()]) {
   const { locale, key, file } = page;
-  const path = new URL(file, root);
-  let html = readFileSync(path, "utf8");
-  // A not-found page is served at whatever address was asked for, at any depth, so paths that are
-  // relative to the page would point nowhere. Make them start at the top of the site.
-  if (key === "not-found") html = html.replace(/(href|src)="(?:\.\.?\/)+/g, '$1="/');
-  const marker = '<div id="root"></div>';
-  if (!html.includes(marker)) throw new Error(`${file} has no ${marker}`);
-  const rendered = render(locale, key);
-  let written = html.replace(marker, `<div id="root">${rendered}</div>`);
-  if (key !== "not-found") {
-    if (!written.includes("</head>")) throw new Error(`${file} has no </head>`);
-    const description = metaOf(html, /<meta name="description" content="(.*?)"/);
-    written = written.replace("</head>", `  ${jsonLd(structuredData(page, description))}\n  </head>`);
-  }
-  writeFileSync(path, written);
-  console.log(`prerendered ${file}`);
-  if (key !== "not-found") markdownPages.push(writeMarkdown({ locale, file, address: page.address, html, rendered }));
+  const { html, text } = await render(locale, key);
+  const extra = [themeScript, ...preloads(page), ...(key === "not-found" ? [] : [jsonLd(structuredData(page))])].join("\n    ");
+  // The asset paths of the template are relative to the top of the site. A not-found page is served at whatever
+  // address was asked for, at any depth, so there they start at the top of the site.
+  const top = key === "not-found" ? "/" : "../".repeat(file.split("/").length - 1) || "./";
+  const written = withHead(template, page, extra)
+    .replace(/(href|src)="\.\//g, `$1="${top}`)
+    .replace(marker, () => `<div id="root">${html}</div>`);
+  const target = new URL(file, dist);
+  mkdirSync(new URL(".", target), { recursive: true });
+  writeFileSync(target, written);
+  if (key !== "not-found") markdownPages.push(writeMarkdown(page, text));
 }
+console.log(`prerendered ${markdownPages.length} pages with their Markdown, and the not-found pages`);
 writeFileSync(new URL("dist/llms.txt", root), llmsTxt(markdownPages));
 console.log("wrote dist/llms.txt");
 const map = sitemap();
 writeFileSync(new URL("dist/sitemap.xml", root), map.xml);
 console.log(`wrote dist/sitemap.xml: ${map.total} pages, ${map.dated} with lastmod${map.known ? "" : ` (lastmod is left out: ${map.reason})`}`);
-rmSync(out, { recursive: true, force: true });
+// Only this script needs the manifest.
+rmSync(new URL(".vite/", dist), { recursive: true, force: true });
+rmSync(ssr, { recursive: true, force: true });

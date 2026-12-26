@@ -1,0 +1,30 @@
+{
+  "home": {
+    "title": "kikori: ページを操作して WCAG を検証する MCP サーバー",
+    "description": "kikori は、axe-core による検査に加え、実際のブラウザでページを操作して WCAG 2.2 を検証する MCP サーバーです。自動検査だけでは判定できない達成基準は、判断材料を添えてコーディングエージェントに渡します。"
+  },
+  "tools": {
+    "title": "WCAG を検査する MCP ツールの一覧 | kikori",
+    "description": "kikori が提供する MCP ツールの一覧です。ページ全体を検証するツール、axe-core を実行するツール、リフローやキーボード操作などを個別に検査するツールを、対象の達成基準とあわせて載せています。"
+  },
+  "example": {
+    "title": "検証すると何が返るか | kikori",
+    "description": "W3C がアクセシビリティの問題をわざと作り込んで公開しているデモページと、その問題を直したページを、kikori で検証した結果です。達成基準ごとの状態、指摘、エージェントに渡す判断材料を載せています。"
+  },
+  "results": {
+    "title": "計測の結果: axe-core 単体との比較 | kikori",
+    "description": "W3C の ACT Rules のテストケースと、操作が必要な自作テストページで、kikori が不適合をどこまで見つけられるかを、axe-core 単体と比べています。実際のページで検証が完了するか、毎回同じ結果になるかも測っています。"
+  },
+  "start": {
+    "title": "kikori を Claude Code やほかの MCP クライアントに追加する | kikori",
+    "description": "kikori を Claude Code やほかの MCP クライアントに追加する手順です。Claude Code では、コマンド 1 つで追加できます。kikori を動かすには、Node.js 22、24、26 のどれかの新しいバージョンが必要です。"
+  },
+  "details": {
+    "title": "計測の明細: すべての表と、見逃し、誤検出 | kikori",
+    "description": "kikori の計測結果のもとになった表です。ACT Rules のテストケース、達成基準ごとの自作テストページ、実際のページ、使ったトークン、誤検出の内訳を載せています。"
+  },
+  "not-found": {
+    "title": "ページが見つかりません | kikori"
+  },
+  "image": "「KIKORI MCP」という見出しと、切り株の図。4 本の年輪が、不適合と報告したか要確認と指摘した割合 ({{axe}}%、{{kikori}}%、{{withJudgment}}%、{{experimentalWithJudgment}}%) を表している。"
+}

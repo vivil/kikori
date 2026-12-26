@@ -1,0 +1,13 @@
+{
+  "picture": "A tree stump seen from above. Its growth rings show, from the inside, {{list}}.",
+  "group": "Choose a ring",
+  "replay": "Play the animation again",
+  "items": {
+    "axe": "axe-core alone",
+    "kikori": "kikori's automatic checks",
+    "withJudgment": "Plus a model's judgment",
+    "experimentalWithJudgment": "Plus the experimental checks"
+  },
+  "count": "{{found}} of {{expected}}",
+  "note": "Of the {{expected}} W3C ACT Rules test cases that should fail, the share reported as a failure (dark) or flagged for review (pale). kikori {{kikori}}. Claude judged once. The experimental checks are off by default."
+}

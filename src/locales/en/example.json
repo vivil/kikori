@@ -1,0 +1,29 @@
+{
+  "title": "Example results",
+  "lead": "The results of auditing a W3C demo page. Press a log to see the status of that criterion.",
+  "finding": {
+    "heading": "An example finding"
+  },
+  "table": "See all {{criteria}} as a table",
+  "failed": {
+    "title": "What failed, one finding each",
+    "fixed": "After the fixes: {{status}}"
+  },
+  "json": {
+    "title": "The data that came back (JSON)",
+    "body": "A finding carries what was measured, so your agent can go straight to the element.",
+    "label": "One finding from audit_page"
+  },
+  "evidence": {
+    "title": "An example of the evidence",
+    "body": "kikori does not decide whether this text works as a heading. It returns the question, when to answer fail or unsure, and the material. A long note is left out here.",
+    "label": "One item from collect_evidence"
+  },
+  "conditions": {
+    "title": "How it was run",
+    "body": "The two home pages of the W3C Before and After Demonstration, at WCAG 2.2 Level AA. kikori {{version}}, {{date}}, default checks only. One page took about {{seconds}} seconds.",
+    "before": "The page before the fixes",
+    "after": "The page after the fixes",
+    "host": "kikori opens only localhost by default, so the host was allowed when it was added."
+  }
+}

@@ -1,0 +1,65 @@
+{
+  "skip": "Skip to main content",
+  "nav": {
+    "label": "Main",
+    "home": "kikori",
+    "tools": "Checks",
+    "example": "Example",
+    "results": "Results",
+    "start": "Get started"
+  },
+  "language": {
+    "label": "日本語",
+    "lang": "ja",
+    "switched": "This page is now in English."
+  },
+  "theme": {
+    "toDark": "Switch to dark theme",
+    "toLight": "Switch to light theme"
+  },
+  "copy": {
+    "command": "Copy",
+    "commandLabel": "Copy the command",
+    "code": "Copy the code",
+    "copied": "Copied"
+  },
+  "limit": "No failures does not mean the page conforms to WCAG. Have a person check it last.",
+  "add": "Add kikori",
+  "statuses": {
+    "fail": "Fail",
+    "review": "Needs review",
+    "needs_judgment": "Needs judgment",
+    "no_issue_found": "No issue found",
+    "inapplicable": "Inapplicable",
+    "pages": "Needs several pages",
+    "experimental": "Needs another check",
+    "person": "Needs a person"
+  },
+  "versions": {
+    "before": "Page before the fixes",
+    "after": "Page after the fixes"
+  },
+  "footer": {
+    "label": "Footer",
+    "github": "GitHub",
+    "npm": "npm",
+    "issues": "Report an issue",
+    "license": "MIT licensed. An independent project, not affiliated with Deque Systems or axe-core."
+  },
+  "agents": {
+    "label": "Your coding agent",
+    "names": {
+      "claude": "Claude Code",
+      "codex": "Codex",
+      "gemini": "Gemini",
+      "grok": "Grok Build",
+      "other": "Other"
+    },
+    "how": {
+      "terminal": "Run this command in a terminal.",
+      "desktop": "In the desktop app (formerly Cursor), write these settings in ~/.cursor/mcp.json.",
+      "settings": "Write this in the MCP settings file of your agent. Some agents use another format."
+    },
+    "settings": "Settings that add kikori"
+  }
+}

@@ -1,17 +1,16 @@
-// Fails the build when the pages on disk and the list in scripts/pages.mjs disagree.
+// Fails the build when what it wrote and the list in scripts/pages.mjs disagree.
 //
-//   node scripts/check-pages.mjs          before the build: the HTML shells
+//   node scripts/check-pages.mjs          before the build: the files each page is made of
 //   node scripts/check-pages.mjs --dist   after the build: what was written into dist/
 //
-// Before the build it checks that every page in the list has its shell and every shell is in the list,
-// and that each shell carries a title, a description, its canonical address, the links to its other
-// languages and the link to its Markdown version, with the addresses the list gives.
-// After the build it checks that every page was rendered with one h1 and valid structured data, that
-// its Markdown version exists, that llms.txt lists it, and that the sitemap holds exactly the pages
-// of the list with the same alternates as the HTML.
+// Before the build it checks that every file a page names exists and that no page component is left out of the list.
+// After the build it checks that dist/ holds exactly the pages of the list; that each carries a title, a description,
+// its canonical address, the links to its other languages and to its Markdown version, with the addresses the list
+// gives, one h1 and valid structured data; that the files it loads and the pages and sections it links to exist; that
+// llms.txt lists its Markdown version, and that the sitemap holds the same pages with the same alternates.
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { NOT_FOUND, SITE, entries } from "./pages.mjs";
+import { SITE, entries, notFoundEntries, textSources } from "./pages.mjs";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 const dist = process.argv.includes("--dist");
@@ -20,13 +19,12 @@ const problem = (text) => problems.push(text);
 const read = (file) => readFileSync(`${root}${file}`, "utf8");
 const pages = entries();
 
-/** Directories that hold no pages: tools, sources, what the build writes and what is copied as it is. */
-const SKIP = new Set(["node_modules", "dist", "dist-ssr", "public", "src", "scripts", "functions"]);
+/** Every HTML file under a directory of dist/, except the test pages that public/benchmarks/ copies there. */
 function htmlFiles(directory = "") {
-  return readdirSync(`${root}${directory}`).flatMap((name) => {
-    if (name.startsWith(".") || (directory === "" && SKIP.has(name))) return [];
+  return readdirSync(`${root}dist/${directory}`).flatMap((name) => {
     const path = `${directory}${name}`;
-    if (statSync(`${root}${path}`).isDirectory()) return htmlFiles(`${path}/`);
+    if (path === "benchmarks") return [];
+    if (statSync(`${root}dist/${path}`).isDirectory()) return htmlFiles(`${path}/`);
     return name.endsWith(".html") ? [path] : [];
   });
 }
@@ -72,26 +70,33 @@ function uniqueTitles(heads) {
   }
 }
 
-if (!dist) {
-  const listed = new Set([...pages.map((each) => each.shell), ...NOT_FOUND.map((each) => each.shell)]);
-  const found = new Set(htmlFiles());
-  for (const file of found) if (!listed.has(file)) problem(`${file} exists but is not in scripts/pages.mjs`);
-  for (const file of listed) if (!found.has(file)) problem(`${file} is in scripts/pages.mjs but does not exist`);
-  const heads = [];
-  for (const page of pages) {
-    if (!found.has(page.shell)) continue;
-    const head = headOf(read(page.shell));
-    checkHead(page.shell, page, head);
-    heads.push([page.shell, head]);
-    for (const source of page.sources) if (!existsSync(`${root}${source}`)) problem(`${page.shell}: its source ${source} does not exist`);
+/** What a page loads or links to on this site must be in dist/, and a "#part" of an address must be an id on that page. */
+function checkLinks(file, html) {
+  const base = new URL(file, SITE);
+  for (const [, address] of html.matchAll(/\s(?:href|src)="([^"]*)"/g)) {
+    const url = new URL(address.replace(/&amp;/g, "&"), base);
+    if (url.origin !== base.origin) continue;
+    const target = `dist${decodeURIComponent(url.pathname)}${url.pathname.endsWith("/") ? "index.html" : ""}`;
+    if (!existsSync(`${root}${target}`)) problem(`${file}: ${address} leads to ${target}, which does not exist`);
+    else if (url.hash && !read(target).includes(` id="${decodeURIComponent(url.hash.slice(1))}"`)) problem(`${file}: ${address} names a part that ${target} does not have`);
   }
-  uniqueTitles(heads);
+}
+
+if (!dist) {
+  const listed = new Set([...pages.flatMap((each) => each.sources), ...textSources()]);
+  for (const file of listed) if (!existsSync(`${root}${file}`)) problem(`${file} is named in scripts/pages.mjs but does not exist`);
+  for (const name of readdirSync(`${root}src/pages`)) if (!listed.has(`src/pages/${name}`)) problem(`src/pages/${name} exists but is not in scripts/pages.mjs`);
 } else {
+  const found = new Set(htmlFiles());
+  const listed = new Set([...pages, ...notFoundEntries()].map((each) => each.file));
+  for (const file of found) if (!listed.has(file)) problem(`dist/${file} is not in scripts/pages.mjs`);
+  for (const { file } of notFoundEntries()) if (!found.has(file)) problem(`dist/${file} was not built`);
+  for (const file of found) checkLinks(file, read(`dist/${file}`));
   const heads = [];
   const llms = existsSync(`${root}dist/llms.txt`) ? read("dist/llms.txt") : "";
   if (!llms) problem("dist/llms.txt is missing");
   for (const page of pages) {
-    const file = `dist/${page.shell}`;
+    const file = `dist/${page.file}`;
     if (!existsSync(`${root}${file}`)) {
       problem(`${file} was not built`);
       continue;

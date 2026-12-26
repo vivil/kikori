@@ -1,0 +1,32 @@
+{
+  "group": "{{criteria}} 項目の状態",
+  "versions": "検証したページ",
+  "hint": "丸太を押すと、その項目の状態を表示します。",
+  "status": "{{status}}",
+  "statusFails": "{{status}} {{fails}} 件",
+  "option": "{{id}} {{name}}: {{status}}",
+  "meaning": {
+    "fail_other": "{{count}} か所で不適合が見つかりました。",
+    "review": "人が確認する箇所があります。",
+    "needs_judgment": "まずエージェントが、判断材料を見て決めます。決められないときは、人が確認します。",
+    "no_issue_found": "自動検査の範囲では、見つかりませんでした。",
+    "inapplicable": "ページに、対象になるものがありません。",
+    "pages": "ページどうしを比べる項目です。1 ページだけの今回の検証では調べていません。複数のページは、audit_site で比べます。",
+    "experimental": "既定では無効の検査 {{name}} が扱う項目です。今回は有効にしていません。",
+    "person": "既定の検査だけでは、判定しきれない項目です。人が確認します。"
+  },
+  "table": {
+    "caption": "改善前と改善後のページでの、達成基準ごとの状態",
+    "columns": {
+      "criterion": "達成基準",
+      "level": "レベル"
+    }
+  },
+  "legend": "印の意味",
+  "source": {
+    "before": "検証したのは、W3C が公開しているデモページ ",
+    "link": "Before and After Demonstration (英語)",
+    "after": " のトップページです。kikori {{exampleVersion}} の既定の検査で、{{exampleDate}} に検証しました。"
+  },
+  "reasons": "最後の 3 つは、kikori が not_checked (調べていない) と返した項目を、理由で分けたものです。"
+}

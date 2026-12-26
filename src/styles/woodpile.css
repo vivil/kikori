@@ -1,0 +1,180 @@
+.pile {
+  container-type: inline-size;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem;
+  width: 100%;
+  max-width: 29rem;
+  margin-inline: auto;
+}
+
+.pile__versions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.5rem;
+}
+
+.pile__versions button {
+  min-height: 3rem;
+  padding: 0.3rem 0.75rem;
+  border: 2px solid #f6e7c8;
+  border-radius: 1.75rem;
+  background: transparent;
+  font-weight: 800;
+  line-height: 1.3;
+}
+
+.pile__versions button[aria-pressed="true"] {
+  background: #f6e7c8;
+  color: var(--ink);
+}
+
+.pile__logs {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+/* The rows lie in the gaps of the ones below, so they overlap a little. */
+.pile__row {
+  display: flex;
+  justify-content: center;
+  margin-bottom: -4px;
+}
+
+.pile__log {
+  position: relative;
+  display: block;
+  width: min(3.5rem, 100cqi / 6);
+  cursor: pointer;
+}
+
+/* The radio button covers its log and is seen through: the log shows its state. */
+.pile__log input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.log {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+
+.log circle {
+  fill: var(--fill);
+  stroke: #2a1708;
+  stroke-width: 2.5;
+}
+
+.log path {
+  fill: none;
+  stroke: #2a1708;
+  stroke-width: 4.5;
+  stroke-linecap: round;
+}
+
+.log--fail {
+  --fill: #ff7a59;
+}
+
+.log--review {
+  --fill: #ffc800;
+}
+
+.log--needs_judgment {
+  --fill: #9ad0ea;
+}
+
+.log--no_issue_found {
+  --fill: #f6e7c8;
+}
+
+.log--no_issue_found path {
+  stroke-width: 2.5;
+}
+
+.log--inapplicable {
+  --fill: #a9b8a6;
+}
+
+.log--pages {
+  --fill: #cdb9ec;
+}
+
+.log--experimental {
+  --fill: #bbd987;
+}
+
+.log--person {
+  --fill: #f2b6cc;
+}
+
+.pile__log:hover circle,
+.pile__log input:checked + .log circle {
+  stroke: #fff;
+  stroke-width: 5;
+}
+
+.pile__log input:focus-visible + .log {
+  border-radius: 50%;
+  outline: 3px solid #fff;
+  outline-offset: 1px;
+}
+
+/* Above its neighbours, so that they do not cover the ring. */
+.pile__log:has(input:checked) {
+  z-index: 1;
+}
+
+.pile__chosen {
+  box-sizing: border-box;
+  min-height: 7.25rem;
+  padding: 0.9rem 1.25rem;
+  border-radius: 20px;
+  background: #fff;
+  color: #2a1708;
+  line-height: 1.6;
+}
+
+.pile__name,
+.pile__status {
+  font-weight: 800;
+}
+
+.pile__name {
+  font-size: 1.0625rem;
+}
+
+.pile__status {
+  color: #9b2c0e;
+}
+
+.pile__legend {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.5rem 0.75rem;
+  padding: 0;
+  list-style: none;
+  font-size: 0.9375rem;
+  font-weight: 800;
+  line-height: 1.3;
+}
+
+.pile__legend li {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.pile__legend .log {
+  flex: none;
+  width: 1.75rem;
+}

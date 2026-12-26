@@ -1,0 +1,214 @@
+/* The sample page keeps its colours in both themes: it is a picture of some other site. */
+.demo {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.75rem;
+  max-width: 36rem;
+}
+
+.demo__stage {
+  container-type: inline-size;
+  border: 4px solid var(--fg);
+  border-radius: 10px;
+  overflow: hidden;
+  background: #e9e1d3;
+  color: #1c2b33;
+}
+
+.demo__page {
+  width: 100%;
+  min-height: 19.5rem;
+  background: #fff;
+}
+
+.demo__stage--narrow .demo__page {
+  width: 66%;
+}
+
+.demo__name {
+  padding: 0.5rem 1rem;
+  background: #1d4a5c;
+  color: #fff;
+  font-size: 1.125rem;
+  font-weight: 800;
+}
+
+.demo__body {
+  position: relative;
+  max-width: 19rem;
+  margin: 0.875rem 1rem 0;
+}
+
+.demo__text {
+  text-wrap: wrap;
+  font-size: 0.9375rem;
+  line-height: 1.35;
+}
+
+/* What a box of a fixed height does when the text inside it grows. */
+.demo__stage--widen .demo__text {
+  height: 4.1em;
+  overflow: hidden;
+  line-height: 1.7;
+  letter-spacing: 0.12em;
+}
+
+.demo__hours {
+  position: relative;
+  box-sizing: border-box;
+  width: 82cqi;
+  margin: 1rem 0 0 1rem;
+  padding: 0.5rem 0.75rem;
+  background: #dceaf0;
+  font-size: clamp(0.75rem, 3.6cqi, 1.125rem);
+  font-weight: 800;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+
+.demo__row {
+  display: flex;
+  align-items: center;
+  gap: 1.25rem;
+  margin: 3.5rem 0 1.25rem 1rem;
+  font-size: 0.9375rem;
+  white-space: nowrap;
+}
+
+.demo__book {
+  padding: 0.5rem 0.875rem;
+  background: #1d4a5c;
+  color: #fff;
+  font-weight: 800;
+}
+
+.demo__way,
+.demo__help {
+  position: relative;
+  color: #1d4a5c;
+}
+
+.demo__help {
+  display: grid;
+  place-items: center;
+  width: 1.625rem;
+  height: 1.625rem;
+  border: 2px solid currentColor;
+  border-radius: 50%;
+  font-weight: 800;
+}
+
+.demo__tip,
+.demo__focus {
+  position: absolute;
+  bottom: calc(100% + 0.75rem);
+  padding: 0.1rem 0.6rem;
+  font-size: 0.8125rem;
+  font-weight: 800;
+}
+
+.demo__tip {
+  right: -3.5rem;
+  border: 2px dashed #2a1708;
+  background: #fff;
+  color: #1c2b33;
+}
+
+.demo__focus {
+  left: -0.5rem;
+  bottom: calc(100% + 1rem);
+  background: #b8141a;
+  color: #fff;
+}
+
+.demo__mark {
+  position: absolute;
+  inset: -0.7rem -0.9rem;
+  max-width: none;
+  width: calc(100% + 1.8rem);
+  height: calc(100% + 1.4rem);
+  overflow: visible;
+  pointer-events: none;
+}
+
+.demo__mark path {
+  fill: none;
+  stroke: #b8141a;
+  stroke-width: 5;
+  stroke-linecap: round;
+  vector-effect: non-scaling-stroke;
+}
+
+/* Around the part that runs over the edge, and around the line that is cut off. */
+.demo__hours .demo__mark {
+  left: 76%;
+  width: 28%;
+}
+
+.demo__body .demo__mark {
+  top: 68%;
+  height: 52%;
+}
+
+.demo__ops,
+.pile__versions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.5rem;
+}
+
+.demo__ops button {
+  min-height: 3.25rem;
+  padding: 0.4rem 0.5rem;
+  border: 3px solid var(--fg);
+  border-radius: 6px;
+  background: var(--paper-bg);
+  color: var(--paper-fg);
+  font-weight: 800;
+  line-height: 1.3;
+}
+
+.demo__ops button[aria-pressed="true"] {
+  background: var(--fg);
+  color: var(--bg);
+}
+
+.demo__finding {
+  min-height: 5.6rem;
+  box-sizing: border-box;
+  padding: 0.6rem 0.9rem;
+  border: 3px solid var(--fg);
+  border-radius: 6px;
+  background: var(--paper-bg);
+  color: var(--paper-fg);
+  line-height: 1.6;
+}
+
+.demo__result {
+  color: var(--accent);
+  font-weight: 800;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .demo__page,
+  .demo__text {
+    transition:
+      width 350ms ease-out,
+      line-height 350ms ease-out,
+      letter-spacing 350ms ease-out;
+  }
+
+  .demo__mark path {
+    stroke-dasharray: 700;
+    animation: draw 500ms ease-out 250ms both;
+  }
+}
+
+@keyframes draw {
+  from {
+    stroke-dashoffset: 700;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}

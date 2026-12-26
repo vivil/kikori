@@ -1,0 +1,1438 @@
+{
+  "generated": "2026-12-25",
+  "kikori": "0.14.1",
+  "en": [
+    {
+      "id": "1.1.1",
+      "name": "Non-text Content",
+      "level": "A",
+      "before": {
+        "status": "fail",
+        "fail": 10
+      },
+      "after": {
+        "status": "needs_judgment",
+        "fail": 0
+      }
+    },
+    {
+      "id": "1.2.1",
+      "name": "Audio-only and Video-only (Prerecorded)",
+      "level": "A",
+      "before": {
+        "status": "inapplicable",
+        "fail": 0
+      },
+      "after": {
+        "status": "inapplicable",
+        "fail": 0
+      }
+    },
+    {
+      "id": "1.2.2",
+      "name": "Captions (Prerecorded)",
+      "level": "A",
+      "before": {
+        "status": "inapplicable",
+        "fail": 0
+      },
+      "after": {
+        "status": "inapplicable",
+        "fail": 0
+      }
+    },
+    {
+      "id": "1.2.3",
+      "name": "Audio Description or Media Alternative (Prerecorded)",
+      "level": "A",
+      "before": {
+        "status": "inapplicable",
+        "fail": 0
+      },
+      "after": {
+        "status": "inapplicable",
+        "fail": 0
+      }
+    },
+    {
+      "id": "1.2.4",
+      "name": "Captions (Live)",
+      "level": "AA",
+      "before": {
+        "status": "inapplicable",
+        "fail": 0
+      },
+      "after": {
+        "status": "inapplicable",
+        "fail": 0
+      }
+    },
+    {
+      "id": "1.2.5",
+      "name": "Audio Description (Prerecorded)",
+      "level": "AA",
+      "before": {
+        "status": "inapplicable",
+        "fail": 0
+      },
+      "after": {
+        "status": "inapplicable",
+        "fail": 0
+      }
+    },
+    {
+      "id": "1.3.1",
+      "name": "Info and Relationships",
+      "level": "A",
+      "before": {
+        "status": "review",
+        "fail": 0
+      },
+      "after": {
+        "status": "no_issue_found",
+        "fail": 0
+      }
+    },
+    {
+      "id": "1.3.2",
+      "name": "Meaningful Sequence",
+      "level": "A",
+      "before": {
+        "status": "needs_judgment",
+        "fail": 0
+      },
+      "after": {
+        "status": "needs_judgment",
+        "fail": 0
+      }
+    },
+    {
+      "id": "1.3.3",
+      "name": "Sensory Characteristics",
+      "level": "A",
+      "before": {
+        "status": "review",
+        "fail": 0
+      },
+      "after": {
+        "status": "review",
+        "fail": 0
+      }
+    },
+    {
+      "id": "1.3.4",
+      "name": "Orientation",
+      "level": "AA",
+      "before": {
+        "status": "no_issue_found",
+        "fail": 0
+      },
+      "after": {
+        "status": "no_issue_found",
+        "fail": 0
+      }
+    },
+    {
+      "id": "1.3.5",
+      "name": "Identify Input Purpose",
+      "level": "AA",
+      "before": {
+        "status": "no_issue_found",
+        "fail": 0
+      },
+      "after": {
+        "status": "no_issue_found",
+        "fail": 0
+      }
+    },
+    {
+      "id": "1.4.1",
+      "name": "Use of Color",
+      "level": "A",
+      "before": {
+        "status": "no_issue_found",
+        "fail": 0
+      },
+      "after": {
+        "status": "no_issue_found",
+        "fail": 0
+      }
+    },
+    {
+      "id": "1.4.2",
+      "name": "Audio Control",
+      "level": "A",
+      "before": {
+        "status": "not_checked",
+        "fail": 0
+      },
+      "after": {
+        "status": "not_checked",
+        "fail": 0
+      }
+    },
+    {
+      "id": "1.4.3",
+      "name": "Contrast (Minimum)",
+      "level": "AA",
+      "before": {
+        "status": "fail",
+        "fail": 2
+      },
+      "after": {
+        "status": "review",
+        "fail": 0
+      }
+    },
+    {
+      "id": "1.4.4",
+      "name": "Resize Text",
+      "level": "AA",
+      "before": {
+        "status": "no_issue_found",
+        "fail": 0
+      },
+      "after": {
+        "status": "no_issue_found",
+        "fail": 0
+      }
+    },
+    {
+      "id": "1.4.5",
+      "name": "Images of Text",
+      "level": "AA",
+      "before": {
+        "status": "needs_judgment",
+        "fail": 0
+      },
+      "after": {
+        "status": "needs_judgment",
+        "fail": 0
+      }
+    },
+    {
+      "id": "1.4.10",
+      "name": "Reflow",
+      "level": "AA",
+      "before": {
+        "status": "fail",
+        "fail": 1
+      },
+      "after": {
+        "status": "fail",
+        "fail": 7
+      }
+    },
+    {
+      "id": "1.4.11",
+      "name": "Non-text Contrast",
+      "level": "AA",
+      "before": {
+        "status": "needs_judgment",
+        "fail": 0
+      },
+      "after": {
+        "status": "needs_judgment",
+        "fail": 0
+      }
+    },
+    {
+      "id": "1.4.12",
+      "name": "Text Spacing",
+      "level": "AA",
+      "before": {
+        "status": "no_issue_found",
+        "fail": 0
+      },
+      "after": {
+        "status": "no_issue_found",
+        "fail": 0
+      }
+    },
+    {
+      "id": "1.4.13",
+      "name": "Content on Hover or Focus",
+      "level": "AA",
+      "before": {
+        "status": "not_checked",
+        "fail": 0
+      },
+      "after": {
+        "status": "not_checked",
+        "fail": 0
+      }
+    },
+    {
+      "id": "2.1.1",
+      "name": "Keyboard",
+      "level": "A",
+      "before": {
+        "status": "fail",
+        "fail": 14
+      },
+      "after": {
+        "status": "no_issue_found",
+        "fail": 0
+      }
+    },
+    {
+      "id": "2.1.2",
+      "name": "No Keyboard Trap",
+      "level": "A",
+      "before": {
+        "status": "no_issue_found",
+        "fail": 0
+      },
+      "after": {
+        "status": "no_issue_found",
+        "fail": 0
+      }
+    },
+    {
+      "id": "2.1.4",
+      "name": "Character Key Shortcuts",
+      "level": "A",
+      "before": {
+        "status": "no_issue_found",
+        "fail": 0
+      },
+      "after": {
+        "status": "no_issue_found",
+        "fail": 0
+      }
+    },
+    {
+      "id": "2.2.1",
+      "name": "Timing Adjustable",
+      "level": "A",
+      "before": {
+        "status": "not_checked",
+        "fail": 0
+      },
+      "after": {
+        "status": "not_checked",
+        "fail": 0
+      }
+    },
+    {
+      "id": "2.2.2",
+      "name": "Pause, Stop, Hide",
+      "level": "A",
+      "before": {
+        "status": "no_issue_found",
+        "fail": 0
+      },
+      "after": {
+        "status": "no_issue_found",
+        "fail": 0
+      }
+    },
+    {
+      "id": "2.3.1",
+      "name": "Three Flashes or Below Threshold",
+      "level": "A",
+      "before": {
+        "status": "needs_judgment",
+        "fail": 0
+      },
+      "after": {
+        "status": "no_issue_found",
+        "fail": 0
+      }
+    },
+    {
+      "id": "2.4.1",
+      "name": "Bypass Blocks",
+      "level": "A",
+      "before": {
+        "status": "no_issue_found",
+        "fail": 0
+      },
+      "after": {
+        "status": "no_issue_found",
+        "fail": 0
+      }
+    },
+    {
+      "id": "2.4.2",
+      "name": "Page Titled",
+      "level": "A",
+      "before": {
+        "status": "needs_judgment",
+        "fail": 0
+      },
+      "after": {
+        "status": "needs_judgment",
+        "fail": 0
+      }
+    },
+    {
+      "id": "2.4.3",
+      "name": "Focus Order",
+      "level": "A",
+      "before": {
+        "status": "review",
+        "fail": 0
+      },
+      "after": {
+        "status": "review",
+        "fail": 0
+      }
+    },
+    {
+      "id": "2.4.4",
+      "name": "Link Purpose (In Context)",
+      "level": "A",
+      "before": {
+        "status": "fail",
+        "fail": 7
+      },
+      "after": {
+        "status": "needs_judgment",
+        "fail": 0
+      }
+    },
+    {
+      "id": "2.4.5",
+      "name": "Multiple Ways",
+      "level": "AA",
+      "before": {
+        "status": "not_checked",
+        "fail": 0
+      },
+      "after": {
+        "status": "not_checked",
+        "fail": 0
+      }
+    },
+    {
+      "id": "2.4.6",
+      "name": "Headings and Labels",
+      "level": "AA",
+      "before": {
+        "status": "needs_judgment",
+        "fail": 0
+      },
+      "after": {
+        "status": "needs_judgment",
+        "fail": 0
+      }
+    },
+    {
+      "id": "2.4.7",
+      "name": "Focus Visible",
+      "level": "AA",
+      "before": {
+        "status": "fail",
+        "fail": 14
+      },
+      "after": {
+        "status": "no_issue_found",
+        "fail": 0
+      }
+    },
+    {
+      "id": "2.4.11",
+      "name": "Focus Not Obscured (Minimum)",
+      "level": "AA",
+      "before": {
+        "status": "no_issue_found",
+        "fail": 0
+      },
+      "after": {
+        "status": "no_issue_found",
+        "fail": 0
+      }
+    },
+    {
+      "id": "2.5.1",
+      "name": "Pointer Gestures",
+      "level": "A",
+      "before": {
+        "status": "no_issue_found",
+        "fail": 0
+      },
+      "after": {
+        "status": "no_issue_found",
+        "fail": 0
+      }
+    },
+    {
+      "id": "2.5.2",
+      "name": "Pointer Cancellation",
+      "level": "A",
+      "before": {
+        "status": "no_issue_found",
+        "fail": 0
+      },
+      "after": {
+        "status": "no_issue_found",
+        "fail": 0
+      }
+    },
+    {
+      "id": "2.5.3",
+      "name": "Label in Name",
+      "level": "A",
+      "before": {
+        "status": "not_checked",
+        "fail": 0
+      },
+      "after": {
+        "status": "not_checked",
+        "fail": 0
+      }
+    },
+    {
+      "id": "2.5.4",
+      "name": "Motion Actuation",
+      "level": "A",
+      "before": {
+        "status": "no_issue_found",
+        "fail": 0
+      },
+      "after": {
+        "status": "no_issue_found",
+        "fail": 0
+      }
+    },
+    {
+      "id": "2.5.7",
+      "name": "Dragging Movements",
+      "level": "AA",
+      "before": {
+        "status": "no_issue_found",
+        "fail": 0
+      },
+      "after": {
+        "status": "no_issue_found",
+        "fail": 0
+      }
+    },
+    {
+      "id": "2.5.8",
+      "name": "Target Size (Minimum)",
+      "level": "AA",
+      "before": {
+        "status": "fail",
+        "fail": 4
+      },
+      "after": {
+        "status": "fail",
+        "fail": 6
+      }
+    },
+    {
+      "id": "3.1.1",
+      "name": "Language of Page",
+      "level": "A",
+      "before": {
+        "status": "fail",
+        "fail": 1
+      },
+      "after": {
+        "status": "needs_judgment",
+        "fail": 0
+      }
+    },
+    {
+      "id": "3.1.2",
+      "name": "Language of Parts",
+      "level": "AA",
+      "before": {
+        "status": "needs_judgment",
+        "fail": 0
+      },
+      "after": {
+        "status": "needs_judgment",
+        "fail": 0
+      }
+    },
+    {
+      "id": "3.2.1",
+      "name": "On Focus",
+      "level": "A",
+      "before": {
+        "status": "fail",
+        "fail": 14
+      },
+      "after": {
+        "status": "no_issue_found",
+        "fail": 0
+      }
+    },
+    {
+      "id": "3.2.2",
+      "name": "On Input",
+      "level": "A",
+      "before": {
+        "status": "review",
+        "fail": 0
+      },
+      "after": {
+        "status": "no_issue_found",
+        "fail": 0
+      }
+    },
+    {
+      "id": "3.2.3",
+      "name": "Consistent Navigation",
+      "level": "AA",
+      "before": {
+        "status": "not_checked",
+        "fail": 0
+      },
+      "after": {
+        "status": "not_checked",
+        "fail": 0
+      }
+    },
+    {
+      "id": "3.2.4",
+      "name": "Consistent Identification",
+      "level": "AA",
+      "before": {
+        "status": "not_checked",
+        "fail": 0
+      },
+      "after": {
+        "status": "not_checked",
+        "fail": 0
+      }
+    },
+    {
+      "id": "3.2.6",
+      "name": "Consistent Help",
+      "level": "A",
+      "before": {
+        "status": "not_checked",
+        "fail": 0
+      },
+      "after": {
+        "status": "not_checked",
+        "fail": 0
+      }
+    },
+    {
+      "id": "3.3.1",
+      "name": "Error Identification",
+      "level": "A",
+      "before": {
+        "status": "not_checked",
+        "fail": 0
+      },
+      "after": {
+        "status": "not_checked",
+        "fail": 0
+      }
+    },
+    {
+      "id": "3.3.2",
+      "name": "Labels or Instructions",
+      "level": "A",
+      "before": {
+        "status": "needs_judgment",
+        "fail": 0
+      },
+      "after": {
+        "status": "needs_judgment",
+        "fail": 0
+      }
+    },
+    {
+      "id": "3.3.3",
+      "name": "Error Suggestion",
+      "level": "AA",
+      "before": {
+        "status": "not_checked",
+        "fail": 0
+      },
+      "after": {
+        "status": "not_checked",
+        "fail": 0
+      }
+    },
+    {
+      "id": "3.3.4",
+      "name": "Error Prevention (Legal, Financial, Data)",
+      "level": "AA",
+      "before": {
+        "status": "not_checked",
+        "fail": 0
+      },
+      "after": {
+        "status": "not_checked",
+        "fail": 0
+      }
+    },
+    {
+      "id": "3.3.7",
+      "name": "Redundant Entry",
+      "level": "A",
+      "before": {
+        "status": "not_checked",
+        "fail": 0
+      },
+      "after": {
+        "status": "not_checked",
+        "fail": 0
+      }
+    },
+    {
+      "id": "3.3.8",
+      "name": "Accessible Authentication (Minimum)",
+      "level": "AA",
+      "before": {
+        "status": "not_checked",
+        "fail": 0
+      },
+      "after": {
+        "status": "not_checked",
+        "fail": 0
+      }
+    },
+    {
+      "id": "4.1.2",
+      "name": "Name, Role, Value",
+      "level": "A",
+      "before": {
+        "status": "fail",
+        "fail": 8
+      },
+      "after": {
+        "status": "no_issue_found",
+        "fail": 0
+      }
+    },
+    {
+      "id": "4.1.3",
+      "name": "Status Messages",
+      "level": "AA",
+      "before": {
+        "status": "needs_judgment",
+        "fail": 0
+      },
+      "after": {
+        "status": "needs_judgment",
+        "fail": 0
+      }
+    }
+  ],
+  "ja": [
+    {
+      "id": "1.1.1",
+      "name": "非テキストコンテンツ",
+      "level": "A",
+      "before": {
+        "status": "fail",
+        "fail": 10
+      },
+      "after": {
+        "status": "needs_judgment",
+        "fail": 0
+      }
+    },
+    {
+      "id": "1.2.1",
+      "name": "音声のみ及び映像のみ (収録済)",
+      "level": "A",
+      "before": {
+        "status": "inapplicable",
+        "fail": 0
+      },
+      "after": {
+        "status": "inapplicable",
+        "fail": 0
+      }
+    },
+    {
+      "id": "1.2.2",
+      "name": "キャプション (収録済)",
+      "level": "A",
+      "before": {
+        "status": "inapplicable",
+        "fail": 0
+      },
+      "after": {
+        "status": "inapplicable",
+        "fail": 0
+      }
+    },
+    {
+      "id": "1.2.3",
+      "name": "音声解説、又はメディアに対する代替 (収録済)",
+      "level": "A",
+      "before": {
+        "status": "inapplicable",
+        "fail": 0
+      },
+      "after": {
+        "status": "inapplicable",
+        "fail": 0
+      }
+    },
+    {
+      "id": "1.2.4",
+      "name": "キャプション (ライブ)",
+      "level": "AA",
+      "before": {
+        "status": "inapplicable",
+        "fail": 0
+      },
+      "after": {
+        "status": "inapplicable",
+        "fail": 0
+      }
+    },
+    {
+      "id": "1.2.5",
+      "name": "音声解説 (収録済)",
+      "level": "AA",
+      "before": {
+        "status": "inapplicable",
+        "fail": 0
+      },
+      "after": {
+        "status": "inapplicable",
+        "fail": 0
+      }
+    },
+    {
+      "id": "1.3.1",
+      "name": "情報及び関係性",
+      "level": "A",
+      "before": {
+        "status": "review",
+        "fail": 0
+      },
+      "after": {
+        "status": "no_issue_found",
+        "fail": 0
+      }
+    },
+    {
+      "id": "1.3.2",
+      "name": "意味のある順序",
+      "level": "A",
+      "before": {
+        "status": "needs_judgment",
+        "fail": 0
+      },
+      "after": {
+        "status": "needs_judgment",
+        "fail": 0
+      }
+    },
+    {
+      "id": "1.3.3",
+      "name": "感覚的な特徴",
+      "level": "A",
+      "before": {
+        "status": "review",
+        "fail": 0
+      },
+      "after": {
+        "status": "review",
+        "fail": 0
+      }
+    },
+    {
+      "id": "1.3.4",
+      "name": "表示の向き",
+      "level": "AA",
+      "before": {
+        "status": "no_issue_found",
+        "fail": 0
+      },
+      "after": {
+        "status": "no_issue_found",
+        "fail": 0
+      }
+    },
+    {
+      "id": "1.3.5",
+      "name": "入力目的の特定",
+      "level": "AA",
+      "before": {
+        "status": "no_issue_found",
+        "fail": 0
+      },
+      "after": {
+        "status": "no_issue_found",
+        "fail": 0
+      }
+    },
+    {
+      "id": "1.4.1",
+      "name": "色の使用",
+      "level": "A",
+      "before": {
+        "status": "no_issue_found",
+        "fail": 0
+      },
+      "after": {
+        "status": "no_issue_found",
+        "fail": 0
+      }
+    },
+    {
+      "id": "1.4.2",
+      "name": "音声の制御",
+      "level": "A",
+      "before": {
+        "status": "not_checked",
+        "fail": 0
+      },
+      "after": {
+        "status": "not_checked",
+        "fail": 0
+      }
+    },
+    {
+      "id": "1.4.3",
+      "name": "コントラスト (最低限)",
+      "level": "AA",
+      "before": {
+        "status": "fail",
+        "fail": 2
+      },
+      "after": {
+        "status": "review",
+        "fail": 0
+      }
+    },
+    {
+      "id": "1.4.4",
+      "name": "テキストのサイズ変更",
+      "level": "AA",
+      "before": {
+        "status": "no_issue_found",
+        "fail": 0
+      },
+      "after": {
+        "status": "no_issue_found",
+        "fail": 0
+      }
+    },
+    {
+      "id": "1.4.5",
+      "name": "文字画像",
+      "level": "AA",
+      "before": {
+        "status": "needs_judgment",
+        "fail": 0
+      },
+      "after": {
+        "status": "needs_judgment",
+        "fail": 0
+      }
+    },
+    {
+      "id": "1.4.10",
+      "name": "リフロー",
+      "level": "AA",
+      "before": {
+        "status": "fail",
+        "fail": 1
+      },
+      "after": {
+        "status": "fail",
+        "fail": 7
+      }
+    },
+    {
+      "id": "1.4.11",
+      "name": "非テキストのコントラスト",
+      "level": "AA",
+      "before": {
+        "status": "needs_judgment",
+        "fail": 0
+      },
+      "after": {
+        "status": "needs_judgment",
+        "fail": 0
+      }
+    },
+    {
+      "id": "1.4.12",
+      "name": "テキストの間隔",
+      "level": "AA",
+      "before": {
+        "status": "no_issue_found",
+        "fail": 0
+      },
+      "after": {
+        "status": "no_issue_found",
+        "fail": 0
+      }
+    },
+    {
+      "id": "1.4.13",
+      "name": "ホバー又はフォーカスで表示されるコンテンツ",
+      "level": "AA",
+      "before": {
+        "status": "not_checked",
+        "fail": 0
+      },
+      "after": {
+        "status": "not_checked",
+        "fail": 0
+      }
+    },
+    {
+      "id": "2.1.1",
+      "name": "キーボード",
+      "level": "A",
+      "before": {
+        "status": "fail",
+        "fail": 14
+      },
+      "after": {
+        "status": "no_issue_found",
+        "fail": 0
+      }
+    },
+    {
+      "id": "2.1.2",
+      "name": "キーボードトラップなし",
+      "level": "A",
+      "before": {
+        "status": "no_issue_found",
+        "fail": 0
+      },
+      "after": {
+        "status": "no_issue_found",
+        "fail": 0
+      }
+    },
+    {
+      "id": "2.1.4",
+      "name": "文字キーのショートカット",
+      "level": "A",
+      "before": {
+        "status": "no_issue_found",
+        "fail": 0
+      },
+      "after": {
+        "status": "no_issue_found",
+        "fail": 0
+      }
+    },
+    {
+      "id": "2.2.1",
+      "name": "タイミング調整可能",
+      "level": "A",
+      "before": {
+        "status": "not_checked",
+        "fail": 0
+      },
+      "after": {
+        "status": "not_checked",
+        "fail": 0
+      }
+    },
+    {
+      "id": "2.2.2",
+      "name": "一時停止、停止、非表示",
+      "level": "A",
+      "before": {
+        "status": "no_issue_found",
+        "fail": 0
+      },
+      "after": {
+        "status": "no_issue_found",
+        "fail": 0
+      }
+    },
+    {
+      "id": "2.3.1",
+      "name": "3 回の閃光、又は閾値以下",
+      "level": "A",
+      "before": {
+        "status": "needs_judgment",
+        "fail": 0
+      },
+      "after": {
+        "status": "no_issue_found",
+        "fail": 0
+      }
+    },
+    {
+      "id": "2.4.1",
+      "name": "ブロックスキップ",
+      "level": "A",
+      "before": {
+        "status": "no_issue_found",
+        "fail": 0
+      },
+      "after": {
+        "status": "no_issue_found",
+        "fail": 0
+      }
+    },
+    {
+      "id": "2.4.2",
+      "name": "ページタイトル",
+      "level": "A",
+      "before": {
+        "status": "needs_judgment",
+        "fail": 0
+      },
+      "after": {
+        "status": "needs_judgment",
+        "fail": 0
+      }
+    },
+    {
+      "id": "2.4.3",
+      "name": "フォーカス順序",
+      "level": "A",
+      "before": {
+        "status": "review",
+        "fail": 0
+      },
+      "after": {
+        "status": "review",
+        "fail": 0
+      }
+    },
+    {
+      "id": "2.4.4",
+      "name": "リンクの目的 (コンテキスト内)",
+      "level": "A",
+      "before": {
+        "status": "fail",
+        "fail": 7
+      },
+      "after": {
+        "status": "needs_judgment",
+        "fail": 0
+      }
+    },
+    {
+      "id": "2.4.5",
+      "name": "複数の手段",
+      "level": "AA",
+      "before": {
+        "status": "not_checked",
+        "fail": 0
+      },
+      "after": {
+        "status": "not_checked",
+        "fail": 0
+      }
+    },
+    {
+      "id": "2.4.6",
+      "name": "見出し及びラベル",
+      "level": "AA",
+      "before": {
+        "status": "needs_judgment",
+        "fail": 0
+      },
+      "after": {
+        "status": "needs_judgment",
+        "fail": 0
+      }
+    },
+    {
+      "id": "2.4.7",
+      "name": "フォーカスの可視化",
+      "level": "AA",
+      "before": {
+        "status": "fail",
+        "fail": 14
+      },
+      "after": {
+        "status": "no_issue_found",
+        "fail": 0
+      }
+    },
+    {
+      "id": "2.4.11",
+      "name": "隠されないフォーカス (最低限)",
+      "level": "AA",
+      "before": {
+        "status": "no_issue_found",
+        "fail": 0
+      },
+      "after": {
+        "status": "no_issue_found",
+        "fail": 0
+      }
+    },
+    {
+      "id": "2.5.1",
+      "name": "ポインタのジェスチャ",
+      "level": "A",
+      "before": {
+        "status": "no_issue_found",
+        "fail": 0
+      },
+      "after": {
+        "status": "no_issue_found",
+        "fail": 0
+      }
+    },
+    {
+      "id": "2.5.2",
+      "name": "ポインタのキャンセル",
+      "level": "A",
+      "before": {
+        "status": "no_issue_found",
+        "fail": 0
+      },
+      "after": {
+        "status": "no_issue_found",
+        "fail": 0
+      }
+    },
+    {
+      "id": "2.5.3",
+      "name": "ラベルを含む名前 (name)",
+      "level": "A",
+      "before": {
+        "status": "not_checked",
+        "fail": 0
+      },
+      "after": {
+        "status": "not_checked",
+        "fail": 0
+      }
+    },
+    {
+      "id": "2.5.4",
+      "name": "動きによる起動",
+      "level": "A",
+      "before": {
+        "status": "no_issue_found",
+        "fail": 0
+      },
+      "after": {
+        "status": "no_issue_found",
+        "fail": 0
+      }
+    },
+    {
+      "id": "2.5.7",
+      "name": "ドラッグ動作",
+      "level": "AA",
+      "before": {
+        "status": "no_issue_found",
+        "fail": 0
+      },
+      "after": {
+        "status": "no_issue_found",
+        "fail": 0
+      }
+    },
+    {
+      "id": "2.5.8",
+      "name": "ターゲットのサイズ (最低限)",
+      "level": "AA",
+      "before": {
+        "status": "fail",
+        "fail": 4
+      },
+      "after": {
+        "status": "fail",
+        "fail": 6
+      }
+    },
+    {
+      "id": "3.1.1",
+      "name": "ページの言語",
+      "level": "A",
+      "before": {
+        "status": "fail",
+        "fail": 1
+      },
+      "after": {
+        "status": "needs_judgment",
+        "fail": 0
+      }
+    },
+    {
+      "id": "3.1.2",
+      "name": "一部分の言語",
+      "level": "AA",
+      "before": {
+        "status": "needs_judgment",
+        "fail": 0
+      },
+      "after": {
+        "status": "needs_judgment",
+        "fail": 0
+      }
+    },
+    {
+      "id": "3.2.1",
+      "name": "フォーカス時",
+      "level": "A",
+      "before": {
+        "status": "fail",
+        "fail": 14
+      },
+      "after": {
+        "status": "no_issue_found",
+        "fail": 0
+      }
+    },
+    {
+      "id": "3.2.2",
+      "name": "入力時",
+      "level": "A",
+      "before": {
+        "status": "review",
+        "fail": 0
+      },
+      "after": {
+        "status": "no_issue_found",
+        "fail": 0
+      }
+    },
+    {
+      "id": "3.2.3",
+      "name": "一貫したナビゲーション",
+      "level": "AA",
+      "before": {
+        "status": "not_checked",
+        "fail": 0
+      },
+      "after": {
+        "status": "not_checked",
+        "fail": 0
+      }
+    },
+    {
+      "id": "3.2.4",
+      "name": "一貫した識別性",
+      "level": "AA",
+      "before": {
+        "status": "not_checked",
+        "fail": 0
+      },
+      "after": {
+        "status": "not_checked",
+        "fail": 0
+      }
+    },
+    {
+      "id": "3.2.6",
+      "name": "一貫したヘルプ",
+      "level": "A",
+      "before": {
+        "status": "not_checked",
+        "fail": 0
+      },
+      "after": {
+        "status": "not_checked",
+        "fail": 0
+      }
+    },
+    {
+      "id": "3.3.1",
+      "name": "エラーの特定",
+      "level": "A",
+      "before": {
+        "status": "not_checked",
+        "fail": 0
+      },
+      "after": {
+        "status": "not_checked",
+        "fail": 0
+      }
+    },
+    {
+      "id": "3.3.2",
+      "name": "ラベル又は説明",
+      "level": "A",
+      "before": {
+        "status": "needs_judgment",
+        "fail": 0
+      },
+      "after": {
+        "status": "needs_judgment",
+        "fail": 0
+      }
+    },
+    {
+      "id": "3.3.3",
+      "name": "エラー修正の提案",
+      "level": "AA",
+      "before": {
+        "status": "not_checked",
+        "fail": 0
+      },
+      "after": {
+        "status": "not_checked",
+        "fail": 0
+      }
+    },
+    {
+      "id": "3.3.4",
+      "name": "エラー回避 (法的、金融、データ)",
+      "level": "AA",
+      "before": {
+        "status": "not_checked",
+        "fail": 0
+      },
+      "after": {
+        "status": "not_checked",
+        "fail": 0
+      }
+    },
+    {
+      "id": "3.3.7",
+      "name": "冗長な入力",
+      "level": "A",
+      "before": {
+        "status": "not_checked",
+        "fail": 0
+      },
+      "after": {
+        "status": "not_checked",
+        "fail": 0
+      }
+    },
+    {
+      "id": "3.3.8",
+      "name": "アクセシブルな認証 (最低限)",
+      "level": "AA",
+      "before": {
+        "status": "not_checked",
+        "fail": 0
+      },
+      "after": {
+        "status": "not_checked",
+        "fail": 0
+      }
+    },
+    {
+      "id": "4.1.2",
+      "name": "名前 (name)・役割 (role)・値 (value)",
+      "level": "A",
+      "before": {
+        "status": "fail",
+        "fail": 8
+      },
+      "after": {
+        "status": "no_issue_found",
+        "fail": 0
+      }
+    },
+    {
+      "id": "4.1.3",
+      "name": "ステータスメッセージ",
+      "level": "AA",
+      "before": {
+        "status": "needs_judgment",
+        "fail": 0
+      },
+      "after": {
+        "status": "needs_judgment",
+        "fail": 0
+      }
+    }
+  ]
+}

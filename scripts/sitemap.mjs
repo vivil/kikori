@@ -1,8 +1,8 @@
 // Writes the sitemap from the list of pages in scripts/pages.mjs. scripts/prerender.mjs calls it at the
 // end of the build, so the sitemap can never fall behind the pages.
 //
-// lastmod is the day of the last commit that changed one of the files a page is made of: its HTML
-// shell, the components it renders, the data files it shows and the files every page shares. It is
+// lastmod is the day of the last commit that changed one of the files a page is made of: its
+// text, the components it renders, the data files it shows and the files every page shares. It is
 // left out when git cannot say: outside a repository, in a shallow clone (where every file seems to
 // have changed in the newest commit), or when one of the files has changes that are not committed.
 // The time of the build is never written.

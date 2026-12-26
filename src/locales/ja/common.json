@@ -1,0 +1,65 @@
+{
+  "skip": "本文へ移動",
+  "nav": {
+    "label": "メイン",
+    "home": "kikori",
+    "tools": "検査",
+    "example": "結果の例",
+    "results": "計測",
+    "start": "導入"
+  },
+  "language": {
+    "label": "English",
+    "lang": "en",
+    "switched": "日本語で表示しています。"
+  },
+  "theme": {
+    "toDark": "ダークテーマに切り替える",
+    "toLight": "ライトテーマに切り替える"
+  },
+  "copy": {
+    "command": "コピー",
+    "commandLabel": "コマンドをコピー",
+    "code": "コードをコピー",
+    "copied": "コピーしました"
+  },
+  "limit": "不適合が 0 件でも、WCAG に適合している証明にはなりません。最後は、人が確認してください。",
+  "add": "kikori を追加する",
+  "statuses": {
+    "fail": "不適合",
+    "review": "要確認",
+    "needs_judgment": "判断待ち",
+    "no_issue_found": "問題は見つからず",
+    "inapplicable": "対象なし",
+    "pages": "複数ページが必要",
+    "experimental": "追加の検査が必要",
+    "person": "人の確認が必要"
+  },
+  "versions": {
+    "before": "改善前のページ",
+    "after": "改善後のページ"
+  },
+  "footer": {
+    "label": "フッター",
+    "github": "GitHub",
+    "npm": "npm",
+    "issues": "不具合を報告する",
+    "license": "MIT ライセンス。Deque Systems や axe-core プロジェクトとは提携していない、独立したプロジェクトです。"
+  },
+  "agents": {
+    "label": "使うエージェント",
+    "names": {
+      "claude": "Claude Code",
+      "codex": "Codex",
+      "gemini": "Gemini",
+      "grok": "Grok Build",
+      "other": "その他"
+    },
+    "how": {
+      "terminal": "ターミナルで、次のコマンドを実行します。",
+      "desktop": "デスクトップアプリ (旧 Cursor) では、~/.cursor/mcp.json に次の設定を書きます。",
+      "settings": "MCP サーバーの設定ファイルに書きます。書き方はエージェントによって違うことがあります。"
+    },
+    "settings": "kikori を追加する設定"
+  }
+}

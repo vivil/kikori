@@ -1,0 +1,889 @@
+[
+  {
+    "id": "23a2a8",
+    "name": "Image has non-empty accessible name",
+    "criteria": [
+      "1.1.1"
+    ],
+    "expected": 5,
+    "found": {
+      "axe": 5,
+      "kikori": 5,
+      "withJudgment": 5,
+      "experimentalWithJudgment": 5
+    }
+  },
+  {
+    "id": "59796f",
+    "name": "Image button has non-empty accessible name",
+    "criteria": [
+      "1.1.1",
+      "4.1.2"
+    ],
+    "expected": 3,
+    "found": {
+      "axe": 3,
+      "kikori": 3,
+      "withJudgment": 3,
+      "experimentalWithJudgment": 3
+    }
+  },
+  {
+    "id": "7d6734",
+    "name": "SVG element with explicit role has non-empty accessible name",
+    "criteria": [
+      "1.1.1"
+    ],
+    "expected": 4,
+    "found": {
+      "axe": 4,
+      "kikori": 4,
+      "withJudgment": 4,
+      "experimentalWithJudgment": 4
+    }
+  },
+  {
+    "id": "8fc3b6",
+    "name": "Object element rendering non-text content has non-empty accessible name",
+    "criteria": [
+      "1.1.1"
+    ],
+    "expected": 6,
+    "found": {
+      "axe": 6,
+      "kikori": 6,
+      "withJudgment": 6,
+      "experimentalWithJudgment": 6
+    }
+  },
+  {
+    "id": "e88epe",
+    "name": "Image not in the accessibility tree is decorative",
+    "criteria": [
+      "1.1.1"
+    ],
+    "expected": 5,
+    "found": {
+      "axe": 0,
+      "kikori": 0,
+      "withJudgment": 5,
+      "experimentalWithJudgment": 5
+    }
+  },
+  {
+    "id": "qt1vmo",
+    "name": "Image accessible name is descriptive",
+    "criteria": [
+      "1.1.1"
+    ],
+    "expected": 3,
+    "found": {
+      "axe": 0,
+      "kikori": 0,
+      "withJudgment": 3,
+      "experimentalWithJudgment": 3
+    }
+  },
+  {
+    "id": "c3232f",
+    "name": "Video element visual-only content has accessible alternative",
+    "criteria": [
+      "1.2.1"
+    ],
+    "expected": 4,
+    "found": {
+      "axe": 0,
+      "kikori": 0,
+      "withJudgment": 0,
+      "experimentalWithJudgment": 4
+    }
+  },
+  {
+    "id": "e7aa44",
+    "name": "Audio element content has text alternative",
+    "criteria": [
+      "1.2.1"
+    ],
+    "expected": 2,
+    "found": {
+      "axe": 0,
+      "kikori": 0,
+      "withJudgment": 0,
+      "experimentalWithJudgment": 2
+    }
+  },
+  {
+    "id": "eac66b",
+    "name": "Video element auditory content has accessible alternative",
+    "criteria": [
+      "1.2.2"
+    ],
+    "expected": 2,
+    "found": {
+      "axe": 2,
+      "kikori": 2,
+      "withJudgment": 2,
+      "experimentalWithJudgment": 2
+    }
+  },
+  {
+    "id": "c5a4ea",
+    "name": "Video element visual content has accessible alternative",
+    "criteria": [
+      "1.2.3"
+    ],
+    "expected": 4,
+    "found": {
+      "axe": 0,
+      "kikori": 0,
+      "withJudgment": 0,
+      "experimentalWithJudgment": 4
+    }
+  },
+  {
+    "id": "1ec09b",
+    "name": "Video element visual content has strict accessible alternative",
+    "criteria": [
+      "1.2.5"
+    ],
+    "expected": 3,
+    "found": {
+      "axe": 0,
+      "kikori": 0,
+      "withJudgment": 0,
+      "experimentalWithJudgment": 3
+    }
+  },
+  {
+    "id": "1a02b0",
+    "name": "Audio and visuals of video element have transcript",
+    "criteria": [
+      "1.2.8"
+    ],
+    "expected": 4,
+    "found": {
+      "axe": 0,
+      "kikori": 0,
+      "withJudgment": 0,
+      "experimentalWithJudgment": 4
+    }
+  },
+  {
+    "id": "a25f45",
+    "name": "Headers attribute specified on a cell refers to cells in the same table element",
+    "criteria": [
+      "1.3.1"
+    ],
+    "expected": 4,
+    "found": {
+      "axe": 4,
+      "kikori": 4,
+      "withJudgment": 4,
+      "experimentalWithJudgment": 4
+    }
+  },
+  {
+    "id": "bc4a75",
+    "name": "ARIA required owned elements",
+    "criteria": [
+      "1.3.1"
+    ],
+    "expected": 10,
+    "found": {
+      "axe": 10,
+      "kikori": 10,
+      "withJudgment": 10,
+      "experimentalWithJudgment": 10
+    }
+  },
+  {
+    "id": "d0f69e",
+    "name": "Table header cell has assigned cells",
+    "criteria": [
+      "1.3.1"
+    ],
+    "expected": 3,
+    "found": {
+      "axe": 2,
+      "kikori": 2,
+      "withJudgment": 2,
+      "experimentalWithJudgment": 3
+    }
+  },
+  {
+    "id": "ff89c9",
+    "name": "ARIA required context role",
+    "criteria": [
+      "1.3.1"
+    ],
+    "expected": 4,
+    "found": {
+      "axe": 4,
+      "kikori": 4,
+      "withJudgment": 4,
+      "experimentalWithJudgment": 4
+    }
+  },
+  {
+    "id": "9bd38c",
+    "name": "Content has alternative for visual reference",
+    "criteria": [
+      "1.3.3"
+    ],
+    "expected": 4,
+    "found": {
+      "axe": 0,
+      "kikori": 4,
+      "withJudgment": 4,
+      "experimentalWithJudgment": 4
+    }
+  },
+  {
+    "id": "b33eff",
+    "name": "Orientation of the page is not restricted using CSS transforms",
+    "criteria": [
+      "1.3.4"
+    ],
+    "expected": 4,
+    "found": {
+      "axe": 0,
+      "kikori": 4,
+      "withJudgment": 4,
+      "experimentalWithJudgment": 4
+    }
+  },
+  {
+    "id": "73f2c2",
+    "name": "`autocomplete` attribute has valid value",
+    "criteria": [
+      "1.3.5"
+    ],
+    "expected": 10,
+    "found": {
+      "axe": 10,
+      "kikori": 10,
+      "withJudgment": 10,
+      "experimentalWithJudgment": 10
+    }
+  },
+  {
+    "id": "80f0bf",
+    "name": "Audio or video element avoids automatically playing audio",
+    "criteria": [
+      "1.4.2"
+    ],
+    "expected": 2,
+    "found": {
+      "axe": 2,
+      "kikori": 2,
+      "withJudgment": 2,
+      "experimentalWithJudgment": 2
+    }
+  },
+  {
+    "id": "afw4f7",
+    "name": "Text has minimum contrast",
+    "criteria": [
+      "1.4.3"
+    ],
+    "expected": 11,
+    "found": {
+      "axe": 11,
+      "kikori": 11,
+      "withJudgment": 11,
+      "experimentalWithJudgment": 11
+    }
+  },
+  {
+    "id": "59br37",
+    "name": "Zoomed text node is not clipped with CSS overflow",
+    "criteria": [
+      "1.4.4"
+    ],
+    "expected": 5,
+    "found": {
+      "axe": 0,
+      "kikori": 5,
+      "withJudgment": 5,
+      "experimentalWithJudgment": 5
+    }
+  },
+  {
+    "id": "b4f0c3",
+    "name": "Meta viewport allows for zoom",
+    "criteria": [
+      "1.4.4"
+    ],
+    "expected": 7,
+    "found": {
+      "axe": 7,
+      "kikori": 7,
+      "withJudgment": 7,
+      "experimentalWithJudgment": 7
+    }
+  },
+  {
+    "id": "0va7u6",
+    "name": "HTML images contain no text",
+    "criteria": [
+      "1.4.5",
+      "1.4.9"
+    ],
+    "expected": 5,
+    "found": {
+      "axe": 0,
+      "kikori": 0,
+      "withJudgment": 4,
+      "experimentalWithJudgment": 4
+    }
+  },
+  {
+    "id": "09o5cg",
+    "name": "Text has enhanced contrast",
+    "criteria": [
+      "1.4.6"
+    ],
+    "expected": 13,
+    "found": {
+      "axe": 4,
+      "kikori": 13,
+      "withJudgment": 13,
+      "experimentalWithJudgment": 13
+    }
+  },
+  {
+    "id": "24afc2",
+    "name": "Important letter spacing in style attributes is wide enough",
+    "criteria": [
+      "1.4.12"
+    ],
+    "expected": 4,
+    "found": {
+      "axe": 4,
+      "kikori": 4,
+      "withJudgment": 4,
+      "experimentalWithJudgment": 4
+    }
+  },
+  {
+    "id": "78fd32",
+    "name": "Important line height in style attributes is wide enough",
+    "criteria": [
+      "1.4.12"
+    ],
+    "expected": 6,
+    "found": {
+      "axe": 6,
+      "kikori": 6,
+      "withJudgment": 6,
+      "experimentalWithJudgment": 6
+    }
+  },
+  {
+    "id": "9e45ec",
+    "name": "Important word spacing in style attributes is wide enough",
+    "criteria": [
+      "1.4.12"
+    ],
+    "expected": 4,
+    "found": {
+      "axe": 4,
+      "kikori": 4,
+      "withJudgment": 4,
+      "experimentalWithJudgment": 4
+    }
+  },
+  {
+    "id": "0ssw9k",
+    "name": "Scrollable content can be reached with sequential focus navigation",
+    "criteria": [
+      "2.1.1",
+      "2.1.3"
+    ],
+    "expected": 2,
+    "found": {
+      "axe": 2,
+      "kikori": 2,
+      "withJudgment": 2,
+      "experimentalWithJudgment": 2
+    }
+  },
+  {
+    "id": "akn7bn",
+    "name": "Iframe with interactive elements is not excluded from tab-order",
+    "criteria": [
+      "2.1.1"
+    ],
+    "expected": 1,
+    "found": {
+      "axe": 0,
+      "kikori": 0,
+      "withJudgment": 0,
+      "experimentalWithJudgment": 1
+    }
+  },
+  {
+    "id": "80af7b",
+    "name": "Focusable element has no keyboard trap",
+    "criteria": [
+      "2.1.2"
+    ],
+    "expected": 5,
+    "found": {
+      "axe": 0,
+      "kikori": 5,
+      "withJudgment": 5,
+      "experimentalWithJudgment": 5
+    }
+  },
+  {
+    "id": "ffbc54",
+    "name": "No keyboard shortcut uses only printable characters",
+    "criteria": [
+      "2.1.4"
+    ],
+    "expected": 2,
+    "found": {
+      "axe": 0,
+      "kikori": 0,
+      "withJudgment": 0,
+      "experimentalWithJudgment": 2
+    }
+  },
+  {
+    "id": "bc659a",
+    "name": "Meta element has no refresh delay",
+    "criteria": [
+      "2.2.1"
+    ],
+    "expected": 4,
+    "found": {
+      "axe": 4,
+      "kikori": 4,
+      "withJudgment": 4,
+      "experimentalWithJudgment": 4
+    }
+  },
+  {
+    "id": "efbfc7",
+    "name": "Text content that changes automatically can be paused, stopped or hidden",
+    "criteria": [
+      "2.2.2"
+    ],
+    "expected": 1,
+    "found": {
+      "axe": 0,
+      "kikori": 0,
+      "withJudgment": 0,
+      "experimentalWithJudgment": 1
+    }
+  },
+  {
+    "id": "bisz58",
+    "name": "Meta element has no refresh delay (no exception)",
+    "criteria": [
+      "2.2.4",
+      "3.2.5"
+    ],
+    "expected": 3,
+    "found": {
+      "axe": 1,
+      "kikori": 3,
+      "withJudgment": 3,
+      "experimentalWithJudgment": 3
+    }
+  },
+  {
+    "id": "cf77f2",
+    "name": "Bypass Blocks of Repeated Content",
+    "criteria": [
+      "2.4.1"
+    ],
+    "expected": 1,
+    "found": {
+      "axe": 1,
+      "kikori": 1,
+      "withJudgment": 1,
+      "experimentalWithJudgment": 1
+    }
+  },
+  {
+    "id": "2779a5",
+    "name": "HTML page has non-empty title",
+    "criteria": [
+      "2.4.2"
+    ],
+    "expected": 6,
+    "found": {
+      "axe": 6,
+      "kikori": 6,
+      "withJudgment": 6,
+      "experimentalWithJudgment": 6
+    }
+  },
+  {
+    "id": "c4a8a4",
+    "name": "HTML page title is descriptive",
+    "criteria": [
+      "2.4.2"
+    ],
+    "expected": 3,
+    "found": {
+      "axe": 0,
+      "kikori": 0,
+      "withJudgment": 3,
+      "experimentalWithJudgment": 3
+    }
+  },
+  {
+    "id": "5effbb",
+    "name": "Link in context is descriptive",
+    "criteria": [
+      "2.4.4"
+    ],
+    "expected": 6,
+    "found": {
+      "axe": 0,
+      "kikori": 2,
+      "withJudgment": 6,
+      "experimentalWithJudgment": 6
+    }
+  },
+  {
+    "id": "c487ae",
+    "name": "Link has non-empty accessible name",
+    "criteria": [
+      "2.4.4",
+      "4.1.2"
+    ],
+    "expected": 11,
+    "found": {
+      "axe": 11,
+      "kikori": 11,
+      "withJudgment": 11,
+      "experimentalWithJudgment": 11
+    }
+  },
+  {
+    "id": "fd3a94",
+    "name": "Links with identical accessible names and same context serve equivalent purpose",
+    "criteria": [
+      "2.4.4"
+    ],
+    "expected": 8,
+    "found": {
+      "axe": 0,
+      "kikori": 8,
+      "withJudgment": 8,
+      "experimentalWithJudgment": 8
+    }
+  },
+  {
+    "id": "b49b2e",
+    "name": "Heading is descriptive",
+    "criteria": [
+      "2.4.6"
+    ],
+    "expected": 4,
+    "found": {
+      "axe": 0,
+      "kikori": 0,
+      "withJudgment": 4,
+      "experimentalWithJudgment": 4
+    }
+  },
+  {
+    "id": "cc0f0a",
+    "name": "Form field label is descriptive",
+    "criteria": [
+      "2.4.6"
+    ],
+    "expected": 6,
+    "found": {
+      "axe": 0,
+      "kikori": 0,
+      "withJudgment": 6,
+      "experimentalWithJudgment": 6
+    }
+  },
+  {
+    "id": "oj04fd",
+    "name": "Element in sequential focus order has visible focus",
+    "criteria": [
+      "2.4.7"
+    ],
+    "expected": 1,
+    "found": {
+      "axe": 0,
+      "kikori": 1,
+      "withJudgment": 1,
+      "experimentalWithJudgment": 1
+    }
+  },
+  {
+    "id": "aizyf1",
+    "name": "Link is descriptive",
+    "criteria": [
+      "2.4.9"
+    ],
+    "expected": 5,
+    "found": {
+      "axe": 0,
+      "kikori": 2,
+      "withJudgment": 5,
+      "experimentalWithJudgment": 5
+    }
+  },
+  {
+    "id": "b20e66",
+    "name": "Links with identical accessible names have equivalent purpose",
+    "criteria": [
+      "2.4.9"
+    ],
+    "expected": 6,
+    "found": {
+      "axe": 0,
+      "kikori": 6,
+      "withJudgment": 6,
+      "experimentalWithJudgment": 6
+    }
+  },
+  {
+    "id": "2ee8b8",
+    "name": "Visible label is part of accessible name",
+    "criteria": [
+      "2.5.3"
+    ],
+    "expected": 16,
+    "found": {
+      "axe": 16,
+      "kikori": 16,
+      "withJudgment": 16,
+      "experimentalWithJudgment": 16
+    }
+  },
+  {
+    "id": "7677a9",
+    "name": "Device motion based changes to the content can also be created from the user interface",
+    "criteria": [
+      "2.5.4"
+    ],
+    "expected": 1,
+    "found": {
+      "axe": 0,
+      "kikori": 1,
+      "withJudgment": 1,
+      "experimentalWithJudgment": 1
+    }
+  },
+  {
+    "id": "c249d5",
+    "name": "Device motion based changes to the content can be disabled",
+    "criteria": [
+      "2.5.4"
+    ],
+    "expected": 1,
+    "found": {
+      "axe": 0,
+      "kikori": 1,
+      "withJudgment": 1,
+      "experimentalWithJudgment": 1
+    }
+  },
+  {
+    "id": "b5c3f8",
+    "name": "HTML page has lang attribute",
+    "criteria": [
+      "3.1.1"
+    ],
+    "expected": 4,
+    "found": {
+      "axe": 4,
+      "kikori": 4,
+      "withJudgment": 4,
+      "experimentalWithJudgment": 4
+    }
+  },
+  {
+    "id": "bf051a",
+    "name": "HTML page `lang` attribute has valid language tag",
+    "criteria": [
+      "3.1.1"
+    ],
+    "expected": 4,
+    "found": {
+      "axe": 4,
+      "kikori": 4,
+      "withJudgment": 4,
+      "experimentalWithJudgment": 4
+    }
+  },
+  {
+    "id": "ucwvc8",
+    "name": "HTML page language subtag matches default language",
+    "criteria": [
+      "3.1.1"
+    ],
+    "expected": 5,
+    "found": {
+      "axe": 0,
+      "kikori": 0,
+      "withJudgment": 5,
+      "experimentalWithJudgment": 5
+    }
+  },
+  {
+    "id": "de46e4",
+    "name": "Element with lang attribute has valid language tag",
+    "criteria": [
+      "3.1.2"
+    ],
+    "expected": 9,
+    "found": {
+      "axe": 9,
+      "kikori": 9,
+      "withJudgment": 9,
+      "experimentalWithJudgment": 9
+    }
+  },
+  {
+    "id": "off6ek",
+    "name": "HTML element language subtag matches language",
+    "criteria": [
+      "3.1.2"
+    ],
+    "expected": 4,
+    "found": {
+      "axe": 0,
+      "kikori": 0,
+      "withJudgment": 4,
+      "experimentalWithJudgment": 4
+    }
+  },
+  {
+    "id": "36b590",
+    "name": "Error message describes invalid form field value",
+    "criteria": [
+      "3.3.1"
+    ],
+    "expected": 5,
+    "found": {
+      "axe": 0,
+      "kikori": 0,
+      "withJudgment": 5,
+      "experimentalWithJudgment": 5
+    }
+  },
+  {
+    "id": "2t702h",
+    "name": "Summary element has non-empty accessible name",
+    "criteria": [
+      "4.1.2"
+    ],
+    "expected": 3,
+    "found": {
+      "axe": 3,
+      "kikori": 3,
+      "withJudgment": 3,
+      "experimentalWithJudgment": 3
+    }
+  },
+  {
+    "id": "307n5z",
+    "name": "Element with presentational children has no focusable content",
+    "criteria": [
+      "4.1.2"
+    ],
+    "expected": 5,
+    "found": {
+      "axe": 5,
+      "kikori": 5,
+      "withJudgment": 5,
+      "experimentalWithJudgment": 5
+    }
+  },
+  {
+    "id": "4b1c6c",
+    "name": "Iframe elements with identical accessible names have equivalent purpose",
+    "criteria": [
+      "4.1.2"
+    ],
+    "expected": 4,
+    "found": {
+      "axe": 1,
+      "kikori": 1,
+      "withJudgment": 1,
+      "experimentalWithJudgment": 4
+    }
+  },
+  {
+    "id": "6cfa84",
+    "name": "Element with aria-hidden has no content in sequential focus navigation",
+    "criteria": [
+      "4.1.2"
+    ],
+    "expected": 6,
+    "found": {
+      "axe": 6,
+      "kikori": 6,
+      "withJudgment": 6,
+      "experimentalWithJudgment": 6
+    }
+  },
+  {
+    "id": "97a4e1",
+    "name": "Button has non-empty accessible name",
+    "criteria": [
+      "4.1.2"
+    ],
+    "expected": 5,
+    "found": {
+      "axe": 5,
+      "kikori": 5,
+      "withJudgment": 5,
+      "experimentalWithJudgment": 5
+    }
+  },
+  {
+    "id": "cae760",
+    "name": "Iframe element has non-empty accessible name",
+    "criteria": [
+      "4.1.2"
+    ],
+    "expected": 4,
+    "found": {
+      "axe": 4,
+      "kikori": 4,
+      "withJudgment": 4,
+      "experimentalWithJudgment": 4
+    }
+  },
+  {
+    "id": "e086e5",
+    "name": "Form field has non-empty accessible name",
+    "criteria": [
+      "4.1.2"
+    ],
+    "expected": 9,
+    "found": {
+      "axe": 9,
+      "kikori": 9,
+      "withJudgment": 9,
+      "experimentalWithJudgment": 9
+    }
+  },
+  {
+    "id": "m6b1q3",
+    "name": "Menuitem has non-empty accessible name",
+    "criteria": [
+      "4.1.2"
+    ],
+    "expected": 2,
+    "found": {
+      "axe": 2,
+      "kikori": 2,
+      "withJudgment": 2,
+      "experimentalWithJudgment": 2
+    }
+  }
+]

@@ -7,12 +7,12 @@ import { createRequire } from "node:module";
 const require = createRequire(import.meta.url);
 const { chromium } = require("playwright");
 const root = new URL("../", import.meta.url);
-const font = (weight) => readFileSync(new URL(`src/fonts/line-seed-jp-${weight}.woff2`, root)).toString("base64");
+const font = (name) => readFileSync(new URL(`src/fonts/${name}.woff2`, root)).toString("base64");
 const logo = readFileSync(new URL("public/kikori-logo-light.svg", root), "utf8").replace(/<\?xml[^>]*>/, "");
 
 const CARDS = [
-  { file: "og-en.png", lang: "en", title: "WCAG audits that operate the page", sub: "An MCP server for coding agents" },
-  { file: "og-ja.png", lang: "ja", title: "ページを操作して確かめる WCAG 検証", sub: "コーディングエージェント向けの MCP サーバー" },
+  { file: "og-en.png", lang: "en", lines: ["KIKORI", "MCP"], size: 100, sub: "An MCP server that audits WCAG" },
+  { file: "og-ja.png", lang: "ja", lines: ["KIKORI", "MCP"], size: 100, sub: "ページを操作して WCAG を検証する MCP サーバー" },
 ];
 // The numbers are the ones the site shows. See scripts/import-data.mjs. The pale part of a ring is the
 // share reported or flagged for review, and the solid part on top of it the share reported as failures.
@@ -28,20 +28,19 @@ const browser = await chromium.launch();
 for (const card of CARDS) {
   const page = await browser.newPage({ viewport: { width: 1200, height: 630 }, deviceScaleFactor: 1 });
   await page.setContent(`<!doctype html><html lang="${card.lang}"><head><style>
-    @font-face { font-family: "Seed"; font-weight: 400; src: url(data:font/woff2;base64,${font(400)}); }
-    @font-face { font-family: "Seed"; font-weight: 800; src: url(data:font/woff2;base64,${font(800)}); }
-    body { margin: 0; width: 1200px; height: 630px; background: #f7ebd6; color: #2e1b0c; font-family: "Seed", sans-serif; display: grid; grid-template-columns: 1fr 470px; align-items: center; }
-    .copy { padding: 0 0 0 72px; }
-    .logo svg { width: 250px; height: auto; display: block; }
-    h1 { margin: 44px 0 0; font-weight: 800; font-size: ${card.lang === "ja" ? 62 : 58}px; line-height: 1.2; letter-spacing: -0.01em; word-break: auto-phrase; }
-    p { margin: 26px 0 0; font-size: 28px; color: #553a23; }
-    .stump { width: 420px; height: 420px; }
+    @font-face { font-family: "Seed"; font-weight: 800; src: url(data:font/woff2;base64,${font("line-seed-jp-800")}); }
+    body { margin: 0; width: 1200px; height: 630px; background: #ffc800; color: #2a1708; font-family: "Seed", sans-serif; font-weight: 800; display: grid; grid-template-columns: 1fr 470px; align-items: center; }
+    .copy { padding-left: 64px; }
+    .logo svg { width: 220px; height: auto; display: block; }
+    h1 { margin: 44px 0 0; font-size: ${card.size}px; line-height: 1.22; white-space: nowrap; }
+    p { margin: 30px 0 0; font-size: 25px; }
+    .stump { width: 430px; height: 430px; }
   </style></head><body>
-    <div class="copy"><div class="logo">${logo}</div><h1>${card.title.replace("axe-core", '<span style="white-space:nowrap">axe-core</span>')}</h1><p>${card.sub}</p></div>
+    <div class="copy"><div class="logo">${logo}</div><h1>${card.lines.join("<br>")}</h1><p>${card.sub}</p></div>
     <svg class="stump" viewBox="0 0 400 400">
-      <circle cx="200" cy="200" r="194" fill="#4a2e17"/><circle cx="200" cy="200" r="183" fill="#fbf3e2"/>
+      <circle cx="200" cy="200" r="194" fill="#8a5a30"/><circle cx="200" cy="200" r="183" fill="#fbf3e2"/>
       ${RINGS.map((ring) => `<circle cx="200" cy="200" r="${ring.r}" fill="none" stroke="#e7d6b6" stroke-width="24"/><circle cx="200" cy="200" r="${ring.r}" fill="none" stroke="${ring.color}" stroke-width="24" stroke-linecap="round" pathLength="100" stroke-opacity="0.42" stroke-dasharray="${ring.value} 100" transform="rotate(-90 200 200)"/><circle cx="200" cy="200" r="${ring.r}" fill="none" stroke="${ring.color}" stroke-width="24" stroke-linecap="round" pathLength="100" stroke-dasharray="${ring.reported} 100" transform="rotate(-90 200 200)"/>`).join("")}
-      <circle cx="200" cy="200" r="9" fill="#4a2e17"/><path d="M304 38 L333 62 L236 174 Z" fill="#4a2e17"/>
+      <circle cx="200" cy="200" r="9" fill="#4a2e17"/><path d="M304 38 L333 62 L236 174 Z" fill="#8a5a30"/>
     </svg>
   </body></html>`);
   await page.evaluate(() => document.fonts.ready);

@@ -1,0 +1,33 @@
+{
+  "group": "Status of the {{criteria}} success criteria",
+  "versions": "Page that was audited",
+  "hint": "Press a log to see the status of that criterion.",
+  "status": "{{status}}",
+  "statusFails": "{{status}}, {{fails}}",
+  "option": "{{id}} {{name}}: {{status}}",
+  "meaning": {
+    "fail_one": "A failure was found in one place.",
+    "fail_other": "Failures were found in {{count}} places.",
+    "review": "There is something for a person to check.",
+    "needs_judgment": "Your agent decides first, from the evidence. If it cannot, a person checks.",
+    "no_issue_found": "The automatic checks found nothing.",
+    "inapplicable": "The page has nothing this applies to.",
+    "pages": "This compares pages with each other. Only one page was audited here. audit_site compares several.",
+    "experimental": "The check {{name}} covers this. It is off by default and was not turned on here.",
+    "person": "The default checks cannot settle this. A person checks it."
+  },
+  "table": {
+    "caption": "Status of each success criterion before and after the fixes",
+    "columns": {
+      "criterion": "Success criterion",
+      "level": "Level"
+    }
+  },
+  "legend": "What the marks mean",
+  "source": {
+    "before": "The page is the ",
+    "link": "Before and After Demonstration",
+    "after": " home page, which W3C publishes with and without its barriers. Audited with the default checks of kikori {{exampleVersion}} on {{exampleDate}}."
+  },
+  "reasons": "kikori returned not_checked for the last three groups. They are divided here by the reason."
+}
