@@ -2,7 +2,7 @@
 
 How axe-core on its own and kikori compare with the expected outcomes of the [W3C ACT Rules test cases](https://www.w3.org/WAI/standards-guidelines/act/rules/).
 
-- Results for kikori 0.14.2 and axe-core 4.14.1 on 2026-12-26
+- Results for kikori 0.15.0 and axe-core 4.14.1 on 2026-12-27
 - Source: https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases.json (1211 test cases)
 - Reproduce: `npm run benchmark:act`. The raw numbers are in [act-results.json](act-results.json).
 
@@ -13,16 +13,16 @@ How axe-core on its own and kikori compare with the expected outcomes of the [W3
 | | axe-core alone | kikori, automatic checks | kikori with a model's judgment | kikori with `--experimental`, automatic checks | kikori with `--experimental` and a model's judgment |
 |---|---|---|---|---|---|
 | Rules covered | 39 | 48 | 57 | 49 | 63 |
-| Expected failures reported as failures | 166 | 184 | 238 | 184 | 241 |
-| Expected failures only flagged for review | 15 | 47 | 39 | 55 | 61 |
+| Expected failures reported as failures | 166 | 184 | 236 | 184 | 239 |
+| Expected failures only flagged for review | 15 | 47 | 41 | 55 | 63 |
 | Expected failures missed | 122 | 72 | 26 | 64 | 1 |
 | False alarms | 1 | 0 | 1 | 0 | 1 |
 | Precision | 99.4% | 100.0% | 99.6% | 100.0% | 99.6% |
-| Recall | 54.8% | 60.7% | 78.5% | 60.7% | 79.5% |
+| Recall | 54.8% | 60.7% | 77.9% | 60.7% | 78.9% |
 | Recall counting review flags | 59.7% | 76.2% | 91.4% | 78.9% | 99.7% |
 | Test cases that could not be run | 0 | 0 | 0 | 0 | 0 |
-| Test cases whose outcome is consistent with the expected one | 562 | 670 | 801 | 672 | 819 |
-| Test cases with exactly the expected outcome | 489 | 585 | 682 | 587 | 690 |
+| Test cases whose outcome is consistent with the expected one | 562 | 670 | 796 | 672 | 814 |
+| Test cases with exactly the expected outcome | 489 | 585 | 679 | 587 | 687 |
 | Rules consistent | 27 | 33 | 42 | 33 | 44 |
 | Rules partially consistent | 5 | 11 | 11 | 13 | 16 |
 | Rules inconsistent | 4 | 4 | 4 | 3 | 3 |
@@ -45,11 +45,11 @@ The columns of automatic checks are fully automatic and anyone can reproduce the
 - Claude was the judging model. Each rule was judged once, by one agent, which judged every HTML and XHTML test case of the rule. It judged 265 test cases from 20 rules. The other 3 test cases of those rules are SVG or XML documents, which were not given to the model; they keep kikori's automatic outcome in the columns with a judgment. It was given only what `collect_evidence` returns, including its instructions, and a screenshot of each page.
 - The expected outcomes were hidden. The page titles, which give them away, were masked, and the cases were ordered by test case id.
 - The judgment follows kikori's rules: a failing judgment has to point to the evidence it relies on, and the model answers unsure when the material is not enough. A fail answer counts as a reported failure, a pass or inapplicable answer as passed, and an unsure answer as flagged for review.
-- A failing answer names its evidence by the `evidenceId` values that `collect_evidence` puts on the material. The benchmark hands each failing answer to kikori as a caller would, and kikori looks the IDs up in the material of the page. Of 65 failing answers, 62 named evidence that kikori found; 3 did not (0 named no ID, 3 named an ID that is not in the material) and count as flagged for review, as kikori treats them.
+- A failing answer names its evidence by the `evidenceId` values that `collect_evidence` puts on the material. The benchmark hands each failing answer to kikori as a caller would, and kikori looks the IDs up in the material of the page. Of 63 failing answers, 60 named evidence that kikori found; 3 did not (0 named no ID, 3 named an ID that is not in the material) and count as flagged for review, as kikori treats them.
 - A model's judgment is not a deterministic computation. The same model given the same material can answer differently from one run to the next, and another model or another day will give different numbers. Read the columns with a model's judgment as the result of one measurement, not as a verdict on the rules.
 - The automatic checks decide what can be decided mechanically, and anyone can reproduce those columns. What needs a judgment is left to the judgment, and "cannot judge" is a proper answer there: it stays a review item.
 - The model gave a reason with each answer. The reasons are stored with the answers, and each false alarm is listed below with its reason.
-- The rules were judged on 2026-12-24 from the material of kikori 0.14.0. The automatic columns were measured with kikori 0.14.2, whose material can differ.
+- The rules were judged on 2026-12-27 from the material of kikori 0.15.0, the version measured here.
 - The judgments are in [act-judgments.json](act-judgments.json), and `scripts/act-judge-sheet.mjs` prepares the same material for another model or a person.
 - The judgment costs some precision: the judged columns have 1 false alarm more than the automatic ones. Treat a judged failure as a finding to confirm, not a verdict.
 - On the two rules about links with identical names, where deciding whether two destinations serve the same purpose is itself a judgment, the judgment reported 10 of the 14 expected failures and flagged 4 for review, with 0 false alarms.
@@ -61,7 +61,7 @@ A false alarm is a test case that ACT expects to pass or to be inapplicable and 
 
 | Rule | Success criteria | Test case | Expected | Reported as a failure in | The model's reason |
 |---|---|---|---|---|---|
-| [Image accessible name is descriptive](https://www.w3.org/WAI/standards-guidelines/act/rules/qt1vmo/) | 1.1.1 | [Inapplicable Example 7](https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/qt1vmo/4d04a4946e1f06834c89b91f0a765367f9d0d492.html) | inapplicable | with judgment, `--experimental` with judgment | The photo of fireworks over the Eiffel Tower is hidden from assistive technology, so its name 'fireworks' never reaches users. The photo conveys content, and there is no text beside it that gives the same information. |
+| [Image accessible name is descriptive](https://www.w3.org/WAI/standards-guidelines/act/rules/qt1vmo/) | 1.1.1 | [Inapplicable Example 7](https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/qt1vmo/4d04a4946e1f06834c89b91f0a765367f9d0d492.html) | inapplicable | with judgment, `--experimental` with judgment | The fireworks photo is hidden from assistive technology (its name "fireworks" is unexposed), and no visible text on the page conveys its content, so the information is not available to assistive technology. |
 | [HTML page has lang attribute](https://www.w3.org/WAI/standards-guidelines/act/rules/b5c3f8/) | 3.1.1 | [Inapplicable Example 2](https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/b5c3f8/58847c387d3b2cfa7e57c6ed613a8f31569cfd30.xml) | inapplicable | axe-core alone | not recorded |
 
 ## Outcomes
@@ -110,8 +110,8 @@ Each cell gives failures found / flagged for review / false alarms. A dash means
 | [Object element rendering non-text content has non-empty accessible name](https://www.w3.org/WAI/standards-guidelines/act/rules/8fc3b6/) | 1.1.1 | 6 | 6 / 0 / 0 | 6 / 0 / 0 | consistent | 6 / 0 / 0 | 6 / 0 / 0 | 6 / 0 / 0 |
 | [Image not in the accessibility tree is decorative](https://www.w3.org/WAI/standards-guidelines/act/rules/e88epe/) | 1.1.1 | 5 | - | - | untested | 5 / 0 / 0 | - | 5 / 0 / 0 |
 | [Image accessible name is descriptive](https://www.w3.org/WAI/standards-guidelines/act/rules/qt1vmo/) | 1.1.1 | 3 | - | - | untested | 3 / 0 / 1 | - | 3 / 0 / 1 |
-| [Video element visual-only content has accessible alternative](https://www.w3.org/WAI/standards-guidelines/act/rules/c3232f/) | 1.2.1 | 4 | - | - | untested | - | - | 1 / 3 / 0 |
-| [Audio element content has text alternative](https://www.w3.org/WAI/standards-guidelines/act/rules/e7aa44/) | 1.2.1 | 2 | - | - | untested | - | - | 0 / 2 / 0 |
+| [Video element visual-only content has accessible alternative](https://www.w3.org/WAI/standards-guidelines/act/rules/c3232f/) | 1.2.1 | 4 | - | - | untested | - | - | 0 / 4 / 0 |
+| [Audio element content has text alternative](https://www.w3.org/WAI/standards-guidelines/act/rules/e7aa44/) | 1.2.1 | 2 | - | - | untested | - | - | 1 / 1 / 0 |
 | [Video element auditory content has accessible alternative](https://www.w3.org/WAI/standards-guidelines/act/rules/eac66b/) | 1.2.2 | 2 | 0 / 2 / 0 | 0 / 2 / 0 | inconsistent | 0 / 2 / 0 | 0 / 2 / 0 | 0 / 2 / 0 |
 | [Video element visual content has accessible alternative](https://www.w3.org/WAI/standards-guidelines/act/rules/c5a4ea/) | 1.2.3 | 4 | - | - | untested | - | - | 0 / 4 / 0 |
 | [Video element visual content has strict accessible alternative](https://www.w3.org/WAI/standards-guidelines/act/rules/1ec09b/) | 1.2.5 | 3 | - | - | untested | - | - | 0 / 3 / 0 |
@@ -155,7 +155,7 @@ Each cell gives failures found / flagged for review / false alarms. A dash means
 | [Device motion based changes to the content can be disabled](https://www.w3.org/WAI/standards-guidelines/act/rules/c249d5/) | 2.5.4 | 1 | - | 0 / 1 / 0 | partial | 0 / 1 / 0 | 0 / 1 / 0 | 0 / 1 / 0 |
 | [HTML page has lang attribute](https://www.w3.org/WAI/standards-guidelines/act/rules/b5c3f8/) | 3.1.1 | 4 | 4 / 0 / 1 | 4 / 0 / 0 | consistent | 4 / 0 / 0 | 4 / 0 / 0 | 4 / 0 / 0 |
 | [HTML page `lang` attribute has valid language tag](https://www.w3.org/WAI/standards-guidelines/act/rules/bf051a/) | 3.1.1 | 4 | 4 / 0 / 0 | 4 / 0 / 0 | consistent | 4 / 0 / 0 | 4 / 0 / 0 | 4 / 0 / 0 |
-| [HTML page language subtag matches default language](https://www.w3.org/WAI/standards-guidelines/act/rules/ucwvc8/) | 3.1.1 | 5 | - | - | untested | 5 / 0 / 0 | - | 5 / 0 / 0 |
+| [HTML page language subtag matches default language](https://www.w3.org/WAI/standards-guidelines/act/rules/ucwvc8/) | 3.1.1 | 5 | - | - | untested | 3 / 2 / 0 | - | 3 / 2 / 0 |
 | [Element with lang attribute has valid language tag](https://www.w3.org/WAI/standards-guidelines/act/rules/de46e4/) | 3.1.2 | 9 | 9 / 0 / 0 | 9 / 0 / 0 | consistent | 9 / 0 / 0 | 9 / 0 / 0 | 9 / 0 / 0 |
 | [HTML element language subtag matches language](https://www.w3.org/WAI/standards-guidelines/act/rules/off6ek/) | 3.1.2 | 4 | - | - | untested | 4 / 0 / 0 | - | 4 / 0 / 0 |
 | [Error message describes invalid form field value](https://www.w3.org/WAI/standards-guidelines/act/rules/36b590/) | 3.3.1 | 5 | - | - | untested | 3 / 2 / 0 | - | 3 / 2 / 0 |
