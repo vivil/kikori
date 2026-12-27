@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
+import { mkdtempSync, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { after, before, test } from "node:test";
 import { configure, getSettings } from "../src/config.js";
 import { checkExtraReviews } from "../packages/core/src/web/checks/extraReviews.js";
@@ -8,13 +11,15 @@ import { checkFormErrors } from "../packages/core/src/web/checks/formErrors.js";
 import { checkInteraction } from "../packages/core/src/web/checks/interaction.js";
 import { checkKeyboardFocus } from "../packages/core/src/web/checks/focus.js";
 import { checkPresentation } from "../packages/core/src/web/checks/presentation.js";
-import { trackCauses } from "../packages/core/src/web/causes.js";
+import { takeEffects, trackCauses, trackEffects } from "../packages/core/src/web/causes.js";
 import { withPage } from "../packages/core/src/web/page.js";
 import { checkReflow } from "../packages/core/src/web/checks/reflow.js";
 import { probeForms } from "../packages/core/src/web/forms.js";
 import { findInteractionMotion } from "../packages/core/src/web/interaction-motion.js";
 import { probeScriptLinks, type ScriptLink } from "../packages/core/src/web/scriptLinks.js";
-import { probeStates } from "../packages/core/src/web/states.js";
+import { regionOf, setRegion } from "../packages/core/src/web/regions.js";
+import { getWebSettings, setWebSettings } from "../packages/core/src/web/settings.js";
+import { probeStates, withoutRegions, type StateReport } from "../packages/core/src/web/states.js";
 import { probeTimeLimits } from "../packages/core/src/web/timing.js";
 import type { CheckResult } from "../packages/core/src/types.js";
 
@@ -35,6 +40,8 @@ type Kind = "handler" | "delayed" | "fetched" | "chance";
 
 let server: Server;
 let base = "";
+/** GET と HEAD のほかに届いた要求 */
+const writes: string[] = [];
 const pages = new Map<string, { html: string; loads: number }>();
 /** ページを登録し、その URL を返す。ページの中の __LOAD__ は、そのページを何回めに開いたかの数になる。 */
 const serve = (name: string, body: string, title = "Cause table"): string => {
@@ -49,6 +56,7 @@ before(async () => {
   server = createServer((request, response) => {
     const { pathname } = new URL(request.url ?? "/", "http://x");
     const page = pages.get(pathname);
+    if (request.method !== "GET" && request.method !== "HEAD") writes.push(`${request.method} ${pathname}`);
     if (page) page.loads++;
     response.writeHead(200, { "content-type": pathname === "/data" ? "text/plain" : "text/html; charset=utf-8" });
     response.end(page ? page.html.replace("__LOAD__", String(page.loads)) : "<!doctype html><title>Other</title><p>Other page</p>");
@@ -300,6 +308,42 @@ test("the record of changes: a component that is taken away and put back", async
   assert.deepEqual(seen.steps, [[2, 2, 1], [1, 2, 1], [2, 2, 1], [2, 2, 1]]);
 });
 
+test("the record of effects: a change elsewhere is not a change of the heading", async () => {
+  const url = serve("effects", `<h1>Prices</h1><p id="p">0</p>`);
+  const { kinds } = await withPage({ url, viewport: { width: 800, height: 600 }, check: "test" }, async (page) => {
+    await trackCauses(page);
+    await trackEffects(page);
+    const change = async (selector: string): Promise<string[]> => {
+      await page.evaluate((s) => void (document.querySelector(s)!.textContent = "Changed"), selector);
+      return (await takeEffects(page, "heading")).map((each) => each.kind);
+    };
+    return { kinds: [await change("#p"), await change("h1")] };
+  });
+  assert.deepEqual(kinds, [[], ["heading"]]);
+});
+
+test("states: leaving out content that came by itself", () => {
+  const finding = (region: number | null): StateReport["findings"][number] => setRegion({ sc: { id: "4.1.2" }, severity: "review", selector: `#f${region}`, message: "" } as unknown as StateReport["findings"][number], region);
+  const revealed = [0, 1].map((i) => ({ selector: `#r${i}`, role: "div", text: "" }));
+  const state = (over: Partial<StateReport>): StateReport => ({ selector: "#two", name: "", kind: "expanded", outcome: "opened", stateChanged: false, revealed, requests: [], findings: [finding(0), finding(1)], ...over }) as StateReport;
+  const doubts = { dialog: 1, movedElsewhere: false };
+  const dialog = { selector: "#d" } as StateReport["dialog"];
+  const short = (each: StateReport): unknown => [each.outcome, each.revealed.map((r) => r.selector), each.findings.map((f) => f.selector), each.dialog?.selector, each.revealedTotal];
+  assert.deepEqual(short(withoutRegions(state({ dialog }), new Set([1]), doubts)), ["opened", ["#r0"], ["#f0"], undefined, undefined]);
+  assert.deepEqual(short(withoutRegions(state({ dialog }), new Set([0]), doubts)), ["opened", ["#r1"], ["#f1"], "#d", undefined]);
+  // どの内容のものか分からない指摘があれば、何も除かない。
+  const unknown = state({ findings: [finding(0), finding(null)] });
+  assert.equal(regionOf(unknown.findings[1]!), null);
+  assert.equal(withoutRegions(unknown, new Set([1]), doubts), unknown);
+  // すべて除いたとき。状態が変わっていれば開いたまま、原因の分からない移動があれば移動とみなす。
+  const all = new Set([0, 1]);
+  assert.deepEqual(short(withoutRegions(state({}), all, doubts)), ["no-change", [], [], undefined, undefined]);
+  assert.deepEqual(short(withoutRegions(state({}), all, { ...doubts, movedElsewhere: true })), ["navigated", [], [], undefined, undefined]);
+  assert.deepEqual(short(withoutRegions(state({ stateChanged: true }), all, doubts)), ["opened", [], [], undefined, undefined]);
+  // 上限より多く現れていれば、調べなかった内容が残る。
+  assert.deepEqual(short(withoutRegions(state({ revealedTotal: 4 }), all, doubts)), ["opened", [], [], undefined, 2]);
+});
+
 test("3.3.1: text that changes after sending", async (t) => {
   const html = `<p id="clock">00</p><form novalidate><label for="n">Name</label> <input id="n" name="n"><button id="go">Send</button></form><p id="far"></p>`;
   const appeared = async (url: string): Promise<unknown> => {
@@ -350,7 +394,7 @@ test("states: what pressing a control opened", async (t) => {
   await t.test("slow ticker", async () => assert.deepEqual(await opened(serve("open-slow-ticker", `${html}${click(open)} setInterval(() => { const ad = document.getElementById("ad"); ad.hidden = !ad.hidden; }, 600);</script>`)), right));
   // 次の行の広告は、押したこととは別に、消えては現れる。
   const bad = (id: string): string => `<div id="${id}" tabindex="0" onclick="window.x = 1">Undo</div>`;
-  // ページは、計画、押す、押さずに見張る、押し直す、の順に開かれる。押す回 (偶数回め) では、必ず押した直後に現れるようにする。押さない回では、始めから出入りする。
+  // ページは、計画、押す、押さずに見張る、の順に開かれる。押す回 (2 回め) では、必ず押した直後に現れるようにする。押さない回では、始めから出入りする。
   const turns = (set: string): string => `<script>{ const set = (on) => { ${set} }; let at = LOAD % 2 ? 0 : Infinity; document.getElementById("two").addEventListener("click", () => { if (at) at = performance.now(); }); setInterval(() => { if (at === Infinity) return; set((performance.now() - at) % 900 < 600); }, 5); }</script>`;
   const offer = `<script>document.getElementById("ad").innerHTML = '${bad("bad-ad")}';</script>${turns(`document.getElementById("ad").hidden = !on;`)}`;
   const full = async (url: string): Promise<unknown> => {
@@ -362,6 +406,8 @@ test("states: what pressing a control opened", async (t) => {
   const viaChannel = (act: string): string => `const c = new MessageChannel(); c.port1.onmessage = () => { ${act} }; c.port2.postMessage(1);`;
   await t.test("an offer that comes and goes", async () => assert.deepEqual(await full(serve("open-offer", `${html}${click(open)}</script>${offer}`)), clean));
   await t.test("the offer, and a press that also changes the body", async () => assert.deepEqual(await full(serve("open-offer-body", `${html}${click(`document.body.classList.add("menu-open"); ${open}`)}</script>${offer}`)), clean));
+  await t.test("the offer, and a press that hides the page behind its dialog", async () =>
+    assert.deepEqual(await full(serve("open-offer-behind", `<div id="app"><p><button id="two" aria-expanded="false">Details</button></p><div id="ad" hidden style="height: 40px">Timed offer</div></div><div id="panel" role="dialog" aria-label="Details" hidden style="height: 40px">Panel text</div>${click(`${open} for (const name of ["aria-hidden", "data-aria-hidden", "inert"]) document.getElementById("app").setAttribute(name, "true");`)}</script>${offer}`)), clean));
   await t.test("the offer, and a press that adds its panel to the body", async () =>
     assert.deepEqual(await full(serve("open-offer-portal", `<p><button id="two" aria-expanded="false">Details</button></p><div id="ad" hidden style="height: 40px"></div>${click(`const p = document.createElement("div"); p.id = "panel"; p.style.height = "40px"; p.textContent = "Panel text"; document.body.append(p);`)}</script>${offer}`)), clean));
   await t.test("the offer, and a failing panel shown through a message channel", async () => assert.deepEqual(await full(serve("open-offer-late", `${html.replace("Panel text", bad("bad"))}${click(viaChannel(open))}</script>${offer}`)), { ...clean, findings: ["4.1.2 fail #bad"] }));
@@ -398,7 +444,7 @@ test("states: what pressing a control opened", async (t) => {
   const clock = `<p id="clock">0</p><script>let n = 0; setInterval(() => { document.getElementById("clock").textContent = String(++n); document.body.dataset.n = String(n); }, 100);</script>`;
   const card = (text: string): string => `<div style="width: 90px; height: 50px">${text}${bad("bad")}</div>`;
   for (const [name, body, act] of [
-    ["a panel that blinks", `<div id="panel" hidden style="height: 40px">${bad("bad")}</div>`, `let on = true; const p = document.getElementById("panel"); p.hidden = false; setInterval(() => { on = !on; p.hidden = !on; }, 500);`],
+    ["a panel that blinks", `<div id="panel" hidden style="height: 40px">${bad("bad")}</div>`, `const p = document.getElementById("panel"), start = performance.now(); p.hidden = false; setInterval(() => { p.hidden = (performance.now() - start) % 1200 > 900; }, 20);`],
     ["a panel that a parent's class shows and that blinks", `<style>#panel { display: none; height: 40px } .open #panel { display: block }</style><div id="wrap">News<div id="panel">${bad("bad")}</div></div>`, `document.getElementById("wrap").classList.add("open"); const start = performance.now(); setInterval(() => { document.getElementById("panel").style.visibility = (performance.now() - start) % 1200 < 900 ? "visible" : "hidden"; }, 20);`],
     ["the same notice twice with another number", `<div id="panel"></div>`, viaChannel(`const p = document.getElementById("panel"); p.innerHTML = '${card("Step 1 saved")}'; setTimeout(() => { p.innerHTML = ""; }, 750); setTimeout(() => { p.innerHTML = '${card("Step 2 saved")}'; }, 950);`)],
     ["two slides that take turns", `<div id="panel"></div>`, viaChannel(`let i = 0; const p = document.getElementById("panel"), show = () => { p.innerHTML = '${card("Slide #")}'.replace("#", String(++i % 2)); }; show(); setInterval(() => { p.innerHTML = ""; setTimeout(show, 100); }, 700);`)],
@@ -411,14 +457,63 @@ test("states: what pressing a control opened", async (t) => {
     ["the same place without words", "", viaChannel(`document.getElementById("panel").innerHTML = '${image}'; ${open}`), "1.1.1 fail img"],
   ] as const) await t.test(`a page that shows and hides by itself ${name}`, async () =>
     assert.deepEqual(await full(serve(`open-shared-${name.length}`, `<p><button id="two" aria-expanded="false">Details</button></p><div id="panel" hidden style="height: 40px">${idle}</div>${clock}${click(act)}</script><script>if (LOAD % 2) setInterval(() => { const p = document.getElementById("panel"); p.hidden = !p.hidden; }, 300);</script>`)), { ...caught, findings: [finding] }));
-  // 押し直したときに、前と違うものが現れる。
-  const idle = (...ids: string[]): string => `<script>if (LOAD % 2) setInterval(() => { for (const id of ${JSON.stringify(ids)}) { const e = document.getElementById(id); e.hidden = !e.hidden; } }, 300);</script>`;
-  await t.test("an offer, and other content in its place when the control is pressed again", async () =>
-    assert.deepEqual(await full(serve("open-again-other", `<p><button id="two" aria-expanded="false">Details</button></p><div id="panel" hidden style="height: 40px">Offer</div>${clock}${click(viaChannel(`if (LOAD > 2) document.getElementById("panel").innerHTML = '${bad("bad")}'; ${open}`))}</script>${idle("panel")}`)), caught));
-  await t.test("another offer when the control is pressed again", async () =>
-    assert.deepEqual(await full(serve("open-again-offer", `${html}<div id="ad2" hidden style="height: 40px">Second offer</div>${clock}${click(`${open} ${viaChannel(`document.getElementById(LOAD === 2 ? "ad" : "ad2").hidden = false;`)}`)}</script>${idle("ad", "ad2")}`)), clean));
-  await t.test("an offer, and a control that is gone when the page is opened again", async () =>
-    assert.deepEqual(await full(serve("open-again-gone", `${html}${clock}${click(`${open} ${viaChannel(`document.getElementById("ad").hidden = false;`)}`)} if (LOAD > 3) two.remove();</script>${idle("ad")}`)), { ...clean, revealed: ["#panel", "#ad"] }));
+  await t.test("a page that shows and hides by itself a panel that the press shows with aria-hidden", async () =>
+    assert.deepEqual(await full(serve("open-aria-hidden", `<style>#wrap[aria-hidden="true"] #panel { display: none }</style><p><button id="two" aria-expanded="false">Details</button></p><div id="wrap" aria-hidden="true">News<div id="panel" style="height: 40px">${bad("bad")}</div></div><p id="clock">0</p><script>setInterval(() => { document.getElementById("clock").textContent = String(performance.now()); }, 100); if (LOAD % 2) setInterval(() => { const w = document.getElementById("wrap"); w.setAttribute("aria-hidden", w.getAttribute("aria-hidden") === "true" ? "false" : "true"); }, 300);</script>${click(`document.getElementById("wrap").setAttribute("aria-hidden", "false");`)}</script>`)), caught));
+  await t.test("a page that adds and removes by itself a panel that the press adds to the body", async () =>
+    assert.deepEqual(await full(serve("open-added", `<p><button id="two" aria-expanded="false">Details</button></p>${clock}<script>const put = () => document.body.insertAdjacentHTML("beforeend", '<div id="panel" style="height: 40px">${bad("bad")}</div>'); if (LOAD % 2) setInterval(() => { const p = document.getElementById("panel"); if (p) p.remove(); else put(); }, 300);</script>${click("put();")}</script>`)), caught));
+  // 自動で切り替わるタブを押して選んだとき。押さないページでも同じ内容が出入りするが、押した結果なので、中の不適合を消さない。
+  const tabs = (controls: boolean, rest: string, show: string, press = "show(2);"): string => `<div id="tabs"><div role="tablist"><button id="one" role="tab" aria-selected="true">Basic</button> <button id="two" role="tab" aria-selected="false"${controls ? ' aria-controls="panel"' : ""}>Pro</button></div><div id="first" style="height: 40px">Basic plan</div><div id="panel" hidden style="height: 40px">Pro plan ${bad("bad")}</div></div>${rest}<script>{ let now = 1; const by = (id) => document.getElementById(id), show = (n) => { now = n; by("one").setAttribute("aria-selected", String(n === 1)); by("two").setAttribute("aria-selected", String(n === 2)); ${show} }; const timer = setInterval(() => show(3 - now), 600); by("two").addEventListener("click", () => { clearInterval(timer); ${press} }); }</script>`;
+  const swap = `by("first").hidden = n !== 1; by("panel").hidden = n !== 2;`;
+  const byClass = `by("tabs").className = "s" + n;`;
+  const classes = `<style>#tabs #panel, #tabs.s2 #first { display: none } #tabs.s2 #panel { display: block }</style>`;
+  const beside = `<p><button id="other" aria-expanded="false">FAQ</button></p><div id="info" hidden style="height: 40px">Answer</div><script>document.getElementById("other").addEventListener("click", () => { document.getElementById("other").setAttribute("aria-expanded", "true"); document.getElementById("info").hidden = false; });</script>`;
+  for (const [name, page, open] of [
+    ["directly, beside another control and an offer", tabs(false, `${beside}<div id="ad" hidden style="height: 40px">Offer ${bad("bad-ad")}</div><script>setInterval(() => { const ad = document.getElementById("ad"); ad.hidden = !ad.hidden; }, 550);</script>`, swap), false],
+    ["with a class of the part around it, beside a clock", tabs(false, clock + classes, byClass).replace('id="panel" hidden', 'id="panel"'), false],
+    ["through a message channel, beside a clock", tabs(false, clock, swap, viaChannel("show(2);")), false],
+    ["through a message channel, to a panel that it names", tabs(true, clock, swap, viaChannel("show(2);")).replace(`by("two").setAttribute("aria-selected", String(n === 2));`, `if (n === 2 && !LOAD) by("two").title = "";`), true],
+  ] as const) await t.test(`a tab that also changes by itself, chosen ${name}`, async () => {
+    const states = (await probeStates({ url: serve(`open-tabs-${name.replaceAll(/\W/g, "-")}`, page), level: "AA", wcag: "2.2" })).states;
+    const tab = states.find((each) => each.selector === "#two");
+    assert.deepEqual({ outcome: tab?.outcome, revealed: tab?.revealed.map((each) => each.selector), findings: tab?.findings.map((f) => `${f.sc.id} ${f.severity} ${f.selector}`) }, caught);
+    assert.equal(tab?.stateChanged, !open);
+  });
+  await t.test("an offer inside the part that the press changed stays, because either could have shown it", async () =>
+    assert.deepEqual(await full(serve("open-offer-inside", `<div id="wrap">Shop ${html}</div>${click(`document.getElementById("wrap").classList.add("open"); ${open}`)}</script>${offer}`)), { outcome: "opened", revealed: ["#panel", "#ad"], findings: ["4.1.2 fail #bad-ad"] }));
+  await t.test("an offer, and a control that opens only the first time", async () =>
+    assert.deepEqual(await full(serve("open-once", `${html.replace("Panel text", bad("bad"))}${click(`if (LOAD < 3) { ${open} }`)}</script>${offer}`)), caught));
+  await t.test("an offer beside a control that does nothing", async () => assert.deepEqual(await full(serve("open-offer-nothing", `${html}${click("")}</script>${offer}`)), { outcome: "no-change", revealed: [], findings: [] }));
+  await t.test("an offer dialog that comes before the dialog that the press opened", async () => {
+    const url = serve("open-two-dialogs", `<p><button id="two" aria-expanded="false">Details</button></p><div id="ad" role="dialog" aria-label="Offer" hidden style="height: 40px">Offer</div><div id="panel" role="dialog" aria-label="Details" hidden style="height: 40px">Text</div>${click(open)}</script>${turns(`document.getElementById("ad").hidden = !on;`)}`);
+    const [state] = (await probeStates({ url, level: "AA", wcag: "2.2" })).states;
+    assert.deepEqual([state?.revealed.map((each) => each.selector), state?.dialog?.selector], [["#panel"], "#panel"]);
+  });
+  await t.test("an offer with a switch in it", async () => {
+    const part = (id: string): string => `<div role="switch" aria-checked="false" aria-label="${id}" tabindex="0" id="${id}" style="width: 60px; height: 24px" onclick="this.classList.toggle('on')">Mail</div>`;
+    const url = serve("open-offer-switch", `<p><button id="two" aria-expanded="false">Details</button></p><div id="panel" hidden style="height: 60px">Panel ${part("in-panel")}</div><div id="ad" hidden style="height: 120px">Offer ${part("in-ad")}</div>${click(open)}</script>${turns(`document.getElementById("ad").hidden = !on;`).replace("% 900 < 600", "% 2400 < 2200")}`);
+    const [state] = (await probeStates({ url, level: "AA", wcag: "2.2" })).states;
+    assert.deepEqual([state?.revealed.map((each) => each.selector), state?.findings.map((f) => f.selector), state?.switches?.map((each) => each.selector)], [["#panel"], ["#in-panel"], ["#in-panel"]]);
+  });
+  // 押さずに見張る間も、ページのタイマーは動く。サーバーのデータを変えさせず、別の場所へも移らせない。
+  const writing = `<script>if (LOAD === 3) setTimeout(() => { fetch("/save", { method: "POST", body: "x" }).catch(() => {}); navigator.sendBeacon("/beacon", "x"); }, 700);</script>`;
+  await t.test("a page that sends data and moves away while it is watched", async () => {
+    writes.length = 0;
+    assert.deepEqual(await full(serve("open-writes", `${html}${click(open)}</script>${offer}${writing}<script>if (LOAD === 3) setTimeout(() => { location.href = "/other"; }, 400);</script>`)), clean);
+    assert.deepEqual(writes, []);
+  });
+  await t.test("a page that sends data while it is watched, with a login state", async () => {
+    writes.length = 0;
+    const before = getWebSettings();
+    const file = join(mkdtempSync(join(tmpdir(), "kikori-")), "state.json");
+    writeFileSync(file, JSON.stringify({ cookies: [{ name: "sid", value: "x", domain: "127.0.0.1", path: "/", expires: -1, httpOnly: false, secure: false, sameSite: "Lax" }], origins: [] }));
+    setWebSettings({ ...before, storageState: file });
+    try {
+      assert.deepEqual(await full(serve("open-writes-login", `${html}${click(open)}</script>${offer}${writing}`)), clean);
+    } finally {
+      setWebSettings(before);
+    }
+    assert.deepEqual(writes, []);
+  });
   await t.test("a loading sign that the page also showed once by itself", async () =>
     assert.deepEqual(await full(serve("open-loading", `<p><button id="two" aria-expanded="false">Details</button></p><div id="panel" style="height: 40px">Loading ${bad("bad")}</div>${clock}${click(viaChannel(`document.getElementById("panel").hidden = false;`))} setTimeout(() => { document.getElementById("panel").hidden = true; }, LOAD % 2 ? 900 : 0);</script>`)), caught));
   await t.test("ticker beside a control that does nothing", async () => assert.deepEqual(await opened(serve("open-ticker-beside-a-control-that-does-nothing", `${html}${click("")} setInterval(() => { const ad = document.getElementById("ad"); ad.hidden = !ad.hidden; }, 130);</script>`)), { outcome: "no-change", revealed: [] }));

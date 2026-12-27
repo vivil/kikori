@@ -1,3 +1,4 @@
+import { setRegion } from "./regions.js";
 import type { CDPSession, Page } from "playwright";
 import { tr } from "../i18n.js";
 import { criterion } from "../criteria.js";
@@ -38,12 +39,12 @@ export async function findRolelessControls(page: Page, roots?: string[]): Promis
   // role 属性がなくても、要素そのものの役割 (td の gridcell、li の listitem など) や、ElementInternals で決めた役割がある。
   // 不適合にするのは、ブラウザが計算した役割がないときだけにする。
   const roles = await computedRoles(page, found.length);
-  const all = found.flatMap(({ info, handledBy, keyOnly, inner }, index): Finding[] => {
+  const all = found.flatMap(({ info, handledBy, keyOnly, inner, region }, index): Finding[] => {
     const role = roles[index] ?? null;
     if (role !== null && WIDGET_ROLES.has(role)) return [];
-    if (role === null ? !ROLELESS_TAGS.has(info.tag) : !NO_COMPUTED_ROLE.has(role)) return [implicitRole(info, role)];
-    if (inner && handledBy === null) return [wrapsControl(info)];
-    return [plain(info, handledBy, keyOnly)];
+    if (role === null ? !ROLELESS_TAGS.has(info.tag) : !NO_COMPUTED_ROLE.has(role)) return [setRegion(implicitRole(info, role), region)];
+    if (inner && handledBy === null) return [setRegion(wrapsControl(info), region)];
+    return [setRegion(plain(info, handledBy, keyOnly), region)];
   });
   const notes: string[] = [];
   if (!listeners) {
@@ -156,8 +157,8 @@ function implicitRole(info: ElementInfo, role: string | null): Finding {
   };
 }
 
-/** ブラウザ側で見つけた要素。inner は、shadow root の中に標準の部品があるか。 */
-type Roleless = { info: ElementInfo; handledBy: string | null; keyOnly: boolean; inner: boolean };
+/** ブラウザ側で見つけた要素。inner は、shadow root の中に標準の部品があるか。region は、渡した範囲の何番めの中か (範囲を渡さなければ -1)。 */
+type Roleless = { info: ElementInfo; handledBy: string | null; keyOnly: boolean; inner: boolean; region: number };
 
 /**
  * 役割のないホストで、shadow root の中に標準の部品があるときの、要確認の指摘。
@@ -229,7 +230,8 @@ function rolelessIn({ selectors, clicks, roots }: { selectors: string[]; clicks:
     const el = find(selector);
     if (el) clickable.add(el);
   }
-  const scopes = roots ? roots.map((r) => find(r)).filter((r): r is Element => r !== null) : null;
+  const scopes = roots?.map((r) => find(r)) ?? null;
+  const regionOf = (el: Element): number => scopes?.findIndex((scope) => scope?.contains(el)) ?? -1;
   // 処理をまとめて親で受ける作り (イベントの委譲) もある。すぐ外側 (3 階層まで) の要素が処理を持てば、要確認として拾う。
   // ページ全体を包む要素の処理は、何にでも当てはまってしまうので数えない。
   const WRAPPERS = new Set(["BODY", "HTML", "MAIN", "HEADER", "FOOTER", "ARTICLE", "SECTION", "FORM"]);
@@ -259,13 +261,13 @@ function rolelessIn({ selectors, clicks, roots }: { selectors: string[]; clicks:
       if (!NO_ROLE.has((el.getAttribute("role") ?? "").trim().toLowerCase())) return false;
       if (el.matches(NATIVE) || el.querySelector(NATIVE) !== null || passesFocus(el) || scrolls(el)) return false;
       if (!kikori.isVisible(el) || kikori.isUnexposed(el)) return false;
-      if (scopes && !scopes.some((scope) => scope.contains(el))) return false;
+      if (scopes && regionOf(el) < 0) return false;
       return candidates.has(el) || handlerAbove(el) !== null;
     });
   // ブラウザが計算した役割を、呼び出し側が Chromium のデバッグ用プロトコルで読むために、見つけた要素を順に置いておく。
   (window as unknown as { __kikoriRoleless?: Element[] }).__kikoriRoleless = matched;
   return matched.map((el) => {
     const above = candidates.has(el) ? null : handlerAbove(el);
-    return { info: kikori.describe(el), handledBy: above ? kikori.selector(above) : null, keyOnly: above === null && !clickable.has(el), inner: innerControls(el).length > 0 || window.__kikoriClosedRoots?.controls.has(el) === true };
+    return { info: kikori.describe(el), handledBy: above ? kikori.selector(above) : null, keyOnly: above === null && !clickable.has(el), inner: innerControls(el).length > 0 || window.__kikoriClosedRoots?.controls.has(el) === true, region: regionOf(el) };
   });
 }

@@ -1,3 +1,4 @@
+import { setRegion } from "../regions.js";
 import { lang, tr } from "../../i18n.js";
 import { readFile } from "node:fs/promises";
 import { createRequire } from "node:module";
@@ -85,6 +86,8 @@ interface AxeNode {
   target: unknown[];
   failureSummary?: string;
   html: string;
+  /** include を渡したときに、その何番めの中にあるか。分からなければ -1 */
+  region?: number;
 }
 
 interface AxeRuleResult {
@@ -175,10 +178,11 @@ export async function runAxe(page: Page, options: { level: Level; wcag: WcagVers
   // ページの保護を外さずに済むよう、デバッグ用の経路で直接評価する。
   await page.evaluate(await readFile(require.resolve("axe-core/axe.min.js"), "utf8"));
   const results = (await page.evaluate(
-    async ({ locale, tags, experimental, include }) => {
+    async ({ locale, tags, experimental, include, scopeSelectors }) => {
       // axe はページに読み込んだスクリプトが定義する。
       const axe = (window as unknown as { axe: { configure(o: unknown): void; run(c: unknown, o: unknown): Promise<unknown> } }).axe;
       if (locale) axe.configure({ locale });
+      const scopes = scopeSelectors?.map((selector) => window.__kikori.find(selector)) ?? null;
       const results = (await axe.run(include ? { include } : document, {
         runOnly: { type: "tag", values: tags },
         rules: Object.fromEntries(experimental.map((id) => [id, { enabled: true }])),
@@ -189,10 +193,11 @@ export async function runAxe(page: Page, options: { level: Level; wcag: WcagVers
       // 出口で伏せると要素を指せなくなるので、kikori のセレクタに置き換える。作者が書いたラベル (送信ボタンの value など) は、そのまま使う。
       const AUTHORED = ["submit", "button", "reset", "checkbox", "radio", "image"];
       for (const group of ["violations", "incomplete", "passes", "inapplicable"]) {
-        for (const rule of (results[group] ?? []) as { nodes: { target: unknown[]; element?: Element }[] }[]) {
+        for (const rule of (results[group] ?? []) as { nodes: { target: unknown[]; element?: Element; region?: number }[] }[]) {
           for (const node of rule.nodes) {
             const { element } = node;
             delete node.element;
+            if (scopes) node.region = element instanceof Element ? scopes.findIndex((scope) => scope !== null && window.__kikori.flatContains(scope, element)) : -1;
             const target = JSON.stringify(node.target);
             const quotesValue = /\[(?:value|aria-valuetext)[\^$*~|]?=/i.test(target) && !(element instanceof HTMLInputElement && AUTHORED.includes(element.type));
             const quotesAddress = /\?[^\]]*=/.test(target);
@@ -207,6 +212,7 @@ export async function runAxe(page: Page, options: { level: Level; wcag: WcagVers
       locale,
       tags,
       experimental: EXPERIMENTAL_RULES,
+      scopeSelectors: options.include ?? null,
       // kikori のセレクタは、shadow root をまたぐとき " >> " で木をつなぐ。axe は、shadow root の中を指すとき、木ごとのセレクタの配列を fromShadowDom で受け取る。
       // 文字列のまま渡すと CSS のセレクタとして読めず、axe が例外を投げて、開いた内容を何も調べない。
       include: options.include?.map((selector) => (selector.includes(" >> ") ? { fromShadowDom: selector.split(" >> ") } : selector)) ?? null,
@@ -288,11 +294,11 @@ export function readAxeResults(results: AxeResults, level: Level, version: WcagV
             ...(node.failureSummary ? { summary: node.failureSummary } : {}),
           },
         };
-        findings.push(
+        const finding: Finding =
           also.includes(sc) || severity === "review"
             ? { ...facts, severity: "review" }
-            : failure({ basis: "axe", confirmed: { rule: rule.id, violation: verdict === "fail", settled: !experimental, noException: !reviewOnly } }, facts),
-        );
+            : failure({ basis: "axe", confirmed: { rule: rule.id, violation: verdict === "fail", settled: !experimental, noException: !reviewOnly } }, facts);
+        findings.push(setRegion(finding, node.region));
       }
     }
   };

@@ -7,10 +7,11 @@ import { tr } from "../i18n.js";
 import { lowerToReview } from "../findings.js";
 import { SC, type Finding } from "../types.js";
 import { runAxe } from "./checks/axe.js";
+import { regionOf, setRegion } from "./regions.js";
 import { findRolelessControls } from "./roleless.js";
 import { RISKY_ACTION_NAME, STATE_TOGGLE_NAME } from "./riskyLinks.js";
 import { takeEffects, trackCauses, trackEffects, type ChangeLog } from "./causes.js";
-import { CheckTimeoutError, closeWebSockets, DEFAULT_DEADLINE_MS, deadlineLength, freezeNetwork, getPlatform, holdNavigations, lengthOf, outOfTime, withDeadline, withPage, type PageOptions } from "./page.js";
+import { CheckTimeoutError, closeWebSockets, DEFAULT_DEADLINE_MS, deadlineLength, freezeNetwork, getPlatform, holdNavigations, lengthOf, outOfTime, withDeadline, withPage, type NavigationHold, type PageOptions } from "./page.js";
 import { getWebSettings } from "./settings.js";
 
 /**
@@ -141,8 +142,6 @@ const MAX_TABS = 25;
 const MAX_REVEALED = 5;
 /** 何も押さずに開いたページで、ひとりでに出たり消えたりする内容を見張る時間 (ミリ秒) */
 const UNPRESSED_WATCH_MS = 2500;
-/** 見張ってから押し直すことを、繰り返す回数の上限 */
-const MAX_RECHECKS = 3;
 const MAX_UNDECLARED = 5;
 /** 宣言のないボタンを押す数の上限 */
 const MAX_UNDECLARED_PRESS = 3;
@@ -182,47 +181,43 @@ async function probeWithin(options: StatesOptions): Promise<StatesReport> {
 
   const plan = await withPage(pageOptions, (page) => page.evaluate(planStates, { max: MAX_WIDGETS, perGroup: PER_GROUP, maxUndeclared: MAX_UNDECLARED, maxUndeclaredPress: MAX_UNDECLARED_PRESS, risky: RISKY_ACTION_NAME.source, toggle: STATE_TOGGLE_NAME.source }));
   /** 押した結果と、その中の、押したこととのつながりが見えない内容 */
-  const tries: { widget: Widget; state: StateReport; doubtful: Shown[] }[] = [];
-  /** 何も押さなくても出たり消えたりすると分かった内容。現れた内容に数えない */
-  const itself: Shown[] = [];
+  const tries: { state: StateReport; doubts: Doubts }[] = [];
   // ページを開くたびに withPage が付ける補足は、結果の notes に移す。部品ごとの結果には残さない。
   const pageNotes = new Set<string>((plan as { notes?: string[] }).notes ?? []);
   /** 時間を使い切ったため、押さなかった部品。押している途中で打ち切った部品も含める */
   const cut: Widget[] = [];
-  /** ページを開き直して部品を押す。時間を使い切ったら null を返す。 */
-  const tryWidget = async (widget: Widget): Promise<(typeof tries)[number] | null> => {
-    if (outOfTime()) return null;
-    const doubtful: Shown[] = [];
-    const state = await withPage(pageOptions, (page) => openOne(page, widget, { frozen, keyboard, level: options.level, wcag: options.wcag, itself, doubtful })).catch(
+  for (const widget of plan.widgets) {
+    if (outOfTime()) {
+      cut.push(widget);
+      continue;
+    }
+    const doubts: Doubts = { shown: [], dialog: null, movedElsewhere: false };
+    const state = await withPage(pageOptions, (page) => openOne(page, widget, { frozen, keyboard, level: options.level, wcag: options.wcag, doubts })).catch(
       (error: unknown): StateReport | null =>
         error instanceof CheckTimeoutError && outOfTime() ? null : { ...widget, outcome: "could-not-press", stateChanged: null, revealed: [], requests: [], findings: [] },
     );
-    if (!state) return null;
+    if (!state) {
+      cut.push(widget);
+      continue;
+    }
     const carried = state as StateReport & { notes?: string[] };
     for (const note of carried.notes ?? []) pageNotes.add(note);
     delete carried.notes;
-    return { widget, state, doubtful };
-  };
-  for (const widget of plan.widgets) {
-    const done = await tryWidget(widget);
-    if (done) tries.push(done);
-    else cut.push(widget);
+    tries.push({ state, doubts });
   }
   // タイマーで出たり消えたりする広告などが、たまたま押した直後に現れることがある。つながりが見えないだけでは、押した結果ではないと決めない。
-  // 何も押さないページを開き、そこでも出たり消えたりした内容だけを除いて、押し直す。確かめられなければ、始めの結果のままにする。
-  const key = (each: Shown): string => JSON.stringify([each.selector, each.words]);
-  const watched = new Set<string>();
-  for (let round = 0; round < MAX_RECHECKS && !outOfTime(); round++) {
-    const asked = new Map(tries.flatMap((each) => each.doubtful).filter((each) => !watched.has(key(each))).map((each) => [key(each), each]));
-    if (asked.size === 0) break;
-    for (const each of asked.keys()) watched.add(each);
-    const { found } = await withPage(pageOptions, async (page) => ({ found: await page.evaluate(watchUnpressed, { shown: [...asked.values()], ms: UNPRESSED_WATCH_MS }) })).catch(() => ({ found: [] as Shown[] }));
-    itself.push(...found);
-    const own = new Set(found.map(key));
-    for (const [i, each] of tries.entries()) {
-      if (!each.doubtful.some((one) => own.has(key(one)))) continue;
-      const again = await tryWidget(each.widget);
-      if (again && again.state.outcome !== "could-not-press") tries[i] = again;
+  // 何も押さないページを 1 回だけ開き、そこでも出たり消えたりした内容を、押した結果から除く。押し直しはしない。始めに見つけたほかの内容と指摘は、そのまま残る。
+  const asked = tries.flatMap((each) => each.doubts.shown);
+  if (asked.length > 0 && !outOfTime()) {
+    const own = await withPage(pageOptions, async (page) => {
+      // 見張る間もページの処理は動く。押すときと同じように、サーバーのデータを変えさせない。
+      await protect(page, frozen);
+      return { found: await page.evaluate(watchUnpressed, { shown: asked, ms: UNPRESSED_WATCH_MS }) };
+    }).catch(() => ({ found: [] as boolean[] }));
+    let at = 0;
+    for (const each of tries) {
+      const dropped = new Set(each.doubts.shown.filter(() => own.found[at++] === true).map((one) => one.index));
+      if (dropped.size > 0) each.state = withoutRegions(each.state, dropped, each.doubts);
     }
   }
   const states = tries.map((each) => each.state);
@@ -239,14 +234,47 @@ async function probeWithin(options: StatesOptions): Promise<StatesReport> {
   };
 }
 
-async function openOne(page: Page, widget: Widget, options: { frozen: boolean; keyboard: boolean; level: Level; wcag: WcagVersion; itself: Shown[]; doubtful: Shown[] }): Promise<StateReport> {
-  const base: StateReport = { ...widget, outcome: "could-not-press", stateChanged: null, revealed: [], requests: [], findings: [] };
-  const startUrl = page.url();
-  let navigated = false;
-  let pressedAt = false;
-  const requests = new Set<string>();
-  /** 一覧に入れた要求と、その宛先。止めた要求を一覧から除くために使う。 */
-  const listed = new Map<Request, string>();
+/** 押した結果のうち、押したこととは別に現れたかもしれないもの */
+interface Doubts {
+  shown: Shown[];
+  /** 調べたダイアログが、revealed の何番めの中にあるか */
+  dialog: number | null;
+  /** 原因の分からない移動が始まったか。何も開いていなければ、押した結果の移動とみなす */
+  movedElsewhere: boolean;
+}
+
+/**
+ * 押した結果から、revealed の dropped 番めの内容と、その中の指摘、スイッチ、ダイアログを除く。
+ * どの内容のものか分からない指摘が 1 つでもあれば、何も除かない。持ち主のいない指摘を残すことも、開いた内容の指摘を消すこともしないため。
+ */
+export function withoutRegions(state: StateReport, dropped: ReadonlySet<number>, doubts: Pick<Doubts, "dialog" | "movedElsewhere">): StateReport {
+  const found = [...state.findings, ...(state.switches ?? [])];
+  if (found.some((each) => regionOf(each) === null)) return state;
+  const kept = (each: object): boolean => !dropped.has(regionOf(each)!);
+  const revealed = state.revealed.filter((_, index) => !dropped.has(index));
+  const { switches, dialog, revealedTotal, ...rest } = state;
+  const total = (revealedTotal ?? state.revealed.length) - dropped.size;
+  if (total === 0 && state.stateChanged !== true) {
+    const { checkNotes: _notes, ...bare } = rest;
+    return { ...bare, outcome: doubts.movedElsewhere ? "navigated" : "no-change", revealed: [], findings: [] };
+  }
+  const keptSwitches = switches?.filter(kept) ?? [];
+  return {
+    ...rest,
+    revealed,
+    findings: state.findings.filter(kept),
+    ...(keptSwitches.length > 0 ? { switches: keptSwitches } : {}),
+    ...(dialog && (doubts.dialog === null || !dropped.has(doubts.dialog)) ? { dialog } : {}),
+    ...(total > revealed.length ? { revealedTotal: total } : {}),
+  };
+}
+
+/**
+ * 部品を押す前や、押さずに見張る前に、ページがサーバーのデータを変えたり、別の場所へ移ったりしないようにする。
+ * GET 以外の要求、移動、新しいウィンドウの読み込み、WebSocket を止める。frozen なら、通信をすべて止める。
+ * onRequest には、通した要求を渡す。onMove は、移動か新しいウィンドウを止めたときに呼ぶ。
+ */
+async function protect(page: Page, frozen: boolean, on: { request?: (request: Request) => void; move?: () => void } = {}): Promise<NavigationHold> {
   // 要求は、ページごとではなく、ブラウザの文脈ごとに確かめる。新しく開いたウィンドウの読み込みも、同じ決まりで止まる。
   await page.context().route("**/*", (route) => {
     const request = route.request();
@@ -258,38 +286,46 @@ async function openOne(page: Page, widget: Widget, options: { frozen: boolean; k
       top = frame.parentFrame() === null;
     } catch {
       // どのページの要求か分からないものは、通さない。開いたばかりのウィンドウの最初の読み込みが、これにあたる。
-      if (request.isNavigationRequest()) navigated = true;
+      if (request.isNavigationRequest()) on.move?.();
       return route.abort("blockedbyclient");
     }
     // 新しく開いたウィンドウには、何も読み込ませない。
     if (!own) {
-      if (request.isNavigationRequest() && top) navigated = true;
+      if (request.isNavigationRequest() && top) on.move?.();
       return route.abort("blockedbyclient");
     }
     if (request.isNavigationRequest() && top) {
-      navigated = true;
+      on.move?.();
       // 中身のない応答を返すと、ブラウザは移動をやめて、いまのページを残す。
       return route.fulfill({ status: 204, body: "" });
     }
     // GET 以外の要求を止めて、サーバー側のデータを変えない。
     if (request.method() !== "GET" && request.method() !== "HEAD") return route.abort("blockedbyclient");
-    // 押したあとに出た要求の宛先は、あとで確かめられるように残す。通信をすべて止めているときは、外に出ないので残さない。
-    if (pressedAt && !options.frozen) {
-      try {
-        const target = new URL(request.url());
-        if (/^https?:$/.test(target.protocol)) {
-          const key = target.origin + target.pathname;
-          if (requests.has(key) || requests.size < MAX_REQUESTS) {
-            requests.add(key);
-            listed.set(request, key);
-          }
-        }
-      } catch {
-        // URL として読めない宛先は、残さない。
-      }
-    }
+    on.request?.(request);
     return route.fallback();
   });
+  // 移動は、原因のイベントと一緒に記録して止める。押したことと関係のないタイマーが始めた移動を、見分けるため。
+  const hold = await holdNavigations(page);
+  if (frozen) await freezeNetwork(page);
+  // ログイン状態がなくても、開いている WebSocket は、押した操作をサーバーへ伝えうる。GET 以外の要求と同じく、押す前に閉じる。
+  // 通信の全体は止めない。開いたときに GET で読み込む内容は、現れるようにする。
+  else await closeWebSockets(page);
+  // 新しく開いたウィンドウは、すぐに閉じる。
+  page.on("popup", (popup) => {
+    on.move?.();
+    void popup.close().catch(() => undefined);
+  });
+  return hold;
+}
+
+async function openOne(page: Page, widget: Widget, options: { frozen: boolean; keyboard: boolean; level: Level; wcag: WcagVersion; doubts: Doubts }): Promise<StateReport> {
+  const base: StateReport = { ...widget, outcome: "could-not-press", stateChanged: null, revealed: [], requests: [], findings: [] };
+  const startUrl = page.url();
+  let navigated = false;
+  let pressedAt = false;
+  const requests = new Set<string>();
+  /** 一覧に入れた要求と、その宛先。止めた要求を一覧から除くために使う。 */
+  const listed = new Map<Request, string>();
   // ほかの決まり (許していないホストなど) で kikori が止めた要求は、ブラウザの外に出ていないので、一覧から除く。
   // 応答が来なかった要求や、遅い要求は、サーバーに着いたかもしれないので残す。
   page.on("requestfailed", (request) => {
@@ -298,16 +334,24 @@ async function openOne(page: Page, widget: Widget, options: { frozen: boolean; k
     listed.delete(request);
     if (![...listed.values()].includes(key)) requests.delete(key);
   });
-  // 移動は、原因のイベントと一緒に記録して止める。押したことと関係のないタイマーが始めた移動を、見分けるため。
-  const hold = await holdNavigations(page);
-  if (options.frozen) await freezeNetwork(page);
-  // ログイン状態がなくても、開いている WebSocket は、押した操作をサーバーへ伝えうる。GET 以外の要求と同じく、押す前に閉じる。
-  // 通信の全体は止めない。開いたときに GET で読み込む内容は、現れるようにする。
-  else await closeWebSockets(page);
-  // 新しく開いたウィンドウは、すぐに閉じる。
-  page.on("popup", (popup) => {
-    navigated = true;
-    void popup.close().catch(() => undefined);
+  const hold = await protect(page, options.frozen, {
+    move: () => {
+      navigated = true;
+    },
+    request: (request) => {
+      // 押したあとに出た要求の宛先は、あとで確かめられるように残す。通信をすべて止めているときは、外に出ないので残さない。
+      if (!pressedAt || options.frozen) return;
+      try {
+        const target = new URL(request.url());
+        if (!/^https?:$/.test(target.protocol)) return;
+        const key = target.origin + target.pathname;
+        if (!requests.has(key) && requests.size >= MAX_REQUESTS) return;
+        requests.add(key);
+        listed.set(request, key);
+      } catch {
+        // URL として読めない宛先は、残さない。
+      }
+    },
   });
 
   await trackCauses(page);
@@ -338,7 +382,7 @@ async function openOne(page: Page, widget: Widget, options: { frozen: boolean; k
   if (!pressed) return base;
 
   let settled = await pageSettled(page, STABLE_TIMEOUT_MS);
-  const read = (): Promise<AfterState | null> => page.evaluate(readAfter, { selector: widget.selector, maxRevealed: MAX_REVEALED, itself: options.itself }).catch(() => null);
+  const read = (): Promise<AfterState | null> => page.evaluate(readAfter, { selector: widget.selector, maxRevealed: MAX_REVEALED }).catch(() => null);
   // 押したときの処理が、タイマーや読み込みで内容を遅らせていれば、現れるまで待つ。
   if (settled && !navigated && hold.attempts.length === movesBefore && (await awaitLateContent(page, read, () => requests.size > 0))) settled = await pageSettled(page, STABLE_TIMEOUT_MS);
   // 待っても落ち着かなかったときは、残りのアニメーションを終わりまで進める。それでも動くものが残れば、色の指摘を要確認に下げる。
@@ -356,8 +400,10 @@ async function openOne(page: Page, widget: Widget, options: { frozen: boolean; k
   const opened = after.stateChanged === true || after.revealed.length > 0;
   if (!opened && (moves.length > 0 || urlChanged)) return { ...base, outcome: "navigated", requests: sent };
   if (!opened) return { ...base, outcome: "no-change", stateChanged: after.stateChanged, requests: sent };
-  options.doubtful.push(...after.doubtful);
+  Object.assign(options.doubts, { shown: after.doubtful, dialog: after.dialogRoot, movedElsewhere: moves.length > 0 || urlChanged } satisfies Doubts);
 
+  // 見分けに使う書き換えの記録は、ここまで。このあとの検査が起こす変化は、見なくてよい。
+  await page.evaluate(() => (window as unknown as { __kikoriState?: BeforeState }).__kikoriState?.log.stop()).catch(() => undefined);
   await snap(page, "opened", { description: `After pressing ${widget.selector} (${widget.name})`, selector: widget.selector });
   const report: StateReport = { ...base, outcome: "opened", stateChanged: after.stateChanged, revealed: after.revealed, requests: sent };
   // 開いた状態で調べた検査の補足と、失敗して調べられなかったこと。黙って捨てない。
@@ -389,7 +435,7 @@ async function openOne(page: Page, widget: Widget, options: { frozen: boolean; k
     if (axe) {
       // 動いている途中の色で測った不適合は、確かとは言えない。1.4.3 と 1.4.6 と 1.4.11 の不適合を要確認にする。
       const COLOUR = ["1.4.3", "1.4.6", "1.4.11"];
-      report.findings = moving ? axe.findings.map((finding) => (COLOUR.includes(finding.sc.id) && finding.severity === "fail" ? lowerToReview(finding) : finding)) : axe.findings;
+      report.findings = moving ? axe.findings.map((finding) => (COLOUR.includes(finding.sc.id) && finding.severity === "fail" ? setRegion(lowerToReview(finding), regionOf(finding)) : finding)) : axe.findings;
       if (moving && axe.findings.some((finding) => COLOUR.includes(finding.sc.id) && finding.severity === "fail")) {
         checkNotes.push(
           tr(
@@ -463,6 +509,8 @@ interface SwitchLook {
   attribute: string;
   value: string | null;
   look: string;
+  /** 渡した範囲の何番めの中にあるか */
+  region: number;
 }
 
 /**
@@ -487,7 +535,7 @@ async function pressSwitches(page: Page, roots: string[]): Promise<{ reports: Sw
     };
     const found: SwitchLook[] = [];
     const seen = new Set<Element>();
-    for (const selector of input.roots) {
+    for (const [region, selector] of input.roots.entries()) {
       // 開いた内容が shadow root の中にあると、セレクタは " >> " で木をつなぐ。document.querySelector では例外になる。
       const root = kikori.find(selector);
       if (!root) continue;
@@ -497,11 +545,11 @@ async function pressSwitches(page: Page, roots: string[]): Promise<{ reports: Sw
         const own = kikori.selector(el);
         if (input.only !== null && own !== input.only) continue;
         if (native(el)) {
-          found.push({ selector: own, name: nameOf(el), attribute: "checked", value: String(el.checked), look: lookOf(el) });
+          found.push({ selector: own, name: nameOf(el), attribute: "checked", value: String(el.checked), look: lookOf(el), region });
           continue;
         }
         const attribute = el.hasAttribute("aria-pressed") && !el.hasAttribute("aria-checked") ? "aria-pressed" : "aria-checked";
-        found.push({ selector: own, name: nameOf(el), attribute, value: el.getAttribute(attribute), look: lookOf(el) });
+        found.push({ selector: own, name: nameOf(el), attribute, value: el.getAttribute(attribute), look: lookOf(el), region });
       }
     }
     return found;
@@ -522,7 +570,7 @@ async function pressSwitches(page: Page, roots: string[]): Promise<{ reports: Sw
     await page.waitForTimeout(250);
     const [again] = await page.evaluate(read, { roots, only: before.selector }).catch((): SwitchLook[] => []);
     if (!again) continue;
-    reports.push({ selector: before.selector, name: before.name, attribute: before.attribute, before: before.value, after: again.value, lookChanged: again.look !== before.look });
+    reports.push(setRegion({ selector: before.selector, name: before.name, attribute: before.attribute, before: before.value, after: again.value, lookChanged: again.look !== before.look }, before.region));
   }
   return { reports, notPressed };
 }
@@ -1012,10 +1060,16 @@ interface BeforeState {
   targetOpen: boolean | null;
   /** 押す前に印を付けたあとの、書き換えの記録 */
   log: ChangeLog;
+  /** 押した処理が変えたか加えた要素。背景を隠すための変更 (aria-hidden="true" と inert) だけの要素は、内容を現すことがないので、入れない */
+  changed: WeakSet<Node>;
 }
 
-/** 現れた内容の見分け方。words は、見えている文字から数を除いたもの。文字のない内容は見分けられないので、入れない */
+/** 押したこととのつながりが見えない内容の見分け方。words は、見えている文字から数を除いたもの。文字のない内容は見分けられないので、入れない */
 interface Shown {
+  /** revealed の何番めか */
+  index: number;
+  /** 押した部品のセレクタ */
+  trigger: string;
   selector: string;
   words: string;
 }
@@ -1040,13 +1094,23 @@ function markBefore(input: { selector: string; name: string }): "marked" | "miss
   const targetId = trigger.getAttribute("popovertarget") ?? trigger.getAttribute("commandfor");
   const target = targetId ? kikori.byId(trigger, targetId) : null;
   const details = trigger.tagName === "SUMMARY" ? (trigger.parentElement as HTMLDetailsElement | null) : null;
+  const HIDES = ["aria-hidden", "data-aria-hidden", "inert"];
+  const changed = new WeakSet<Node>();
   const state: BeforeState = {
     visible,
+    changed,
     expanded: trigger.getAttribute("aria-expanded"),
     selected: trigger.getAttribute("aria-selected"),
     detailsOpen: details ? details.open : null,
     targetOpen: target ? kikori.isVisible(target) : null,
-    log: window.__kikoriCauses!.watchChanges(document, { childList: true, attributes: true }),
+    log: window.__kikoriCauses!.watchChanges(document, { childList: true, attributes: true }, (records, from) => {
+      if (!from) return;
+      for (const { target, addedNodes, attributeName } of records) {
+        const value = attributeName !== null && HIDES.includes(attributeName) ? (target as Element).getAttribute(attributeName) : null;
+        if (value === null || value === "false") changed.add(target);
+        for (const node of addedNodes) changed.add(node);
+      }
+    }),
   };
   (window as unknown as { __kikoriState: BeforeState }).__kikoriState = state;
   return "marked";
@@ -1058,18 +1122,28 @@ interface AfterState {
   /** 現れた内容の、いちばん外側の要素の数 (上限で切る前) */
   revealedTotal: number;
   dialog: { selector: string; modal: boolean; native: boolean; focusInside: boolean } | null;
+  /** dialog が、現れた内容の何番めの中にあるか */
+  dialogRoot: number | null;
   /** revealed のうち、押したこととのつながりが見えず、ひとりでに現れたかもしれないもの */
   doubtful: Shown[];
 }
 
 /**
- * ブラウザ側で実行する。何も押していないページを ms ミリ秒の間見て、shown のうち、消えてから同じ文字でまた現れたものを返す。
- * 1 回現れただけのもの (読み込みの表示など) は返さない。押して現れる内容と、同じものかもしれないため。
+ * ブラウザ側で実行する。何も押していないページを ms ミリ秒の間見て、shown のそれぞれが、消えてから同じ文字でまた現れたかを返す。
+ * 1 回現れただけのもの (読み込みの表示など) は、押して現れる内容と同じものかもしれないので、数えない。
+ * 押した部品の状態 (aria-selected など) もひとりでに変わるなら、自動で切り替わるタブのように、その部品が見せる内容なので、数えない。
  */
-async function watchUnpressed(input: { shown: Shown[]; ms: number }): Promise<Shown[]> {
+async function watchUnpressed(input: { shown: Shown[]; ms: number }): Promise<boolean[]> {
   const kikori = window.__kikori;
+  const stateOf = (selector: string): string | null => {
+    const trigger = kikori.find(selector);
+    return trigger && JSON.stringify([...["aria-expanded", "aria-selected", "aria-pressed"].map((name) => trigger.getAttribute(name)), (trigger.parentElement as HTMLDetailsElement | null)?.open ?? null]);
+  };
+  const triggers = new Map(input.shown.map((each) => [each.trigger, stateOf(each.trigger)]));
+  const switching = new Set([...triggers].filter(([, state]) => state === null).map(([trigger]) => trigger));
   const seen = input.shown.map((each) => ({ each, state: "waiting" as "waiting" | "shown" | "gone" | "back" }));
   for (const until = performance.now() + input.ms; performance.now() < until && seen.some((one) => one.state !== "back"); ) {
+    for (const [trigger, state] of triggers) if (stateOf(trigger) !== state) switching.add(trigger);
     for (const one of seen) {
       if (one.state === "back") continue;
       const el = kikori.find(one.each.selector);
@@ -1079,11 +1153,11 @@ async function watchUnpressed(input: { shown: Shown[]; ms: number }): Promise<Sh
     }
     await new Promise((resolve) => setTimeout(resolve, 30));
   }
-  return seen.filter((one) => one.state === "back").map((one) => one.each);
+  return seen.map((one) => one.state === "back" && !switching.has(one.each.trigger));
 }
 
 /** ブラウザ側で実行する。押したあとに、状態の変化と、現れた内容を読む。 */
-function readAfter(input: { selector: string; maxRevealed: number; itself: Shown[] }): AfterState | null {
+function readAfter(input: { selector: string; maxRevealed: number }): AfterState | null {
   const kikori = window.__kikori;
   const before = (window as unknown as { __kikoriState?: BeforeState }).__kikoriState;
   const trigger = kikori.find(input.selector);
@@ -1121,7 +1195,6 @@ function readAfter(input: { selector: string; maxRevealed: number; itself: Shown
     if (parent && fresh.has(parent)) continue;
     const rect = el.getBoundingClientRect();
     if (rect.width * rect.height < 64) continue;
-    if (input.itself.some((each) => each.selector === kikori.selector(el) && each.words === kikori.gist(kikori.shownWords(el)).trim())) continue;
     roots.push(el);
   }
   const revealedTotal = roots.length;
@@ -1131,13 +1204,35 @@ function readAfter(input: { selector: string; maxRevealed: number; itself: Shown
     text: kikori.squeeze(kikori.shownWords(el), 120),
   }));
 
+  // 押したこととのつながりが見えない内容。迷うものは入れず、押した結果に数える。
+  // つながりとみなすのは、押した処理がその要素か、それを包む要素を変えたことと、部品がその要素を開閉先と宣言していること。
+  // body と html は、メニューを開いたときの背景の固定などでも変わり、ページの全体を包むので、つながりとみなさない。
+  const targets = trigger
+    ? ["aria-controls", "aria-owns", "popovertarget", "commandfor"].flatMap((name) => (trigger.getAttribute(name) ?? "").split(/\s+/)).flatMap((id) => (id && byId(trigger, id)) || [])
+    : [];
+  const linked = (el: Element): boolean => {
+    if (targets.some((target) => containsDeep(target, el) || containsDeep(el, target))) return true;
+    for (let cur: Element | null = el; cur && cur !== document.body && cur !== document.documentElement; cur = kikori.flatParent(cur)) if (before.changed.has(cur)) return true;
+    return false;
+  };
+  // 原因の分からない書き換えが 1 つもないページでは、ひとりでに現れるものはない。
+  const doubtful = before.log.uncaused.size === 0 ? [] : roots.slice(0, input.maxRevealed).flatMap((el, index) => {
+    const words = kikori.gist(kikori.shownWords(el)).trim();
+    return words === "" || linked(el) ? [] : [{ index, trigger: input.selector, selector: kikori.selector(el), words }];
+  });
+
   // 現れた内容がダイアログか、ダイアログを含むか。
   const DIALOG = 'dialog[open], [role="dialog"], [role="alertdialog"]';
   let dialogEl: Element | null = null;
-  for (const root of roots) {
-    dialogEl = root.matches(DIALOG) ? root : root.querySelector(DIALOG);
-    if (dialogEl && kikori.isVisible(dialogEl)) break;
-    dialogEl = null;
+  let dialogRoot: number | null = null;
+  for (const [index, root] of roots.entries()) {
+    const inside = root.matches(DIALOG) ? root : root.querySelector(DIALOG);
+    if (!inside || !kikori.isVisible(inside)) continue;
+    // つながりの見えないダイアログ (広告など) より、押した結果と分かるダイアログを選ぶ。
+    if (dialogEl && doubtful.some((each) => each.index === index)) continue;
+    dialogEl = inside;
+    dialogRoot = index;
+    if (!doubtful.some((each) => each.index === index)) break;
   }
   let dialog: AfterState["dialog"] = null;
   if (dialogEl) {
@@ -1187,9 +1282,7 @@ function readAfter(input: { selector: string; maxRevealed: number; itself: Shown
     }
     dialog = { selector: kikori.selector(dialogEl), modal, native, focusInside };
   }
-  // 原因の分からない書き換えが 1 つもないページと、押した処理が変えたか加えたと分かる要素では、疑わない。
-  const doubtful = before.log.uncaused.size === 0 ? [] : roots.slice(0, input.maxRevealed).filter((el) => !before.log.caused.has(el)).map((el) => ({ selector: kikori.selector(el), words: kikori.gist(kikori.shownWords(el)).trim() })).filter((each) => each.words !== "");
-  return { stateChanged, revealed, revealedTotal, dialog, doubtful };
+  return { stateChanged, revealed, revealedTotal, dialog, dialogRoot, doubtful };
 }
 
 /** ブラウザ側で実行する。Escape のあとに、ダイアログが閉じたかと、フォーカスの位置を読む。 */
