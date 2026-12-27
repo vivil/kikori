@@ -1,5 +1,6 @@
 import type { Page } from "playwright";
 import { tr } from "../../i18n.js";
+import { trackCauses } from "../causes.js";
 import { rereadWithClosedRoots } from "../closedRoots.js";
 import { judgeLanguage, probeLanguage } from "../language.js";
 import { judgeMedia, probeMedia, type MediaInfo } from "../media.js";
@@ -245,7 +246,10 @@ function watchSwitches(): void {
   const log = new Map<Element, number[]>();
   const state = { log, paused: false };
   const started = Date.now();
-  const observer = new MutationObserver((records) => {
+  // body のない HTML の文書では、html の下を見る。
+  const root = (document.body ?? (document.documentElement.localName === "html" ? document.documentElement : null)) as HTMLElement;
+  const watched = { childList: true, characterData: true, characterDataOldValue: true, attributes: true, attributeOldValue: true, attributeFilter: ["hidden", "class", "style", "aria-hidden"] };
+  window.__kikoriCauses!.watchChanges(root, watched, (records) => {
     if (state.paused) return;
     const at = Date.now() - started;
     for (const record of records) {
@@ -256,8 +260,8 @@ function watchSwitches(): void {
         const text = (nodes: NodeList): string => [...nodes].map((n) => (n instanceof Element ? window.__kikori.wordsOf(n) : n instanceof Text ? n.data : "")).join("");
         if (text(record.addedNodes) === text(record.removedNodes)) continue;
       }
-      const target = record.target instanceof Element ? record.target : record.target.parentElement;
-      const parent = record.type === "childList" ? target : target?.parentElement;
+      const target = window.__kikori.ownerOf(record.target);
+      const parent = record.type === "childList" ? target : (target?.parentElement ?? (target?.parentNode && window.__kikori.ownerOf(target.parentNode)));
       if (!parent || parent === document.body || parent === document.documentElement) continue;
       const times = log.get(parent);
       if (!times) {
@@ -267,8 +271,6 @@ function watchSwitches(): void {
       }
     }
   });
-  // body のない HTML の文書では、html の下を見る。
-  observer.observe((document.body ?? (document.documentElement.localName === "html" ? document.documentElement : null)) as Node, { subtree: true, childList: true, characterData: true, characterDataOldValue: true, attributes: true, attributeOldValue: true, attributeFilter: ["hidden", "class", "style", "aria-hidden"] });
   (window as unknown as { __kikoriSwitches: typeof state }).__kikoriSwitches = state;
 }
 
@@ -307,23 +309,17 @@ async function findSwitching(page: Page, loadedAt: number, offset: number, repor
           const times = raw.map((t) => t + offset).filter((t) => t >= 1500);
           if (times.length > 0) byParent.set(el, times);
         }
-        const reportedEls = reported.flatMap((sel) => {
-          try {
-            const el = document.querySelector(sel);
-            return el ? [el] : [];
-          } catch {
-            return [];
-          }
-        });
+        const reportedEls = reported.flatMap((sel) => kikori.find(sel) ?? []);
+        const overlap = (a: Element, b: Element): boolean => kikori.flatContains(a, b) || kikori.flatContains(b, a);
         let candidates = false;
         const groups: SwitchGroup[] = [];
         const seen = new Set<Element>();
         for (const [el, times] of byParent) {
           if (!el.isConnected || !kikori.isVisible(el)) continue;
-          if (reportedEls.some((r) => r.contains(el) || el.contains(r))) continue;
+          if (reportedEls.some((r) => overlap(r, el))) continue;
           const late = times.filter((t) => t >= 5000);
           if (times.length >= 2 && late.length >= 1) {
-            if ([...seen].some((other) => other.contains(el) || el.contains(other))) continue;
+            if ([...seen].some((other) => overlap(other, el))) continue;
             seen.add(el);
             const gaps = times.slice(1).map((t, i) => t - times[i]!);
             const region = kikori.flatClosest(el, "section, [role='region'], [aria-roledescription], aside, figure") ?? el;
@@ -374,7 +370,7 @@ export async function checkPresentation(options: PresentationOptions): Promise<C
     // 画面の撮り比べは 5 秒から 6.3 秒の間しか見ない。数秒おきに切り替わるカルーセルは、その間に変わらないことがある。
     // そこで、読み込みの直後から、要素の表示を切り替える書き換えを記録しておく。
     const switchesFrom = Date.now() - loadedAt;
-    if (options.motion !== false) await page.evaluate(watchSwitches).catch(() => undefined);
+    if (options.motion !== false) await trackCauses(page).then(() => page.evaluate(watchSwitches)).catch(() => undefined);
     const findings: Finding[] = [];
     const notes: string[] = [];
     // 自動で再生するメディアの長さは、読み込みが進むまで分からない。読み込み中のものがあれば、少しだけ待つ。

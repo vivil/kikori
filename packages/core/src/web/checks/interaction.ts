@@ -14,7 +14,7 @@ import { failOrReview, failure } from "../../findings.js";
 import { SC, summarize, type CheckResult, type Finding, type Unexamined } from "../../types.js";
 import type { ElementInfo } from "../helpers.js";
 import { collectListeners } from "../listeners.js";
-import { changesWhenIdle, takeEffects, trackEffects, type EffectReport } from "../causes.js";
+import { changesWhenIdle, takeEffects, trackCauses, trackEffects, type ChangeLog, type EffectReport } from "../causes.js";
 import { attemptedMove, movedOnBlur, pageAttemptedMove } from "./focusMoves.js";
 import { decodePng, luminanceAt } from "../pixels.js";
 
@@ -681,12 +681,12 @@ export async function checkInteraction(options: InteractionOptions): Promise<Che
       );
     } else if (reacted && keyWatch.dom) checked.push("2.1.4");
     else if (reacted) {
-      // DOM の変化を見張れなかったので、URL、スクロール、フォーカス、移動しか比べていない。内容を開くだけのショートカットは見えない。
+      // 原因の分からない変化は数えていない。読み込みを待ってから内容を開くショートカットは見えない。
       needsJudgment.push("2.1.4");
       notes.push(
         tr(
-          "2.1.4: ページがひとりでに書き換わり続けているので、文字キーを押したあとの DOM の変化は見ていません。URL、スクロール、フォーカス、移動だけを比べたので、内容を開くだけのショートカットは見つけられません。そのため、2.1.4 は確かめたことにしていません。",
-          "2.1.4: The page keeps rewriting itself, so changes to the DOM after each character key were not watched. Only the URL, scrolling, focus and navigation were compared, so a shortcut that only shows content cannot be found. So 2.1.4 is not counted as checked.",
+          "2.1.4: ページがひとりでに書き換わり続けているので、文字キーを押したあとの DOM の変化は、キーの処理が起こしたと分かるものだけを数えました。読み込みを待ってから内容を開くようなショートカットは、見落としているかもしれません。そのため、2.1.4 は確かめたことにしていません。",
+          "2.1.4: The page keeps rewriting itself, so changes to the DOM after each character key were counted only when a key handler was seen to make them. A shortcut that shows content after loading it, for example, may have been missed. So 2.1.4 is not counted as checked.",
         ),
       );
     }
@@ -996,7 +996,7 @@ function probePaste(selectors: string[]): (boolean | null)[] {
 interface KeyWatch {
   keys: string[];
   unknown: number;
-  observer: MutationObserver | null;
+  log: ChangeLog | null;
 }
 
 declare global {
@@ -1010,39 +1010,31 @@ const KEY_EVENTS = new Set(["keydown", "keypress", "keyup", "input"]);
 
 /**
  * 文字キーを 1 つずつ押し、画面が変化したキーを返す。
- * watch を渡すと、DOM の変化を見張れたかを watch.dom に書く。ページがひとりでに書き換わり続けるときは見張らないので false になり、
- * そのときは、内容を開くだけのショートカットは見えない。キーのせいか分からない書き換えが重なったときは、watch.unsure を true にする。
+ * watch を渡すと、DOM の変化を見張れたかを watch.dom に書く。ページがひとりでに書き換わり続けるときは false になり、
+ * そのときは、キーの処理が書き換えたと分かる変化だけを数え、読み込みを待ってから書き換えるショートカットは見えない。キーのせいか分からない書き換えが重なったときは、watch.unsure を true にする。
  */
 export async function probeCharacterKeys(page: Page, navigations: NavigationAttempt[], keys: readonly string[] = PROBE_KEYS, watch?: { dom: boolean; shiftAlone?: boolean; unsure?: boolean }): Promise<string[]> {
   // キーの処理の中で始まった移動だけを、キーへの反応に数える。タイマーで始まった移動が、押した直後にたまたま重なることがあるため。
   // 要求の段階で止めた移動は、何の処理が始めたのかが分からないので、これまでどおり数える。
   const byKey = (each: NavigationAttempt): boolean => each.held === "request" || (each.trigger !== null && KEY_EVENTS.has(each.trigger));
-  // タイマーなどで勝手に書き換わるページでは、DOM の変化をキーの影響と区別できない。
+  // タイマーなどで勝手に書き換わるページでは、原因の分からない変化を、キーの影響と区別できない。
+  await trackCauses(page);
   const idle = await page.evaluate(async () => {
     (document.activeElement as HTMLElement | null)?.blur();
     let count = 0;
-    const observer = new MutationObserver((records) => (count += records.length));
-    observer.observe(document.documentElement, { subtree: true, childList: true, attributes: true, characterData: true });
+    const log = window.__kikoriCauses!.watchChanges(document, { childList: true, attributes: true, characterData: true }, (records) => (count += records.length));
     await new Promise((resolve) => setTimeout(resolve, 300));
-    observer.disconnect();
+    log.stop();
     return count;
   });
-  await page.evaluate((watchDom) => {
-    const state: KeyWatch = { keys: [], unknown: 0, observer: null };
-    if (watchDom) {
-      state.observer = new MutationObserver((records) => {
-        // 書き換えの記録は、キーの処理のすぐあとに届く。どのキーの処理が書き換えたかを、ここで読む。
-        const from = window.__kikoriCauses?.current() ?? null;
-        if (from === null) state.unknown += records.length;
-        else if (from.key !== null) state.keys.push(from.key);
-      });
-      state.observer.observe(document.documentElement, {
-        subtree: true,
-        childList: true,
-        attributes: true,
-        characterData: true,
-      });
-    }
+  await page.evaluate((quiet) => {
+    const state: KeyWatch = { keys: [], unknown: 0, log: null };
+    // どのキーの処理が書き換えたかを、起きたその場で読む。ひとりでに書き換わるページでも、キーの処理が書き換えたと分かるものは数える。
+    state.log = window.__kikoriCauses!.watchChanges(document, { childList: true, attributes: true, characterData: true }, (records, from) => {
+      if (from !== null) {
+        if (from.key !== null) state.keys.push(from.key);
+      } else if (quiet) state.unknown += records.length;
+    });
     window.__kikoriKeys = state;
   }, idle === 0);
   if (watch) watch.dom = idle === 0;
@@ -1135,7 +1127,7 @@ export async function probeCharacterKeys(page: Page, navigations: NavigationAtte
     // ページが移ったあとは、外す相手がないので、失敗しても構わない。
     await page
       .evaluate(() => {
-        window.__kikoriKeys?.observer?.disconnect();
+        window.__kikoriKeys?.log?.stop();
         delete window.__kikoriKeys;
       })
       .catch(() => undefined);

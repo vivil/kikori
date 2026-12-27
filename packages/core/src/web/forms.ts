@@ -1,3 +1,4 @@
+import { trackCauses, type ChangeLog } from "./causes.js";
 import { Scope } from "./scope.js";
 import type { Page } from "playwright";
 import { criterion } from "../criteria.js";
@@ -231,6 +232,7 @@ async function attemptOn(page: Page, plan: FormPlan, attempt: Attempt): Promise<
     }
   }
 
+  await trackCauses(page);
   await page.evaluate(watchForm, plan.selector);
   const movesBefore = hold.attempts.length;
   const clicked = plan.submitSelector
@@ -599,16 +601,13 @@ interface WatchState {
   reading: boolean;
   focusBefore: Element | null;
   changed: Set<Node>;
-  /** changed のうち、イベントの処理 (送信、押したこと、フォーカスなど) が変えたと分かるもの */
-  caused: Set<Node>;
-  /** 原因の分からない変化が起きた回数 */
-  uncaused: Map<Node, number>;
+  /** 書き換えと、それを起こしたイベントの記録 */
+  log: ChangeLog;
   /** 属性 (class、style、hidden、aria-hidden) が変わった要素 */
   restyled: Set<Element>;
   /** 送信の前に、文字を直接持っていて、見えていなかった要素 */
   hiddenBefore: Set<Element>;
   before: Map<Element, { style: string; linked: string }>;
-  observer: MutationObserver;
 }
 
 declare global {
@@ -667,32 +666,28 @@ function watchForm(selector: string): void {
     const style = getComputedStyle(el);
     return [style.borderTopColor, style.borderBottomColor, style.outlineColor, style.outlineStyle, style.backgroundColor, style.boxShadow].join("|");
   };
+  const changed = new Set<Node>();
+  const restyled = new Set<Element>();
+  // MutationObserver は shadow root の中を知らせない。部品が自分の中に書くエラーを見落とさないよう、開いた shadow root も監視する。
+  const watched = { childList: true, characterData: true, attributes: true, attributeFilter: ["hidden", "class", "style", "aria-hidden"] };
+  const log = window.__kikoriCauses!.watchChanges(document.body ?? document.documentElement, watched, (records) => {
+    for (const record of records) {
+      if (record.type === "childList") record.addedNodes.forEach((node) => changed.add(node));
+      if (record.type === "attributes" && record.target instanceof Element) restyled.add(record.target);
+      changed.add(record.target);
+    }
+  });
   const state: WatchState = {
     submitFired: false,
     defaultPrevented: false,
     browserBubble: false,
     reading: false,
     focusBefore: document.activeElement,
-    changed: new Set(),
-    caused: new Set(),
-    uncaused: new Map(),
-    restyled: new Set(),
+    changed,
+    log,
+    restyled,
     hiddenBefore,
     before: new Map(fields.map((el) => [el, { style: styleOf(el), linked: linkedText(el) }])),
-    observer: new MutationObserver((records) => {
-      // 記録は、変えた処理のすぐあとに届く。
-      const known = window.__kikoriCauses?.current() != null;
-      const touched = new Set<Node>(records.flatMap((record) => [record.target, ...record.addedNodes]));
-      for (const node of touched) {
-        if (known) state.caused.add(node);
-        else state.uncaused.set(node, (state.uncaused.get(node) ?? 0) + 1);
-      }
-      for (const record of records) {
-        if (record.type === "childList") record.addedNodes.forEach((node) => state.changed.add(node));
-        if (record.type === "attributes" && record.target instanceof Element) state.restyled.add(record.target);
-        state.changed.add(record.target);
-      }
-    }),
   };
   // ページ自身の処理が終わったあとで、既定の送信が止められたかを読む。
   window.addEventListener(
@@ -732,11 +727,6 @@ function watchForm(selector: string): void {
     },
     true,
   );
-  // MutationObserver は shadow root の中を知らせない。部品が自分の中に書くエラーを見落とさないよう、開いた shadow root ごとに監視する。
-  const page = document.body ?? document.documentElement;
-  for (const root of [page, ...kikori.openRoots(page)]) {
-    state.observer.observe(root, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ["hidden", "class", "style", "aria-hidden"] });
-  }
   window.__kikoriForm = state;
 }
 
@@ -745,7 +735,7 @@ function readForm({ selector, submitter, own }: { selector: string; submitter: s
   const kikori = window.__kikori;
   const state = window.__kikoriForm!;
   state.reading = true;
-  state.observer.disconnect();
+  state.log.stop();
   const form = kikori.find(selector);
   if (!form) throw new Error(`the form ${selector} is no longer on the page`);
   const clean = (value: string | null | undefined, max = 160): string => (value ?? "").replace(/\s+/g, " ").trim().slice(0, max);
@@ -819,9 +809,9 @@ function readForm({ selector, submitter, own }: { selector: string; submitter: s
     if (!el || !el.isConnected || el === document.body || el === form) continue;
     if (/^(SCRIPT|STYLE|TEMPLATE|INPUT|SELECT|TEXTAREA|OPTION)$/.test(el.tagName)) continue;
     candidates.add(el);
-    if (!state.caused.has(node)) uncaused.set(el, Math.max(uncaused.get(el) ?? 0, state.uncaused.get(node) ?? 0));
+    if (!state.log.caused.has(node)) uncaused.set(el, Math.max(uncaused.get(el) ?? 0, state.log.uncaused.get(node) ?? 0));
   }
-  for (const node of state.caused) {
+  for (const node of state.log.caused) {
     const el = kikori.ownerOf(node);
     if (el) uncaused.delete(el);
   }

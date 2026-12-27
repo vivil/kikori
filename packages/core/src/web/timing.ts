@@ -253,7 +253,7 @@ function watchNotices(limit: number): void {
     if (!candidate(el)) return;
     // 同じ知らせを、外側と内側の要素で二重に数えない。同じ要素でも、文面が変われば別の知らせとして記録する。
     // ライブリージョンは、同じ要素に予告と時間切れを続けて出すことがある。カウントダウンのように数だけが変わるものは、同じ知らせとする。
-    const gist = text.replace(/\d+/g, "#");
+    const gist = window.__kikori.gist(text);
     for (const seen of state.seen) if ((seen.el.contains(el) || el.contains(seen.el)) && (seen.text.includes(gist) || gist.includes(seen.text))) return;
     state.seen.push({ el, text: gist });
     state.found.push({ detail: text.slice(0, 200), selector: kikori.selector(el) });
@@ -277,13 +277,14 @@ function watchNotices(limit: number): void {
       const children = Array.from(el.children);
       // 差し込まれたときに中身を作るカスタム要素は、ホストしか記録に現れない。shadow root の中も読む。
       if (el.shadowRoot) {
-        observe(el.shadowRoot);
+        log.follow(el.shadowRoot);
         children.unshift(...Array.from(el.shadowRoot.children));
       }
       for (let i = children.length - 1; i >= 0; i--) stack.push(children[i]!);
     }
   };
-  const observer = new MutationObserver((records) => {
+  const watched = { childList: true, characterData: true, attributes: true, attributeFilter: ["open", "hidden", "class", "style", "aria-hidden", "popover"] };
+  const read = (records: MutationRecord[]): void => {
     for (const record of records) {
       const target = record.target instanceof Element ? record.target : record.target.parentElement;
       if (record.type === "childList") {
@@ -296,14 +297,9 @@ function watchNotices(limit: number): void {
         considerTree(target);
       }
     }
-  });
-  // 監視を始めた根。同じ shadow root が何度も現れても、toggle リスナーは 1 度だけ付ける。
-  const observedRoots = new WeakSet<ParentNode>();
-  const observe = (root: ParentNode): void => {
-    if (observedRoots.has(root)) return;
-    observedRoots.add(root);
-    observer.observe(root, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ["open", "hidden", "class", "style", "aria-hidden", "popover"] });
-    // Popover API は、表示の切替で class や hidden を変えないことがある。toggle を聞く。
+  };
+  // Popover API は、表示の切替で class や hidden を変えないことがある。木ごとに toggle を聞く。
+  const log = window.__kikoriCauses!.watchChanges(document.documentElement, watched, read, (root) =>
     root.addEventListener(
       "toggle",
       (event) => {
@@ -311,9 +307,7 @@ function watchNotices(limit: number): void {
         if (el instanceof Element) considerTree(el);
       },
       true,
-    );
-    for (const el of root.querySelectorAll("*")) if (el.shadowRoot) observe(el.shadowRoot);
-  };
-  observe(document.documentElement);
+    ),
+  );
   window.__kikoriNotices = state;
 }

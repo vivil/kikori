@@ -1,3 +1,4 @@
+import type { ChangeLog } from "../causes.js";
 import type { Frame, Page } from "playwright";
 import { criterion } from "../../criteria.js";
 import { tr } from "../../i18n.js";
@@ -316,10 +317,9 @@ function judgeFrames(frames: FrameFacts[]): { findings: Finding[]; notes: string
 /** ブラウザ側で実行する。ms ミリ秒の間に起きた DOM の変化を数える。 */
 async function countMutations(ms: number): Promise<number> {
   let count = 0;
-  const observer = new MutationObserver((records) => (count += records.length));
-  observer.observe(document.documentElement, { subtree: true, childList: true, attributes: true, characterData: true });
+  const log = window.__kikoriCauses!.watchChanges(document, { childList: true, attributes: true, characterData: true }, (records) => (count += records.length));
   await new Promise((resolve) => setTimeout(resolve, ms));
-  observer.disconnect();
+  log.stop();
   return count;
 }
 
@@ -327,26 +327,25 @@ async function countMutations(ms: number): Promise<number> {
 function startTextWatch(after: number): void {
   const counts = new Map<Element, number>();
   const from = performance.now() + after;
-  const observer = new MutationObserver((records) => {
+  const log = window.__kikoriCauses!.watchChanges(document.body ?? document.documentElement, { childList: true, characterData: true, attributes: true }, (records) => {
     if (performance.now() < from) return;
     for (const record of records) {
       state.mutations++;
       // 属性だけの変化は、文字の書き換わりには数えない。ページがひとりでに変わっていることだけを覚えておく。
       if (record.type === "attributes") continue;
-      const target = record.type === "characterData" ? record.target.parentElement : (record.target as Element);
+      const target = window.__kikori.ownerOf(record.target);
       if (target) counts.set(target, (counts.get(target) ?? 0) + 1);
     }
   });
-  observer.observe(document.body ?? document.documentElement, { subtree: true, childList: true, characterData: true, attributes: true });
-  const state = { counts, observer, mutations: 0 };
+  const state = { counts, log, mutations: 0 };
   (window as unknown as { __kikoriTextWatch?: typeof state }).__kikoriTextWatch = state;
 }
 
 /** ブラウザ側で実行する。書き換わった要素のうち、見えていて文字のあるものを返す。 */
 function stopTextWatch(max: number): { mutations: number; total: number; changed: { selector: string; text: string; changes: number }[] } {
-  const watch = (window as unknown as { __kikoriTextWatch?: { counts: Map<Element, number>; observer: MutationObserver; mutations: number } }).__kikoriTextWatch;
+  const watch = (window as unknown as { __kikoriTextWatch?: { counts: Map<Element, number>; log: ChangeLog; mutations: number } }).__kikoriTextWatch;
   if (!watch) return { mutations: 0, total: 0, changed: [] };
-  watch.observer.disconnect();
+  watch.log.stop();
   const kikori = window.__kikori;
   const found: { el: Element; changes: number }[] = [];
   for (const [el, changes] of watch.counts) {
