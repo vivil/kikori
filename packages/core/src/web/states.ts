@@ -254,7 +254,9 @@ export function withoutRegions(state: StateReport, dropped: ReadonlySet<number>,
   const revealed = state.revealed.filter((_, index) => !dropped.has(index));
   const { switches, dialog, revealedTotal, ...rest } = state;
   const total = (revealedTotal ?? state.revealed.length) - dropped.size;
-  if (total === 0 && state.stateChanged !== true) {
+  // 部品の状態が変わったのに、開いた内容が 1 つも残らないなら、除こうとした内容が、開いた内容だったのかもしれない。
+  if (total === 0 && state.stateChanged === true) return state;
+  if (total === 0) {
     const { checkNotes: _notes, ...bare } = rest;
     return { ...bare, outcome: doubts.movedElsewhere ? "navigated" : "no-change", revealed: [], findings: [] };
   }
@@ -1205,13 +1207,15 @@ function readAfter(input: { selector: string; maxRevealed: number }): AfterState
   }));
 
   // 押したこととのつながりが見えない内容。迷うものは入れず、押した結果に数える。
-  // つながりとみなすのは、押した処理がその要素か、それを包む要素を変えたことと、部品がその要素を開閉先と宣言していること。
+  // つながりとみなすのは、押した処理がその要素か、それを包む要素を変えたこと、部品がその要素を開閉先と宣言していること、タブとタブパネルの組であること。
   // body と html は、メニューを開いたときの背景の固定などでも変わり、ページの全体を包むので、つながりとみなさない。
   const targets = trigger
     ? ["aria-controls", "aria-owns", "popovertarget", "commandfor"].flatMap((name) => (trigger.getAttribute(name) ?? "").split(/\s+/)).flatMap((id) => (id && byId(trigger, id)) || [])
     : [];
   const linked = (el: Element): boolean => {
     if (targets.some((target) => containsDeep(target, el) || containsDeep(el, target))) return true;
+    // aria-controls のないタブでも、現れたタブパネルは、押したタブのものかもしれない。
+    if (trigger?.getAttribute("role") === "tab" && (el.matches('[role="tabpanel"]') || kikori.flatQuery(el, '[role="tabpanel"]').length > 0)) return true;
     for (let cur: Element | null = el; cur && cur !== document.body && cur !== document.documentElement; cur = kikori.flatParent(cur)) if (before.changed.has(cur)) return true;
     return false;
   };

@@ -40,7 +40,7 @@ type Kind = "handler" | "delayed" | "fetched" | "chance";
 
 let server: Server;
 let base = "";
-/** GET と HEAD のほかに届いた要求 */
+/** GET と HEAD のほかに届いた要求と、/read への要求 */
 const writes: string[] = [];
 const pages = new Map<string, { html: string; loads: number }>();
 /** ページを登録し、その URL を返す。ページの中の __LOAD__ は、そのページを何回めに開いたかの数になる。 */
@@ -56,7 +56,7 @@ before(async () => {
   server = createServer((request, response) => {
     const { pathname } = new URL(request.url ?? "/", "http://x");
     const page = pages.get(pathname);
-    if (request.method !== "GET" && request.method !== "HEAD") writes.push(`${request.method} ${pathname}`);
+    if ((request.method !== "GET" && request.method !== "HEAD") || pathname === "/read") writes.push(`${request.method} ${pathname}`);
     if (page) page.loads++;
     response.writeHead(200, { "content-type": pathname === "/data" ? "text/plain" : "text/html; charset=utf-8" });
     response.end(page ? page.html.replace("__LOAD__", String(page.loads)) : "<!doctype html><title>Other</title><p>Other page</p>");
@@ -335,11 +335,11 @@ test("states: leaving out content that came by itself", () => {
   const unknown = state({ findings: [finding(0), finding(null)] });
   assert.equal(regionOf(unknown.findings[1]!), null);
   assert.equal(withoutRegions(unknown, new Set([1]), doubts), unknown);
-  // すべて除いたとき。状態が変わっていれば開いたまま、原因の分からない移動があれば移動とみなす。
+  // すべて除くとき。状態が変わっていれば何も除かない。変わっていなければ開いていない。原因の分からない移動があれば移動とみなす。
   const all = new Set([0, 1]);
   assert.deepEqual(short(withoutRegions(state({}), all, doubts)), ["no-change", [], [], undefined, undefined]);
   assert.deepEqual(short(withoutRegions(state({}), all, { ...doubts, movedElsewhere: true })), ["navigated", [], [], undefined, undefined]);
-  assert.deepEqual(short(withoutRegions(state({ stateChanged: true }), all, doubts)), ["opened", [], [], undefined, undefined]);
+  assert.deepEqual(short(withoutRegions(state({ stateChanged: true }), all, doubts)), ["opened", ["#r0", "#r1"], ["#f0", "#f1"], undefined, undefined]);
   // 上限より多く現れていれば、調べなかった内容が残る。
   assert.deepEqual(short(withoutRegions(state({ revealedTotal: 4 }), all, doubts)), ["opened", [], [], undefined, 2]);
 });
@@ -423,7 +423,7 @@ test("states: what pressing a control opened", async (t) => {
     assert.deepEqual([state?.revealed.map((each) => each.selector), state?.dialog], [["#panel"], undefined]);
   });
   // 押して現れ、すぐに自分から閉じる通知。押したこととのつながりが見えなくても、中の不適合を見落とさない。
-  const toast = `<p><button id="two" aria-expanded="false">Details</button></p><p id="clock">0</p><div id="panel" hidden style="height: 40px">${bad("bad")}</div><script>let n = 0; setInterval(() => { document.getElementById("clock").textContent = String(++n); document.body.dataset.n = String(n); }, 100); const show = () => { const p = document.getElementById("panel"); p.hidden = false; setTimeout(() => { p.hidden = true; }, 1000); };</script>`;
+  const toast = `<p><button id="two" aria-expanded="false">Details</button></p><p id="clock">0</p><div id="panel" hidden style="height: 40px">${bad("bad")}</div><script>let n = 0; setInterval(() => { document.getElementById("clock").textContent = String(++n); document.body.dataset.n = String(n); }, 100); const show = () => { const p = document.getElementById("panel"); p.hidden = false; setTimeout(() => { p.hidden = true; }, 2500); };</script>`;
   const caught = { outcome: "opened", revealed: ["#panel"], findings: ["4.1.2 fail #bad"] };
   for (const [name, act] of [
     ["directly", "show();"],
@@ -435,19 +435,19 @@ test("states: what pressing a control opened", async (t) => {
     ["when an observer notices", `new IntersectionObserver((seen, o) => { o.disconnect(); show(); }).observe(two);`],
   ] as const) await t.test(`a notice shown ${name} that closes by itself`, async () => assert.deepEqual(await full(serve(`open-toast-${name.replaceAll(" ", "-")}`, `${toast}${click(act)}</script>`)), caught));
   await t.test("a panel that a sibling's attribute shows, inside a part that a timer changes", async () =>
-    assert.deepEqual(await full(serve("open-sibling", `<style>#panel { display: none; height: 40px } #two[aria-expanded="true"] + #panel { display: block }</style><section id="wrap"><button id="two" aria-expanded="false">Details</button><div id="panel">${bad("bad")}</div></section>${click(`two.setAttribute("aria-expanded", "true"); setTimeout(() => two.setAttribute("aria-expanded", "false"), 1000);`)} let n = 0; setInterval(() => { document.getElementById("wrap").dataset.t = String(++n); }, 100);</script>`)), caught));
+    assert.deepEqual(await full(serve("open-sibling", `<style>#panel { display: none; height: 40px } #two[aria-expanded="true"] + #panel { display: block }</style><section id="wrap"><button id="two" aria-expanded="false">Details</button><div id="panel">${bad("bad")}</div></section>${click(`two.setAttribute("aria-expanded", "true"); setTimeout(() => two.setAttribute("aria-expanded", "false"), 2500);`)} let n = 0; setInterval(() => { document.getElementById("wrap").dataset.t = String(++n); }, 100);</script>`)), caught));
   await t.test("a popover that closes by itself, inside a part that a timer changes", async () =>
-    assert.deepEqual(await full(serve("open-popover", `<section id="wrap"><button id="two" popovertarget="panel">Details</button><div id="panel" popover style="height: 40px">${bad("bad")}</div></section><script>const pop = document.getElementById("panel"); pop.addEventListener("toggle", (e) => { if (e.newState === "open") setTimeout(() => pop.hidePopover(), 1000); }); let n = 0; setInterval(() => { document.getElementById("wrap").dataset.t = String(++n); }, 100);</script>`)), caught));
+    assert.deepEqual(await full(serve("open-popover", `<section id="wrap"><button id="two" popovertarget="panel">Details</button><div id="panel" popover style="height: 40px">${bad("bad")}</div></section><script>const pop = document.getElementById("panel"); pop.addEventListener("toggle", (e) => { if (e.newState === "open") setTimeout(() => pop.hidePopover(), 2500); }); let n = 0; setInterval(() => { document.getElementById("wrap").dataset.t = String(++n); }, 100);</script>`)), caught));
   for (const [name, box] of [["its place", "Fixed text"], ["the same empty box", ""]] as const) await t.test(`a notice that is removed, and another part that comes to ${name}`, async () =>
-    assert.deepEqual(await full(serve(`open-moved-${box.length}`, `<p><button id="two" aria-expanded="false">Details</button></p><p id="clock">0</p><main><p>${box}</p></main>${click(`const c = new MessageChannel(); c.port1.onmessage = () => { const n = document.createElement("div"); n.style.height = "40px"; n.innerHTML = '${bad("bad")}'; document.querySelector("main p").after(n); setTimeout(() => n.remove(), 900); setTimeout(() => { document.querySelector("main p").insertAdjacentHTML("afterend", '<div style="height: 40px">Other news</div>'); }, 1100); }; c.port2.postMessage(1);`)} let n = 0; setInterval(() => { document.getElementById("clock").textContent = String(++n); }, 100);</script>`)), { ...caught, revealed: [box ? "body > main > div" : "body > main"] }));
+    assert.deepEqual(await full(serve(`open-moved-${box.length}`, `<p><button id="two" aria-expanded="false">Details</button></p><p id="clock">0</p><main><p>${box}</p></main>${click(`const c = new MessageChannel(); c.port1.onmessage = () => { const n = document.createElement("div"); n.style.height = "40px"; n.innerHTML = '${bad("bad")}'; document.querySelector("main p").after(n); setTimeout(() => n.remove(), 2500); setTimeout(() => { document.querySelector("main p").insertAdjacentHTML("afterend", '<div style="height: 40px">Other news</div>'); }, 2700); }; c.port2.postMessage(1);`)} let n = 0; setInterval(() => { document.getElementById("clock").textContent = String(++n); }, 100);</script>`)), { ...caught, revealed: [box ? "body > main > div" : "body > main"] }));
   // 押して始まる出入り。押さなければ起きないので、つながりが見えなくても、開いた内容に数える。
   const clock = `<p id="clock">0</p><script>let n = 0; setInterval(() => { document.getElementById("clock").textContent = String(++n); document.body.dataset.n = String(n); }, 100);</script>`;
   const card = (text: string): string => `<div style="width: 90px; height: 50px">${text}${bad("bad")}</div>`;
   for (const [name, body, act] of [
-    ["a panel that blinks", `<div id="panel" hidden style="height: 40px">${bad("bad")}</div>`, `const p = document.getElementById("panel"), start = performance.now(); p.hidden = false; setInterval(() => { p.hidden = (performance.now() - start) % 1200 > 900; }, 20);`],
-    ["a panel that a parent's class shows and that blinks", `<style>#panel { display: none; height: 40px } .open #panel { display: block }</style><div id="wrap">News<div id="panel">${bad("bad")}</div></div>`, `document.getElementById("wrap").classList.add("open"); const start = performance.now(); setInterval(() => { document.getElementById("panel").style.visibility = (performance.now() - start) % 1200 < 900 ? "visible" : "hidden"; }, 20);`],
-    ["the same notice twice with another number", `<div id="panel"></div>`, viaChannel(`const p = document.getElementById("panel"); p.innerHTML = '${card("Step 1 saved")}'; setTimeout(() => { p.innerHTML = ""; }, 750); setTimeout(() => { p.innerHTML = '${card("Step 2 saved")}'; }, 950);`)],
-    ["two slides that take turns", `<div id="panel"></div>`, viaChannel(`let i = 0; const p = document.getElementById("panel"), show = () => { p.innerHTML = '${card("Slide #")}'.replace("#", String(++i % 2)); }; show(); setInterval(() => { p.innerHTML = ""; setTimeout(show, 100); }, 700);`)],
+    ["a panel that blinks", `<div id="panel" hidden style="height: 40px">${bad("bad")}</div>`, `const p = document.getElementById("panel"), start = performance.now(); p.hidden = false; setInterval(() => { p.hidden = (performance.now() - start) % 2700 > 2500; }, 20);`],
+    ["a panel that a parent's class shows and that blinks", `<style>#panel { display: none; height: 40px } .open #panel { display: block }</style><div id="wrap">News<div id="panel">${bad("bad")}</div></div>`, `document.getElementById("wrap").classList.add("open"); const start = performance.now(); setInterval(() => { document.getElementById("panel").style.visibility = (performance.now() - start) % 2700 < 2500 ? "visible" : "hidden"; }, 20);`],
+    ["the same notice twice with another number", `<div id="panel"></div>`, viaChannel(`const p = document.getElementById("panel"); p.innerHTML = '${card("Step 1 saved")}'; setTimeout(() => { p.innerHTML = ""; }, 2500); setTimeout(() => { p.innerHTML = '${card("Step 2 saved")}'; }, 2700);`)],
+    ["two slides that take turns", `<div id="panel"></div>`, viaChannel(`let i = 0; const p = document.getElementById("panel"), show = () => { p.innerHTML = '${card("Slide #")}'.replace("#", String(++i % 2)); }; show(); setInterval(() => { p.innerHTML = ""; setTimeout(show, 100); }, 2500);`)],
   ] as const) await t.test(`the press starts ${name}`, async () => assert.deepEqual(await full(serve(`open-starts-${name.replaceAll(/\W/g, "-")}`, `<p><button id="two" aria-expanded="false">Details</button></p>${body}${clock}${click(act)}</script>`)), caught));
   // 押さない回では、同じ場所に別のものが出入りしている。押して現れたものまで、除かない。
   const image = `<img width="40" height="40" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==">`;
@@ -478,8 +478,24 @@ test("states: what pressing a control opened", async (t) => {
     assert.deepEqual({ outcome: tab?.outcome, revealed: tab?.revealed.map((each) => each.selector), findings: tab?.findings.map((f) => `${f.sc.id} ${f.severity} ${f.selector}`) }, caught);
     assert.equal(tab?.stateChanged, !open);
   });
+  // aria-controls がなく、ひとりでに切り替わるときは aria-selected が変わらないタブ。
+  for (const [name, panel, press] of [
+    ["a tab panel, with its state changed by the press only", ' role="tabpanel"', `document.getElementById("two").setAttribute("aria-selected", "true"); show();`],
+    ["a tab panel, with a state that never changes", ' role="tabpanel"', "show();"],
+    ["a panel without a role, with its state changed by the press only", "", `document.getElementById("two").setAttribute("aria-selected", "true"); show();`],
+  ] as const) await t.test(`a page that switches by itself ${name}`, async () => {
+    const url = serve(`open-tab-${name.replaceAll(/\W/g, "-")}`, `<div role="tablist"><button role="tab" aria-selected="true">One</button> <button id="two" role="tab" aria-selected="false">Two</button></div><div id="panel"${panel} hidden style="height: 40px">Second ${bad("bad")}</div>${clock}<script>{ const p = document.getElementById("panel"), show = () => { p.hidden = false; }; if (LOAD % 2) setInterval(() => { p.hidden = !p.hidden; }, 300); document.getElementById("two").addEventListener("click", () => { ${viaChannel(press)} }); }</script>`);
+    assert.deepEqual(await full(url), caught);
+  });
+  await t.test("an offer, and a control that is not there while the page is watched", async () =>
+    assert.deepEqual(await full(serve("open-control-gone", `${html}${click(open)} if (LOAD === 3) two.remove();</script><script>{ const ad = document.getElementById("ad"); if (LOAD % 2) setInterval(() => { ad.hidden = !ad.hidden; }, 300); else document.getElementById("two")?.addEventListener("click", () => { ${viaChannel(`ad.hidden = false;`)} }); }</script>${clock}`)), { ...clean, revealed: ["#panel", "#ad"] }));
+  await t.test("two dialogs that appear with no visible link to the press", async () => {
+    const box = (id: string): string => `<div id="${id}" role="dialog" aria-label="${id}" hidden style="height: 40px">${id}</div>`;
+    const url = serve("open-two-late-dialogs", `<p><button id="two" aria-expanded="false">Details</button></p>${box("first")}${box("second")}${clock}${click(viaChannel(`for (const id of ["first", "second"]) document.getElementById(id).hidden = false;`))}</script>`);
+    assert.equal((await probeStates({ url, level: "AA", wcag: "2.2" })).states[0]?.dialog?.selector, "#first");
+  });
   await t.test("an offer inside the part that the press changed stays, because either could have shown it", async () =>
-    assert.deepEqual(await full(serve("open-offer-inside", `<div id="wrap">Shop ${html}</div>${click(`document.getElementById("wrap").classList.add("open"); ${open}`)}</script>${offer}`)), { outcome: "opened", revealed: ["#panel", "#ad"], findings: ["4.1.2 fail #bad-ad"] }));
+    assert.deepEqual(await full(serve("open-offer-inside", `<div id="wrap">Shop ${html}</div>${click(`document.getElementById("wrap").classList.add("open"); ${open}`)}</script>${offer.replace("% 900 < 600", "% 2700 < 2500")}`)), { outcome: "opened", revealed: ["#panel", "#ad"], findings: ["4.1.2 fail #bad-ad"] }));
   await t.test("an offer, and a control that opens only the first time", async () =>
     assert.deepEqual(await full(serve("open-once", `${html.replace("Panel text", bad("bad"))}${click(`if (LOAD < 3) { ${open} }`)}</script>${offer}`)), caught));
   await t.test("an offer beside a control that does nothing", async () => assert.deepEqual(await full(serve("open-offer-nothing", `${html}${click("")}</script>${offer}`)), { outcome: "no-change", revealed: [], findings: [] }));
@@ -508,7 +524,7 @@ test("states: what pressing a control opened", async (t) => {
     writeFileSync(file, JSON.stringify({ cookies: [{ name: "sid", value: "x", domain: "127.0.0.1", path: "/", expires: -1, httpOnly: false, secure: false, sameSite: "Lax" }], origins: [] }));
     setWebSettings({ ...before, storageState: file });
     try {
-      assert.deepEqual(await full(serve("open-writes-login", `${html}${click(open)}</script>${offer}${writing}`)), clean);
+      assert.deepEqual(await full(serve("open-writes-login", `${html}${click(open)}</script>${offer}${writing}<script>setTimeout(() => { fetch("/read").catch(() => {}); }, 700);</script>`)), clean);
     } finally {
       setWebSettings(before);
     }
