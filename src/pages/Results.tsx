@@ -12,6 +12,7 @@ import act from "../data/act.json";
 import operated from "../data/operated.json";
 import sites from "../data/sites.json";
 import tokens from "../data/tokens.json";
+import { breakAtBars } from "../i18n";
 import type results from "../locales/en/results.json";
 import { Layout } from "../Layout";
 
@@ -81,7 +82,7 @@ export default function Results() {
               captionHidden
               stack="never"
               className="table--numbers table--compact table--line-2"
-              columns={[t("guidelines.columns.guideline"), t("guidelines.columns.expected"), ...GROWTH.map((key) => t(`guidelines.columns.${key}`))]}
+              columns={[t("guidelines.columns.guideline"), t("guidelines.columns.expected"), ...GROWTH.map((key) => breakAtBars(t(`guidelines.columns.${key}`)))]}
               rows={[
                 ...guidelines.map((row) => ({
                   key: row.id,
