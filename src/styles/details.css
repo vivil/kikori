@@ -270,3 +270,43 @@ html:lang(en) .contents-title {
   border-top: 2px solid currentColor;
   font-weight: 800;
 }
+
+/* A count that is everything there was to find. The border shows the shape where the system replaces the colours. */
+.full-score {
+  position: relative;
+  display: inline-block;
+  min-width: 2.2em;
+  margin-inline-end: -0.2em;
+  padding: 0.05em 0.45em;
+  border: 1px solid transparent;
+  border-radius: 99px;
+  background: var(--fg);
+  background-clip: border-box;
+  color: var(--bg);
+  font-weight: 800;
+  text-align: center;
+  white-space: nowrap;
+}
+
+/* In a stacked table the values end at the edge of the scrolling region, so the shape must not stick out of it. */
+@media (max-width: 63.99rem) {
+  .table--wide .full-score {
+    margin-inline-end: 0;
+  }
+}
+
+/* A line after the column of expected numbers, to set it apart from the results. A stacked table has no columns to divide. */
+.table--line-2 tr > :nth-child(2) {
+  padding-inline-end: 0.5rem;
+  border-inline-end: 2px solid currentColor;
+}
+
+@media (min-width: 64rem) {
+  .table--line-3 tr > :nth-child(3) {
+    border-inline-end: 2px solid currentColor;
+  }
+
+  .table--line-3 tr > :nth-child(4) {
+    padding-inline-start: 0.75rem;
+  }
+}

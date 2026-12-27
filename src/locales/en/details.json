@@ -84,7 +84,12 @@
       "body": "Only rules with test cases that should fail are listed. The numbers count those reported as failures or flagged for review.",
       "rule": "Rule",
       "criteria": "Success criteria",
-      "expected": "Expected"
+      "expected": "Expected",
+      "full": {
+        "mark": "(all)",
+        "legend": "A number in a filled circle equals the expected number.",
+        "legendAsText": "A number marked \"(all)\" equals the expected number."
+      }
     }
   },
   "operated": {
@@ -122,7 +127,12 @@
       "fail": "Expected to fail",
       "missed": "Missed",
       "falseAlarms": "False alarms",
-      "found": "{{found}} / {{all}}"
+      "found": "{{found}} / {{all}}",
+      "full": {
+        "mark": "(all)",
+        "legend": "Filled circles mark where every page expected to fail was reported or flagged.",
+        "legendAsText": "\"(all)\" marks where every page expected to fail was reported or flagged."
+      }
     },
     "issues": {
       "heading": "Missed pages and false alarms",

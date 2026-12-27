@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { useLocale, usePaths, useTextOnly } from "../App";
 import { Band } from "../components/Band";
 import { DataTable } from "../components/DataTable";
+import { FullScore, FullScoreLegend } from "../components/FullScore";
 import { Heading } from "../components/Heading";
 import { Fold } from "../components/Fold";
 import actRules from "../data/act-rules.json";
@@ -234,6 +235,7 @@ function ActSection() {
       <div className="folds">
         <Fold title={t("act.byRule.title")}>
           <p>{t("act.byRule.body")}</p>
+          <FullScoreLegend sample={`${actRules[0]!.expected}`} mark={t("act.byRule.full.mark")} text={t("act.byRule.full.legend")} asText={t("act.byRule.full.legendAsText")} />
           <DataTable
             caption={t("act.byRule.title")}
             captionHidden
@@ -241,10 +243,10 @@ function ActSection() {
             rows={actRules.map((rule) => ({
               key: rule.id,
               head: <span lang="en">{rule.name}</span>,
-              cells: [rule.criteria.join(", "), rule.expected, ...RULE_COLUMNS.map((key) => rule.found[key])],
+              cells: [rule.criteria.join(", "), rule.expected, ...RULE_COLUMNS.map((key) => <FullScore found={rule.found[key]} all={rule.expected} mark={t("act.byRule.full.mark")} />)],
             }))}
             stack="wide"
-            className="table--numbers"
+            className="table--numbers table--line-3"
           />
         </Fold>
       </div>
@@ -300,6 +302,7 @@ function OperatedSection() {
 
       <h3>{t("operated.byCriterion.heading")}</h3>
       <p>{t("operated.byCriterion.lead")}</p>
+      <FullScoreLegend sample={t("operated.byCriterion.found", { found: 3, all: 3 })} mark={t("operated.byCriterion.full.mark")} text={t("operated.byCriterion.full.legend")} asText={t("operated.byCriterion.full.legendAsText")} />
       <DataTable
         caption={t("operated.byCriterion.caption")}
         captionHidden
@@ -320,14 +323,21 @@ function OperatedSection() {
             cells: [
               criterion.level,
               criterion.fail,
-              ...TOOLS.map((tool) => t("operated.byCriterion.found", { found: criterion.columns[tool].reported + criterion.columns[tool].flagged, all: criterion.fail })),
+              ...TOOLS.map((tool) => {
+                const found = criterion.columns[tool].reported + criterion.columns[tool].flagged;
+                return (
+                  <FullScore found={found} all={criterion.fail} mark={t("operated.byCriterion.full.mark")}>
+                    {t("operated.byCriterion.found", { found, all: criterion.fail })}
+                  </FullScore>
+                );
+              }),
               strongIfAny(missed),
               strongIfAny(falseAlarms),
             ],
           };
         })}
         stack="wide"
-        className="table--numbers"
+        className="table--numbers table--line-3"
       />
 
       <h3>{t("operated.issues.heading")}</h3>
