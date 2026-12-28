@@ -9,6 +9,7 @@ import { Heading } from "../components/Heading";
 import { Rings } from "../components/Rings";
 import guidelines from "../data/act-guidelines.json";
 import act from "../data/act.json";
+import models from "../data/models.json";
 import operated from "../data/operated.json";
 import sites from "../data/sites.json";
 import tokens from "../data/tokens.json";
@@ -70,6 +71,26 @@ export default function Results() {
           ))}
         </ul>
         <p className="small">{t("live.note", { pages: totals.pages })}</p>
+      </Band>
+      <Band tone="bark" labelledBy="models">
+        <Heading id="models" text={t("models.heading")} />
+        <p>{t("models.lead", { cases: models.cases })}</p>
+        <DataTable
+          caption={t("models.caption")}
+          captionHidden
+          stack="never"
+          className="table--numbers table--compact"
+          columns={[t("models.columns.model"), ...(["agree", "missed", "falseAlarms", "cost"] as const).map((key) => breakAtBars(t(`models.columns.${key}`, { cases: models.cases })))]}
+          rows={models.models.map((each) => ({
+            key: each.id,
+            head: <span lang="en">{each.name}</span>,
+            cells: [`${((each.agree / models.cases) * 100).toFixed(1)}%`, each.missed, each.falseAlarms, `$${each.costUsd.toFixed(2)}`],
+          }))}
+        />
+        <p className="small">{t("models.note", { kikori: models.kikori, date: models.generated })}</p>
+        <p>
+          <a href={`${paths.to("details")}#models-title`}>{t("models.more")}</a>
+        </p>
       </Band>
       <Band tone="sun">
         <p className="strong">{t("common:limit")}</p>

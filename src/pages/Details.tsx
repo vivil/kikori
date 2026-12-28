@@ -8,10 +8,12 @@ import { Heading } from "../components/Heading";
 import { Fold } from "../components/Fold";
 import actRules from "../data/act-rules.json";
 import act from "../data/act.json";
+import models from "../data/models.json";
 import operatedCases from "../data/operated-cases.json";
 import operated from "../data/operated.json";
 import sites from "../data/sites.json";
 import tokens from "../data/tokens.json";
+import { breakAtBars } from "../i18n";
 import type details from "../locales/en/details.json";
 import { Layout } from "../Layout";
 import { LINKS } from "../links";
@@ -262,6 +264,40 @@ function ActSection() {
         {useLocale() === "ja" ? null : " "}
         {t("act.alarms.confirm")}
       </p>
+    </Band>
+  );
+}
+
+/** The same judgments made by three models: accuracy against the expected outcomes, and cost. */
+function ModelsSection() {
+  const { t } = useTranslation("details");
+  const { cases, expectedFailures: fail } = models;
+  const unknown = Object.fromEntries(models.models.map((each) => [each.id.split("-")[1], each.unknownEvidence]));
+  return (
+    <Band tone="sun" labelledBy="models-title">
+      <Heading id="models-title" text={t("models.heading")} />
+      <p>{t("models.lead", { cases, fail, pass: cases - fail })}</p>
+      <DataTable
+        caption={t("models.caption", { cases })}
+        columns={(t("models.columns", { returnObjects: true }) as string[]).map(breakAtBars)}
+        rows={models.models.map((each) => ({
+          key: each.id,
+          head: <span lang="en" className="nowrap">{each.name}</span>,
+          cells: [
+            <span className="nowrap">{t("models.count", { found: each.agree, share: share(each.agree, cases) })}</span>,
+            each.reported,
+            each.flagged,
+            each.missed,
+            each.falseAlarms,
+            each.flaggedOk,
+            `$${each.costUsd.toFixed(2)}`,
+          ],
+        }))}
+        stack="wide"
+        className="table--numbers"
+      />
+      <Notes items={t("models.notes", { returnObjects: true, cases, ...unknown, effort: models.effort, kikori: models.kikori }) as string[]} />
+      <p className="small">{t("models.measured", { kikori: models.kikori, claudeCode: models.claudeCode, date: models.generated })}</p>
     </Band>
   );
 }
@@ -546,7 +582,7 @@ export default function Details() {
             {t("contents")}
           </h2>
           <ul className="contents">
-            {(["act", "operated", "live", "tokens", "limits"] as const).map((key) => (
+            {(["act", "models", "operated", "live", "tokens", "limits"] as const).map((key) => (
               <li key={key}>
                 <a href={`#${key}-title`}>{t(`${key}.heading`)}</a>
               </li>
@@ -558,6 +594,7 @@ export default function Details() {
         </nav>
       </Band>
       <ActSection />
+      <ModelsSection />
       <OperatedSection />
       <LiveSection />
       <TokensSection />

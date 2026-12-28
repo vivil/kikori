@@ -27,8 +27,8 @@ export const PAGES = /** @type {const} */ ([
   { key: "home", text: ["home", "demo", "rings", "pile"], sources: ["src/pages/Home.tsx", "src/components/Demo.tsx", "src/components/Install.tsx", "src/components/Rings.tsx", "src/components/Woodpile.tsx", "src/links.ts", "src/data/act.json", "src/data/statuses.json"] },
   { key: "tools", text: ["tools"], sources: ["src/pages/Tools.tsx"] },
   { key: "example", text: ["example", "pile"], sources: ["src/pages/Example.tsx", "src/components/Woodpile.tsx", "src/data/example.json", "src/data/statuses.json"] },
-  { key: "results", text: ["results", "rings"], sources: ["src/pages/Results.tsx", "src/components/FullScore.tsx", "src/components/Bars.tsx", "src/components/Rings.tsx", "src/data/act.json", "src/data/act-guidelines.json", "src/data/operated.json", "src/data/sites.json", "src/data/tokens.json"] },
-  { key: "details", text: ["details"], sources: ["src/pages/Details.tsx", "src/components/FullScore.tsx", "src/data/act.json", "src/data/act-rules.json", "src/data/operated.json", "src/data/operated-cases.json", "src/data/sites.json", "src/data/tokens.json"] },
+  { key: "results", text: ["results", "rings"], sources: ["src/pages/Results.tsx", "src/components/FullScore.tsx", "src/components/Bars.tsx", "src/components/Rings.tsx", "src/data/act.json", "src/data/act-guidelines.json", "src/data/models.json", "src/data/operated.json", "src/data/sites.json", "src/data/tokens.json"] },
+  { key: "details", text: ["details"], sources: ["src/pages/Details.tsx", "src/components/FullScore.tsx", "src/data/act.json", "src/data/act-rules.json", "src/data/models.json", "src/data/operated.json", "src/data/operated-cases.json", "src/data/sites.json", "src/data/tokens.json"] },
   { key: "start", text: ["start"], sources: ["src/pages/Start.tsx", "src/components/Install.tsx", "src/links.ts"] },
 ]);
 

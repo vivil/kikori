@@ -20,6 +20,20 @@
     "seconds": "{{value}} s",
     "pages": "{{value}}"
   },
+  "models": {
+    "heading": "Accuracy and cost |by model",
+    "lead": "Three models each judged the {{cases}} W3C test cases that need a model's judgment, once, from the same material.",
+    "caption": "Accuracy and cost by model",
+    "columns": {
+      "model": "Model",
+      "agree": "Matches expected",
+      "missed": "Missed",
+      "falseAlarms": "False alarms",
+      "cost": "Cost of all {{cases}}"
+    },
+    "note": "Measured on {{date}} with the material of kikori {{kikori}}. An answer that asks for review does not count as a match. The cost is at API list price. This is one measurement, so a difference of a few test cases does not show which model is better.",
+    "more": "The full results by model, and how they were measured"
+  },
   "method": {
     "title": "How it was measured",
     "body": "kikori {{kikori}} and axe-core {{axeCore}}. Accuracy on {{actDate}}, live pages on {{date}}. We wrote the test pages ourselves, and fixed the expected outcomes before running kikori."
