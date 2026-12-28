@@ -2240,13 +2240,14 @@ export async function resolveJudgments(urls: string[], judgments: Judgment[] | u
     }
   }
   return judgments.map(({ evidence: given, unknownEvidenceIds: _unknown, legacyEvidence: _legacy, ...judgment }, index) => {
-    const { ids, mixed, found, changed } = asked[index]!;
+    const { criterion, ids, mixed, found, changed } = asked[index]!;
     if (ids.length === 0) {
       // 以前は、根拠を文字列の evidence で受け取っていた。その形で渡されたものは使わず、渡されたことだけを覚えておいて、結果で伝える。
       const legacy = typeof (given as unknown) === "string" && (given as unknown as string).trim() !== "";
       return legacy ? { ...judgment, legacyEvidence: true } : judgment;
     }
-    for (const id of changed) if (mixed.has(id)) found.delete(id);
+    // 材料の全体を指す ID は、材料を覚えていなくても (mixed に入らなくても)、確かめられないページが先にあれば、後ろのページの材料で通さない。
+    for (const id of changed) if (mixed.has(id) || id === wholeEvidenceId(criterion)) found.delete(id);
     const unknown = ids.filter((id) => !found.has(id));
     return { ...judgment, evidenceIds: ids, evidence: ids.flatMap((id) => found.get(id) ?? []), ...(unknown.length > 0 ? { unknownEvidenceIds: unknown } : {}) };
   });

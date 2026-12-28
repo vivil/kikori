@@ -18,6 +18,7 @@ const redirects = new Map<string, string>();
 const requests: string[] = [];
 const server = createServer((request, response) => {
   requests.push(request.url!);
+  if (request.url === "/reset") return void request.socket.destroy();
   const target = redirects.get(request.url!);
   if (target) return void response.writeHead(302, { location: target }).end();
   if (request.url?.startsWith("/video.webm")) return void response.writeHead(200, { "content-type": "video/webm" }).end(request.url.endsWith("?sound") ? sound : video);
@@ -181,6 +182,46 @@ test("古い判断: 直接集めた材料は、ほかの URL からの転送で�
   pages.set("/login", page("<p>Sign in.</p>", "Untitled 2"));
   await collect(account);
   assert.deepEqual(await unknown([login], [judgment]), [undefined]);
+});
+
+test("古い判断: 材料を覚えていないとき、全体を指す ID は、開けないページを飛ばして後ろのページで通さない", async () => {
+  const [gone, good] = [`${origin}/reset`, `${origin}/good`];
+  pages.set("/good", page("<p>Lamps for desks.</p>"));
+  const judgment = fail("2.4.2", "2.4.2:all");
+  assert.deepEqual(await unknown([gone, good], [judgment]), [["2.4.2:all"]]);
+  // どちらも開ければ、ID があることだけを確かめて通す。最初のページで見つかれば、後ろのページは開かない。
+  forgetEvidence();
+  pages.set("/first", page("<p>Chairs for desks.</p>"));
+  requests.length = 0;
+  assert.deepEqual(await unknown([`${origin}/first`, good], [judgment]), [undefined]);
+  assert.equal(requests.includes("/good"), false);
+});
+
+test("古い判断: 転送元を並べて監査しても、着いた先の材料が変わっていれば使わない", async () => {
+  redirects.set("/from1", "/to1").set("/from2", "/to2");
+  for (const path of ["/to1", "/to2"]) {
+    pages.set(path, page(`<p>${path}</p>`, "Untitled"));
+    await collectEvidence({ url: `${origin}${path}`, criteria: ["2.4.2"], screenshot: false });
+  }
+  pages.set("/to2", page("<p>/to2</p>"));
+  assert.deepEqual(await unknown([`${origin}/from2`, `${origin}/from1`], [fail("2.4.2", "2.4.2:all")]), [["2.4.2:all"]]);
+});
+
+test("古い判断: 着いた先で別の達成基準だけを直接集めても、転送で集めた材料を忘れない。スクリプトで画面が変わる SPA でも同じ", async () => {
+  redirects.set("/account", "/login");
+  for (const [from, to] of [["/account", "/login"], ["/spa", "/spa#/login"]] as const) {
+    forgetEvidence();
+    const file = to.split("#")[0]!;
+    const app = (title: string) => page('<p>Sign in.</p><script>if (location.pathname === "/spa" && !location.hash) location.replace("/spa#/login");</script>', title);
+    pages.set(file, app("Untitled"));
+    await collectEvidence({ url: origin + from, criteria: ["2.4.2"], screenshot: false });
+    pages.set(file, app("Sign in - Green Shop"));
+    await collectEvidence({ url: origin + to, criteria: ["1.1.1"], screenshot: false });
+    assert.deepEqual(await unknown([origin + to], [fail("2.4.2", "2.4.2:all")]), [["2.4.2:all"]], to);
+    // 着いた先で直接集めても、転送元の URL の材料は直す前のまま覚えている。
+    await collectEvidence({ url: origin + to, criteria: ["2.4.2"], screenshot: false });
+    for (const urls of [[origin + from], [origin + from, origin + to], [origin + to, origin + from]]) assert.deepEqual(await unknown(urls, [fail("2.4.2", "2.4.2:all")]), [["2.4.2:all"]], String(urls));
+  }
 });
 
 test("古い判断: 不適合でない判断では、材料を覚えていればページを開かない", async () => {
