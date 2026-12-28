@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { documentUrl, sameDocument, screenUrl, urlKey } from "../packages/core/src/web/pageUrls.js";
-import { forgetEvidence, lookUpEvidence, rememberEvidence } from "../packages/core/src/web/evidenceIds.js";
+import { forgetEvidence, recallEvidence, rememberEvidence } from "../packages/core/src/web/evidenceIds.js";
 
 const A = "https://example.com/app";
 
@@ -30,13 +30,13 @@ test("URL として読めない文字列は、# の手前までを比べる", ()
 
 test("SPA の画面ごとに、判断材料を分けて覚える。ページ内の位置だけの違いでは分けない", () => {
   forgetEvidence();
-  const ref = (evidenceId: string) => ({ evidenceId, criterion: "1.1.1", list: "images" });
+  const ref = (evidenceId: string) => ({ ref: { evidenceId, criterion: "1.1.1", list: "images" }, digest: evidenceId });
   rememberEvidence(`${A}#/a`, "1.1.1", [ref("1.1.1:aaaa")]);
   rememberEvidence(`${A}#/b`, "1.1.1", [ref("1.1.1:bbbb")]);
-  assert.equal(lookUpEvidence(`${A}#/a`, "1.1.1", "1.1.1:aaaa")?.evidenceId, "1.1.1:aaaa");
-  assert.equal(lookUpEvidence(`${A}#/a`, "1.1.1", "1.1.1:bbbb"), null);
-  assert.equal(lookUpEvidence(A, "1.1.1", "1.1.1:aaaa"), undefined);
+  assert.equal(recallEvidence(`${A}#/a`, "1.1.1")?.has("1.1.1:aaaa"), true);
+  assert.equal(recallEvidence(`${A}#/a`, "1.1.1")?.has("1.1.1:bbbb"), false);
+  assert.equal(recallEvidence(A, "1.1.1"), undefined);
   rememberEvidence(`${A}#top`, "1.1.1", [ref("1.1.1:cccc")]);
-  assert.equal(lookUpEvidence(A, "1.1.1", "1.1.1:cccc")?.evidenceId, "1.1.1:cccc");
+  assert.equal(recallEvidence(A, "1.1.1")?.has("1.1.1:cccc"), true);
   forgetEvidence();
 });

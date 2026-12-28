@@ -27,7 +27,7 @@ export interface Judgment {
   evidenceIds?: string[];
   /** evidenceIds が指す箇所。判断を受け取った側が、いまの材料と照らし合わせて入れる。呼び出し側が渡しても使わない。 */
   evidence?: EvidenceRef[];
-  /** evidenceIds のうち、いまの材料に見つからなかったもの。 */
+  /** evidenceIds のうち、いまの材料に見つからなかったものと、集めたときから中身が変わっていたもの。 */
   unknownEvidenceIds?: string[];
   /**
    * 根拠を、廃止された形 (文字列の evidence) で渡してきたか。判断を受け取った側が入れる。
@@ -166,8 +166,8 @@ export function summarizeCriteria(results: CheckResult[], level: Level, judgment
         if (fail === 0) status = "review";
         const unknown = judgment.unknownEvidenceIds!.join(tr("、", ", "));
         note = tr(
-          `不適合という判断が根拠にした材料 (${unknown}) が、いまのページの判断材料に見つかりません。材料を集めたあとでページが変わったか、ID が違います。collect_evidence で材料を集め直してください。`,
-          `The evidence the failing judgment relies on (${unknown}) is not in the material of the page as it is now. The page changed after the material was collected, or the ID is wrong. Collect the material again with collect_evidence.`,
+          `不適合という判断が根拠にした材料 (${unknown}) が、いまのページの判断材料に同じ中身で見つかりません。材料を集めたあとでページが変わったか、ID が違うか、材料を集め直せませんでした。collect_evidence で材料を集め直してください。`,
+          `The evidence the failing judgment relies on (${unknown}) is not in the material of the page as it is now with the same content. The page changed after the material was collected, the ID is wrong, or the material could not be collected again. Collect the material again with collect_evidence.`,
         ) + asReview;
       } else if (judgment.verdict === "fail" && (judgment.evidence?.length ?? 0) === 0) {
         if (fail === 0) status = "review";

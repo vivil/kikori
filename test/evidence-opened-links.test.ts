@@ -73,7 +73,7 @@ test("M16: ログアウトや購読の解除になりかねないリンクは、
   assert.match(String(evidence.destinationsNotOpenedNote), /開いていない URL/);
 });
 
-test("M17: 覚えている材料にない ID は、ほかのページの材料にあれば、集め直さずに見つける", async () => {
+test("M17: ほかのページの材料にある ID は、そのページだけを開き直して確かめる", async () => {
   forgetEvidence();
   const a = `${origin}/au-ev-page-a.html`;
   const b = `${origin}/au-ev-page-b.html`;
@@ -84,8 +84,9 @@ test("M17: 覚えている材料にない ID は、ほかのページの材料�
   const resolved = await resolveJudgments([a, b], [{ id: "1.1.1", verdict: "pass", reason: "The image has a fitting text alternative.", evidenceIds: [id] }]);
   assert.deepEqual(resolved?.[0]?.unknownEvidenceIds, undefined);
   assert.equal(resolved?.[0]?.evidence?.[0]?.evidenceId, id);
-  // どちらのページも開き直さない。
-  assert.deepEqual([...requests], []);
+  // ID のもとになったページは、直されているかもしれないので開き直す。ID のないページは開かない。
+  assert.equal(requests.filter((path) => path === "/au-ev-page-b.html").length, 1);
+  assert.equal(requests.includes("/au-ev-page-a.html"), false);
   // 覚えていない URL の材料は、これまでどおり集め直す。
   forgetEvidence();
   const again = await resolveJudgments([b], [{ id: "1.1.1", verdict: "pass", reason: "The image has a fitting text alternative.", evidenceIds: [id] }]);
