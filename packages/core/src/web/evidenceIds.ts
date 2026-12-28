@@ -24,12 +24,12 @@ const short = (value: unknown): string | undefined => (typeof value === "string"
 
 /** 動画のコマの記録。集め直すときはコマを撮らないので、材料の全体の digest には入れない。 */
 const FRAME_KEYS = ["frames", "framesNote"];
-/** 画像の一覧。size は表示した大きさで、動いている画像では集めるたびに変わるので、digest には入れない。 */
-const IMAGE_LISTS = ["images", "backgroundImages"];
+/** 画像と動画の一覧。size は表示した大きさで、動いている画像や、読み込みの途中の動画では集めるたびに変わるので、digest には入れない。 */
+const SIZED_LISTS = ["images", "backgroundImages", "media", "autoplayingMedia"];
 
 const digestOf = (value: unknown): string => createHash("sha256").update(JSON.stringify(value) ?? "").digest("hex");
 const settledEntry = (list: string, entry: unknown): unknown => {
-  if (!IMAGE_LISTS.includes(list) || !isRecord(entry)) return entry;
+  if (!SIZED_LISTS.includes(list) || !isRecord(entry)) return entry;
   const { size: _size, ...rest } = entry;
   return rest;
 };
