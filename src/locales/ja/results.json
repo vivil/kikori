@@ -41,9 +41,9 @@
       "guideline": "WCAG の分野",
       "expected": "期待値",
       "axe": "axe-core",
-      "kikori": "自動検査",
+      "kikori": "自動|検査",
       "withJudgment": "判断を足す",
-      "experimentalWithJudgment": "実験的検査も足す"
+      "experimentalWithJudgment": "実験的|検査も|足す"
     },
     "names": {
       "1-1": "代替テキスト",
@@ -58,6 +58,11 @@
       "3-3": "入力の支援",
       "4-1": "互換性"
     },
-    "total": "合計"
+    "total": "合計",
+    "full": {
+      "mark": "(すべて)",
+      "legend": "丸の付いた数字は、期待値と同じ件数です。",
+      "legendAsText": "「(すべて)」の付いた数字は、期待値と同じ件数です。"
+    }
   }
 }

@@ -9,6 +9,7 @@ export type Text = Record<string, object>;
 
 const NO_BREAK_SPACE = "\u00a0";
 const WORD_JOINER = "\u2060";
+const ZERO_WIDTH_SPACE = "\u200b";
 
 /**
  * Keeps together what a Japanese line must not be broken inside, beyond what the browser knows: a particle and the
@@ -29,6 +30,13 @@ function keepTogether<T>(value: T): T {
   if (value && typeof value === "object") return Object.fromEntries(Object.entries(value).map(([key, each]) => [key, keepTogether(each)])) as T;
   return value;
 }
+
+/**
+ * For a narrow place such as a table heading: "|" in the text marks where a line may break, as in a heading, and the
+ * line breaks nowhere else. The browser takes 自動検査 for 自動検 and 査. Text without "|" is left to the browser.
+ */
+export const breakAtBars = (text: string) =>
+  text.includes("|") ? text.split("|").map((phrase) => [...phrase].join(WORD_JOINER)).join(ZERO_WIDTH_SPACE) : text;
 
 const keepDates = (value: unknown) => String(value).replace(/^(\d{4})-(\d\d)-(\d\d)$/, `$1-${WORD_JOINER}$2-${WORD_JOINER}$3`);
 

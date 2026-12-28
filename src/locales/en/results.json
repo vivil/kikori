@@ -58,6 +58,11 @@
       "3-3": "Input assistance",
       "4-1": "Compatible"
     },
-    "total": "Total"
+    "total": "Total",
+    "full": {
+      "mark": "(all)",
+      "legend": "A number in a filled circle equals the expected number.",
+      "legendAsText": "A number marked \"(all)\" equals the expected number."
+    }
   }
 }

@@ -70,7 +70,7 @@ function writeMarkdown({ locale, key, file, address, markdown }, text) {
   if (!main) throw new Error(`${file} has no <main>`);
   turndown.options.base = address;
   // The characters that only steer line breaks (src/i18n.ts) have no use in Markdown.
-  const body = turndown.turndown(main).replace(/\u00a0/g, " ").replace(/\u2060/g, "").replace(/\n{3,}/g, "\n\n").trim();
+  const body = turndown.turndown(main).replace(/\u00a0/g, " ").replace(/[\u2060\u200b]/g, "").replace(/\n{3,}/g, "\n\n").trim();
   writeFileSync(new URL(file.replace(/index\.html$/, "index.md"), dist), `<!-- ${address} -->\n\n${body}\n`);
   return { locale, title: pageName(locale, key), description: metaOf(locale, key).description, markdown };
 }

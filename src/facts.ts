@@ -3,11 +3,11 @@ import statuses from "./data/statuses.json";
 
 // Set these three by hand when the model judges the ACT rules again. kikori's result file holds none of them.
 /** The day the model made its judgments. `act.generated` is the day the automatic checks were run. */
-const JUDGED = "2026-12-24";
+const JUDGED = "2026-12-27";
 /** How many of the ACT rules need the model's judgment. */
 const JUDGED_RULES = 20;
 /** The kikori version whose material the model judged, so that a new release does not claim material it was not judged from. */
-const MATERIAL_CHECKED = "0.14.0";
+const MATERIAL_CHECKED = "0.15.0";
 
 /**
  * Numbers that any text in src/locales/ can name, as in {{expected}}, without the component passing them.
