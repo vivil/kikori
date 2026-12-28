@@ -617,7 +617,7 @@ function skippedCriteria(requested: readonly string[], available: readonly strin
 export async function collectEvidence(options: EvidenceOptions): Promise<EvidenceResult> {
   const { result, known, landed } = await gatherEvidence(options);
   // 転送されたときは、着いた先の URL でも覚える。audit_site は、着いた先の URL で判断を確かめる。
-  for (const url of new Set([options.url, landed])) for (const [criterion, each] of known) rememberEvidence(url, criterion, each);
+  for (const [criterion, each] of known) rememberEvidence(options.url, criterion, each, landed);
   return result;
 }
 
@@ -2185,6 +2185,7 @@ function collectRaw(language: "ja" | "en") {
  *
  * urls には、判断が当てはまるページを渡す。サイト全体への判断では、検査したページのどれかの材料にあればよい。
  * 同じ ID の材料を複数のページで渡していて、その中身がページごとに違うときは、どのページへの判断かを決められない。1 ページでも変わっていれば、その ID は使わない。
+ * 材料の全体を指す ID は、中身が同じでも同じに扱う。同じタイトルのページが 2 つあるという判断のように、ページどうしを比べた判断は、片方を直せば当てはまらなくなる。
  * 材料と違うと分かっても状態が変わるのは fail だけなので、ほかの判断は、材料を覚えていればそれで照らし合わせ、ページを開かない。
  * ID のもとになったページを覚えていれば、そのページだけを開く。覚えていなければ、材料を覚えていないページを順に開いて探す。
  */
@@ -2206,7 +2207,7 @@ export async function resolveJudgments(urls: string[], judgments: Judgment[] | u
       const [first] = shown;
       if (!first) continue;
       if (judgment.verdict !== "fail") found.set(id, onPage(first[1].ref, first[0]));
-      else if (new Set([...shown.values()].map(({ digest }) => digest)).size > 1) mixed.add(id);
+      else if (id === wholeEvidenceId(judgment.id) || new Set([...shown.values()].map(({ digest }) => digest)).size > 1) mixed.add(id);
     }
     return { criterion: judgment.id, ids, shownOn, mixed, found, changed: new Set<string>() };
   });

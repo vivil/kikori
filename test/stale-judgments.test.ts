@@ -13,13 +13,14 @@ import type { Judgment } from "../packages/core/src/summary.js";
 
 const pages = new Map<string, string>();
 const video = readFileSync(new URL("../../test/fixtures/media/video-only.webm", import.meta.url));
+const sound = readFileSync(new URL("../../test/fixtures/media/av.webm", import.meta.url));
 const redirects = new Map<string, string>();
 const requests: string[] = [];
 const server = createServer((request, response) => {
   requests.push(request.url!);
   const target = redirects.get(request.url!);
   if (target) return void response.writeHead(302, { location: target }).end();
-  if (request.url === "/video.webm") return void response.writeHead(200, { "content-type": "video/webm" }).end(video);
+  if (request.url?.startsWith("/video.webm")) return void response.writeHead(200, { "content-type": "video/webm" }).end(request.url.endsWith("?sound") ? sound : video);
   const body = pages.get(request.url!);
   response.writeHead(body === undefined ? 404 : 200, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" });
   response.end(body ?? "");
@@ -118,8 +119,8 @@ test("古い判断: サイト全体への判断は、同じ箇所が残るペー
   const [item, whole] = (await resolveJudgments([a, b], [fail("2.4.4", id), fail("2.4.4", "2.4.4:all")]))!;
   assert.equal(item!.unknownEvidenceIds, undefined);
   assert.equal(item!.evidence?.[0]?.url, b);
-  // 材料の全体も 2 ページで同じだったので、直していないページにそのまま当てはまる。
-  assert.equal(whole!.evidence?.[0]?.url, b);
+  // 材料の全体への判断は、2 ページを比べたものかもしれないので、片方が変わったら使わない。
+  assert.deepEqual(whole!.unknownEvidenceIds, ["2.4.4:all"]);
   // どちらのページも直したら、残らない。
   pages.set("/b", link("Desk lamp specifications"));
   assert.deepEqual(await unknown([a, b], [fail("2.4.4", id), fail("2.4.4", "2.4.4:all")]), [[id], ["2.4.4:all"]]);
@@ -148,10 +149,38 @@ test("古い判断: 転送される URL で集めた材料は、着いた先の 
     await collectEvidence({ url: collected, criteria: ["2.4.2"], screenshot: false });
     // 先に監査すると、そのときの材料が覚えられて、転送を扱えなくても気づけない。直したあとの監査を先に試す。
     pages.set("/to", page("<p>Lamps for desks.</p>"));
-    assert.deepEqual(await unknown([audited], [judgment]), [["2.4.2:all"]], `${collected} ${audited}`);
+    // 同じ古い判断をもう一度渡しても通らない。
+    for (let n = 0; n < 2; n++) assert.deepEqual(await unknown([audited], [judgment]), [["2.4.2:all"]], `${collected} ${audited} ${n}`);
     await collectEvidence({ url: collected, criteria: ["2.4.2"], screenshot: false });
     assert.deepEqual(await unknown([audited], [judgment]), [undefined], `${collected} ${audited}`);
   }
+});
+
+test("古い判断: タイトルの重なる 2 ページの片方を直したら、重なっているという判断は使わない。直していなければ残す", async () => {
+  const urls = [`${origin}/a`, `${origin}/b`];
+  for (const path of ["/a", "/b"]) pages.set(path, page("<p>Lamps for desks.</p>", "Green Shop"));
+  for (const url of urls) await collectEvidence({ url, criteria: ["2.4.2"], screenshot: false });
+  assert.deepEqual(await unknown(urls, [fail("2.4.2", "2.4.2:all")]), [undefined]);
+  pages.set("/a", page("<p>Lamps for desks.</p>", "Contact - Green Shop"));
+  assert.deepEqual(await unknown(urls, [fail("2.4.2", "2.4.2:all")]), [["2.4.2:all"]]);
+});
+
+test("古い判断: 直接集めた材料は、ほかの URL からの転送で着いたときの材料で上書きしない", async () => {
+  const [login, account] = [`${origin}/login`, `${origin}/account`];
+  redirects.set("/account", "/login");
+  const collect = (url: string) => collectEvidence({ url, criteria: ["2.4.2"], screenshot: false });
+  const judgment = fail("2.4.2", "2.4.2:all");
+  pages.set("/login", page("<p>Sign in.</p>", "Untitled"));
+  await collect(login);
+  pages.set("/login", page("<p>Sign in.</p>", "Sign in - Green Shop"));
+  await collect(account);
+  assert.deepEqual(await unknown([login], [judgment]), [["2.4.2:all"]]);
+  // 転送元だけで集め直したときは、最後に集めた材料への判断として通す。
+  forgetEvidence();
+  await collect(account);
+  pages.set("/login", page("<p>Sign in.</p>", "Untitled 2"));
+  await collect(account);
+  assert.deepEqual(await unknown([login], [judgment]), [undefined]);
 });
 
 test("古い判断: 不適合でない判断では、材料を覚えていればページを開かない", async () => {
@@ -165,6 +194,17 @@ test("古い判断: 不適合でない判断では、材料を覚えていれば
   // 不適合の判断なら、いまのページを開いて確かめる。
   assert.deepEqual(await unknown([url], [fail("2.4.4", id)]), [undefined]);
   assert.ok(requests.includes("/pass"));
+  // 同じ達成基準の合格と不適合を、複数のページの監査に一緒に渡しても、それぞれで決める。
+  const other = `${origin}/other`;
+  pages.set("/other", page("<p>Lamps for desks.</p>"));
+  await collectEvidence({ url: other, criteria: ["2.4.4"], screenshot: false });
+  pages.set("/pass", link("Lamp specifications"));
+  requests.length = 0;
+  const [good, bad] = (await resolveJudgments([other, url], [{ ...fail("2.4.4", id), verdict: "pass" }, fail("2.4.4", id)]))!;
+  assert.equal(good!.evidence?.[0]?.url, url);
+  assert.equal(good!.unknownEvidenceIds, undefined);
+  assert.deepEqual(bad!.unknownEvidenceIds, [id]);
+  assert.equal(requests.includes("/other"), false);
 });
 
 test("古い判断: 表示の大きさだけが変わる画像と動画では、もとの判断を残す。ほかの値が変わったら使わない", async () => {
@@ -174,6 +214,7 @@ test("古い判断: 表示の大きさだけが変わる画像と動画では、
   const rows: [string, string, (width: number) => string, string][] = [
     ["1.1.1", "images", (width) => `<img id="lamp" src="${gif}" alt="lamp.png" width="${width}" height="50">`, `<img id="lamp" src="${gif}" alt="lamp.png" role="presentation" width="50" height="50">`],
     ["1.2.1", "media", (width) => `<video id="lamp" width="${width}" height="50" controls></video>`, '<video id="lamp" width="50" height="50" controls loop></video>'],
+    ["1.4.2", "autoplayingMedia", (width) => `<video id="lamp" src="/video.webm?sound" width="${width}" height="50" autoplay controls></video>`, '<video id="lamp" src="/video.webm?sound" width="50" height="50" autoplay controls loop></video>'],
   ];
   try {
     for (const [criterion, list, html, other] of rows) {
