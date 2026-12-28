@@ -38,7 +38,7 @@ export interface KikoriCauses {
    * 同じ値を書き直しただけの記録は、何も変えていないので、どの検査にも渡さない。
    */
   watchChanges(root: Node & ParentNode, options: MutationObserverInit, onRecords?: (records: MutationRecord[], from: Cause | null) => void, onRoot?: (root: Node & ParentNode) => void): ChangeLog;
-  /** 子を入れ替えても、文字は同じままか。要素ごと作り直した書き換えも含む。要素は別のものになるので、文字の変化だけを見る検査が使う。 */
+  /** 子を入れ替えても、文字と画像は同じままか。要素ごと作り直した書き換えも含む。要素は別のものになるので、文字の変化だけを見る検査が使う。 */
   sameWords(record: MutationRecord): boolean;
 }
 
@@ -48,6 +48,8 @@ export interface ChangeLog {
   caused: Set<Node>;
   /** 原因の分からない変化が起きた回数 */
   uncaused: Map<Node, number>;
+  /** イベントの処理が、同じ値を書き直したもの。何も変わっていないので、caused と uncaused には入れない。前からあった内容を、出し直したかを知りたい検査が使う。 */
+  rewritten: Set<Node>;
   /** 見ている木のうち、いまページにあるもの。始めに渡した root が先頭で、そのあとに開いた shadow root が続く */
   roots: Set<Node & ParentNode>;
   /** root と、その中の開いた shadow root も見る。すでに見ているものは、重ねて見ない */
@@ -175,7 +177,9 @@ function installCauses(): void {
     return frame.call(window, (time) => run(from, callback as (...a: unknown[]) => unknown, undefined, [time]));
   };
   const sameWords = (record: MutationRecord): boolean => {
-    const words = (nodes: NodeList): string => [...nodes].map((node) => (node instanceof Element ? window.__kikori.wordsOf(node) : node instanceof Text ? node.data : "")).join("");
+    const kikori = window.__kikori;
+    const imagesOf = (el: Element): string => [el, ...kikori.queryAll("*", el)].filter((each) => kikori.isImage(each)).map((each) => `\n${kikori.imageName(each, false)} ${each.getAttribute("src")?.replace(/\?.*/, "") ?? ""}`).join("");
+    const words = (nodes: NodeList): string => [...nodes].map((node) => (node instanceof Element ? kikori.wordsOf(node) + imagesOf(node) : node instanceof Text ? node.data : "")).join("");
     return record.type === "childList" && words(record.addedNodes) === words(record.removedNodes);
   };
   /**
@@ -190,12 +194,14 @@ function installCauses(): void {
   const watchChanges: KikoriCauses["watchChanges"] = (root, options, onRecords, onRoot) => {
     const caused = new Set<Node>();
     const uncaused = new Map<Node, number>();
+    const rewritten = new Set<Node>();
     const roots = new Set<Node & ParentNode>();
     const known = new WeakSet<Node>();
     const observer = new MutationObserver((all) => {
-      const records = all.filter((record) => !rewritesSameValue(record));
-      if (records.length === 0) return;
       const from = current();
+      const records = all.filter((record) => !rewritesSameValue(record));
+      if (from) for (const record of all) if (!records.includes(record)) rewritten.add(record.target);
+      if (records.length === 0) return;
       for (const node of new Set<Node>(records.flatMap((record) => [record.target, ...record.addedNodes]))) {
         if (from) caused.add(node);
         else uncaused.set(node, (uncaused.get(node) ?? 0) + 1);
@@ -211,12 +217,12 @@ function installCauses(): void {
       if (known.has(each)) return;
       known.add(each);
       // 古い値は、見ている種類にだけ求める。求めると、その種類も見始めてしまう。
-      observer.observe(each, { subtree: true, ...options, ...(options.attributes ? { attributeOldValue: true } : {}), ...(options.characterData ? { characterDataOldValue: true } : {}) });
+      observer.observe(each, { subtree: true, ...options, ...(options.attributes || options.attributeFilter ? { attributeOldValue: true } : {}), ...(options.characterData ? { characterDataOldValue: true } : {}) });
       onRoot?.(each);
     };
     const follow = (top: Node & ParentNode): void => [top, ...window.__kikori.openRoots(top)].forEach(watch);
     follow(root);
-    return { caused, uncaused, roots, follow, stop: () => observer.disconnect() };
+    return { caused, uncaused, rewritten, roots, follow, stop: () => observer.disconnect() };
   };
   window.__kikoriCauses = { current, delayedMs, delayedOnFocus, watchChanges, sameWords };
 }

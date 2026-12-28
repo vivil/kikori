@@ -297,6 +297,10 @@ test("the same value written again is not a change", async (t) => {
       const motion = async (name: string, script: string): Promise<string[]> => of(await checkPresentation({ url: serve(`same-${place}-${name}`, `${html}${BESIDE}<script>${script}</script>`) }), "2.2.2").map((each) => each.slice(0, 12));
       assert.deepEqual(await motion("switch", `setInterval(() => { ${part}.innerHTML = "<span>Open today</span>"; }, 700);`), []);
       assert.deepEqual(await motion("switch-real", `const T = ["Open today", "Free parking"]; let n = 0; setInterval(() => { ${part}.innerHTML = "<span>" + T[++n % 2] + "</span>"; }, 700);`), ["2.2.2 review"]);
+      const image = (alt: string, src: string): string => `<b>Offer</b> <img width="40" height="40" alt="${alt}" src="${src}">`;
+      assert.deepEqual(await review("image", `let n = 0; setInterval(() => { ${part}.innerHTML = \`${image("Sale", "/a.png?${++n}")}\`; }, 300);`), []);
+      assert.deepEqual(await review("image-name", `let n = 0; setInterval(() => { ${part}.innerHTML = \`${image("Sale ${++n % 2}", "/a.png")}\`; }, 300);`), [`2.2.2 ""`]);
+      assert.deepEqual(await review("image-file", `let n = 0; setInterval(() => { ${part}.innerHTML = \`${image("", "/${++n % 2}.png")}\`; }, 300);`), [`2.2.2 ""`]);
       assert.deepEqual(await review("words-real", `let n = 0; setInterval(() => { ${part}.innerHTML = "<span>Open " + ++n + "</span>"; }, 300);`), [`2.2.2 ""`]);
     });
   }
@@ -331,10 +335,14 @@ test("the record of changes: only what the caller asked for, without the same va
       const some = watch(document, { childList: true, attributes: true }, (each) => (records += each.length));
       const unasked = await step(() => ((v.firstChild as Text).data = "Closed"));
       some.stop();
-      return { kept, unasked };
+      // 見る属性の名前だけを頼んでも、同じ値の書き直しは除く。イベントのない書き直しは覚えない。
+      const named = watch(document, { attributeFilter: ["class"] }, (each) => (records += each.length));
+      const filtered = [await step(() => v.setAttribute("class", "b")), await step(() => v.setAttribute("class", "c"))];
+      named.stop();
+      return { kept, unasked, filtered, rewritten: named.rewritten.size };
     });
   });
-  assert.deepEqual(seen, { kept: [0, 1, 0, 1, 1, 1], unasked: 0 });
+  assert.deepEqual(seen, { kept: [0, 1, 0, 1, 1, 1], unasked: 0, filtered: [0, 1], rewritten: 0 });
 });
 
 test("3.3.1: errors shown while typing, and texts that say nothing about an error", async (t) => {
@@ -346,6 +354,21 @@ test("3.3.1: errors shown while typing, and texts that say nothing about an erro
   await t.test("shown while typing and left as it is on submit", async () => assert.deepEqual(await messages("form-kept", form("") + script(shows, `if (n.textContent !== TEXT) ${shows}`)), []));
   // 形式の合わない値を入れた試行で、欄に結び付いたエラーの文章として読んだもの。指摘は、空の試行と合わせて 1 件にまとめるので、記録を見る。
   const linked = async (name: string, html: string): Promise<string[]> => (await probeForms({ url: serve(name, html) })).forms[0]!.attempts.find((each) => each.attempt === "invalid")!.fields.map((each) => each.linkedMessage);
+  // 指摘と、そのときの試行。欄に結び付けずに欄の名前で示すエラーと、伝わらないエラー (4.1.3) も見る。
+  const all = async (name: string, html: string): Promise<string[]> => (await checkFormErrors({ url: serve(name, html) })).findings.map((f) => `${f.sc.id} ${(f.details as { attempt: string }).attempt}`);
+  const wrong = (typing: string, sending: string): string => `<script>const e = document.getElementById("e"), n = document.getElementById("n"), TEXT = "Please enter a valid email address", bad = () => e.value !== "" && !e.validity.valid; e.addEventListener("input", () => { ${typing} }); document.getElementById("f").addEventListener("submit", (event) => { event.preventDefault(); if (bad()) { e.setAttribute("aria-invalid", "true"); e.className = "err"; ${sending} } });</script>`;
+  const optional = (note: string, tied = true): string => form(note, tied).replace(" required", "");
+  const alert = (html: string): string => html.replace('<p id="n">', '<p id="n" role="alert">');
+  const typed = `if (bad()) ${shows}`;
+  await t.test("an error tied by its words only, shown while typing and written again on submit", async () => {
+    assert.deepEqual(await all("form-alert", alert(optional("", false)) + wrong(typed, shows)), []);
+    assert.deepEqual(await all("form-colour", alert(optional("", false)) + wrong("", "")), ["3.3.1 invalid"]);
+  });
+  await t.test("an error that is not announced is still reported when it was shown while typing", async () => {
+    assert.deepEqual(await all("form-silent", optional("") + wrong(typed, shows)), ["4.1.3 invalid"]);
+    assert.deepEqual(await all("form-announced", alert(optional("")) + wrong(typed, shows)), []);
+  });
+  await t.test("a note that repeats the value is not an error", async () => assert.deepEqual(await all("form-echo", optional("Send to: (none)") + wrong(`n.textContent = "Send to: " + e.value;`, "")), ["3.3.1 invalid"]));
   await t.test("a count of characters is not an error", async () => {
     const page = (typing: string): string => form("0 / 50") + script(typing, "");
     assert.deepEqual(await linked("form-count", page(`n.textContent = e.value.length + " / 50";`)), [""]);
