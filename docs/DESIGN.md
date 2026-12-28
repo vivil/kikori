@@ -99,7 +99,7 @@ Checks work with real URLs and HTML. Values that may be secret are masked at the
 
 **Where:** `packages/core/src/web/evidence.ts` and `evidenceIds.ts`
 
-`collect_evidence` gives every piece of material an ID made from its content. A judged failure has to name these IDs, and kikori looks them up in the material of the page as it is now. If the page changed, the ID no longer matches and the judgment becomes a review item.
+`collect_evidence` gives every piece of material an ID made from its content. A judged failure has to name these IDs, and the audit collects the material again to look them up in the page as it is now. If the material is gone or its content changed, the judgment becomes a review item.
 
 ## How the mechanisms are kept in place
 
