@@ -58,6 +58,9 @@ const FORBIDDEN_GEOMETRY: [string, RegExp][] = [
 const FORBIDDEN_CAUSES: [string, RegExp][] = [
   // 書き換えと、それを起こしたイベントの記録。causes.ts の watchChanges を使う。
   ["watching changes by hand", /\bnew (?:window\.)?MutationObserver\b/g],
+  // 同じ値の書き直しは、watchChanges が除く。文字が同じままかは、sameWords で比べる。
+  ["comparing old values by hand", /\boldValue\b|\["oldValue"\]/g],
+  ["comparing swapped words by hand", /\bremovedNodes\b/g],
 ];
 
 const FORBIDDEN_SCOPES: [string, RegExp][] = [
@@ -159,6 +162,7 @@ test("the guard is not fooled by line breaks or loops", () => {
 
 test("the guard notices a hand-written change watcher", () => {
   assert.deepEqual([...count("const seen = new MutationObserver((records) => {", FORBIDDEN_CAUSES)], [["watching changes by hand", 1]]);
+  assert.deepEqual([...count("if (record.oldValue === el.className || words(record.addedNodes) === words(record.removedNodes)) continue;", FORBIDDEN_CAUSES)], [["comparing old values by hand", 1], ["comparing swapped words by hand", 1]]);
 });
 
 test("the guard notices numbers that are hidden by hand", () => {

@@ -218,6 +218,8 @@ async function attemptOn(page: Page, plan: FormPlan, attempt: Attempt): Promise<
   const hold = await holdNavigations(page);
 
   const entered: Record<string, string> = {};
+  // 入力中に誤りを確かめるフォームは、送信の前にエラーの文章を出す。値を入れる前の文章を覚えておく。
+  await page.evaluate(rememberLinked, plan.selector);
   if (attempt === "invalid") {
     for (const field of plan.fields) {
       if (!field.fillable) continue;
@@ -613,7 +615,24 @@ interface WatchState {
 declare global {
   interface Window {
     __kikoriForm?: WatchState;
+    /** 欄に結び付いた文章 (aria-describedby と aria-errormessage の先) のうち、見えているもの。before は、値を入れる前の文章。 */
+    __kikoriLinked?: { read(el: Element): string; before: Map<Element, string> };
   }
+}
+
+/** ブラウザ側で実行する。値を入れる前の、欄に結び付いた文章を覚える。watchForm と readForm も、ここに置いた read で読む。 */
+function rememberLinked(selector: string): void {
+  const kikori = window.__kikori;
+  const read = (el: Element): string =>
+    kikori.squeeze(
+      ["aria-describedby", "aria-errormessage"]
+        .flatMap((name) => kikori.referencedBy(el, name))
+        .filter((target) => kikori.isVisible(target))
+        .map((target) => kikori.wordsOf(target))
+        .join(" "),
+    );
+  const form = kikori.find(selector) as HTMLFormElement | null;
+  window.__kikoriLinked = { read, before: new Map(Array.from(form?.elements ?? []).map((el) => [el, read(el)])) };
 }
 
 /** ブラウザ側で実行する。送信の前の状態を覚え、送信のあとに変わったところを記録しはじめる。 */
@@ -621,18 +640,6 @@ function watchForm(selector: string): void {
   const kikori = window.__kikori;
   const form = kikori.find(selector);
   const FIELD = 'input:not([type="hidden"]):not([type="submit"]):not([type="button"]):not([type="reset"]):not([type="image"]), select, textarea';
-  // 欄に結び付いた文章のうち、見えているもの。readForm と同じ数え方にする。
-  // 隠れていた文章が表示されただけのときも、送信の前後で違いが出るようにするため。
-  const linkedText = (el: Element): string =>
-    `${el.getAttribute("aria-describedby") ?? ""} ${el.getAttribute("aria-errormessage") ?? ""}`
-      .split(/\s+/)
-      .filter(Boolean)
-      .map((id) => window.__kikori.byId(el, id))
-      .filter((target): target is HTMLElement => target !== null && kikori.isVisible(target))
-      .map((target) => kikori.wordsOf(target))
-      .join(" ")
-      .replace(/\s+/g, " ")
-      .trim();
   // 欄は、form 属性でフォームの外から結び付いたものも含める (planForms と同じ集め方)。
   const fields = Array.from(document.querySelectorAll(FIELD)).filter((el) => form !== null && (el as HTMLInputElement).form === form);
   // 送信のあとに、囲みやフォームの class が変わるだけで現れる文章がある。その文章を見つけるために、いま見えていない文字の要素を覚えておく。
@@ -687,7 +694,7 @@ function watchForm(selector: string): void {
     log,
     restyled,
     hiddenBefore,
-    before: new Map(fields.map((el) => [el, { style: styleOf(el), linked: linkedText(el) }])),
+    before: new Map(fields.map((el) => [el, { style: styleOf(el), linked: window.__kikoriLinked!.read(el) }])),
   };
   // ページ自身の処理が終わったあとで、既定の送信が止められたかを読む。
   window.addEventListener(
@@ -778,12 +785,13 @@ function readForm({ selector, submitter, own }: { selector: string; submitter: s
   const fields = fieldElements.map((el) => {
     const input = el as HTMLInputElement;
     const previous = state.before.get(el)!;
-    const linked = linkedIds(el)
-      .map((id) => window.__kikori.byId(el, id))
-      .filter((target): target is HTMLElement => target !== null && kikori.isVisible(target))
-      .map((target) => kikori.wordsOf(target))
-      .join(" ");
-    const linkedNow = clean(linked);
+    const linkedNow = window.__kikoriLinked!.read(el);
+    const invalid = input.validity !== undefined && !input.validity.valid;
+    const ariaInvalid = el.getAttribute("aria-invalid") === "true";
+    // 値を入れたときに出たエラーは、送信の前後で変わらないことがある。誤りのある欄では、値を入れる前とも比べる。
+    // 入力した文字数の表示のように、数だけが変わる文章は、エラーに数えない。
+    const typed = window.__kikoriLinked!.before.get(el);
+    const shownWhileTyping = (invalid || ariaInvalid) && typed !== undefined && kikori.gist(typed) !== kikori.gist(linkedNow);
     // フォーカスが移っただけで変わる見た目を、誤りの表示と取り違えない。
     const focused = el === active;
     return {
@@ -792,10 +800,10 @@ function readForm({ selector, submitter, own }: { selector: string; submitter: s
       type: el instanceof HTMLInputElement ? el.type : el.tagName.toLowerCase(),
       required: input.required === true || el.getAttribute("aria-required") === "true",
       // checkValidity() は invalid を送るので、validity を読む。
-      invalid: input.validity !== undefined && !input.validity.valid,
-      ariaInvalid: el.getAttribute("aria-invalid") === "true",
+      invalid,
+      ariaInvalid,
       validationMessage: clean(messageOf(input)),
-      linkedMessage: linkedNow !== previous.linked ? linkedNow : "",
+      linkedMessage: linkedNow !== previous.linked || shownWhileTyping ? clean(linkedNow) : "",
       styleChanged: !focused && styleOf(el) !== previous.style,
     };
   });

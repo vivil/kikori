@@ -248,18 +248,13 @@ function watchSwitches(): void {
   const started = Date.now();
   // body のない HTML の文書では、html の下を見る。
   const root = (document.body ?? (document.documentElement.localName === "html" ? document.documentElement : null)) as HTMLElement;
-  const watched = { childList: true, characterData: true, characterDataOldValue: true, attributes: true, attributeOldValue: true, attributeFilter: ["hidden", "class", "style", "aria-hidden"] };
+  const watched = { childList: true, characterData: true, attributes: true, attributeFilter: ["hidden", "class", "style", "aria-hidden"] };
   window.__kikoriCauses!.watchChanges(root, watched, (records) => {
     if (state.paused) return;
     const at = Date.now() - started;
     for (const record of records) {
-      // 同じ値を書き直しただけの書き換えは、切り替わりに数えない。1 秒ごとに同じ数字を書き直す表示がある。
-      if (record.type === "characterData" && record.oldValue === (record.target as CharacterData).data) continue;
-      if (record.type === "attributes" && record.target instanceof Element && record.oldValue === record.target.getAttribute(record.attributeName ?? "")) continue;
-      if (record.type === "childList") {
-        const text = (nodes: NodeList): string => [...nodes].map((n) => (n instanceof Element ? window.__kikori.wordsOf(n) : n instanceof Text ? n.data : "")).join("");
-        if (text(record.addedNodes) === text(record.removedNodes)) continue;
-      }
+      // 同じ文字の要素に作り直しただけの書き換えは、切り替わりに数えない。1 秒ごとに同じ数字を書き直す表示がある。
+      if (window.__kikoriCauses!.sameWords(record)) continue;
       const target = window.__kikori.ownerOf(record.target);
       const parent = record.type === "childList" ? target : (target?.parentElement ?? (target?.parentNode && window.__kikori.ownerOf(target.parentNode)));
       if (!parent || parent === document.body || parent === document.documentElement) continue;
