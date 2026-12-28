@@ -13,6 +13,10 @@
 //            session, named {before,after}-{checks,whole}-<n>.json. Pass --kikori and --claude-code
 //            with the versions that were used.
 //
+// --models   summary.json of the comparison of models on the ACT test cases that need a judgment: per model, the
+//            answers counted against the expected outcomes and the cost at list price. The day, the versions and
+//            the effort setting are in the file.
+//
 // --operated  kikori's directory holding docs/operated-results.json and benchmarks/operated
 //             (`npm run benchmark:operated`). The test pages are copied into public/benchmarks/operated,
 //             so that each result on the site links to the page it was measured on.
@@ -251,6 +255,46 @@ if (tokens) {
     }
   }
   write("tokens.json", { generated: new Date().toISOString().slice(0, 10), kikori: option("--kikori"), claudeCode: option("--claude-code"), models: [...models], cases });
+}
+
+const models = option("--models");
+if (models) {
+  const source = read(models);
+  // claude-haiku-5-5 is shown as Claude Haiku 5.5.
+  const nameOf = (id) => {
+    const [, family, major, minor] = /^([a-z]+)-(\d+)-(\d+)$/.exec(id) ?? [];
+    if (!family) throw new Error(`${models}: unexpected model name ${id}`);
+    return `Claude ${family[0].toUpperCase()}${family.slice(1)} ${major}.${minor}`;
+  };
+  const entries = Object.entries(source.models);
+  const [, { cases, expectedFailures }] = entries[0];
+  write("models.json", {
+    generated: source.date,
+    kikori: source.kikori,
+    claudeCode: source.claudeCode,
+    effort: source.effort,
+    cases,
+    expectedFailures,
+    models: entries.map(([id, m]) => {
+      // Every test case is in exactly one of the counts, and every model answered the same ones.
+      const failures = m.reported + m.flagged + m.missed;
+      if (failures !== expectedFailures || failures + m.falseAlarms + m.flaggedOk + m.correctOk !== cases || m.agree !== m.reported + m.correctOk) {
+        throw new Error(`${models}: the counts of ${id} do not add up to ${cases} test cases, ${expectedFailures} of them failures`);
+      }
+      return {
+        id: `claude-${id}`,
+        name: nameOf(id),
+        agree: m.agree,
+        reported: m.reported,
+        flagged: m.flagged,
+        missed: m.missed,
+        falseAlarms: m.falseAlarms,
+        flaggedOk: m.flaggedOk,
+        unknownEvidence: m.evidence["not-in-material"] ?? 0,
+        costUsd: Math.round(m.cost * 100) / 100,
+      };
+    }),
+  });
 }
 
 const actReport = option("--act-report");

@@ -83,9 +83,17 @@ Do this for each kikori release, after the release is published.
 
    Each session is `claude -p "<task>" --output-format json --model sonnet --strict-mcp-config --mcp-config <file with kikori only>`, started in an empty directory, with the kikori tools, file reading and commands allowed, and with `CLAUDE_CODE_DISABLE_ADVISOR_TOOL=1`, so that a second model set as the advisor does not add its own tokens. Check that each result names one model only. The notes under the table, in `src/locales/*/details.json`, compare models and versions by hand: read them against the new results. This uses the account's Claude usage.
 
-7. Read "The false alarms, one by one" on the details page against the new results. The reasons are copied from the result file, but the texts for what is on the page, what ACT expects and where the difference comes from are written by hand for each ACT rule, in `act.alarms.rules` of `src/locales/*/details.json`. Review them whenever the set of false alarms changes: write an entry for a new rule, change an entry whose test cases changed, and remove the entry of a rule that has none left. A rule without an entry shows only its test cases, the answer and the reasons.
-8. In `src/facts.ts`, set `JUDGED` to the day the model made its judgments and `JUDGED_RULES` to the number of rules it judged, and rewrite the note in `act.notes` of `src/locales/*/details.json` that says how the judgments were made. Set `MATERIAL_CHECKED` to the kikori version whose material the model judged.
-9. Run `npm run build`, then `node scripts/og-image.mjs` for the shared images, and read every page once. The text around the numbers is written to stay true when they change, but a sentence can still go stale, for example when a criterion stops failing on the example page.
+7. The comparison of models is not measured again for each release. When it is, copy it in from the `summary.json` of the run:
+
+   ```sh
+   node scripts/import-data.mjs --models <summary.json>
+   ```
+
+   The texts are `models` in `results.json` and `details.json`, in both languages. The notes on the details page name the three model families by hand.
+
+8. Read "The false alarms, one by one" on the details page against the new results. The reasons are copied from the result file, but the texts for what is on the page, what ACT expects and where the difference comes from are written by hand for each ACT rule, in `act.alarms.rules` of `src/locales/*/details.json`. Review them whenever the set of false alarms changes: write an entry for a new rule, change an entry whose test cases changed, and remove the entry of a rule that has none left. A rule without an entry shows only its test cases, the answer and the reasons.
+9. In `src/facts.ts`, set `JUDGED` to the day the model made its judgments and `JUDGED_RULES` to the number of rules it judged, and rewrite the note in `act.notes` of `src/locales/*/details.json` that says how the judgments were made. Set `MATERIAL_CHECKED` to the kikori version whose material the model judged.
+10. Run `npm run build`, then `node scripts/og-image.mjs` for the shared images, and read every page once. The text around the numbers is written to stay true when they change, but a sentence can still go stale, for example when a criterion stops failing on the example page.
 
 ## Publish
 
