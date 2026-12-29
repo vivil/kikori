@@ -1,7 +1,7 @@
 {
   "name": "kikori",
   "mcpName": "io.github.vivil/kikori",
-  "version": "0.15.0",
+  "version": "1.0.0",
   "description": "Kikori: an accessibility MCP server that audits web pages against WCAG 2.2 and 2.1 in a real browser",
   "keywords": [
     "mcp",
