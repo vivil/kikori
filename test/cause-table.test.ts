@@ -297,10 +297,13 @@ test("the same value written again is not a change", async (t) => {
       const motion = async (name: string, script: string): Promise<string[]> => of(await checkPresentation({ url: serve(`same-${place}-${name}`, `${html}${BESIDE}<script>${script}</script>`) }), "2.2.2").map((each) => each.slice(0, 12));
       assert.deepEqual(await motion("switch", `setInterval(() => { ${part}.innerHTML = "<span>Open today</span>"; }, 700);`), []);
       assert.deepEqual(await motion("switch-real", `const T = ["Open today", "Free parking"]; let n = 0; setInterval(() => { ${part}.innerHTML = "<span>" + T[++n % 2] + "</span>"; }, 700);`), ["2.2.2 review"]);
-      const image = (alt: string, src: string): string => `<b>Offer</b> <img width="40" height="40" alt="${alt}" src="${src}">`;
-      assert.deepEqual(await review("image", `let n = 0; setInterval(() => { ${part}.innerHTML = \`${image("Sale", "/a.png?${++n}")}\`; }, 300);`), []);
-      assert.deepEqual(await review("image-name", `let n = 0; setInterval(() => { ${part}.innerHTML = \`${image("Sale ${++n % 2}", "/a.png")}\`; }, 300);`), [`2.2.2 ""`]);
-      assert.deepEqual(await review("image-file", `let n = 0; setInterval(() => { ${part}.innerHTML = \`${image("", "/${++n % 2}.png")}\`; }, 300);`), [`2.2.2 ""`]);
+      // 画像が替われば、文字が同じでも変化に数える。
+      const image = (attributes: string): string => `<b>Offer</b> <img width="40" height="40" ${attributes}>`;
+      const images = (attributes: string): string => `let n = 0; setInterval(() => { ${part}.innerHTML = \`${image(attributes)}\`; n++; }, 300);`;
+      assert.deepEqual(await review("image", images(`alt="Sale" src="/a.png"`)), []);
+      assert.deepEqual(await review("image-query", images('alt="" src="/image?url=${n % 2}"')), [`2.2.2 ""`]);
+      // 初期設定の検査は、文字だけを比べる。同じ画像を別の URL で入れ直すページがあり、見た目の変化は、撮り比べで見つけるため。
+      assert.deepEqual(await motion("image-hash", images('alt="Sale" src="/a.png#${n}"').replace("300", "700")), []);
       assert.deepEqual(await review("words-real", `let n = 0; setInterval(() => { ${part}.innerHTML = "<span>Open " + ++n + "</span>"; }, 300);`), [`2.2.2 ""`]);
     });
   }
@@ -335,14 +338,14 @@ test("the record of changes: only what the caller asked for, without the same va
       const some = watch(document, { childList: true, attributes: true }, (each) => (records += each.length));
       const unasked = await step(() => ((v.firstChild as Text).data = "Closed"));
       some.stop();
-      // 見る属性の名前だけを頼んでも、同じ値の書き直しは除く。イベントのない書き直しは覚えない。
+      // 見る属性の名前だけを頼んでも、同じ値の書き直しは除き、書き直した回数は別に覚える。
       const named = watch(document, { attributeFilter: ["class"] }, (each) => (records += each.length));
       const filtered = [await step(() => v.setAttribute("class", "b")), await step(() => v.setAttribute("class", "c"))];
       named.stop();
-      return { kept, unasked, filtered, rewritten: named.rewritten.size };
+      return { kept, unasked, filtered, rewritten: [named.rewritten.caused.size, named.rewritten.uncaused.get(v)] };
     });
   });
-  assert.deepEqual(seen, { kept: [0, 1, 0, 1, 1, 1], unasked: 0, filtered: [0, 1], rewritten: 0 });
+  assert.deepEqual(seen, { kept: [0, 1, 0, 1, 1, 1], unasked: 0, filtered: [0, 1], rewritten: [0, 1] });
 });
 
 test("3.3.1: errors shown while typing, and texts that say nothing about an error", async (t) => {
@@ -366,7 +369,20 @@ test("3.3.1: errors shown while typing, and texts that say nothing about an erro
   });
   await t.test("an error that is not announced is still reported when it was shown while typing", async () => {
     assert.deepEqual(await all("form-silent", optional("") + wrong(typed, shows)), ["4.1.3 invalid"]);
+    // 送信のときに書き直さない作りでも、伝わらないことは同じ。
+    assert.deepEqual(await all("form-silent-kept", optional("") + wrong(typed, "")), ["4.1.3 invalid"]);
+    assert.deepEqual(await all("form-announced-kept", alert(optional("")) + wrong(typed, "")), []);
     assert.deepEqual(await all("form-announced", alert(optional("")) + wrong(typed, shows)), []);
+  });
+  await t.test("an error written again on submit through a message channel", async () => {
+    // React のように、イベントとのつながりが分からない形で書き直す。
+    const channel = (page: string): string => page.replace("<script>", `<script>const channel = new MessageChannel(); channel.port1.onmessage = () => { ${shows} }; `);
+    assert.deepEqual(await all("form-channel", channel(alert(optional("", false)) + wrong(typed, "channel.port2.postMessage(1);"))), []);
+    assert.deepEqual(await all("form-channel-silent", channel(optional("") + wrong(typed, "channel.port2.postMessage(1);"))), ["4.1.3 invalid"]);
+  });
+  await t.test("a hint shown on focus is not an error", async () => {
+    const hint = optional("Example: name@example.com").replace('<p id="n">', '<p id="n" hidden>');
+    assert.deepEqual(await all("form-hint", hint + wrong("", "") + `<script>e.addEventListener("focus", () => { n.hidden = false; });</script>`), ["3.3.1 invalid"]);
   });
   await t.test("a note that repeats the value is not an error", async () => assert.deepEqual(await all("form-echo", optional("Send to: (none)") + wrong(`n.textContent = "Send to: " + e.value;`, "")), ["3.3.1 invalid"]));
   await t.test("a count of characters is not an error", async () => {

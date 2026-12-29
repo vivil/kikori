@@ -615,8 +615,8 @@ interface WatchState {
 declare global {
   interface Window {
     __kikoriForm?: WatchState;
-    /** 値を入れる間の見張り。linked は、欄に結び付いた文章 (aria-describedby と aria-errormessage の先) のうち、見えているもの。before は、値を入れる前のその文章。 */
-    __kikoriTyping?: { linked(el: Element): string; before: Map<Element, string>; log: ChangeLog };
+    /** 値を入れる間の見張り。linked は、欄に結び付いた文章 (aria-describedby と aria-errormessage の先) のうち、見えているもの。before は、値を入れる前のその文章。changed は、値を入れる間に変わったもの。フォーカスだけで変わったものは、入力の説明なので入れない。 */
+    __kikoriTyping?: { linked(el: Element): string; before: Map<Element, string>; changed: Set<Node>; log: ChangeLog };
   }
 }
 
@@ -632,10 +632,16 @@ function watchTyping(selector: string): void {
         .join(" "),
     );
   const form = kikori.find(selector) as HTMLFormElement | null;
+  const changed = new Set<Node>();
+  const watched = { childList: true, characterData: true, attributes: true, attributeFilter: ["hidden", "class", "style", "aria-hidden"] };
   window.__kikoriTyping = {
     linked,
+    changed,
     before: new Map(Array.from(form?.elements ?? []).map((el) => [el, linked(el)])),
-    log: window.__kikoriCauses!.watchChanges(document.body ?? document.documentElement, { childList: true, characterData: true, attributes: true, attributeFilter: ["hidden", "class", "style", "aria-hidden"] }),
+    log: window.__kikoriCauses!.watchChanges(document.body ?? document.documentElement, watched, (records, from) => {
+      if (from && /^focus(in)?$/.test(from.type)) return;
+      for (const record of records) for (const node of [record.target, ...record.addedNodes]) changed.add(node);
+    }),
   };
 }
 
@@ -788,6 +794,11 @@ function readForm({ selector, submitter, own }: { selector: string; submitter: s
     return message;
   };
   const typing = window.__kikoriTyping!;
+  /** 値を入れる間に変わった要素。body とフォームは、中のどれが変わったのか分からないので除く。 */
+  const changedWhileTyping = [...typing.changed].flatMap((node) => kikori.ownerOf(node) ?? []).filter((el) => el.isConnected && el !== document.body && el !== form);
+  const touched = (el: Element): boolean => changedWhileTyping.some((each) => kikori.flatContains(each, el) || kikori.flatContains(el, each));
+  /** 値を入れたときに、欄に結び付いた所に出て、送信のあとも残っている文章の要素 */
+  const shown = new Set<Element>();
   const fields = fieldElements.map((el) => {
     const input = el as HTMLInputElement;
     const previous = state.before.get(el)!;
@@ -798,7 +809,9 @@ function readForm({ selector, submitter, own }: { selector: string; submitter: s
     // 入力した文字数や、入力した値を写す表示は、エラーに数えない。値を引用したエラーとは見分けられないので、送信の前後だけで比べる。
     const typed = typing.before.get(el);
     const echoes = typeof input.value === "string" && input.value !== "" && linkedNow.includes(input.value);
-    const shownWhileTyping = (invalid || ariaInvalid) && typed !== undefined && !echoes && kikori.gist(typed) !== kikori.gist(linkedNow);
+    const targets = ["aria-describedby", "aria-errormessage"].flatMap((name) => kikori.referencedBy(el, name)).filter(touched);
+    const shownWhileTyping = (invalid || ariaInvalid) && typed !== undefined && !echoes && targets.length > 0 && kikori.gist(typed) !== kikori.gist(linkedNow);
+    if (shownWhileTyping) for (const target of targets) shown.add(target);
     // フォーカスが移っただけで変わる見た目を、誤りの表示と取り違えない。
     const focused = el === active;
     return {
@@ -819,23 +832,25 @@ function readForm({ selector, submitter, own }: { selector: string; submitter: s
   const candidates = new Set<Element>();
   /** 候補のうち、イベントの処理が変えたとは分からないもの。値は、変わった回数。 */
   const uncaused = new Map<Element, number>();
-  for (const node of state.changed) {
-    const el = kikori.ownerOf(node);
-    if (!el || !el.isConnected || el === document.body || el === form) continue;
-    if (/^(SCRIPT|STYLE|TEMPLATE|INPUT|SELECT|TEXTAREA|OPTION)$/.test(el.tagName)) continue;
-    candidates.add(el);
-    if (!state.log.caused.has(node)) uncaused.set(el, Math.max(uncaused.get(el) ?? 0, state.log.uncaused.get(node) ?? 0));
-  }
-  for (const node of state.log.caused) {
+  const consider = (nodes: Iterable<Node>, log: ChangeLog["rewritten"], keep: (el: Element) => boolean): void => {
+    for (const node of nodes) {
+      const el = kikori.ownerOf(node);
+      if (!el || !el.isConnected || el === document.body || el === form || !keep(el)) continue;
+      if (/^(SCRIPT|STYLE|TEMPLATE|INPUT|SELECT|TEXTAREA|OPTION)$/.test(el.tagName)) continue;
+      candidates.add(el);
+      if (!log.caused.has(node)) uncaused.set(el, Math.max(uncaused.get(el) ?? 0, log.uncaused.get(node) ?? 0));
+    }
+  };
+  const { rewritten } = state.log;
+  consider(state.changed, state.log, () => true);
+  // 値を入れたときに現れて、送信でもう一度書かれた文章は、同じ文字でも、送信で示した文章に数える。前からあった文章の書き直しは数えない。
+  consider([...rewritten.caused, ...rewritten.uncaused.keys()], rewritten, touched);
+  for (const node of [...state.log.caused, ...rewritten.caused]) {
     const el = kikori.ownerOf(node);
     if (el) uncaused.delete(el);
   }
-  // 値を入れたときに現れて、送信でもう一度書かれた文章は、同じ文字でも、送信で示した文章に数える。前からあった文章の書き直しは数えない。
-  const changedWhileTyping = [...typing.log.caused, ...typing.log.uncaused.keys()].flatMap((node) => kikori.ownerOf(node) ?? []).filter((el) => el !== document.body && el !== form);
-  for (const node of state.log.rewritten) {
-    const el = kikori.ownerOf(node);
-    if (el?.isConnected && el !== document.body && el !== form && changedWhileTyping.some((each) => kikori.flatContains(each, el) || kikori.flatContains(el, each))) candidates.add(el);
-  }
+  // 書き直さずに残した文章も、送信のあとに示しているエラーに数える。
+  for (const el of shown) candidates.add(el);
   // 欄を含む囲みとフォームの属性が変わったときは、その中で、隠れていたのに見えるようになった文字の要素を候補にする。
   // 囲みそのものはエラーの文章ではないので、下の繰り返しでは外れる。body は、ページ全体の状態を表す class が付くことが多く、送信と関係のない文章まで拾うので見ない。
   const restyled = Array.from(state.restyled).filter((el) => el.isConnected && el !== document.body && (el === form || kikori.flatQuery(el, "input, select, textarea, form").length > 0));

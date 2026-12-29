@@ -332,7 +332,7 @@ function startTextWatch(after: number): void {
     for (const record of records) {
       state.mutations++;
       // 属性だけの変化と、同じ文字の要素に作り直しただけの変化は、文字の書き換わりには数えない。ページがひとりでに変わっていることだけを覚えておく。
-      if (record.type === "attributes" || window.__kikoriCauses!.sameWords(record)) continue;
+      if (record.type === "attributes" || window.__kikoriCauses!.sameContent(record)) continue;
       const target = window.__kikori.ownerOf(record.target);
       if (target) counts.set(target, (counts.get(target) ?? 0) + 1);
     }
