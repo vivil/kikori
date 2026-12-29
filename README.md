@@ -714,8 +714,6 @@ The following can change in a minor or patch version.
 - The [experimental checks](#experimental-checks). Their names, what they do and what they return can change or go away without notice. Turning them on also changes the results of tools such as `audit_page`, `audit_site`, `collect_evidence`, `check_presentation` and `check_interaction`. The findings, statuses and fields they add there are not covered either.
 - The lowest supported versions of Node.js. They can go up to follow security fixes in Node.js.
 
-Before 1.0.0, a minor version can break compatibility. When it does, the section of this README that covers the change says how to move.
-
 ## Development
 
 This repository holds two packages. kikori checks pages in a desktop browser, and [kikori-mobile](packages/mobile/README.md) checks them in a browser on an Android device.

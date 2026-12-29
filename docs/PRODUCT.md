@@ -46,9 +46,9 @@ The first rule has a cost: some real failures come back as review items. kikori 
 1.0.0 is about stability. It does not mean that every criterion can be checked automatically.
 
 - **Compatibility.** From 1.0.0 on, the names and shapes listed under [Compatibility](../README.md#compatibility) change only with a new major version. What the checks find can still change in any version.
-- **Old option names end.** The options and environment variables that were renamed, such as `--keep-evidence`, and the form `--experimental states`, are accepted before 1.0.0 with a notice. From 1.0.0 on, using one stops the server at startup, and the error gives the new name.
+- **Old option names end.** The options and environment variables that were renamed, such as `--keep-evidence`, and the form `--experimental states`, were accepted with a notice before 1.0.0. From 1.0.0 on, using one stops the server at startup, and the error gives the new name.
 - **Experimental checks stay outside the promise.** They can still change or go away without notice. The README lists the [conditions](../README.md#experimental-checks) a check has to meet before it runs by default.
 
-kikori-mobile has its own version number and stays at 0.x for now. kikori reaching 1.0.0 does not make kikori-mobile stable. kikori-mobile drops the same old names in a 0.x version released after kikori 1.0.0.
+kikori-mobile has its own version number and stays at 0.x for now. kikori reaching 1.0.0 does not make kikori-mobile stable. kikori-mobile no longer accepts the same old names from 0.15.0 on.
 
 Ideas for later work are in the [roadmap](../README.md#roadmap). They are not commitments, and they are not conditions for 1.0.0.
