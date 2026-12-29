@@ -189,6 +189,14 @@ test("起動時の引数: 使えなくなった古い名前は、新しい名前
     }
     assert.match(messageOf(() => parse(["--experimental", "states,media"], { KIKORI_LANG: "ja" })), /から states を外し、「--states」\(または KIKORI_STATES=1\) を足してください。/, product);
     assert.match(messageOf(() => parse(["--states"], { KIKORI_LANG: "en", KIKORI_EXPERIMENTAL: "states" })), /Remove "states" from --experimental/, product);
+    // --experimental で上書きしても、環境変数の states を黙って落とさない。states がなければ、上書きして起動する。
+    for (const old of ["states", "states,media"]) assert.match(messageOf(() => parse(["--experimental", "media"], { KIKORI_LANG: "en", KIKORI_EXPERIMENTAL: old })), /Remove "states" from --experimental/, product);
+    assert.deepEqual(parse(["--experimental", "media"], { KIKORI_LANG: "en", KIKORI_EXPERIMENTAL: "time-limits" }).settings.experimental, ["media"], product);
+    // --help と一緒でも止める。次のオプションは、古い名前の値として読み飛ばさない。
+    assert.match(messageOf(() => parse(["--keep-evidence", "kept", "--help"], { KIKORI_LANG: "en" })), /"--keep-evidence" is now/, product);
+    assert.equal(messageOf(() => parse(["--keep-evidence-trace", "--bogus"], { KIKORI_LANG: "en" })), "Unknown option: --bogus", product);
+    // 0 でも、古い名前を使っていることに変わりはない。
+    assert.match(messageOf(() => parse([], { KIKORI_LANG: "en", KIKORI_KEEP_EVIDENCE_TRACE: "0" })), /"KIKORI_KEEP_EVIDENCE_TRACE" is now/, product);
     // - で始まる値も読み飛ばし、値ではなく古い名前を知らせる。
     assert.ok(messageOf(() => parse(["--keep-evidence", "-kept"], { KIKORI_LANG: "en" })).includes('"--keep-evidence" is now "--keep-record".'), product);
     // 古い名前ではない引数は、これまでどおり知らないものとして止める。

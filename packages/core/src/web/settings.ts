@@ -147,7 +147,8 @@ export function assertCurrentNames(options: string[], experimental: string[], en
   const isSet = (name: string): boolean => env[name] !== undefined && env[name] !== "";
   const oldEnv = Object.keys(RENAMED).filter((name) => !name.startsWith("--") && isSet(name) && !isSet(RENAMED[name]!));
   const lines = [...new Set([...options, ...oldEnv])].map((name) => (lang === "ja" ? `「${name}」は「${RENAMED[name]}」に変わりました。` : `"${name}" is now "${RENAMED[name]}".`));
-  for (const name of new Set(experimental)) {
+  // --experimental で上書きされた環境変数の名前も見る。見ないと、古い名前が黙って落ちる。
+  for (const name of new Set([...experimental, ...splitList(env.KIKORI_EXPERIMENTAL)])) {
     // constructor のような、オブジェクトがもともと持つ名前を、移った検査と取り違えない。
     if (!Object.hasOwn(PROMOTED, name)) continue;
     const option = PROMOTED[name as Experimental]!;
