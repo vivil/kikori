@@ -2239,13 +2239,9 @@ export async function resolveJudgments(urls: string[], judgments: Judgment[] | u
       if (known && shown === undefined) rememberEvidence(url, each.criterion, known);
     }
   }
-  return judgments.map(({ evidence: given, unknownEvidenceIds: _unknown, legacyEvidence: _legacy, ...judgment }, index) => {
+  return judgments.map(({ evidence: _given, unknownEvidenceIds: _unknown, ...judgment }, index) => {
     const { criterion, ids, mixed, found, changed } = asked[index]!;
-    if (ids.length === 0) {
-      // 以前は、根拠を文字列の evidence で受け取っていた。その形で渡されたものは使わず、渡されたことだけを覚えておいて、結果で伝える。
-      const legacy = typeof (given as unknown) === "string" && (given as unknown as string).trim() !== "";
-      return legacy ? { ...judgment, legacyEvidence: true } : judgment;
-    }
+    if (ids.length === 0) return judgment;
     // 材料の全体を指す ID は、材料を覚えていなくても (mixed に入らなくても)、確かめられないページが先にあれば、後ろのページの材料で通さない。
     for (const id of changed) if (mixed.has(id) || id === wholeEvidenceId(criterion)) found.delete(id);
     const unknown = ids.filter((id) => !found.has(id));

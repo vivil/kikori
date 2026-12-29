@@ -15,12 +15,10 @@ test("M-86: 真偽の環境変数は、1 と true、yes、on を有効と読み�
     assert.ok(!settings.experimental.includes("states"), `KIKORI_STATES=${off}`);
     assert.equal(settings.keepRecordTrace, false, `KIKORI_KEEP_RECORD_TRACE=${off}`);
   }
-  // 古い名前の KIKORI_KEEP_EVIDENCE_TRACE も、同じ読み方をする。
-  assert.equal(parseArgs(BROWSER, { KIKORI_LANG: "ja", KIKORI_KEEP_EVIDENCE_TRACE: "true" }).settings.keepRecordTrace, true);
 });
 
 test("M-86: 真偽の環境変数が、どちらとも読めない値なら、変数の名前を挙げて起動を止める", () => {
-  for (const name of ["KIKORI_STATES", "KIKORI_KEEP_RECORD_TRACE", "KIKORI_KEEP_EVIDENCE_TRACE"]) {
+  for (const name of ["KIKORI_STATES", "KIKORI_KEEP_RECORD_TRACE"]) {
     for (const value of ["2", "enabled", "y"]) {
       assert.throws(() => parseArgs(BROWSER, { KIKORI_LANG: "en", [name]: value }), (error: Error) => error.message.includes(`${name}=${value}`) && error.message.startsWith("These environment variables take 1 or 0"), `${name}=${value}`);
     }

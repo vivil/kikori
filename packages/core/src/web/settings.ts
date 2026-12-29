@@ -45,8 +45,8 @@ export interface WebSettings {
  * - interaction-motion: スクロールとホバーで始まる動きが、動きを減らす設定で止まるかを調べる (2.3.3)
  * - ja-reading: 日本語の文章で、スクリーンリーダーが誤って読みそうな箇所を探す (1.3.2、3.1.6)
  * - states: 開閉を宣言している部品を押して、現れた内容を調べる (4.1.2、2.4.3 と、axe が調べる達成基準)。
- *   実験的な検査ではなくなり、--states で有効にする。ここに名前を残すのは、内部で有効かどうかを持つためと、
- *   --experimental states を次のメジャーバージョンまで受け付けるため。
+ *   実験的な検査ではなくなり、--states で有効にする。ここに名前を残すのは、内部で有効かどうかを持つため。
+ *   --experimental states では起動を止める (assertCurrentNames)。
  * - extra-reviews: 既定の検査が見ていない形を調べて、要確認として返す (4.1.2、2.1.1、1.3.1、2.2.2、2.1.4)
  * - site-scope: 検査する URL の候補を集め、決まった URL だけを 1 つずつ検査して、URL ごとの結果を返す
  */
@@ -69,7 +69,7 @@ export function setWebSettings(settings: WebSettings): void {
 /**
  * 実験的な検査から外れ、専用のオプションで有効にするようになった検査と、そのオプション。
  * ページを操作するので既定では動かさず、指定したときだけ動かす。
- * --experimental でも受け付けるが、次のメジャーバージョン (1.0.0) で受け付けなくなる。
+ * --experimental で指定されたときは、起動を止めて、専用のオプションを示す (assertCurrentNames)。
  */
 export const PROMOTED: Partial<Record<Experimental, string>> = { states: "--states" };
 
@@ -99,34 +99,7 @@ export function traceCredentialNotices(settings: Pick<WebSettings, "storageState
 }
 
 /**
- * --experimental で指定された名前のうち、専用のオプションに移ったものについての知らせ。
- * ほかの起動時の文面と同じく、--lang の言語で書く。
- * 標準エラーは MCP クライアントの AI からは見えないことが多いので、同じ文をツールの応答にも添える。
- * AI が利用者に設定の変え方を伝えられるよう、何をどう書き換えるかまで書く。
- * 作業の途中で割り込まないよう、利用者の依頼に答え終えたところで伝えるよう頼む。
- */
-export function promotedNotices(names: string[], lang: "ja" | "en"): string[] {
-  return names
-    .filter((name) => name in PROMOTED)
-    .map((name) => {
-      const option = PROMOTED[name as Experimental]!;
-      const env = `KIKORI_${name.toUpperCase().replace(/-/g, "_")}=1`;
-      return lang === "ja"
-        ? `kikori の設定についての知らせ (利用者の依頼に答え終えたら、その返答の最後で利用者に伝えてください): このサーバーは「--experimental ${name}」(または ${name} を含む KIKORI_EXPERIMENTAL) で起動されています。` +
-            `${name} は実験的な検査ではなくなり、「${option}」(または ${env}) で有効にするようになりました。` +
-            `「--experimental ${name}」はまだ動きますが、kikori 1.0.0 で使えなくなります。` +
-            `MCP クライアントの設定にある kikori の項目で、--experimental (または KIKORI_EXPERIMENTAL) から ${name} を外し、「${option}」(または ${env}) を足すよう伝えてください。` +
-            `この検査の結果には影響しません。`
-        : `kikori configuration notice (when you have finished the user's request, mention this to the user at the end of your reply): this server was started with "--experimental ${name}" (or KIKORI_EXPERIMENTAL containing "${name}"). ` +
-            `"${name}" is no longer experimental and is now turned on with "${option}" (or ${env}). ` +
-            `"--experimental ${name}" still works for now, but it will stop working in kikori 1.0.0. ` +
-            `Tell the user to update the kikori server entry in their MCP client configuration: remove "${name}" from --experimental (or KIKORI_EXPERIMENTAL) and add "${option}" (or ${env}). ` +
-            `The results of this audit are not affected.`;
-    });
-}
-
-/**
- * 名前を変えたオプションと環境変数。古い名前は次のメジャーバージョン (1.0.0) まで受け付け、知らせを返す。
+ * 名前を変えたオプションと環境変数。古い名前は 1.0.0 で使えなくなった。新しい名前を示すために、対応を残す。
  * 「検査の記録」を残すオプションは、以前は evidence と呼んでいた。エージェントに渡す判断材料 (collect_evidence) と
  * 同じ語だったので、record に変えた。
  */
@@ -138,6 +111,11 @@ export const RENAMED: Record<string, string> = {
   KIKORI_KEEP_EVIDENCE_SCOPE: "KIKORI_KEEP_RECORD_SCOPE",
   KIKORI_KEEP_EVIDENCE_TRACE: "KIKORI_KEEP_RECORD_TRACE",
 };
+
+/** 使えなくなった古い名前のオプションか。 */
+export function isOldOption(name: string): boolean {
+  return name.startsWith("--") && Object.hasOwn(RENAMED, name);
+}
 
 /** 有効を表す環境変数の値。1 のほか、true、yes、on も受け付ける (大文字と小文字は区別しない)。 */
 const ENV_ON = new Set(["1", "true", "yes", "on"]);
@@ -160,40 +138,33 @@ export function unclearEnvFlags(env: Record<string, string | undefined>, names: 
   return names.filter((name) => env[name] !== undefined && envFlagValue(env[name]) === null).map((name) => `${name}=${env[name]}`);
 }
 
-/** 環境変数を読む。新しい名前がなければ、古い名前の値を使い、使ったことを used に書く。 */
-export function renamedEnv(env: Record<string, string | undefined>, name: string, used: string[]): string | undefined {
-  if (env[name] !== undefined && env[name] !== "") return env[name];
-  const old = Object.keys(RENAMED).find((key) => RENAMED[key] === name);
-  if (old && env[old] !== undefined && env[old] !== "") {
-    used.push(old);
-    return env[old];
-  }
-  return undefined;
-}
-
 /**
- * 古い名前のオプションや環境変数で起動されたときの知らせ。1 つにまとめて返す。
- * 書き方は、専用のオプションに移った検査の知らせ (promotedNotices) にそろえる。
+ * 使えなくなった古い名前で起動されていたら、新しい名前をすべて示して起動を止める。
+ * 古い環境変数は、読まないだけだと黙って無視され、記録が残らないことに気づけない。そのため、ここで見つける。
+ * 新しい名前の環境変数もあるときは、これまでどおり新しいほうを使い、止めない。
  */
-export function renamedNotices(used: string[], lang: "ja" | "en"): string[] {
-  const names = [...new Set(used)].filter((name) => name in RENAMED);
-  if (names.length === 0) return [];
-  const pairs = names.map((name) => (lang === "ja" ? `「${name}」は「${RENAMED[name]}」` : `"${name}" is now "${RENAMED[name]}"`));
-  return [
+export function assertCurrentNames(options: string[], experimental: string[], env: Record<string, string | undefined>, lang: "ja" | "en"): void {
+  const isSet = (name: string): boolean => env[name] !== undefined && env[name] !== "";
+  const oldEnv = Object.keys(RENAMED).filter((name) => !name.startsWith("--") && isSet(name) && !isSet(RENAMED[name]!));
+  const lines = [...new Set([...options, ...oldEnv])].map((name) => (lang === "ja" ? `「${name}」は「${RENAMED[name]}」に変わりました。` : `"${name}" is now "${RENAMED[name]}".`));
+  // --experimental で上書きされた環境変数の名前も見る。見ないと、古い名前が黙って落ちる。
+  for (const name of new Set([...experimental, ...splitList(env.KIKORI_EXPERIMENTAL)])) {
+    // constructor のような、オブジェクトがもともと持つ名前を、移った検査と取り違えない。
+    if (!Object.hasOwn(PROMOTED, name)) continue;
+    const option = PROMOTED[name as Experimental]!;
+    const variable = `KIKORI_${name.toUpperCase().replace(/-/g, "_")}=1`;
+    lines.push(
+      lang === "ja"
+        ? `--experimental (または KIKORI_EXPERIMENTAL) から ${name} を外し、「${option}」(または ${variable}) を足してください。`
+        : `Remove "${name}" from --experimental (or KIKORI_EXPERIMENTAL) and add "${option}" (or ${variable}).`,
+    );
+  }
+  if (lines.length === 0) return;
+  const heading =
     lang === "ja"
-      ? `kikori の設定についての知らせ (利用者の依頼に答え終えたら、その返答の最後で利用者に伝えてください): このサーバーは、名前が変わったオプションまたは環境変数で起動されています。` +
-        `${pairs.join("、")} に変わりました。` +
-        `古い名前はまだ動きますが、kikori 1.0.0 で使えなくなります。` +
-        `MCP クライアントの設定にある kikori の項目で、新しい名前に書き換えるよう伝えてください。` +
-        `結果では、保存先を入れる項目の名前も evidence から record に変わっています。` +
-        `検査の結果には影響しません。`
-      : `kikori configuration notice (when you have finished the user's request, mention this to the user at the end of your reply): this server was started with an option or environment variable that has been renamed. ` +
-        `${pairs.join(", ")}. ` +
-        `The old names still work for now, but they will stop working in kikori 1.0.0. ` +
-        `Tell the user to update the kikori server entry in their MCP client configuration to the new names. ` +
-        `In the results, the field that names where the record was saved has changed from evidence to record as well. ` +
-        `The results of the checks are not affected.`,
-  ];
+      ? "使えなくなった古い名前が指定されているので、起動を止めました。MCP クライアントの設定にある、このサーバーの項目を書き換えてください。"
+      : "Startup was stopped because the settings use old names that no longer work. Update the entry for this server in your MCP client configuration.";
+  throw new Error([heading, ...lines.map((line) => `- ${line}`)].join("\n"));
 }
 
 let notices: string[] = [];
@@ -228,9 +199,11 @@ export function splitList(value: string | undefined): string[] {
 /** 起動時の設定の書式を確かめる。検査のたびに失敗するより、原因が分かりやすい。 */
 export function assertWebSettings(settings: WebSettings, lang: "ja" | "en"): void {
   const say = (ja: string, en: string): string => (lang === "ja" ? ja : en);
+  // 専用のオプションに移った名前は、--experimental では指定できないので、候補に挙げない。
+  const available = EXPERIMENTAL.filter((name) => !(name in PROMOTED));
   for (const name of settings.experimental) {
     if (!(EXPERIMENTAL as readonly string[]).includes(name)) {
-      throw new Error(say(`知らない実験的な機能です: ${name} (指定できるのは ${EXPERIMENTAL.join("、")})`, `Unknown experimental feature: ${name} (available: ${EXPERIMENTAL.join(", ")})`));
+      throw new Error(say(`知らない実験的な機能です: ${name} (指定できるのは ${available.join("、")})`, `Unknown experimental feature: ${name} (available: ${available.join(", ")})`));
     }
   }
   const HOST = /^(\*\.)?[a-z0-9.-]+(:\d+)?$|^\[[0-9a-f:]+\](:\d+)?$/;

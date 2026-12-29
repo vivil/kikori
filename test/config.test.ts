@@ -12,7 +12,7 @@ import { auditSite } from "../packages/core/src/web/checks/site.js";
 import { checkInteraction } from "../packages/core/src/web/checks/interaction.js";
 import { Client } from "@modelcontextprotocol/client";
 import { InMemoryTransport } from "@modelcontextprotocol/client";
-import { configNotices, setConfigNotices } from "../packages/core/src/web/settings.js";
+import { configNotices, getWebSettings, setConfigNotices, setWebSettings } from "../packages/core/src/web/settings.js";
 import { createServer as createMcpServer } from "../src/server.js";
 import { configure, filterStorageState, getSettings, isHostAllowed, LOOPBACK_HOSTS, parseArgs, type Settings } from "../src/config.js";
 
@@ -137,25 +137,12 @@ test("起動時の引数: ホストの一覧、file: の範囲、無効化を読
   assert.deepEqual(parseArgs([], { KIKORI_EXPERIMENTAL: "time-limits, flashes" }).settings.experimental, ["time-limits", "flashes"]);
   assert.deepEqual(parseArgs(["--experimental", "media"], { KIKORI_EXPERIMENTAL: "flashes" }).settings.experimental, ["media"]);
   assert.throws(() => parseArgs(["--experimental", "videos"], { KIKORI_LANG: "ja" }), /知らない実験的な機能です: videos/);
-  // states は --states に移った。--experimental states も受け付けるが、次のメジャーバージョンで使えなくなると警告する。
+  // states は --states で有効にする。
   const viaFlag = parseArgs(["--states"], { KIKORI_LANG: "ja" });
   assert.deepEqual(viaFlag.settings.experimental, ["states"]);
   assert.deepEqual(viaFlag.warnings, []);
   assert.deepEqual(parseArgs([], { KIKORI_STATES: "1" }).settings.experimental, ["states"]);
   assert.deepEqual(parseArgs(["--states", "--experimental", "media"], {}).settings.experimental, ["media", "states"]);
-  const viaOld = parseArgs(["--experimental", "states,media"], { KIKORI_LANG: "ja" });
-  assert.deepEqual(viaOld.settings.experimental, ["states", "media"]);
-  assert.equal(viaOld.warnings.length, 1);
-  // 知らせは --lang の言語で書き、利用者に伝える書き換えの中身まで含める。
-  assert.match(viaOld.warnings[0]!, /kikori 1\.0\.0 で使えなくなります。/);
-  // 作業に割り込まず、依頼に答え終えたところで伝えるよう頼む。
-  assert.match(viaOld.warnings[0]!, /^kikori の設定についての知らせ \(利用者の依頼に答え終えたら、その返答の最後で利用者に伝えてください\):/);
-  assert.match(viaOld.warnings[0]!, /--experimental \(または KIKORI_EXPERIMENTAL\) から states を外し、「--states」\(または KIKORI_STATES=1\) を足すよう伝えてください。/);
-  const english = parseArgs([], { KIKORI_EXPERIMENTAL: "states", KIKORI_LANG: "en" }).warnings[0]!;
-  assert.match(english, /will stop working in kikori 1\.0\.0\./);
-  assert.match(english, /^kikori configuration notice \(when you have finished the user's request, mention this to the user at the end of your reply\):/);
-  assert.match(english, /Tell the user to update the kikori server entry in their MCP client configuration: remove "states" from --experimental \(or KIKORI_EXPERIMENTAL\) and add "--states" \(or KIKORI_STATES=1\)\./);
-  assert.deepEqual(parseArgs(["--states", "--experimental", "states"], {}).settings.experimental, ["states"]);
   assert.equal(parseArgs([], { KIKORI_NO_AUTO_INSTALL: "1" }).settings.autoInstall, false);
   assert.deepEqual(parseArgs([], {}).settings, { lang: "en", allowedHosts: LOOPBACK_HOSTS, allowedFrameHosts: [], fileRoot: null, allowFile: true, autoInstall: true, storageState: null, keepRecord: null, keepRecordScope: "review", keepRecordTrace: false, experimental: [] });
   // 記録の保存先、範囲、trace は、オプションでも環境変数でも指定できる。指定しなければ残さない。
@@ -166,27 +153,62 @@ test("起動時の引数: ホストの一覧、file: の範囲、無効化を読
   assert.throws(() => parseArgs(["--keep-record-scope", "some"], {}), /review or all/);
   // 新しい名前では、知らせは出ない。
   assert.deepEqual(parseArgs(["--keep-record", "kept", "--keep-record-scope", "all", "--keep-record-trace"], {}).warnings, []);
-  // 以前の名前 (--keep-evidence と KIKORI_KEEP_EVIDENCE) も 1.0.0 までは受け付け、名前が変わったことを 1 つの知らせで伝える。
-  const oldFlags = parseArgs(["--keep-evidence", "kept", "--keep-evidence-scope=all", "--keep-evidence-trace"], { KIKORI_LANG: "ja" });
-  assert.deepEqual([oldFlags.settings.keepRecord, oldFlags.settings.keepRecordScope, oldFlags.settings.keepRecordTrace], ["kept", "all", true]);
-  assert.equal(oldFlags.warnings.length, 1);
-  assert.match(oldFlags.warnings[0]!, /^kikori の設定についての知らせ \(利用者の依頼に答え終えたら、その返答の最後で利用者に伝えてください\):/);
-  assert.match(oldFlags.warnings[0]!, /「--keep-evidence」は「--keep-record」、「--keep-evidence-scope」は「--keep-record-scope」、「--keep-evidence-trace」は「--keep-record-trace」 に変わりました。/);
-  assert.match(oldFlags.warnings[0]!, /kikori 1\.0\.0 で使えなくなります。/);
-  const oldEnv = parseArgs([], { KIKORI_KEEP_EVIDENCE: "kept", KIKORI_KEEP_EVIDENCE_SCOPE: "all", KIKORI_KEEP_EVIDENCE_TRACE: "1", KIKORI_LANG: "en" });
-  assert.deepEqual([oldEnv.settings.keepRecord, oldEnv.settings.keepRecordScope, oldEnv.settings.keepRecordTrace], ["kept", "all", true]);
-  assert.equal(oldEnv.warnings.length, 1);
-  assert.match(oldEnv.warnings[0]!, /"KIKORI_KEEP_EVIDENCE" is now "KIKORI_KEEP_RECORD"/);
-  assert.match(oldEnv.warnings[0]!, /will stop working in kikori 1\.0\.0\./);
-  // 新旧の両方があれば新しい名前の値を使い、古い名前は使っていないので知らせない。
-  const both = parseArgs([], { KIKORI_KEEP_RECORD: "new", KIKORI_KEEP_EVIDENCE: "old" });
-  assert.equal(both.settings.keepRecord, "new");
-  assert.deepEqual(both.warnings, []);
   // * を指定したときだけ、すべてのホストを開く。
   assert.equal(parseArgs(["--allow-host", "*"], {}).settings.allowedHosts, null);
   assert.equal(parseArgs([], { KIKORI_ALLOWED_HOSTS: "*" }).settings.allowedHosts, null);
   assert.deepEqual(parseArgs(["--allow-frame-host", "*"], {}).settings.allowedFrameHosts, ["*"]);
   assert.equal(parseArgs(["--help"], {}).help, true);
+});
+
+test("起動時の引数: 使えなくなった古い名前は、新しい名前をすべて示して起動を止める", async () => {
+  // mobile の設定のモジュールは、読み込んだときに Web の設定を置き換えるので、元に戻す。
+  const web = getWebSettings();
+  const { parseArgs: parseMobileArgs } = await import("../packages/mobile/src/config.js");
+  setWebSettings(web);
+  const parsers: [string, (argv: string[], env: NodeJS.ProcessEnv) => { settings: { keepRecord?: string | null; experimental: string[] }; warnings: string[] }][] = [
+    ["kikori", parseArgs],
+    ["kikori-mobile", (argv, env) => parseMobileArgs(["--browser", "com.android.chrome", ...argv], env)],
+  ];
+  const messageOf = (run: () => unknown): string => {
+    try {
+      run();
+    } catch (error) {
+      return (error as Error).message;
+    }
+    return assert.fail("起動が止まらない");
+  };
+  for (const [product, parse] of parsers) {
+    // オプションは、値の書き方によらず、まとめて知らせる。
+    const flags = messageOf(() => parse(["--keep-evidence", "kept", "--keep-evidence-scope=all", "--keep-evidence-trace", "--lang", "ja"], { KIKORI_LANG: "en" }));
+    assert.match(flags, /起動を止めました/, product);
+    for (const suffix of ["", "-scope", "-trace"]) assert.ok(flags.includes(`「--keep-evidence${suffix}」は「--keep-record${suffix}」に変わりました。`), `${product}: ${flags}`);
+    // 環境変数は、黙って無視しない。
+    for (const suffix of ["", "_SCOPE", "_TRACE"]) {
+      const env = messageOf(() => parse([], { KIKORI_LANG: "en", [`KIKORI_KEEP_EVIDENCE${suffix}`]: "1" }));
+      assert.ok(env.includes(`"KIKORI_KEEP_EVIDENCE${suffix}" is now "KIKORI_KEEP_RECORD${suffix}".`), `${product}: ${env}`);
+    }
+    assert.match(messageOf(() => parse(["--experimental", "states,media"], { KIKORI_LANG: "ja" })), /から states を外し、「--states」\(または KIKORI_STATES=1\) を足してください。/, product);
+    assert.match(messageOf(() => parse(["--states"], { KIKORI_LANG: "en", KIKORI_EXPERIMENTAL: "states" })), /Remove "states" from --experimental/, product);
+    // --experimental で上書きしても、環境変数の states を黙って落とさない。states がなければ、上書きして起動する。
+    for (const old of ["states", "states,media"]) assert.match(messageOf(() => parse(["--experimental", "media"], { KIKORI_LANG: "en", KIKORI_EXPERIMENTAL: old })), /Remove "states" from --experimental/, product);
+    assert.deepEqual(parse(["--experimental", "media"], { KIKORI_LANG: "en", KIKORI_EXPERIMENTAL: "time-limits" }).settings.experimental, ["media"], product);
+    // --help と一緒でも止める。次のオプションは、古い名前の値として読み飛ばさない。
+    assert.match(messageOf(() => parse(["--keep-evidence", "kept", "--help"], { KIKORI_LANG: "en" })), /"--keep-evidence" is now/, product);
+    assert.equal(messageOf(() => parse(["--keep-evidence-trace", "--bogus"], { KIKORI_LANG: "en" })), "Unknown option: --bogus", product);
+    // 0 でも、古い名前を使っていることに変わりはない。
+    assert.match(messageOf(() => parse([], { KIKORI_LANG: "en", KIKORI_KEEP_EVIDENCE_TRACE: "0" })), /"KIKORI_KEEP_EVIDENCE_TRACE" is now/, product);
+    // - で始まる値も読み飛ばし、値ではなく古い名前を知らせる。
+    assert.ok(messageOf(() => parse(["--keep-evidence", "-kept"], { KIKORI_LANG: "en" })).includes('"--keep-evidence" is now "--keep-record".'), product);
+    // 古い名前ではない引数は、これまでどおり知らないものとして止める。
+    for (const other of ["--keep-proof", "KIKORI_KEEP_EVIDENCE", "constructor"]) assert.equal(messageOf(() => parse([other], { KIKORI_LANG: "en" })), `Unknown option: ${other}`, product);
+    assert.match(messageOf(() => parse(["--experimental", "constructor"], { KIKORI_LANG: "en" })), /^Unknown experimental feature: constructor/, product);
+    // 知らない名前の候補に、使えない states を挙げない。
+    assert.doesNotMatch(messageOf(() => parse(["--experimental", "videos"], { KIKORI_LANG: "en" })), /states/, product);
+    // 新しい名前の環境変数もあれば、そちらを使う。空の値は、指定なしとみなす。
+    const both = parse([], { KIKORI_KEEP_RECORD: "new", KIKORI_KEEP_EVIDENCE: "old" });
+    assert.deepEqual([both.settings.keepRecord, both.warnings], ["new", []], product);
+    assert.equal(parse([], { KIKORI_KEEP_EVIDENCE: "" }).settings.keepRecord, null, product);
+  }
 });
 
 test("起動時の引数: 環境変数を読み、引数があればそちらを使う", () => {
@@ -479,8 +501,8 @@ test("宛先の制限: file: の URL を無効にできる", () => {
   assert.equal(assertAllowedUrl(fixture).protocol, "file:");
 });
 
-test("--experimental states で起動したときは、サーバーの説明とツールの応答に、利用者へ伝える知らせが入る", async () => {
-  const { warnings } = parseArgs(["--experimental", "states"], { KIKORI_LANG: "ja" });
+test("起動時の設定に知らせがあるときは、サーバーの説明とツールの応答に、利用者へ伝える知らせが入る", async () => {
+  const warnings = ["kikori の設定についての知らせ"];
   // 前のテストの設定や開発者の環境に頼らず、not-allowed.example を許可しない設定で始める。
   configure(settings(["127.0.0.1"]));
   setConfigNotices(warnings);
