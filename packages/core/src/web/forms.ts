@@ -218,6 +218,9 @@ async function attemptOn(page: Page, plan: FormPlan, attempt: Attempt): Promise<
   const hold = await holdNavigations(page);
 
   const entered: Record<string, string> = {};
+  // 入力中に誤りを確かめるフォームは、送信の前にエラーの文章を出す。値を入れる前から見ておく。
+  await trackCauses(page);
+  await page.evaluate(watchTyping, plan.selector);
   if (attempt === "invalid") {
     for (const field of plan.fields) {
       if (!field.fillable) continue;
@@ -232,7 +235,6 @@ async function attemptOn(page: Page, plan: FormPlan, attempt: Attempt): Promise<
     }
   }
 
-  await trackCauses(page);
   await page.evaluate(watchForm, plan.selector);
   const movesBefore = hold.attempts.length;
   const clicked = plan.submitSelector
@@ -613,26 +615,42 @@ interface WatchState {
 declare global {
   interface Window {
     __kikoriForm?: WatchState;
+    /** 値を入れる間の見張り。linked は、欄に結び付いた文章 (aria-describedby と aria-errormessage の先) のうち、見えているもの。before は、値を入れる前のその文章。changed は、値を入れる間に変わったもの。フォーカスだけで変わったものは、入力の説明なので入れない。 */
+    __kikoriTyping?: { linked(el: Element): string; before: Map<Element, string>; changed: Set<Node>; log: ChangeLog };
   }
+}
+
+/** ブラウザ側で実行する。値を入れる前の、欄に結び付いた文章を覚え、値を入れる間に変わったところを記録しはじめる。watchForm と readForm も、ここに置いた linked で読む。 */
+function watchTyping(selector: string): void {
+  const kikori = window.__kikori;
+  const linked = (el: Element): string =>
+    kikori.squeeze(
+      ["aria-describedby", "aria-errormessage"]
+        .flatMap((name) => kikori.referencedBy(el, name))
+        .filter((target) => kikori.isVisible(target))
+        .map((target) => kikori.wordsOf(target))
+        .join(" "),
+    );
+  const form = kikori.find(selector) as HTMLFormElement | null;
+  const changed = new Set<Node>();
+  const watched = { childList: true, characterData: true, attributes: true, attributeFilter: ["hidden", "class", "style", "aria-hidden"] };
+  window.__kikoriTyping = {
+    linked,
+    changed,
+    before: new Map(Array.from(form?.elements ?? []).map((el) => [el, linked(el)])),
+    log: window.__kikoriCauses!.watchChanges(document.body ?? document.documentElement, watched, (records, from) => {
+      if (from && /^focus(in)?$/.test(from.type)) return;
+      for (const record of records) for (const node of [record.target, ...record.addedNodes]) changed.add(node);
+    }),
+  };
 }
 
 /** ブラウザ側で実行する。送信の前の状態を覚え、送信のあとに変わったところを記録しはじめる。 */
 function watchForm(selector: string): void {
   const kikori = window.__kikori;
+  window.__kikoriTyping!.log.stop();
   const form = kikori.find(selector);
   const FIELD = 'input:not([type="hidden"]):not([type="submit"]):not([type="button"]):not([type="reset"]):not([type="image"]), select, textarea';
-  // 欄に結び付いた文章のうち、見えているもの。readForm と同じ数え方にする。
-  // 隠れていた文章が表示されただけのときも、送信の前後で違いが出るようにするため。
-  const linkedText = (el: Element): string =>
-    `${el.getAttribute("aria-describedby") ?? ""} ${el.getAttribute("aria-errormessage") ?? ""}`
-      .split(/\s+/)
-      .filter(Boolean)
-      .map((id) => window.__kikori.byId(el, id))
-      .filter((target): target is HTMLElement => target !== null && kikori.isVisible(target))
-      .map((target) => kikori.wordsOf(target))
-      .join(" ")
-      .replace(/\s+/g, " ")
-      .trim();
   // 欄は、form 属性でフォームの外から結び付いたものも含める (planForms と同じ集め方)。
   const fields = Array.from(document.querySelectorAll(FIELD)).filter((el) => form !== null && (el as HTMLInputElement).form === form);
   // 送信のあとに、囲みやフォームの class が変わるだけで現れる文章がある。その文章を見つけるために、いま見えていない文字の要素を覚えておく。
@@ -687,7 +705,7 @@ function watchForm(selector: string): void {
     log,
     restyled,
     hiddenBefore,
-    before: new Map(fields.map((el) => [el, { style: styleOf(el), linked: linkedText(el) }])),
+    before: new Map(fields.map((el) => [el, { style: styleOf(el), linked: window.__kikoriTyping!.linked(el) }])),
   };
   // ページ自身の処理が終わったあとで、既定の送信が止められたかを読む。
   window.addEventListener(
@@ -775,15 +793,25 @@ function readForm({ selector, submitter, own }: { selector: string; submitter: s
     for (const part of [input.value, ...input.value.split(/[@,]/)].map((each) => each.trim())) if (part.length >= 2 && !own.includes(part)) message = message.split(part).join("***");
     return message;
   };
+  const typing = window.__kikoriTyping!;
+  /** 値を入れる間に変わった要素。body とフォームは、中のどれが変わったのか分からないので除く。 */
+  const changedWhileTyping = [...typing.changed].flatMap((node) => kikori.ownerOf(node) ?? []).filter((el) => el.isConnected && el !== document.body && el !== form);
+  const touched = (el: Element): boolean => changedWhileTyping.some((each) => kikori.flatContains(each, el) || kikori.flatContains(el, each));
+  /** 値を入れたときに、欄に結び付いた所に出て、送信のあとも残っている文章の要素 */
+  const shown = new Set<Element>();
   const fields = fieldElements.map((el) => {
     const input = el as HTMLInputElement;
     const previous = state.before.get(el)!;
-    const linked = linkedIds(el)
-      .map((id) => window.__kikori.byId(el, id))
-      .filter((target): target is HTMLElement => target !== null && kikori.isVisible(target))
-      .map((target) => kikori.wordsOf(target))
-      .join(" ");
-    const linkedNow = clean(linked);
+    const linkedNow = typing.linked(el);
+    const invalid = input.validity !== undefined && !input.validity.valid;
+    const ariaInvalid = el.getAttribute("aria-invalid") === "true";
+    // 値を入れたときに出たエラーは、送信の前後で変わらないことがある。誤りのある欄では、値を入れる前とも比べる。
+    // 入力した文字数や、入力した値を写す表示は、エラーに数えない。値を引用したエラーとは見分けられないので、送信の前後だけで比べる。
+    const typed = typing.before.get(el);
+    const echoes = typeof input.value === "string" && input.value !== "" && linkedNow.includes(input.value);
+    const targets = ["aria-describedby", "aria-errormessage"].flatMap((name) => kikori.referencedBy(el, name)).filter(touched);
+    const shownWhileTyping = (invalid || ariaInvalid) && typed !== undefined && !echoes && targets.length > 0 && kikori.gist(typed) !== kikori.gist(linkedNow);
+    if (shownWhileTyping) for (const target of targets) shown.add(target);
     // フォーカスが移っただけで変わる見た目を、誤りの表示と取り違えない。
     const focused = el === active;
     return {
@@ -792,10 +820,10 @@ function readForm({ selector, submitter, own }: { selector: string; submitter: s
       type: el instanceof HTMLInputElement ? el.type : el.tagName.toLowerCase(),
       required: input.required === true || el.getAttribute("aria-required") === "true",
       // checkValidity() は invalid を送るので、validity を読む。
-      invalid: input.validity !== undefined && !input.validity.valid,
-      ariaInvalid: el.getAttribute("aria-invalid") === "true",
+      invalid,
+      ariaInvalid,
       validationMessage: clean(messageOf(input)),
-      linkedMessage: linkedNow !== previous.linked ? linkedNow : "",
+      linkedMessage: linkedNow !== previous.linked || shownWhileTyping ? clean(linkedNow) : "",
       styleChanged: !focused && styleOf(el) !== previous.style,
     };
   });
@@ -804,17 +832,25 @@ function readForm({ selector, submitter, own }: { selector: string; submitter: s
   const candidates = new Set<Element>();
   /** 候補のうち、イベントの処理が変えたとは分からないもの。値は、変わった回数。 */
   const uncaused = new Map<Element, number>();
-  for (const node of state.changed) {
-    const el = kikori.ownerOf(node);
-    if (!el || !el.isConnected || el === document.body || el === form) continue;
-    if (/^(SCRIPT|STYLE|TEMPLATE|INPUT|SELECT|TEXTAREA|OPTION)$/.test(el.tagName)) continue;
-    candidates.add(el);
-    if (!state.log.caused.has(node)) uncaused.set(el, Math.max(uncaused.get(el) ?? 0, state.log.uncaused.get(node) ?? 0));
-  }
-  for (const node of state.log.caused) {
+  const consider = (nodes: Iterable<Node>, log: ChangeLog["rewritten"], keep: (el: Element) => boolean): void => {
+    for (const node of nodes) {
+      const el = kikori.ownerOf(node);
+      if (!el || !el.isConnected || el === document.body || el === form || !keep(el)) continue;
+      if (/^(SCRIPT|STYLE|TEMPLATE|INPUT|SELECT|TEXTAREA|OPTION)$/.test(el.tagName)) continue;
+      candidates.add(el);
+      if (!log.caused.has(node)) uncaused.set(el, Math.max(uncaused.get(el) ?? 0, log.uncaused.get(node) ?? 0));
+    }
+  };
+  const { rewritten } = state.log;
+  consider(state.changed, state.log, () => true);
+  // 値を入れたときに現れて、送信でもう一度書かれた文章は、同じ文字でも、送信で示した文章に数える。前からあった文章の書き直しは数えない。
+  consider([...rewritten.caused, ...rewritten.uncaused.keys()], rewritten, touched);
+  for (const node of [...state.log.caused, ...rewritten.caused]) {
     const el = kikori.ownerOf(node);
     if (el) uncaused.delete(el);
   }
+  // 書き直さずに残した文章も、送信のあとに示しているエラーに数える。
+  for (const el of shown) candidates.add(el);
   // 欄を含む囲みとフォームの属性が変わったときは、その中で、隠れていたのに見えるようになった文字の要素を候補にする。
   // 囲みそのものはエラーの文章ではないので、下の繰り返しでは外れる。body は、ページ全体の状態を表す class が付くことが多く、送信と関係のない文章まで拾うので見ない。
   const restyled = Array.from(state.restyled).filter((el) => el.isConnected && el !== document.body && (el === form || kikori.flatQuery(el, "input, select, textarea, form").length > 0));

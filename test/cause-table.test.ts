@@ -257,6 +257,151 @@ test("2.1.4: a page that changes while keys are pressed", async (t) => {
   });
 });
 
+/** 同じ値の書き直し。part は、値を持つ部分を返す式。 */
+const REWRITES: [name: string, act: (part: string) => string][] = [
+  ["attribute", (part) => `${part}.className = "a";`],
+  ["text", (part) => `${part}.textContent = "Open today";`],
+  ["text node", (part) => `${part}.firstChild.data = "Open today";`],
+];
+const PLACES: [name: string, html: string, part: string][] = [
+  ["page", `<p id="v" class="a">Open today</p>`, `document.getElementById("v")`],
+  ["component", `<x-v><template shadowrootmode="open"><p class="a">Open today</p></template></x-v>`, `document.querySelector("x-v").shadowRoot.querySelector("p")`],
+];
+const BESIDE = `<p>Some words to read beside it.</p>`;
+
+test("the same value written again is not a change", async (t) => {
+  for (const [place, html, part] of PLACES) {
+    // 書き直し方の違いは場所によらないので、部品の中では 1 つだけ確かめる。
+    for (const [name, act] of place === "page" ? REWRITES : REWRITES.slice(0, 1)) {
+      const id = `same-${place}-${name.replace(" ", "-")}`;
+      await t.test(`2.1.4: ${name}, ${place}`, async () => {
+        const every = `addEventListener("keydown", (e) => { ${act(part)}`;
+        const quiet = await checkInteraction({ url: serve(`${id}-key`, `${html}<script>${every} });</script>`) });
+        assert.deepEqual([of(quiet, "2.1.4"), quiet.checked.includes("2.1.4")], [[], true]);
+        // 本物のショートカットは、同じ値を書き直す処理と並んでいても見つける。大文字も試す。
+        const real = await checkInteraction({ url: serve(`${id}-real`, `${html}<script>${every} if (e.key === "j" || e.key === "G") ${part}.textContent = "Next " + performance.now(); });</script>`) });
+        assert.deepEqual(real.findings.find((f) => f.sc.id === "2.1.4")?.details?.["keys"], ["j", "G"]);
+      });
+      await t.test(`2.1.4: ${name} by a timer, ${place}`, async () => {
+        const result = await checkInteraction({ url: serve(`${id}-timer`, `${html}<script>setInterval(() => { ${act(part)} }, 80);</script>`) });
+        assert.ok(result.checked.includes("2.1.4"), JSON.stringify(result.notes));
+      });
+    }
+    await t.test(`2.2.2 and symbol keys, ${place}`, async () => {
+      const review = async (name: string, script: string): Promise<string[]> => (await checkExtraReviews({ url: serve(`same-${place}-${name}`, `${html}${BESIDE}<script>${script}</script>`) })).findings.map((f) => `${f.sc.id} ${JSON.stringify(f.details?.["keys"] ?? "")}`);
+      assert.deepEqual(await review("symbol", `addEventListener("keydown", () => { ${part}.className = "a"; });`), []);
+      assert.deepEqual(await review("symbol-real", `addEventListener("keydown", (e) => { if (e.key === "+") ${part}.className = "b" + performance.now(); });`), [`2.1.4 ["+"]`]);
+      assert.deepEqual(await review("new-element", `setInterval(() => { ${part}.innerHTML = "<span>Open today</span>"; }, 300);`), []);
+      if (place !== "page") return;
+      assert.deepEqual(await review("words", `setInterval(() => { ${part}.textContent = "Open today"; }, 300);`), []);
+      const motion = async (name: string, script: string): Promise<string[]> => of(await checkPresentation({ url: serve(`same-${place}-${name}`, `${html}${BESIDE}<script>${script}</script>`) }), "2.2.2").map((each) => each.slice(0, 12));
+      assert.deepEqual(await motion("switch", `setInterval(() => { ${part}.innerHTML = "<span>Open today</span>"; }, 700);`), []);
+      assert.deepEqual(await motion("switch-real", `const T = ["Open today", "Free parking"]; let n = 0; setInterval(() => { ${part}.innerHTML = "<span>" + T[++n % 2] + "</span>"; }, 700);`), ["2.2.2 review"]);
+      // 画像が替われば、文字が同じでも変化に数える。
+      const image = (attributes: string): string => `<b>Offer</b> <img width="40" height="40" ${attributes}>`;
+      const images = (attributes: string): string => `let n = 0; setInterval(() => { ${part}.innerHTML = \`${image(attributes)}\`; n++; }, 300);`;
+      assert.deepEqual(await review("image", images(`alt="Sale" src="/a.png"`)), []);
+      assert.deepEqual(await review("image-query", images('alt="" src="/image?url=${n % 2}"')), [`2.2.2 ""`]);
+      // 初期設定の検査は、文字だけを比べる。同じ画像を別の URL で入れ直すページがあり、見た目の変化は、撮り比べで見つけるため。
+      assert.deepEqual(await motion("image-hash", images('alt="Sale" src="/a.png#${n}"').replace("300", "700")), []);
+      assert.deepEqual(await review("words-real", `let n = 0; setInterval(() => { ${part}.innerHTML = "<span>Open " + ++n + "</span>"; }, 300);`), [`2.2.2 ""`]);
+    });
+  }
+});
+
+test("the record of changes: only what the caller asked for, without the same values", async () => {
+  const url = serve("same-records", `<div id="v" class="a">Open today</div>`);
+  const seen = await withPage({ url, viewport: { width: 800, height: 600 }, check: "test" }, async (page) => {
+    await trackCauses(page);
+    return page.evaluate(async () => {
+      const v = document.getElementById("v")!;
+      let records = 0;
+      const step = async (act: () => void): Promise<number> => {
+        records = 0;
+        act();
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        return records;
+      };
+      const watch = window.__kikoriCauses!.watchChanges;
+      const all = watch(document, { childList: true, attributes: true, characterData: true }, (each) => (records += each.length));
+      const kept = [
+        await step(() => v.setAttribute("class", "a")),
+        await step(() => v.setAttribute("class", "b")),
+        await step(() => (v.textContent = "Open today")),
+        await step(() => (v.innerHTML = "<b>Open today</b>")),
+        await step(() => (v.innerHTML = "<b>Open today</b>")),
+        await step(() => (v.innerHTML = "")),
+      ];
+      all.stop();
+      // 文字の変化を頼んでいなければ、届けない。
+      v.textContent = "Open today";
+      const some = watch(document, { childList: true, attributes: true }, (each) => (records += each.length));
+      const unasked = await step(() => ((v.firstChild as Text).data = "Closed"));
+      some.stop();
+      // 見る属性の名前だけを頼んでも、同じ値の書き直しは除き、書き直した回数は別に覚える。
+      const named = watch(document, { attributeFilter: ["class"] }, (each) => (records += each.length));
+      const filtered = [await step(() => v.setAttribute("class", "b")), await step(() => v.setAttribute("class", "c"))];
+      named.stop();
+      return { kept, unasked, filtered, rewritten: [named.rewritten.caused.size, named.rewritten.uncaused.get(v)] };
+    });
+  });
+  assert.deepEqual(seen, { kept: [0, 1, 0, 1, 1, 1], unasked: 0, filtered: [0, 1], rewritten: [0, 1] });
+});
+
+test("3.3.1: errors shown while typing, and texts that say nothing about an error", async (t) => {
+  const form = (note: string, tied = true): string => `<style>.err { border: 2px solid #c00 }</style><form id="f" novalidate><label for="e">Email</label><input id="e" type="email" required${tied ? ' aria-describedby="n"' : ""}><p id="n">${note}</p><button>Send</button></form>`;
+  const script = (typing: string, sending: string): string => `<script>const e = document.getElementById("e"), n = document.getElementById("n"), TEXT = "Please enter a valid email address"; e.addEventListener("input", () => { ${typing} }); document.getElementById("f").addEventListener("submit", (event) => { event.preventDefault(); e.setAttribute("aria-invalid", "true"); e.className = "err"; ${sending} });</script>`;
+  const messages = async (name: string, html: string): Promise<string[]> => (await checkFormErrors({ url: serve(name, html) })).findings.filter((f) => f.sc.id === "3.3.1").map((f) => `${(f.details as { attempt: string }).attempt} ${f.message}`);
+  const shows = `n.textContent = TEXT;`;
+  await t.test("shown while typing and written again on submit", async () => assert.deepEqual(await messages("form-again", form("") + script(shows, shows)), []));
+  await t.test("shown while typing and left as it is on submit", async () => assert.deepEqual(await messages("form-kept", form("") + script(shows, `if (n.textContent !== TEXT) ${shows}`)), []));
+  // 形式の合わない値を入れた試行で、欄に結び付いたエラーの文章として読んだもの。指摘は、空の試行と合わせて 1 件にまとめるので、記録を見る。
+  const linked = async (name: string, html: string): Promise<string[]> => (await probeForms({ url: serve(name, html) })).forms[0]!.attempts.find((each) => each.attempt === "invalid")!.fields.map((each) => each.linkedMessage);
+  // 指摘と、そのときの試行。欄に結び付けずに欄の名前で示すエラーと、伝わらないエラー (4.1.3) も見る。
+  const all = async (name: string, html: string): Promise<string[]> => (await checkFormErrors({ url: serve(name, html) })).findings.map((f) => `${f.sc.id} ${(f.details as { attempt: string }).attempt}`);
+  const wrong = (typing: string, sending: string): string => `<script>const e = document.getElementById("e"), n = document.getElementById("n"), TEXT = "Please enter a valid email address", bad = () => e.value !== "" && !e.validity.valid; e.addEventListener("input", () => { ${typing} }); document.getElementById("f").addEventListener("submit", (event) => { event.preventDefault(); if (bad()) { e.setAttribute("aria-invalid", "true"); e.className = "err"; ${sending} } });</script>`;
+  const optional = (note: string, tied = true): string => form(note, tied).replace(" required", "");
+  const alert = (html: string): string => html.replace('<p id="n">', '<p id="n" role="alert">');
+  const typed = `if (bad()) ${shows}`;
+  await t.test("an error tied by its words only, shown while typing and written again on submit", async () => {
+    assert.deepEqual(await all("form-alert", alert(optional("", false)) + wrong(typed, shows)), []);
+    assert.deepEqual(await all("form-colour", alert(optional("", false)) + wrong("", "")), ["3.3.1 invalid"]);
+  });
+  await t.test("an error that is not announced is still reported when it was shown while typing", async () => {
+    assert.deepEqual(await all("form-silent", optional("") + wrong(typed, shows)), ["4.1.3 invalid"]);
+    // 送信のときに書き直さない作りでも、伝わらないことは同じ。
+    assert.deepEqual(await all("form-silent-kept", optional("") + wrong(typed, "")), ["4.1.3 invalid"]);
+    assert.deepEqual(await all("form-announced-kept", alert(optional("")) + wrong(typed, "")), []);
+    assert.deepEqual(await all("form-announced", alert(optional("")) + wrong(typed, shows)), []);
+  });
+  await t.test("an error written again on submit through a message channel", async () => {
+    // React のように、イベントとのつながりが分からない形で書き直す。
+    const channel = (page: string): string => page.replace("<script>", `<script>const channel = new MessageChannel(); channel.port1.onmessage = () => { ${shows} }; `);
+    assert.deepEqual(await all("form-channel", channel(alert(optional("", false)) + wrong(typed, "channel.port2.postMessage(1);"))), []);
+    assert.deepEqual(await all("form-channel-silent", channel(optional("") + wrong(typed, "channel.port2.postMessage(1);"))), ["4.1.3 invalid"]);
+  });
+  await t.test("a hint shown on focus is not an error", async () => {
+    const hint = optional("Example: name@example.com").replace('<p id="n">', '<p id="n" hidden>');
+    assert.deepEqual(await all("form-hint", hint + wrong("", "") + `<script>e.addEventListener("focus", () => { n.hidden = false; });</script>`), ["3.3.1 invalid"]);
+  });
+  await t.test("a note that repeats the value is not an error", async () => assert.deepEqual(await all("form-echo", optional("Send to: (none)") + wrong(`n.textContent = "Send to: " + e.value;`, "")), ["3.3.1 invalid"]));
+  await t.test("a count of characters is not an error", async () => {
+    const page = (typing: string): string => form("0 / 50") + script(typing, "");
+    assert.deepEqual(await linked("form-count", page(`n.textContent = e.value.length + " / 50";`)), [""]);
+    assert.deepEqual(await linked("form-count-error", page(shows)), ["Please enter a valid email address"]);
+  });
+  await t.test("a note on a field without an error is not an error", async () => {
+    const extra = `<label>Name <input id="w" aria-describedby="g"></label><p id="g"></p>`;
+    const page = `${form("").replace("<button>", `${extra}<button>`)}${script(shows, "")}<script>document.getElementById("w").addEventListener("input", () => { document.getElementById("g").textContent = "Looks good"; });</script>`;
+    assert.deepEqual(await linked("form-good", page), ["Please enter a valid email address", ""]);
+  });
+  await t.test("a note written again on submit is not an error", async () => {
+    const found = await messages("form-note", form("We reply in two days", false) + script("", `n.textContent = "We reply in two days";`));
+    assert.equal(found.length, 1);
+    assert.match(found[0]!, /文章がどこにも現れませんでした/);
+  });
+});
+
 test("3.2.2: what a field is blamed for", async (t) => {
   const fields = `<h1 id="h">Prices</h1><p><label>One <select id="one"><option>A<option>B</select></label></p><p><label>Two <select id="two"><option>A<option>B</select></label></p>`;
   const input = async (url: string): Promise<string[]> => of(await checkInteraction({ url }), "3.2.2", "3.2.1");
