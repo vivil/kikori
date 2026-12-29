@@ -81,7 +81,7 @@ test("M17: ほかのページの材料にある ID は、そのページだけ�
   const fromB = await collectEvidence({ url: b, criteria: ["1.1.1"], screenshot: false });
   const id = (evidenceOf(fromB, "1.1.1").images as { evidenceId: string }[])[0]!.evidenceId;
   requests.length = 0;
-  const resolved = await resolveJudgments([a, b], [{ id: "1.1.1", verdict: "pass", reason: "The image has a fitting text alternative.", evidenceIds: [id] }]);
+  const resolved = await resolveJudgments([a, b], [{ id: "1.1.1", verdict: "fail", reason: "The text alternative does not fit the image.", evidenceIds: [id] }]);
   assert.deepEqual(resolved?.[0]?.unknownEvidenceIds, undefined);
   assert.equal(resolved?.[0]?.evidence?.[0]?.evidenceId, id);
   // ID のもとになったページは、直されているかもしれないので開き直す。ID のないページは開かない。

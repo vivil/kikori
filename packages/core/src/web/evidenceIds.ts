@@ -24,12 +24,12 @@ const short = (value: unknown): string | undefined => (typeof value === "string"
 
 /** 動画のコマの記録。集め直すときはコマを撮らないので、材料の全体の digest には入れない。 */
 const FRAME_KEYS = ["frames", "framesNote"];
-/** 画像の一覧。size は表示した大きさで、動いている画像では集めるたびに変わるので、digest には入れない。 */
-const IMAGE_LISTS = ["images", "backgroundImages"];
+/** 画像と動画の一覧。size は表示した大きさで、動いている画像や、読み込みの途中の動画では集めるたびに変わるので、digest には入れない。 */
+const SIZED_LISTS = ["images", "media", "autoplayingMedia"];
 
 const digestOf = (value: unknown): string => createHash("sha256").update(JSON.stringify(value) ?? "").digest("hex");
 const settledEntry = (list: string, entry: unknown): unknown => {
-  if (!IMAGE_LISTS.includes(list) || !isRecord(entry)) return entry;
+  if (!SIZED_LISTS.includes(list) || !isRecord(entry)) return entry;
   const { size: _size, ...rest } = entry;
   return rest;
 };
@@ -75,7 +75,11 @@ export function assignEvidenceIds(criterion: string, evidence: Record<string, un
 
 /** URL と達成基準ごとに、最後に呼び出し側へ渡した材料を覚えておく。判断を受け取ったときに、いまの材料と比べるため。 */
 const MAX_REMEMBERED = 50;
-const remembered = new Map<string, Map<string, Map<string, KnownEvidence>>>();
+type Memory = Map<string, Map<string, Map<string, KnownEvidence>>>;
+/** 渡された URL で集めた材料 */
+const remembered: Memory = new Map();
+/** ほかの URL から転送されて着いた先として集めた材料。その URL で直接集めた材料とは分け、上書きしない。 */
+const landings: Memory = new Map();
 
 /** SPA の画面 (#/a と #/b) は中身が違うので、別の URL として覚える。 */
 const keyOf = (url: string): string => screenUrl(url) ?? documentUrl(url);
@@ -83,20 +87,33 @@ const keyOf = (url: string): string => screenUrl(url) ?? documentUrl(url);
 /** ID から材料を引ける形にする。 */
 export const byEvidenceId = (known: KnownEvidence[]): Map<string, KnownEvidence> => new Map(known.map((each) => [each.ref.evidenceId, each]));
 
-/** 集めた材料を、URL と達成基準ごとに覚える。同じ達成基準を集め直したら、古い材料は捨てる。 */
-export function rememberEvidence(url: string, criterion: string, known: KnownEvidence[]): void {
+function remember(memory: Memory, url: string, criterion: string, known: KnownEvidence[]): void {
   const key = keyOf(url);
-  const criteria = remembered.get(key) ?? new Map<string, Map<string, KnownEvidence>>();
+  const criteria = memory.get(key) ?? new Map<string, Map<string, KnownEvidence>>();
   criteria.set(criterion, byEvidenceId(known));
   // 使った URL を末尾に回し、古い URL から忘れる。
-  remembered.delete(key);
-  remembered.set(key, criteria);
-  while (remembered.size > MAX_REMEMBERED) remembered.delete(remembered.keys().next().value!);
+  memory.delete(key);
+  memory.set(key, criteria);
+  while (memory.size > MAX_REMEMBERED) memory.delete(memory.keys().next().value!);
 }
 
-/** 覚えている材料を、ID ごとに返す。その URL のその達成基準の材料を覚えていなければ undefined。 */
+/**
+ * 集めた材料を、URL と達成基準ごとに覚える。同じ達成基準を集め直したら、古い材料は捨てる。
+ * landed は、読み込みが終わったときの URL。転送されていれば、着いた先の材料としても覚える。
+ */
+export function rememberEvidence(url: string, criterion: string, known: KnownEvidence[], landed = url): void {
+  remember(remembered, url, criterion, known);
+  if (keyOf(landed) !== keyOf(url)) remember(landings, landed, criterion, known);
+}
+
+/**
+ * 覚えている材料を、ID ごとに返す。その URL のその達成基準の材料を覚えていなければ undefined。
+ * その URL で直接集めた材料があれば、転送で着いたときの材料より先に使う。別の URL から着いたときの材料を使うと、
+ * 直す前の材料を忘れ、直したページに古い判断が残る。
+ */
 export function recallEvidence(url: string, criterion: string): ReadonlyMap<string, KnownEvidence> | undefined {
-  return remembered.get(keyOf(url))?.get(criterion);
+  const key = keyOf(url);
+  return remembered.get(key)?.get(criterion) ?? landings.get(key)?.get(criterion);
 }
 
 /**
@@ -118,4 +135,5 @@ export function currentEvidence(id: string, criterion: string, before: ReadonlyM
 /** テスト用。覚えている材料をすべて忘れる。 */
 export function forgetEvidence(): void {
   remembered.clear();
+  landings.clear();
 }

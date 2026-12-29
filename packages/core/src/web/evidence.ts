@@ -615,13 +615,14 @@ function skippedCriteria(requested: readonly string[], available: readonly strin
 }
 
 export async function collectEvidence(options: EvidenceOptions): Promise<EvidenceResult> {
-  const { result, known } = await gatherEvidence(options);
-  for (const [criterion, each] of known) rememberEvidence(options.url, criterion, each);
+  const { result, known, landed } = await gatherEvidence(options);
+  // 転送されたときは、着いた先の URL でも覚える。audit_site は、着いた先の URL で判断を確かめる。
+  for (const [criterion, each] of known) rememberEvidence(options.url, criterion, each, landed);
   return result;
 }
 
-/** 材料を集めて ID を付ける。覚えるのは、呼び出し側に渡すとき (collectEvidence) だけにする。 */
-async function gatherEvidence(options: EvidenceOptions): Promise<{ result: EvidenceResult; known: Map<string, KnownEvidence[]> }> {
+/** 材料を集めて ID を付ける。landed は、読み込みが終わったときの URL。覚えるのは、呼び出し側に渡すとき (collectEvidence) だけにする。 */
+async function gatherEvidence(options: EvidenceOptions): Promise<{ result: EvidenceResult; known: Map<string, KnownEvidence[]>; landed: string }> {
   const explicit = options.criteria && options.criteria.length > 0;
   const available = judgeable().filter((id) => options.media !== false || !(EXPERIMENTAL_CRITERIA.media as readonly string[]).includes(id));
   // 同じ達成基準を重ねて頼まれても、項目は 1 つにする。
@@ -660,6 +661,7 @@ async function gatherEvidence(options: EvidenceOptions): Promise<{ result: Evide
   const beforeLoad = wanted.some((id) => (EXPERIMENTAL_CRITERIA.media as readonly string[]).includes(id)) ? async (page: Page): Promise<void> => watchStreams(page) : undefined;
 
   return withPage({ ...options, viewport: { width: 1280, height: 720 }, ...(beforeLoad ? { beforeLoad } : {}) }, async (page) => {
+    const landed = page.url();
     const raw = await page.evaluate(collectRaw, lang());
     // 閉じた shadow root の中は、ページのスクリプトからも query できない。中の一覧が欠けても Truncated は立たないので、別に数えて材料に残す。
     const closedShadowHosts = await countClosedShadowHosts(page);
@@ -1133,7 +1135,7 @@ async function gatherEvidence(options: EvidenceOptions): Promise<{ result: Evide
       screenshots,
       ...(skipped.length > 0 ? { skipped } : {}),
     };
-    return { result, known };
+    return { result, known, landed };
   });
 }
 
@@ -2182,16 +2184,32 @@ function collectRaw(language: "ja" | "en") {
  * 集め直した材料は、もとの材料を覚えているあいだは覚えない。覚えると、同じ古い判断をもう一度渡されたときに通ってしまう。
  *
  * urls には、判断が当てはまるページを渡す。サイト全体への判断では、検査したページのどれかの材料にあればよい。
+ * 同じ ID の材料を複数のページで渡していて、その中身がページごとに違うときは、どのページへの判断かを決められない。1 ページでも変わっていれば、その ID は使わない。
+ * 材料の全体を指す ID は、中身が同じでも同じに扱う。同じタイトルのページが 2 つあるという判断のように、ページどうしを比べた判断は、片方を直せば当てはまらなくなる。
+ * 材料と違うと分かっても状態が変わるのは fail だけなので、ほかの判断は、材料を覚えていればそれで照らし合わせ、ページを開かない。
  * ID のもとになったページを覚えていれば、そのページだけを開く。覚えていなければ、材料を覚えていないページを順に開いて探す。
  */
 export async function resolveJudgments(urls: string[], judgments: Judgment[] | undefined, wait: Pick<EvidenceOptions, "waitForSelector" | "waitMs"> = {}): Promise<Judgment[] | undefined> {
   if (!judgments || judgments.length === 0) return judgments;
   const supported = new Set(judgeable());
+  const onPage = (ref: EvidenceRef, url: string): EvidenceRef => ({ ...ref, ...(urls.length > 1 ? { url } : {}) });
   const asked = judgments.map((judgment) => {
     const ids = [...new Set((judgment.evidenceIds ?? []).map((id) => id.trim()).filter((id) => id !== ""))];
-    // その ID を含む材料を渡したページ。集め直す前に決めておく。
-    const shownOn = new Map(ids.map((id) => [id, new Set(urls.filter((url) => recallEvidence(url, judgment.id)?.has(id)))] as const));
-    return { criterion: judgment.id, ids, shownOn, found: new Map<string, EvidenceRef>(), changed: new Set<string>() };
+    // ID ごとの、その ID を含む材料を渡したページと、材料の中身。集め直す前に決めておく。
+    const shownOn = new Map(ids.map((id) => [id, new Map<string, KnownEvidence>()] as const));
+    for (const url of urls) {
+      const known = recallEvidence(url, judgment.id);
+      for (const id of ids) if (known?.has(id)) shownOn.get(id)!.set(url, known.get(id)!);
+    }
+    const found = new Map<string, EvidenceRef>();
+    const mixed = new Set<string>();
+    for (const [id, shown] of shownOn) {
+      const [first] = shown;
+      if (!first) continue;
+      if (judgment.verdict !== "fail") found.set(id, onPage(first[1].ref, first[0]));
+      else if (id === wholeEvidenceId(judgment.id) || new Set([...shown.values()].map(({ digest }) => digest)).size > 1) mixed.add(id);
+    }
+    return { criterion: judgment.id, ids, shownOn, mixed, found, changed: new Set<string>() };
   });
   for (const url of urls) {
     const pending = asked.flatMap((each) => {
@@ -2199,35 +2217,37 @@ export async function resolveJudgments(urls: string[], judgments: Judgment[] | u
       const before = recallEvidence(url, each.criterion);
       const ids = each.ids.filter((id) => {
         const shown = each.shownOn.get(id)!;
-        // 材料の全体を指す ID は、どのページの材料にもある。どのページへの判断かを決められないので、材料を渡したページをすべて確かめる。
-        if (shown.size > 0) return shown.has(url) && (id === wholeEvidenceId(each.criterion) || !each.found.has(id));
-        return before === undefined && !each.found.has(id);
+        if (shown.size > 0 && !shown.has(url)) return false;
+        if (shown.size === 0 && before !== undefined) return false;
+        return each.mixed.has(id) || !each.found.has(id);
       });
       return ids.length > 0 ? [{ each, ids, before }] : [];
     });
     if (pending.length === 0) continue;
     const criteria = [...new Set(pending.map(({ each }) => each.criterion))];
-    const fresh = await gatherEvidence({ url, criteria, screenshot: false, mediaFrames: false, ...wait }).then(({ known }) => known, () => undefined);
+    const fresh = await gatherEvidence({ url, criteria, screenshot: false, mediaFrames: false, ...wait }).catch(() => undefined);
     for (const { each, ids, before } of pending) {
-      const known = fresh?.get(each.criterion);
+      const known = fresh?.known.get(each.criterion);
       const now = byEvidenceId(known ?? []);
+      // 渡された URL では覚えていなくても、転送された先の URL で材料を渡していれば、それと比べる。
+      const shown = before ?? (fresh && recallEvidence(fresh.landed, each.criterion));
       for (const id of ids) {
-        const ref = currentEvidence(id, each.criterion, before, now);
+        const ref = currentEvidence(id, each.criterion, shown, now);
         if (!ref) each.changed.add(id);
-        else if (!each.found.has(id)) each.found.set(id, { ...ref, ...(urls.length > 1 ? { url } : {}) });
+        else if (!each.found.has(id)) each.found.set(id, onPage(ref, url));
       }
-      if (known && before === undefined) rememberEvidence(url, each.criterion, known);
+      if (known && shown === undefined) rememberEvidence(url, each.criterion, known);
     }
   }
   return judgments.map(({ evidence: given, unknownEvidenceIds: _unknown, legacyEvidence: _legacy, ...judgment }, index) => {
-    const { criterion, ids, found, changed } = asked[index]!;
+    const { criterion, ids, mixed, found, changed } = asked[index]!;
     if (ids.length === 0) {
       // 以前は、根拠を文字列の evidence で受け取っていた。その形で渡されたものは使わず、渡されたことだけを覚えておいて、結果で伝える。
       const legacy = typeof (given as unknown) === "string" && (given as unknown as string).trim() !== "";
       return legacy ? { ...judgment, legacyEvidence: true } : judgment;
     }
-    // 材料の全体を指す ID は、渡したページの 1 つでも中身が変わっていれば、確かめられないものとする。
-    if (changed.has(wholeEvidenceId(criterion))) found.delete(wholeEvidenceId(criterion));
+    // 材料の全体を指す ID は、材料を覚えていなくても (mixed に入らなくても)、確かめられないページが先にあれば、後ろのページの材料で通さない。
+    for (const id of changed) if (mixed.has(id) || id === wholeEvidenceId(criterion)) found.delete(id);
     const unknown = ids.filter((id) => !found.has(id));
     return { ...judgment, evidenceIds: ids, evidence: ids.flatMap((id) => found.get(id) ?? []), ...(unknown.length > 0 ? { unknownEvidenceIds: unknown } : {}) };
   });
