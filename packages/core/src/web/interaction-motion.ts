@@ -215,7 +215,7 @@ function watchMotion({ properties, minDurationMs, phase }: { properties: string[
   };
   const tick = (): void => {
     if (window.__kikoriMotion !== watch) return;
-    for (const animation of document.getAnimations()) {
+    for (const animation of window.__kikoriSettle.animations()) {
       const effect = animation.effect;
       if (!(effect instanceof KeyframeEffect) || !effect.target) continue;
       // スクロールに連動するアニメーションは、ページを開いたときからあり、スクロールした分だけ進む。

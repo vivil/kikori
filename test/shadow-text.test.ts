@@ -104,8 +104,8 @@ test("4.1.2 (F59): shadow root の中に標準の部品があるホストを、�
   const result = await checkKeyboardFocus({ url: fixture("shadow-roleless-host.html") });
   check(verdictsOf(result, "4.1.2"), {
     delegates: "none",
-    wraps: "review control-in-shadow-root",
-    "closed-button": "review control-in-shadow-root",
+    wraps: "review control-inside",
+    "closed-button": "review control-inside",
     "bad-plain": "fail",
     "bad-delegates": "fail",
     "bad-closed": "fail",

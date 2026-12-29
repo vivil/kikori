@@ -36,7 +36,7 @@ const MAX_REPORTED = 20;
 async function holdAnimations(): Promise<void> {
   // 読み込みの直後は、CSS のアニメーションがまだ作られていないことがある。1 回描画を待ってから集める。
   await Promise.race([new Promise((resolve) => requestAnimationFrame(resolve)), new Promise((resolve) => setTimeout(resolve, 100))]);
-  const animations = document.getAnimations();
+  const animations = window.__kikoriSettle.animations();
   for (const animation of animations) {
     try {
       const end = animation.effect?.getComputedTiming().endTime;

@@ -16,6 +16,11 @@ export interface KikoriDom {
    * document.querySelectorAll は shadow root をまたがない (DOM の仕様)。
    */
   queryAll<T extends Element>(selector: string, root?: ParentNode): T[];
+  /**
+   * 入れ物の中にある、ボタンやリンクなどの部品。標準の部品と、部品の role を付けて tabindex でフォーカスできるようにした要素で、開いた shadow root の中も含む。
+   * 入れ物に付いた操作の処理が、中の部品のためのものかもしれないかを、見分けるために使う。
+   */
+  controlsIn(el: Element): HTMLElement[];
   /** root の中の、開いた shadow root をすべて返す。入れ子のものも含む。root 自身がホストなら、その shadow root も含む。 */
   openRoots(root?: ParentNode): ShadowRoot[];
   /**
@@ -169,6 +174,13 @@ export function installDom(): void {
     const own = root instanceof Element ? root.shadowRoot : null;
     return [...(own ? [own, ...openRoots(own)] : []), ...queryAll("*", root).flatMap((el) => el.shadowRoot ?? [])];
   };
+  const controlsIn = (el: Element): HTMLElement[] => {
+    // SVG のリンクは、xlink:href でもリンクになる。
+    const NATIVE = 'a[*|href], button, input, select, textarea, summary, details, label, option, audio[controls], video[controls], [contenteditable]:not([contenteditable="false" i])';
+    const ROLES = ["button", "checkbox", "combobox", "link", "menuitem", "menuitemcheckbox", "menuitemradio", "option", "radio", "searchbox", "slider", "spinbutton", "switch", "tab", "textbox", "treeitem"];
+    const wanted = [NATIVE, ...ROLES.map((role) => `[role~="${role}" i][tabindex]`)].join(", ");
+    return [...(el.shadowRoot ? queryAll<HTMLElement>(wanted, el.shadowRoot) : []), ...queryAll<HTMLElement>(wanted, el)];
+  };
   const find = (wanted: string): Element | null => {
     const parts = wanted.split(" >> ");
     try {
@@ -223,6 +235,7 @@ export function installDom(): void {
     },
     queryAll,
     openRoots,
+    controlsIn,
     find,
     flatChildren,
     textNodes,

@@ -79,7 +79,7 @@ interface Appearance {
   doubt: "shape" | "not-component" | "sub-component" | "edge" | null;
 }
 
-type AppearanceDoubt = NonNullable<Appearance["doubt"]> | "ua-default" | "proxy" | "obscured" | "unconfirmed" | "fringe" | "extent" | "overlap";
+type AppearanceDoubt = NonNullable<Appearance["doubt"]> | "ua-default" | "proxy" | "obscured" | "unconfirmed" | "fringe" | "extent" | "overlap" | "endless-animation";
 
 interface StaticReport {
   positiveTabindex: ElementInfo[];
@@ -229,7 +229,6 @@ export async function checkKeyboardFocus(options: FocusOptions): Promise<CheckRe
         if (ambientMotion) break;
       }
       // フォーカスのない画面全体の画像。2.4.13 で撮り直すときに使い回す。
-      const wideCache: WideCache = { blurred: null };
       // フォーカスの表示を撮るために、検査は自分でフォーカスを外して戻す。ページがフォーカスの出入りに反応する作りなら、
       // その反応が次の Tab と重ならないよう、戻したあとに落ち着くのを待つ。読み取れなかったときも待つ。
       const focusTypes = await collectListenerTypes(page).catch(() => null);
@@ -583,7 +582,7 @@ export async function checkKeyboardFocus(options: FocusOptions): Promise<CheckRe
           if (state.isFrame) {
             notes.push(tr(`${state.info.selector} は iframe です。中の要素は順序の一覧に含めておらず、フォーカス表示も検査していません。`, `${state.info.selector} is an iframe. Elements inside it are not listed in the sequence and their focus indicators were not checked.`));
           } else {
-            const indicator = await inspectIndicator(page, state, ambientMotion, wideCache);
+            const indicator = await inspectIndicator(page, state, ambientMotion);
             // 隠れを報告した要素は、戻る向きで重ねて報告しない。番号は内部のものなので、指摘の details には入れず、ここで覚えておく。
             if (indicator.some((f) => f.sc.id === SC.focusNotObscured.id)) obscuredForward.add(state.index);
             findings.push(...indicator);
@@ -2093,22 +2092,6 @@ function removedFocusFinding(removed: ElementInfo, step: number): Finding {
  */
 const screenOf = (url: string): string => screenUrl(url) ?? documentUrl(url);
 
-interface WideCache {
-  blurred: Bitmap | null;
-}
-
-/** 大きい画像の一部が、小さい画像と画素まで同じかを返す。left と top は、大きい画像の中での位置。 */
-function sameRegion(whole: Bitmap, part: Bitmap, left: number, top: number): boolean {
-  if (left < 0 || top < 0 || left + part.width > whole.width || top + part.height > whole.height) return false;
-  for (let y = 0; y < part.height; y++) {
-    const from = ((top + y) * whole.width + left) * 4;
-    const row = whole.data.subarray(from, from + part.width * 4);
-    const other = part.data.subarray(y * part.width * 4, (y + 1) * part.width * 4);
-    for (let i = 0; i < row.length; i++) if (row[i] !== other[i]) return false;
-  }
-  return true;
-}
-
 /**
  * outline の色を返す。実線で太さが 2px 以上あり、要素の縁より内側に離れていない場合に限る。
  * この枠は、それだけで太さ 2px の外周の面積を持つ。色が透けている場合は、画面の色が指定と違うので使わない。
@@ -2217,7 +2200,7 @@ const FOCUS_ROUND_WAITS_MS = [13, 57, 31, 83, 47, 5, 71, 23];
  * lost は、撮る前にフォーカスがなくなっていて、比べられなかったとき。
  * 呼ばれたとき、要素にはフォーカスがある。戻るときも、フォーカスを戻してある。
  */
-async function changedElsewhere(page: Page, state: Extract<FocusState, { kind: "element" }>, wideCache: WideCache): Promise<"changed" | "same" | "lost"> {
+async function changedElsewhere(page: Page, state: Extract<FocusState, { kind: "element" }>): Promise<"changed" | "same" | "lost"> {
   const view = { animations: "disabled", caret: "hide" } as const;
   const focused = await page.screenshot(view);
   const kept = await page.evaluate((index) => window.__kikoriFocus.blur(index), state.index);
@@ -2229,13 +2212,10 @@ async function changedElsewhere(page: Page, state: Extract<FocusState, { kind: "
   }
   await page.evaluate((index) => window.__kikoriFocus.refocus(index), state.index);
   await settleAfterProbe(page, state.index);
-  const blurredBitmap = decodePng(blurred);
-  // フォーカスのない画面全体の画像として、2.4.13 でも使い回せる。
-  wideCache.blurred = blurredBitmap;
   if (!kept) return "lost";
   if (focused.equals(blurred)) return "same";
   const withFocus = [decodePng(focused)];
-  const without = samples.map((sample) => (sample === blurred ? blurredBitmap : decodePng(sample)));
+  const without = samples.map((sample) => decodePng(sample));
   while (changedWhenFocused(withFocus, without)) {
     if (withFocus.length >= FOCUS_ROUNDS) return "changed";
     await page.waitForTimeout(FOCUS_ROUND_WAITS_MS[withFocus.length * 2 - 2]!);
@@ -2277,14 +2257,14 @@ function endlessOnFocus(index: number): boolean {
   return focused.some((each) => !blurred.some((other) => target(other) === target(each) && name(other) === name(each)));
 }
 
-async function inspectIndicator(page: Page, state: Extract<FocusState, { kind: "element" }>, ambientMotion: boolean, wideCache: WideCache): Promise<Finding[]> {
+async function inspectIndicator(page: Page, state: Extract<FocusState, { kind: "element" }>, ambientMotion: boolean): Promise<Finding[]> {
   const findings: Finding[] = [];
   const { info } = state;
 
   if (!state.clip) {
     // 要素は画面の外にあるか大きさを持たないが、フォーカスで画面のほかの場所が変わることはある (兄弟の要素に付けた表示など)。
     // 画面全体をフォーカスの有無で撮り比べ、何か変われば要確認にする。何も変わらないときだけ、不適合にする。
-    const compared = await changedElsewhere(page, state, wideCache);
+    const compared = await changedElsewhere(page, state);
     if (compared === "lost") return [lostWhileMeasured(info, state.outline)];
     const elsewhere = compared === "changed";
     if (elsewhere) {
@@ -2349,18 +2329,12 @@ async function inspectIndicator(page: Page, state: Extract<FocusState, { kind: "
     if (measure && solid(measure) < state.appearance.required && !ambientMotion && !settled) {
       const view = { animations: "disabled", caret: "hide" } as const;
       const wideFocused = decodePng(await page.screenshot(view));
-      // フォーカスのない画面は、前に撮ったものが今の要素の周りと同じなら使い回す。
-      // ほかの場所が前と変わっていても、変わった画素が増えるだけなので、足りないという結果は変わらない。
-      // 足りるという結果になったときは、撮り直して確かめる。
-      const left = Math.round(state.clip.x * scale);
-      const top = Math.round(state.clip.y * scale);
-      let wide = wideCache.blurred && sameRegion(wideCache.blurred, blurredBitmap, left, top) ? measureChange(wideFocused, wideCache.blurred, 3, ink) : null;
-      if (!wide || solid(wide) >= state.appearance.required) {
-        await page.evaluate((index) => window.__kikoriFocus.blur(index), state.index);
-        wideCache.blurred = decodePng(await page.screenshot(view));
-        await page.evaluate((index) => window.__kikoriFocus.refocus(index), state.index);
-        wide = measureChange(wideFocused, wideCache.blurred, 3, ink);
-      }
+      // フォーカスのない画面も、毎回撮る。前の要素のときに撮ったものには、その要素の表示や、動いた部分が写っていて、
+      // 今の要素の表示と同じ見た目なら、変わっていないと取り違える。
+      await page.evaluate((index) => window.__kikoriFocus.blur(index), state.index);
+      const wideBlurred = decodePng(await page.screenshot(view));
+      await page.evaluate((index) => window.__kikoriFocus.refocus(index), state.index);
+      const wide = measureChange(wideFocused, wideBlurred, 3, ink);
       // フォーカスを戻したときに同じ表示が出ていなければ、画面全体の結果は使わない。
       if (wide && wide.strong >= measure.strong && wide.changed >= measure.changed) {
         measure = wide;
@@ -2410,7 +2384,7 @@ async function inspectIndicator(page: Page, state: Extract<FocusState, { kind: "
     // 要素の周りだけを撮った 2 枚では、離れた場所に出る表示を写せない。outline-offset で離して描いた枠や、
     // :focus-within で外側の要素に付けた表示がこれにあたる。不適合にする前に、画面全体を撮り比べる。
     // 画面のほかの場所が変わっていれば、それがフォーカス表示かもしれないので、要確認にする。
-    const compared = state.editable ? "same" : await changedElsewhere(page, state, wideCache);
+    const compared = state.editable ? "same" : await changedElsewhere(page, state);
     if (compared === "lost") return [...findings, lostWhileMeasured(info, state.outline)];
     const elsewhere = compared === "changed";
     if (elsewhere) {
@@ -2585,7 +2559,7 @@ async function inspectIndicator(page: Page, state: Extract<FocusState, { kind: "
       const outlined = style !== "none" && style !== "auto" && parseFloat(width ?? "0") >= 2;
       if (solid(measure) < required && !(truncated && outlined)) {
         // 不適合と言い切れるのは、例外にあたらず、部品の形と表示の全体を測れた場合に限る。
-        const doubt: AppearanceDoubt | null =
+        const known: AppearanceDoubt | null =
           style === "auto"
             ? "ua-default"
             : state.visuallyHidden
@@ -2603,6 +2577,8 @@ async function inspectIndicator(page: Page, state: Extract<FocusState, { kind: "
                           ink && measure.strong > 0
                           ? "overlap"
                           : null));
+        // 画面は、アニメーションを止めて撮る。フォーカスがある間くり返す動きで示す部分は、面積に入っていない。
+        const doubt = known ?? ((await page.evaluate(endlessOnFocus, state.index)) ? "endless-animation" : null);
         const max = Math.floor(measure.maxContrast * 10) / 10;
         const lead = tr(
           `フォーカスの有無で 3:1 以上変わる部分は約 ${Math.round(area)} 平方ピクセルで、太さ 2px の外周に相当する ${Math.round(required)} 平方ピクセルに届きません (変化は最大で ${max}:1)。`,
@@ -2666,6 +2642,11 @@ function appearanceDoubt(doubt: AppearanceDoubt, minimum: number): string {
       return tr(
         "outline の指定は太さ 2px の外周を満たしますが、その一部で画素が 3:1 以上変わっていません。枠が文字や濃い色に重なっているか、途中で切れている可能性があります。",
         "The declared outline is enough for a 2px thick perimeter, but part of it does not change the pixels by 3:1. It may overlap text or a dark colour, or be cut off.",
+      );
+    case "endless-animation":
+      return tr(
+        "フォーカスがある間だけ、くり返し動き続けるアニメーションがあります。画面はアニメーションを止めて撮るので、それで見える部分は面積に入っていません。",
+        "An animation that repeats without end runs only while this element has focus. Screenshots are taken with animations stopped, so the part it shows is not included in the area.",
       );
     case "extent":
       return tr(
@@ -3228,7 +3209,7 @@ function collectStatic(clickSelectors: string[]): StaticReport {
     }
   }
   const clickOnly = Array.from(withClick)
-    .filter((el) => usable(el) && !focusable(el) && !el.hasAttribute("role") && el.closest(NATIVE) === null && el.querySelector(NATIVE) === null)
+    .filter((el) => usable(el) && !focusable(el) && !el.hasAttribute("role") && el.closest(NATIVE) === null && kikori.controlsIn(el).length === 0)
     .map(kikori.describe);
 
   return { positiveTabindex, unreachableRoles, clickOnly };

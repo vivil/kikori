@@ -12,6 +12,10 @@ export interface Point {
   x: number;
   y: number;
 }
+/** ターゲットの押せる範囲の 1 つ。radii は、左上、右上、右下、左下の角の丸み (横と縦の半径)。なければ四角い。 */
+export interface Part extends Box {
+  radii?: readonly Point[];
+}
 
 export interface GeometryTools {
   centerOf(box: Box): Point;
@@ -21,9 +25,14 @@ export interface GeometryTools {
   gapBetween(a: Box, b: Box): number;
   /**
    * ターゲットの間隔が足りないか (2.5.8 の Spacing の例外)。target の中心に置いた直径 min の円が、相手に重なるかで決める。
-   * 相手も min に届かなければ、相手の円との重なりを見る。parts は相手の押せる範囲で、折り返したリンクでは行ごとの矩形になる。
+   * 相手も min に届かなければ、相手の円との重なりを見る。parts は相手の押せる範囲で、折り返したリンクでは行ごとの、ラベルのある欄ではラベルと欄の矩形になる。
+   * split は、相手の全体を囲む箱だけが min に届き、押せる範囲は届かないとき。相手の円と、押せる範囲の両方を見る。
    */
-  crowds(target: Box, other: Box, parts: readonly Box[], min: number): boolean;
+  crowds(target: Box, other: Box, parts: readonly Part[], min: number, split?: boolean): boolean;
+  /** 箱を合わせた範囲の中に、1 辺が side の正方形が収まるか (Understanding 2.5.8 の「すき間のない 24 × 24px」)。 */
+  holdsSquare(boxes: readonly Box[], side: number): boolean;
+  /** border-radius の計算値 4 つ (左上から時計回り) を、箱の角の丸みに直す。隣り合う丸みが辺より長ければ、CSS と同じ比で縮める。 */
+  cornerRadii(box: Box, corners: readonly string[]): Point[];
   /** 2 つの矩形が重なる横の長さと縦の長さ。離れていれば、離れた分だけ負になる。 */
   overlapX(a: Box, b: Box): number;
   overlapY(a: Box, b: Box): number;
@@ -34,8 +43,8 @@ export interface GeometryTools {
    * others は、まとまりの外にある欄。文章と欄を合わせた範囲にほかの欄があれば、その文章はほかの欄のものとみなす。
    */
   cuesField(cue: Box, kind: "text" | "button" | "icon", field: Box, run: { left: number; right: number }, others: readonly Box[], limits: { nearPx: number; iconPx: number }): boolean;
-  /** 直径 min の円が、どれかの矩形に重なるか */
-  circleReaches(center: Point, boxes: readonly Box[], min: number): boolean;
+  /** 直径 min の円が、どれかの範囲に重なるか。丸い角の外側は、範囲に含めない。 */
+  circleReaches(center: Point, boxes: readonly Part[], min: number): boolean;
   /** 縁のすぐ内側に引いた太さ 2px の線の面積 (2.4.13)。radii は 4 つの角の丸み。 */
   bandArea(width: number, height: number, radii: readonly number[]): number;
   /**
@@ -95,15 +104,63 @@ export function installGeometry(): void {
     );
   };
 
-  const circleReaches: GeometryTools["circleReaches"] = ({ x, y }, boxes, min) =>
-    boxes.some((box) => gapBetween({ left: x, right: x, top: y, bottom: y }, box) < min / 2);
-  const crowds: GeometryTools["crowds"] = (target, other, parts, min) => {
-    const c = centerOf(target);
-    if (other.right - other.left < min || other.bottom - other.top < min) {
-      const o = centerOf(other);
-      return Math.hypot(c.x - o.x, c.y - o.y) < min;
+  const px = (part: string, base: number): number => (part.endsWith("%") ? (parseFloat(part) / 100) * base : parseFloat(part)) || 0;
+  const cornerRadii: GeometryTools["cornerRadii"] = (box, corners) => {
+    const [width, height] = [box.right - box.left, box.bottom - box.top];
+    const radii = corners.map((value) => {
+      const [first = "0", second = first] = value.split(" ");
+      return { x: px(first, width), y: px(second, height) };
+    });
+    const [tl, tr, br, bl] = radii as [Point, Point, Point, Point];
+    // https://www.w3.org/TR/css-backgrounds-3/#corner-overlap
+    const shrink = Math.min(1, ...[[width, tl.x + tr.x], [width, bl.x + br.x], [height, tl.y + bl.y], [height, tr.y + br.y]].map(([side = 0, sum = 0]) => (sum > 0 ? side / sum : 1)));
+    return radii.map(({ x, y }) => ({ x: x * shrink, y: y * shrink }));
+  };
+  /** 点から、だ円 (中心は原点、半径は rx と ry) までの距離。点は、だ円の外の、右下の側にある。近い点の角度を、2 分して探す。 */
+  const gapToEllipse = (x: number, y: number, rx: number, ry: number): number => {
+    let [low, high] = [0, Math.PI / 2];
+    for (let i = 0; i < 40; i++) {
+      const t = (low + high) / 2;
+      const slope = (rx * Math.cos(t) - x) * -rx * Math.sin(t) + (ry * Math.sin(t) - y) * ry * Math.cos(t);
+      if (slope < 0) low = t;
+      else high = t;
     }
-    return circleReaches(c, [other], min) && circleReaches(c, parts, min);
+    return Math.hypot(rx * Math.cos(low) - x, ry * Math.sin(low) - y);
+  };
+  /** 点から、角の丸い矩形までの距離。中にあれば 0。 */
+  const gapToPart = ({ x, y }: Point, part: Part): number => {
+    const corners = part.radii ?? [];
+    for (const [index, r] of corners.entries()) {
+      if (r.x <= 0 || r.y <= 0) continue;
+      const right = index === 1 || index === 2;
+      const bottom = index >= 2;
+      // 角の丸みの中心から、角へ向かう向きを正とした位置。
+      const dx = right ? x - (part.right - r.x) : part.left + r.x - x;
+      const dy = bottom ? y - (part.bottom - r.y) : part.top + r.y - y;
+      if (dx <= 0 || dy <= 0) continue;
+      return (dx / r.x) ** 2 + (dy / r.y) ** 2 <= 1 ? 0 : gapToEllipse(dx, dy, r.x, r.y);
+    }
+    return gapBetween({ left: x, right: x, top: y, bottom: y }, part);
+  };
+  const circleReaches: GeometryTools["circleReaches"] = (center, boxes, min) => boxes.some((box) => gapToPart(center, box) < min / 2);
+  const crowds: GeometryTools["crowds"] = (target, other, parts, min, split = false) => {
+    const c = centerOf(target);
+    const o = centerOf(other);
+    const circles = Math.hypot(c.x - o.x, c.y - o.y) < min;
+    if (other.right - other.left < min || other.bottom - other.top < min) return circles;
+    return circleReaches(c, [other], min) && ((split && circles) || circleReaches(c, parts, min));
+  };
+  const holdsSquare: GeometryTools["holdsSquare"] = (boxes, side) => {
+    // 収まる正方形は、左と上へ寄せていくと、どれかの箱の左端と上端で止まる。そこだけを試す。slack は、小数の計算の誤差のための余裕。
+    const slack = 0.01;
+    const covered = (left: number, top: number): boolean => {
+      const [right, bottom] = [left + side, top + side];
+      const cuts = (from: number, to: number, edges: number[]): number[] => [...new Set([from, to, ...edges.filter((edge) => edge > from && edge < to)])].sort((a, b) => a - b);
+      const xs = cuts(left, right, boxes.flatMap((box) => [box.left, box.right]));
+      const ys = cuts(top, bottom, boxes.flatMap((box) => [box.top, box.bottom]));
+      return xs.slice(1).every((x, i) => ys.slice(1).every((y, j) => boxes.some((box) => box.left <= xs[i]! + slack && box.right >= x - slack && box.top <= ys[j]! + slack && box.bottom >= y - slack)));
+    };
+    return boxes.some(({ left }) => boxes.some(({ top }) => covered(left, top)));
   };
 
   // Understanding は、長方形を 4h + 4w、角の丸い長方形を 4h + 4w - (16 - 4π)r としている。
@@ -118,7 +175,6 @@ export function installGeometry(): void {
   };
   const cornerRadius = (value: string, width: number, height: number): number => {
     const [first = "0", second = first] = value.split(" ");
-    const px = (part: string, base: number): number => (part.endsWith("%") ? (parseFloat(part) / 100) * base : parseFloat(part)) || 0;
     // 楕円の角は、大きいほうの半径で丸い角とみなす。必要な面積を小さめに見積もることになる。
     return Math.min(Math.max(px(first, width), px(second, height)), Math.min(width, height) / 2);
   };
@@ -186,7 +242,7 @@ export function installGeometry(): void {
     return lines;
   };
 
-  globalThis.__kikoriGeometry = { centerOf, union, gapBetween, overlapX, overlapY, overlapsBy, cuesField, crowds, circleReaches, bandArea, perimeterArea, contentsArea, lineBand, countLines };
+  globalThis.__kikoriGeometry = { centerOf, union, gapBetween, overlapX, overlapY, overlapsBy, cuesField, crowds, holdsSquare, cornerRadii, circleReaches, bandArea, perimeterArea, contentsArea, lineBand, countLines };
 }
 
 installGeometry();

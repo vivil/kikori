@@ -12,6 +12,8 @@ export interface SettleTools {
    * スクロールに連動するものは、時間では進まないので、ending にも endless にも入れない。
    */
   running(kind: "ending" | "endless" | "any"): Animation[];
+  /** ページにあるアニメーションのすべて。終わったもの、止めてあるものも含む。document.getAnimations は shadow root の中を返さないので、開いた shadow root ごとに集める。 */
+  animations(): Animation[];
   /** 変えた見た目が描かれるのを待つ。描画が止まっているページのために、limitMs で切り上げられる。 */
   painted(limitMs?: number): Promise<void>;
 }
@@ -26,13 +28,14 @@ declare global {
 export function installSettle(): void {
   window.__kikoriSettle = {
     running(kind) {
-      return document.getAnimations().filter((animation) => {
+      return window.__kikoriSettle.animations().filter((animation) => {
         if (animation.playState !== "running") return false;
         if (kind === "any") return true;
         const end = animation.effect?.getComputedTiming().endTime;
         return typeof end === "number" && (Number.isFinite(end) ? kind === "ending" : kind === "endless");
       });
     },
+    animations: () => [document, ...window.__kikori.openRoots()].flatMap((root) => root.getAnimations()),
     painted: (limitMs) =>
       new Promise((resolve) => {
         requestAnimationFrame(() => requestAnimationFrame(() => resolve()));

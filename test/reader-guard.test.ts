@@ -48,6 +48,7 @@ const FORBIDDEN_URLS: [string, RegExp][] = [
 ];
 const FORBIDDEN_WAITS: [string, RegExp][] = [
   // 動いているものだけを選ぶ条件は、終わりのあるなしやスクロール連動の扱いを、検査ごとに変えないために 1 か所に置く。
+  // document.getAnimations は shadow root の中を返さない。すべてを見るときは、settle.ts の animations を使う。
   ["choosing running animations by hand", /\bgetAnimations\(/g],
   ["waiting for two frames by hand", /requestAnimationFrame\(\s*\(\)\s*=>\s*\{?\s*(?:window\.)?requestAnimationFrame/g],
 ];
@@ -107,11 +108,6 @@ const ALLOWED_WALKS: typeof ALLOWED = [
 ];
 const ALLOWED_BOXES: typeof ALLOWED = [{ file: "checks/extraReviews.ts", what: "[inert]", count: 1, why: "フレームの中には、共通の関数を入れていない" }];
 
-const ALLOWED_WAITS: typeof ALLOWED = [
-  { file: "interaction-motion.ts", what: "choosing running animations by hand", count: 1, why: "コマごとに、新しく作られたものを、終わったものも含めて記録する" },
-  { file: "checks/textSpacing.ts", what: "choosing running animations by hand", count: 1, why: "動いているかを問わず、すべて止める" },
-];
-
 /** コメントを除く。文字列の中の // (URL) を残すため、行の途中のコメントは、前が空白のときだけ除く。 */
 const withoutComments = (source: string): string => source.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|\s)\/\/.*$/gm, "$1");
 
@@ -129,7 +125,7 @@ const GUARDS = [
   { name: "URLs are compared only with pageUrls.ts", patterns: FORBIDDEN_URLS, owners: new Set(["pageUrls.ts"]), allowed: [], use: "use documentUrl, screenUrl or urlKey" },
   { name: "what was not examined is recorded only with scope.ts", patterns: FORBIDDEN_SCOPES, owners: new Set(["scope.ts", "unexamined.ts"]), allowed: [], use: "use Scope.missed" },
   { name: "what changed the page is recorded only in causes.ts", patterns: FORBIDDEN_CAUSES, owners: new Set(["causes.ts"]), allowed: [], use: "use window.__kikoriCauses.watchChanges" },
-  { name: "waiting for a page to settle is written only in settle.ts", patterns: FORBIDDEN_WAITS, owners: new Set(["settle.ts"]), allowed: ALLOWED_WAITS, use: "use window.__kikoriSettle" },
+  { name: "waiting for a page to settle is written only in settle.ts", patterns: FORBIDDEN_WAITS, owners: new Set(["settle.ts"]), allowed: [], use: "use window.__kikoriSettle" },
   { name: "focus areas are computed only in geometry.ts", patterns: FORBIDDEN_GEOMETRY, owners: new Set(["geometry.ts"]), allowed: [], use: "use window.__kikoriGeometry" },
 ];
 for (const { name, patterns, owners, allowed, use } of GUARDS)
