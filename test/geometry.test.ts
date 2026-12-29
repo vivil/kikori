@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { geometry, type Box } from "../packages/core/src/web/geometry.js";
+import { geometry, type Box, type Part } from "../packages/core/src/web/geometry.js";
 
 // 計算だけを試すので、ブラウザは開かない。良い例と悪い例を対にし、境目の値を必ず入れる。
 const box = (left: number, top: number, width: number, height: number): Box => ({ left, top, right: left + width, bottom: top + height });
@@ -93,4 +93,55 @@ test("3.3.2 の手がかり: 欄のそばの文章、ボタン、アイコン", 
   // アイコンは、欄に重なっていてもよい。
   assert.equal(cues(box(105, 105, 20, 20), "icon"), true);
   assert.equal(cues(box(105, 135, 20, 20), "icon"), false);
+});
+
+test("2.5.8 の間隔: ラベルと欄に分かれた相手は、間のすき間に円があっても足りる", () => {
+  const label = box(0, 0, 40, 30);
+  const field = box(80, 0, 100, 30);
+  const both = geometry.union([label, field])!;
+  const crowds = (left: number, parts: Box[], split = false): boolean => geometry.crowds(box(left, 7, 16, 16), both, parts, 24, split);
+  // 中心は x = 60。ラベルと欄まで、どちらも 20px ある。
+  assert.equal(crowds(52, [label, field]), false);
+  assert.equal(crowds(52, [both]), true);
+  // 中心から欄まで 12px と 11px
+  assert.equal(crowds(60, [label, field]), false);
+  assert.equal(crowds(61, [label, field]), true);
+});
+
+test("2.5.8 の間隔: どの矩形も 24px に届かない相手は、全体の中心との距離も見る", () => {
+  const parts = [box(0, 0, 32, 16), box(0, 24, 16, 16)];
+  const both = geometry.union(parts)!;
+  assert.equal(geometry.crowds(box(21, 24, 16, 16), both, parts, 24, true), true);
+  assert.equal(geometry.crowds(box(21, 24, 16, 16), both, parts, 24, false), false);
+});
+
+test("すき間のない正方形は、接している矩形にまたがってもよいが、すき間はまたげない", () => {
+  assert.equal(geometry.holdsSquare([box(0, 0, 24, 24)], 24), true);
+  assert.equal(geometry.holdsSquare([box(0, 0, 100, 23)], 24), false);
+  assert.equal(geometry.holdsSquare([box(0, 0, 40, 12), box(10, 12, 40, 12)], 24), true);
+  assert.equal(geometry.holdsSquare([box(0, 0, 40, 12), box(20, 12, 40, 12)], 24), false);
+  assert.equal(geometry.holdsSquare([box(0, 0, 40, 12), box(0, 14, 40, 12)], 24), false);
+  assert.equal(geometry.holdsSquare([], 24), false);
+});
+
+test("丸い角の外側は、押せる範囲に含めない", () => {
+  const round = (corners: string[], width = 100, height = 100): Part => ({ ...box(0, 0, width, height), radii: geometry.cornerRadii(box(0, 0, width, height), corners) });
+  const reaches = (x: number, y: number, part: Part): boolean => geometry.circleReaches({ x, y }, [part], 24);
+  const circle = round(["50%", "50%", "50%", "50%"]);
+  // 円の中心 (50, 50) からの距離は 50 + 12 が境目になる。
+  const at = (distance: number): [number, number] => [50 + distance * Math.SQRT1_2, 50 - distance * Math.SQRT1_2];
+  assert.equal(reaches(...at(61.9), circle), true);
+  assert.equal(reaches(...at(62.1), circle), false);
+  assert.equal(reaches(...at(62.1), box(0, 0, 100, 100)), true);
+  assert.equal(reaches(50, -11.9, circle), true);
+  // 丸いのは左上だけ
+  const one = round(["40px", "0px", "0px", "0px"]);
+  assert.equal(reaches(-5, -5, one), false);
+  assert.equal(reaches(105, -5, one), true);
+  assert.equal(reaches(105, 105, one), true);
+  assert.equal(reaches(-5, 105, one), true);
+  // だ円の角と、辺より長い丸み
+  assert.equal(reaches(-6, 20, round(["80px 20px", "0px", "0px", "0px"])), true);
+  assert.equal(reaches(-6, 0, round(["80px 20px", "0px", "0px", "0px"])), false);
+  assert.deepEqual(geometry.cornerRadii(box(0, 0, 200, 40), ["999px", "999px", "999px", "999px"])[0], { x: 20, y: 20 });
 });

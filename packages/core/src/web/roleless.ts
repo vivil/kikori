@@ -157,12 +157,12 @@ function implicitRole(info: ElementInfo, role: string | null): Finding {
   };
 }
 
-/** ブラウザ側で見つけた要素。inner は、shadow root の中に標準の部品があるか。region は、渡した範囲の何番めの中か (範囲を渡さなければ -1)。 */
+/** ブラウザ側で見つけた要素。inner は、中 (shadow root の中も含む) にボタンやリンクなどの部品があるか。region は、渡した範囲の何番めの中か (範囲を渡さなければ -1)。 */
 type Roleless = { info: ElementInfo; handledBy: string | null; keyOnly: boolean; inner: boolean; region: number };
 
 /**
- * 役割のないホストで、shadow root の中に標準の部品があるときの、要確認の指摘。
- * ホストの処理が中の部品の操作を受けるだけなら、部品の役割は中の部品から伝わる。ホスト自身も操作の対象なら F59 にあたる。どちらかは機械では決められない。
+ * 役割のない入れ物で、中にボタンやリンクなどの部品があるときの、要確認の指摘 (押せるカードなど)。
+ * 入れ物を押したときと同じ働きをする部品が中にあれば、役割は中の部品から伝わる。入れ物だけの働きがあれば F59 にあたる。どちらかは機械では決められない。
  */
 function wrapsControl(info: ElementInfo): Finding {
   return {
@@ -170,10 +170,10 @@ function wrapsControl(info: ElementInfo): Finding {
     severity: "review",
     selector: info.selector,
     message: tr(
-      `tabindex でフォーカスできるようにし、クリックかキー操作の処理を付けた、役割 (role) のない要素です。shadow root の中に、ボタンやリンクなどの部品があります。この処理が中の部品の操作を受けるだけなら、tabindex は要りません。この要素そのものも操作できるなら、スクリーンリーダーはそれを部品として伝えられないので、合う role を付けてください (WCAG の失敗例 F59)。`,
-      `This element is made focusable with tabindex and has a click or key handler, but it has no role. Its shadow root holds a control such as a button or a link. If the handler only receives what users do with that control, the tabindex is not needed. If this element itself can also be operated, screen readers cannot tell users that it is a control, so add a role that fits (WCAG failure F59).`,
+      `tabindex でフォーカスできるようにし、クリックかキー操作の処理を付けた、役割 (role) のない要素です。中に、ボタンやリンクなどの部品があります。中の部品で同じことができるなら、この要素の tabindex は要りません。この要素を押したときにしか起きないことがあるなら、スクリーンリーダーはそれを部品として伝えられないので、その働きをするリンクかボタンを中に置いてください (WCAG の失敗例 F59)。`,
+      `This element is made focusable with tabindex and has a click or key handler, but it has no role. It holds a control such as a button or a link. If that control does the same thing, the tabindex on this element is not needed. If pressing this element does something that no control inside it does, screen readers cannot tell users that it is a control, so put a link or button that does it inside (WCAG failure F59).`,
     ),
-    details: { text: info.text, tag: info.tag, technique: "F59", doubt: "control-in-shadow-root" },
+    details: { text: info.text, tag: info.tag, technique: "F59", doubt: "control-inside" },
   };
 }
 
@@ -248,18 +248,19 @@ function rolelessIn({ selectors, clicks, roots }: { selectors: string[]; clicks:
     const style = getComputedStyle(el);
     return (/(auto|scroll)/.test(style.overflowY) && el.scrollHeight > el.clientHeight + 1) || (/(auto|scroll)/.test(style.overflowX) && el.scrollWidth > el.clientWidth + 1);
   };
-  /** 開いた shadow root の中の、標準の部品 */
-  const innerControls = (el: Element): HTMLElement[] => (el.shadowRoot ? kikori.queryAll<HTMLElement>(NATIVE, el.shadowRoot) : []);
   /** delegatesFocus のホストは、中にフォーカスできるものがあれば、自身ではフォーカスを受けず、中の部品へ渡す (HTML の「focusable area」)。 */
   const passesFocus = (el: Element): boolean =>
-    el.shadowRoot?.delegatesFocus === true && innerControls(el).some((inner) => inner.tabIndex >= 0 && !inner.matches(":disabled") && kikori.isVisible(inner));
+    el.shadowRoot?.delegatesFocus === true && kikori.queryAll<HTMLElement>(NATIVE, el.shadowRoot).some((inner) => inner.tabIndex >= 0 && !inner.matches(":disabled") && kikori.isVisible(inner));
   const matched = Array.from(document.querySelectorAll("[tabindex]"))
     .filter((el) => {
       // tabindex は HTML の整数の読み方で読む (空の値や数でない値は無効で、フォーカスできない)。ブラウザが読んだ値 (tabIndex) を使う。
       // https://html.spec.whatwg.org/multipage/interaction.html#attr-tabindex
       if (!(el instanceof HTMLElement || el instanceof SVGElement) || el.tabIndex < 0) return false;
       if (!NO_ROLE.has((el.getAttribute("role") ?? "").trim().toLowerCase())) return false;
-      if (el.matches(NATIVE) || el.querySelector(NATIVE) !== null || passesFocus(el) || scrolls(el)) return false;
+      if (el.matches(NATIVE) || passesFocus(el) || scrolls(el)) return false;
+      // 標準の部品を light DOM に持つ入れ物は、自分でクリックを受けるときだけ調べる。キー操作の処理だけなら、中の部品の間を矢印キーで動く作りのことが多い。
+      // ページや区画の全体を包む要素の処理は、中の部品のためのものとみなす。
+      if (el.querySelector(NATIVE) !== null && (!clickable.has(el) || WRAPPERS.has(el.tagName))) return false;
       if (!kikori.isVisible(el) || kikori.isUnexposed(el)) return false;
       if (scopes && regionOf(el) < 0) return false;
       return candidates.has(el) || handlerAbove(el) !== null;
@@ -268,6 +269,6 @@ function rolelessIn({ selectors, clicks, roots }: { selectors: string[]; clicks:
   (window as unknown as { __kikoriRoleless?: Element[] }).__kikoriRoleless = matched;
   return matched.map((el) => {
     const above = candidates.has(el) ? null : handlerAbove(el);
-    return { info: kikori.describe(el), handledBy: above ? kikori.selector(above) : null, keyOnly: above === null && !clickable.has(el), inner: innerControls(el).length > 0 || window.__kikoriClosedRoots?.controls.has(el) === true, region: regionOf(el) };
+    return { info: kikori.describe(el), handledBy: above ? kikori.selector(above) : null, keyOnly: above === null && !clickable.has(el), inner: kikori.controlsIn(el).length > 0 || window.__kikoriClosedRoots?.controls.has(el) === true, region: regionOf(el) };
   });
 }

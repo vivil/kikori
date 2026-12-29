@@ -15,6 +15,7 @@ import { probeWriting, writingCriteria } from "../writing.js";
 import { changedRegions, decodePng, type Bitmap, type Region } from "../pixels.js";
 import { failOrReview, failure } from "../../findings.js";
 import { SC, summarize, type CheckResult, type Finding } from "../../types.js";
+import type { Part } from "../geometry.js";
 import type { ElementInfo } from "../helpers.js";
 import { findConsequentialActions, type ConsequentialAction } from "../consequential.js";
 
@@ -40,13 +41,15 @@ interface SmallTarget extends ElementInfo {
    * inline-neighbour: 2.5.8 で、間隔が足りない相手が、文章の中のリンクだけ。
    * clipped: 要素の箱は基準を満たすが、祖先の overflow: hidden か clip、または contain: paint に切り取られて、見えている部分が足りない。
    * pseudo-element: 疑似要素で広げた範囲は基準を満たすが、その範囲のすべてが押せると確かめられなかった。
+   * split-label: ラベルと欄を合わせた箱は基準を満たすが、間にすき間があり、すき間のない正方形は収まらない。
+   * neighbour-shape: 2.5.8 で、相手を囲む箱には円が重なるが、相手が傾いているか切り抜かれていて、押せる範囲に重なるかを測れない。
    */
-  doubt?: "user-agent-control" | "equivalent" | "inline-neighbour" | "clipped" | "pseudo-element" | "inline" | "inactive" | "component";
+  doubt?: "split-label" | "neighbour-shape" | "user-agent-control" | "equivalent" | "inline-neighbour" | "clipped" | "pseudo-element" | "inline" | "inactive" | "component";
   /** doubt が component のとき、その部品を含むカスタム要素のセレクタ */
   component?: string;
   /** doubt が equivalent のとき、同じ機能とみられる部品のセレクタ */
   equivalent?: string;
-  /** doubt が inline-neighbour のとき、近くにある文章の中のリンクのセレクタ */
+  /** doubt が inline-neighbour か neighbour-shape のとき、近くにある相手のセレクタ */
   neighbour?: string;
 }
 
@@ -816,6 +819,16 @@ function targetException(sc: Finding["sc"], target: SmallTarget, need: number): 
             `押せる範囲が ${size} で、${need} × ${need}px に届きません。中心に置いた直径 ${need}px の円が、文章の中のリンク (${target.neighbour ?? "不明"}) に重なります。ほかのターゲットとの間隔は足りています。文章の中のリンクを、間隔を測る相手に数えるかは、達成基準の書き方から決めきれません。押し間違えのおそれがないか確認してください。`,
             `The target is ${size}, smaller than ${need} × ${need}px. A circle of ${need}px diameter centred on it overlaps a link inside a sentence (${target.neighbour ?? "unknown"}). It is spaced well enough from other targets. Whether a link inside a sentence counts as a neighbour for the spacing exception cannot be settled from the wording of the criterion, so check that the two are not easily mistaken for each other.`,
           )
+        : target.doubt === "split-label"
+        ? tr(
+            `ラベルと入力欄を合わせた範囲は ${size} ですが、間に押せないすき間があり、すき間のない ${need} × ${need}px の範囲はありません。中心に置いた直径 ${need}px の円が、ほかのターゲットに重なります。隣の部品と押し間違えないか確認し、ラベルか入力欄を大きくするか、間隔を空けてください。`,
+            `The label and the field cover ${size} together, but there is a gap between them that cannot be pressed, and no solid area of ${need} × ${need}px. A circle of ${need}px diameter centred on them overlaps another target. Check that the two are not easily mistaken for each other, and make the label or the field larger or add space.`,
+          )
+        : target.doubt === "neighbour-shape"
+        ? tr(
+            `押せる範囲が ${size} で、${need} × ${need}px に届きません。中心に置いた直径 ${need}px の円が、隣のターゲット (${target.neighbour ?? "不明"}) を囲む四角に重なります。ただし、そのターゲットは傾いているか切り抜かれているので、押せる範囲に重なるかは測れませんでした。間隔が足りているか確認してください。`,
+            `The target is ${size}, smaller than ${need} × ${need}px. A circle of ${need}px diameter centred on it overlaps the box around another target (${target.neighbour ?? "unknown"}). That target is rotated, skewed or clipped to a shape, though, so whether the circle overlaps the area that can be pressed could not be measured. Check that the two are spaced well enough.`,
+          )
         : target.doubt === "component"
         ? tr(
             `押せる範囲が ${size} で、${need} × ${need}px に届きません。ただし、部品 (${target.component ?? "不明"}) の中にあり、部品の全体は届いています。部品のどこを押しても働くなら、大きさは足りています。部品の端を押して確認してください。`,
@@ -936,7 +949,7 @@ type LooseText = "text" | "unread" | false;
 /** ブラウザ側で実行する。外側の変数は参照できない。 */
 function collectStatic(minTarget: number): StaticReport {
   const kikori = window.__kikori;
-  const { union, crowds, circleReaches, centerOf, countLines, overlapX, overlapY, cuesField } = window.__kikoriGeometry;
+  const { union, crowds, holdsSquare, cornerRadii, circleReaches, centerOf, countLines, overlapX, overlapY, cuesField } = window.__kikoriGeometry;
   const rectOf = (parts: DOMRect[]): DOMRect => {
     const { left, top, width, height } = union(parts)!;
     return new DOMRect(left, top, width, height);
@@ -1173,9 +1186,13 @@ function collectStatic(minTarget: number): StaticReport {
    * ラベルが 2 つ以上あれば、合わせると need に届く最初のものを選ぶ (小さい印のラベルと、文字のラベルがあるときなど)。届くものがなければ、最初のラベルで測る。
    * すべてをまとめないのは、離れた所にあるラベルとの間の、押せない範囲まで数えないため。
    */
-  const labelledArea = (own: DOMRect | null, labels: readonly Element[], need: number): DOMRect | null => {
-    const areas = labels.map((label) => [own, occupied(label)].filter((part): part is DOMRect => part !== null)).filter((parts) => parts.length > 0).map(rectOf);
-    return areas.find((area) => area.width >= need && area.height >= need) ?? areas[0] ?? own;
+  const labelledArea = (own: DOMRect | null, labels: readonly Element[], need: number): { rect: DOMRect; label: Element | null } | null => {
+    const areas = labels.flatMap((label) => {
+      const box = occupied(label);
+      const parts = [own, box].filter((part): part is DOMRect => part !== null);
+      return parts.length > 0 ? [{ rect: rectOf(parts), label: box && label }] : [];
+    });
+    return areas.find(({ rect }) => rect.width >= need && rect.height >= need) ?? areas[0] ?? (own && { rect: own, label: null });
   };
 
   /**
@@ -1297,6 +1314,39 @@ function collectStatic(minTarget: number): StaticReport {
       if (box.width > 0 && box.height > 0) boxes.push(box);
     }
     return boxes;
+  };
+  /** 押せる範囲を、行の箱と、中の画像やアイコンの箱に分けたもの。display: inline でないものは、その箱 1 つ。祖先に切り取られた部分は除く。 */
+  const piecesOf = (el: Element): DOMRect[] =>
+    [...(getComputedStyle(el).display === "inline" ? el.getClientRects() : [el.getBoundingClientRect()]), ...atomicBoxes(el)].filter((box) => box.width > 0 && box.height > 0).flatMap((box) => kikori.visiblePart(el, box) ?? []);
+  /** 傾けるか、ゆがめているか。90 度ごとの回転、拡大、移動だけなら、囲む箱と形が同じなので含めない。 */
+  const tilted = (style: CSSStyleDeclaration): boolean => {
+    const matrix = new DOMMatrix(style.transform === "none" ? "" : style.transform);
+    const turn = /(-?[\d.]+)deg$/.exec(style.rotate)?.[1];
+    const flat = (a: number, b: number): boolean => Math.abs(a) < 0.001 && Math.abs(b) < 0.001;
+    return (!flat(matrix.m12, matrix.m21) && !flat(matrix.m11, matrix.m22)) || (turn !== undefined && Math.abs(Number(turn) % 90) > 0.1);
+  };
+  /**
+   * 角の丸みを付けた範囲。丸い角の外側は、描かれず、押しても届かない (CSS Backgrounds)。祖先に切り取られた箱は、切り口に丸みがないので、四角いまま返す。
+   * 中の要素が角まではみ出していれば、そこも押せるので、その角は四角いものとして扱う。
+   */
+  const rounded = (el: Element, box: DOMRect): Part => {
+    const own = el.getBoundingClientRect();
+    const style = getComputedStyle(el);
+    if (Math.abs(own.width - box.width) > 0.5 || Math.abs(own.height - box.height) > 0.5) return box;
+    // border-radius は拡大の前の長さなので、描かれた大きさに合わせる。縦と横の比が違えば (90 度の回転など)、角の形を決められない。
+    const zoom = el instanceof HTMLElement && el.offsetWidth > 0 ? own.width / el.offsetWidth : 1;
+    if (el instanceof HTMLElement && Math.abs(own.height - el.offsetHeight * zoom) > 1) return box;
+    const corners = [style.borderTopLeftRadius, style.borderTopRightRadius, style.borderBottomRightRadius, style.borderBottomLeftRadius].map((value) => value.replace(/[\d.]+px/g, (px) => `${parseFloat(px) * zoom}px`));
+    const radii = cornerRadii(box, corners);
+    if (radii.every(({ x, y }) => x === 0 || y === 0)) return box;
+    const inner = style.overflowX === "visible" ? kikori.flatQuery(el, "*").filter((node) => kikori.isVisible(node)).map((node) => node.getBoundingClientRect()) : [];
+    const square = radii.map((radius, index) => {
+      // 角の先に近い、丸みの外側の点
+      const x = index === 1 || index === 2 ? box.right - radius.x * 0.1 : box.left + radius.x * 0.1;
+      const y = index >= 2 ? box.bottom - radius.y * 0.1 : box.top + radius.y * 0.1;
+      return inner.some((each) => x >= each.left && x <= each.right && y >= each.top && y <= each.bottom) ? { x: 0, y: 0 } : radius;
+    });
+    return { left: box.left, top: box.top, right: box.right, bottom: box.bottom, radii: square };
   };
   /** ターゲットの箱。display: inline のものは、行の箱と、中の画像やアイコンの箱を合わせた範囲にする。 */
   const targetBox = (el: Element): DOMRect => {
@@ -1440,8 +1490,9 @@ function collectStatic(minTarget: number): StaticReport {
    * whole は切り取る前の大きさ。inline は文章の中に置かれたもの (Inline の例外にあたる)。unread は、同じ行に読めない文字があり、それを決められないもの。
    * hit は、疑似要素で広げた範囲。小さいターゲットだけを調べる。size は大きさを測る範囲で、広げた範囲を確かめられたときはそれ、ほかは rect。
    * 間隔を測る相手としては、これまでどおり rect を使う。
+   * members は、押すと働く要素。ラベルのある欄では、場所を占めている欄とラベル。split は、合わせた箱だけが 24px に届き、すき間のない正方形は収まらないもの。
    */
-  const targets: { el: Element; rect: DOMRect; whole: DOMRect; inline: boolean; unread: boolean; enhanced: "exempt" | "unsure" | false; hit: PseudoHit | null; size: DOMRect; inactive: boolean }[] = [];
+  const targets: { el: Element; rect: DOMRect; whole: DOMRect; inline: boolean; unread: boolean; enhanced: "exempt" | "unsure" | false; hit: PseudoHit | null; size: DOMRect; inactive: boolean; members: Element[]; split: boolean }[] = [];
   for (const el of kikori.queryAll(INTERACTIVE)) {
     // :disabled は、disabled 属性に加え、無効な fieldset の中の部品にも当たる (HTML)。pointer-events: none は、ポインターの対象にならない (CSS UI)。
     if (el.matches(":disabled") || kikori.isUnexposed(el)) continue;
@@ -1449,13 +1500,16 @@ function collectStatic(minTarget: number): StaticReport {
     if (scrollOnly(el)) continue;
     let rect: DOMRect | null;
     let whole: DOMRect;
+    let members: Element[] = [el];
     // ラベルと結び付いた入力欄は、ラベルも押せる範囲に含まれる。入力欄とラベルのうち、場所を占めているものだけをまとめる。
     const labels = Array.from((el as HTMLInputElement).labels ?? []);
     if (labels.length > 0) {
-      const area = labelledArea(occupied(el), labels, minTarget);
+      const own = occupied(el);
+      const area = labelledArea(own, labels, minTarget);
       if (!area) continue;
-      rect = area;
+      rect = area.rect;
       whole = rect;
+      members = [...(own ? [el] : []), ...(area.label ? [area.label] : [])];
     } else if (!kikori.isVisible(el) || kikori.hiddenByClip(el)) {
       continue;
     } else {
@@ -1471,7 +1525,7 @@ function collectStatic(minTarget: number): StaticReport {
     // aria-disabled はクリックを止めないこともある。不適合にはせず、間隔を測る隣にも数えない。
     const inactive = kikori.flatClosest(el, "[aria-disabled='true']") !== null;
     const line = inLine(el, whole);
-    targets.push({ el, rect, whole, inline: line === "text", unread: line === "unread" || line === "unsure", enhanced: inSentenceEnhanced(el), hit, size: hit?.sure ? hit.rect : rect, inactive });
+    targets.push({ el, rect, whole, inline: line === "text", unread: line === "unread" || line === "unsure", enhanced: inSentenceEnhanced(el), hit, size: hit?.sure ? hit.rect : rect, inactive, members, split: members.length > 1 && rect.width >= 24 && rect.height >= 24 && !holdsSquare(members.flatMap(piecesOf), 24) });
   }
   /** 間隔を確かめる対象。文章の中のリンクと、文章の中かもしれないリンク、aria-disabled の部品は含めない。 */
   const placed = targets.filter(({ inline, unread, inactive }) => !inline && !unread && !inactive);
@@ -1482,17 +1536,34 @@ function collectStatic(minTarget: number): StaticReport {
   const MIN = 24;
   // 小ささの判定は、aria-disabled のものも含める。間隔の相手は有効なターゲット (placed) のままだが、
   // 無効な部品自身が有効な隣と近ければ、不適合にはせず要確認にする (doubt: "inactive")。
-  const undersized = targets.filter(({ inline, size }) => !inline && (size.width < MIN || size.height < MIN));
-  /** 円が重なってはいけない範囲。折り返した inline のリンクは、全体を囲む箱が最後の行の空きまで含むので、行ごとの矩形にする。 */
-  const areas = new Map<Element, DOMRect[]>();
-  const areasOf = (el: Element, rect: DOMRect): DOMRect[] => {
+  const undersized = targets.filter(({ inline, size, split }) => !inline && (split || size.width < MIN || size.height < MIN));
+  /**
+   * 円が重なってはいけない範囲。折り返した inline のリンクは、全体を囲む箱が最後の行の空きまで含むので、行ごとの矩形にする。
+   * ラベルのある欄は、間の押せないすき間を含めないよう、ラベルと欄の矩形に分ける。
+   */
+  const areas = new Map<Element, Part[]>();
+  const areasOf = ({ el, rect, members }: (typeof targets)[number]): Part[] => {
     let known = areas.get(el);
     if (!known) {
-      const lines = getComputedStyle(el).display === "inline" ? Array.from(el.getClientRects()).filter((line) => line.width > 0 && line.height > 0) : [];
-      known = lines.length > 1 ? [...lines, ...atomicBoxes(el)].filter((line) => line.width > 0 && line.height > 0).flatMap((line) => kikori.visiblePart(el, line) ?? []) : [rect];
+      known = members.flatMap((member): Part[] => {
+        const pieces = piecesOf(member);
+        // 行に分かれていないものは、全体の矩形で測る。
+        if (pieces.length > 1 && (members.length > 1 || member !== el || member.getClientRects().length > 1)) return pieces;
+        const box = members.length > 1 ? pieces[0] : rect;
+        return box ? [rounded(member, box)] : [];
+      });
       areas.set(el, known);
     }
     return known;
+  };
+  /**
+   * 要素か祖先が傾いているか、要素が clip-path で切り抜かれていて、押せる範囲が、囲む箱より狭いかもしれないか。
+   * 祖先の clip-path は数えない。区画の端を斜めに切るだけのものが多く、中の部品の形は変わらない。
+   */
+  const unshaped = (el: Element): boolean => {
+    if (getComputedStyle(el).clipPath !== "none") return true;
+    for (let node: Element | null = el; node; node = kikori.flatParent(node)) if (tilted(getComputedStyle(node))) return true;
+    return false;
   };
   const apart = (a: Element, b: Element): boolean => !kikori.flatContains(a, b) && !kikori.flatContains(b, a);
   // 文章の中のリンクは、それ自身は例外にあたるが、ほかのターゲットにとっては、円が重なってはいけない相手になる。
@@ -1503,9 +1574,19 @@ function collectStatic(minTarget: number): StaticReport {
     .map(({ el }) => ({ el, rects: [...el.getClientRects(), ...atomicBoxes(el)].filter((rect) => rect.width > 0 && rect.height > 0).flatMap((rect) => kikori.visiblePart(el, rect) ?? []) }));
   /** 文章の中のリンクとだけ間隔が足りないターゲットと、そのリンク */
   const inlineNeighbours = new Map<Element, Element>();
+  /** 形を測れない相手とだけ間隔が足りないターゲットと、その相手 */
+  const shapedNeighbours = new Map<Element, Element>();
   const crowded = undersized.filter((target) => {
-    const byTarget = placed.some((other) => apart(other.el, target.el) && crowds(target.size, other.rect, areasOf(other.el, other.rect), MIN));
-    if (byTarget) return true;
+    // まず囲む箱だけで比べ、円が届くものだけ、押せる範囲を調べる。
+    const near = placed.filter((other) => apart(other.el, target.el) && crowds(target.size, other.rect, [other.rect], MIN) && crowds(target.size, other.rect, areasOf(other), MIN, other.split));
+    // 24px に届かない相手とは、中心どうしの距離で決まるので、形によらない。
+    if (near.some((other) => other.rect.width < MIN || other.rect.height < MIN || !other.members.some(unshaped))) return true;
+    if (near[0]) {
+      shapedNeighbours.set(target.el, near[0].el);
+      return true;
+    }
+    // ラベルと欄に分かれた部品は、ラベルの文章の中のリンク (同意する規約など) のそばにあるのがふつうなので、文章の中のリンクとは比べない。
+    if (target.split) return false;
     const inline = inlineFragments.find((other) => apart(other.el, target.el) && circleReaches(centerOf(target.size), other.rects, MIN));
     if (!inline) return false;
     inlineNeighbours.set(target.el, inline.el);
@@ -1591,7 +1672,7 @@ function collectStatic(minTarget: number): StaticReport {
       if (!el.matches("input, select, textarea") && targets.some((other) => other.el !== el && !kikori.flatContains(other.el, el) && madeBy(host, other.el))) return undefined;
       // フォームの部品として登録したカスタム要素 (formAssociated) は、label と結び付く。ラベルを押すと、部品が押される (HTML)。結び付いていなければ、control は別の要素か null になる。
       const labels = Array.from((host.getRootNode() as Document | ShadowRoot).querySelectorAll("label")).filter((each) => each.control === host);
-      const box = labelledArea(kikori.visiblePart(host, host.getBoundingClientRect()), labels, need);
+      const box = labelledArea(kikori.visiblePart(host, host.getBoundingClientRect()), labels, need)?.rect;
       if (box && box.width >= need && box.height >= need) return { doubt: "component", component: kikori.selector(host) };
     }
     return undefined;
@@ -1604,10 +1685,11 @@ function collectStatic(minTarget: number): StaticReport {
       const doubt = (inactive ? { doubt: "inactive" as const } : undefined) ?? exception(el, size, minTarget, false) ?? pseudo(hit, minTarget) ?? clipped(whole, minTarget) ?? component(el, minTarget) ?? (enhanced === "unsure" ? { doubt: "inline" as const } : undefined);
       smallTargets.push({ ...kikori.describe(el), width: Math.round(size.width), height: Math.round(size.height), ...doubt });
     }
-    for (const { el, size, whole, hit, unread, inactive } of crowded) {
+    for (const { el, size, whole, hit, unread, inactive, split } of crowded) {
       const neighbour = inlineNeighbours.get(el);
+      const shaped = shapedNeighbours.get(el);
       const doubt =
-        (inactive ? { doubt: "inactive" as const } : undefined) ?? exception(el, size, MIN, true) ?? pseudo(hit, MIN) ?? clipped(whole, MIN) ?? component(el, MIN) ?? (unread ? { doubt: "inline" as const } : undefined) ?? (neighbour ? { doubt: "inline-neighbour" as const, neighbour: kikori.selector(neighbour) } : undefined);
+        (inactive ? { doubt: "inactive" as const } : undefined) ?? (split ? { doubt: "split-label" as const } : undefined) ?? exception(el, size, MIN, true) ?? pseudo(hit, MIN) ?? clipped(whole, MIN) ?? component(el, MIN) ?? (unread ? { doubt: "inline" as const } : undefined) ?? (shaped ? { doubt: "neighbour-shape" as const, neighbour: kikori.selector(shaped) } : undefined) ?? (neighbour ? { doubt: "inline-neighbour" as const, neighbour: kikori.selector(neighbour) } : undefined);
       crowdedTargets.push({ ...kikori.describe(el), width: Math.round(size.width), height: Math.round(size.height), ...doubt });
     }
   } finally {
