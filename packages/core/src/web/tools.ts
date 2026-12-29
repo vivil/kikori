@@ -733,7 +733,6 @@ export function registerTools(server: McpServer): void {
       inputSchema: { ...common, level, wcag, judgments, motion, ...media },
       annotations: ANNOTATIONS.audit_page,
     },
-    // 廃止した evidence は、型の上では判断の一部ではない。受け取ったまま渡し、判断を照らし合わせるところで見分ける。
     (args) => respond(() => auditPage(args as Parameters<typeof auditPage>[0])),
   );
 
