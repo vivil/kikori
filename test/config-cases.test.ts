@@ -28,14 +28,12 @@ test("M-86: 真偽の環境変数は、1 と true、yes、on を有効と読み�
     assert.ok(!settings.experimental.includes("states"), `KIKORI_STATES=${off}`);
     assert.equal(settings.keepRecordTrace, false, `KIKORI_KEEP_RECORD_TRACE=${off}`);
   }
-  // 古い名前の KIKORI_KEEP_EVIDENCE_TRACE も、同じ読み方をする。
-  assert.equal(parseArgs([], { KIKORI_LANG: "ja", KIKORI_KEEP_EVIDENCE_TRACE: "true" }).settings.keepRecordTrace, true);
   // 引数は、環境変数より優先する。
   assert.equal(parseArgs(NO_AUTO_INSTALL, { KIKORI_LANG: "ja", KIKORI_NO_AUTO_INSTALL: "false" }).settings.autoInstall, false);
 });
 
 test("M-86: 真偽の環境変数が、どちらとも読めない値なら、変数の名前を挙げて起動を止める", () => {
-  for (const name of ["KIKORI_NO_FILE", "KIKORI_NO_AUTO_INSTALL", "KIKORI_STATES", "KIKORI_KEEP_RECORD_TRACE", "KIKORI_KEEP_EVIDENCE_TRACE"]) {
+  for (const name of ["KIKORI_NO_FILE", "KIKORI_NO_AUTO_INSTALL", "KIKORI_STATES", "KIKORI_KEEP_RECORD_TRACE"]) {
     for (const value of ["2", "enabled", "y"]) {
       assert.throws(() => parseArgs([], { KIKORI_LANG: "en", [name]: value }), (error: Error) => error.message.includes(`${name}=${value}`) && error.message.startsWith("These environment variables take 1 or 0"), `${name}=${value}`);
     }
@@ -60,10 +58,9 @@ test("L1: 値を取るオプションのすぐ後の -h は、値にせず、ヘ
 // 20 L17
 test("L17: 記録の範囲の値が誤っているときは、値をくれた側 (オプションか環境変数か) を名指す", () => {
   assert.throws(() => parseArgs([], { KIKORI_LANG: "en", KIKORI_KEEP_RECORD_SCOPE: "some" }), (error: Error) => error.message.startsWith("KIKORI_KEEP_RECORD_SCOPE takes review or all: some"));
-  assert.throws(() => parseArgs([], { KIKORI_LANG: "en", KIKORI_KEEP_EVIDENCE_SCOPE: "some" }), (error: Error) => error.message.startsWith("KIKORI_KEEP_EVIDENCE_SCOPE takes review or all: some"));
   assert.throws(() => parseArgs(["--keep-record-scope", "some"], { KIKORI_LANG: "en" }), (error: Error) => error.message.startsWith("--keep-record-scope takes review or all: some"));
   // オプションは環境変数より優先するので、誤ったオプションの値はオプションの名前で知らせる。
-  assert.throws(() => parseArgs(["--keep-evidence-scope", "some"], { KIKORI_LANG: "ja", KIKORI_KEEP_RECORD_SCOPE: "all" }), (error: Error) => error.message.startsWith("--keep-evidence-scope には review か all を指定してください: some"));
+  assert.throws(() => parseArgs(["--keep-record-scope", "some"], { KIKORI_LANG: "ja", KIKORI_KEEP_RECORD_SCOPE: "all" }), (error: Error) => error.message.startsWith("--keep-record-scope には review か all を指定してください: some"));
 });
 
 test("起動時のオプション: 値を取るオプションは、次のオプションを値として取り込まない", () => {
@@ -91,7 +88,7 @@ describe("実験的な機能を有効にしたとき: ja-reading", () => {
 
 test("起動時の引数: 値を取らないオプションに =値 を付けると、黙って受け付けずに止める", async () => {
   // --no-file=false で file: の URL が無効になるような、意図と逆の設定を防ぐ。
-  for (const flag of ["--no-file", "--no-auto-install", "--states", "--keep-record-trace", "--keep-evidence-trace", "--help", "-h"]) {
+  for (const flag of ["--no-file", "--no-auto-install", "--states", "--keep-record-trace", "--help", "-h"]) {
     assert.throws(() => parseArgs([`${flag}=false`], { KIKORI_LANG: "en" }), new RegExp(`${flag} does not take a value`), flag);
     assert.throws(() => parseArgs([`${flag}=`], { KIKORI_LANG: "ja" }), new RegExp(`${flag} には値を指定できません`), flag);
   }
@@ -105,7 +102,7 @@ test("起動時の引数: 値を取らないオプションに =値 を付ける
   const { parseArgs: parseMobileArgs } = await import("../packages/mobile/src/config.js");
   setWebSettings(web);
   const browser = ["--browser", "com.android.chrome"];
-  for (const flag of ["--states", "--keep-record-trace", "--keep-evidence-trace", "--help", "-h"]) {
+  for (const flag of ["--states", "--keep-record-trace", "--help", "-h"]) {
     assert.throws(() => parseMobileArgs([...browser, `${flag}=1`], { KIKORI_LANG: "en" }), new RegExp(`${flag} does not take a value`), flag);
   }
   assert.equal(parseMobileArgs([...browser, "--states"], {}).settings.experimental.includes("states"), true);

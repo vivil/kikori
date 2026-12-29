@@ -29,11 +29,6 @@ export interface Judgment {
   evidence?: EvidenceRef[];
   /** evidenceIds のうち、いまの材料に見つからなかったものと、集めたときから中身が変わっていたもの。 */
   unknownEvidenceIds?: string[];
-  /**
-   * 根拠を、廃止された形 (文字列の evidence) で渡してきたか。判断を受け取った側が入れる。
-   * 古い形の根拠は使わない。結果の補足で、evidenceIds に移るよう伝えるために残す。
-   */
-  legacyEvidence?: boolean;
 }
 
 /**
@@ -172,12 +167,7 @@ export function summarizeCriteria(results: CheckResult[], level: Level, judgment
       } else if (judgment.verdict === "fail" && (judgment.evidence?.length ?? 0) === 0) {
         if (fail === 0) status = "review";
         note =
-          (judgment.legacyEvidence
-            ? tr(
-                "不適合という判断の根拠が、文字列の evidence で渡されました。evidence は廃止され、使われません。根拠は evidenceIds で渡してください。collect_evidence が材料に付けた evidenceId を並べます。",
-                "The failing judgment gave its evidence as a string in evidence. That field was removed and is not used. Name the evidence in evidenceIds, with the evidenceId values that collect_evidence puts on its material.",
-              )
-            : tr("不適合という判断に、根拠にした材料の ID (evidenceIds) が示されていません。collect_evidence が材料に付けた evidenceId を渡してください。", "The failing judgment does not name the evidence it relies on (evidenceIds). Pass the evidenceId values that collect_evidence puts on its material.")) + asReview;
+          tr("不適合という判断に、根拠にした材料の ID (evidenceIds) が示されていません。collect_evidence が材料に付けた evidenceId を渡してください。", "The failing judgment does not name the evidence it relies on (evidenceIds). Pass the evidenceId values that collect_evidence puts on its material.") + asReview;
       } else if (judgment.verdict === "inapplicable" && review > 0) {
         // 対象の要素がないという判断は、自動検査が対象の要素に見つけた要確認の箇所と食い違う。箇所を確かめるまで、要確認のままにする。
         note = tr(

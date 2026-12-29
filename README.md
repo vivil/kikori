@@ -108,7 +108,7 @@ kikori keeps a model's judgment from turning into a failure too easily:
 - A `fail` must name the material it relies on in `evidenceIds`, with the `evidenceId` values that `collect_evidence` returned. `reason` stays free text. When the material is not a list, or the failure is that something is missing, use the `evidenceId` of the criterion itself (such as `2.4.2:all`).
 - kikori checks the IDs against the material of the page as it is now. For a `fail`, the audit opens the page once more, collects the material for those criteria again, and compares it with the material the judgment was made from. A `fail` without IDs, with an ID that is not in the material, or with an ID whose material has changed since, becomes `review`. An ID for the whole material (such as `2.4.2:all`) counts as changed when anything in that material changes. So a page that shows a clock or other changing text can turn such a `fail` into `review`. After a restart kikori no longer has the earlier material, and can only check that the ID exists.
 - In the result, the judgment lists what its IDs point to (`evidence`: the selector and text of each piece of material), so a failure can be traced back to what it was judged from.
-- Moving from 0.10.1 or earlier: a judgment used to carry its evidence as a string, `"evidence": "#chart"`. That field was removed. Replace it with `"evidenceIds": ["1.1.1:3f9a1c2e"]`, copying the `evidenceId` values from `collect_evidence`. A `fail` that still passes the string is not rejected: it becomes `review`, and the note on the criterion says that `evidence` was removed. `pass`, `inapplicable` and `unsure` need no change.
+- Moving from 0.10.1 or earlier: a judgment used to carry its evidence as a string, `"evidence": "#chart"`. That field was removed. Replace it with `"evidenceIds": ["1.1.1:3f9a1c2e"]`, copying the `evidenceId` values from `collect_evidence`. A `fail` that still passes the string is not rejected: `evidence` is ignored, the judgment becomes `review`, and the note on the criterion asks for `evidenceIds`. `pass`, `inapplicable` and `unsure` need no change.
 - `unsure` says that the material is not enough to decide. The criterion becomes `review` and is handed to a person.
 
 `no_failure_found` is not proof of conformance. Automated checks cover a limited range and some judgments are made by a model. Have a person verify with assistive technology before claiming conformance.
@@ -343,7 +343,7 @@ npx -y kikori --keep-record ./kikori-record
 npx -y kikori --keep-record ./kikori-record --keep-record-scope all --keep-record-trace
 ```
 
-Moving from 0.11.0: these options were called `--keep-evidence`, `--keep-evidence-scope` and `--keep-evidence-trace` (`KIKORI_KEEP_EVIDENCE…`), the field in the result was `evidence`, and the resources were at `kikori-evidence://`. The word also named the material that `collect_evidence` hands to the agent, so what is kept is now called the record. The old options and variables still work and make kikori say that they were renamed. They stop working in kikori 1.0.0. The field and the resource addresses have changed already.
+Moving from 0.11.0: these options were called `--keep-evidence`, `--keep-evidence-scope` and `--keep-evidence-trace` (`KIKORI_KEEP_EVIDENCE…`), the field in the result was `evidence`, and the resources were at `kikori-evidence://`. The word also named the material that `collect_evidence` hands to the agent, so what is kept is now called the record. From 1.0.0 on, the old options and variables no longer work: kikori stops at startup, and its message on standard error gives the new name of each. An old variable does not stop it when the new variable is set as well: the new one is used. MCP clients often show this only as a failed or closed connection, with the message in the log of the server.
 
 Each page that a tool call checks gets a folder of its own in that directory, named `<date and time>-<host>-<short hash>`. The folder holds:
 
@@ -387,7 +387,7 @@ This check is not experimental. It acts on the page, though, so it does not run 
 
 `states` makes each page take longer. On 11 JIS X 8341-3 test results (404 pages), the median went from 58 to 65 seconds (7 seconds, or 12%), and the slowest tenth of the pages went from 88 to 92 seconds.
 
-The older form `--experimental states` (`KIKORI_EXPERIMENTAL=states`) is still accepted. It will stop working in the next major version (1.0.0), so switch to `--states`. When started the older way, kikori writes a notice that asks for the change, in the language set by `--lang`: to standard error, to the server instructions (`instructions`) and at the end of every tool response. The AI in an MCP client often cannot see standard error. The notice asks the AI to tell the user how to change the settings at the end of its reply, once it has finished the user's request.
+The older form `--experimental states` (`KIKORI_EXPERIMENTAL=states`) no longer works from 1.0.0 on. kikori stops at startup, and its message on standard error says what to change: remove `states` from `--experimental` (or `KIKORI_EXPERIMENTAL`) and add `--states` (or `KIKORI_STATES=1`).
 
 ## Experimental checks
 

@@ -1,5 +1,5 @@
 import { detectLang, setLang, type Lang } from "../../core/src/i18n.js";
-import { assertWebSettings, envFlagValue, hostList, promotedNotices, renamedEnv, renamedNotices, traceCredentialNotices, setWebSettings, splitList, unclearEnvFlags, type Experimental, type WebSettings } from "../../core/src/web/settings.js";
+import { assertCurrentNames, assertWebSettings, envFlagValue, hostList, isOldOption, traceCredentialNotices, setWebSettings, splitList, unclearEnvFlags, type Experimental, type WebSettings } from "../../core/src/web/settings.js";
 import { assertPackageName, assertSerial } from "./device/android.js";
 
 /**
@@ -14,16 +14,16 @@ export interface Settings extends WebSettings {
   serial: string | null;
 }
 
-function fromEnvironment(env: NodeJS.ProcessEnv, renamed: string[] = []): Settings {
+function fromEnvironment(env: NodeJS.ProcessEnv): Settings {
   return {
     lang: detectLang(env),
     allowedHosts: hostList(splitList(env.KIKORI_ALLOWED_HOSTS)),
     allowedFrameHosts: splitList(env.KIKORI_ALLOWED_FRAME_HOSTS),
     storageState: env.KIKORI_STORAGE_STATE || null,
-    keepRecord: renamedEnv(env, "KIKORI_KEEP_RECORD", renamed) || null,
+    keepRecord: env.KIKORI_KEEP_RECORD || null,
     // 値の確かめは、引数を読み終えたところで行う。
-    keepRecordScope: (renamedEnv(env, "KIKORI_KEEP_RECORD_SCOPE", renamed) || "review") as "review" | "all",
-    keepRecordTrace: envFlagValue(renamedEnv(env, "KIKORI_KEEP_RECORD_TRACE", renamed)) === true,
+    keepRecordScope: (env.KIKORI_KEEP_RECORD_SCOPE || "review") as "review" | "all",
+    keepRecordTrace: envFlagValue(env.KIKORI_KEEP_RECORD_TRACE) === true,
     experimental: splitList(env.KIKORI_EXPERIMENTAL) as Experimental[],
     browser: env.KIKORI_ANDROID_BROWSER || null,
     serial: env.KIKORI_ANDROID_SERIAL || null,
@@ -136,9 +136,9 @@ export function usage(language: Lang): string {
 
 /** 起動時の引数を読む。環境変数の設定を、引数で上書きする。 */
 export function parseArgs(argv: string[], env: NodeJS.ProcessEnv = process.env): { settings: Settings; help: boolean; warnings: string[] } {
-  // 古い名前で指定されたオプションと環境変数。起動は続け、知らせを返す。
-  const renamed: string[] = [];
-  const settings = fromEnvironment(env, renamed);
+  // 使えなくなった古い名前のオプション。引数を読み終えたところで、新しい名前を示して起動を止める。
+  const oldOptions: string[] = [];
+  const settings = fromEnvironment(env);
   const say = (ja: string, en: string): string => (settings.lang === "ja" ? ja : en);
   const hosts: string[] = [];
   const frameHosts: string[] = [];
@@ -190,22 +190,13 @@ export function parseArgs(argv: string[], env: NodeJS.ProcessEnv = process.env):
       case "--storage-state":
         settings.storageState = value();
         break;
-      case "--keep-evidence":
-        renamed.push(name);
-      // fallthrough
       case "--keep-record":
         settings.keepRecord = value();
         break;
-      case "--keep-evidence-scope":
-        renamed.push(name);
-      // fallthrough
       case "--keep-record-scope":
         settings.keepRecordScope = value() as "review" | "all";
         scopeFrom = name;
         break;
-      case "--keep-evidence-trace":
-        renamed.push(name);
-      // fallthrough
       case "--keep-record-trace":
         flag();
         settings.keepRecordTrace = true;
@@ -216,26 +207,32 @@ export function parseArgs(argv: string[], env: NodeJS.ProcessEnv = process.env):
         help = true;
         break;
       default:
+        if (isOldOption(name)) {
+          oldOptions.push(name);
+          // 続く値も読み飛ばす。値を知らないオプションとして知らせると、古い名前が原因だと分からない。
+          if (inline === undefined && argv[i + 1] !== undefined && !argv[i + 1]!.startsWith("--") && argv[i + 1] !== "-h") i++;
+          break;
+        }
         throw new Error(say(`知らないオプションです: ${arg}`, `Unknown option: ${arg}`));
     }
   }
+  if (experimental.length > 0) settings.experimental = [...new Set(experimental)];
+  assertCurrentNames(oldOptions, settings.experimental, env, settings.lang);
   // 真偽の環境変数が、どちらとも読めない値のときは、黙って既定のまま動かずに起動を止める (デスクトップの kikori と同じ読み方)。
   // 引数を読み終えてから確かめるので、--lang の言語で知らせる。
-  const unclear = unclearEnvFlags(env, ["KIKORI_STATES", "KIKORI_KEEP_RECORD_TRACE", "KIKORI_KEEP_EVIDENCE_TRACE"]);
+  const unclear = unclearEnvFlags(env, ["KIKORI_STATES", "KIKORI_KEEP_RECORD_TRACE"]);
   if (unclear.length > 0)
     throw new Error(say(`次の環境変数には 1 か 0 (true か false、yes か no、on か off) を指定してください: ${unclear.join("、")}`, `These environment variables take 1 or 0 (true or false, yes or no, on or off): ${unclear.join(", ")}`));
   if (hosts.length > 0) settings.allowedHosts = hostList(hosts);
   if (frameHosts.length > 0) settings.allowedFrameHosts = frameHosts;
-  if (experimental.length > 0) settings.experimental = [...new Set(experimental)];
-  // states は --states に移った。--experimental states は次のメジャーバージョンまで受け付け、知らせを返す。
   // ログイン済みの状態で trace を残す設定には、trace にログインの情報が入ることを知らせる。起動は続ける。
-  const warnings = [...promotedNotices(settings.experimental, settings.lang), ...renamedNotices(renamed, settings.lang), ...traceCredentialNotices(settings, settings.lang)];
+  const warnings = traceCredentialNotices(settings, settings.lang);
   if (states && !settings.experimental.includes("states")) settings.experimental = [...settings.experimental, "states"];
   // adb の引数になる値なので、起動時に書式を確かめる。
   if (settings.browser !== null) assertPackageName(settings.browser);
   if (settings.serial !== null) assertSerial(settings.serial);
   if (settings.keepRecordScope !== "review" && settings.keepRecordScope !== "all") {
-    const source = scopeFrom ?? (env.KIKORI_KEEP_RECORD_SCOPE ? "KIKORI_KEEP_RECORD_SCOPE" : "KIKORI_KEEP_EVIDENCE_SCOPE");
+    const source = scopeFrom ?? "KIKORI_KEEP_RECORD_SCOPE";
     throw new Error(say(`${source} には review か all を指定してください: ${String(settings.keepRecordScope)}`, `${source} takes review or all: ${String(settings.keepRecordScope)}`));
   }
   assertWebSettings(settings, settings.lang);

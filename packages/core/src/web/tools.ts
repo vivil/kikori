@@ -387,16 +387,6 @@ export function registerTools(server: McpServer): void {
           "The IDs of the material the judgment relies on: the evidenceId values that collect_evidence puts on each entry of its material. When the material is not a list, or when the judgment relies on something that should be there and is not, use the evidenceId of the item itself. Required for fail. A fail without them, or one that names an ID that is not in the material of the page as it is now, is treated as a review item.",
         ),
       ),
-    // 廃止した形。受け取るのは、古い形で渡されたことを結果で伝えるためで、中身は使わない。
-    evidence: z
-      .unknown()
-      .optional()
-      .describe(
-        tr(
-          "廃止。使われない。根拠は evidenceIds で渡す。",
-          "Removed and not used. Name the evidence in evidenceIds.",
-        ),
-      ),
   };
   const judgments = z
     .array(z.object(judgmentFields))
