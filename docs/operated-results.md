@@ -1,6 +1,6 @@
 # Pages that have to be operated
 
-Measured on 2026-12-27 with kikori 0.15.0 and axe-core 4.14.1.
+Measured on 2026-12-29 with kikori 1.0.0 and axe-core 4.14.1.
 
 The ACT Rules test cases can mostly be answered by reading a page's markup. These 174 pages cannot. Each one has to be resized, tabbed through, hovered, submitted or left alone for a while before it shows whether it meets its success criterion.
 
@@ -16,11 +16,11 @@ The axe-core column is axe-core as shipped, run on its own with its default rule
 |---|---|---|---|---|---|---|---|---|
 | axe-core alone | 0 (0.0%) | 2 (2.5%) | 0 (0.0%) | 0 (0.0%) | 79 (97.5%) | 0 | 0 | 0 |
 | kikori | 24 (29.6%) | 58 (71.6%) | 6 (7.4%) | 13 (16.0%) | 4 (4.9%) | 0 | 19 | 0 |
-| kikori + experimental checks | 25 (30.9%) | 72 (88.9%) | 7 (8.6%) | 2 (2.5%) | 0 (0.0%) | 0 | 10 | 0 |
+| kikori + experimental checks | 25 (30.9%) | 71 (87.7%) | 8 (9.9%) | 2 (2.5%) | 0 (0.0%) | 0 | 10 | 0 |
 
 The column "kikori + experimental checks" turns on the experimental checks `media`, `form-errors`, `time-limits`, `interaction-motion`, `ja-reading` and `extra-reviews`, and the check `states`, which is not experimental but runs only when kikori is started with `--states`. The flash check (2.3.1) runs in both kikori columns, because it runs by default.
 
-Time for one `audit_page` call, in seconds (kikori: median 12.9 s, longest 35.3 s; kikori + experimental checks: median 28.6 s, longest 56.8 s). 3 pages were audited at the same time, so a page audited alone can take less.
+Time for one `audit_page` call, in seconds (kikori: median 13.7 s, longest 36.5 s; kikori + experimental checks: median 29.2 s, longest 58.1 s). 3 pages were audited at the same time, so a page audited alone can take less.
 
 "Flagged" means the tool pointed at the place and left the decision to a person. "Asks for a judgment" means kikori found no failure by itself and returned the criterion as `needs_judgment`, which hands the page to a model or a person without pointing at a place. "Not checked" means kikori returned the criterion as `not_checked`: it did not look, so it claims nothing. None of the three counts as right or wrong. "Errors" are pages the tool could not audit; they are counted in no other column. A criterion returned as `inapplicable` on a page expected to fail is counted as missed, and on a page expected to pass it is not counted as right. The model's judgment was not measured here.
 
@@ -57,7 +57,7 @@ Each cell gives the pages expected to fail that the tool reported or flagged, ou
 | 3.3.4 | AA | 0 of 3 | 0 of 3 | 0 of 3 | 0 | 0 |
 | 3.3.8 | AA | 0 of 3 | 3 of 3 | 3 of 3 | 0 | 0 |
 | 4.1.2 | A | 0 of 3 | 0 of 3 | 3 of 3 | 0 | 0 |
-| 4.1.3 | AA | 0 of 3 | 2 of 3 | 3 of 3 | 0 | 0 |
+| 4.1.3 | AA | 0 of 3 | 2 of 3 | 2 of 3 | 0 | 0 |
 
 ## Missed pages and false alarms
 
@@ -255,7 +255,7 @@ In the order of the success criteria. Only "missed", "false alarm" and "error" a
 | [4.1.2-pass-opened-switches-state-updated](../benchmarks/operated/cases/4-1-2-opened/pass-opened-switches-state-updated.html): Switches in a panel opened by a button keep aria-checked in step with the visual state | pass | nothing (right) | nothing (right) | nothing (right) |
 | [4.1.3-fail-basket-message-in-plain-div](../benchmarks/operated/cases/4-1-3/fail-basket-message-in-plain-div.html): 'Added to basket' message is written into a plain div | fail | nothing (**missed**) | flagged (left open) | flagged (left open) |
 | [4.1.3-fail-export-progress-with-aria-live-off](../benchmarks/operated/cases/4-1-3/fail-export-progress-with-aria-live-off.html): Export progress and completion messages sit in an element with aria-live=off | fail | nothing (**missed**) | flagged (left open) | flagged (left open) |
-| [4.1.3-fail-result-count-updated-in-plain-paragraph](../benchmarks/operated/cases/4-1-3/fail-result-count-updated-in-plain-paragraph.html): Number of filter results is updated in a paragraph with no role or live property | fail | nothing (**missed**) | asks for a judgment (left open) | flagged (left open) |
+| [4.1.3-fail-result-count-updated-in-plain-paragraph](../benchmarks/operated/cases/4-1-3/fail-result-count-updated-in-plain-paragraph.html): Number of filter results is updated in a paragraph with no role or live property | fail | nothing (**missed**) | asks for a judgment (left open) | asks for a judgment (left open) |
 | [4.1.3-pass-basket-message-in-role-status](../benchmarks/operated/cases/4-1-3/pass-basket-message-in-role-status.html): 'Added to basket' message is written into an existing role=status region | pass | nothing (right) | asks for a judgment (left open) | asks for a judgment (left open) |
 | [4.1.3-pass-calculated-price-in-output-element](../benchmarks/operated/cases/4-1-3/pass-calculated-price-in-output-element.html): Calculated result is written into an output element (implicit status role) | pass | nothing (right) | asks for a judgment (left open) | asks for a judgment (left open) |
 | [4.1.3-pass-confirmation-receives-focus-no-live-region](../benchmarks/operated/cases/4-1-3/pass-confirmation-receives-focus-no-live-region.html): Confirmation replaces the form and receives focus; no live region is used | pass | nothing (right) | asks for a judgment (left open) | asks for a judgment (left open) |
