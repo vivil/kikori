@@ -57,7 +57,7 @@
     },
     "how": {
       "terminal": "ターミナルで、次のコマンドを実行します。",
-      "desktop": "デスクトップアプリ (旧 Cursor) では、~/.cursor/mcp.json に次の設定を書きます。",
+      "desktop": "デスクトップアプリの以前の名前は Cursor です。そのため、次の設定は ~/.cursor/mcp.json に書きます。",
       "settings": "MCP サーバーの設定ファイルに書きます。書き方はエージェントによって違うことがあります。"
     },
     "settings": "kikori を追加する設定"
