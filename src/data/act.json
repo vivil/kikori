@@ -1,6 +1,6 @@
 {
-  "generated": "2026-12-27",
-  "kikori": "0.15.0",
+  "generated": "2026-12-30",
+  "kikori": "1.0.0",
   "axeCore": "4.14.1",
   "testcases": 966,
   "rules": 63,
@@ -27,14 +27,14 @@
       "consistent": 670
     },
     "withJudgment": {
-      "found": 236,
-      "flagged": 41,
+      "found": 239,
+      "flagged": 38,
       "missed": 26,
       "falseAlarms": 1,
       "precision": 99.6,
-      "recall": 77.9,
+      "recall": 78.9,
       "surfaced": 91.4,
-      "consistent": 796
+      "consistent": 802
     },
     "experimental": {
       "found": 184,
@@ -47,14 +47,14 @@
       "consistent": 672
     },
     "experimentalWithJudgment": {
-      "found": 239,
-      "flagged": 63,
-      "missed": 1,
+      "found": 241,
+      "flagged": 60,
+      "missed": 2,
       "falseAlarms": 1,
       "precision": 99.6,
-      "recall": 78.9,
-      "surfaced": 99.7,
-      "consistent": 814
+      "recall": 79.5,
+      "surfaced": 99.3,
+      "consistent": 819
     }
   },
   "falseAlarms": [
@@ -67,7 +67,7 @@
       "title": "Inapplicable Example 7",
       "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/qt1vmo/4d04a4946e1f06834c89b91f0a765367f9d0d492.html",
       "expected": "inapplicable",
-      "reason": "The fireworks photo is hidden from assistive technology (its name \"fireworks\" is unexposed), and no visible text on the page conveys its content, so the information is not available to assistive technology.",
+      "reason": "The fireworks photo is hidden from assistive technology (name null) yet conveys content (fireworks over the Eiffel Tower) and there is no text on the page giving that information.",
       "columns": [
         "withJudgment",
         "experimentalWithJudgment"

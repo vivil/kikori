@@ -28,5 +28,5 @@
     "link": "Before and After Demonstration (英語)",
     "after": " のトップページです。kikori {{exampleVersion}} の既定の検査で、{{exampleDate}} に検証しました。"
   },
-  "reasons": "最後の 3 つは、kikori が not_checked (調べていない) と返した項目を、理由で分けたものです。"
+  "reasons": "kikori は、調べていない項目を not_checked として返します。最後の 3 つは、その項目を理由で分けたものです。"
 }

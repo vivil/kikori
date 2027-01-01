@@ -57,7 +57,7 @@
     },
     "how": {
       "terminal": "Run this command in a terminal.",
-      "desktop": "In the desktop app (formerly Cursor), write these settings in ~/.cursor/mcp.json.",
+      "desktop": "The desktop app was formerly named Cursor, so write these settings in ~/.cursor/mcp.json.",
       "settings": "Write this in the MCP settings file of your agent. Some agents use another format."
     },
     "settings": "Settings that add kikori"

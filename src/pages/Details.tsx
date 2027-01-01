@@ -584,7 +584,7 @@ export default function Details() {
           <ul className="contents">
             {(["act", "models", "operated", "live", "tokens", "limits"] as const).map((key) => (
               <li key={key}>
-                <a href={`#${key}-title`}>{t(`${key}.heading`)}</a>
+                <a href={`#${key}-title`}>{breakAtBars(t(`${key}.heading`))}</a>
               </li>
             ))}
             <li>

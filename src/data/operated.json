@@ -1,6 +1,6 @@
 {
-  "generated": "2026-12-27",
-  "kikori": "0.15.0",
+  "generated": "2026-12-29",
+  "kikori": "1.0.0",
   "axeCore": "4.14.1",
   "pages": 174,
   "expectedFail": 81,
@@ -25,8 +25,8 @@
     },
     "experimental": {
       "reported": 25,
-      "flagged": 47,
-      "judgment": 7,
+      "flagged": 46,
+      "judgment": 8,
       "notChecked": 2,
       "missed": 0,
       "falseAlarms": 0
@@ -921,8 +921,8 @@
         },
         "experimental": {
           "reported": 0,
-          "flagged": 3,
-          "judgment": 0,
+          "flagged": 2,
+          "judgment": 1,
           "notChecked": 0,
           "missed": 0,
           "falseAlarms": 0
