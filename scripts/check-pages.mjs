@@ -6,8 +6,9 @@
 // Before the build it checks that every file a page names exists and that no page component is left out of the list.
 // After the build it checks that dist/ holds exactly the pages of the list; that each carries a title, a description,
 // its canonical address, the links to its other languages and to its Markdown version, with the addresses the list
-// gives, one h1 and valid structured data; that the files it loads and the pages and sections it links to exist; that
-// llms.txt lists its Markdown version, and that the sitemap holds the same pages with the same alternates.
+// gives, one h1, no line-break mark left in its text and valid structured data; that the files it loads and the pages
+// and sections it links to exist; that llms.txt lists its Markdown version, and that the sitemap holds the same pages
+// with the same alternates.
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { SITE, entries, notFoundEntries, textSources } from "./pages.mjs";
@@ -107,6 +108,9 @@ if (!dist) {
     heads.push([file, head]);
     const h1 = (html.match(/<h1\b/g) ?? []).length;
     if (h1 !== 1) problem(`${file}: ${h1} h1 elements, expected 1`);
+    // "|" in a text marks where a line may break (src/i18n.ts). One that is shown was not handed to Heading or breakAtBars.
+    const shown = html.replace(/^[\s\S]*?<body\b/, "").replace(/<(script|style|code|pre)\b[\s\S]*?<\/\1>/g, "").match(/>([^<>]*\|[^<>]*)</)?.[1];
+    if (shown) problem(`${file}: shows the line-break mark "|" in "${shown}"`);
     const markdown = file.replace(/index\.html$/, "index.md");
     if (!existsSync(`${root}${markdown}`) || read(markdown).trim().length < 200) problem(`${markdown}: the Markdown version is missing or nearly empty`);
     if (!llms.includes(`(${page.markdown})`)) problem(`dist/llms.txt does not list ${page.markdown}`);
